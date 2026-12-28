@@ -4,7 +4,8 @@
 Our apps export their menus by `com.canonical.dbusmenu`, as Qt apps do, and the desktop has one path for both.
 No app may read or press another's menu. An app that declares its commands (D220) does nothing more.
 
-Numbers here are proposals. "Read" is public documentation or our code; "measured" is a trial of 2026-12-27.
+Numbers here are proposals. "Read" is public documentation or our code; "measured" is a trial of 2026-12-27 or,
+with our own compositor, of 2026-12-28 ("Other makers' apps").
 
 ## The parts
 
@@ -21,8 +22,8 @@ neither the bar nor another app.
 
 ## One menu, there and back
 
-1. The app declares commands and menus as today. The core keeps the published menus, **one set a window** (today:
-   one a program).
+1. The app declares commands and menus as today. The core keeps the published menus, **one set a window** (as it does
+   since T820).
 2. The framework exports each window's set as a `dbusmenu` object on **a bus connection of its own that takes no
    name**. It does so only on our desktop, and calls `set_address(unique name, path)` for the window's surface.
 3. The compositor puts the address, the window and the client's identity on the feed when that window is in front.
@@ -37,7 +38,7 @@ old reading therefore runs the same command or nothing.
 | The person opens a menu | `AboutToShow(id)`, `GetLayout(id, 1, …)`, `Event(id, "opened")` | that menu's items |
 | It changes while open | nothing | `ItemsPropertiesUpdated` (gray, tick, title), `LayoutUpdated` (added, removed), once a commit |
 | It closes | `Event(id, "closed")` | nothing more for it |
-| The launcher opens | `AboutToShow` on each top menu, `GetLayout(0, -1, …)` | the whole menu, once |
+| The launcher opens | `AboutToShow` on each top menu, `GetLayout(0, -1, …)` | the whole menu, once. Electron fills a menu only at `AboutToShow` (measured) |
 
 So an app with 300 items sends about a dozen titles when it comes forward, and nothing about the rest while nobody
 looks. Changes of the top titles are always sent. A launcher answer counts from the next letter typed and never
@@ -110,8 +111,17 @@ is no menu gets an error from the app's own object, and nobody else's.
 
 - `GetMenus` and `GetMenuForWindow` are refused to everyone but the desktop itself.
 - `RegisterWindow` and `UnregisterWindow` act only on the caller's own entries, a few dozen at most. No signal is sent.
-- A registration is for an X11 window number. **It shows no menu until a later piece** ties that number to a window.
-  Wayland windows use the KDE interface.
+- Made for X11 window numbers, but **apps on Wayland register here too** (measured): Qt 5 and Electron do, and
+  tell the compositor nothing. Their number is the program's own count of its windows (1, 2), no window's name.
+- So such a menu is tied to a window by the process that called: the one on the Wayland connection, checked as
+  above. **One menu registered by a process is the menu of all its windows.** Several (Electron gives each window its
+  own) need a rule that is not found yet; until then such an app shows its name only.
+- A path may have no menu behind it (Electron without its menu library, measured): the bar shows the app's name.
+- **Qt 6 and Electron look for the name as they start:** they give no menu to a registrar that comes later. After a
+  new registrar, Qt 6's address still holds, Electron registers again and Qt 5 does not (measured). So `rouge-menus`
+  hands its registrations to the shell, which gives them back to it if it is started again.
+- **Once the name is owned, Qt and Electron take the menu out of their windows** (seen). So it is owned only once
+  the bar shows menus, and not for the launcher alone.
 
 ## Limits
 
@@ -147,30 +157,46 @@ nothing.
 
 ## Other makers' apps
 
-Measured (Text Editor on GTK 4, FeatherPad on Qt 6, an Electron app):
+Measured on 2026-12-28 with our compositor and KDE's interface in it (a trial, not on `main`), outside a sandbox, on
+arm64, with the registrar's name owned and nothing of KDE's installed:
 
-- **With the registrar name owned**, the Qt app exports its whole menu by `dbusmenu`. Without it, nothing.
-- The GTK 4 app exports a few action names and no menu. It does not speak `dbusmenu`.
-- The Electron app exports nothing. It may wait for the KDE interface (not tried).
+| App | To the compositor | To the registrar | Its menu |
+| --- | --- | --- | --- |
+| Qt 6.11 (FeatherPad 1.6) | the window's address | nothing | whole, at that address |
+| Qt 5.15 (Designer) | nothing; with KDE's theme for Qt, the address | its number and path | whole, at that path |
+| Electron 45, with `libdbusmenu-glib` | takes the interface, says nothing | a number and path for each window | filled as each menu opens |
+| Electron 45, without that library | the same | the same | none; it stays in its window |
+| GTK 4 (Text Editor; 2026-12-27) | not tried | nothing | a few action names, no `dbusmenu` |
 
-**Not known, and the largest risk:** whether Qt tells a Wayland window's address to our compositor. In Qt that may be
-done by KDE's platform plugin, which loads on KDE only. Trial before anything relies on it.
+- The name of the desktop (`XDG_CURRENT_DESKTOP`) makes no difference.
+- **Without the registrar's name** Qt 6 gives no address either, although the compositor offers the interface.
+- Qt 6 first gives an address that it takes back, before its window shows. Only the last one counts.
+- In every row the bus connection was the window's own process: check 4 of "Whose menu it is" passes there.
+- A press by `Event(id, "clicked")` opened the About window of both Qt apps, and ran the item of the right window in
+  Electron. Titles, shortcuts, gray and ticked came with all three.
+- An earlier trial found nothing from Electron. Its registrar answered no call, and Electron's menu library was missing.
+- The Flatpak base that Electron apps are built on carries that library (read in its manifest, not tried).
+
+**Not tried:** an app in a sandbox, where the bus sees Flatpak's proxy (T2367); X11 windows.
 
 `xdg-dbus-annotation`, the proposed standard for the same link, is not accepted yet. It would replace one file on each
 side.
 
 ## Build order
 
-1. **Trial:** a compositor with the KDE global, and a Qt and an Electron app, in a sandbox and outside. Do they call
-   `set_address`, and does the process check pass?
-2. **Kit core:** one published menu set a window, and stable item numbers.
+1. **Trial:** done outside a sandbox (above). In a sandbox: on an image (T2367).
+2. **Kit:** stable item numbers, what changed between two publications, and running an item by its number.
 3. **Compositor:** the global, the address on the feed, the hand-over.
-4. **`rouge-menus`:** registrar, checks, reading, limits. Both outside readers before it merges.
+4. **`rouge-menus`:** registrar (Qt 5 and Electron come only by it), checks, reading, limits. Both outside readers
+   before it merges.
 5. **Framework export**, with the sender check and addressed signals. Both outside readers.
 6. **Launcher:** the front app's commands (the round-2 design).
 7. **Bar:** menus that open and follow changes (D80).
 8. Menus in Files and Preview (apps).
-9. Later: X11 windows, GTK menus, `xdg-dbus-annotation`, icons.
+9. Later: apps that register several windows' menus, X11 windows, GTK menus, `xdg-dbus-annotation`, icons.
+
+Steps 6 and 7 are switched on together, since the name that both need takes Qt's and Electron's menus out of their
+windows.
 
 Checks, each seen to fail first: another sandboxed app is refused (with and without a talk permission); a call from a
 program that is not the desktop is refused; a window naming another app's menu shows none; no title on a broadcast;
@@ -187,6 +213,7 @@ By the coordinator of the framework, 2026-12-28:
 ## Open
 
 1. D151 names the proposed standard for our apps. This direction replaces that: the record and spec need the change.
-2. To be tried: Qt's and Electron's window link; on an image (T2367), the filter, and the bus (`dbus-daemon`) giving
-   the peer's `ProcessFD`, so that a process number used again is never taken for the old one.
+2. To be tried on an image (T2367): Qt's and Electron's menus from a sandbox, the filter, and the bus (`dbus-daemon`)
+   giving the peer's `ProcessFD`, so that a process number used again is never taken for the old one.
 3. An app must compute gray and ticked as of its own window while the launcher has the keyboard. To be checked.
+4. Which of an app's windows a registered menu belongs to, when a process registers several ("The registrar").
