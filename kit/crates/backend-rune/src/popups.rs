@@ -1302,10 +1302,6 @@ fn late_leave(h: &Host, at: Slot, s: &State, notes: Vec<PopupNotification>) -> V
     now
 }
 
-/// Each poll of the window: its popups stepped, with the window's state lent to their
-/// handlers. A popup closed by the display server (a press outside, the window losing focus)
-/// asks its overlay to close, as a modal overlay's outside press does: the overlay never closes
-/// itself.
 /// What the fields in popups hold: the text, the caret and what an input method is composing.
 /// A field is drawn from its editor as it was when the window's view last ran, and a key or a press
 /// in a popup changes the editor alone: where this differs once the popups were stepped, the view
@@ -1329,6 +1325,10 @@ fn held_in_fields(h: &Host, s: &State) -> u64 {
     })
 }
 
+/// Each poll of the window: its popups stepped, with the window's state lent to their
+/// handlers. A popup closed by the display server (a press outside, the window losing focus)
+/// asks its overlay to close, as a modal overlay's outside press does: the overlay never closes
+/// itself.
 pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
     if !enabled() {
         return false;
