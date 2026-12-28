@@ -128,6 +128,7 @@ function readAll(): void {
   if (!present || waiting.length === 0) {
     return;
   }
+  // `all` is a number: rouge-menus and the launcher must come from one commit.
   const asked = { menu: present, n: requests + 1 };
   if (reader?.say({ window: present.window, binding: present.binding, all: asked.n })) {
     requests = asked.n;
