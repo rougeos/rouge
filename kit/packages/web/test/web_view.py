@@ -23,7 +23,7 @@ number of steps it took, and its page is black.
     python3 packages/web/test/web_view.py   # Linux, after building test/app/webView.tsx
 
 Exit status: the number of failures."""
-import json, os, shutil, signal, stat, sys, tempfile, time
+import json, os, re, shutil, signal, stat, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -130,6 +130,16 @@ def shows(a):
     check("web.tab", wait_for(lambda: focused(a) == ["after"]), focused(a))
 
 
+def journal_lines(a):
+    """What the app wrote of its web engine to where its journal is."""
+    with open(a.err_path, errors="replace") as f:
+        return [line.strip() for line in f if line.startswith("kit: ") and "web" in line]
+
+
+def journal(a, pattern):
+    return sum(bool(re.fullmatch(pattern, line)) for line in journal_lines(a))
+
+
 def killed(a):
     click(a, "field")
     typed("abc")
@@ -151,6 +161,9 @@ def killed(a):
     # A new page counts from the start.
     click(a, "page")
     check("web.killed.input-again", new and wait_for(lambda: (t := title(a)) and t[1] == new[1] + 1), title(a))
+    # The engine's program went by itself: the app's journal says how.
+    said = within(5, lambda: journal(a, r"kit: the web engine ended by itself: signal 9, after [0-9.]+ s"))[0]
+    check("web.killed.journal", said == 1, (said, journal_lines(a)))
 
 
 def silent(a):
@@ -223,6 +236,9 @@ def lists():
         a.inspect.act("page-notice-reload")
         new = loaded(a, but=pid) if how == "killed" else within(10, lambda: notice(a) is None and out(a, "loading") == "no")[0]
         check(f"web.list.{how}", stopped[0] and bool(new) and wait_for(lambda: notice(a) is None) and is_page(middle(a)), (stopped, new, notice(a), middle(a)))
+    # One line for the page's process that a key ended, and nothing of its address.
+    said = within(5, lambda: journal(a, r"kit: a web page's process ended: crashed, code 11"))[0]
+    check("web.list.journal", said == 1 and not any("stand-in:" in line for line in journal_lines(a)), (said, journal_lines(a)))
     a.stop()
 
 

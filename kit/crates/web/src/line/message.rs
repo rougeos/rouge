@@ -104,6 +104,9 @@ pub enum ToApp {
         loading: bool,
         can_back: bool,
         can_forward: bool,
+        /// Why the page's process is gone, with [`Life::Crashed`] only. An older engine does not say.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ended: Option<Ended>,
     },
     LoadFailed { page: u32, address: String, reason: String },
     Picture(Picture),
@@ -172,6 +175,28 @@ pub enum Life {
     /// The page's own process is gone; the engine is not. A reload brings it back.
     Crashed,
     Closed,
+}
+
+/// How a page's process ended, as the engine's system says it. A number and one of a few words, so that
+/// nothing of the page can come with it to the app's journal.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+pub struct Ended {
+    pub cause: Cause,
+    pub code: i32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(rename_all = "kebab-case")]
+pub enum Cause {
+    Crashed,
+    Killed,
+    OutOfMemory,
+    DidNotStart,
+    Abnormal,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]

@@ -252,6 +252,11 @@ download's name is counted in its own bytes, as a folder does.
   writes its report of an engine that crashed, in `/Library/Logs/DiagnosticReports` and not in the person's own
   folder. The way to the system's services (the bootstrap port) and the permissions that a person gave are the
   app's there today, and the walls' task changes that.
+- **The app's journal says why something ended**, in lines of the app's own with nothing of a page in them
+  (T2438): `kit: the web engine ended by itself: signal 6, after 1.6 s` (or `exit code N`), and for a page's
+  process `kit: a web page's process ended: killed, code 9`, whose words are `crashed`, `killed`,
+  `out of memory`, `did not start`, `ended abnormally` or `unknown`. The second kind is at most 20 lines a
+  minute, then one that says there were more.
 - **All pages are in one engine**, so a page that ends the engine takes the others along. They come back
   one by one, each by its own reload or a new address.
 
