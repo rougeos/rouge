@@ -43,9 +43,10 @@ const DRAIN: usize = 64;
 const QUEUE: usize = 32;
 /// Looked at again though nothing is heard, while a card has a carrier:
 /// networkd says nothing when an address takes the place of one of the same
-/// kind. With no carrier there is nothing that is not told. The routers are
-/// asked about as often, at the same wake-up.
+/// kind. With no carrier there is nothing that is not told.
 const POLL: Duration = Duration::from_secs(15);
+/// The routers are asked about every other time: each asking starts a program.
+const ROUTER_EVERY: Duration = Duration::from_secs(30);
 /// Which routers do not answer (os/services/online).
 const ROUTER: &str = "/run/rouge-online/router";
 /// It reads two tables of the kernel's.
@@ -267,7 +268,7 @@ async fn watch(bus: Connection, places: Places, mut heard: Option<MessageStream>
                 if !is_watched {
                     silent.look(None);
                 } else if Instant::now() >= router_due {
-                    router_due = Instant::now() + POLL;
+                    router_due = Instant::now() + ROUTER_EVERY;
                     let found = routers(&places.router).await;
                     router_missed = if found.is_some() { 0 } else { router_missed + 1 };
                     if router_missed == 3 {

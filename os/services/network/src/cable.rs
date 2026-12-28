@@ -18,8 +18,9 @@ use tokio::time::Instant;
 /// The places of rouge-cable-write.
 pub const SLOTS: usize = 8;
 /// When an address is asked for again, after the cable went in (a switch that
-/// opens its port late), and until when.
-pub(crate) const AGAIN_AT: &[u64] = &[4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44];
+/// opens its port late), and until when. Not early: each asking begins anew, so
+/// an answer that is on its way is lost (specs/42-networks.md, section 2.2).
+pub(crate) const AGAIN_AT: &[u64] = &[30, 44];
 const AGAIN_UNTIL: Duration = Duration::from_secs(45);
 /// Silent for this long, then the card asks again.
 const SILENT_FOR: Duration = Duration::from_secs(60);

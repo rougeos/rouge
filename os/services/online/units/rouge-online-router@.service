@@ -7,7 +7,7 @@ CollectMode=inactive-or-failed
 
 [Service]
 ExecStart=/usr/libexec/rouge-online/rouge-online router
-# It runs four times a minute: its starts and ends are not for the log.
+# It runs twice a minute: its starts and ends are not for the log.
 LogLevelMax=notice
 # It reads nothing of whoever asks.
 StandardInput=null

@@ -10,7 +10,7 @@ ListenStream=/run/rouge-online/router
 SocketUser=rouge-network
 SocketMode=0600
 DirectoryMode=0755
-# Asked every 15 s; the rest is as for the other socket.
+# Asked every 30 s; the rest is as for the other socket.
 Accept=yes
 MaxConnections=2
 PollLimitIntervalSec=1s

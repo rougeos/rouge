@@ -79,15 +79,15 @@ fn a_ninth_card_has_no_place() {
 }
 
 #[test]
-fn a_cable_with_no_address_is_asked_again_every_4_s_until_45_s() {
+fn a_cable_with_no_address_is_asked_again_late_and_twice() {
     let mut bed = Bed::new();
     let cards = [card(2, "enp1", true, &[])];
     let asked: Vec<u64> = (0u64..80).filter(|s| bed.at(*s, &cards).contains(&Ask::Again { card: 2 })).collect();
-    assert_eq!(asked, [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44]);
+    assert_eq!(asked, [30, 44]);
     // Out and in: it begins anew.
     bed.at(80, &[card(2, "enp1", false, &[])]);
-    let asked: Vec<u64> = (81u64..90).filter(|s| bed.at(*s, &cards).contains(&Ask::Again { card: 2 })).collect();
-    assert_eq!(asked, [85, 89]);
+    let asked: Vec<u64> = (81u64..130).filter(|s| bed.at(*s, &cards).contains(&Ask::Again { card: 2 })).collect();
+    assert_eq!(asked, [111, 125]);
 }
 
 #[test]

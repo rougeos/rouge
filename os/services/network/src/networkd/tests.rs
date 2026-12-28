@@ -5,6 +5,7 @@ use std::os::unix::net::UnixListener;
 use std::sync::{Arc, Mutex};
 
 use futures_lite::StreamExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use zbus::MessageStream;
 
 use super::*;
@@ -182,4 +183,92 @@ fn what_is_said_of_the_routers() {
     });
     answers.join().unwrap();
     std::fs::remove_file(path).unwrap();
+}
+
+type Said = Arc<Mutex<Vec<(u64, String)>>>;
+
+/// The real watch over `seconds` of the tests' time, with a networkd that says
+/// `link` of its one card and nothing of itself. The program writes down what
+/// it is asked and when, refuses the first asking that begins with `refused`
+/// and does the rest.
+/// `slot`: whose the first place is at the start. `ends`: the stream of signals
+/// is closed just after a signal.
+fn watched(name: &str, link: Option<String>, slot: Option<&str>, refused: &'static str, ends: bool, seconds: u64) -> Vec<(u64, String)> {
+    let folder = sys_of(name, &["enp1"]);
+    let files = folder.join("files");
+    let place = files.join("50-rouge-cable-1.network.d");
+    std::fs::create_dir_all(&place).unwrap();
+    if let Some(of) = slot {
+        std::fs::write(place.join("10-rouge.conf"), format!("Name={of}\n")).unwrap();
+    }
+    let said = Said::default();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap();
+    runtime.block_on(async {
+        let names: &[&str] = if link.is_some() { &["enp1"] } else { &[] };
+        let bus = networkd(names, Arc::new(Mutex::new(vec![(2, link.map(Ok))]))).await;
+        let (ours, its) = tokio::net::UnixStream::pair().unwrap();
+        let server = zbus::connection::Builder::unix_stream(its).server(zbus::Guid::generate()).unwrap().p2p().build();
+        let client = zbus::connection::Builder::unix_stream(ours).p2p().build();
+        let (server, client) = tokio::join!(server, client);
+        let (server, client) = (server.unwrap(), client.unwrap());
+        let heard = MessageStream::from(&client);
+        let program = folder.join("program");
+        let listener = tokio::net::UnixListener::bind(&program).unwrap();
+        let start = Instant::now();
+        let (log, place) = (said.clone(), place.join("10-rouge.conf"));
+        tokio::spawn(async move {
+            let mut is_refused = false;
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut line = [0; 64];
+                let read = stream.read(&mut line).await.unwrap();
+                let line = String::from_utf8_lossy(&line[..read]).trim_end().to_string();
+                let is_done = is_refused || refused.is_empty() || !line.starts_with(refused);
+                is_refused |= !is_done;
+                if is_done && line.starts_with("give ") {
+                    std::fs::write(&place, "Name=enp1\n").unwrap();
+                } else if is_done && line.starts_with("free ") {
+                    std::fs::remove_file(&place).unwrap();
+                }
+                log.lock().unwrap().push((start.elapsed().as_secs(), line));
+                stream.write_all(if is_done { b"ok\n" } else { b"no\n" }).await.unwrap();
+            }
+        });
+        let places = Places { sys: folder.clone(), files, program, router: folder.join("no-router"), is_test: false };
+        tokio::spawn(watch(bus, places, Some(heard)));
+        if ends {
+            server.emit_signal(None::<()>, "/a", "org.freedesktop.DBus.Properties", "PropertiesChanged", &()).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            server.close().await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_secs(seconds)).await;
+    });
+    std::fs::remove_dir_all(folder).unwrap();
+    let said = said.lock().unwrap().clone();
+    said
+}
+
+fn bare(is_plugged: bool) -> Option<String> {
+    let link = WIRED.replace("enp1s0", "enp1").split(r#""Addresses""#).next().unwrap().trim_end().trim_end_matches(',').to_string() + "}";
+    Some(if is_plugged { link } else { link.replace(r#""CarrierState":"carrier""#, r#""CarrierState":"no-carrier""#) })
+}
+
+#[test]
+fn the_watch_wakes_by_itself_when_something_is_due() {
+    let at = |said: &[(u64, &str)]| said.iter().map(|(at, line)| (*at, line.to_string())).collect::<Vec<_>>();
+    let first = crate::cable::AGAIN_AT[0];
+    // After a place was given: the first asking again, and not at the next look.
+    assert_eq!(watched("after-give", bare(true), None, "", false, first + 2), at(&[(0, "give 2 1"), (first, "again 2")]));
+    // A refused giving, with no cable: nothing else would wake it.
+    assert_eq!(watched("no-give", bare(false), None, "give", false, 60), at(&[(0, "give 2 1"), (3, "give 2 1")]));
+    // A refused freeing, with no card at all.
+    assert_eq!(watched("no-free", None, Some("gone0"), "free", false, 60), at(&[(0, "free 1"), (3, "free 1")]));
+    // A refused asking again is not lost.
+    let said = watched("no-again", bare(true), None, "again", false, first + 4);
+    assert_eq!(said, at(&[(0, "give 2 1"), (first, "again 2"), (first + 3, "again 2")]));
+}
+
+#[test]
+fn a_stream_of_signals_that_ends_is_left() {
+    // It would not come to an end if the watch turned on it.
+    assert_eq!(watched("over", bare(false), Some("enp1"), "", true, 60), [(0, "give 2 1".to_string())]);
 }
