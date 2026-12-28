@@ -2332,7 +2332,8 @@ What a client can and cannot do today:
   and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
   holding the grab is allowed). A refused grab dismisses the popup. When a grabbing popup goes
   (its app closed it, Escape in a menu, or the app went), the keyboard goes in the same turn to
-  what is under it, the menu below it or its window, and once no grabbing popup is left the
+  what is under it, the menu below it or its window (or the layer surface that holds the keyboard
+  exclusively, while there is one: `give_keyboard`), and once no grabbing popup is left the
   pointer's grab ends too. A key and a click right after a menu closes then reach the window.
   Smithay's popup grabs, at the pin in `Cargo.toml`, look only at their next key or pointer event,
   so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
