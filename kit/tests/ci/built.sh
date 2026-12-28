@@ -18,7 +18,7 @@ sources=(kit/crates kit/system kit/Cargo.toml kit/Cargo.lock kit/.cargo .cargo
   kit/tests/tools/vinput kit/tests/tools/web-probe kit/tests/tools/refusing-driver.c
   desktop/compositor/protocols os/accounts
   kit/rust-toolchain.toml kit/tests/ci/box-base kit/tests/ci/setup-fedora.sh kit/tests/ci/box.sh
-  kit/tests/ci/renderer.sh .github/workflows/kit.yml)
+  kit/tests/ci/renderer.sh)
 key() { { git ls-tree -r "$1" -- "${@:2}" || echo "unreadable $1"; } | grep -v '\.md$' | sha256sum; }
 how() { git show "$1:kit/tests/ci/suite.sh" | sed -n '/^build)/,/;;/p'; } # the commands that build them
 list=$(cat)

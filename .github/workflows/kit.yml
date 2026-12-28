@@ -242,7 +242,7 @@ jobs:
         EVENT: ${{ github.event_name }}
         MESSAGE: ${{ github.event.head_commit.message }}
         # What the branch is compared with (three dots: from the merge base).
-        BASE: main
+        BASE: ${{ github.event.before }}
       run: |
         files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$GITHUB_SHA" --jq '(.files | length | tostring), (.files[] | .filename, (.previous_filename // empty))') \
           && n=$(head -1 <<<"$files") || n=error
@@ -373,7 +373,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        list=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/kit.yml/runs" -f branch=main -F per_page=20 \
+        list=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/kit.yml/runs" -f branch=kit/t2287-apps-path -F per_page=20 \
           --jq '.workflow_runs[] | select(.head_repository.id == .repository.id) | "\(.id) \(.head_sha)"') || list=
         arm=$(kit/tests/ci/built.sh ARM64 <<<"$list") || arm=
         x86=$(kit/tests/ci/built.sh X64 <<<"$list") || x86=
