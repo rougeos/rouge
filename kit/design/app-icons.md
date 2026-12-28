@@ -120,6 +120,16 @@ The owner judged the twelve icons drawn after the first four "too childish and n
 
 To check a new icon: render it at 64, 32 and 16 between Files and Mail, on light and dark. If it is the one that catches the eye, by weight, by size or by color inside the white, it breaks one of these.
 
+## Where an icon is shown
+
+One control of the library, `AppIcon`, draws an app's icon in every place (T2330; the owner, 2026-12-28: "Let's make sure we have a single control shared by dock/store/etc to show app icons so they have the same look everywhere."). A place says which app and how large, and nothing else. `size` is the side of the icon's box; our tile is 832 of 1024 of it.
+
+- **The file is drawn as it is.** Nothing is cut away or framed: a round icon stays round, and a margin or a shadow of its own stays. So an icon that fills its box to the edges looks larger than ours.
+- **A full square is given our tile.** A picture opaque into all four corners is made to be rounded by whoever shows it: it is drawn in our tile's place, with our corners and shadow (the owner, of the store, T508: "Make sure the app icons use curvature continuity, like our dock icons.").
+- **An app with no icon** has a plate of our tile's shape with the sign of a window.
+- **An app that does not answer** is darkened in its icon's own shape, with a spinner that stands still after 10 s. Other marks (a badge, a dot, the dock's running mark) are the place's.
+- **A small place** is decoded at its own size up to 20 pt; above that places share pictures of 48 and 96 pt.
+
 ## Sizes and what changes when small
 
 The icons are drawn once, at 1024, and shown at 256, 128, 64 and 56 (the dock), 48, 32 and 16.
