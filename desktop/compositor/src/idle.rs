@@ -96,6 +96,13 @@ impl<K: Clone + PartialEq> Rule<K> {
         }
     }
 
+    /// Another time, counted from now, and told to it anew though it was told.
+    fn again(&mut self, key: &K, timeout: Option<Duration>, now: Duration) {
+        for a in self.asked.iter_mut().filter(|a| a.key == *key) {
+            (a.timeout, a.since, a.idle) = (timeout, now, false);
+        }
+    }
+
     /// It is told now, whatever its time and whatever keeps the screen on;
     /// whether it was told before.
     fn told(&mut self, key: &K) -> bool {
@@ -157,6 +164,17 @@ enum Who {
     Notice(ExtIdleNotificationV1),
     /// The login service (away.rs).
     System,
+    /// Ourselves: what the screen does then (unused.rs).
+    Screen(Due),
+}
+
+/// What is due at the screen (unused.rs). The locked screen's dark counts input alone: nothing of an
+/// app is on a locked screen to keep it on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Due {
+    Dim,
+    Lock,
+    Dark,
 }
 
 pub struct Idle {
@@ -180,7 +198,7 @@ impl Idle {
     /// For the check: the timer's wake-ups, the requests there are, whether
     /// something keeps the screen on.
     pub fn report(&self) -> (u64, usize, bool) {
-        (self.wakes, self.rule.asked.len(), self.rule.awake)
+        (self.wakes, self.rule.asked.iter().filter(|a| !matches!(a.key, Who::Screen(_))).count(), self.rule.awake)
     }
 
     pub fn is_kept_on(&self) -> bool {
@@ -235,6 +253,7 @@ impl Comp {
     /// there is told now that someone is.
     pub fn person_input(&mut self) {
         self.sleep_draws();
+        self.unused_input();
         let now = self.start.elapsed();
         self.away.input(now);
         for who in self.idle.rule.input(now) {
@@ -248,7 +267,25 @@ impl Comp {
             Who::Notice(n) if is_idle => n.idled(),
             Who::Notice(n) => n.resumed(),
             Who::System => self.away_say(is_idle),
+            // After the timer's own turn: what follows may ask for other times, which moves it.
+            Who::Screen(due) if is_idle => {
+                self.handle.insert_idle(move |state| state.unused_due(due, true));
+            }
+            Who::Screen(due) => self.unused_due(due, false),
         }
+    }
+
+    /// The screen's own times, none of them asked for yet (unused.rs).
+    pub fn idle_ask_ours(&mut self) {
+        let now = self.start.elapsed();
+        for due in [Due::Dim, Due::Lock, Due::Dark] {
+            self.idle.rule.ask(Who::Screen(due), None, due == Due::Dark, now);
+        }
+    }
+
+    pub fn idle_again(&mut self, due: Due, timeout: Option<Duration>) {
+        self.idle.rule.again(&Who::Screen(due), timeout, self.start.elapsed());
+        self.idle_timer();
     }
 
     /// The login service is told too, after `timeout` (None: only after a wake
@@ -276,6 +313,9 @@ impl Comp {
     /// Something on the screen keeps it on, or nothing does (awake.rs).
     pub fn idle_kept_on(&mut self, on: bool) {
         if self.idle.rule.keep_awake(on, self.start.elapsed()) {
+            if on {
+                self.unused_kept_on();
+            }
             self.idle_timer();
         }
     }

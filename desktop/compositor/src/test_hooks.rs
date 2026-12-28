@@ -75,6 +75,8 @@ hooks! {
     TakenMs = "ROUGE_COMPOSITOR_TEST_TAKEN_MS",
     ToolkitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS",
     TypedMs = "ROUGE_COMPOSITOR_TEST_TYPED_MS",
+    // How long a second of unused.rs's times is.
+    ScreenSecondMs = "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS",
     // scanout_check.rs says what each of these orders does.
     #[cfg(feature = "scanout-check")]
     ScanoutCardNode = "ROUGE_SCANOUT_CHECK_CARD_NODE",

@@ -597,6 +597,24 @@ shares no build with the renderer.
   - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
     45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
     says of it goes nowhere.
+- **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
+  `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
+  600), followed while the compositor runs.
+  - 15 s before it the screens dim to half, in 1 s (at once with reduced motion). The first touch takes
+    the dim away and goes where it was meant.
+  - At the time the screen locks and goes dark. Where the password cannot be checked it goes dark and
+    stays open. An app that keeps the screen on (below) holds the dim and the lock.
+  - A locked screen, however it was locked, goes dark one minute after the last input.
+  - **Dark** is each screen's CRTC inactive, with its mode, connector and picture kept, once the cover
+    is what is on it. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
+    on one card with one HDMI screen (T2205).
+  - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
+    reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
+    into the password's field. A lid, a new screen, a wake and the session's return light it too.
+  - **Lit again** with a picture drawn then, in the commit that makes the CRTC active, so that none
+    from before the dark is shown. All CRTCs go dark in one commit.
+  - **A monitor that leaves the bus when dark** (DisplayPort) reads as a pulled cable: with more than
+    one screen, today's code moves its windows to the main one. Not handled yet.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -721,7 +739,7 @@ shares no build with the renderer.
     Unlike a `--shell` line, it gets a clean environment: `HOME`, `USER`, `LOGNAME`,
     `XDG_RUNTIME_DIR`, `XDG_SESSION_ID`, `XDG_SEAT`, the user's four base folders
     (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`), `LANG`, `LANGUAGE`,
-    `KIT_LANG`, every `LC_*`, `TZ` and `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and
+    `PANGO_LANGUAGE`, `KIT_LANG`, every `LC_*`, `TZ` and `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and
     the two Wayland variables; nothing else (no `NODE_*`, `LD_*`, other `KIT_*`, `XDG_DATA_DIRS` or
     `XDG_CONFIG_DIRS`), so that a variable planted in the session's environment cannot run code
     in a process with shell rights. The four base folders are passed because on our image the
@@ -2020,6 +2038,9 @@ What a client can and cannot do today:
     One that came back by itself and was not seen since counts too, while it is that large. A window that its app
     closes and opens again under the same name is a new one, and counts once it is seen. Whether a picture has anything
     in it is not asked (that would mean reading its pixels), so a fully see-through window counts.
+  - **Who tells an end:** the login service (a shutdown or a restart) and the account service (a sign-out). The
+    record is frozen at their word, so the apps may end while the compositor is still there. A bare stop of the
+    session's unit is told by neither and may lose windows: only those that went in its last 5 s still count.
   - **The order:** first the app that had the keyboard, alone, then the others from the front to the back, two at a
     time. The next one is started as a window of the one before shows, as that one is over, or 3 s after its
     start. A window that has not shown 60 s after its app's start is given up. An app that nobody has started
@@ -3420,7 +3441,7 @@ non-breaking space does not split, `order = +10` and a file of comments only are
 not UTF-8 is logged, and "removed" only when there was a piece (A5); a piece from a folder does
 not see `NODE_OPTIONS` or `LD_PRELOAD` planted in the compositor's environment and sees
 `XDG_RUNTIME_DIR`, `PATH=/usr/bin` and the four base folders but not `XDG_DATA_DIRS`, while a
-`--shell` line keeps them, and that it is given `KIT_LANG` (B6); standard input is
+`--shell` line keeps them, and that it is given `KIT_LANG` and `PANGO_LANGUAGE` (B6); standard input is
 `/dev/null` (B7); with test-only faults (`ROUGE_COMPOSITOR_TEST_FAULT`, headless and
 `ROUGE_COMPOSITOR_TEST_INPUT=1` only), a child whose watch fails is killed, reaped and counted, a
 restart that cannot be scheduled leaves the piece stopped, and a child whose error output is not

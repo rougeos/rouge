@@ -62,6 +62,16 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
+**Back in a live page (T2253, T2254).** On Linux arm64, a single Kit WebView opened *The outer islands* in the separate browser engine. Following a link to *A winter crossing* enabled Back. Back restored the original title and address and enabled Forward.
+
+In a second trial the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. Each trial requested the two articles once each. The view kept its starting address throughout.
+
+**Two visits to the same article (T2257).** The left view followed a link to *A winter crossing*. The right view had opened that article directly. Both showed the same title and address, but only the left could go back. Its Back and Forward actions left the right view unchanged. Closing the right view left the first one able to go back and follow the link again.
+
+**A draft when switching tabs (T2263).** In a second Linux arm64 trial, the reader typed *west* into the article on the left and *east* into the one on the right. Removing the left WebView and creating it again at the same address made another request. The new document opened with an empty field and no Back history. The right document kept its draft throughout.
+
+Use this pair to check switching away and returning to a live tab. If a Favorite resumes that tab, the draft and Back history should survive there too. Opening the saved address after closing the tab is a separate action. The trial used temporary local pages in the real Kit engine. It did not test profile storage or recovery after quitting.
+
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
 
 **Reopening the app (T2226, D501).** In a trial with generated histories, Personal and Studio reopened the same article in tab 3. Each profile had its own previous page. Studio also had a Forward entry. Even within Personal, the same number and address could later refer to an unrelated tab. A distinct identity for each opening kept the Favorite attached to the original tab until Close. The saved front page survived Close.

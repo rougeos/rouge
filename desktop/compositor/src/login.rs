@@ -1,5 +1,9 @@
 //! What the login service says, and what it is told.
 //!
+//! Our session is to be locked: its own "Lock" signal, which other programs ask the login
+//! service for, locks by the same rule as the key (lock.rs, `lock_order`). "Unlock" is ignored:
+//! only the password opens (docs/proposals/lock-and-sign-in.md, section 7).
+//!
 //! The machine sleeps: it says so before it does, and waits for the same kind of line, held for
 //! a sleep. The compositor holds one all the time, and lets it go once nothing of the desktop is
 //! on a screen (lock.rs). A new one is taken as the machine is awake again, and asked for again
@@ -44,7 +48,7 @@ use zbus::{
     Connection, MatchRule, Message, MessageStream, Proxy,
     export::futures_core::Stream,
     message::Type,
-    zvariant::{OwnedFd, OwnedValue},
+    zvariant::{OwnedFd, OwnedObjectPath, OwnedValue},
 };
 
 use crate::state::Comp;
@@ -71,17 +75,28 @@ enum Told {
     Awake,
     /// We hold a line for the next sleep.
     Held,
+    /// Our session is to be locked.
+    Lock,
 }
 
 /// What there is to do next, on the thread.
 enum Next {
     /// A word of the login service's.
     Said(Message),
+    /// One about our session.
+    Ours(Message),
     /// Its name has another connection, or none.
     Owner(Message),
     IsNobody(bool),
     /// It is time to ask again for the line for a sleep.
     Again,
+}
+
+/// What one start of the login service is heard on.
+struct Words {
+    manager: MessageStream,
+    /// Our session's. None: it does not say which that is.
+    session: Option<MessageStream>,
 }
 
 /// What stands, whichever connection it is said on.
@@ -109,6 +124,8 @@ pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<bool>
             Event::Msg(Told::Sleeps(line)) => state.sleep_coming(line),
             Event::Msg(Told::Awake) => state.sleep_over(),
             Event::Msg(Told::Held) => state.sleep_held(),
+            // (Refused, it says so in the log.)
+            Event::Msg(Told::Lock) => drop(state.lock_order("the login service")),
             Event::Closed => {}
         })
         .map_err(|e| e.to_string())?;
@@ -158,10 +175,15 @@ async fn follow(tell: &Sender<Told>, says: &mut UnboundedReceiver<bool>, held: &
         }
         let next = poll_fn(|cx| {
             // (What it said before its name went is taken first.)
-            if let Some(words) = &mut words
-                && let Poll::Ready(word) = next_of(words, cx)
-            {
-                return Poll::Ready(word.map(Next::Said));
+            if let Some(words) = &mut words {
+                if let Poll::Ready(word) = next_of(&mut words.manager, cx) {
+                    return Poll::Ready(word.map(Next::Said));
+                }
+                if let Some(session) = &mut words.session
+                    && let Poll::Ready(word) = next_of(session, cx)
+                {
+                    return Poll::Ready(word.map(Next::Ours));
+                }
             }
             if let Poll::Ready(change) = next_of(&mut owners, cx) {
                 return Poll::Ready(change.map(Next::Owner));
@@ -180,6 +202,14 @@ async fn follow(tell: &Sender<Told>, says: &mut UnboundedReceiver<bool>, held: &
                 Some("PrepareForShutdown") => Told::TakenBack,
                 Some("PrepareForSleep") if word.body().deserialize()? => Told::Sleeps(held.sleep.take()),
                 Some("PrepareForSleep") => Told::Awake,
+                _ => continue,
+            },
+            Next::Ours(word) => match word.header().member().map(|m| m.as_str()) {
+                Some("Lock") => Told::Lock,
+                Some("Unlock") => {
+                    tracing::info!("the login service says to unlock: ignored, only the password opens");
+                    continue;
+                }
                 _ => continue,
             },
             Next::Owner(change) => {
@@ -208,7 +238,7 @@ async fn follow(tell: &Sender<Told>, says: &mut UnboundedReceiver<bool>, held: &
             Told::TakenBack => held.is_ending = false,
             Told::Sleeps(_) => held.is_sleeping = true,
             Told::Awake => held.is_sleeping = false,
-            Told::Held => {}
+            Told::Held | Told::Lock => {}
         }
         let is_awake = matches!(told, Told::Awake);
         if tell.send(told).is_err() {
@@ -255,13 +285,15 @@ async fn owner_now(bus: &Connection) -> zbus::Result<String> {
 }
 
 /// With the connection that has the name now: what it says from here on. None without one.
-async fn begin(login: &Proxy<'_>, ours: &Proxy<'_>, owner: &str, tell: &Sender<Told>, held: &mut Held) -> zbus::Result<Option<MessageStream>> {
+async fn begin(login: &Proxy<'_>, ours: &Proxy<'_>, owner: &str, tell: &Sender<Told>, held: &mut Held) -> zbus::Result<Option<Words>> {
     if owner.is_empty() {
         return Ok(None);
     }
     // Heard before anything is asked, so that no word is missed.
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(owner)?.path(PATH)?.interface(MANAGER)?.build();
-    let words = MessageStream::for_match_rule(rule, login.connection(), None).await?;
+    let manager = MessageStream::for_match_rule(rule, login.connection(), None).await?;
+    let session = session_words(login, owner).await;
+    let session = session.inspect_err(|e| tracing::warn!("the login service does not say which session is ours, and cannot ask for the lock: {e}")).ok();
     if !held.is_ending {
         if is_preparing(login.connection(), owner, "PreparingForShutdown").await {
             held.is_ending = true;
@@ -286,7 +318,14 @@ async fn begin(login: &Proxy<'_>, ours: &Proxy<'_>, owner: &str, tell: &Sender<T
     if let Some(is_so) = held.is_nobody {
         hint(ours, is_so, held).await;
     }
-    Ok(Some(words))
+    Ok(Some(Words { manager, session }))
+}
+
+/// What is said of our session alone. (Its signals are sent from its own path, not from "auto".)
+async fn session_words(login: &Proxy<'_>, owner: &str) -> zbus::Result<MessageStream> {
+    let path: OwnedObjectPath = login.call("GetSession", &("auto",)).await?;
+    let rule = MatchRule::builder().msg_type(Type::Signal).sender(owner)?.path(path.as_ref())?.interface("org.freedesktop.login1.Session")?.build();
+    MessageStream::for_match_rule(rule.to_owned(), login.connection(), None).await
 }
 
 /// Whether the machine stops or sleeps already, by the property `of` that.

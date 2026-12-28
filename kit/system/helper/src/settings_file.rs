@@ -6,6 +6,8 @@
 //!   this one writes it.
 //! - `keyboard.settings`, `keyboard.json`: which key is for shortcuts (D257). The portal service
 //!   and the compositor read it.
+//! - `screen.settings`, `screen.json`: how long with no input until the screen locks (T2205). The
+//!   compositor reads it.
 //! - `network.settings`, `network.json`: whether the desktop looks for sign-in pages (T2160). A
 //!   file of this one that cannot be taken is told as not known, never as nothing set.
 //!
@@ -45,6 +47,7 @@ pub struct Kind {
 
 pub const APPEARANCE: Kind = Kind { family: "appearance", source: "appearance.settings", file: "appearance.json", takes: appearance, is_unknown_when_bad: false };
 pub const KEYBOARD: Kind = Kind { family: "keyboard", source: "keyboard.settings", file: "keyboard.json", takes: keyboard, is_unknown_when_bad: false };
+pub const SCREEN: Kind = Kind { family: "screen", source: "screen.settings", file: "screen.json", takes: screen, is_unknown_when_bad: false };
 pub const NETWORK: Kind = Kind { family: "network", source: "network.settings", file: "network.json", takes: network, is_unknown_when_bad: true };
 
 /// The portal service takes no larger file.
@@ -193,6 +196,11 @@ fn appearance(key: &str, value: &Json) -> Option<bool> {
 
 fn keyboard(key: &str, value: &Json) -> Option<bool> {
     (key == "shortcutKey").then(|| matches!(value.as_str(), Some("command" | "control")))
+}
+
+/// The compositor takes these, and reads anything else as ten minutes (unused.rs).
+fn screen(key: &str, value: &Json) -> Option<bool> {
+    (key == "lockAfter").then(|| value.as_str() == Some("never") || value.as_u64().is_some_and(|s| (30..=86400).contains(&s)))
 }
 
 fn network(key: &str, value: &Json) -> Option<bool> {

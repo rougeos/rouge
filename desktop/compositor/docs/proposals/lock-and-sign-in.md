@@ -396,6 +396,15 @@ gives no new tries. [OS]
 | Another program asks through the login service | "Lock" locks. **"Unlock" is ignored,** and said in the log. Nothing of ours uses it [OS] | |
 | By itself, after 10 minutes without a touch | The screen dims 15 s before, and any touch stops it. Then it goes dark, and is locked. Each person can change the time or turn it off. An app that keeps the screen on keeps it from locking too; the menu bar shows which one, and it can be stopped there | Yes (the owner, 2026-12-26). Built in step 11 |
 
+**Dark, as step 11 builds it:**
+
+- A screen is switched off by its CRTC alone (ACTIVE), so that it keeps its place, and lit again by the commit of a
+  picture drawn then. A locked screen goes dark one minute after the last input, however it was locked.
+- The first input on a dark screen only lights it. At the lock a key is typed into the password's field as well.
+- **A monitor that leaves the bus when dark** (some on DisplayPort) reads as a pulled cable. Today's code then moves
+  its windows to the main screen, at once. Keeping them until the screen is lit and the connector has stayed gone for
+  a few seconds is a piece of its own, not built.
+
 **Sleep, step by step** (D for the login service's part):
 
 1. The compositor holds a "delay" lock on sleep all the time. The service says that sleep is coming and waits for it, 5
@@ -416,8 +425,8 @@ is built without the wait for the lock program's frame, which comes with step 5.
   gone, the graphics card hangs) an old picture may show for a moment at waking. Step 6's check looks for that over many
   cycles.
 - **Two conditions for the lid** [OS]: the compositor never holds the lid itself, and a screen that is off for idleness
-  is switched off but keeps its place on the card. Otherwise the login service counts the screens wrongly. Nothing
-  switches a screen off for idleness today (R): the first to do it is step 11, and it holds the second condition.
+  is switched off but keeps its place on the card. Otherwise the login service counts the screens wrongly. Step 11 is
+  the first to switch one off for idleness, and it holds the second condition.
 - systemd freezes the session during sleep, on every image today [OS]. For Nvidia's driver that is to be turned off
   (spec 22); step 3's "stops drawing" is what holds there.
 

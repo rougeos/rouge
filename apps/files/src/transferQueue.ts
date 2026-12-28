@@ -120,12 +120,19 @@ interface Job {
   readonly request: TransferAttempt;
   readonly binding: TransferBinding | undefined;
   isClaimed?: boolean;
-  conflictSave?: ReturnType<typeof setTimeout>;
+  answerSave?: ReturnType<typeof setTimeout>;
   committedBytes?: number;
   controller?: AbortController;
   result?: TransferResult;
   conflict?: TransferConflict;
   row?: QueuedTransfer;
+}
+
+function clearAnswerSave(job: Job) {
+  if (job.answerSave !== undefined) {
+    clearTimeout(job.answerSave);
+    job.answerSave = undefined;
+  }
 }
 
 function isUnfinished({ result }: Job) {
@@ -143,7 +150,7 @@ function resultPhase(result: TransferResult) {
 }
 
 const MAX_RUNNING = 2;
-const CONFLICT_SAVE_DELAY_MS = 100;
+const ANSWER_SAVE_DELAY_MS = 100;
 
 export class TransferQueue {
   readonly requests: TransferRequests | undefined;
@@ -303,6 +310,7 @@ export class TransferQueue {
     // Close admission and dispatch before abort listeners can call back.
     this.waiting.clear();
     for (const job of this.jobs.values()) {
+      clearAnswerSave(job);
       if (job.controller) {
         job.controller.abort();
       } else if (isUnfinished(job)) {
@@ -356,6 +364,9 @@ export class TransferQueue {
       if (shouldQuit) {
         try {
           this.host.quit();
+          for (const job of this.jobs.values()) {
+            clearAnswerSave(job);
+          }
         } catch {
           this.quit = undefined;
         }
@@ -482,7 +493,7 @@ export class TransferQueue {
     next.committedBytes = previous.committedBytes;
     const accept = () => {
       if (this.isStopping || this.jobs.get(request.id) !== previous) return;
-      if (previous.conflictSave !== undefined) clearTimeout(previous.conflictSave);
+      clearAnswerSave(previous);
       this.jobs.set(request.id, next);
       if (!next.result) this.waiting.add(next);
       this.schedule();
@@ -503,6 +514,7 @@ export class TransferQueue {
       } catch {
         return;
       }
+      clearAnswerSave(job);
       this.jobs.delete(shown.id);
       this.meter.remove(shown.id);
       this.notify();
@@ -633,10 +645,7 @@ export class TransferQueue {
   }
 
   private record(job: Job, result: TransferResult) {
-    if (job.conflictSave !== undefined) {
-      clearTimeout(job.conflictSave);
-      job.conflictSave = undefined;
-    }
+    clearAnswerSave(job);
     const previous = job.result;
     job.row = undefined;
     // The same result identifies this attempt for every view and action.
@@ -661,13 +670,19 @@ export class TransferQueue {
           // Leave the durable claim as evidence if the answer cannot be saved.
         }
       };
-      // An unsaved conflict keeps Finish waiting without an actionable row.
-      // Give only this write one more chance. Never dispatch the job again.
-      if (save() === "busy" && observed.kind === "exists" && !this.isStopping) {
-        job.conflictSave = setTimeout(() => {
-          job.conflictSave = undefined;
-          if (!this.isStopping && this.jobs.get(id) === job && job.result === observed) save();
-        }, CONFLICT_SAVE_DELAY_MS);
+      // The same writer can block both jobs. Give each live claim one more
+      // chance to save its own answer, without repeating the operation.
+      if (save() === "busy" && job.isClaimed && !this.isStopping) {
+        const timer = setTimeout(() => {
+          if (job.answerSave !== timer) {
+            return;
+          }
+          job.answerSave = undefined;
+          if (!this.isStopping && this.jobs.get(id) === job && job.result === observed) {
+            save();
+          }
+        }, ANSWER_SAVE_DELAY_MS);
+        job.answerSave = timer;
       }
     }
   }
