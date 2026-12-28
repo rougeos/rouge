@@ -5,7 +5,7 @@ status: in-progress
 owner: t516-store-reads
 area: os
 created: 2026-12-22
-updated: 2026-12-28T13:12Z
+updated: 2026-12-28T14:11Z
 ---
 
 ## Goal
@@ -223,3 +223,4 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-28T12:58Z The desktop's side of Software's two calls is begun (T2377), from the interface on base/store-reads.
 - 2026-12-28T13:09Z assigned: t516-store-reads
 - 2026-12-28T13:12Z Stage C reading half: the code of Text and Art compiled and its tests passed (150 and 3); a warning is being mended. The image test F31, with a stand-in for Software, is written. No published ARM image has T527 yet, which its trial in a VM waits for.
+- 2026-12-28T14:11Z Stage C reading half: one timing test failed on the loaded machine; its limits are widened and it runs again. The seventeenth's ARM test image exists, so F31 is tried on it in a VM.

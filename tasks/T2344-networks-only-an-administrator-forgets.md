@@ -5,7 +5,7 @@ status: in-progress
 owner: t2344-network-rules
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:56Z
+updated: 2026-12-28T14:12Z
 parent: T197
 ---
 
@@ -74,3 +74,6 @@ The fourth rule, that only the person at the screen changes networks, is built.
 - 2026-12-28T13:56Z For later, not in this piece:
   - Which account calls is asked of the account service on the thread that joins networks, up to 2 s each time. It belongs on the caller's own thread, once a call, as the question about administrators is
   - NW26: one check that the service's log has no "not told when another person comes to the screen". Since the service then looks every 10 s, the test's waits of 15 s would no longer show that the notice is missing
+- 2026-12-28T14:12Z All 90 unit tests pass and clippy is clean on abb6e833d, x86_64. Each of the 15 repairs was taken out once, and its test went red
+  - One of them went red only after its test was made to wait until it is quiet: two lines, committed locally, not read yet
+- 2026-12-28T14:12Z Open: a change that root's own tools make to a saved network in the same moment as the service writes to it can be lost. A repair is written and not applied: it rests on a number that NetworkManager is said to compare, and that could not be seen at work here in two tries

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1546-signature
 area: os
 created: 2026-12-27
-updated: 2026-12-28T13:56Z
+updated: 2026-12-28T14:02Z
 parent: T1546
 ---
 
@@ -48,3 +48,5 @@ Publishing a Mac image for development is decided (D187), and publishing under r
 - 2026-12-27T15:46Z blocked: On main. The first publication for Macs waits for the owner's answer on the images' names (T2074).
 - 2026-12-28T05:49Z blocked: The Mac's image gets a name of its own first (T2074, D449), with the seventeenth joint branch. The first publication from main follows right after that landing.
 - 2026-12-28T13:56Z unblocked
+- 2026-12-28T14:02Z started
+- 2026-12-28T14:02Z The first publication from main has started, by hand: run 52310679686, on c7099415f. It is read for Apple's firmware before anything is pushed.
