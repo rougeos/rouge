@@ -112,7 +112,8 @@ jobs:
         sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
         python3 -I test/engine-limits-check.py --target target/checked 2>&1 | tee -a ../../build/engine-limits-check.log
         [ "${PIPESTATUS[0]}" = 0 ] || rc=1
-        python3 -B ../../kit/trial-t1922/faults.py limits room-unbounded file-unbounded memory-unbounded core files-seen session-seen outlives || rc=1
+        sudo python3 -B ../../kit/trial-t1922/core.py || rc=1
+        python3 -B ../../kit/trial-t1922/faults.py limits memory-unbounded core processes memory-uncounted outlives || rc=1
         tail -1 ../../build/engine-limits-check.log >> "$GITHUB_STEP_SUMMARY"
         exit "$rc"
     # The word that a frame is on the screen (T1934), which the sign-in waits for, asked of the
