@@ -13,6 +13,7 @@ use zbus::message::{Header, Message, Type};
 use zbus::zvariant::{DynamicType, ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MessageStream};
 
+use crate::messages::PairedBy;
 use crate::model::{Adapter, Dev, Picture};
 
 const SOCKET: &str = "/run/dbus/system_bus_socket";
@@ -324,7 +325,7 @@ fn picture(objects: &Objects) -> Picture {
         .iter()
         .filter_map(|(path, o)| Some((path.as_str(), o.get(ADAPTER)?)))
         .min_by_key(|(path, _)| (path.len(), *path))
-        .map(|(path, all)| (Adapter { path: path.to_owned(), is_powered: is(all, "Powered"), is_pairable: is(all, "Pairable") }, is(all, "Discovering")));
+        .map(|(path, all)| (Adapter { path: path.to_owned(), address: text(all, "Address").to_owned(), is_powered: is(all, "Powered"), is_pairable: is(all, "Pairable") }, is(all, "Discovering")));
     let Some((adapter, is_searching)) = adapter else { return Picture::default() };
     let mut devices: Vec<Dev> = objects
         .iter()
@@ -338,6 +339,7 @@ fn picture(objects: &Objects) -> Picture {
                 icon: text(all, "Icon").to_owned(),
                 is_paired: is(all, "Paired"),
                 is_trusted: is(all, "Trusted"),
+                paired_by: PairedBy::Unknown,
                 is_connected: is(all, "Connected"),
                 is_heard: is_searching && all.contains_key("RSSI"),
                 battery,

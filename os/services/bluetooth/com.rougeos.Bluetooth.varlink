@@ -19,16 +19,14 @@
 # calls. While the screen is locked, a person's calls that change anything are
 # refused.
 #
-# Two points are the owner's and are open. Each has a lean, and nothing here
-# decides it:
-#   - Where pairing happens. Lean: in a small window of the desktop's, from the
-#     menu; Settings shows the same later. The calls are the same either way.
-#   - Who may forget a device that others use too. Lean: whoever is at the
-#     screen, with a sentence that says it is forgotten for everyone. A caller
-#     reads Device.may and does not work it out for itself.
+# One point is the owner's and is open, with a lean that nothing here decides:
+# where pairing happens. Lean: in a small window of the desktop's, from the
+# menu; Settings shows the same later. The calls are the same either way.
 #
-# No reply's error text, no log line and no file of the service's holds a
-# device's name or address. A device's address is never given to a caller.
+# No reply, no log line and no file that others can read holds a device's name
+# or address. The service keeps the address, with the account that paired it,
+# in a folder that is its own alone. A device's address is never given to a
+# caller.
 #
 # New fields, words, reasons and errors may come. Pass over a field you do not
 # know. Take a reason you do not know for the plain meaning of its error, and a
@@ -84,10 +82,17 @@ type Power (on, on_for_keyboard, off, off_by_switch, no_adapter)
 
 type Link (not_connected, connecting, connected)
 
+# Who paired it. me: the caller. another: another account. unknown: from the
+# setup of the computer, from before, by root, or by an account that is gone;
+# it counts as another's. No name, no number of an account.
+type PairedBy (me, another, unknown)
+
 type Device (
   # Made by the service, 1 to 64 letters and digits. Not the address, and
   # nothing to keep: after a restart of the service it may be another, and a
-  # call with an old one is Refused `changed`.
+  # call with an old one is Refused `changed`. A device that is forgotten and
+  # paired again has another one, so a call with the old one is Refused
+  # `changed`: it never forgets a pairing that the caller has not seen.
   device: string,
   # Absent: the device gives none. Show the word for its kind.
   name: ?Name,
@@ -111,7 +116,9 @@ type Device (
   # Watch: two keyboards can each be false here and both go.
   is_last_keyboard: bool,
   is_last_pointer: bool,
-  # What the caller may do with it: connect, disconnect, forget.
+  paired_by: PairedBy,
+  # What the caller may do with it: connect, disconnect, forget. `forget`: for
+  # whoever paired it, and for an administrator.
   may: []string
 )
 
@@ -148,7 +155,12 @@ method Connect(device: string) -> ()
 # On a device that is not connected: no error.
 method Disconnect(device: string) -> ()
 
-# The computer forgets the device, for everybody who uses it.
+# The computer forgets the device, for everybody who uses it. It belongs to
+# whoever paired it first, for as long as the pairing stands: they and an
+# administrator may (asked anew at each call). Anybody else: Refused
+# `not_administrator`.
+# To come: instead of that refusal, this same call has the desktop ask for an
+# administrator, waits for the answer, and ends done or Refused `declined`.
 method Forget(device: string) -> ()
 
 
@@ -252,6 +264,8 @@ method Search(session: string) -> ()
 #     the setup of a new computer may not add, or `may` does not have the word
 #   locked: the screen is locked
 #   changed: no such device, found, session or question, or not any more
+#   not_administrator: only an administrator may, for a device that somebody
+#     else paired
 #   value: `field` cannot be like that
 error Refused (reason: string, field: ?string)
 

@@ -73,6 +73,16 @@ pub enum Link {
     Connected,
 }
 
+/// Who paired it first, for the one who is told: never a name or a number.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PairedBy {
+    Me,
+    Another,
+    #[default]
+    Unknown,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Device {
     pub device: String,
@@ -84,6 +94,7 @@ pub struct Device {
     pub has_failed: bool,
     pub is_last_keyboard: bool,
     pub is_last_pointer: bool,
+    pub paired_by: PairedBy,
     pub may: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub battery: Option<u8>,
@@ -179,6 +190,8 @@ pub enum Refused {
     NotAllowed,
     Locked,
     Changed,
+    /// Only an administrator may: somebody else paired the device.
+    NotAdministrator,
     Value(&'static str),
 }
 
@@ -221,6 +234,7 @@ impl Fault {
                     Refused::NotAllowed => ("not_allowed", None),
                     Refused::Locked => ("locked", None),
                     Refused::Changed => ("changed", None),
+                    Refused::NotAdministrator => ("not_administrator", None),
                     Refused::Value(field) => ("value", Some(field)),
                 };
                 let mut p = serde_json::json!({ "reason": reason });
@@ -419,7 +433,7 @@ mod tests {
 
     fn faults() -> Vec<Fault> {
         use Fault::{BadRequest, NotKnown};
-        let refused = [Refused::NotAllowed, Refused::Locked, Refused::Changed, Refused::Value("code")].map(Fault::Refused);
+        let refused = [Refused::NotAllowed, Refused::Locked, Refused::Changed, Refused::NotAdministrator, Refused::Value("code")].map(Fault::Refused);
         let unavailable = [Unavailable::NoAdapter, Unavailable::Off, Unavailable::HeldOff, Unavailable::NotRunning, Unavailable::Busy, Unavailable::Failed]
             .map(Fault::Unavailable);
         let stopped = [Stopped::Locked, Stopped::Sleep, Stopped::Behind, Stopped::Off, Stopped::NoAdapter, Stopped::NotRunning, Stopped::TooLong]

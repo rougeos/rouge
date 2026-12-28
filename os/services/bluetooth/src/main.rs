@@ -12,16 +12,20 @@
 mod bus;
 mod core;
 mod file;
+// Which folder an account has now: the same code as the permissions' answers.
+#[path = "../../answers/src/folder.rs"]
+mod folder;
 mod hub;
 mod inputs;
 mod messages;
 mod model;
+mod people;
 mod screen;
 
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
@@ -29,6 +33,7 @@ use std::time::{Duration, Instant};
 
 use rouge_peer::{ReadError, Slots, read_message, write_message};
 
+use folder::Folders;
 use hub::{Hub, Order};
 use messages::{Call, Fault, Refused, Unavailable, done, reply};
 use screen::Who;
@@ -99,7 +104,8 @@ impl Service {
     }
 
     /// The last reply, or None when nobody is left to hear it.
-    fn answer(&self, s: &mut UnixStream, who: Who) -> Option<String> {
+    /// `is_administrator` takes up to 2 s, and is asked anew where it matters.
+    fn answer(&self, s: &mut UnixStream, who: Who, is_administrator: &dyn Fn() -> bool) -> Option<String> {
         // Before anything is read: the silent connections of others would hold
         // their places for as long as a message may take.
         // A caller that the socket was started for waits for the first look.
@@ -121,12 +127,13 @@ impl Service {
         let Some(from) = process_of(s) else { return Some(NOT_ALLOWED.text()) };
         match messages::parse(&message) {
             Err(fault) => Some(fault.text()),
-            Ok(Call::Watch) => self.watch(s, who),
+            Ok(Call::Watch) => self.watch(s, who, is_administrator()),
             Ok(Call::Add) => self.add(s, who, from),
             Ok(call) => {
                 let time = if matches!(call, Call::Connect { .. }) { CONNECT_TIME } else { OTHER_TIME };
                 let (tell, told) = sync_channel(1);
-                if self.hub.orders.send(Order::Call { who, from, call, tell }).is_err() {
+                let by_administrator = matches!(call, Call::Forget { .. }) && is_administrator();
+                if self.hub.orders.send(Order::Call { who, from, call, by_administrator, tell }).is_err() {
                     return Some(Fault::Unavailable(Unavailable::Failed).text());
                 }
                 Some(match told.recv_timeout(time) {
@@ -139,20 +146,20 @@ impl Service {
         }
     }
 
-    fn watch(&self, s: &mut UnixStream, who: Who) -> Option<String> {
+    fn watch(&self, s: &mut UnixStream, who: Who, is_administrator: bool) -> Option<String> {
         // While it is open things are looked at by the clock, and the first
         // reply has had a look of its own.
         let (tell, told) = sync_channel(1);
         self.hub.orders.send(Order::Watching { tell }).ok()?;
         let end = match told.recv_timeout(OTHER_TIME) {
-            Ok(()) => self.watched(s, who),
+            Ok(()) => self.watched(s, who, is_administrator),
             Err(_) => Some(Fault::NotKnown.text()),
         };
         let _ = self.hub.orders.send(Order::Unwatched);
         end
     }
 
-    fn watched(&self, s: &mut UnixStream, who: Who) -> Option<String> {
+    fn watched(&self, s: &mut UnixStream, who: Who, is_administrator: bool) -> Option<String> {
         let mut sent = None;
         loop {
             let (turn, now) = {
@@ -161,7 +168,7 @@ impl Service {
                     return Some(NOT_ALLOWED.text());
                 }
                 let list = if who.sees() == model::For::Setup { &told.setup } else { &told.person };
-                (told.turn, list.clone())
+                (told.turn, list.clone().map(|list| screen::for_caller(list, who, is_administrator)))
             };
             let Some(now) = now else { return Some(Fault::Unavailable(Unavailable::NotRunning).text()) };
             if sent.as_ref() != Some(&now) {
@@ -221,8 +228,8 @@ impl Service {
         }
     }
 
-    fn attend(&self, s: &mut UnixStream, who: Who) {
-        let Some(text) = self.answer(s, who) else { return };
+    fn attend(&self, s: &mut UnixStream, who: Who, is_administrator: &dyn Fn() -> bool) {
+        let Some(text) = self.answer(s, who, is_administrator) else { return };
         if text == NOT_ALLOWED.text() {
             // It costs a caller nothing: logged sparingly, so that nobody can
             // fill the journal.
@@ -247,7 +254,10 @@ fn run() -> Result<(), String> {
         .spawn(move || {
             let slots = Slots::new(PER_UID, TOTAL);
             let refusal = NOT_ALLOWED.text().into_bytes();
-            let e = rouge_peer::serve(&listener, &slots, refusal, move |mut s, caller| service.attend(&mut s, Who::of(&caller)));
+            let e = rouge_peer::serve(&listener, &slots, refusal, move |mut s, caller| {
+                let who = Who::of(&caller);
+                service.attend(&mut s, who, &|| who == Who::Root || caller.is_administrator());
+            });
             rouge_peer::log!("rouge-bluetooth: accepting: {e}");
             std::process::exit(1);
         })
@@ -256,7 +266,7 @@ fn run() -> Result<(), String> {
     tokio::task::LocalSet::new().block_on(&runtime, async move {
         let (tell, heard) = tokio::sync::mpsc::unbounded_channel();
         let bus = bus::Bus::new(tell).await?;
-        core::run(bus, hub, Path::new(FOLDER), state_dir, PathBuf::from("/sys"), heard, orders_rx).await
+        core::run(bus, hub, Path::new(FOLDER), state_dir, Folders::default(), heard, orders_rx).await
     })
 }
 

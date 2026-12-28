@@ -15,7 +15,7 @@ use crate::screen::Who;
 /// What somebody asks for. `from` is the caller's process, `tell` hears how it
 /// ended: once.
 pub enum Order {
-    Call { who: Who, from: u64, call: Call, tell: SyncSender<Result<(), Fault>> },
+    Call { who: Who, from: u64, call: Call, by_administrator: bool, tell: SyncSender<Result<(), Fault>> },
     /// Answered with the session's name.
     Add { who: Who, from: u64, tell: SyncSender<Result<String, Fault>> },
     /// A Watch has begun: answered once everything has been read anew.

@@ -5,7 +5,7 @@
 use rouge_peer::{Caller, Kind};
 
 use crate::bus::Screen;
-use crate::messages::{Fault, Refused};
+use crate::messages::{Fault, PairedBy, Refused, Watched};
 use crate::model::For;
 
 /// People's accounts, and the user of the setup's screens
@@ -47,6 +47,26 @@ pub fn may(who: Who, screen: Option<&Screen>) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether a person is at the screen, and not the setup or a sign-in screen.
+pub fn is_person(screen: &Screen) -> bool {
+    screen.class.starts_with("user") && PEOPLE.contains(&screen.uid)
+}
+
+/// The list as this caller has it. It is made for the person at the screen:
+/// root is nobody's "me". An administrator may forget each device.
+pub fn for_caller(mut list: Watched, who: Who, is_administrator: bool) -> Watched {
+    for device in &mut list.devices {
+        if who == Who::Root && device.paired_by == PairedBy::Me {
+            device.paired_by = PairedBy::Another;
+        }
+        // The setup of a new computer may do nothing with a device.
+        if is_administrator && !device.may.is_empty() && !device.may.iter().any(|m| m == "forget") {
+            device.may.push("forget".into());
+        }
+    }
+    list
 }
 
 /// And whether this one may change something now.

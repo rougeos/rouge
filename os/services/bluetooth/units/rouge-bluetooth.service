@@ -9,9 +9,9 @@ After=rouge-bluetooth.socket
 # so that the one pairing agent is BlueZ's from the start and the state file is
 # there, also with no adapter. No order towards bluetooth.service:
 # it waits for BlueZ by itself.
-# The one bit that it keeps (that the person switched Bluetooth off) is in the
-# machine area. With no area the service runs all the same, as BlueZ does
-# (T896), and the bit lasts until the computer starts again: a computer whose
+# What it keeps (that the person switched Bluetooth off, and who paired which
+# device) is in the machine area. With no area the service runs all the same,
+# as BlueZ does (T896), and both last until the computer starts again: a computer whose
 # area does not open must not be left without a way to pair a keyboard. So no
 # Requires= and no AssertPathIsMountPoint=.
 Wants=rouge-machine-area.service
@@ -78,10 +78,10 @@ SystemCallErrorNumber=EPERM
 # No code typed for a device in a core file.
 LimitCORE=0
 # Its numbers: 42 threads, made at the start (the main one, the accepting
-# one, and PER_UID + TOTAL = 8 + 32 that serve), and a few to spare, so that
-# one of a library's would not end it. It starts no program.
+# one, and PER_UID + TOTAL = 8 + 32 that serve), 16 more for the questions
+# whether somebody is an administrator, and two to spare. It starts no program.
 MemoryMax=64M
 MemorySwapMax=0
-TasksMax=48
+TasksMax=60
 Restart=on-failure
 RestartSec=1

@@ -202,7 +202,7 @@ def t_bluetooth_questions():
 
 
 def t_bluetooth_service():
-    """BS1 to BS4, BS6 to BS12: rouge-bluetooth with the virtual controllers
+    """BS1 to BS4, BS6 to BS13: rouge-bluetooth with the virtual controllers
     (task T2252, os/docs/bluetooth-service.md). The guest's part is in
     bluetooth-service-guest.py."""
     titles = {
@@ -223,6 +223,8 @@ def t_bluetooth_service():
         "BS11": ("Connect, Disconnect and Forget", "Each is so when it is answered; a forgotten device is in no list"),
         "BS8": ("Only the person at the screen and root are served", "Somebody behind, a sandboxed app and a system service are refused and "
                 "change nothing"),
+        "BS13": ("A device is its pairer's to forget", "Another person is refused unless an administrator; paired anew, the old name does "
+                 "nothing; with the account gone it is nobody's"),
         "BS9": ("The service and BlueZ may be killed and started again", "Switched off stays off; after each kill a pairing works, with "
                 "the service's agent"),
         "BS10": ("No name and no address is written down", "After a pairing neither is in the state file or the service's log"),

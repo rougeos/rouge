@@ -2,6 +2,7 @@
 //! The one thread that drives BlueZ: what is under way, what is told, and what
 //! happens in the middle of it.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
@@ -14,12 +15,14 @@ use zbus::message::Message;
 
 use crate::bus::{Ask, Bus, Fault as Lost, Heard, Screen};
 use crate::file::{self, StateFile};
+use crate::folder::Folders;
 use crate::hub::{Hub, Order};
 use crate::inputs;
 use crate::messages::{
-    Added, Call, End, Ended, Fault, Name, Pairing, Power, Question, QuestionKind, Refused, State, Stopped, Unavailable,
+    Added, Call, End, Ended, Fault, Name, PairedBy, Pairing, Power, Question, QuestionKind, Refused, State, Stopped, Unavailable,
     Watched,
 };
+use crate::people::{Account, People};
 use crate::model::{self, Besides, For, Kind, Names, Picture, Rows};
 use crate::screen::{self, Who};
 
@@ -50,8 +53,17 @@ const OFF: &str = "off";
 
 enum Done {
     /// A call that changes something is over.
-    Call { tell: SyncSender<Result<(), Fault>>, connected: Option<String>, end: Result<(), Fault> },
+    Call { tell: SyncSender<Result<(), Fault>>, then: Then, end: Result<(), Fault> },
     Paired { turn: u64, path: String, end: Result<(), Lost> },
+}
+
+/// What the end of a call changes here.
+enum Then {
+    Nothing,
+    /// A Connect to this device is over.
+    Connected(String),
+    /// This device was to be forgotten.
+    Forgot(String),
 }
 
 struct Asked {
@@ -115,6 +127,11 @@ pub struct Core {
     switched_off_again: Option<Instant>,
     /// The adapter from which BlueZ's starting "pairable" has been taken.
     unpairable: Option<String>,
+    people: People,
+    /// The account of the person at the screen.
+    person: Option<Account>,
+    /// The devices that were paired at the last look.
+    paired_paths: BTreeSet<String>,
     /// Switched off by the person, and kept.
     is_off_kept: bool,
     /// An adapter that has come is still to be set as the person left it.
@@ -125,9 +142,11 @@ pub struct Core {
     counted: u64,
 }
 
-pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys: PathBuf, mut heard: UnboundedReceiver<Heard>, mut orders: UnboundedReceiver<Order>) -> Result<(), String> {
+pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, folders: Folders, mut heard: UnboundedReceiver<Heard>, mut orders: UnboundedReceiver<Order>) -> Result<(), String> {
     let file = StateFile::new(folder).map_err(|e| format!("the state file: {e}"))?;
     let is_off_kept = was_off(rouge_peer::state::load(&state_dir, OFF, 4));
+    let sys = folders.sys.clone();
+    let people = People::new(state_dir.clone(), folders);
     let (done, mut done_rx) = unbounded_channel();
     let mut core = Core {
         bus,
@@ -150,6 +169,9 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys
         seen: None,
         switched_off_again: None,
         unpairable: None,
+        people,
+        person: None,
+        paired_paths: BTreeSet::new(),
         is_off_kept,
         is_to_be_set: true,
         was_on_for_keyboard: false,
@@ -283,12 +305,64 @@ impl Core {
                 Err(e) => log!("rouge-bluetooth: the adapter stays pairable: {}", e.name()),
             }
         }
+        self.who_paired();
         if let Some(p) = &self.picture {
             let there = |path: &str| p.devices.iter().any(|d| d.path == path);
             let kept = self.add.as_ref().map(|a| a.rows.paths().map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
             self.names.keep(|path| there(path) || kept.iter().any(|k| k == path));
             // A failure is told until something happens to the device.
             self.failed.retain(|path| p.devices.iter().any(|d| d.path == *path && !d.is_connected));
+        }
+    }
+
+    /// What a pairing is kept under: the adapter's address and the device's
+    /// part of its path (`dev_` and the address).
+    fn pairing_of(&self, device: &str) -> Option<String> {
+        let adapter = self.picture.as_ref()?.adapter.as_ref()?;
+        Some(format!("{}/{}", adapter.address, device.rsplit('/').next()?))
+    }
+
+    /// Who paired each device, told from the person at the screen. A device
+    /// that is not paired is nobody's, and another thing than it was.
+    fn who_paired(&mut self) {
+        match self.screen.as_ref().filter(|s| screen::is_person(s)).map(|s| s.uid) {
+            None => self.person = None,
+            Some(uid) if self.person.as_ref().is_some_and(|a| a.number() == uid) => {}
+            // Not told while their folder cannot be: asked at the next look.
+            Some(uid) => {
+                self.person = self.people.account(uid).ok();
+                if let Some(account) = &self.person {
+                    self.people.came(account);
+                }
+            }
+        }
+        let Some(picture) = &self.picture else { return };
+        let pairing = self.add.as_ref().and_then(|a| a.pairing.as_ref()).map(|p| p.path.clone());
+        let devices: Vec<(String, bool, Option<String>)> =
+            picture.devices.iter().map(|d| (d.path.clone(), d.is_paired, self.pairing_of(&d.path))).collect();
+        let mut by = Vec::new();
+        for (path, is_paired, key) in devices {
+            let Some(key) = key else { continue };
+            if !is_paired {
+                if pairing.as_ref() != Some(&path) {
+                    self.people.set(&key, None);
+                }
+                if self.paired_paths.remove(&path) {
+                    self.names.forget(&path);
+                }
+                continue;
+            }
+            by.push((path.clone(), match self.people.by(&key) {
+                None => PairedBy::Unknown,
+                Some(a) if self.person.as_ref() == Some(a) => PairedBy::Me,
+                Some(_) => PairedBy::Another,
+            }));
+            self.paired_paths.insert(path);
+        }
+        if let Some(picture) = &mut self.picture {
+            for device in &mut picture.devices {
+                device.paired_by = by.iter().find(|(p, _)| *p == device.path).map_or(PairedBy::Unknown, |(_, by)| *by);
+            }
         }
     }
 
@@ -465,13 +539,13 @@ impl Core {
                     self.hub.tell(|t| t.add = None);
                 }
             }
-            Order::Call { who, from, call, tell } => {
+            Order::Call { who, from, call, by_administrator, tell } => {
                 self.look().await;
                 if let Err(e) = screen::may_change(who, self.screen.as_ref()) {
                     let _ = tell.send(Err(e));
                     return;
                 }
-                self.call(who, from, call, tell).await;
+                self.call(who, from, call, by_administrator, tell).await;
             }
         }
     }
@@ -528,7 +602,7 @@ impl Core {
         dev.map(|d| (d.path.clone(), d.is_connected)).ok_or(Fault::Refused(Refused::Changed))
     }
 
-    async fn call(&mut self, who: Who, from: u64, call: Call, tell: SyncSender<Result<(), Fault>>) {
+    async fn call(&mut self, who: Who, from: u64, call: Call, by_administrator: bool, tell: SyncSender<Result<(), Fault>>) {
         // The setup of a new computer does nothing with a paired device.
         if who.sees() == For::Setup && matches!(call, Call::Connect { .. } | Call::Disconnect { .. } | Call::Forget { .. }) {
             let _ = tell.send(Err(Fault::Refused(Refused::NotAllowed)));
@@ -541,7 +615,7 @@ impl Core {
                 Ok((path, false)) => {
                     self.failed.retain(|p| *p != path);
                     self.connecting.push(path.clone());
-                    self.spawn(tell, Some(path.clone()), move |bus| async move { bus.connect(&path, CONNECT).await });
+                    self.spawn(tell, Then::Connected(path.clone()), move |bus| async move { bus.connect(&path, CONNECT).await });
                     return;
                 }
                 Err(e) => Err(e),
@@ -549,15 +623,19 @@ impl Core {
             Call::Disconnect { device } => match self.ready().map(|_| ()).and_then(|()| self.paired(&device)) {
                 Ok((_, false)) => Ok(()),
                 Ok((path, true)) => {
-                    self.spawn(tell, None, move |bus| async move { bus.disconnect(&path).await });
+                    self.spawn(tell, Then::Nothing, move |bus| async move { bus.disconnect(&path).await });
                     return;
                 }
                 Err(e) => Err(e),
             },
             Call::Forget { device } => match self.ready().map(str::to_owned).and_then(|a| Ok((a, self.paired(&device)?.0))) {
                 Ok((adapter, path)) => {
-                    self.spawn(tell, None, move |bus| async move { bus.remove(&adapter, &path).await });
-                    return;
+                    let is_theirs = self.picture.as_ref().is_some_and(|p| p.devices.iter().any(|d| d.path == path && d.paired_by == PairedBy::Me));
+                    if is_theirs || by_administrator {
+                        self.spawn(tell, Then::Forgot(path.clone()), move |bus| async move { bus.remove(&adapter, &path).await });
+                        return;
+                    }
+                    Err(Fault::Refused(Refused::NotAdministrator))
                 }
                 Err(e) => Err(e),
             },
@@ -572,7 +650,7 @@ impl Core {
         let _ = tell.send(end);
     }
 
-    fn spawn<F>(&self, tell: SyncSender<Result<(), Fault>>, connected: Option<String>, what: impl FnOnce(Bus) -> F + 'static)
+    fn spawn<F>(&self, tell: SyncSender<Result<(), Fault>>, then: Then, what: impl FnOnce(Bus) -> F + 'static)
     where
         F: Future<Output = Result<(), Lost>> + 'static,
     {
@@ -582,7 +660,7 @@ impl Core {
                 log!("rouge-bluetooth: a call did not succeed: {}", e.name());
                 if e == Lost::Lost { Fault::NotKnown } else { Fault::Unavailable(Unavailable::Failed) }
             });
-            let _ = done.send(Done::Call { tell, connected, end });
+            let _ = done.send(Done::Call { tell, then, end });
         });
     }
 
@@ -653,9 +731,20 @@ impl Core {
             return Err(Fault::Refused(Refused::NotAllowed));
         }
         let path = row.path;
+        let who_is_a_person = add.who.sees() == For::Person;
         self.counted += 1;
         let turn = self.counted;
         let adapter = self.ready()?.to_owned();
+        // Whose it will be, written before BlueZ is asked: there is no moment
+        // at which it is paired and not noted. From the setup, or by root:
+        // nobody's.
+        let by = match self.add.as_ref().map(|a| a.who) {
+            Some(Who::Program(uid)) if who_is_a_person => self.people.account(uid).ok(),
+            _ => None,
+        };
+        if let Some(key) = self.pairing_of(&path) {
+            self.people.set(&key, by);
+        }
         if let Some(add) = &mut self.add {
             // From here on the row stays, whatever BlueZ's list loses, until
             // the device is paired.
@@ -789,14 +878,26 @@ impl Core {
 
     async fn finish(&mut self, done: Done) {
         match done {
-            Done::Call { tell, connected, end } => {
-                if let Some(path) = connected {
-                    // One of them: another call may still be under way.
-                    if let Some(at) = self.connecting.iter().position(|p| *p == path) {
-                        self.connecting.remove(at);
+            Done::Call { tell, then, end } => {
+                match then {
+                    Then::Nothing => {}
+                    Then::Connected(path) => {
+                        // One of them: another call may still be under way.
+                        if let Some(at) = self.connecting.iter().position(|p| *p == path) {
+                            self.connecting.remove(at);
+                        }
+                        if end.is_err() {
+                            self.failed.push(path);
+                        }
                     }
-                    if end.is_err() {
-                        self.failed.push(path);
+                    Then::Forgot(path) => {
+                        if end.is_ok() {
+                            if let Some(key) = self.pairing_of(&path) {
+                                self.people.set(&key, None);
+                            }
+                            self.names.forget(&path);
+                            self.paired_paths.remove(&path);
+                        }
                     }
                 }
                 self.look().await;
@@ -809,6 +910,12 @@ impl Core {
                 let is_its = self.add.as_ref().and_then(|a| a.pairing.as_ref()).is_some_and(|p| p.turn == turn);
                 if !is_its && end.is_ok() && let Err(e) = self.bus.set_trusted(&path).await {
                     log!("rouge-bluetooth: a paired device is not trusted: {}", e.name());
+                }
+                // A pairing that failed leaves no note, unless the device
+                // is being paired again.
+                let is_again = !is_its && self.add.as_ref().and_then(|a| a.pairing.as_ref()).is_some_and(|p| p.path == path);
+                if end.is_err() && !is_again && let Some(key) = self.pairing_of(&path) {
+                    self.people.set(&key, None);
                 }
                 self.paired_end(turn, end).await
             }

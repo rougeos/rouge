@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use crate::messages::{DEVICES_MAX, Device, FOUND_MAX, Found, Link, Name, Power, Watched};
+use crate::messages::{DEVICES_MAX, Device, FOUND_MAX, Found, Link, Name, PairedBy, Power, Watched};
 pub use crate::messages::Kind;
 
 /// BlueZ's list, read whole.
@@ -17,6 +17,7 @@ pub struct Picture {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Adapter {
     pub path: String,
+    pub address: String,
     pub is_powered: bool,
     pub is_pairable: bool,
 }
@@ -30,6 +31,8 @@ pub struct Dev {
     pub icon: String,
     pub is_paired: bool,
     pub is_trusted: bool,
+    /// Who paired it, seen from the person at the screen (people.rs).
+    pub paired_by: PairedBy,
     pub is_connected: bool,
     /// Heard during the search that runs: it may be listed.
     pub is_heard: bool,
@@ -109,6 +112,11 @@ impl Names {
         self.known.iter().find(|(_, g)| g.id == id).map(|(p, _)| p.as_str())
     }
 
+    /// This one is another thing from now on: the next look names it anew.
+    pub fn forget(&mut self, path: &str) {
+        self.known.remove(path);
+    }
+
     /// Forgets those that are gone.
     pub fn keep(&mut self, is_there: impl Fn(&str) -> bool) {
         self.known.retain(|path, _| is_there(path));
@@ -159,7 +167,12 @@ pub fn devices(picture: &Picture, names: &mut Names, connecting: &[String], fail
                 has_failed: !is_connected && failed.contains(&d.path),
                 is_last_keyboard: is_connected && kind == Kind::Keyboard && keyboards == 1 && !besides.has_keyboard,
                 is_last_pointer: is_connected && kind == Kind::Mouse && pointers == 1 && !besides.has_pointer,
-                may: if who == For::Person { ["connect", "disconnect", "forget"].map(String::from).to_vec() } else { Vec::new() },
+                paired_by: d.paired_by,
+                may: match who {
+                    For::Person if d.paired_by == PairedBy::Me => ["connect", "disconnect", "forget"].map(String::from).to_vec(),
+                    For::Person => ["connect", "disconnect"].map(String::from).to_vec(),
+                    For::Setup => Vec::new(),
+                },
                 battery: d.battery.filter(|_| is_connected),
             }
         })
@@ -281,7 +294,7 @@ mod tests {
     }
 
     fn on(devices: Vec<Dev>) -> Picture {
-        Picture { adapter: Some(Adapter { path: "/a".into(), is_powered: true, is_pairable: false }), devices }
+        Picture { adapter: Some(Adapter { path: "/a".into(), is_powered: true, ..Adapter::default() }), devices }
     }
 
     #[test]

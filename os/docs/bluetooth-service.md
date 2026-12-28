@@ -4,7 +4,7 @@
 
 The service stands between the desktop and BlueZ. It holds the one pairing agent, registered from the computer's start, and keeps one bit of its own, that the person switched Bluetooth off: BlueZ does not remember it, and switches every adapter on as it starts. Pairings are BlueZ's, in the machine area (T896).
 
-**Two points are the owner's and are open:** where pairing happens (lean: a small window of the desktop's now, Settings later), and who may forget a device that others use too (lean: whoever is at the screen, with a sentence that says so). Neither is decided by the interface: the calls are the same wherever the window is, and `may` says who can forget.
+**One point is the owner's and is open:** where pairing happens (lean: a small window of the desktop's now, Settings later). The calls are the same wherever the window is.
 
 ## Who may call
 
@@ -13,7 +13,7 @@ The kernel says who calls; who is at the screen is the login service's word, ask
 | Caller | May |
 | --- | --- |
 | The person at the screen, outside a sandbox (the desktop and their other programs alike, [D183](../../decisions/D183-an-apps-name-only-restricts.md)) | everything; while the screen is locked only `Watch` |
-| An administrator | at the screen: as any person there. Elsewhere: nothing, as for them. (If the owner keeps `Forget` for administrators, this row gets it.) |
+| An administrator | at the screen: as any person there. Elsewhere: nothing, as for them. |
 | Root | everything, at any time |
 | Before anyone has signed in: the setup of a new computer, while it has no account and is at the screen | `Watch`, `Add`, `Search`, `Pair`, `Answer`, `Cancel`, `SetPower`; keyboards and pointers only |
 | Before a sign-in otherwise (the sign-in screen), somebody signed in behind or from afar, a system service | nothing |
@@ -36,6 +36,19 @@ The state file is for everyone and has no name in it.
 One `Add` runs in the computer at a time. `Pair`, `Answer`, `Cancel` and `Search` are taken only from the process that holds the `Add`. After a pairing that did not succeed, the service keeps the device's row, though BlueZ may drop the device for a moment.
 
 **How long a question stands.** 30 seconds, then it is cancelled (`timed_out`). A number to type on a new keyboard has 55 seconds, anew with each digit the device tells, and 2 minutes at most. That is under what BlueZ 5.88 allows: it waits 60 seconds for an agent to answer (`REQUEST_TIMEOUT`, `src/agent.c`), and puts no limit of its own on showing a number. The kernel can end sooner: over Low Energy it gives a pairing up 30 seconds after its own last message (`SMP_TIMEOUT`), and what is typed does not start that anew.
+
+## Who may forget a device
+
+A device is its pairer's to forget, and an administrator's (D465, the same as for Wi-Fi). `Watch` says `me`, `another` or `unknown`, and never who; `may` has `forget` for those who may.
+
+- **Whose it is** is written before BlueZ is asked to pair, so there is no moment at which a device is paired and not noted. A pairing that fails leaves no note, and a note for a device that is not paired is dropped.
+- **It stays the first one's.** The service lets nobody pair a paired device again: it is not among `found`, and a paired device that asks to pair anew is refused by the agent.
+- **An account that is gone** stays in the file until the next start of the service or the next change of person. Then its devices are `unknown`. Where its number was given again, they read `another` until the new person first comes to the screen, and never `me`.
+- **A file that cannot be read** counts as empty, and the log says so: each device is `unknown`.
+- **What it keeps of people.** Account numbers, folders' UUIDs, and the addresses of adapters and devices, in a folder that it alone can enter. No name of a person or a device.
+- **A forgotten and newly paired device** has another `device` in the list, so a call from a page that shows the old pairing is Refused `changed`.
+
+**Not written yet:** a way for somebody who is no administrator to have one agree to `Forget`, with their password: the call then ends done or Refused `declined`. It waits for the second stage of T878.
 
 ## In the middle
 
@@ -85,6 +98,7 @@ In the unit tests, against a BlueZ of their own, every line of `examples.jsonl` 
 | BS10 | No name and no address in the service's log or the file | |
 | BS11 | `Connect`, `Disconnect`, `Forget` | |
 | BS12 | With nobody watching the service hardly wakes; with a `Watch` open it does | the look by the clock always on |
+| BS13 | A device is its pairer's to forget: somebody else is refused unless an administrator; forgotten and paired again, the old name does nothing | |
 
 Three were seen red, each once, on a virtual machine on a Mac; the others have not been. That the setup of a new computer adds keyboards and pointers only, and that a question about a device other than the one being paired is refused, the unit tests check.
 

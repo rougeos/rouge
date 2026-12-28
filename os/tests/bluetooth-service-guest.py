@@ -11,7 +11,7 @@ as root after btvirt:
 The computer is the first virtual controller, the device to pair with the
 second, over Low Energy, with a bluetoothctl of the test's as its agent. The
 last line printed by `run` is {"BS1": {check: bool}, ...}, for BS1 to BS4 and BS6
-to BS12."""
+to BS13."""
 import importlib.util
 import json
 import os
@@ -452,11 +452,83 @@ def asleep():
     print(json.dumps(out))
 
 
+def listed(who):
+    """The devices as this person's Watch has them: who paired each, and
+    whether the caller may forget it."""
+    return ask(who, watch=True).get("parameters", {}).get("devices", [])
+
+
+def whose(who, word):
+    """The one device, once it reads `word` there."""
+    def look():
+        rows = listed(who)
+        return rows[0] if len(rows) == 1 and rows[0].get("paired_by") == word else None
+
+    return until(look, 15) or {"rows": listed(who)}
+
+
+def pairs_anew(who, check):
+    pair.forget()
+    time.sleep(2)
+    device = Device()
+    done = pairing(who, device, True)
+    check("BS13", f"{who} pairs", done.get("last", {}).get("ended", {}).get("end") == "paired", done)
+    ask(who, close=True)
+    return device
+
+
+def known(path):
+    return path in pair.busctl("tree", "org.bluez", "--list").stdout.split()
+
+
+def bs13(check):
+    path = f"/org/bluez/hci0/dev_{pair.adapter(1, 'Address').replace(':', '_')}"
+    front("ann")
+    device = pairs_anew("ann", check)
+    mine = whose("ann", "me")
+    check("BS13", "whoever paired it reads me, and may forget it", "forget" in mine.get("may", []), mine)
+    front("bob")
+    theirs = whose("bob", "another")
+    check("BS13", "another person reads another, and may not", "may" in theirs and "forget" not in theirs["may"], theirs)
+    got = ask("bob", call=["Forget", {"device": theirs.get("device", "")}])
+    check("BS13", "and is refused, with nothing forgotten", error(got) == ("Refused", "not_administrator") and known(path), got)
+    sh("rouge-accounts", "admin", "bob", "on", timeout=60)
+    admin = whose("bob", "another")
+    check("BS13", "an administrator may, from the next look on", "forget" in admin.get("may", []), admin)
+    got = ask("bob", call=["Forget", {"device": admin.get("device", "")}])
+    check("BS13", "and does", "error" not in got and not known(path), got)
+    sh("rouge-accounts", "admin", "bob", "off", timeout=60)
+    device.stop()
+
+    # Carol pairs it anew: the name that the others have seen does nothing.
+    PEOPLE["carol"] = 9
+    sign_in("carol")
+    front("carol")
+    device = pairs_anew("carol", check)
+    front("ann")
+    now = whose("ann", "another")
+    check("BS13", "paired anew it has another name", now.get("device") not in (None, mine.get("device")), [mine, now])
+    got = ask("ann", call=["Forget", {"device": mine.get("device", "")}])
+    check("BS13", "and the old one does nothing", error(got) == ("Refused", "changed") and known(path), got)
+
+    # Carol's account is removed.
+    sh("systemctl", "stop", "bs-carol")
+    sh("rouge-accounts", "signout", "carol", timeout=100)
+    sh("rouge-accounts", "wipe", "carol", timeout=100)
+    front("bob")
+    front("ann")
+    gone = whose("ann", "unknown")
+    check("BS13", "once the account is gone, nobody knows who paired it", "may" in gone and "forget" not in gone["may"], gone)
+    pair.forget()
+    time.sleep(2)
+    device.stop()
+
+
 def run():
     os.makedirs(RUN, exist_ok=True)
     os.chmod(RUN, 0o1777)
     names()
-    out, log, check = results("BS1", "BS2", "BS3", "BS4", "BS6", "BS7", "BS8", "BS9", "BS10", "BS11", "BS12")
+    out, log, check = results("BS1", "BS2", "BS3", "BS4", "BS6", "BS7", "BS8", "BS9", "BS10", "BS11", "BS12", "BS13")
 
     # First, while the second controller is still as it starts, and with no Add.
     bs6(check)
@@ -517,6 +589,9 @@ def run():
           not any(w in state() + log_text for w in (NAME, address, address.replace(":", "_"))), log_text[-600:])
 
     interruptions(check)
+
+    bs13(check)
+    front("ann")
 
     check("BS8", "somebody signed in behind is refused", error(ask("bob", watch=True)) == ("Refused", "not_allowed")
           and error(ask("bob", call=["SetPower", {"on": False}])) == ("Refused", "not_allowed") and '"on":true' in state())
