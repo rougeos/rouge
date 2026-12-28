@@ -1072,7 +1072,7 @@ def press_shows_inside(a):
 
 
 SUBMENU_GAP = -4  # a submenu's edge from its menu's (menu-entry.ts): 4 pt over it (the owner, T337)
-ROW_END_PAD = 10  # a menu row's end padding (menuList.tsx, Row)
+ROW_END_PAD = 8  # a menu row's end padding: a regular control's (menuList.tsx, Row)
 
 
 def row_texts(a, id):
@@ -1614,9 +1614,9 @@ def menus_checks(a):
     check("context.submenu-gap", cb and sb and abs(sb[0] - (cb[0] + cb[2] + SUBMENU_GAP)) < 0.6, [cb, sb])
     key("Escape")
 
-    # The select opens over its trigger: the chosen row's label exactly where the trigger's is
-    # (within half a point: the session is at scale 1, where the list's hairline edge is a whole
-    # point), its rows the trigger's height, at the regular and the small size.
+    # The select opens over its trigger: the chosen row is the trigger's shape and its label exactly
+    # where the trigger's is (within half a point, and a point of width: the session is at scale 1,
+    # where the list's hairline edge is a whole point), at the regular and the small size.
     for id, pad in (("sel", 8), ("sm", 6)):
         trig = node(a, id)
         tb, tt = trig.get("bounds"), text_in(trig, "Medium")
@@ -1626,12 +1626,12 @@ def menus_checks(a):
         rb, rt = row.get("bounds"), text_in(row, "Medium")
         record()
         # The text nodes where the tree has them; otherwise the label's place from the row's and
-        # the trigger's padding (the row's label is 10 pt in, the trigger's `pad`).
+        # the trigger's padding, which are both `pad`.
         if tt and rt:
             how, d = "text", (rt[0] - tt[0], (rt[1] + rt[3] / 2) - (tt[1] + tt[3] / 2))
         else:
-            how, d = "padding", ((rb[0] + 10) - (tb[0] + pad), (rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) if rb and tb else (None, None)
-        check(f"select.{id}.chosen-over-trigger-text", d[0] is not None and abs(d[0]) <= 0.5 and abs(d[1]) <= 0.5 and rb and abs(rb[3] - tb[3]) < 0.1,
+            how, d = "padding", ((rb[0] + pad) - (tb[0] + pad), (rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) if rb and tb else (None, None)
+        check(f"select.{id}.chosen-over-trigger-text", d[0] is not None and abs(d[0]) <= 0.5 and abs(d[1]) <= 0.5 and rb and abs(rb[3] - tb[3]) < 0.1 and abs(rb[2] - tb[2]) <= 1,
               {"how": how, "dx_dy": d, "trigger": tb, "row": rb, "trigger_text": tt, "row_text": rt})
         key("Down")
         key("Return")

@@ -210,6 +210,13 @@ pub struct HeldPixels(Option<std::sync::Arc<kit_core::image::Pixels>>);
 
 #[napi]
 impl HeldPixels {
+    /// The engine is told of their size: it sees only a small object, and would collect a hundred
+    /// large pictures no sooner than a hundred small ones.
+    fn new(env: &Env, p: std::sync::Arc<kit_core::image::Pixels>) -> Result<Self> {
+        env.adjust_external_memory(p.rgba.len() as i64)?;
+        Ok(Self(Some(p)))
+    }
+
     /// Their number in an `image` prop or a record; 0 once released.
     #[napi(getter)]
     pub fn id(&self) -> f64 {
@@ -232,18 +239,22 @@ impl ObjectFinalize for HeldPixels {
 }
 
 /// JavaScript thread: a picture's pixels, checked and copied here once, so the interface may let its
-/// array go; or the kind of failure they are refused for. The engine is told of their size: it sees
-/// only a small object, and would collect a hundred large pictures no sooner than a hundred small
-/// ones.
+/// array go; or the kind of failure they are refused for.
 #[napi]
 pub fn put_pixels(env: &Env, width: f64, height: f64, rgba: napi::bindgen_prelude::Uint8Array) -> Result<Either<HeldPixels, String>> {
     match kit_core::image::put_pixels(width, height, &rgba[..]) {
-        Ok(p) => {
-            env.adjust_external_memory(p.rgba.len() as i64)?;
-            Ok(Either::A(HeldPixels(Some(p))))
-        }
+        Ok(p) => Ok(Either::A(HeldPixels::new(env, p)?)),
         Err(kind) => Ok(Either::B(kind.name().to_string())),
     }
+}
+
+/// JavaScript thread, synchronous: the pixels of one of the interface's own drawings, `side` a side,
+/// from the SVG that our code wrote for it (`kit_backend_rune::draw_own_svg`). Never for a file or for
+/// bytes that came from outside, which the confined helper decodes: a text longer than our drawings
+/// are is refused.
+#[napi]
+pub fn draw_own_svg(env: &Env, svg: String, side: u32) -> Result<HeldPixels> {
+    HeldPixels::new(env, kit_backend_rune::draw_own_svg(&svg, side).map_err(Error::from_reason)?)
 }
 
 /// Any thread, synchronous: values the drawing thread publishes (docs/protocol.md, requests).
@@ -465,6 +476,23 @@ pub fn close_on_exec(fd: i32) -> bool {
     #[cfg(not(unix))]
     {
         let _ = fd;
+        false
+    }
+}
+
+/// Closes the process to the person's other programs, for good: none can stop it to look in it, open
+/// its descriptors or read its memory, and it leaves no core dump (`PR_SET_DUMPABLE`). For the piece
+/// that draws the locked screen, whose line to the compositor another could else speak on
+/// (docs/shell-surfaces.md, "The locked screen"; T2218). False where it cannot be done.
+#[napi]
+pub fn close_to_others() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: it sets one flag of this process, and takes no pointer.
+        unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) == 0 }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
         false
     }
 }

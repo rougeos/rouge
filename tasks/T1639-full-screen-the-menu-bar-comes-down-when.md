@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T14:23Z
+updated: 2026-12-28T12:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T109
@@ -31,10 +31,10 @@ To settle on a page of one screen first:
 
 ## Choice
 
-Is this the movement you meant?
+Menu bar over full screen: build it this way?
 
-1. Yes
-2. Not yet, I say what to change
+1. Yes, build it
+2. Not yet, see my note
 
 ## Thread
 
@@ -60,6 +60,16 @@ Is this the movement you meant?
   - The game shown here takes the pointer away, so only the key works there.
   - Reduce Motion is a switch under the screen: a preview cannot read your Mac's setting yet.
   - your turn: try it, then answer the question
+- 2026-12-28T09:26Z owner: Yes, that's better. But also: the rounder corners should also apply in full screen (we might make it a setting later, but not for now).
+- 2026-12-28T09:27Z agent, state: working on it: the corners in full screen too
+- 2026-12-28T09:52Z agent, iteration 3: The corners are there in full screen too: all four, with the bar away. The top two go down with the bar.
+  - With rounded corners over it, the desktop has to draw every picture of a film or a game itself, which costs a little battery.
+  - your turn: try it, then answer the question
+- 2026-12-28T10:54Z owner: In a game, we still keep the key that opens the first app menu item (Film in this case).
+  - As a different task: make it so that the app toolbar of our own kit can also go down like on mac when the menu appears.
+- 2026-12-28T11:48Z agent, iteration 4: The app's name in the bar (Film, Library, Game) is now the app's own menu: Settings, Hide, Quit.
+  - Control and the period open it, in a game too. Arrows move between the menus. Escape closes it, and you are back in the game.
+  - The toolbar coming down with the menu bar is its own task, not in this preview.
 
 ## Done when
 
@@ -100,3 +110,22 @@ Is this the movement you meant?
 - 2026-12-27T14:22Z preview: canvas kit/t1639-bar-crops: Menu bar over full screen (try it)
 - 2026-12-27T14:23Z asked: Is this the movement you meant? (1: Yes; 2: Not yet, I say what to change)
 - 2026-12-27T14:23Z Iteration 2 posted with the question, preview set on kit/t1639-bar-crops (11b4ab34d), after the coordinator's look.
+- 2026-12-28T09:26Z answered: option 2 (Not yet, I say what to change)
+- 2026-12-28T09:27Z The owner in the thread on iteration 2: "Yes, that's better. But also: the rounder corners should also apply in full screen (we might make it a setting later, but not for now)."
+- 2026-12-28T09:28Z Iteration 3 built on kit/t1639-bar-crops: all four of the desktop's corners stay in full screen, the top two go down with the bar. Off-screen pictures look right; no hosted run until the design is said to be right.
+- 2026-12-28T09:52Z asked: The corners stay in full screen. Is it right, to be built? (1: Yes, build it; 2: Not yet, see my note)
+- 2026-12-28T09:52Z Iteration 3 posted with the question on the coordinator's word (kit/t1639-bar-crops 0326ab201).
+  - On the yes: the decision record (with the answer in it, no setting for now), then the compositor's build, with a plan to the coordinator first.
+- 2026-12-28T10:55Z answered: option 2 (Not yet, see my note)
+- 2026-12-28T11:04Z The owner in the thread, 2026-12-28T10:54Z (iteration 3: "Not yet, see my note"):
+  - "In a game, we still keep the key that opens the first app menu item (Film in this case)."
+  - "As a different task: make it so that the app toolbar of our own kit can also go down like on mac when the menu appears."
+  - What the key does today, bar away, in the film, the library and the game alike: it brings the bar with File open. The app's name is plain text there, not a menu, so the key cannot open it.
+- 2026-12-28T11:10Z Iteration 4 built (kit/t1639-bar-crops 161bb6a08): the app's name is its own menu and the key opens it, the same in the film, the library and the game. 68/68 node tests (iteration 3 had gone out with the structure test failing; repaired here). Hosted run gh-52282584236 checking; not posted yet.
+- 2026-12-28T11:48Z asked: Menu bar over full screen: build it this way? (1: Yes, build it; 2: Not yet, see my note)
+- 2026-12-28T11:48Z preview: canvas kit/t1639-bar-crops: Menu bar over full screen (try it)
+- 2026-12-28T11:48Z Iteration 4 posted with the question, preview set on kit/t1639-bar-crops (161bb6a08).
+  - The key opens the app's menu, under its name, in the film, the library and the game, with arrows and Escape.
+  - Checked on a hosted runner: gh-52286745045 passed, 71 of 71, on the same change applied to current main (kit/t1639-trial, 053eaf479; a trial, not a check). Pictures of the film and the game with the key looked at.
+- 2026-12-28T12:46Z Handoff: nothing open but the owner's answer to iteration 4. Branch kit/t1639-bar-crops at 161bb6a08.
+  - Left on a yes: the decision record, then the compositor plan to the Kit coordinator before any build.

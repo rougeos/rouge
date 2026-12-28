@@ -28,7 +28,7 @@ ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
 
 
-def opened(root, *, full=False):
+def opened(root, *, full=False, with_proof=False):
     """The saved windows, from a copy: the app keeps the database itself for its own process. The log is
     copied first, so that what goes from it into the database meanwhile is in one of the two at least."""
     db = root / "apps" / ID / "data/windows.sqlite"
@@ -37,8 +37,11 @@ def opened(root, *, full=False):
             shutil.copy(f"{db}-wal", into)
         shutil.copy(db, into)
         with closing(sqlite3.connect(Path(into) / db.name)) as connection:
+            # A selection first has a temporary marker. Only a completed identity
+            # capture can bring the highlighted rows back after a session ends.
+            where = " where selection_proof like '{%'" if with_proof else ""
             records = connection.execute(
-                "select window_key, path, selected, direction from open_windows order by rowid").fetchall()
+                "select window_key, path, selected, direction from open_windows" + where + " order by rowid").fetchall()
     return records if full else [record[:3] for record in records]
 
 
@@ -255,6 +258,10 @@ def run(root):
     home = root / "user"
     home.mkdir()
     names = [f"File-{i:04d}" for i in range(999)]
+    # A drawing inside a row shares the row's ID prefix. Count only the
+    # generated rows, including every old revision so stale frames still fail.
+    row_ids = {"files-table-" + name for name in names}
+    row_ids.update(f"files-table-.revision-{i}" for i in range(2 * ROUNDS + 1))
     for name in names:
         (home / name).touch()
     saved = shipping_entry(root, home)
@@ -313,7 +320,7 @@ def run(root):
             def visible(frame):
                 found = []
                 for key, n in frame["nodes"].items():
-                    if not key.startswith(("files-table-File-", "files-table-.revision-")):
+                    if key not in row_ids:
                         continue
                     _, y, _, h = n["rect"]
                     if y < top + height and y + h > top and n["opacity"] >= .99 and not n["exiting"]:

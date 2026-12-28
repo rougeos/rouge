@@ -1,0 +1,24 @@
+{
+  "name": "@rouge-kit/shell-questions",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The system's question about what an app may do (T1734), put to the person at the app's first start: a part of the desktop's one program (kit/apps/shell)",
+  "exports": {
+    ".": "./src/questions.tsx"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/shell-feed": "*",
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*",
+    "react": "*"
+  }
+}

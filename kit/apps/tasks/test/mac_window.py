@@ -18,7 +18,7 @@ Two windows, each opened with `--title-bar hidden`:
   `--double-click`: a double press on the bar's empty part, and what the window did (System
   Settings' choice, read from AppleActionOnDoubleClick), then the same again to undo it.
   `--full-screen`: the green button, into full screen (no buttons over the content, the room
-  gone, the toolbar 12 in); last, since the way out does not show for synthetic input.
+  gone, the toolbar 8 in); last, since the way out does not show for synthetic input.
 - the Tasks app over its fixture: the same alignment at its size, its toolbar's controls centered
   on the buttons' center line, and its sidebar's first row level with the list's first row.
 
@@ -236,7 +236,7 @@ def app_window_checks(work, double_click, full_screen):
             rep = w.call("window")
             holder, new = w.drawn("win-controls", "win-new")
             check("mac.app-window.full-screen-no-room", rep["fullScreen"] and rep["controls"] == [] and (holder is None or holder[2] == 0)
-                  and new and abs(new[0] - 12) <= TOL, {"window": rep, "holder": holder, "first control": new})
+                  and new and abs(new[0] - 8) <= TOL, {"window": rep, "holder": holder, "first control": new})
     finally:
         w.stop()
 

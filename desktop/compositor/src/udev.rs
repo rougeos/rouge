@@ -2198,8 +2198,10 @@ impl Comp {
                 {
                     lit.is_over = true;
                 }
+                self.typing_settles();
                 // Held keys and grabs end with the pause: their releases
                 // would never come.
+                self.switcher_cancel();
                 let time = smithay::backend::input::InputTime::now();
                 let kb = self.seat.get_keyboard().unwrap();
                 for code in kb.pressed_keys() {
@@ -2211,6 +2213,7 @@ impl Comp {
                         if data.release_is_kept(keysym.raw_code()) { FilterResult::Intercept(()) } else { FilterResult::Forward }
                     });
                 }
+                self.translate_sync();
                 self.key_fates.clear();
                 self.key_repeat_stop();
                 self.activation.presses.all_up(std::time::Instant::now());
@@ -2349,6 +2352,7 @@ impl Comp {
     /// The card taken back and the next frame drawn on it now, whole.
     fn take_screen(&mut self) -> Result<(), String> {
         self.scanout.screen_changed();
+        self.between_sets_up();
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         // Activating re-reads the CRTC's state from the kernel (the console
         // may have changed it) and makes the next frame a full commit.
@@ -2399,7 +2403,11 @@ impl Comp {
                 u.card.set_up_own(&mut u.heads[head].screen, &found, &output)
             });
             match (made, main, u.own) {
-                (Ok(()), ..) => u.say_plain_layout(&u.heads[head]),
+                (Ok(()), ..) => {
+                    u.say_plain_layout(&u.heads[head]);
+                    // (One can take a second. Whoever brought us forward waits for a word of each.)
+                    self.between_sets_up();
+                }
                 (Err(e), is_main, own) => match unmade(is_main, own) {
                     Unmade::Fails => return Err(e),
                     Unmade::Dark => tracing::warn!("the screen on {} stays dark: {e}", u.heads[head].connector_name),
@@ -2499,6 +2507,15 @@ impl Comp {
         Ok(())
     }
 
+    /// A key asked for another terminal.
+    pub fn change_vt(&mut self, vt: i32) {
+        if let Backend::Udev(u) = &mut self.backend
+            && let Err(e) = u.session.change_vt(vt)
+        {
+            tracing::warn!("switch to VT {vt}: {e}");
+        }
+    }
+
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
         if of_the_person(&event) {
             self.person_input();
@@ -2512,19 +2529,14 @@ impl Comp {
                 if (pressed && count != 1) || (!pressed && count != 0) {
                     return;
                 }
-                let vt = self.key_input(event.key_code(), event.state(), event.time());
-                if let Some(vt) = vt.filter(|v| *v > 0)
-                    && let Backend::Udev(u) = &mut self.backend
-                    && let Err(e) = u.session.change_vt(vt)
-                {
-                    tracing::warn!("switch to VT {vt}: {e}");
-                }
+                self.key_input(event.key_code(), event.state(), event.time());
             }
             // (A screen that was dark is only lit: the pointer stays.)
             InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } if self.unused.only_lights => {}
             InputEvent::PointerMotion { event } => {
                 let pointer = self.seat.get_pointer().unwrap();
-                let pos = self.in_screens(pointer.current_location() + event.delta());
+                let from = self.typing.pointer_goes_to().unwrap_or(pointer.current_location());
+                let pos = self.in_screens(from + event.delta());
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
@@ -2585,9 +2597,11 @@ impl Comp {
             }
             InputEvent::DeviceRemoved { device } => {
                 // A key held on it never sends its release: a system key's
-                // repeat ends now (state.rs, `key_repeat_start`).
+                // repeat ends now (state.rs, `key_repeat_start`), and so does
+                // a choice of an app, with nothing switched (switcher.rs).
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();
+                    self.switcher_cancel();
                 }
                 if let Backend::Udev(u) = &mut self.backend {
                     u.keyboards.retain(|k| *k != device);

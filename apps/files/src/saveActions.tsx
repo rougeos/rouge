@@ -1,6 +1,7 @@
-import type { FC } from "react";
+import type { FC, RefObject } from "react";
 import { Button, Column, Row, Select, TextInput, type SelectOption } from "@rouge-kit/components";
 import { t, Tr, type Text } from "@rouge-kit/intl";
+import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -12,10 +13,12 @@ interface SaveActionsProps {
   readonly path: string;
   readonly folder: Text;
   readonly places: readonly { readonly path: string; readonly label: Text }[];
-  readonly problem?: Text;
+  readonly status: Text | undefined;
   readonly name: string;
-  readonly isInvalid: boolean;
+  readonly nameField: RefObject<HostNode | null>;
+  readonly error: Text | undefined;
   readonly isLoading: boolean;
+  readonly isQuickLookOpen: boolean;
   readonly canSave: boolean;
   readonly action: Text;
   readonly testID: string;
@@ -23,7 +26,7 @@ interface SaveActionsProps {
   readonly onChange: (name: string) => void;
   readonly onVisit: (path: string) => void;
   readonly onToggle: () => void;
-  readonly onSave: () => void;
+  readonly onSave: (name: string) => void;
   readonly onCancel: () => void;
 }
 
@@ -85,7 +88,7 @@ const Control = tiwi(Column)`
   flex-1
 `;
 
-const Problem = tiwi.text`
+const Notice = tiwi.text`
   mt-1.5
   text-xs
   text-danger
@@ -111,7 +114,7 @@ const Space = tiwi.view`
 
 export const SaveActions: FC<SaveActionsProps> = props => {
   const {
-    isSimple, path, folder, places, problem, name, isInvalid, isLoading, canSave, action, testID,
+    isSimple, path, folder, places, status, name, nameField, error, isLoading, isQuickLookOpen, canSave, action, testID,
     onFocusName, onChange, onVisit, onToggle, onSave, onCancel,
   } = props;
   const options: SelectOption[] = [
@@ -128,21 +131,21 @@ export const SaveActions: FC<SaveActionsProps> = props => {
     <Panel role="none" $layout={layout}>
       <Field role="none" $layout={layout}>
         <Label $simple={isSimple}><Tr>Save As</Tr></Label>
-        <Control role="none" onFocusWithin={hasFocus => { if (hasFocus) { onFocusName(); } }}>
+        <Control ref={nameField} role="none" testID={`${testID}-name-control`} onFocusWithin={hasFocus => { if (hasFocus) { onFocusName(); } }}>
           <TextInput
             key={isLoading ? "waiting" : "ready"}
             label={t`Save As`}
             value={name}
             size="large"
+            error={error}
             spelling="off"
             shouldAutoFocus={isSimple}
             isDisabled={isLoading}
-            isInvalid={isInvalid}
             testID={`${testID}-name`}
             onChange={onChange}
             onSubmit={onSave}
           />
-          {problem && <Problem role="alert">{problem}</Problem>}
+          {status && <Notice role="alert">{status}</Notice>}
         </Control>
       </Field>
       {isSimple && (
@@ -164,9 +167,9 @@ export const SaveActions: FC<SaveActionsProps> = props => {
       <Actions role="none">
         {isSimple && <Button size="large" testID={`${testID}-browse`} onPress={onToggle}><Tr>Browse…</Tr></Button>}
         {isSimple && <Space role="none" />}
-        <Button size="large" isCancel onPress={onCancel} testID={`${testID}-cancel`}><Tr>Cancel</Tr></Button>
+        <Button size="large" isCancel={!isQuickLookOpen} onPress={onCancel} testID={`${testID}-cancel`}><Tr>Cancel</Tr></Button>
         <Confirm role="none">
-          <Button size="large" variant="primary" isDefault isDisabled={!canSave} onPress={onSave} testID={`${testID}-save`}>
+          <Button size="large" variant="primary" isDefault isDisabled={!canSave} onPress={() => onSave(name)} testID={`${testID}-save`}>
             {action}
           </Button>
         </Confirm>

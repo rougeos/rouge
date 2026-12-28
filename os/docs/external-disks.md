@@ -106,7 +106,7 @@ If the file has `shared_open` in `can`, two or more people can have a disk open.
 - **A disk is nobody's own.** Somebody else at the computer can open it too, and sees who else has it open.
 - **After a sign-out** that person's volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
 - **After a sleep** it depends on the port. Where it kept its power, the disk is the same one and stays open. Where it lost it, an open disk is gone and comes back as a new attachment, and `vanished` says `during_sleep`. Seen so far: the first on one real computer, with a virtual USB drive (`s2idle`); the second in a virtual machine. Not tried: a laptop, or a real stick on a port that loses its power.
-- **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`.
+- **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`. If the one before it ended in the middle of an opening or an eject, or after an eject that has not ended `done`, the next eject of that disk can say `failed` once though nothing is missing: one `failed` too many is better than one too few.
 
 ## What is not there
 
@@ -116,6 +116,7 @@ If the file has `shared_open` in `can`, two or more people can have a disk open.
 - An SD card in the computer's own reader has no count of errors in the kernel. `done` rests on the flush alone there. When a flush fails, the kernel says it once: the card counts as "not known" from then on, and its ejects end `failed` until a volume is opened anew.
 - A card in some USB readers looks like a stick. An eject then switches its reader off, and the reader has to be plugged in again.
 - Not tried with real devices yet: card readers, optical drives, a stick on a port that loses its power in sleep. Not tried at all: NTFS, ext4, XFS and Btrfs.
+- **A share is never in the disks' `state.json`.** A folder on a server has a file of its own (T104). The desktop's portal looks at the volumes named here on the thread that serves everybody, which is right for a disk and would hold up every app for a server that does not answer (seen, T2381).
 
 ## Who may do what
 

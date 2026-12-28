@@ -53,6 +53,9 @@ export interface ShellSurfaceProps {
   readonly pointer?: "all" | "none" | "regions";
   /** The display it is on, by name; none: the main display. */
   readonly display?: string;
+  /** It is on `display` or nowhere: not shown while there is none of that name, and not on the main
+   *  one meanwhile. */
+  readonly isDisplayRequired?: boolean;
   /** The display server closed it (its display went away). */
   readonly onClose?: () => void;
   readonly className?: string;
@@ -66,10 +69,10 @@ export interface ShellSurfaceProps {
 //
 
 export const ShellSurface: FC<ShellSurfaceProps> = props => {
-  const { name, level, edge, align, offset, isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, onClose, className, style, testID, children } = props;
+  const { name, level, edge, align, offset, isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, isDisplayRequired, onClose, className, style, testID, children } = props;
 
   // Only what is given goes on the wire: the core takes a missing field as its default.
-  const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display };
+  const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, needsDisplay: isDisplayRequired };
   const shell = { name, level, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) };
 
   // What the backend tells of it reaches the components in it.

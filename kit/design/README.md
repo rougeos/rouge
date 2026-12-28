@@ -16,6 +16,8 @@ The look of our framework's component library, written for someone who will neve
 | [lock-screen.md](lock-screen.md) | The lock and sign-in screen: choosing a person, the password field and its states, three layouts and two animated backgrounds in the canvas with their frame cost, what the base system must give before sign-in; a proposal for the owner (T205) |
 | [launcher.md](launcher.md) | The quick launcher: how the main systems and launchers do it, measured and described; three candidates, the rule on late answers, the speed targets; a proposal for the owner (T143) |
 | [app-icons.md](app-icons.md) | The apps' own icons (dock, app grid, launcher): the style (a white symbol with depth on a tile of the app's color), the tile's color rule and palette, the small-size rules, the SVG features allowed (T224) |
+| [folder-icons.md](folder-icons.md) | The folder's icon (dock, Files): the drawing, its colors from the accent, the signs of Documents, Downloads and Projects, a download's bar (T1907) |
+| [file-icons.md](file-icons.md) | The icons of the kinds of file (Files): the sheet of paper, its signs, what is still open (T1128) |
 | [motion.md](motion.md) | Motion: what Apple, Material 3, Fluent, Carbon and the spring libraries publish, every curve and duration we use today, what the framework can run; six purposes in three candidate sets in the canvas; a proposal for the owner (T291) |
 | [cursors.md](cursors.md) | Open pointer cursor sets reviewed beside macOS's, with a shortlist; the comparison page is built by `cursors/fetch.mjs` |
 | [icons/](icons/README.md) | The icon research (a record; D68 decided the set) and the drawings our icon package is generated from: the filled twins in `icons/lucide-filled/`, our overrides in `icons/overrides/` |

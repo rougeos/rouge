@@ -13,8 +13,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use crate::base::Records;
 use crate::messages::State;
+use crate::records::Records;
 
 const FILE: &str = "state.json";
 const ERRORS: &str = "errors.json";
@@ -126,7 +126,7 @@ pub fn since_start() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base::Errors;
+    use crate::records::{Account, Count};
 
     #[test]
     fn one_file_a_person() {
@@ -154,11 +154,15 @@ mod tests {
         // For the next process: what this one kept, and nothing from a file that is not whole.
         assert_eq!(files.remembered().unwrap(), Records::default());
         for mut records in [Records::default(), Records::not_known()] {
-            for (seq, errors) in [(41, Errors::Counted(3, 1)), (42, Errors::NotCounted), (43, Errors::NotKnown), (44, Errors::NotWritten), (45, Errors::OnlyRead)] {
-                records.set(seq, errors);
-            }
-            records.unsettle(41);
-            records.opens(42);
+            // One of each.
+            records.opens(41, true, Count::Errors(3, 1));
+            records.is_open_to_write(41, Account::Clean);
+            records.opens(42, true, Count::Nothing);
+            records.closes(43);
+            records.opens(44, false, Count::Unread);
+            (45..=47).for_each(|seq| records.is_lost(seq));
+            (46..=47).for_each(|seq| records.is_told(seq));
+            records.is_open_to_read(47, Account::Told);
             files.remember(&records).unwrap();
             assert_eq!(Files::new(&root).unwrap().remembered().unwrap(), records);
         }

@@ -10,11 +10,12 @@ use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
-use crate::base::{Base, Disk, Errors, Fault, NotOut, People, Records, Still, Volume};
+use crate::base::{Base, Disk, Fault, NotOut, People, Still, Volume};
 use crate::bus::{self, Bus};
 use crate::device::{self, Device};
 use crate::file::{Files, since_start};
 use crate::messages::State;
+use crate::records::{Count, Records};
 
 pub struct Real {
     bus: Bus,
@@ -97,7 +98,7 @@ impl Base for Real {
         self.bus.open_tray(tray).await
     }
 
-    fn errors(&self, disk: &Disk) -> Errors {
+    fn errors(&self, disk: &Disk) -> Count {
         self.device.errors(&disk.device)
     }
 

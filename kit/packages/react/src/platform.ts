@@ -20,6 +20,7 @@ import { useSyncExternalStore } from "react";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
+export { inputBegan, type InputBegan } from "./mayConfirm.ts";
 export const isBun = typeof (globalThis as any).Bun !== "undefined";
 /** The app runs in a worker thread (the default model, docs/threads.md). */
 export const inWorker = !isMainThread;
@@ -30,7 +31,7 @@ export const runtimeName = isBun ? "bun" : "node";
 export interface AppsAnswer {
   readonly kind:
     | "apps" | "activated" | "started" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
-    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
+    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed" | "closedBeforeDelivery";
   readonly fileKind?: string;
   readonly app?: { readonly id: string; readonly name: string };
   readonly apps?: readonly { readonly id: string; readonly name: string }[];
@@ -159,6 +160,8 @@ export interface NativeHost {
   /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
    *  when no window of the app is on screen; else returns (absent from older modules). */
   appFailed?(error: string, hasDrawn: boolean): void;
+  /** Ends the process at once, from any thread, with nothing run after it. */
+  exitNow?(status: number): void;
   /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
   closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
@@ -172,6 +175,9 @@ export interface NativeHost {
   /** Copies decoded pixels, checked, for an image element or a record to name; or why they are
    *  refused (decodedImage.ts; absent from older modules). */
   putPixels?(width: number, height: number, rgba: Uint8Array): HeldPixels | "corrupt" | "tooLarge";
+  /** Draws one of the interface's own drawings, `side` pixels a side, and holds its pixels; it throws
+   *  for anything else (ownSvg.ts; absent from older modules). */
+  drawOwnSvg?(svg: string, side: number): HeldPixels;
   /** Renders a tree's batch off screen (docs/pictures.md; absent from older modules). */
   renderPicture?(spec: string, batch: string): Promise<{ width: number; height: number; pixels: Uint8Array }>;
   /** The desktop's painter (docs/painter.md; Linux, absent from older modules): serve a set, each
@@ -430,6 +436,13 @@ export function isWindowlessStart(): boolean {
  */
 export function shellFeed(): number | undefined {
   const given = isMainThread ? (globalThis as any).__kitShellFeed : (workerData as { shellFeed?: unknown } | null)?.shellFeed;
+  return typeof given === "number" ? given : undefined;
+}
+
+/** The descriptor of the compositor's line to the piece that draws the locked screen (T2218), for an
+ *  app that declares `drawsLock`: as `shellFeed`, and undefined in every other. */
+export function shellLock(): number | undefined {
+  const given = isMainThread ? (globalThis as any).__kitShellLock : (workerData as { shellLock?: unknown } | null)?.shellLock;
   return typeof given === "number" ? given : undefined;
 }
 

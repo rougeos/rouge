@@ -199,7 +199,7 @@ running a `main` build that includes `T1876`.
 
    ```sh
    rouge-install \
-     --follow ghcr.io/rougeos/rouge-dev:apple \
+     --follow ghcr.io/rougeos/rouge-apple-dev:latest \
      --into-esp <ESP_PARTUUID> \
      --into-root <ROOT_PARTUUID> \
      --into-swap <SWAP_PARTUUID> \
@@ -246,7 +246,7 @@ the default startup disk once verified), and verify:
      Phase 2), verify `iio-sensor-proxy` and `rouge-power` automatic display and
      keyboard brightness (`T601`).
 3. **Live update and rollback (`T261` + `T1877`)**:
-   - Run `rouge-update` to a newer signed `ghcr.io/rougeos/rouge-dev:apple`
+   - Run `rouge-update` to a newer signed `ghcr.io/rougeos/rouge-apple-dev:latest`
      release, reboot, verify `boot-complete.target` confirms the new bundle
      (`pending-<seq>` removed, `rouge,stage2-seq` incremented), then test
      `rouge-update back` and reboot to confirm clean rollback.

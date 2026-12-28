@@ -322,6 +322,11 @@ pub struct WindowProps {
     /// The size it is first shown at (`initialSize`), its width and height in points; over
     /// `content_size`. What counts is what it says when it is shown.
     pub first_size: Option<(f32, f32)>,
+    /// The size the app gives it (`size`): at its first showing, over `first_size`, and whenever
+    /// the value changes.
+    pub size: Option<(f32, f32)>,
+    /// `size` with `height: "content"`: the width, the height being that of its `<WindowFit>`.
+    pub size_content: Option<f32>,
     /// The size its content has, for its first size (`initialContentSize`;
     /// docs/proposals/window-content-size.md).
     pub content_size: Option<crate::backend::ContentSize>,
@@ -344,7 +349,7 @@ pub struct WindowProps {
 /// Without the handle: whoever has it can hold that window, so it is in no log.
 impl std::fmt::Debug for WindowProps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let WindowProps { id, title, loading, closable, minimizable, first_size, content_size, min_size, tells_late_size, parent, modal, restorable } = self;
+        let WindowProps { id, title, loading, closable, minimizable, first_size, size, size_content, content_size, min_size, tells_late_size, parent, modal, restorable } = self;
         f.debug_struct("WindowProps")
             .field("id", id)
             .field("title", title)
@@ -352,6 +357,8 @@ impl std::fmt::Debug for WindowProps {
             .field("closable", closable)
             .field("minimizable", minimizable)
             .field("first_size", first_size)
+            .field("size", size)
+            .field("size_content", size_content)
             .field("content_size", content_size)
             .field("min_size", min_size)
             .field("tells_late_size", tells_late_size)
@@ -371,6 +378,8 @@ impl Default for WindowProps {
             closable: true,
             minimizable: true,
             first_size: None,
+            size: None,
+            size_content: None,
             content_size: None,
             min_size: None,
             tells_late_size: false,
@@ -467,6 +476,10 @@ pub struct Props {
     pub sort: Option<SortDirection>,
     /// Several of the options or rows inside may be selected at once (a list or a table).
     pub multiselectable: bool,
+    /// The element and everything inside it is left out of what assistive technology and agents
+    /// are told (ARIA's `hidden`): decoration, or a second copy of what another element says. It
+    /// still draws and takes input.
+    pub assistive_hidden: bool,
     /// A press selects the node and does nothing else (a list's row). It is then reported as
     /// selected or not selected, and assistive technology is offered the press only while it is not:
     /// the platforms ask to take a node out of the selection by pressing it.
@@ -494,6 +507,9 @@ pub struct Props {
     pub text: Option<String>,
     /// A password field.
     pub secure: bool,
+    /// The password field draws its letters in the place of dots, and keeps all else that a secure
+    /// field has. Only of an input that asks for a `password`.
+    pub revealed: bool,
     pub multiline: bool,
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
@@ -567,6 +583,11 @@ pub struct Props {
     /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the
     /// inner counts; none marked: the whole window.
     pub is_window_content: bool,
+    /// A `<WindowFit>`: the window's height is worked out from this element's, when the app says
+    /// that it follows the content.
+    pub is_window_fit: bool,
+    /// The room a `<WindowFit>` is given: what the window draws around it is not in it.
+    pub is_window_fit_room: bool,
 }
 
 /// The props that few elements have (under 1 in 100, over our apps and the canvas): apart, so that

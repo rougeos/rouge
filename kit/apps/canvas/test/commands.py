@@ -15,6 +15,11 @@ one Delete and one Select All; the menu bar above is built from the declarations
   untouched.
 - commands.back-to-first-panel: a click in the first list, then Delete: its row goes, and the
   second list stays empty.
+- commands.menu-item-by-number: each item of the published menus has a number, the same from the
+  window's opening on. Run from outside by it (the `menuitem` request, as the desktop's bar will),
+  Select All selects every row of the panel the focus is in and Delete empties it.
+- commands.menu-item-by-number-runs-nothing: neither the number of a menu, nor one that no item
+  has, nor that of Delete once there is nothing to delete does anything.
 - commands.inactive-window-panel-current: a window that opens behind another (it never has the
   keyboard) still makes its first panel current, so its menu is right when it becomes active.
 
@@ -67,6 +72,11 @@ def in_panel(a, panel):
     return any(str(i or "").startswith(f"panels-{panel}") for i in focused(a))
 
 
+def numbers(d):
+    """The number of each item of the published menu bar, by its command, and of each menu, by its title."""
+    return {it.get("id") or it["title"]: it["number"] for m in d.get("menus") or [] for it in [m, *m["items"]]}
+
+
 def start(a):
     a.wait_first_frame()
     a.wait_sockets()
@@ -83,7 +93,33 @@ def menu(a, item):
     return bool(opened)
 
 
+def by_number(a, at_start):
+    """Runs the menu bar's items from outside, with the focus in the first list, which has rows."""
+    n = numbers(doc(a))
+    left = rows(a, "drafts")
+    # With a row selected Delete can run: a wrong number would take the row away.
+    click(a, "panels-drafts-d2")
+    wait_for(lambda: selected(a, "drafts") == ["d2"] and command(doc(a), "edit.delete").get("isEnabled"))
+    a.inspect.call("menuitem", number=n["Edit"])
+    a.inspect.call("menuitem", number=max(n.values()) + 1000)
+    time.sleep(0.3)
+    untouched = {"rows": rows(a, "drafts"), "selected": selected(a, "drafts")}
+    a.inspect.call("menuitem", number=n["edit.selectAll"])
+    every = wait_for(lambda: selected(a, "drafts") == left)
+    chosen = selected(a, "drafts")
+    a.inspect.call("menuitem", number=n["edit.delete"])
+    empty = wait_for(lambda: rows(a, "drafts") == [])
+    check("commands.menu-item-by-number", len(left) > 1 and bool(every) and bool(empty) and n == at_start == numbers(doc(a)) and len(set(n.values())) == 3,
+          {"numbers": n, "at start": at_start, "rows": left, "selected": chosen, "rows after Delete": rows(a, "drafts")})
+    disabled = command(doc(a), "edit.delete").get("isEnabled") is False
+    a.inspect.call("menuitem", number=n["edit.delete"])
+    time.sleep(0.3)
+    check("commands.menu-item-by-number-runs-nothing", untouched == {"rows": left, "selected": ["d2"]} and disabled and not doc(a).get("errors"),
+          {"after a menu's number and no item's": untouched, "Delete is disabled": disabled, "errors": doc(a).get("errors")})
+
+
 def panels_checks(a):
+    at_start = numbers(doc(a))
     d = wait_for(lambda: (lambda x: x if x.get("focus") == ["drafts"] else None)(doc(a)), tries=20) or doc(a)
     check("commands.first-panel-at-start", in_panel(a, "drafts") and d.get("focus") == ["drafts"] and command(d, "edit.delete").get("isEnabled")
           and not d.get("errors"),
@@ -113,6 +149,8 @@ def panels_checks(a):
     gone = wait_for(lambda: "d4" not in rows(a, "drafts"))
     check("commands.back-to-first-panel", bool(gone) and rows(a, "drafts") == ["d1", "d2", "d3"] and rows(a, "archive") == [] and doc(a).get("focus") == ["drafts"],
           {"drafts": rows(a, "drafts"), "archive": rows(a, "archive"), "focus": doc(a).get("focus"), "errors": doc(a).get("errors")})
+
+    by_number(a, at_start)
 
 
 def main():

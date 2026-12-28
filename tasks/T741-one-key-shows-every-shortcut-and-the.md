@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:18Z
+updated: 2026-12-28T17:22Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
@@ -24,11 +24,55 @@ What to settle in the design: how an app hands its commands to the desktop (ours
 
 ## Choice
 
-May our apps use our own small protocol for their menus, instead of the proposed standard (D151)?
+May every app a person installs put its menus in the bar at the top of the screen without asking, or should the person be asked for each app?
 
-1. Yes, ours for our apps, and read the menus other apps publish (the file in our registry comes last)
-2. The proposed standard for everything
-3. Explain more
+On 2026-12-28 you said yes to the bar showing the menus of apps that others make. One question is still open,
+because of another rule of yours: an app that a person installs may do nothing until it is allowed to. Who allows this
+one: you, once for all apps, or the person, for each app?
+
+**An example.** Somebody installs a drawing app with File, Edit, View and Image menus.
+
+- **In the bar:** with the drawing app in front, the bar shows its name, then File, Edit, View and Image, as on a Mac. The
+row of menus inside its window is gone.
+- **In the launcher:** with the drawing app in front, the person opens the launcher and types "flip". It finds the app's own "Flip
+Image", under the app's name.
+
+**What the app gets from it.** Its words show in two places that belong to the system. A bad app could name a menu item
+"Restart Computer". It could not restart anything: the app would only hear that the item was chosen. The app's name
+stands beside its words, in the bar and in the launcher. The app also notices when its menus are opened, and when the launcher is opened while the app is in front. It
+is not told what the person types in the launcher.
+
+**The choices**
+
+(1) **Yes for every app, with no question.** Menus are in the same place for every app that has them, from its first
+start. The price: a bad app can show misleading words there until the person removes it. (A switch in Settings to turn
+it off for one app can come with this choice too, if you want it.)
+
+(2) **Ask the person, once for each app.** At its first start the system asks "May the drawing app show its menus in the bar
+at the top?". After a no, its menus stay in its window, and the person can change that later in Settings. What it
+gains: nobody sees an app's words in the bar without having agreed. The price: one more question for every app that has
+menus, beside those about the camera and the microphone.
+
+(3) **No, only the apps that come with the system.** Installed apps keep their menus in their windows, as on Windows, and the
+launcher finds nothing inside them. What it gains: the bar and the launcher only ever show our own words. The price: menus
+are at the top for some apps and in the window for others.
+
+**Our pick is 1.** The app gets little, and its name stands beside what it shows.
+
+**The same in all three**
+
+- Some apps have no menus of this kind, many of those written for the Linux desktop GNOME among them. The bar shows only
+their name.
+- An app can only put its own menus there. If it tries to pass off another app's menus as its own, the bar shows nothing
+and the other app is not touched. We have tested this with made-up apps that try, not yet
+on a finished system.
+- One exception to your rule that no app may read another app's menus: a few apps ask, when they are installed, to talk to one
+other app by its name. An app that was given that can also read that app's menus, because both go the same way. Every other
+app cannot.
+
+1. Yes for every app, with no question
+2. Ask the person, once for each app
+3. No, only the apps that come with the system
 
 Lean: 1
 
@@ -87,6 +131,14 @@ Lean: 1
   - Electron: nothing.
   - So for apps like the last two the file is the way, if we want them.
   - One thing to know, from Qt's documentation: a Qt app that hands its menu to the desktop stops showing it in its window, so we ask for menus only once our top bar shows them.
+- 2026-12-28T10:12Z owner: What protocol do Qt apps use for that?
+- 2026-12-28T10:44Z agent: To your question, what Qt apps use: a protocol called DBusMenu.
+  - The app puts its whole menu on the session's message bus: titles, shortcuts, what is gray and what is ticked. A desktop that wants menus says so on the same bus, and then Qt apps send theirs by themselves. KDE's desktop uses it for its menu bar at the top.
+  - We tried it with one Qt app: its whole menu came, with nothing changed in the app.
+  - The proposed standard is not another menu format. It only tells the desktop which window a menu belongs to, and the menu itself stays in DBusMenu or in GTK's own form. It was not agreed yet when we last looked, at the end of November.
+  - So reading Qt apps' menus does not depend on the standard, and with my pick (1) we do it from the start: our apps use ours, Qt apps' menus are read as they send them today.
+- 2026-12-28T10:49Z owner: Ok. We can do that. Use our own standard as part of windows API, and also support the DBus one. We should also prevent other apps from reading the menu of a different app. We should also make sure that our protocol allows updating the menu while the window is already open (to remove an item, or gray out).
+- 2026-12-28T14:03Z agent: A correction to what I wrote on December 27: Electron apps do give their menus to the desktop, whole, as Qt apps do, so our menu bar and launcher will be able to show them. My first test was faulty; of the apps I tried, only GTK's still need a way of their own.
 
 ## Done when
 
@@ -134,3 +186,93 @@ Lean: 1
 - 2026-12-27T02:58Z Posted the answer to the owner's two points in the thread and asked the protocol question again, with three options. Next: what three other apps publish (GTK 4, Qt 6, Electron), on a hosted runner
 - 2026-12-27T03:12Z Tried what three apps publish (hosted gh-52048607053): Qt 6 its whole menu once a desktop takes the registrar's name; GTK 4 Text Editor only action names; Electron nothing. On the page; follow-up for the thread with kit-coordinator
 - 2026-12-27T03:18Z Posted the three apps' result in the thread as a note. Waiting for the owner's answer on the protocol
+- 2026-12-28T10:12Z answered: option 3 (Explain more); I gave feedback.
+- 2026-12-28T10:44Z asked: Should our own apps give their menus to the desktop by a small protocol of our own, rather than by the one proposed for all Linux desktops? The top menu bar and the launcher both need an app's menus. You decided on 2026-12-15 to support the proposed standard early. You then asked for its shape, a plan for other makers' apps, and what Qt apps use. What differs for a person: - With ours, only the desktop can read an app's menu and press an item in it. It works as soon as we build it, and we keep it up ourselves. - With the proposed standard, any program on the person's session bus can read an app's menu and run its items. It is not agreed yet, and may still change. The same in both cases: Qt apps send their whole menu already (by DBusMenu, which KDE uses), and we read it. GTK 4 and Electron apps send nothing today, so for them the file in our registry that you proposed comes last. (1: Yes: ours for our apps, and we read what other apps send; 2: No: the proposed standard for ours too; 3: Explain more)
+- 2026-12-28T10:49Z answered: I gave feedback.
+- 2026-12-28T10:53Z Owner revisited the protocol choice (2026-12-28): do not build a custom menu protocol. Use the existing standard (DBusMenu + org_kde_kwin_appmenu_manager on Wayland, with xdg-appmenu later if finalized) for our own apps too, lock down D-Bus so no app can read or invoke another app's menu, and make the framework plug-and-play (apps declare standard commands/menus and the framework pipes them automatically with live updates).
+- 2026-12-28T11:03Z The owner's word in the thread, 2026-12-28 10:49Z: "Ok. We can do that. Use our own standard as part of windows API, and also support the DBus one. We should also prevent other apps from reading the menu of a different app. We should also make sure that our protocol allows updating the menu while the window is already open (to remove an item, or gray out)."
+  - After it, the choice was looked at again (10:53Z, above): no protocol of our own. One path, DBusMenu, for our apps and others'.
+  - What stays from the thread: no app reads another app's menu, and a menu changes while its window is open.
+- 2026-12-28T11:04Z Redesign started on kit/t741-dbusmenu (from main): DBusMenu for our apps and others', per the direction of 2026-12-28 10:53Z. Docs only
+- 2026-12-28T11:09Z New page on kit/t741-dbusmenu: menus by DBusMenu (lazy, per window), sender check and nameless connection, the owner-of-the-address check, limits, licenses, build order.
+  - Found: the crate wayland-protocols-plasma 0.3.12 carries appmenu.xml as LGPL-2.1-or-later; upstream's file today says MIT, so take that one and not the crate.
+  - Largest unknown: whether Qt names a Wayland window's menu to a compositor that is not KWin; a trial comes first.
+  - Asked os-coordinator five questions on the bus filter.
+- 2026-12-28T11:15Z OS answered the bus-filter questions from the shipped source (image test: T2367): the nameless menu connection is out of other sandboxes' reach. The page now says so, with their conditions.
+- 2026-12-28T12:47Z Handoff: kit/t741-round-2 143a5cff1 (look accepted, not landed) and kit/t741-dbusmenu 12da8c4fa (page, awaits review).
+  - Left: land the page; drop the launcher's two workarounds and land round 2, taking the page from kit/t741-dbusmenu; then the menu-address trial.
+- 2026-12-28T12:47Z Design page: kit/t741-dbusmenu 12da8c4fa, docs only, not read by the coordinator yet; it lands together with the refinement of D151.
+  - Leans on its two questions: a program that was given talk to another app's name can read that app's menu: accepted, and said when it is given; menus of GTK apps later (T2300)
+  - The protocol's file is taken from upstream under its MIT header. The first piece to build is a trial: do Qt and Electron give a window's menu address to a compositor that is not KDE's?
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Resumed. Round 2 merges main (807a5e13d) now, and the trial of the menu address starts beside it
+- 2026-12-28T13:00Z Round 2 has main in it (d5bca1910, kit/t741-round-2): the launcher's two workarounds are gone and four new texts have drafts in seven languages. Hosted jobs run beside each other: gh-52300054288 (the padding, with the framework's repair taken out as the fault), gh-52300082435 (the focus, the same), and one for types, unit tests and pictures. The page's two questions are settled on kit/t741-dbusmenu (32312a8e4)
+- 2026-12-28T13:10Z The menu-address trial has run (gh-52300846117, kit/t741-appmenu-trial, not for landing; our compositor with KDE's interface, 11 rows, both controls seen): Qt 6 tells our compositor its window's menu address by itself, with nothing of KDE's installed, once the registrar's name is owned
+  - Qt 5 does so only with KDE's theme; without it, it calls the registrar with a window number
+  - Electron takes the interface and gives no address, but calls the registrar with a menu path. So "Electron publishes nothing" (2026-12-27) was wrong: that trial's registrar answered no calls. A second round reads that menu
+  - The launcher's two workarounds are gone and the framework carries both: padding 0 of 96 failed, 18 with the repair taken out (gh-52300054288); focus 0 of 5, 4 with it taken out (gh-52300082435)
+  - Round 2 is on main f2a40ee49 now, at e7d9e5a7c. A color name that main had removed was still in the canvas entry; repaired
+- 2026-12-28T13:12Z Round 2 at e7d9e5a7c: its hosted parts are green (gh-52300054288, gh-52300082435, gh-52301331713 with types, unit tests, scrolling and 14 pictures at each scale, looked at); the one whole kit run is 52302199675. The trial's second round is gh-52302166218
+- 2026-12-28T13:26Z The trial's rounds two and three (gh-52302166218, gh-52303264126): Electron 45 does give its whole menu to the registrar, by the same dbusmenu as Qt, when the library libdbusmenu-glib is there; without it, it keeps its menu in its window
+  - Both Qt apps and Electron take the menu out of their window once the registrar's name is owned (seen in pictures), so the name is owned only once our bar shows menus
+  - The whole kit run of round 2 (52302199675) goes on
+- 2026-12-28T13:32Z The trial is complete (rounds gh-52300846117, gh-52302166218, gh-52303264126, gh-52304457198): under our compositor, Qt 6, Qt 5 and Electron apps all give their menus, read and pressed over the bus. Qt 6 names its window to the compositor; Qt 5 and Electron come only by the registrar. The table is on the page, kit/t741-dbusmenu 23e47dedc
+  - Whole run 52302199675 (e7d9e5a7c): every arm64 job green but unit, red for one line, a test's list that named the launcher's old file; repaired
+  - The new whole run is on e30d4ab19, which holds that repair and the page
+- 2026-12-28T13:34Z Main e4110f9b4 (the 58th build) is merged into round 2: head 242ee8f06. One conflict, in the list of spaces off the set; both entries are kept
+  - Types, the lock check, the translations and the tests of the library, the commands and the launcher pass on the Mac
+  - The whole run on e30d4ab19 was minutes old and is replaced by one on this head
+- 2026-12-28T13:35Z Told kit-coordinator that round 2 can be taken at 242ee8f06, while its whole run 52305962367 goes on. On the desktop the launcher shows no app commands and no button for the shortcuts yet: they are in the canvas only
+- 2026-12-28T13:40Z kit-coordinator takes round 2 (242ee8f06) into the 61st build. The first piece of the menus starts: a number for each menu item, in the framework only, on kit/t741-menu-numbers from main
+- 2026-12-28T13:47Z The numbers are written: kit/t741-menu-numbers 67762e2f3, from main e3f59e01f
+  - Each menu, submenu, separator and item of a window's published menu bar has a number of its own, and the app runs one by it as its key would
+  - Found on the way and repaired first (4eadf81e0): two items of one command whose titles come to the same value, as two titles in Korean or two files of one name do, both ran the first
+  - Tests on the Mac: commands 50, react 238, components 213, none failed. Two hosted jobs are running: the core's (gh-52308168014) and the part with real windows and two faults (gh-52308213960)
+- 2026-12-28T14:01Z The item numbers are ready to be taken: kit/t741-menu-numbers a69473106. The part commands passes with real windows (gh-52309474027) and fails with a wrong number and without the event; the core's tests pass (gh-52308293153)
+  - It has had no whole run, and nothing on x86_64 or macOS
+  - The page's build order says so (kit/t741-dbusmenu)
+- 2026-12-28T14:05Z Started the compositor's piece of the menus of other makers' apps, on kit/t741-appmenu from kit/joint-62.
+  - First half: the interface that Qt apps give a window's menu address to, and that address on the feed of the one piece that asks for it.
+  - Second half: how the bar's open menu is handed over.
+- 2026-12-28T14:16Z The compositor's piece is written on kit/t741-appmenu, 1476288a6; its hosted jobs run.
+  - A piece whose file says app_menus = yes is told on its feed of the front window's menu address and of whose window it is.
+  - It says when an item was chosen: the window gets the keyboard and the press, and the piece is told once the app has answered a ping sent after that.
+  - First half: 558 unit tests and clippy pass (gh-52312138316, arm64). The behaviour checks and their faults are still running.
+- 2026-12-28T14:17Z Round 2's whole run ended green on arm64 and x86_64: 52305962367 on 242ee8f06.
+  - x86_64: 6,452 checks passed, none failed, 9 not judged. Those are 4 of sandboxed starts, which the runner does not allow, and 5 of blur timing on a loaded machine; none is of the launcher or the commands.
+  - macOS did not run, as no Rust changed.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (31839d883): the commands of the launcher and the list of shortcuts, drawn. No app is asked for its commands yet: that comes with the reading of an app's menus.
+- 2026-12-28T14:28Z The compositor's piece (kit/t741-appmenu, d44fa0391): an app in a sandbox is not offered the menus' interface until the owner has ruled on it (D184).
+  - Its hosted job passed (gh-52313736480): both renderers, the unit tests (559 passed), and the check was red with the interface offered to a sandbox.
+  - The first half's faults are all caught too (gh-52312169890: 5 of 5).
+  - Begun beside it: the program that reads the apps' menus (kit/t741-rouge-menus), with the check of whose menu an address leads to.
+- 2026-12-28T14:36Z The compositor's piece is ready for the 63rd joint build: kit/t741-appmenu-63, four commits on kit/joint-62-main.
+  - Its last job passed (gh-52313052201): 11 steps on both renderers, 0 failed, and 7 of 7 faults caught in the hand-over.
+  - Not proven: x86_64, the compositor's whole check, a real Qt app with the final code.
+- 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (1c3552723): each item of a window's menu bar has a number and is run by it. Where an app of another maker keeps its menus is in the 63rd build.
+- 2026-12-28T14:40Z The program that reads the apps' menus (kit/t741-rouge-menus, rouge-menus) passes its first full check: 42 cases on a private bus with stand-in apps, 0 failed (gh-52315796492).
+  - Whose menu it is comes from the bus: a window that names another program's menu, by its connection or by its name, gets no menu, and that program is not called at all. The same for another running instance of the same sandboxed app.
+  - That job is red all the same: clippy was not installed there. Running now: clippy, and 17 faults put in one by one.
+  - Before it merges: both outside readings, with the compositor's part.
+- 2026-12-28T14:52Z asked: May every app a person installs put its menus in the bar at the top of the screen without asking, or should the person be asked for each app? On 2026-12-28 you said yes to the bar showing the menus of apps that others make. One question is still open, because of another rule of yours: an app that a person installs may do nothing until it is allowed to. Who allows this one: you, once for all apps, or the person, for each app? **An example.** Somebody installs a drawing app with File, Edit, View and Image menus. - **In the bar:** with the drawing app in front, the bar shows its name, then File, Edit, View and Image, as on a Mac. The row of menus inside its window is gone. - **In the launcher:** with the drawing app in front, the person opens the launcher and types "flip". It finds the app's own "Flip Image", under the app's name. **What the app gets from it.** Its words show in two places that belong to the system. A bad app could name a menu item "Restart Computer". It could not restart anything: the app would only hear that the item was chosen. The app's name stands beside its words, in the bar and in the launcher. The app also notices when its menus are opened, and when the launcher is opened while the app is in front. It is not told what the person types in the launcher. **The choices** (1) **Yes for every app, with no question.** Menus are in the same place for every app that has them, from its first start. The price: a bad app can show misleading words there until the person removes it. (A switch in Settings to turn it off for one app can come with this choice too, if you want it.) (2) **Ask the person, once for each app.** At its first start the system asks "May the drawing app show its menus in the bar at the top?". After a no, its menus stay in its window, and the person can change that later in Settings. What it gains: nobody sees an app's words in the bar without having agreed. The price: one more question for every app that has menus, beside those about the camera and the microphone. (3) **No, only the apps that come with the system.** Installed apps keep their menus in their windows, as on Windows, and the launcher finds nothing inside them. What it gains: the bar and the launcher only ever show our own words. The price: menus are at the top for some apps and in the window for others. **Our pick is 1.** The app gets little, and its name stands beside what it shows. **The same in all three** - Some apps have no menus of this kind, many of those written for the Linux desktop GNOME among them. The bar shows only their name. - An app can only put its own menus there. If it tries to pass off another app's menus as its own, the bar shows nothing and the other app is not touched. We have tested this with made-up apps that try, not yet on a finished system. - One exception to your rule that no app may read another app's menus: a few apps ask, when they are installed, to talk to one other app by its name. An app that was given that can also read that app's menus, because both go the same way. Every other app cannot. (1: Yes for every app, with no question; 2: Ask the person, once for each app; 3: No, only the apps that come with the system)
+- 2026-12-28T15:19Z rouge-menus (build order 4): 46 of 46 cases, 6 unit tests, clippy clean (gh-52322667570).
+  - A call to the registrar no longer waits: it leaves its word, and a program that calls without end holds up nobody else.
+  - An app cannot fill the log: each reason is written once.
+  - The prompt for both outside readers is with the coordinator. All 23 faults run again (gh-52324475577, gh-52324497718).
+- 2026-12-28T15:29Z rouge-menus: 46 of 46 cases, and all 23 faults put in one by one are caught (gh-52324458714, gh-52324475577, gh-52324497718, arm64).
+  - Next: the outside readings of it, and meanwhile the framework's export (build order 5) on kit/t741-menu-export.
+- 2026-12-28T15:33Z Both outside readings of rouge-menus and of the compositor's part are received and judged. One round of repairs, each with a check that is seen red, before it lands.
+- 2026-12-28T15:54Z The compositor's part and rouge-menus after both outside readings, which were received and judged: the repairs are written, and the design page and the README say what is new.
+  - rouge-menus builds, its 14 unit tests and clippy pass; the cases against stand-in apps are running, then a fault for each. Heads so far: kit/t741-appmenu-63 at 2fe7f258f, kit/t741-rouge-menus at 3e71909c7.
+- 2026-12-28T16:24Z The round of repairs after both readings is on two branches made anew from main: kit/t741-appmenu-65 (043a905e1, the compositor) and kit/t741-rouge-menus-65 (4b64bda3a, the helper with the page).
+  - Compositor: 562 unit tests and clippy (gh-52331860507); the two steps on both renderers and nine faults, each caught (gh-52331860526, gh-52331860585, gh-52333837651).
+  - Helper: 14 unit tests, clippy, 66 cases (gh-52333854812); the whole check of kit/system twice on the commit before (gh-52331973353, 714 passed each time). Two fault lists are still running.
+  - The framework's part, build order 5, has its first draft on kit/t741-menu-export: what a menu says and what changed in it is checked with twelve faults (gh-52334217074).
+- 2026-12-28T16:38Z The repairs after the two readings are done and with the coordinator: kit/t741-appmenu-65 (043a905e1) and kit/t741-rouge-menus-65 (4b64bda3a), for the 65th build at the earliest.
+  - Compositor: 562 unit tests, its two steps on both renderers, nine faults each caught. Helper: 66 cases, 14 unit tests, 48 faults each caught. All on arm64.
+  - The framework's export (build order 5) is written on kit/t741-menu-export: clippy and unit tests pass, its fault lists run now. A trial of the whole path with Qt, Electron and our own app runs beside it.
+- 2026-12-28T16:45Z Kit coordinator: the compositor's half of the app menus is accepted for the 65th build. The reader of the menus: both readings received, judged; it is made simpler first, for the 66th.
+- 2026-12-28T17:22Z Both outside readings of the registrar were received and judged. It is written anew on kit/t741-rouge-menus-66: one task that takes one message at a time, on a connection of its own; for the 66th build at the earliest.
+  - The compositor's half (kit/t741-appmenu-65) joins the 65th build.
+  - The framework's export: clippy and all unit tests pass, and 15 faults put in were each caught by its check. One claim that no fault could turn red was taken out of the check.
+  - The whole path was tried once with real apps on arm64 (Qt 6, Qt 5, Electron, ours): the menus of the window in front in 1 to 2 ms, and an item that is chosen runs 10 to 40 ms later. Electron with two windows shows none, as designed.

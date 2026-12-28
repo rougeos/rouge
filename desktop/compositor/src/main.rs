@@ -7,14 +7,19 @@
 // lints, still says what nothing at all reaches.
 #![cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
 
+mod accents;
+mod accounts_line;
 mod activation;
+mod app_menus;
 mod app_scale;
 mod apps;
 mod awake;
 mod away;
 mod backend;
 mod behind;
+mod between;
 mod check;
+mod closing;
 mod clients;
 #[cfg(feature = "test-hooks")]
 mod control;
@@ -28,6 +33,7 @@ mod desktops;
 mod devices;
 mod dialogs;
 mod disk;
+mod dock;
 mod display_props;
 mod drag;
 mod edge;
@@ -40,6 +46,7 @@ mod foreign;
 mod frames;
 mod glide;
 mod globals;
+mod greet;
 mod guard;
 mod grips;
 mod grips_show;
@@ -47,12 +54,16 @@ mod held_screens;
 mod idle;
 mod launched;
 mod launcher;
+mod letters;
+mod menu_key;
+mod minimize;
 mod light;
 mod layout;
 mod login;
 mod mode;
 mod grabs;
 mod painter;
+mod questions;
 mod opening;
 mod password;
 mod pieces;
@@ -93,9 +104,15 @@ mod shortcut_key;
 mod socket_file;
 mod state;
 mod swipe;
+mod switcher;
+mod switcher_row;
+mod text_input;
+mod typing;
 mod test_hooks;
+mod small_method;
 mod toolkit;
 mod touchpad;
+mod translate;
 mod unused;
 mod udev;
 mod waiting;
@@ -430,13 +447,26 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             }
         }
     }
-    let socket = match &args.socket {
-        Some(n) => ListeningSocket::bind(n),
-        None => ListeningSocket::bind_auto("wayland", 1..33),
-    }
-    .map_err(|e| format!("Wayland socket: {e}"))?;
-    let socket_name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
-    clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
+    // Read once: whose screen this is. A session of class greeter is no person's: it is the sign-in
+    // screen, or, as that never opens, the setup of a new computer (`--start open`), which runs the
+    // one program that `--shell` names and is an open session in all else.
+    let is_nobodys = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    let is_setup = is_nobodys && args.start == Some(lock::Start::Open);
+    let is_greeter = is_nobodys && !is_setup;
+    let socket_name = if is_greeter {
+        // The sign-in screen serves the program that draws it, which has a connection from its
+        // start, and nobody else. So there is no socket: this is a name for toolkits that look for one.
+        args.socket.clone().unwrap_or_else(|| "wayland-1".into())
+    } else {
+        let socket = match &args.socket {
+            Some(n) => ListeningSocket::bind(n),
+            None => ListeningSocket::bind_auto("wayland", 1..33),
+        }
+        .map_err(|e| format!("Wayland socket: {e}"))?;
+        let name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
+        clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
+        name
+    };
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
             // SAFETY: the display is not dropped while the loop runs.
@@ -480,6 +510,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         tracing::info!("no piece of the shell draws the locked screen: the cover is what is seen");
     }
     state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
+    if is_greeter {
+        state.shell.retain(|p| p.lock);
+    }
     // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
     state.entering.is_on = !args.headless || test_hooks::is_one(Hook::Entering);
     // Test input for the check: headless only, never on the screen.
@@ -521,6 +554,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
+        // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
+            state.menu_key.patience = Some(std::time::Duration::from_millis(ms));
+        }
         // How long the program that draws the locked screen has to start (lock_program.rs, STARTS), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::LockStartsMs) {
             state.lock_program.starts = std::time::Duration::from_millis(ms);
@@ -538,13 +575,17 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::PressMs) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
-        // How long an answer of the password's check is waited for (check.rs, LIMIT), shorter for the check.
+        // How long an answer of the password's check is waited for (check.rs and greet.rs), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::CheckMs) {
-            state.check.limit = std::time::Duration::from_millis(ms);
+            state.check.test_limit = Some(std::time::Duration::from_millis(ms));
         }
         // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::PasteMs) {
             state.clipboard.life = std::time::Duration::from_millis(ms);
+        }
+        // How long a key is held before the row of apps is there (switcher_row.rs, AFTER), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::SwitcherMs) {
+            state.switcher_row.after = Some(std::time::Duration::from_millis(ms));
         }
     }
     // Locked from here on, or open: before any client is let in, and before the
@@ -566,16 +607,22 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         state.lock.typed_life = std::time::Duration::from_millis(ms);
     }
-    // Read once: whose screen this is.
-    state.lock.is_greeter = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    state.lock.is_greeter = is_greeter;
+    state.typing.accents = password.sequences().map(|s| accents::Accents::new(&s)).unwrap_or_default();
     state.password = password;
-    // Headless there is nobody to ask, but for the check's own stand-in.
+    state.between_start();
+    // Headless there is nobody to ask, but for the check's own stand-in; and nobody in the setup, which
+    // no password could open again: so it is not locked.
     let service = match args.headless {
+        _ if is_setup => None,
+        false if state.lock.is_greeter => Some(greet::SOCKET.into()),
         false => Some(check::SOCKET.into()),
         true => test_hooks::var_os(Hook::Check).filter(|_| state.test_input).map(PathBuf::from),
     };
-    if let Some(socket) = service {
-        state.check_start(socket);
+    match service {
+        Some(socket) if state.lock.is_greeter => state.greet_start(socket),
+        Some(socket) => state.check_start(socket),
+        None => {}
     }
     state.lock_field();
     if state.is_in_front() {
@@ -615,7 +662,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.manager = session::Manager::new(notify);
     let _ending_file = is_session.then(|| {
         match login::start(&state.handle) {
-            Ok(login) => state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile)),
+            Ok(login) => {
+                // (A session of this class is one that the login service does not lock.)
+                if !is_nobodys {
+                    state.lock.tells(login.clone());
+                }
+                state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile));
+            }
             Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
         }
         // The person's or the computer's keyboard layout (layout.rs); without them the seat's own
@@ -623,12 +676,23 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Err(e) = layout::start(&mut state, test_hooks::var_os(Hook::KeyboardFolder)) {
             tracing::warn!("the computer's keyboard layout is not followed: {e}");
         }
+        if is_greeter {
+            return None; // it has nothing to keep
+        }
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
     });
     // The key the person has chosen for shortcuts (shortcut_key.rs).
     let wait = std::time::Duration::from_millis(test_hooks::parsed(Hook::ShortcutKeyMs).unwrap_or(0));
-    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait) {
+    // An account with no choice yet is given one by its keyboards: in a person's session on a
+    // screen, and where the check lists some.
+    let is_screen = matches!(state.backend, Backend::Udev(_)) && !is_nobodys;
+    let devices = test_hooks::var_os(Hook::InputDevices).map(PathBuf::from).or_else(|| is_screen.then(|| PathBuf::from("/sys/class/input")));
+    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, devices) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
+    }
+    // Which apps of other makers are told Control where Command is held (translate.rs).
+    if let Err(e) = translate::start(&mut state) {
+        tracing::warn!("no app of another maker is given Command: {e}");
     }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
@@ -646,8 +710,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // manager's environment, then READY=1. READY=1 waits for the shell's
     // processes (their exclusive zones), at most to a bound (T351).
     if is_session {
-        session::export_environment(&socket_name, session.as_deref())?;
-        shell::wait_ready(&mut state, format!("listening on {socket_name}"), start);
+        let status = if is_greeter {
+            "the sign-in screen".into()
+        } else {
+            session::export_environment(&socket_name, session.as_deref())?;
+            format!("listening on {socket_name}")
+        };
+        shell::wait_ready(&mut state, status, start);
     }
     let screen = state.main_screen();
     state.screens[screen].frames.ready_ms = Some(state.ms_since_start());
@@ -675,13 +744,18 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                state.typing_goes_on();
                 state.activation_follow();
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.between_turn();
+                state.switcher_row_turn();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();
+                state.closing_follow();
+                state.minimizing_follow();
                 state.sessions_follow();
                 state.behind_look();
                 let _ = state.dh.flush_clients();

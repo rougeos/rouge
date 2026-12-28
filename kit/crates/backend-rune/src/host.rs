@@ -118,6 +118,7 @@ impl Drop for Landing {
             crate::drags::applied(n);
             // What is dragged is drawn from the app's new placement on, in this frame.
             crate::draggable::answered(n);
+            crate::reorder::answered(n);
         }
     }
 }
@@ -291,6 +292,8 @@ pub struct Host {
     pub(crate) built: Cell<u64>,
     /// What it keeps for Reduce Motion (motion_reduced.rs).
     pub(crate) motion: crate::motion_reduced::State,
+    /// What lands in a frame that moves (at_once.rs).
+    pub(crate) at_once: crate::at_once::State,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
     /// The display server's own word on whether the window is the active one, once it has given
@@ -464,7 +467,8 @@ impl Host {
         }
         // Rune animates a commit only when input in the window caused it, or when asked; a batch from
         // the interface is neither, so it says. What then moves is each element's own choice
-        // (motion.rs). Unmarked batches stay instant, as Rune treats them.
+        // (motion.rs). Unmarked batches stay instant, as Rune treats them; what they changed in a frame
+        // that another one marks is told so by itself (at_once.rs).
         if share.is_animated {
             tx.animated();
             self.motion.was_asked.set(true);
@@ -555,9 +559,11 @@ impl Host {
     /// nodes', not the tables' size.
     fn forget_deleted(&self, gone: &[NodeId]) {
         let t0 = Instant::now();
+        crate::arc::forget_deleted(gone);
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
+        crate::reorder::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
         crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
@@ -590,6 +596,8 @@ impl Host {
         let n = b.ops.len() as u64;
         self.program.hear(&b);
         let had_nodes = !self.tree().nodes.is_empty();
+        let is_animated = b.is_moving();
+        self.program.tree.borrow_mut().animate(b.animate);
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
         // are deleted from the tree by it.
@@ -598,11 +606,16 @@ impl Host {
             crate::closing::tree_emptied();
         }
         let (programs, effects) = self.program.take_effects();
+        let mut handed = Vec::new();
         for effect in programs {
-            self.effect(effect, tx);
+            match effect {
+                // Asked of the surfaces once each has its share.
+                Effect::Handed(ask) => handed.push(ask),
+                effect => self.effect(effect, tx),
+            }
         }
         let touched = self.program.tree.borrow_mut().take_touched();
-        let left = Left { effects, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
+        let left = Left { effects, touched, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
         let is_drawn_again = if let Some(moves) = moves {
             crate::windows::after_batch(self, left, moves);
             self.take_share(tx)
@@ -610,6 +623,7 @@ impl Host {
             crate::shell::after_batch(&self.program, left);
             false
         };
+        handed.into_iter().for_each(crate::shell::tell_once_handed);
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();
         s.batches += 1;
@@ -727,6 +741,7 @@ impl Host {
             let mut edit = TextEdit::new(&i.value);
             edit.set_single_line(!i.multiline);
             edit.set_secure(i.secure);
+            edit.set_revealed(i.revealed);
             self.editors.insert(id, edit);
         }
         if self.editors.contains_key(&id) {
@@ -849,6 +864,7 @@ impl Host {
             Effect::InputConfigured(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.set_secure(i.secure);
+                    e.set_revealed(i.revealed);
                     e.set_single_line(!i.multiline);
                 }
             }
@@ -861,6 +877,8 @@ impl Host {
             }
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}
+            // Asked once each surface has its share (`apply_batch`).
+            Effect::Handed(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run
             // (a table's column widths during a resize, bound by every row).
             Effect::Value(name, v) => shared().set_value(&name, v, true),

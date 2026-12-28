@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T03:51Z
-blocked: Waiting for two Files windows in T1709 to verify both close orders and a full restart with both windows open. The single-window sign-in check passed.
+updated: 2026-12-28T11:57Z
+blocked: OS scheduled both close orders and both windows after a fresh sign-in on joint image 18. The seventeenth predates the new launcher.
 parent: T423
 ---
 
@@ -76,3 +76,6 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 - 2026-12-26T19:05Z Also checked both Files suites on main 4995895dc in run 51990147267. All 74 native checks passed on each, including files-restore.back. The installed test PC result above covered closing a single window.
 - 2026-12-28T03:51Z OS confirmed that the installed desktop 45 session restored a single tall Files window in place after sign-out and sign-in. This covers one open window. T1709 is still needed to check both orders of closing two windows and to restore both after a restart.
 - 2026-12-28T03:51Z blocked: Waiting for two Files windows in T1709 to verify both close orders and a full restart with both windows open. The single-window sign-in check passed.
+- 2026-12-28T11:54Z T1709 landed at b34265fc0. Both Linux desktop jobs in 52288476355 restored Work and Home at their original positions with independent selections. Both orders of closing passed at the controller level. Still need to measure the actual bounds after both orders and on sign-in on the installed image.
+- 2026-12-28T11:54Z blocked: Waiting for the installed image containing b34265fc0 to measure both close orders and both windows on a fresh sign-in with T1706 and T1709.
+- 2026-12-28T11:57Z blocked: OS scheduled both close orders and both windows after a fresh sign-in on joint image 18. The seventeenth predates the new launcher.

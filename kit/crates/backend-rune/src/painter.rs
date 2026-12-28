@@ -58,10 +58,9 @@ const FAILED_REASON_MAX: usize = 256;
 /// A piece's bound in pixels, by kind (the XML's `kind` enum).
 fn bound(piece: Piece) -> (u32, u32) {
     match piece {
-        Piece::BarStart | Piece::BarEnd => (256, 128),
-        Piece::BarMiddle => (1024, 128),
-        Piece::Button | Piece::CornerMask => (128, 128),
+        Piece::Button => (128, 128),
         Piece::Shadow => (512, 512),
+        Piece::Rim => (256, 256),
         Piece::Title => (2048, 128),
         Piece::Cursor => (256, 256),
         // 11 cells of at most 92 pixels a side: under 4 MiB.
@@ -89,15 +88,12 @@ pub(crate) fn set_name_ok(set: &str) -> bool {
 #[allow(clippy::too_many_arguments)]
 fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, width: u32, height: u32, text: String) -> Option<Request> {
     let piece = match kind {
-        0 => Piece::BarStart,
-        1 => Piece::BarMiddle,
-        2 => Piece::BarEnd,
         3 => Piece::Button,
         4 => Piece::Shadow,
-        5 => Piece::CornerMask,
         6 => Piece::Title,
         7 => Piece::Cursor,
         8 => Piece::Spinner,
+        9 => Piece::Rim,
         _ => return None,
     };
     if scale120 == 0 || width == 0 || height == 0 {
@@ -125,14 +121,12 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
         columns: None,
     };
     match piece {
-        Piece::BarStart | Piece::BarMiddle | Piece::BarEnd | Piece::Title => {
+        Piece::Title => {
             if state > 1 {
                 return None;
             }
             r.is_active = Some(state == 0);
-            if piece == Piece::Title {
-                r.title = Some(text);
-            }
+            r.title = Some(text);
         }
         Piece::Button => {
             r.button = Some(match state / 4 {
@@ -147,7 +141,7 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
             r.is_active = Some(state & 1 == 0);
             r.radius = Some(state >> 1);
         }
-        Piece::CornerMask => r.radius = Some(state),
+        Piece::Rim => r.radius = Some(state),
         Piece::Cursor => {
             r.frame = Some(state);
             r.cursor = Some(text);
@@ -412,8 +406,11 @@ mod tests {
         assert_eq!((r.piece, r.radius, r.is_active), (Piece::Shadow, Some(10), Some(false)));
         let r = decode(7, 6, 0, 180, 0, 300, 42, "Documents".into()).unwrap();
         assert_eq!((r.title.as_deref(), r.is_active, r.width), (Some("Documents"), Some(true), 200.0));
-        assert!(decode(8, 9, 0, 120, 0, 10, 10, String::new()).is_none(), "an unknown kind");
-        assert!(decode(9, 0, 2, 120, 0, 10, 10, String::new()).is_none(), "a bar's unknown state");
+        let r = decode(15, 9, 18, 240, 1, 93, 93, String::new()).unwrap();
+        assert_eq!((r.piece, r.radius, r.is_active, r.width), (Piece::Rim, Some(18), None, 46.5));
+        assert!(decode(8, 10, 0, 120, 0, 10, 10, String::new()).is_none(), "an unknown kind");
+        assert!([0, 1, 2, 5].iter().all(|kind| decode(16, *kind, 0, 120, 0, 10, 10, String::new()).is_none()), "kinds that are no more");
+        assert!(decode(9, 6, 2, 120, 0, 10, 10, String::new()).is_none(), "a title's unknown state");
         assert!(decode(10, 3, 12, 120, 0, 10, 10, String::new()).is_none(), "a fourth button");
         let r = decode(11, 8, 0, 240, 0, 704, 704, String::new()).unwrap();
         assert_eq!((r.piece, r.phases, r.columns, r.width), (Piece::Spinner, Some(116), Some(11), 352.0));

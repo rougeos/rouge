@@ -8,7 +8,7 @@ use super::*;
 use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Weak};
 
-use crate::base::{Errors, Person, Still, Volume};
+use crate::base::{Person, Still, Volume};
 use crate::messages::{Kind, Name, Rest, Safety, State, Step, VolumeState, Why};
 
 const ANN: u32 = 1000;
@@ -84,7 +84,7 @@ struct World {
     /// The same, at the moment when somebody could read of an eject that failed.
     kept_when_told: Option<Records>,
     /// What these disks say in place of their errors.
-    counts: Option<Errors>,
+    counts: Option<Count>,
     /// What has ended on them, while nothing is on its way. None: something always is.
     still: Option<[u64; 3]>,
     /// They have a memory of their own.
@@ -316,7 +316,7 @@ impl Base for Rc<Fake> {
     fn still(&self, disk: &base::Disk) -> Option<Still> {
         let errors = self.errors(disk);
         let world = self.world.borrow();
-        world.still.filter(|_| !world.has_memory).map(|ended| Still { errors, ended })
+        world.still.filter(|_| !world.has_memory).map(|ended| Still { count: errors, ended })
     }
 
     /// Not while anybody has the disk for themselves.
@@ -340,10 +340,10 @@ impl Base for Rc<Fake> {
         Ok(())
     }
 
-    fn errors(&self, _: &base::Disk) -> Errors {
+    fn errors(&self, _: &base::Disk) -> Count {
         let world = self.world.borrow();
         world.was_alone.set(world.alone.strong_count() > 0);
-        world.counts.unwrap_or(Errors::Counted(world.errors, 0))
+        world.counts.unwrap_or(Count::Errors(world.errors, 0))
     }
 
     fn written(&self, _: &base::Disk) -> Option<u64> {
@@ -862,10 +862,10 @@ fn done_is_the_disks_word_and_not_udisks() {
     // Fewer than that is no count of the same thing.
     assert!(matches!(end(|w| w.errors = 7, |w| w.errors = 6), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
     // A kind that never counts has the flush alone. One that did count has to say it still.
-    assert!(matches!(end(|w| w.counts = Some(Errors::NotCounted), |_| {}), (Reply::Ejected { .. }, Ended::Done, true, None)));
-    assert!(matches!(end(|_| {}, |w| w.counts = Some(Errors::NotCounted)), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
+    assert!(matches!(end(|w| w.counts = Some(Count::Nothing), |_| {}), (Reply::Ejected { .. }, Ended::Done, true, None)));
+    assert!(matches!(end(|_| {}, |w| w.counts = Some(Count::Nothing)), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
     // It could not be read, at the opening, at the eject, or at both.
-    let unread = |w: &mut World| w.counts = Some(Errors::NotKnown);
+    let unread = |w: &mut World| w.counts = Some(Count::Unread);
     for (before, at_eject) in [(unread as fn(&mut World), (|w| w.counts = None) as fn(&mut World)), (|_| {}, unread), (unread, |_| {})] {
         assert!(matches!(end(before, at_eject), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
     }
@@ -911,7 +911,7 @@ fn an_opening_that_fails_leaves_the_account_as_it_was() {
         t.change(|w| (w.errors_at_close, w.refuses) = (0, true)).await;
         for (seq, volume) in [(41, "boot-41-p1"), (42, "boot-42-p1")] {
             assert_eq!(t.open(ANN, volume).await, Reply::NotOpened);
-            assert_eq!(t.fake.world.borrow().kept_at_open.as_ref().unwrap().get(seq), Some(Errors::NotKnown));
+            assert_eq!(t.fake.world.borrow().kept_at_open.clone().unwrap().taken_over().get(seq), Account::Lost);
         }
         assert!(has_failed(&t.eject(ANN, "boot-41").await), "the failed opening is no new account");
         assert!(is_done(&t.eject(ANN, "boot-42").await), "nothing was ever open on it");
@@ -970,40 +970,13 @@ fn a_disk_that_is_off_the_list_for_a_while() {
     });
 }
 
-#[test]
-fn what_is_kept_of_the_disks_has_an_end() {
-    let mut records = Records::default();
-    (1..=256).for_each(|seq| records.set(seq, Errors::NotWritten));
-    assert_eq!((records.get(1), records.get(1000)), (Some(Errors::NotWritten), None));
-    records.set(300, Errors::Counted(1, 0));
-    // The oldest went, and nobody takes it for one on which nothing was opened.
-    assert_eq!((records.get(1), records.get(2), records.get(299)), (Some(Errors::NotKnown), Some(Errors::NotWritten), None));
-    // Nor whether something was lost on it.
-    assert!(records.is_unsettled(1) && !records.is_unsettled(2) && !records.is_unsettled(1000));
-    // What is found out from then on is kept, in the place of the next one. Nobody was told
-    // by that.
-    records.set(1, Errors::Counted(1, 0));
-    assert_eq!((records.get(1), records.is_unsettled(1), records.get(2)), (Some(Errors::Counted(1, 0)), true, Some(Errors::NotKnown)));
-    records.told(1);
-    assert!(!records.is_unsettled(1));
-    // The marks go with their entries.
-    (400..=600).for_each(|seq| records.opens(seq));
-    let mut fresh = Records::default();
-    for (records, from) in [(&mut records, 650), (&mut fresh, 744)] {
-        (from..=1000).for_each(|seq| {
-            records.unsettle(seq);
-        });
-    }
-    assert_eq!(records, fresh);
-}
-
 /// The kernel says once that it could not write something. A card counts no
 /// errors, so nothing else would tell.
 #[test]
 fn a_flush_that_failed() {
     trial(|| async {
         let t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "mmcblk0", &["EOS"]) }]);
-        t.change(|w| w.counts = Some(Errors::NotCounted)).await;
+        t.change(|w| w.counts = Some(Count::Nothing)).await;
         opened(t.open(ANN, "boot-41-p1").await);
         t.change(|w| w.flush_fails = true).await;
         for _ in 0..2 {
@@ -1042,7 +1015,7 @@ fn a_volume_that_stops_by_itself() {
         // It has stopped before anybody looked at it for the first time.
         t.change(|w| (w.opens_to_read, w.disks[0]) = (true, base::Disk { switch: None, ..stick(44, "sda", &["HOLIDAY"]) })).await;
         assert!(matches!(t.open(ANN, "boot-44-p1").await, Reply::Opened { read_only: Some(ReadOnly::Fault), .. }));
-        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(44), Some(Errors::NotKnown), "at once");
+        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(44), Account::Lost, "at once");
         assert!(has_failed(&t.eject(ANN, "boot-44").await));
     });
     trial(|| async {
@@ -1073,6 +1046,18 @@ fn a_volume_that_stops_by_itself() {
         assert!(has_failed(&t.eject(ANN, "boot-41").await));
         t.change(|w| w.disks.clear()).await;
         assert_eq!(t.file(ANN).vanished.iter().map(|v| (v.was_open, v.was_writing)).collect::<Vec<_>>(), [(false, Writing::NotKnown)]);
+    });
+    trial(|| async {
+        // NTFS can be opened to be read alone, so a look in the middle of the opening does not
+        // know it. Another volume is open to be written to.
+        let mut disk = base::Disk { switch: None, ..stick(41, "sda", &["HOLIDAY", "WINDOWS"]) };
+        disk.volumes[1].file_system = Some("ntfs".into());
+        let t = Trial::new(vec![disk]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| w.opens_to_read = true).await;
+        assert!(matches!(t.open(ANN, "boot-41-p2").await, Reply::Opened { read_only: Some(_), .. }));
+        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Account::Lost, "at once");
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
     });
 }
 
@@ -1325,7 +1310,7 @@ fn an_open_volume_that_goes_before_its_disk() {
         t.fake.volume("sda2", |v| v.mounts[0].is_read_only = true);
         t.change(|_| {}).await;
         assert_eq!(t.file(ANN).disks[0].volumes[1].read_only, Some(ReadOnly::Fault));
-        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Some(Errors::NotKnown));
+        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Account::Lost);
         // The disk stays: that one was closed, and nothing has to tell it.
         let looks = t.fake.looks.get();
         sleep(GOES + READ_AGAIN).await;
@@ -1441,20 +1426,19 @@ fn an_end_right_after_the_flush() {
         let t = Trial::new(vec![disk(41, "sda"), disk(42, "sdb"), disk(43, "sdc")]);
         // As the next process would find it.
         let kept = |t: &Trial, seq| {
-            let records = t.fake.world.borrow().kept_at_flush.clone().unwrap().taken_over();
-            (records.get(seq), records.is_unsettled(seq))
+            t.fake.world.borrow().kept_at_flush.clone().unwrap().taken_over().get(seq)
         };
         opened(t.open(ANN, "boot-41-p1").await);
         t.change(|w| w.is_used = true).await;
         assert!(has_failed(&t.eject(ANN, "boot-41").await));
-        assert_eq!(kept(&t, 41), (Some(Errors::NotKnown), true));
+        assert_eq!(kept(&t, 41), Account::Lost);
         // It was no error, only somebody at the disk: what was counted before holds.
         t.change(|w| w.is_used = false).await;
         assert!(is_done(&t.eject(ANN, "boot-41").await));
-        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Some(Errors::NotWritten));
+        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Account::Clean);
         // Where nothing was written, nothing can be lost. Something may use it still.
         assert!(is_done(&t.eject(ANN, "boot-42").await));
-        assert_eq!(kept(&t, 42), (Some(Errors::NotWritten), true));
+        assert_eq!(kept(&t, 42), Account::Closing(None));
         // The next process, of one that ended there.
         opened(t.open(ANN, "boot-43-p1").await);
         assert!(is_done(&t.eject(ANN, "boot-43").await));
@@ -1618,8 +1602,8 @@ fn each_eject_has_a_higher_number() {
     trial(|| async {
         let mut t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "sda", &["EOS"]) }]);
         let mut last = 0;
-        for step in ["done", "done again", "busy", "failed", "failed again", "started again", "done after it"] {
-            if step == "started again" {
+        for step in ["done", "done again", "busy", "failed", "failed again", "started again and failed", "done after it"] {
+            if step == "started again and failed" {
                 t = Trial::start(t.fake.clone());
                 t.change(|_| {}).await;
                 assert!(t.file(ANN).ejected.is_empty());
@@ -1627,12 +1611,13 @@ fn each_eject_has_a_higher_number() {
             opened(t.open(ANN, "boot-41-p1").await);
             t.change(|w| {
                 w.held_until = BTreeMap::from([("sda1".into(), Instant::now() + Duration::from_secs(if step == "busy" { 60 } else { 0 }))]);
+                // (The process before did not see that closing end well. Nobody can tell.)
                 w.refuses_closing = if step.starts_with("failed") { BTreeSet::from(["sda1".into()]) } else { BTreeSet::new() };
             })
             .await;
             let eject = match (t.eject(ANN, "boot-41").await, step) {
-                (Reply::NotEjected { eject, end: Ended::Busy, .. }, "busy") | (Reply::NotEjected { eject, end: Ended::Failed, .. }, "failed" | "failed again") => eject,
-                (Reply::Ejected { eject, .. }, _) if !step.starts_with("failed") && step != "busy" => eject,
+                (Reply::NotEjected { eject, end: Ended::Busy, .. }, "busy") | (Reply::NotEjected { eject, end: Ended::Failed, .. }, "failed" | "failed again" | "started again and failed") => eject,
+                (Reply::Ejected { eject, .. }, _) if !step.ends_with("failed") && step != "failed again" && step != "busy" => eject,
                 (reply, _) => panic!("{step}: {reply:?}"),
             };
             assert!(eject > last, "{step}");
@@ -1684,7 +1669,7 @@ fn an_order_that_nobody_waits_for() {
         assert_eq!(t.done(), Vec::<String>::new());
         // They leave while it waits for its turn.
         let turn = t.disks.inner().disks[0].turn.clone();
-        let before = turn.lock().await;
+        let before = turn.lock.lock().await;
         let waits = spawn_local(t.disks.clone().serve(order(open(), Arc::downgrade(&caller))));
         sleep(Duration::from_secs(1)).await;
         drop(caller);
@@ -1763,8 +1748,8 @@ fn an_end_in_the_middle_of_an_eject() {
             let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
             t.change(|w| w.errors = 3).await;
             opened(t.open(ANN, "boot-41-p1").await);
-            assert_eq!(t.fake.world.borrow().kept_at_open.as_ref().unwrap().get(41), Some(Errors::NotKnown), "kept before udisks is asked");
-            assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Some(Errors::Counted(3, 0)));
+            assert_eq!(t.fake.world.borrow().kept_at_open.clone().unwrap().taken_over().get(41), Account::Lost, "kept before udisks is asked");
+            assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Account::Written(Count::Errors(3, 0)));
             // Closed, with the kernel still writing, and then the process ends.
             t.fake.volume("sda1", |v| v.mounts.clear());
             t.change(|w| (w.errors, w.writes_until) = (3 + at_close, Some(Instant::now() + Duration::from_secs(30)))).await;
@@ -1833,18 +1818,18 @@ fn the_end_of_a_closing_that_lost_its_disk() {
         let first = t.eject_later(ANN, "boot-41");
         sleep(Duration::from_millis(500)).await;
         t.misses().await;
-        // Opened again, and the system stops the writing to it.
+        // Opened again: that waits for the end of the eject. Then the system stops the writing.
         opened(t.open(ANN, "boot-41-p1").await);
+        assert!(first.is_finished());
+        assert!(matches!(first.await.unwrap(), Reply::NotEjected { end: Ended::Gone, .. }));
         t.fake.volume("sda1", |v| v.mounts[0].is_read_only = true);
         t.change(|_| {}).await;
-        assert!(!first.is_finished());
-        assert!(matches!(first.await.unwrap(), Reply::NotEjected { end: Ended::Gone, .. }));
         assert!(has_failed(&t.eject(ANN, "boot-41").await));
     });
     // The kernel says once that it could not write something. It says it to that eject.
     trial(|| async {
         let t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "mmcblk0", &["EOS"]) }]);
-        t.change(|w| w.counts = Some(Errors::NotCounted)).await;
+        t.change(|w| w.counts = Some(Count::Nothing)).await;
         opened(t.open(ANN, "boot-41-p1").await);
         t.fake.world.borrow_mut().writes_until = Some(Instant::now() + Duration::from_secs(3));
         let first = t.eject_later(ANN, "boot-41");
@@ -1897,6 +1882,20 @@ fn an_eject_that_waits_for_an_opening_that_fails() {
         assert!(is_done(&t.eject(ANN, "boot-41").await));
         assert_eq!(t.taking_out(ANN).0, Safety::Safe);
     });
+    // A look has missed the disk during that opening. What the eject has kept stays, so a
+    // process that ends at the flush leaves it to the next one.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY", "WORK"])]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| (w.refuses, w.opening) = (true, [("sda2".into(), Duration::from_secs(5))].into())).await;
+        let open = t.open_later(ANN, "boot-41-p2").await;
+        t.misses().await;
+        let eject = t.eject_later(ANN, "boot-41");
+        assert_eq!(open.await.unwrap(), Reply::Refused(Refused::Gone));
+        assert!(is_done(&eject.await.unwrap()));
+        let kept = t.fake.world.borrow().kept_at_flush.clone();
+        assert_eq!(kept.unwrap().get(41), Account::Closing(Some(Count::Errors(0, 0))));
+    });
 }
 
 /// udisks closes what has the name. Another card can have it between two tries.
@@ -1926,8 +1925,8 @@ fn a_closing_does_not_reach_another_card() {
     });
 }
 
-/// A stick with a switch against writing, of which it was not known how something ended.
-/// The next opening settles that, as it does of one that can be written to.
+/// A stick with a switch against writing, of which nobody could look how something ended:
+/// nothing can have been lost.
 #[test]
 fn an_account_of_what_is_only_read() {
     trial(|| async {
@@ -1938,8 +1937,8 @@ fn an_account_of_what_is_only_read() {
         assert_eq!(open.await.unwrap(), Reply::NotKnown);
         t.change(|w| (w.is_lost, w.refuses) = (false, false)).await;
         sleep(READ_AGAIN * 2).await;
-        assert!(has_failed(&t.eject(ANN, "boot-41").await));
-        opened(t.open(ANN, "boot-41-p1").await);
+        // (udisks has said that it opened nothing.)
+        assert_eq!(t.taking_out(ANN).0, Safety::Safe);
         assert!(is_done(&t.eject(ANN, "boot-41").await));
         assert_eq!(t.taking_out(ANN).0, Safety::Safe);
     });
@@ -1956,7 +1955,7 @@ fn a_sleep_with_something_open() {
         ("one more, and a sleep", true, one_more, Some(true)),
         ("one more, and none", false, one_more, None),
         ("one less", true, |w| w.errors -= 1, None),
-        ("it cannot be read any more", true, |w| w.counts = Some(Errors::NotKnown), None),
+        ("it cannot be read any more", true, |w| w.counts = Some(Count::Unread), None),
         ("the disk did not take all of it", true, |w| (w.errors, w.flush_fails) = (w.errors + 1, true), None),
         ("something uses it", true, |w| (w.errors, w.is_used) = (w.errors + 1, true), None),
     ];
@@ -2029,7 +2028,7 @@ fn a_question_that_a_disk_does_not_know() {
     let busy: Step = |w| w.still = None;
     let quiet: Step = |w| w.still = Some(QUIET);
     let none: Step = |_| {};
-    let uncounted: Step = |w| w.counts = Some(Errors::NotKnown);
+    let uncounted: Step = |w| w.counts = Some(Count::Unread);
     let counted: Step = |w| w.counts = None;
     let fewer: Step = |w| w.errors -= 1;
     let asked_from_memory: Step = |w| (w.errors, w.has_memory) = (w.errors + 1, false);
@@ -2131,7 +2130,7 @@ fn where_nothing_can_be_written_nothing_is_lost() {
         // These count from the second one, which is for writing.
         t.change(|w| w.errors = 5).await;
         opened(t.open(ANN, "boot-43-p2").await);
-        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(43), Some(Errors::Counted(5, 0)));
+        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(43), Account::Written(Count::Errors(5, 0)));
         // And here somebody made it one for writing.
         t.fake.volume("sdd1", |v| v.mounts[0].is_read_only = false);
         t.change(|_| {}).await;
@@ -2219,6 +2218,25 @@ fn an_opening_that_fails() {
         assert_eq!(t.open(BOB, "boot-42-p1").await, Reply::NotOpened);
         assert_eq!(t.done(), ["1001: Opening", "1001: Failed"]);
     });
+    // Something else is open by then, for somebody who has signed out. Nothing was counted for
+    // it, so its closing does not make the disk a safe one.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY", "WORK"])]);
+        t.change(|w| (w.refuses, w.opening) = (true, [("sda1".into(), Duration::from_secs(2))].into())).await;
+        let open = t.open_later(ANN, "boot-41-p1").await;
+        t.change(|w| w.disks[0].volumes[1].mounts = vec![Mount { person: "ann".into(), folder: "/run/media/ann/other".into(), is_read_only: false, is_view: false }]).await;
+        t.change(|w| {
+            w.people.signed_in.retain(|p| p.uid == BOB);
+            (w.people.at_screen, w.errors_at_close) = (Some(BOB), 1);
+        })
+        .await;
+        t.done();
+        open.await.unwrap();
+        sleep(Duration::from_secs(5)).await;
+        let done: Vec<String> = t.done().into_iter().filter(|d| !d.starts_with("100")).collect();
+        assert_eq!(done, ["close sda2", "closed sda2", "flush sda"]);
+        assert_eq!(t.taking_out(BOB).0, Safety::NotKnown);
+    });
 }
 
 /// Its folder is not given to anybody, also when it cannot be closed again.
@@ -2268,7 +2286,8 @@ fn an_opening_whose_end_is_not_known() {
             t.fake.world.borrow_mut().is_lost = false;
             sleep(READ_AGAIN * 2).await;
             assert_eq!(t.states(ANN), [state]);
-            assert!(has_failed(&t.eject(ANN, "boot-41").await));
+            // udisks has said that it opened nothing: that is known.
+            assert_eq!(has_failed(&t.eject(ANN, "boot-41").await), is_opened);
         });
     }
 }
@@ -2449,8 +2468,10 @@ fn a_disk_that_one_look_misses() {
         let first = t.open_later(ANN, "boot-41-p1").await;
         t.misses().await;
         let second = t.open_later(ANN, "boot-41-p2").await;
+        // (That one waits until the first has closed what it has opened.)
+        assert_eq!((t.states(ANN)[1], t.taking_out(ANN).0), (VolumeState::Closed, Safety::NotKnown));
         assert_eq!(first.await.unwrap(), Reply::Refused(Refused::Gone));
-        assert_eq!((t.states(ANN), t.taking_out(ANN).0), (vec![VolumeState::Closed, VolumeState::Opening], Safety::NotSafe));
+        assert_eq!(t.states(ANN)[0], VolumeState::Closed);
         opened(second.await.unwrap());
         assert_eq!(t.states(ANN), [VolumeState::Closed, VolumeState::Open]);
     });
@@ -2475,11 +2496,28 @@ fn a_disk_that_one_look_misses() {
         let first = t.eject_later(ANN, "boot-41");
         sleep(Duration::from_millis(100)).await;
         t.misses().await;
-        t.fake.world.borrow_mut().writing.insert("sda2".into(), Duration::from_secs(4));
         let second = t.eject_later(ANN, "boot-41");
+        sleep(Duration::from_millis(100)).await;
+        assert!(t.file(ANN).disks[0].closing.is_some() && !first.is_finished(), "the second eject waits for the first");
         let Reply::NotEjected { end: Ended::Gone, .. } = first.await.unwrap() else { panic!("the first eject") };
-        assert!(t.file(ANN).disks[0].closing.is_some(), "the second eject goes on");
         assert!(is_done(&second.await.unwrap()));
+    });
+    // While udisks opens it, and then it is ejected. That waits for the opening, which closes
+    // what it has opened and waits for nobody: it has the turn itself.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| w.opening = [("sda1".into(), Duration::from_secs(10))].into()).await;
+        let first = t.open_later(ANN, "boot-41-p1").await;
+        t.misses().await;
+        t.done();
+        let began = Instant::now();
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        assert!(began.elapsed() > Duration::from_secs(9) && began.elapsed() < Duration::from_secs(12), "{:?}", began.elapsed());
+        assert_eq!(first.await.unwrap(), Reply::Refused(Refused::Gone));
+        let done: Vec<String> = t.done().into_iter().filter(|d| !d.starts_with("100")).collect();
+        assert_eq!(done, ["close sda1", "closed sda1", "flush sda"]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
     });
 }
 
@@ -2515,6 +2553,62 @@ fn a_card_that_is_changed_just_before_it_is_opened() {
         opened(t.open(ANN, "boot-42-p1").await);
         assert!(is_done(&t.eject(ANN, "boot-42").await));
         assert_eq!(t.taking_out(ANN).0, Safety::Safe);
+    });
+    // A card is being closed after a sign-out, and a program holds it: that has no end. The turn
+    // goes with the name, but not so long: the next card in the reader can be opened.
+    trial(|| async {
+        let card = |seq| base::Disk { kind: Kind::Card, switch: None, ..stick(seq, "sda", &["HOLIDAY"]) };
+        let t = Trial::new(vec![card(41)]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| {
+            w.held_until = [("sda1".into(), Instant::now() + Duration::from_secs(300))].into();
+            w.people.signed_in.retain(|p| p.uid != ANN);
+            w.people.at_screen = Some(BOB);
+        })
+        .await;
+        sleep(Duration::from_secs(10)).await;
+        t.change(|w| (w.disks[0], w.held_until) = (card(42), BTreeMap::new())).await;
+        let open = tokio::time::timeout(Duration::from_secs(10), t.open(BOB, "boot-42-p1")).await;
+        opened(open.expect("it does not wait for the old card"));
+    });
+    // Somebody opens the new card while the call for the old one is under way. That waits until
+    // what the old one has opened is closed again, also when a look misses the card meanwhile.
+    trial(|| async {
+        for is_missed in [false, true] {
+            let card = |seq| base::Disk { kind: Kind::Card, switch: None, ..stick(seq, "sda", &["HOLIDAY", "WORK"]) };
+            let t = Trial::new(vec![card(41)]);
+            t.change(|w| w.opening = [("sda1".into(), Duration::from_secs(10))].into()).await;
+            let first = t.open_later(ANN, "boot-41-p1").await;
+            t.change(|w| (w.disks[0], w.opening) = (card(42), BTreeMap::new())).await;
+            // udisks may be opening something of it: nobody can call it safe.
+            assert_eq!(t.taking_out(ANN).0, Safety::NotKnown);
+            if is_missed {
+                t.misses().await;
+            }
+            let (_, folder) = opened(t.open(ANN, "boot-42-p1").await);
+            assert_eq!(first.await.unwrap(), Reply::Refused(Refused::Gone));
+            let now = t.file(ANN).disks[0].volumes[0].clone();
+            assert_eq!((now.state, now.folder), (VolumeState::Open, Some(folder)), "{is_missed}");
+            // It was open for a moment before that, and nobody has counted its errors.
+            assert!(has_failed(&t.eject(ANN, "boot-42").await), "{is_missed}");
+            opened(t.open(ANN, "boot-42-p1").await);
+            assert!(is_done(&t.eject(ANN, "boot-42").await), "{is_missed}");
+        }
+    });
+    // What the new card has lost before anybody looked at it is no old error. A reader that had
+    // counted one before it costs one `failed`, and the next opening settles that.
+    trial(|| async {
+        let card = |seq| base::Disk { kind: Kind::Card, switch: None, ..stick(seq, "sda", &["HOLIDAY"]) };
+        let t = Trial::new(vec![card(41)]);
+        t.change(|w| w.opening = [("sda1".into(), Duration::from_secs(10))].into()).await;
+        let first = t.open_later(ANN, "boot-41-p1").await;
+        t.change(|w| (w.disks[0], w.errors, w.opening) = (card(42), 1, BTreeMap::new())).await;
+        assert!(has_failed(&t.eject(ANN, "boot-42").await));
+        assert_eq!(first.await.unwrap(), Reply::Refused(Refused::Gone));
+        opened(t.open(ANN, "boot-42-p1").await);
+        t.eject(ANN, "boot-42").await;
+        opened(t.open(ANN, "boot-42-p1").await);
+        assert!(is_done(&t.eject(ANN, "boot-42").await));
     });
 }
 
@@ -2728,8 +2822,8 @@ fn a_volume_that_nobody_uses_is_closed_and_the_disk_is_safe() {
         sleep(Duration::from_millis(1500)).await;
         assert_eq!((t.states(ANN), t.rests(ANN), t.taking_out(ANN).0), (vec![VolumeState::Closed], vec![Some(Rest::Closed)], Safety::Safe));
         assert!(t.file(ANN).ejected.is_empty());
-        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Some(Errors::NotWritten));
-        assert_eq!(t.fake.world.borrow().kept_at_close.as_ref().unwrap().get(41), Some(Errors::Counted(0, 0)));
+        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Account::Clean);
+        assert_eq!(t.fake.world.borrow().kept_at_close.as_ref().unwrap().get(41), Account::Closing(Some(Count::Errors(0, 0))));
         // At its next use it is open as if for the first time.
         opened(t.open_to_rest(ANN, HOLIDAY).await);
         assert_eq!((t.states(ANN), t.rests(ANN), t.taking_out(ANN).0), (vec![VolumeState::Open], vec![None], Safety::NotSafe));
@@ -3052,7 +3146,7 @@ fn an_opening_at_the_moment_of_a_rest() {
             assert_eq!((now.state, now.folder), (VolumeState::Open, Some(folder)), "nobody gets a folder that goes");
             assert_eq!(t.done().iter().filter(|d| d.starts_with("close ")).count(), 1, "it is asked once");
             // Where it is open still, it may go at any time, and lose something then.
-            let is_unsettled = || t.fake.world.borrow().kept.as_ref().unwrap().is_unsettled(41);
+            let is_unsettled = || matches!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Account::Closing(_));
             assert_eq!(is_unsettled(), late.is_none());
             assert!(is_unsettled() || is_done(&t.eject(ANN, "boot-41").await));
         }
@@ -3267,7 +3361,7 @@ fn a_loss_that_nobody_was_told() {
             })
             .await;
             sleep(Duration::from_secs(5)).await;
-            assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().is_unsettled(41), !is_bob_there);
+            assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41) == Account::Lost, !is_bob_there);
             t.change(|w| (w.people.signed_in, w.people.at_screen) = (vec![ann], Some(ANN))).await;
             if is_bob_there {
                 opened(t.open_to_rest(ANN, HOLIDAY).await);
@@ -3291,7 +3385,7 @@ fn a_loss_that_nobody_was_told() {
             let t = lost().await;
             let mut kept = t.fake.world.borrow().kept.clone();
             if is_pushed_out {
-                (100..=356).for_each(|seq| kept.as_mut().unwrap().set(seq, Errors::NotWritten));
+                (100..=356).for_each(|seq| kept.as_mut().unwrap().is_lost(seq));
             } else {
                 kept = None;
             }
@@ -3329,7 +3423,7 @@ fn a_rest_of_what_is_only_read() {
             }
             t.rest().await;
             assert_eq!(t.states(ANN)[0] == VolumeState::Closed, ends == "another is open");
-            assert_eq!(kept(&t), Some(Errors::NotWritten), "{ends}");
+            assert_eq!(kept(&t), Account::Clean, "{ends}");
             // Whatever is open goes by itself.
             ["sda1", "sda2"].iter().for_each(|v| t.fake.volume(v, |v| v.mounts.clear()));
             t.change(|_| {}).await;
@@ -3356,7 +3450,7 @@ fn a_rest_of_what_is_only_read() {
 /// lost by it.
 #[test]
 fn a_rest_takes_away_its_own_mark_alone() {
-    let is_marked = |records: &Option<Records>| records.as_ref().unwrap().is_unsettled(41);
+    let is_marked = |records: &Option<Records>| matches!(records.as_ref().unwrap().get(41), Account::Closing(_) | Account::Lost);
     let held = |time| [("sda1".into(), Instant::now() + Duration::from_secs(time))].into();
     // Another volume is open to be written to, so the disk is not asked yet.
     trial(|| async {
