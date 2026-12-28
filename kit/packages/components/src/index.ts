@@ -51,6 +51,8 @@ export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "@r
 export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
 export { Menu, type MenuProps } from "./menu.tsx";
 export { MenuBar, type MenuBarProps, type MenuBarMenu } from "./menuBar.tsx";
+export { MenuRow, type MenuRowProps } from "./menuRow.tsx";
+export { useMenuRowStop, type MenuRowSide } from "./menu-row.ts";
 export { ContextMenu, type ContextMenuProps } from "./contextMenu.tsx";
 export { Select, type SelectProps, type SelectOption } from "./select.tsx";
 export { MENU_SIZE, SUBMENU_GAP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
