@@ -36,6 +36,7 @@ then the one step that touches the computer.
                                                the form firmware takes
     python3 -I rouge_signer.py self-test
 """
+import contextlib
 import datetime
 import errno
 import hashlib
@@ -541,6 +542,9 @@ def replace_shared(path, data):
     try:
         subprocess.run([SHARED_EFI, "replace"], check=True, stdin=subprocess.DEVNULL, timeout=300)
     except (OSError, subprocess.SubprocessError) as e:
+        # Where it was killed it shut nothing, and by hand no unit does either.
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run([SHARED_EFI, "close"], stdin=subprocess.DEVNULL, timeout=300)
         raise NotWritten(f"the boot loader on the EFI partition cannot be replaced ({e})") from e
     read_back(path, data)
 
@@ -627,7 +631,7 @@ def withdraw_now(dep, c):
             else:
                 replace(path, own, c["sync_folder"])
             c["say"](f"the boot loader at {path[len(esp):]} is replaced with this version's")
-        elif os.path.lexists(path + ".new"):
+        elif not shared(c) and os.path.lexists(path + ".new"):
             os.unlink(path + ".new")
 
     # What the firmware started this time must go on starting.
@@ -1097,20 +1101,26 @@ def scenarios(d, shutil):
             return give(dep, c)[0] == "given" and not os.path.exists(path + ".new")
         return test
 
-    def asked(test, fails=None, want=("replace",)):
+    def asked(test, fails=None, want=None):
         """test() where shared-efi is asked for what `want` says, by a stand-in
-        that can fail before it writes, or to shut the partition after it."""
+        that can fail before it writes, or to shut the partition after it, or
+        is killed in between. Then it is asked to shut it."""
+        want = want if want is not None else ("replace", "close") if fails and fails != "bytes" else ("replace",)
         calls, real_run = [], subprocess.run
 
         def run_(args, **kw):
             if args[0] != SHARED_EFI:
                 return real_run(args, **kw)
             calls.append(*args[1:])
+            if calls[1:]:
+                return seen_as("ro") if fails == "killed" else None
             if fails != "open":
                 put(os.path.join(d, "esp", OURS_SHARED), read(os.path.join(
                     d, "tree/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"), LOADER_MAX) if fails != "bytes" else b"half")
-            if fails == "shut":
+            if fails in ("shut", "killed"):
                 seen_as("rw")
+            if fails == "killed":
+                raise subprocess.TimeoutExpired(args, 300)
             if fails in ("open", "shut"):
                 raise subprocess.CalledProcessError(1, args)
         subprocess.run = run_
@@ -1195,6 +1205,11 @@ def scenarios(d, shutil):
             "came from", warns=True, apart=True, elsewhere=loader(b"key1")))),
         ("  one that cannot be opened: waits, nothing touched", lambda: asked(lambda: waits(
             "cannot be replaced", warns=True, apart=True), fails="open")),
+        ("  one whose program is killed: it is shut all the same, and it waits", lambda: asked(lambda: waits(
+            "cannot be replaced", warns=True, apart=True) and read_only(os.path.join(d, "esp"), os.path.join(d, "mounts")),
+            fails="killed")),
+        ("  a file .EFI.new beside our loader there is not ours: it stays, and holds nothing up", lambda: asked(
+            lambda: beside(OURS_SHARED + ".new", loader=loader(b"key2")), want=())),
         ("  one that cannot be shut again: waits, no key withdrawn", lambda: asked(lambda: waits(
             "cannot be replaced", warns=True, apart=True), fails="shut")),
         ("  a loader that does not read back: likewise", lambda: asked(lambda: waits(

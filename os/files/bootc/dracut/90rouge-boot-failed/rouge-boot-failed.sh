@@ -81,9 +81,10 @@ rouge_boot_failed() {
             done <"$f"
             if [ "$f" = "$entries/$base.conf" ]; then
                 # Written out here: /boot may have the partition mounted too,
-                # and then the umount below writes nothing.
+                # and then the umount below writes nothing. The folder after the
+                # file system: only that tells the drive to write what it holds.
                 tries=
-                mv "$f" "$entries/$base+2-1.conf" && sync -f "$where" && counted=yes && tries=yes
+                mv "$f" "$entries/$base+2-1.conf" && sync -f "$where" && sync "$entries" && counted=yes && tries=yes
             else
                 # Where the loader could not rename the entry it starts it all
                 # the same, and says nothing.

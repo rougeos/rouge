@@ -53,6 +53,7 @@ CODES = {"disk_came": "disk_changed", "room_short": "room_short", "discard_stuck
 
 here = os.path.dirname(os.path.abspath(__file__))
 files = os.path.join(here, "..", "files", "test-install")
+os.environ["ROUGE_LIBRARY"] = os.path.join(here, "..", "files", "update")
 loader = importlib.machinery.SourceFileLoader("rouge_installer", os.path.join(files, "installer", "rouge-installer"))
 s = importlib.util.module_from_spec(importlib.util.spec_from_loader("rouge_installer", loader))
 loader.exec_module(s)
