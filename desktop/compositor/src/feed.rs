@@ -215,6 +215,11 @@
 //!   `"desktops":{"all":[1,3],"inSight":3}` (T629, desktops.rs): the main screen's desktops, from left
 //!   to right, each by a number that is never used again, and the one shown. It says
 //!   `{"desktop":3}` to go there, at the person's press on the bar.
+//!   For a person with a typing method (T1922, typing.rs) there is
+//!   `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`:
+//!   the account's own layout, then the person's list as their file has it, and which is on. `"plain"` says why
+//!   the keys type plain letters though a method is on: `"app"`, the one in front takes no text, or `"field"`,
+//!   it may want a password. It says `{"method":{"typing":"korean"}}`, one of those, at the person's choice.
 //!   It says, by the rules above, `{"area":"in","end":392}` and `{"area":"back"}`;
 //!   and `{"motion":"reduced"}` or `{"motion":"full"}`, the person's choice as it
 //!   starts and at each change, which holds for all that the compositor moves, and
@@ -520,7 +525,7 @@ impl Conn {
                     Said::AppMenu(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
                     Said::End(_) => self.ends,
-                    Said::Area(_) | Said::Motion(_) | Said::Desktop(_) => self.area,
+                    Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
                     Said::Question(_) => self.questions,
                 };
                 if said.iter().all(is_its) { Ok(said) } else { Err(NOT_KNOWN) }
@@ -742,6 +747,8 @@ enum Said {
     Motion(MotionIs),
     /// Of the same: the desktop to be shown (desktops.rs).
     Desktop(crate::desktops::Say),
+    /// Of the same: how the person types from now on (typing.rs).
+    Method(crate::typing::Say),
     /// Of the piece that draws the system's questions (questions.rs).
     Question(crate::questions::Say),
 }
@@ -998,6 +1005,7 @@ impl Comp {
                         Said::End(o) => ends.push(o.end),
                         Said::Area(s) => self.edge_said(s),
                         Said::Desktop(s) => self.desktop_said(s),
+                        Said::Method(s) => self.typing_said(s),
                         Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                         // In the order said, as an answer is judged by the last press.
                         Said::Question(s) => self.question_said(i, s),
@@ -1142,7 +1150,7 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Level(_) | Said::Launcher(_) | Said::Switcher(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
+                Said::Level(_) | Said::Launcher(_) | Said::Switcher(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1541,7 +1549,7 @@ impl Comp {
     /// The state may have changed: sent once however many changes come
     /// before it, from the loop's idle, or at the end of `SPACING` after the
     /// last line.
-    fn feed_update(&mut self) {
+    pub fn feed_update(&mut self) {
         if self.feed.conns.is_empty() || self.feed.dirty {
             return;
         }
@@ -1660,6 +1668,9 @@ impl Comp {
             // What lies beside the area shows nothing of the person's behind a lock.
             v["locked"] = self.lock.is_shut().into();
             v["desktops"] = self.desktops_told();
+            if let Some(typing) = &self.typing.told {
+                v["typing"] = typing.clone();
+            }
         }
         if questions {
             v["question"] = self.question_told();

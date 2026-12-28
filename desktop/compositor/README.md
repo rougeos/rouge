@@ -2277,20 +2277,40 @@ What a client can and cannot do today:
 - **Text that the desktop puts in an app's field** (T1922, `src/text_input.rs`;
   [docs/proposals/input-methods.md](docs/proposals/input-methods.md)), for typing Chinese and Korean and for
   the emoji picker: `zwp_text_input_v3` version 2, our own handling and not Smithay's (step `text_input`).
-  - It is offered to an app only for a person who has added a typing method, which nobody can yet, and only if
-    the app's toolkit was tried with it (`src/toolkit.rs`, `comes`; step `text_offer`). On a system without
-    sequences of dead keys nobody is offered it, for accents would be lost.
+  - It is offered to an app only for a person who has added a typing method, and only if the app's toolkit was
+    tried with it (`src/toolkit.rs`, `comes`; step `text_offer`). The desktop's own pieces are offered it always:
+    they start before the person's list is read. On a system without sequences of dead keys nobody is offered it,
+    for accents would be lost.
   - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
-- **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9).
-  There is no method yet but the check's own small one (`src/small_method.rs`, `test_typing`; step `typing`).
+- **The person's typing methods** (T1922, `src/typing.rs`; the same page, section 3): `"methods"` in
+  `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean is
+  `[{"typing": "korean"}]`. An entry that is not known here is passed over, a layout (`{"layout": "ru"}`, T1797)
+  among them. Settings has no row for it yet (step `switching`).
+  - Control-Space and the key 한/영 go to the method used before. With Control held each further press goes on
+    through the list. With no method in it both keys are the app's.
+  - fcitx5 runs while there is one in the list, on or not, so a switch waits for nothing, and only while this
+    session is in front: as another person's comes, it is ended at once, and started again as this one is back.
+    The method itself stays on.
+  - After three ends within a minute it stays off until the person switches to it again.
+  - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
+  - The menu bar is told of the list, which is on, and why the keys type plain letters all the same, and says
+    `{"method":{"typing":"korean"}}` for what the person chooses there (`src/feed.rs`). No app can say it: it is
+    heard only on the feed of the one piece whose file gives an `area`, a socket that has no name and that
+    the piece is handed at its start. It chooses among the person's own list, and nothing behind the lock.
+- **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9). The
+  checks have a small one of their own too (`src/small_method.rs`, `test_typing`; step `typing`).
   - It is asked about a key only in a field that is no password's. Keys and buttons that come while a question
     is open wait behind it.
   - A character that it does not take goes to the app as text, and any other key as a key.
   - A key that waited is asked about only in the field that it was typed in, and only for 250 ms. So nothing
-    waits for more than twice that, the key that locks included.
+    waits for more than twice that for the method, the key that locks included.
+  - What comes after a key that went as a key, such as Return, waits until the app has read it, 1 s at the most:
+    it is pinged for that. A click, Escape, or a key with Command, Control or Option ends the wait at once, and
+    so do another window and the lock. After an app has let the 1 s pass, nothing waits for it until it answers.
+    With no method on nothing waits so, but in an app of GTK 4 (below) while the person has a method.
   - The compositor finishes the word itself, as it is shown: before a shortcut, a press of a button, another
     window and the lock, and after 250 ms with no answer. The method is started again after 2 s without one,
-    after three late ones in a row, and after one that can't be used. After three ends in a minute it stays off.
+    after three late ones in a row, and after one that can't be used.
   - Dead keys and Compose are put together here in such a field (`src/accents.rs`), from the sequences that the
     lock uses. A dead key that waits for its letter is not shown. What becomes of the method does not touch a
     sequence that has begun; a shortcut, a click, another window and the lock end it. So does Escape, which the
@@ -2300,6 +2320,18 @@ What a client can and cannot do today:
   - An app of GTK 4 leaves that to the desktop once it is offered text input. So its keys go this way at any
     time, with no method on too, and in a password's field, where no method is asked. It is told nothing when a
     method is turned on or off. A browser that has GTK 4 for its dialogs is no such app.
+- **fcitx5, which makes Korean and Chinese of the keys** (T1922, `src/engine.rs`; the same page, sections 2, 9
+  and 10). The compositor starts it, plays the bus that it looks for on a socket of their own, and ends it.
+  - **The line** (`src/engine_line.rs`; step `engine`, with `test/engine-stand-in.py` in its place): only the
+    process that was started is heard, which the kernel says of each connection. The socket's file goes once
+    both its connections are there. What it says is bounded, and what can't be read ends it.
+  - It hears of the keys that it is asked about and of nothing else, so not of a password, nor of when one was
+    typed. Its output is thrown away, and the log has only why it ended.
+  - **Its limits** (`src/engine_limits.rs`): bubblewrap, a list of system calls that it is refused, and bounds
+    on its memory and files. It sees the system's files and writes to one folder, `fcitx5` in the person's data
+    folder. Where that can't be made it is not started.
+  - `test/engine-limits-check.py` tries each of them from inside, and types Korean with fcitx5 behind them. It
+    needs a machine where a program may make a user namespace, so it is a step of the job with the virtual card.
 - **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
   [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
   `xdg-session-management` v1, every app, and restores one by its name before its first commit.
