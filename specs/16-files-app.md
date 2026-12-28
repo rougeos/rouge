@@ -25,7 +25,7 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 **Decided in [D530](../decisions/D530-files-window-views.md) (T786, T875).** Keep one view while navigating within a window. Store the view and sidebar width in that window’s SQLite row. A newly created window copies these two choices from the most recently used window. Restoring an existing window uses its own saved choices. There is no per-folder view preference. [Sort order](#folder-sort-options) is saved separately for each folder.
 
-**New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Start in the folder visible in the window that received the command. Each window can navigate independently. The preview tries an empty selection in the second window. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
+**New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Open the folder visible in the window that received the command. Start with nothing selected, an empty search field and a fresh history. Leave the original window unchanged. Publish the command in the desktop File menu (T2369) and bind it to the usual New Window shortcut. The File button beside Search was for the preview only. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
 
 ## Standard folders
 
@@ -183,11 +183,15 @@ Q541 covers dragging between disks. Trash on other volumes and the folder cache 
 
 **Connect.** Open Network to see nearby servers. Show the host alongside matching names. Keep **Go → Connect to Server** available even when discovery returns nothing. Enter a host to browse its shares, or enter an address such as `smb://studio.example/Films/Cut` to open a known folder even if the server hides its list. Show the server being contacted before signing in. Discovery alone never starts a sign-in.
 
+In the T104 draft, the server can return two share names that look the same after shortening. Show their numbers and select the exact offer from the service. A valid offer finishes the connection without asking for the password twice. If it expires, refresh the choices. In the example above, the share is Films and the first folder is Cut. A second window choosing another folder keeps its own destination.
+
 **Remember.** Offer separate choices to save the location and remember the login for this account. Files and the file dialogs use the same per-person list from the system. Keep passwords out of addresses, favorites and restored windows. Show the share with its server in the sidebar. Disconnecting leaves the saved location available. Removing a shortcut leaves files on the server alone.
 
 **Open in an editor.** Give the editor a real path to the selected film or an explicitly chosen project folder. Show the scope before granting access. Tie the handoff to this account and connection. If the connection changes during the choice, verify the destination again before delivering anything. A server with the same display name cannot inherit access.
 
 **During a break in the connection.** Keep Home and the rest of Files usable. Mark an old listing as unavailable and pause edits. Distinguish reconnecting, a required sign-in, lost access and a missing share. On a verified return, refresh the folder, discard late replies from the old connection and restore selection only for the same item.
+
+Draw the sidebar from the system’s report, without reading a folder on the server. A missing report leaves the state unknown. A password request during an interrupted save must keep the pending writes visible. Dismiss the request if the connection it belongs to has ended.
 
 For example, if the cable comes out while copying a film, show what finished and which file still needs checking. Count only progress the service can confirm. Keep the original when the destination is full or the result is uncertain. Resume only from verified progress after checking both files for changes. Otherwise let the person inspect the destination before retrying. An editor must confirm its own save.
 
@@ -548,7 +552,9 @@ In T2090 and T2099 the older Files code rejected the newer databases. The two fi
 
 An older backup without the reserved file looks like a first upgrade. Importing missing rows from it brought a closed window back. The trial required separate evidence of an upgrade to import those windows. Today the system gives the app no indication that its data came from a backup. Whether to import those old windows remains open. Losing the reserved file after the move left the four transfer records intact and started with no saved windows.
 
-**Open in Q545 (T1207).** Even with a reserve, a first launch can lack the space to create it. Another process can hold the store. The proposed fallback for a fresh launch or a verified Open is a temporary window with a notice that Files will forget its folder and layout. It uses the same reactive database in memory. File changes are real. A later launch can try saving again. Leave existing windows alone and never substitute a new window for a failed Restore.
+**Decided in [D561](../decisions/D561-files-temporary-window.md) (T1207, T2370).** A first launch can lack space for the reserve. Another process can hold the database. If Files can open the requested folder but cannot save a new window, offer a temporary window or Retry. Keep the temporary window free of ongoing notices. It forgets the folder and layout when it closes. A later launch tries normal storage again.
+
+File changes are real. Transfers still require a durable record. Retry only the window request. Leave existing visits intact and never substitute another folder for a failed Restore. A newer database version has its own refusal.
 
 In the Mac trial, another process held the writer while Files tried to open its window database. Kit’s T2063 branch (fad6fc98f) reported contention in 58–85 ms across ten attempts, down from 5.27 seconds. With a second connection in the same process, opening succeeded but the first write to initialize Files failed after about 1.1 seconds. Check both steps. The trial used a working transfer store and a page limit on the window database. It did not exercise a full filesystem.
 
@@ -556,7 +562,9 @@ Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/a
 
 Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
 
-The desktop offers placement IDs from front to back (T426, T1509). Files currently reopens the first one it recognizes (T1684). Look up the window key that holds that ID before restoring the folder. The first new window can reuse the placement of the last one closed while keeping its own key and folder (D245, T1490). A second launch must never take another window’s saved state based on its position in a list.
+The desktop offers placement IDs from front to back (T426, T1509). Look up the saved window key for each placement. Restore the known windows together in that order, skipping duplicates, unknown IDs and windows already open (T1709, extending T1684). A late offer can add other windows while keeping the folder someone just opened. A slow folder must leave its neighbors usable.
+
+The first new window can reuse the placement of the last one closed while keeping its own key and folder (D245, T1490). A second launch must never take another window’s saved state based on its position in a list.
 
 An empty restore request does not establish that a window is obsolete. An offer accepted just before expiry can survive a session ending and be offered again at a later sign-in (T1678). Age alone cannot tell Files that a saved window is safe to forget.
 

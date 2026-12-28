@@ -45,6 +45,12 @@
 //   `{"awake":"hold","seconds":3600}` (0 ends the hour), and shows only what comes back. A compositor
 //   that says no `awake` is told nothing.
 //
+// - For the piece that has the row of apps (`switcherSurface`, `switcher = …`; T2208), the state
+//   line says `"switcher":null`, or while an app is chosen with the keys
+//   `{"n":7,"at":1,"apps":[{"id":"…","stuck":false,"asks":false}]}`. The program says
+//   `{"switcher":"drawn","n":7}` once its picture of that is with the compositor, and
+//   `{"switcher":"choose","n":7,"at":2}` for a press on an app.
+//
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
 // The app id of a sandboxed app is its sandbox's (T2065). What else the feed says of a window (its
@@ -101,6 +107,14 @@ export interface DesktopRow {
   readonly inSight: number;
 }
 
+/** The choice of an app that is being made with the keys. */
+export interface SwitcherState {
+  /** Which state of it: what is said back names it. */
+  readonly number: number;
+  readonly selected: number;
+  readonly apps: readonly { readonly id: string; readonly isStuck: boolean; readonly isAsking: boolean }[];
+}
+
 /** What became of it, or that its key found none ready. */
 export type LauncherEvent = LauncherState | "wanted";
 
@@ -136,6 +150,8 @@ const launcherListeners = new Set<(event: LauncherEvent) => void>();
 const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
 const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
+const switcherListeners = new Set<(state: SwitcherState | undefined) => void>();
+let switcher: SwitcherState | undefined;
 let area: DesktopArea | undefined;
 const desktopListeners = new Set<(row: DesktopRow | undefined) => void>();
 let desktops: DesktopRow | undefined;
@@ -213,6 +229,30 @@ function publishDesktops(next: DesktopRow | undefined): void {
   }
   desktops = next;
   desktopListeners.forEach((listener) => listener(next));
+}
+
+function publishSwitcher(next: SwitcherState | undefined): void {
+  if (next?.number === switcher?.number) {
+    return;
+  }
+  switcher = next;
+  switcherListeners.forEach((listener) => listener(next));
+}
+
+/** The choice a line names, or undefined for one that names none or is not understood. */
+function switcherOf(value: unknown): SwitcherState | undefined {
+  const { n, at, apps } = (value !== null && typeof value === "object" ? value : {}) as { n?: unknown; at?: unknown; apps?: unknown };
+  if (typeof n !== "number" || typeof at !== "number" || !Array.isArray(apps)) {
+    return undefined;
+  }
+  return {
+    number: n,
+    selected: at,
+    apps: apps.flatMap((app: unknown) => {
+      const { id, stuck, asks } = (app !== null && typeof app === "object" ? app : {}) as { id?: unknown; stuck?: unknown; asks?: unknown };
+      return typeof id === "string" ? [{ id, isStuck: stuck === true, isAsking: asks === true }] : [];
+    }),
+  };
 }
 
 /** The desktops a line names, or undefined for one that is not understood. */
@@ -322,6 +362,9 @@ function openFeed(): void {
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
     }
+    if ("switcher" in message) {
+      publishSwitcher(switcherOf(message.switcher));
+    }
     if ("restore" in message) {
       publishAppsToStart(appsToStartOf(message.restore));
     }
@@ -357,6 +400,7 @@ function openFeed(): void {
     publishAwake(undefined);
     publishAppsToStart([]);
     publishCanLock(false);
+    publishSwitcher(undefined);
   });
 }
 
@@ -435,6 +479,38 @@ export function sayOfApp(word: "started" | "failed", id: string): void {
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of an app of the last session: ${(e as Error).message}`);
   }
+}
+
+/** The choice of an app now (undefined: none is made), and each change of it; returns the way to
+ *  stop. */
+export function watchSwitcher(listener: (state: SwitcherState | undefined) => void): { readonly now: SwitcherState | undefined; readonly stop: () => void } {
+  openFeed();
+  switcherListeners.add(listener);
+  return { now: switcher, stop: () => switcherListeners.delete(listener) };
+}
+
+/** Says a line about the row of apps, while one is told of: a compositor that says none is told
+ *  nothing. */
+function sayOfSwitcher(line: object): void {
+  const fd = shellFeed();
+  if (fd === undefined || switcher === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of the row of apps: ${(e as Error).message}`);
+  }
+}
+
+/** The picture of the state `number` is with the compositor. */
+export function saySwitcherDrawn(number: number): void {
+  sayOfSwitcher({ switcher: "drawn", n: number });
+}
+
+/** The app at `index` of the state `number` was pressed on. */
+export function chooseSwitched(number: number, index: number): void {
+  sayOfSwitcher({ switcher: "choose", n: number, at: index });
 }
 
 /** The desktop's end edge now (undefined: the compositor cannot move it), and each change of it;

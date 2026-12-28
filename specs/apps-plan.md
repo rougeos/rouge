@@ -15,6 +15,12 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
+For Files New Window (T1709), verify the focused window’s shortcut, independent navigation, both close orders and restoration of both folders on restart. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
+
+After T1709, review the [choice between a temporary window and Retry](16-files-app.md#window-state) when the window database is full or busy (T2370). Check that a later launch can save again without repeating a file operation.
+
+The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). Connect the expandable rows (T1661) and app icons (T2337) to the launches behind each total (T1151). Check that collapsing a selected child clears the action and that a replacement launch stays open if the original exits during confirmation. Verify Quit with unsaved work (T662). Once the app, entry and icon land, check the installed window with OS on a clean image, including a second signed-in account (T853).
+
 For [Software](17-first-party-apps.md#browsing-software), check a new install where FlatPort and Flathub offer the same app. Choose Flathub, refresh the catalog and verify the source before installing and again on update (T1600, T851). Compare the available offers on both architectures and check the recorded test scope against the signed FlatPort catalog.
 
 Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Use the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305) to check removal advice. Measure how quickly Files clears “Safe to unplug” when another app opens a drive. Check the status on returning to a session and help the person close the apps still using the drive (T2031, T2032, T111).
@@ -31,7 +37,7 @@ Kit’s combined run 52210602832 passed. The Files and Software changes are on m
 
 Use the [short CI path](../kit/docs/ci.md#a-change-to-our-apps-alone) for eligible changes under `apps/` (T2287). Apps reviews the unit and screen jobs on arm64 and x86_64 and can [land a green run](../agents/ci.md) directly. Mixed changes and missing compatible builds take the full route. Watch the full run on `main` and fix or revert a failing Apps change immediately.
 
-On the first image with T634, open Files from the strip. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
+OS plans to include T634 in the eighteenth joint image (`base/joint-18`). Check the Files revision, then open Files from the strip. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
 
 Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Existing reviews for Open With, views and sidebar size stay in T644, T775 and T875. Wait for the design decision before verifying a visual change.
 
@@ -43,7 +49,9 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 - Start Video with local playback (T504), then browse a Plex or Jellyfin library (T1685). Compare DOCX, XLSX and PPTX round trips before choosing defaults for the [productivity suite](17-first-party-apps.md#productivity-suite) (T1636).
 - Coordinate Terminal with developer environments (T507, T742, T826). Check interrupted sessions, Control-C with and without selected text and Control-V under both shortcut settings (T1796, T2349).
 - In Settings, check pairing and removing Bluetooth devices and forgetting saved Wi-Fi networks across accounts (T498, T2224, T2344). Coordinate the startup system and delay with OS (T2351). Follow developer mode through creating an environment and linking an app from Settings or Software (T2352, T2353, T2357).
-- Coordinate the USB installer with OS (T745) and the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
+- Follow the [VPN and location choices](17-first-party-apps.md#vpn-and-location-in-settings) in Settings (T498). Check the selected VPN and what happens when it fails after T2143 and T1114. Coordinate the first-start location offer in T497 with OS and Kit once T2056 has the service details.
+- Coordinate the [USB writer for Windows, Linux and macOS](17-first-party-apps.md#bootable-usb) with OS and Kit (T745). Review the destination and erase confirmation before writing to disposable media. This can follow launch.
+- Coordinate the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
 
 ## Evidence
 

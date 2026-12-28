@@ -44,7 +44,11 @@ shares no build with the renderer.
     - Not while the screen is locked, at the sign-in screen, or while a question of the system has
       the keyboard. A press of a button, a swipe, the lock, a dark screen or another session ends a
       choice with nothing switched.
-    - Nothing of it is written to the log. The row of icons that shows the choice is not built yet.
+    - Nothing of it is written to the log. While the key is held, the desktop's program draws the row
+      of apps (`src/switcher_row.rs`; kit/docs/shell-surfaces.md, "The row of apps"). It is told the
+      apps in order and the place in its feed, and the row is on the screen only with a picture of the
+      newest state, 150 ms after the first key at the soonest. A tap shows nothing, and a program that
+      is slow or gone leaves the key as it is.
   - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
     person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
     system writes it, 4 KiB at most), read at the start and at each change. The computer's is
@@ -585,11 +589,9 @@ shares no build with the renderer.
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order.
-- **The password** (T1516; `src/password.rs`, `src/check.rs`; the page's sections 5 and 6). What is typed under the
-  lock opens it, once the account service has said that it is right.
-  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. In a session of
-    class `greeter` (`XDG_SESSION_CLASS`, read once at the start) there is no field until there has been a check once: the
-    padlock stands alone and what is typed is not kept. Dead keys
+- **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).
+  What is typed under the lock opens it, once the account service has said that it is right.
+  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. Dead keys
     and Compose sequences give what the system's own table says for the session's language, or `en_US.UTF-8`'s where
     it has none for that. A file of the person's own (`~/.XCompose`) does not count here, as the sign-in screen cannot
     read it. What is typed and then left alone goes after 60 s. It is 1,024 bytes long at most: a character with no
@@ -614,6 +616,23 @@ shares no build with the renderer.
   - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
     45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
     says of it goes nowhere.
+- **The sign-in screen** (T2326; `src/greet.rs`; the page's sections 3, 4 and 9). In a session of class `greeter`
+  (`XDG_SESSION_CLASS`, read once at the start) the lock asks the account service for the list of people and for a
+  sign-in, on `/run/rouge/greet`, and never for a check. Nothing there opens the screen: the service starts the
+  person's session behind it, brings that forward, and ends this one.
+  - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
+    Right choose the one before or after, while nothing is typed. Where the chosen person leaves the list, what was
+    typed goes and nobody is chosen until the next arrow.
+  - **There is a field** only where somebody can sign in: somebody is chosen, and at least one person is not just being
+    signed out. Else the padlock stands alone and what is typed is not kept. A service that goes later leaves the
+    field, with its sign.
+  - **A sign-in that is given up** (Escape, a sleep, the limit) ends its connection, and the service takes back what it
+    did, if it has not begun to bring the session forward. Another session in front does not end it.
+  - **Its limits**: 45 s to the service's first step, then one for each step, which comes once: 130 s for the check and
+    the folder, 100 s for the desktop's start, 63 s for its first frame. They are a little over the service's own limits
+    together, so only a service that stands still comes to the end of one.
+  - **Not built yet**: the name on this plain screen, what the lock's program is told of the people, and a start with
+    no other program and no socket for one. Keys are the computer's own layout, for everyone.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.

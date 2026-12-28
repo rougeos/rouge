@@ -44,6 +44,8 @@ Across the apps:
 
 **First window ([D555](../decisions/D555-cosmos-window.md), T2058).** Cosmos should work for people coming from either Arc or Chrome. Choose tabs on the left or across the top. Independently choose an address bar or a command palette. Swipe the sidebar to switch profiles. Leave out Easels.
 
+**Speed bar (owner, 2026-12-28): Ardia.** The browser speed and responsiveness target for Cosmos is **Ardia** (Rust GPU-accelerated UI on GPUI over a stripped-down Chromium engine): fast cold startup, native frame-rate sidebar/tab switching and command palette, low memory overhead, and smooth responsiveness even with hundreds of tabs open. Benchmark Cosmos's UI interactions, startup, tab switching, and memory against Ardia once the real web view integration (`T503`, `T2054`) is up.
+
 **In design.** Try all four combinations with the same example pages. Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
 
 **Open (Q543).** The [Arc and Chrome study](cosmos-comparison.md) compares three ways for Favorites and tabs to work together (T2059, T2064). In the first trial a Favorite can remember an address while returning to a tab that has moved on. Compare this with an ordinary bookmark. Whether a profile needs more than one set of tabs, how to handle inactive tabs and the default layout are open.
@@ -134,7 +136,7 @@ Where to connect an account (Q208), what the two integrations can share (Q209), 
 
 ## Bootable USB
 
-**Decided ([D511](../decisions/D511-bootable-usb-app.md)).** A Kit app will prepare a USB drive for a PC. It can follow launch. The [installer](../decisions/D428-the-first-installer.md) chooses the graphics support when that PC starts.
+**Decided ([D511](../decisions/D511-bootable-usb-app.md), [D562](../decisions/D562-usb-writer-hosts.md)).** The first version of the Kit app will run on Windows, Linux and macOS. All three prepare a USB drive for a PC. The app can follow launch. The [installer](../decisions/D428-the-first-installer.md) chooses the graphics support when that PC starts.
 
 **Proposed by Apps and OS (T745, T1759, T2182).** Choose the image for the destination PC. Check the detached Ed25519 signature over the original manifest bytes before parsing. Verify both the download and the unpacked image against their signed lengths and hashes before erasing anything.
 
@@ -144,7 +146,7 @@ Clear both ends of the physical drive. Write and verify the middle of the image 
 
 A partially written drive started in one virtual firmware trial. If verification did not finish, ask the person to choose the drive again and rewrite it from the beginning. A successful comparison only establishes what the drive returned at that time.
 
-**Open.** Q546 covers which computers can run the writer. The destructive action needs design review. The signing key, download address, release sizes and checks with physical drives remain open.
+**Open.** The destructive action needs design review. The signing key, download address, release sizes and checks with physical drives remain open. Verify the Windows build of Kit and the macOS readback path before claiming support.
 
 ## First setup
 
@@ -154,6 +156,8 @@ The first person sees one continuous flow ([D528](../decisions/D528-first-setup-
 2. Offer a time zone suggestion when available. Let the person search a list of cities and override the choice offline as well. Start with a default computer name that can be changed in Settings.
 3. Create the first administrator account. Show a recovery key once for a local account. Only the system handles passwords and recovery keys.
 4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. Show the selected wallpaper immediately, then use the lock screen’s transition into the desktop.
+
+Offer [location services](#vpn-and-location-in-settings) during setup ([D467](../decisions/D467-finding-where-the-computer-is.md), T497, T2056). Explain what the computer sends and who receives it before asking. A person can leave the service off and enter a place manually. The wording and position in the sequence remain open.
 
 Ask about mail and calendar when first used. Offer a choice of app when a file needs one. Backup belongs later. Matching the accent to the wallpaper by default and offering a reminder about backup after a few days are proposals.
 
@@ -177,7 +181,11 @@ In Terminal, Control-C copies selected text. With no selection, send Control-C t
 
 When Terminal reconnects, check which sessions are still running before attaching. A dropped connection alone says nothing about the program. The proposed service reports which sessions ended because the network restarted, the person stopped the environment or the engine failed. Terminal and Settings can explain that outcome until sign-out (T507, T826).
 
-Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals. The proposed link dialog distinguishes two steps. A person retries the command that prompted the link. Reopening the app gives it the linked folders and container engine. On unlink, explain that the running app keeps folder access until it closes (T826).
+Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.
+
+In the proposed link dialog (T826, T2357), tell the person to retry the command that prompted the link. Reopening the app gives it the linked folders and container engine. If the app was already running when the person turned on developer mode, it needs to reopen before retrying the command too.
+
+When removing a link in Settings, explain what stops immediately and what stays available. Under the proposal, commands and the engine connection stop immediately. The running app can still access the linked folders, including files already open in them, until it closes. Leave closing the app, reopening it and retrying commands to the person.
 
 ## Task Manager
 
@@ -206,6 +214,8 @@ Checking a box leaves the words returned by `readDocument` unchanged. Comparing 
 [Software](../decisions/D552-software-name.md) appears under the icon and in the window (T1667). The app ID is `com.rougeos.Store`, matching its [icon](../kit/design/app-icons/com.rougeos.Store.svg) and the name proposed in T1903. Keep the package identifier `@rouge-apps/app-store`. The T2004 trial uses a separate test ID.
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build.
+
+**Linking a development environment ([D432](../decisions/D432-a-person-links-an-app-and-a-server-in-each-environment.md), T851).** With developer mode on, offer a link after installing an app in the Development category or one that requests host commands. In the proposed flow (T826, T2357), Software passes the app ID, successful install job and resulting installation to the service. The desktop offers the link once per job and the service checks the installation again when the person answers. If the offer fails or the person declines, the app stays installed.
 
 **Choosing a source ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600).** New consumer machines will prefer `rouge`, then `flatport`, then `flathub` for a new install. Show the source on the app page and let the person choose another available copy before pressing Install.
 
@@ -326,6 +336,14 @@ Warn an administrator before removing another person’s item. Treat unknown own
 
 Use the actions offered for the current saved network or pairing (T2344, T2252). If it disappears while the question is open, refresh the list. Never apply the answer to a new entry with the same name.
 
+## VPN and location in Settings
+
+**VPN ([D466](../decisions/D466-choosing-and-losing-a-vpn.md), T498, T1114).** Let each person choose one VPN app at a time. Any app that declares this role can offer it. Explain at first launch that the app can see where traffic goes. Start with permission off.
+
+If the app crashes, the system tries restarting it. If that fails, the system goes online without the VPN and tells the person. Offer a switch to stay offline instead. A separate switch lets other devices on this VPN reach this person’s programs. Both switches start off.
+
+**Location ([D467](../decisions/D467-finding-where-the-computer-is.md), T498, T2056).** Let the person change the choice made during setup. When enabled, the system can request an approximate location through its own cloud service. When disabled, offer a manually entered place. Either source still requires the person’s permission for each app. The service providers and exact disclosure remain open.
+
 ## App permissions in Settings
 
 For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find the permissions it declares (T498, T1743). Show microphone and camera separately when each appears in `asks`. Sound playback alone gives no reason to show a microphone switch. A present, empty list means the app declares none. A missing or unreadable list leaves that unknown.
@@ -380,7 +398,6 @@ Apple and Google each have a provider package, with multiple accounts per provid
 
 ## Open
 
-- **Q546** asks which systems should run the [bootable USB app](#bootable-usb) first. A Mac could prepare a drive for a PC.
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
 - **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).
