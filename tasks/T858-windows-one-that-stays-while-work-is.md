@@ -5,7 +5,8 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:09Z
+updated: 2026-12-28T01:38Z
+blocked: T2200: at a sign-out, a restart or a shutdown today nobody is asked. The system menu closes the windows first, as the red button does, and names an app that does not answer; it is with the owner.
 ---
 
 ## Goal
@@ -180,3 +181,4 @@ It needs no second window at once (T820): the transfer window opens as the last 
   - Items 2 and 4 are ticked. Item 2: Linux by these runs, the Mac by the checks of steps 1 and 2. Item 4: each rule of steps 1 to 4 was taken out once and failed its check; one repair, the frame asked for after busy came and went, has no check and is a precaution.
   - Item 3 stays open for its second half: an app that does not answer is not yet named to the person (T662).
   - The x86_64 half of tree D's run is still going; it has no compositor, so of these it can only show lifetime on sway.
+- 2026-12-28T01:38Z blocked: T2200: at a sign-out, a restart or a shutdown today nobody is asked. The system menu closes the windows first, as the red button does, and names an app that does not answer; it is with the owner.

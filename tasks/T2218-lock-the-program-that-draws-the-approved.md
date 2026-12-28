@@ -5,7 +5,7 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:02Z
+updated: 2026-12-28T01:34Z
 parent: T1276
 ---
 
@@ -88,3 +88,5 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
   - The program's check was red once on a clean build (gh-52197644172): it began to count frames 1.5 s after the minute's turn, and the move of the digits took longer on that runner. It now waits until the new minute is drawn and at rest.
 - 2026-12-28T01:02Z The first part, the look as a package, is on main with 1df86d3c0. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
   - The second, the line between the compositor and the program, is with readers who did not write it.
+- 2026-12-28T01:34Z The line: main is merged (its dark screens and this program agree now: the dark waits for the picture without the time, in a step with both), and what the three readings asked for is written, each with its case in the step. Its checks run on both processor types (gh-52203033522, gh-52203046819). The drag's and the swipe's faults over the locked screen are seen (gh-52200156701).
+  - The program's branch: three small repairs after the kit's whole run 52197657368 (the interface's count, an entry with a spread, a third variable in the feed's check).
