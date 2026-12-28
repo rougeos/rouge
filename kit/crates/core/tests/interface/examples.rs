@@ -333,6 +333,8 @@ pub fn events() -> Vec<Event> {
         zoom("change"),
         zoom("end"),
         Event::Range { id: 7, first: 1, last: 20 },
+        Event::Reorder { id: 7, key: "r1".into(), before: Some("r2".into()), input: 4 },
+        Event::Reorder { id: 7, key: "r1".into(), before: None, input: 4 },
         Event::Rows { id: 7, first: 1, last: 20, req: 4 },
         Event::Row { id: 7, key: "r1".into(), action: 3, mods, at: None },
         Event::Row { id: 7, key: "r1".into(), action: 3, mods: none, at: None },
