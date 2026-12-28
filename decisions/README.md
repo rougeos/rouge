@@ -208,6 +208,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D557](D557-software-streaming-reader.md) | Read Software catalogs with our own streaming parser | decided | 2026-12-27 |
 | [D558](D558-files-thumbnail-budget.md) | Share up to 100 MB of Files thumbnails per account | decided | 2026-12-27 |
 | [D559](D559-files-crash-recovery.md) | Offer once to reopen windows after a confirmed Files crash | decided | 2026-12-27 |
+| [D560](D560-files-rename-visible-name.md) | Start a rename with the name shown in Files | decided | 2026-12-28 |
 
 ### Apps
 
@@ -335,7 +336,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | refined | 2026-12-23 |
 | [D525](D525-show-app-data.md) | Confirm before showing app data in Files | refined | 2026-12-23 |
 | [D526](D526-storage-by-account.md) | Who can see storage totals by account | decided | 2026-12-24 |
-| [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | decided | 2026-12-24 |
+| [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | refined | 2026-12-24 |
 
 ### Agents and safety
 

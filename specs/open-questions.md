@@ -570,3 +570,4 @@ Questions that were answered by a finding, not by a choice.
 | D557 | [Read Software catalogs with our own streaming parser](../decisions/D557-software-streaming-reader.md). Resolves Q527 (T1003) and refines D538. | 2026-12-27 | Owner |
 | D558 | [Share up to 100 MB of Files thumbnails per account](../decisions/D558-files-thumbnail-budget.md). Resolves Q539 (T1742) and refines D533. | 2026-12-27 | Owner |
 | D559 | [Offer once to reopen windows after a confirmed Files crash](../decisions/D559-files-crash-recovery.md). Resolves Q540 (T1678). | 2026-12-27 | Owner |
+| D560 | [Start a rename with the name shown in Files](../decisions/D560-files-rename-visible-name.md). Show extensions to distinguish matching names and offer to replace or keep the original extension (T634). Refines D527. | 2026-12-28 | Owner |

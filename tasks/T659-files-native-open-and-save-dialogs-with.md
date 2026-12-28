@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T09:55Z
-blocked: Waiting for the full main run, review of access iteration 8, taller Quick Look footers in T2324 and the installed caller trial. Sandboxed callers also need T1701 and T935.
+updated: 2026-12-28T10:00Z
+blocked: Waiting for review of access iteration 8, Kit’s T2324 fix for taller Quick Look footers and an installed caller trial. Sandboxed callers still need T1701 and T935.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -392,3 +392,6 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-28T09:18Z Kit reopened T2324 for the three taller footers and a wrapped notice. Keep explicit Save sizes on T2309. Kit measured two frames at the old size for content-based height on Linux, and none for explicit sizes there. The installed check and access review remain open.
 - 2026-12-28T09:31Z The full run 52263335227 started after desktop 54 passed in 52261210386. Both compositor jobs and the arm64 debug check passed. Both builds were running when checked.
 - 2026-12-28T09:55Z Kit T2325 will hold the selected volumes through the portal before the dialog replies. A confirmed idle close before delivery lets the dialog use the original selection to find the items again. Confirm identity and stop on removal, cancellation or uncertainty. This is a design agreement. The production listener stays off.
+- 2026-12-28T10:00Z Main run 52263335227 on 5abd40638 completed successfully at 09:57:56 UTC. All 38 jobs that ran passed and ten skipped. Both architectures passed the build, compositor, unit, unit-rust, conformance, pictures and all ten behaviour jobs. The Apps-only jobs ran separately on 52262248957.
+  - The queue took 16m23s before the first build. Both Linux suites finished by 09:46:16. The last macOS job added 11m40s. The Files trees at 95bde1ddd, the merge and origin/main match. Access iteration 8 stays on 474a3ccb8. The production listener stays off.
+- 2026-12-28T10:00Z blocked: Waiting for review of access iteration 8, Kit’s T2324 fix for taller Quick Look footers and an installed caller trial. Sandboxed callers still need T1701 and T935.
