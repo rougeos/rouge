@@ -53,23 +53,32 @@
       "source": "“{$reason}”",
       "where": [
         "src/askedList.tsx:57",
-        "src/questionNotice.tsx:96"
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "“{$reason}”"
     },
-    "HXzdwiyU": {
-      "source": "{$name} can use your files the next time you open it.",
+    "qbBDg1Zo": {
+      "source": "Not saved. Try again.",
       "where": [
-        "src/questionCard.tsx:174"
+        "src/questionCard.tsx:177",
+        "src/questionNotice.tsx:91"
       ],
       "state": "draft",
-      "translation": "다음에 열면 {$name}에서 내 파일을 사용할 수 있습니다."
+      "translation": "저장되지 않았습니다. 다시 시도하세요."
+    },
+    "vkQaoOdi": {
+      "source": "This app can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "이 앱은 다음에 열 때 파일을 사용할 수 있습니다."
     },
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:182"
+        "src/questionCard.tsx:185"
       ],
       "state": "draft",
       "translation": "출처: {$source}."
@@ -77,7 +86,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:183"
+        "src/questionCard.tsx:186"
       ],
       "state": "draft",
       "translation": "게시자: {$publisher}(확인됨)."
@@ -85,7 +94,7 @@
     "STlVuKOj": {
       "source": "Publisher confirmed.",
       "where": [
-        "src/questionCard.tsx:184"
+        "src/questionCard.tsx:187"
       ],
       "state": "draft",
       "translation": "확인된 게시자."
@@ -93,31 +102,32 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:185"
+        "src/questionCard.tsx:188"
       ],
       "state": "draft",
       "translation": "요청하는 권한이 없음."
     },
-    "6jcTK3Fa": {
-      "source": "The app calls itself {$name}.",
-      "where": [
-        "src/questionCard.tsx:186"
-      ],
-      "state": "draft",
-      "translation": "앱이 밝힌 이름: {$name}."
-    },
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:187"
+        "src/questionCard.tsx:189"
       ],
       "state": "draft",
       "translation": "앱 ID: {$appId}."
     },
+    "6jcTK3Fa": {
+      "source": "The app calls itself {$name}.",
+      "where": [
+        "src/questionCard.tsx:191",
+        "src/questionNotice.tsx:98"
+      ],
+      "state": "draft",
+      "translation": "앱이 밝힌 이름: {$name}."
+    },
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "이 앱이 더 많은 권한을 요청합니다"
@@ -125,7 +135,7 @@
     "C4M6g0p9": {
       "source": "Open This App?",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "이 앱을 열까요?"
@@ -133,7 +143,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:201"
+        "src/questionCard.tsx:204"
       ],
       "state": "draft",
       "translation": "출처: {$source}"
@@ -141,7 +151,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:202"
+        "src/questionCard.tsx:205"
       ],
       "state": "draft",
       "translation": "게시자: {$publisher}(확인됨)"
@@ -149,32 +159,31 @@
     "VFaTveGF": {
       "source": "Publisher confirmed",
       "where": [
-        "src/questionCard.tsx:203"
+        "src/questionCard.tsx:206"
       ],
       "state": "draft",
       "translation": "확인된 게시자"
     },
+    "HXzdwiyU": {
+      "source": "{$name} can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:214"
+      ],
+      "state": "draft",
+      "translation": "다음에 열면 {$name}에서 내 파일을 사용할 수 있습니다."
+    },
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:213"
+        "src/questionCard.tsx:216"
       ],
       "state": "draft",
       "translation": "요청하는 권한이 없음"
     },
-    "qbBDg1Zo": {
-      "source": "Not saved. Try again.",
-      "where": [
-        "src/questionCard.tsx:215",
-        "src/questionNotice.tsx:98"
-      ],
-      "state": "draft",
-      "translation": "저장되지 않았습니다. 다시 시도하세요."
-    },
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/questionCard.tsx:217"
+        "src/questionCard.tsx:220"
       ],
       "state": "draft",
       "translation": "나중에"
@@ -182,7 +191,7 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:217"
+        "src/questionCard.tsx:220"
       ],
       "state": "draft",
       "translation": "열지 않기"
@@ -190,7 +199,7 @@
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/questionCard.tsx:221"
+        "src/questionCard.tsx:224"
       ],
       "state": "draft",
       "translation": "완료"
@@ -198,7 +207,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:221"
+        "src/questionCard.tsx:224"
       ],
       "state": "draft",
       "translation": "열기"
@@ -206,15 +215,39 @@
     "8Cmm9mQB": {
       "source": "{$name} wants to record sound with the microphone",
       "where": [
-        "src/questionNotice.tsx:89"
+        "src/questionNotice.tsx:90"
       ],
       "state": "draft",
       "translation": "{$name}에서 마이크로 소리를 녹음하려고 합니다"
     },
+    "IkoRH5if": {
+      "source": "An app wants to record sound with the microphone.",
+      "where": [
+        "src/questionNotice.tsx:97"
+      ],
+      "state": "draft",
+      "translation": "앱이 마이크로 소리를 녹음하려고 합니다."
+    },
+    "lF04j7GP": {
+      "source": "The app’s own words, its name and its reason: {$name}. {$why}",
+      "where": [
+        "src/questionNotice.tsx:98"
+      ],
+      "state": "draft",
+      "translation": "앱이 직접 밝힌 이름과 이유: {$name}. {$why}"
+    },
+    "gvAbNgDS": {
+      "source": "Allow the Microphone?",
+      "where": [
+        "src/questionNotice.tsx:102"
+      ],
+      "state": "draft",
+      "translation": "마이크를 허용할까요?"
+    },
     "OaGi8B66": {
       "source": "Don’t Allow",
       "where": [
-        "src/questionNotice.tsx:100"
+        "src/questionNotice.tsx:110"
       ],
       "state": "draft",
       "translation": "허용 안 함"
@@ -222,7 +255,7 @@
     "h7peZQWL": {
       "source": "Allow",
       "where": [
-        "src/questionNotice.tsx:101"
+        "src/questionNotice.tsx:111"
       ],
       "state": "draft",
       "translation": "허용"
@@ -230,10 +263,18 @@
     "4M97H7Gj": {
       "source": "Go to it with Tab, then press Space.",
       "where": [
-        "src/questions.tsx:63"
+        "src/questions.tsx:64"
       ],
       "state": "draft",
       "translation": "Tab 키로 이동한 다음 스페이스바를 누르세요."
+    },
+    "MFSInBWJ": {
+      "source": "Only a click answers this.",
+      "where": [
+        "src/questions.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "클릭으로만 답할 수 있습니다."
     },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",

@@ -171,21 +171,24 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const isUpdate = kind === "update";
   const [name, source] = [plain(givenName), plain(givenSource)];
   const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
-  const note = isRunning && allowed.has("files") ? t`${name} can use your files the next time you open it.` : undefined;
+  const hasNote = isRunning && allowed.has("files");
   const appId = plain(id);
   const isIdShown = nameFrom === "app" && givenName !== id;
+  const failure = t`Not saved. Try again.`;
+  const heardNote = t`This app can use your files the next time you open it.`;
   // For who hears the card: with a description a screen reader says that and none of the card's texts, and
   // without one it leaves out the short ones, the app's name too. So all of them are in it, a sentence each.
-  // What the app says of itself comes after all that is known of it, and after words that say whose it is.
+  // The name is the app's own text: it is last, after words that say so, and nothing of ours comes after it.
   const heard = [
+    ...(isFailed ? [String(failure)] : []),
     ...riskLines(risks, false).map(({ text }) => String(text)),
     ...(givenSource !== "" ? [t.string`From ${source}.`] : []),
     ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed.`] : []),
     ...(publisher === undefined && maker === "confirmed" ? [t.string`Publisher confirmed.`] : []),
     ...(permissions.length ? [] : [t.string`Asks for no permissions.`]),
-    t.string`The app calls itself ${name}.`,
     ...(isIdShown ? [t.string`Its ID is ${appId}.`] : []),
-    ...(note !== undefined ? [String(note)] : []),
+    ...(hasNote ? [String(heardNote)] : []),
+    t.string`The app calls itself ${name}.`,
   ].join(" ").replace(/[\u2068\u2069]/g, "");
   const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
@@ -208,11 +211,11 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
         {permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
-            {note !== undefined ? <Note>{note}</Note> : undefined}
+            {hasNote ? <Note role="status" aria-label={heardNote}><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
           </Middle>
         ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
         <Actions role="none" $failed={isFailed}>
-          {isFailed ? <Failed role="alert" testID="question-failed"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
+          {isFailed ? <Failed role="alert" testID="question-failed">{failure}</Failed> : undefined}
           <Pair role="none">
             <Button size="large" testID="question-close" onPress={onRefuse}>{isUpdate ? t`Not Now` : t`Don’t Open`}</Button>
             {/* With something to warn of neither button is the default, and neither is louder. */}

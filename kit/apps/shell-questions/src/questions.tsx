@@ -59,8 +59,9 @@ export const Questions: FC = () => {
     };
   }, [drawing]);
 
-  // Only what the compositor saw a person press is an answer (questionFlow.ts).
-  const refusal = t`Go to it with Tab, then press Space.`;
+  // Only what the compositor saw a person press is an answer (questionFlow.ts). No key leads to a question
+  // that nobody asked for, or to a notice, before it is clicked.
+  const refusal = { withKeyboard: t`Go to it with Tab, then press Space.`, without: t`Only a click answers this.` };
 
   return view ? (
     <ShellSurface name="question" level="aboveAll" keyboard={view.isAsked ? "whileShown" : "onPress"} pointer="regions" testID="question-surface">

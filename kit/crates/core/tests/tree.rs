@@ -20,7 +20,7 @@ fn apply(t: &mut Tree, ops: &str) {
 #[test]
 fn what_is_inside_an_element_that_refuses_assistive_technology_is_known() {
     let mut t = Tree::default();
-    apply(&mut t, r#"[["c",1,"view",{"id":"card","assistive_refusal":"Go to it with Tab."}],["c",2,"view",{}],["c",3,"view",{"id":"button"}],["c",4,"view",{"id":"beside"}],["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1]]"#);
+    apply(&mut t, r#"[["c",1,"view",{"id":"card","assistive_refusal":{"with_keyboard":"Go to it with Tab.","without":"Click it."}}],["c",2,"view",{}],["c",3,"view",{"id":"button"}],["c",4,"view",{"id":"beside"}],["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1]]"#);
     assert_eq!([1, 2, 3, 4].map(|id| t.refuses_assistive(id)), [false, true, true, false]);
 }
 

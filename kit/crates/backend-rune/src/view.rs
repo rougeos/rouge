@@ -637,17 +637,19 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.a11y_actions(&[])
     }
     // Asked for here, answered by the element around that refuses, which says why.
-    if (n.takes_focus() || p.listens(listen::PRESS)) && tree.refuses_assistive(id) {
+    let is_refused = tree.refuses_assistive(id);
+    if is_refused && (n.takes_focus() || p.listens(listen::PRESS)) {
         e = e.a11y_actions(&[rune::a11y::Action::Click, rune::a11y::Action::Focus])
     }
     if let Some(words) = p.assistive_refusal.clone() {
-        e = e.on_a11y_action(move |_: &mut Host, _, _, tx: &mut Tx| {
+        e = e.on_a11y_action(move |h: &mut Host, _, _, tx: &mut Tx| {
+            let words = if h.window_in_use { &words.with_keyboard } else { &words.without };
             tx.announce(words.clone(), rune::LiveRegion::Assertive);
             tx.live_only();
             true
         });
     }
-    for (n, name) in p.actions.iter().enumerate().filter_map(|(n, name)| Some((n, name.as_ref()?))) {
+    for (n, name) in p.actions.iter().enumerate().filter(|_| !is_refused).filter_map(|(n, name)| Some((n, name.as_ref()?))) {
         e = e.a11y_action(n.to_string(), name.clone(), move |h: &mut Host, tx: &mut Tx| {
             emit(Event::Action { id, n, early: crate::signals::early(h, tx, 0) });
             tx.live_only();

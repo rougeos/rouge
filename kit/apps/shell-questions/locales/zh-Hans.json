@@ -53,23 +53,32 @@
       "source": "“{$reason}”",
       "where": [
         "src/askedList.tsx:57",
-        "src/questionNotice.tsx:96"
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "“{$reason}”"
     },
-    "HXzdwiyU": {
-      "source": "{$name} can use your files the next time you open it.",
+    "qbBDg1Zo": {
+      "source": "Not saved. Try again.",
       "where": [
-        "src/questionCard.tsx:174"
+        "src/questionCard.tsx:177",
+        "src/questionNotice.tsx:91"
       ],
       "state": "draft",
-      "translation": "下次打开时，{$name}即可使用您的文件。"
+      "translation": "未能存储。请重试。"
+    },
+    "vkQaoOdi": {
+      "source": "This app can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "下次打开此应用时，它可以使用您的文件。"
     },
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:182"
+        "src/questionCard.tsx:185"
       ],
       "state": "draft",
       "translation": "来自 {$source}。"
@@ -77,7 +86,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:183"
+        "src/questionCard.tsx:186"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）。"
@@ -85,7 +94,7 @@
     "STlVuKOj": {
       "source": "Publisher confirmed.",
       "where": [
-        "src/questionCard.tsx:184"
+        "src/questionCard.tsx:187"
       ],
       "state": "draft",
       "translation": "发布者已确认。"
@@ -93,31 +102,32 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:185"
+        "src/questionCard.tsx:188"
       ],
       "state": "draft",
       "translation": "未请求任何权限。"
     },
-    "6jcTK3Fa": {
-      "source": "The app calls itself {$name}.",
-      "where": [
-        "src/questionCard.tsx:186"
-      ],
-      "state": "draft",
-      "translation": "该应用自称 {$name}。"
-    },
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:187"
+        "src/questionCard.tsx:189"
       ],
       "state": "draft",
       "translation": "其 ID 为 {$appId}。"
     },
+    "6jcTK3Fa": {
+      "source": "The app calls itself {$name}.",
+      "where": [
+        "src/questionCard.tsx:191",
+        "src/questionNotice.tsx:98"
+      ],
+      "state": "draft",
+      "translation": "该应用自称 {$name}。"
+    },
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "此应用请求更多权限"
@@ -125,7 +135,7 @@
     "C4M6g0p9": {
       "source": "Open This App?",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "要打开此应用吗？"
@@ -133,7 +143,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:201"
+        "src/questionCard.tsx:204"
       ],
       "state": "draft",
       "translation": "来自 {$source}"
@@ -141,7 +151,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:202"
+        "src/questionCard.tsx:205"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）"
@@ -149,32 +159,31 @@
     "VFaTveGF": {
       "source": "Publisher confirmed",
       "where": [
-        "src/questionCard.tsx:203"
+        "src/questionCard.tsx:206"
       ],
       "state": "draft",
       "translation": "发布者已确认"
     },
+    "HXzdwiyU": {
+      "source": "{$name} can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:214"
+      ],
+      "state": "draft",
+      "translation": "下次打开时，{$name}即可使用您的文件。"
+    },
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:213"
+        "src/questionCard.tsx:216"
       ],
       "state": "draft",
       "translation": "未请求任何权限"
     },
-    "qbBDg1Zo": {
-      "source": "Not saved. Try again.",
-      "where": [
-        "src/questionCard.tsx:215",
-        "src/questionNotice.tsx:98"
-      ],
-      "state": "draft",
-      "translation": "未能存储。请重试。"
-    },
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/questionCard.tsx:217"
+        "src/questionCard.tsx:220"
       ],
       "state": "draft",
       "translation": "以后再说"
@@ -182,7 +191,7 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:217"
+        "src/questionCard.tsx:220"
       ],
       "state": "draft",
       "translation": "不打开"
@@ -190,7 +199,7 @@
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/questionCard.tsx:221"
+        "src/questionCard.tsx:224"
       ],
       "state": "draft",
       "translation": "完成"
@@ -198,7 +207,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:221"
+        "src/questionCard.tsx:224"
       ],
       "state": "draft",
       "translation": "打开"
@@ -206,15 +215,39 @@
     "8Cmm9mQB": {
       "source": "{$name} wants to record sound with the microphone",
       "where": [
-        "src/questionNotice.tsx:89"
+        "src/questionNotice.tsx:90"
       ],
       "state": "draft",
       "translation": "{$name}想用麦克风录音"
     },
+    "IkoRH5if": {
+      "source": "An app wants to record sound with the microphone.",
+      "where": [
+        "src/questionNotice.tsx:97"
+      ],
+      "state": "draft",
+      "translation": "一个应用想用麦克风录音。"
+    },
+    "lF04j7GP": {
+      "source": "The app’s own words, its name and its reason: {$name}. {$why}",
+      "where": [
+        "src/questionNotice.tsx:98"
+      ],
+      "state": "draft",
+      "translation": "以下是该应用自己的说法，名称和理由：{$name}。{$why}"
+    },
+    "gvAbNgDS": {
+      "source": "Allow the Microphone?",
+      "where": [
+        "src/questionNotice.tsx:102"
+      ],
+      "state": "draft",
+      "translation": "允许使用麦克风？"
+    },
     "OaGi8B66": {
       "source": "Don’t Allow",
       "where": [
-        "src/questionNotice.tsx:100"
+        "src/questionNotice.tsx:110"
       ],
       "state": "draft",
       "translation": "不允许"
@@ -222,7 +255,7 @@
     "h7peZQWL": {
       "source": "Allow",
       "where": [
-        "src/questionNotice.tsx:101"
+        "src/questionNotice.tsx:111"
       ],
       "state": "draft",
       "translation": "允许"
@@ -230,10 +263,18 @@
     "4M97H7Gj": {
       "source": "Go to it with Tab, then press Space.",
       "where": [
-        "src/questions.tsx:63"
+        "src/questions.tsx:64"
       ],
       "state": "draft",
       "translation": "请用 Tab 键移到该项，然后按空格键。"
+    },
+    "MFSInBWJ": {
+      "source": "Only a click answers this.",
+      "where": [
+        "src/questions.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "只能点按来回答。"
     },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",

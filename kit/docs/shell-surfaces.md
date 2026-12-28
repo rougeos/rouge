@@ -496,10 +496,14 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   compositor as without one. What assistive technology itself asks of the card, a press or the focus,
   changes nothing, and a sentence says which key does it (`assistiveRefusal` on the card's surroundings).
   The sentence is said at each such request, with no limit of its own: whoever is on the accessibility bus
-  can have a screen reader speak in any case.
-- All that the card says is its accessible description, a sentence each, since a screen reader leaves out
-  texts of one or two words. First what there is to warn of, then what is known of the app, and only then
-  its name, as what the app calls itself: a name is the app's own text, and is heard with no line of its own.
+  can have a screen reader speak in any case. While the surface has not the keyboard (a question that
+  nobody asked for, and the notice) no key leads to it yet (T2431), and another sentence says that a click
+  answers it.
+- All that the card and the notice say is their accessible description, a sentence each, since a screen
+  reader leaves out texts of one or two words. First that the last answer was not saved, if so, and what
+  there is to warn of; then what is known of the app; and last what is the app's own text, its name and its
+  reason, after words that say so. Nothing of ours comes after those: they are heard with no line of their
+  own, and could go on as if they were ours.
 - In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
