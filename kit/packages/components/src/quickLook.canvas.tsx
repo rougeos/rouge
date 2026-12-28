@@ -244,3 +244,5 @@ export const Tall = entry("Very Tall", () => <Preview><Still name="Bell tower.pn
 export const Wide = entry("Very Wide", () => <Preview><Still name="Desert hills.png" /></Preview>, settings);
 export const Damaged = entry("Damaged", () => <Preview><Still name="Damaged.jpg" /></Preview>, settings);
 export const NoPreview = entry("No Preview", () => <Preview><Still name="Garden plan.pdf" /></Preview>, settings);
+// The room between the bars of a file chooser at its smallest, 680 by 360 points (T2324).
+export const LittleRoom = entry("Little Room", () => <Preview><Still name="Garden plan.pdf" isInChooser /></Preview>, { ...settings, size: [508, 264] });

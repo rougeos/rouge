@@ -2955,6 +2955,8 @@ impl CompositorHandler for Comp {
         {
             window.on_commit();
             if root == *surface {
+                // Whether this commit may draw a size that was asked of it.
+                let was_asked = window.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().asked().is_some());
                 if let Some(d) = window.user_data().get::<RefCell<WinData>>()
                     && !window.toplevel().is_some_and(crate::mode::is_ack_waiting)
                 {
@@ -2965,6 +2967,7 @@ impl CompositorHandler for Comp {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
                     size_left(&window);
+                    self.dialog_sized(&window, was_asked);
                     self.session_commit(&window, true);
                 } else {
                     self.session_commit(&window, false);

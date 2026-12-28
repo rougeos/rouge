@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T08:31Z
+updated: 2026-12-28T08:46Z
 blocked: Waiting for sidebar review (T2032), shared disk support and removal status (T2305), chooser handoff and document access (T2035, T2325) and an image with desktop 50 or later.
 parent: T117
 ---
@@ -230,3 +230,15 @@ Start with a focused design round and the interface with the system. Check the i
   - The owner wrote on T2034, 28 December 2026, “That works for now. But for the whole "only available after click", we’ll have to see how that feels in practice. Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive.”
   - Updating the Files spec. Shared use is in T2305. App requests, returning drives and unattended agent use await the proposal in T2332.
 - 2026-12-28T08:31Z blocked: Waiting for sidebar review (T2032), shared disk support and removal status (T2305), chooser handoff and document access (T2035, T2325) and an image with desktop 50 or later.
+- 2026-12-28T08:32Z Read the T2325 tests at 39d2eaf07. Both an unfamiliar rest value followed by closed and one followed by an absent field prevent automatic reopening. The test skips the deliberate click after closed. Asked Kit to check that it opens a fresh volume in that case too.
+- 2026-12-28T08:35Z Verified that Kit tests stale disk state separately from a missing field. Both prevent safe removal advice. Tests also cover eject during mount validation and after the reader returns. Asked Kit about the interval between the last validation read and delivery to Files (T2325).
+- 2026-12-28T08:35Z Kit added the missing deliberate reopen case at 74f591e73 on kit/t2325-portal-holds. Read the assertions for a fresh opening after closed and the same opening if it stayed open. The next Kit run will exercise them.
+  - The exact interval after the last read and before delivery remains untested. The new reader starts watching immediately and compares the eject number. The existing test covers the signal after delivery. Kit found no point to pause in that interval without adding a test hook to the client.
+- 2026-12-28T08:39Z Kit’s portal draft at 789717f4f restores the volume hold after a refused eject in a unit test. The recipient still needs to demonstrate an actual save on the same opening.
+  - The draft describes a risk for drag and drop, Open With and other choosers. A stopped or delayed portal can miss the roughly one-second warning, leaving a running app without access. Asked OS and Kit to keep automatic closing off when access is uncertain and test an unread grant followed by a delayed save. This risk comes from review of the draft. Apps has not reproduced it on an installed image.
+- 2026-12-28T08:40Z OS confirmed in T2305 that every desktop with the volume open must approve the specific idle close attempt through MayRest. No reply, a late reply or a reply for an older reading keeps the drive open. Files never sends this approval. Kit’s client test at 39d2eaf07 covers clicking during a warning and releasing the idle reader at the next one.
+  - Automatic closing stays off until the portal and service pass their joint trial. OS accepted actual saves after an unread Open With grant, a delayed or restarted portal, and a refused eject on the same opening.
+- 2026-12-28T08:43Z Kit confirmed that only the desktop portal sends MayRest. T2325 also needs to keep a volume open for documents whose apps reopen the file by name, as Preview does between pages. Automatic closing stays off until that case is covered.
+  - Include a multipage document on the installed system. Open it in Preview from Files, leave it idle through a rest attempt, then verify that another page still opens. Close the document and check that it no longer keeps the drive open.
+- 2026-12-28T08:46Z Checked the T2305 interface at f6844d662 against Kit’s portal draft at 140fa00f5. Both use the volume ID and the reading number for MayRest. Recorded the confirmation requirement and remaining joint trial in the Files spec. The service schedules retries. Files follows each reading.
+  - OS reported successful saves after one and ten minutes with held files and no unexpected close in 150 handoffs at the moment of closing. These were OS trials. The installed checks with Kit’s portal and Preview remain open.

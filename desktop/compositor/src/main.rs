@@ -617,7 +617,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.manager = session::Manager::new(notify);
     let _ending_file = is_session.then(|| {
         match login::start(&state.handle) {
-            Ok(login) => state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile)),
+            Ok(login) => {
+                // (The sign-in screen's session is one that the login service does not lock.)
+                if !state.lock.is_greeter {
+                    state.lock.tells(login.clone());
+                }
+                state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile));
+            }
             Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
         }
         // The person's or the computer's keyboard layout (layout.rs); without them the seat's own

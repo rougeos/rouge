@@ -19,6 +19,7 @@ macro_rules! eprintln {
 }
 
 mod activation;
+mod app_size;
 mod arc;
 mod autocorrect;
 #[cfg(target_os = "linux")]
