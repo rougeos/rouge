@@ -55,8 +55,11 @@ pub struct Disk {
     pub is_machines: bool,
     /// What is on it is known: it was looked at since it was put in, and every
     /// partition that the kernel has found is there. That comes a moment after the
-    /// disk; until then it looks like one with nothing to read, or like the last one.
+    /// disk; until then it looks like one with nothing to read.
     pub is_whole: bool,
+    /// What is said here is of the disk that was in its place before. An event is
+    /// still to come that ends this.
+    pub is_of_last: bool,
     /// In the order of their places. Never empty.
     pub volumes: Vec<Volume>,
 }

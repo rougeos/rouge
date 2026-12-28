@@ -910,8 +910,9 @@ def disc():
     for _ in range(3):
         seen.append(watched(lambda: tray(d, False))[1])
         tray(d, True)
-        if wait(lambda: "optical" not in json.dumps(state(ANN)), 10) is None:
-            say("broken tray", "ann's file, with the tray open", json.dumps(state(ANN)))
+        is_there = lambda: "optical" in [x["kind"] for x in state(ANN)["disks"]]
+        if wait(lambda: not is_there(), 10) is None:
+            say("broken tray", "ann's file, with the tray open", json.dumps(state(ANN)["disks"]))
     tray(d, False)
     for _ in range(5):
         d, file = watched(lambda: plugged_again(d))
