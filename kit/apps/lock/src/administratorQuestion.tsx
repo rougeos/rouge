@@ -4,7 +4,7 @@
 //
 // Every name in it is somebody's text: plain, and in no log.
 import type { FC } from "react";
-import { Button, Column, Menu, PressableContext, Row } from "@rouge-kit/components";
+import { Button, Column, Icon, Menu, Pressable, PressableContext, Row } from "@rouge-kit/components";
 import { chevronsUpDown } from "@rouge-kit/icons";
 import { plural, select, t, type Text } from "@rouge-kit/intl";
 import { SecretField } from "@rouge-kit/lock-look";
@@ -138,10 +138,36 @@ const Name = tiwi.text`
   truncate-fade
 `;
 
+// As the library's pop-up button (select.tsx), whose list has no way to be told of its keys.
+const Chosen = tiwi(Pressable)`
+  flex
+  flex-row
+  items-center
+  min-w-0
+  h-6
+  px-2
+  gap-1.5
+  rounded-[9px]
+  corner-continuous
+  text-primary
+  bg-fill-2
+  active:bg-fill-4
+  open:bg-fill-4
+  focus-visible:ring-2
+  ring-focus-ring
+  disabled:opacity-disabled
+`;
+
+const Chevron = tiwi.view`
+  shrink-0
+  text-secondary
+`;
+
 // Its height is there with nothing to say, so that the buttons stay where they are.
 const Message = tiwi(Column)`
   w-full
-  min-h-5
+  min-h-6
+  pt-1.5
 `;
 
 const MessageText = tiwi.text`
@@ -208,7 +234,12 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
               hasKeys={keys.stop === ADMINISTRATOR}
               within={ROOM}
               testID={ADMINISTRATOR}
-              trigger={<Button icon={chevronsUpDown} label={t`Administrator: ${name}`} isDisabled={isChecking}>{name}</Button>}
+              trigger={(
+                <Chosen label={t`Administrator: ${name}`} isDisabled={isChecking}>
+                  <Name role="none">{name}</Name>
+                  <Chevron role="none"><Icon icon={chevronsUpDown} size={14} stroke={1.75} /></Chevron>
+                </Chosen>
+              )}
               onAction={place => askForAdministrator(Number(place))}
               onOpenChange={isOpen => keys.onOpenChange(ADMINISTRATOR, isOpen)}
             />

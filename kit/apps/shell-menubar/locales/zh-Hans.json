@@ -434,7 +434,7 @@
     "qcwc8u-Q": {
       "source": "{$appName} has work that has to finish first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:42"
+        "src/sessionQuestionDialog.tsx:35"
       ],
       "state": "draft",
       "translation": "{$appName}有需要先完成的工作。"
@@ -442,7 +442,7 @@
     "TKunsEJY": {
       "source": "Something on this computer has to finish first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:43"
+        "src/sessionQuestionDialog.tsx:36"
       ],
       "state": "draft",
       "translation": "这台电脑上有需要先完成的事项。"
@@ -450,7 +450,7 @@
     "_XWs6y1o": {
       "source": "Cannot Sleep Yet",
       "where": [
-        "src/sessionQuestionDialog.tsx:46"
+        "src/sessionQuestionDialog.tsx:39"
       ],
       "state": "draft",
       "translation": "暂时无法睡眠"
@@ -458,8 +458,8 @@
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/sessionQuestionDialog.tsx:48",
-        "src/sessionQuestionDialog.tsx:169"
+        "src/sessionQuestionDialog.tsx:41",
+        "src/sessionQuestionDialog.tsx:132"
       ],
       "state": "draft",
       "translation": "重试"
@@ -467,7 +467,7 @@
     "WwNqHEeN": {
       "source": "Sign Out {$personName}?",
       "where": [
-        "src/sessionQuestionDialog.tsx:58"
+        "src/sessionQuestionDialog.tsx:51"
       ],
       "state": "draft",
       "translation": "要退出{$personName}的登录吗？"
@@ -481,7 +481,7 @@
         "other": "Shut Down the Computer?"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:59"
+        "src/sessionQuestionDialog.tsx:52"
       ],
       "state": "draft",
       "translation": {
@@ -495,7 +495,7 @@
     "rASZ2Tk-": {
       "source": "Someone else’s work is not finished.",
       "where": [
-        "src/sessionQuestionDialog.tsx:67"
+        "src/sessionQuestionDialog.tsx:60"
       ],
       "state": "draft",
       "translation": "其他人的工作尚未完成。"
@@ -503,7 +503,7 @@
     "eb22vK_s": {
       "source": "{$appName} is not finished yet.",
       "where": [
-        "src/sessionQuestionDialog.tsx:69"
+        "src/sessionQuestionDialog.tsx:62"
       ],
       "state": "draft",
       "translation": "{$appName}尚未完成。"
@@ -517,7 +517,7 @@
         "other": "{$count} apps are not finished yet."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:71"
+        "src/sessionQuestionDialog.tsx:64"
       ],
       "state": "draft",
       "translation": {
@@ -537,7 +537,7 @@
         "other": "The computer can wait and sign you out by itself."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:74"
+        "src/sessionQuestionDialog.tsx:67"
       ],
       "state": "draft",
       "translation": {
@@ -552,7 +552,7 @@
     "SGhimgzd": {
       "source": "{$unfinished} {$wait}",
       "where": [
-        "src/sessionQuestionDialog.tsx:82"
+        "src/sessionQuestionDialog.tsx:75"
       ],
       "state": "draft",
       "translation": "{$unfinished}{$wait}"
@@ -560,7 +560,7 @@
     "hQOBwUd5": {
       "source": "Wait",
       "where": [
-        "src/sessionQuestionDialog.tsx:83"
+        "src/sessionQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "等待"
@@ -575,7 +575,7 @@
         "other": "Sign Out Anyway"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:84",
+        "src/sessionQuestionDialog.tsx:77",
         "src/sessionWaitingItem.tsx:56"
       ],
       "state": "draft",
@@ -598,8 +598,8 @@
         "other": "You Cannot Be Signed Out Yet"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:103",
-        "src/sessionQuestionDialog.tsx:144"
+        "src/sessionQuestionDialog.tsx:96",
+        "src/sessionQuestionDialog.tsx:107"
       ],
       "state": "draft",
       "translation": {
@@ -620,8 +620,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:104",
-        "src/sessionQuestionDialog.tsx:115"
+        "src/sessionQuestionDialog.tsx:97"
       ],
       "state": "draft",
       "translation": {
@@ -631,95 +630,10 @@
         "other": "{$names}已登录。"
       }
     },
-    "BEzOXWHf": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "A shutdown needs an administrator’s password.",
-        "other": "A restart needs an administrator’s password."
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:116"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "关机需要管理员密码。",
-        "other": "重新启动需要管理员密码。"
-      }
-    },
-    "eVTVkT7x": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "The computer shuts down once the windows are closed.",
-        "other": "The computer restarts once the windows are closed."
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:120"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "窗口全部关闭后电脑将关机。",
-        "other": "窗口全部关闭后电脑将重新启动。"
-      }
-    },
-    "OgI3cvQv": {
-      "source": "{$signedIn} {$needed} {$then}",
-      "where": [
-        "src/sessionQuestionDialog.tsx:125"
-      ],
-      "state": "draft",
-      "translation": "{$signedIn}{$needed}{$then}"
-    },
-    "qOVbhKsg": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "Shut Down",
-        "other": "Restart"
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:126"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "关机",
-        "other": "重新启动"
-      }
-    },
-    "FaptqtOC": {
-      "source": "Administrator",
-      "where": [
-        "src/sessionQuestionDialog.tsx:132"
-      ],
-      "state": "draft",
-      "translation": "管理员"
-    },
-    "8ZsakTZc": {
-      "source": "Password",
-      "where": [
-        "src/sessionQuestionDialog.tsx:136",
-        "src/sessionQuestionDialog.tsx:136"
-      ],
-      "state": "draft",
-      "translation": "密码"
-    },
     "b1EvaDyh": {
       "source": "The system has to finish something first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:147"
+        "src/sessionQuestionDialog.tsx:110"
       ],
       "state": "draft",
       "translation": "系统需要先完成某项操作。"
@@ -734,7 +648,7 @@
         "other": "You Could Not Be Signed Out"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:149"
+        "src/sessionQuestionDialog.tsx:112"
       ],
       "state": "draft",
       "translation": {
@@ -757,7 +671,7 @@
         "other": "Nothing has been closed."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:152"
+        "src/sessionQuestionDialog.tsx:115"
       ],
       "state": "draft",
       "translation": {
@@ -773,7 +687,7 @@
     "a05hFz9V": {
       "source": "{$appName} was not finished. {$notDone}",
       "where": [
-        "src/sessionQuestionDialog.tsx:160"
+        "src/sessionQuestionDialog.tsx:123"
       ],
       "state": "draft",
       "translation": "{$appName}未能完成。{$notDone}"
