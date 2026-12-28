@@ -2354,46 +2354,74 @@ def t_two_people():
 
 def t_system_menu():
     """G43 (task T2200): the desktop's system menu with nobody at the computer
-    (os/tests/system-menu-guest.py, which the lab's computer runs too), and
-    Restart chosen in it at the end."""
+    (os/tests/system-menu-guest.py, which the lab's computer runs too), then
+    Restart, Sleep and Shut Down, each chosen in it."""
     title = "The system menu: its rows do what they say, by the keys and by the pointer, and a screen reader is told of each"
     crit = ("In one session by the keys and in one by the pointer: a screen reader finds the menu's rows by their names and "
             "is told of each in turn; Settings opens with the keyboard; Lock Screen locks and the password opens it; with work "
             "under way Sign Out asks, and Cancel leaves the session, its windows and the work; with none it signs out with no "
             "question and the person's folder is closed. Escape gives the keyboard back. The mark says that it opens something and "
-            "whether it is open, and the question tells that Cancel has the focus. Then Restart, by the keys: the computer "
-            "starts again. Sleep and Shut Down are read and not chosen. For the desktop's 65th build and later")
+            "whether it is open, and the question tells that Cancel has the focus. Then by the keys: Restart, and the computer "
+            "starts again; Sleep, and after it the screen is locked and the password opens it; Shut Down, and the computer is off. "
+            "For the desktop's 65th build and later")
     here = os.path.dirname(os.path.abspath(__file__))
-    user, password, folder = "g43", f"g43-{os.urandom(6).hex()}", "/run/g43"
+    # On the disk, which a restart leaves.
+    user, password, folder = "g43", f"g43-{os.urandom(6).hex()}", "/var/tmp/g43"
+    ended, boot = r"G43-ended", "cat /proc/sys/kernel/random/boot_id"
     ev, checks, up = [], {}, False
     t0 = time.time()
     v = vm(overlay("G43"), "G43", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"])
+
+    def trial(flags, to=f">> {folder}/said 2>&1"):
+        mark = v.mark()
+        v.send(f"\nprintf '%s\\n%s\\n' {user} {password} | python3 -I {folder}/system-menu-guest.py {flags} {to}; echo G43-\"ended\"\n")
+        return mark
+
+    def heard(out):
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        ev.append(out[-12000:])
+        return out
+
     try:
         v.start()
         v.login(300)
-        v.run(f"mkdir -p {folder}", check=True)
+        v.run(f"mkdir -m 700 {folder}", check=True)
         push_file(v, os.path.join(here, "system-menu-guest.py"), f"{folder}/system-menu-guest.py")
         v.run(f"NEWPASSWORD={password} rouge-accounts create {user} --size 1G", check=True)
-        _, was = v.run("cat /proc/sys/kernel/random/boot_id")
-        # Its output goes to the disk, which the restart leaves.
-        said, mark = "/var/tmp/g43", v.mark()
-        v.send(f"\nprintf '%s\\n%s\\n' {user} {password} | python3 -I {folder}/system-menu-guest.py --restart > {said} 2>&1; echo G43-\"ended\"\n")
+        _, was = v.run(boot)
+        mark = trial("--restart")
         # The computer goes, or the program ends without having chosen Restart.
-        p, _ = v.wait([LOGIN, r"G43-ended"], 600, since=mark)
+        p, _ = v.wait([LOGIN, ended], 600, since=mark)
         up = p == LOGIN and relogin(v, mark)
-        if p is not None:
-            _, out = v.run(f"cat {said}; rm -f {said}")
-            out = out.replace("\r", "")
-            for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
-                checks[n] = ok == "True" and checks.get(n, True)
-            ev.append(out[-12000:])
-            _, now = v.run("cat /proc/sys/kernel/random/boot_id")
-            checks["Restart, chosen in the menu, starts the computer again"] = up and now.strip() != was.strip() and "restart: chosen" in out
-            _, said_of = v.run(f"journalctl -b {'-1' if up else '0'} -o short-monotonic --no-pager -u 'rouge-session@*' -u rouge-leave | tail -40 | cut -c1-240")
-            ev.append(f"--- the journal\n{said_of}")
-        checks["ran to its end"] = p is not None
-        v.poweroff()
-    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        _, now = v.run(boot)
+        checks["Restart, chosen in the menu, starts the computer again"] = up and now.strip() != was.strip()
+        # A key on the serial port ends a sleep here (SR1). Where it comes too early it is an empty line.
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
+        mark = trial("--alone --sleep")
+        for _ in range(8):
+            if v.wait([ended], 20, since=mark)[0]:
+                break
+            v.send("\n")
+        out = heard(v.run(f"cat {folder}/said")[1])
+        checks["Restart was chosen"] = "restart: chosen" in out
+        checks["Sleep was tried"] = "keys: Sleep puts the computer to sleep, and it wakes" in checks
+        _, said = v.run(f"journalctl -b {'-1' if up else '0'} -o short-monotonic --no-pager -u 'rouge-session@*' -u rouge-leave | tail -40 | cut -c1-240")
+        ev.append(f"--- the journal of the two sessions\n{said}")
+        # Its words come on the console: nobody reads the disk after it.
+        mark = trial("--alone --shut-down", to="2>&1")
+        end = time.time() + 180
+        while v.alive() and time.time() < end and not v.wait([ended], 5, since=mark)[0]:
+            pass
+        checks["Shut Down, chosen in the menu, turns the computer off"] = not v.alive()
+        with v.lock:
+            out = v.buf[mark:].decode("utf-8", "replace")
+        heard(out.replace(password, "(the password)")[-3000:])
+        checks["ran to its end"] = True
+        if v.alive():
+            v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError, OSError) as e:
         ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}".replace(password, "(the password)"))
         checks["ran to its end"] = False
     finally:

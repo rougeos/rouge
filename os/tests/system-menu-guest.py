@@ -4,6 +4,7 @@ computer does what it says, by the keys alone and by the pointer, and a screen r
 each by its name. Run as root on the TEST or dev image, in a virtual machine or on a computer:
 
     printf '%s\\n%s\\n' USER PASSWORD | system-menu-guest.py [--build 64] [--restart]
+    … | system-menu-guest.py --alone --sleep | --shut-down        a virtual machine only
 
 USER is an account made for this, signed out, and is signed out at the end: the caller makes it and
 wipes it. The keyboard and the pointer are two devices of this program's own (/dev/uinput), so no
@@ -20,9 +21,14 @@ Two sessions, one for the keys and one for the pointer, each with:
   line an app of ours holds, setUnfinishedWork), Sign Out asks, and Cancel leaves everything there;
 - with none, Sign Out signs the person out with no question.
 
-Sleep, Restart and Shut Down are read and never chosen, but for --restart: at the very end, and only
-if every check before held, a third sign-in and Restart by the keys. The caller sees the computer go
-and come back.
+Sleep, Restart and Shut Down are read and not chosen, unless asked for, each by the keys in a session
+of its own:
+- --restart: at the very end, and only if every check before held. The caller sees the computer go and
+  come back;
+- --sleep and --shut-down: refused but in a virtual machine, since a computer may need a hand after
+  them. The caller wakes the machine, or sees it end. After a sleep the screen is locked, and the
+  password opens it.
+With --alone the two sessions above are left out.
 
 The rows are those of the desktop's 63rd build and later. Two things came with the 65th: the mark
 says that it opens something and whether it is open (T2427), and a question tells which of its
@@ -440,6 +446,9 @@ class Trial:
         self.choose("Lock Screen")
         locked = until(lambda: self.desk.lock() == ("locked", True), 10)
         self.check("Lock Screen locks, and the locked screen is shown", locked, list(self.desk.lock()))
+        self.unlock()
+
+    def unlock(self):
         for c in self.person.password:
             self.hands.press(LETTERS[c])
         self.hands.press(ENTER)
@@ -508,10 +517,27 @@ class Trial:
         self.check("Sign Out, with nothing under way, signs out with no question, and the person's folder is closed", gone,
                    f"{time.monotonic() - began:.1f} s")
 
+    def sleep(self):
+        def slept():
+            with open("/sys/power/suspend_stats/success") as f:
+                return int(f.read())
+        before = slept()
+        self.choose("Sleep")
+        # This program sleeps too, and its clock with it.
+        if self.check("Sleep puts the computer to sleep, and it wakes", until(lambda: slept() == before + 1, 60)):
+            locked = until(lambda: self.desk.lock() == ("locked", True), 10)
+            self.check("after the sleep the screen is locked", locked, list(self.desk.lock()))
+            self.unlock()
+
     def restart(self):
         self.choose("Restart")
         time.sleep(90)
         self.check("Restart restarts the computer", False, "it is still here after 90 s")
+
+    def shut_down(self):
+        self.choose("Shut Down")
+        time.sleep(90)
+        self.check("Shut Down turns the computer off", False, "it is still here after 90 s")
 
 
 def session(person, hands, how, steps):
@@ -566,9 +592,14 @@ def prepare():
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--restart", action="store_true", help="at the end, if all held, restart the computer by the menu")
+    p.add_argument("--sleep", action="store_true", help="sleep by the menu, in a virtual machine only")
+    p.add_argument("--shut-down", action="store_true", help="shut down by the menu, in a virtual machine only")
+    p.add_argument("--alone", action="store_true", help="without the two sessions of the other rows")
     p.add_argument("--build", type=int, default=build, help="the desktop's build in the image, where it is older")
     a = p.parse_args()
     globals()["build"] = a.build
+    if (a.sleep or a.shut_down) and run("systemd-detect-virt", "--vm", "--quiet")[0] != 0:
+        sys.exit("system-menu-guest.py: refused: --sleep and --shut-down are for a virtual machine")
     name, password = (sys.stdin.readline().rstrip("\n") for _ in range(2))
     if not set(password) <= set(LETTERS):
         sys.exit("system-menu-guest.py: a password of small letters, digits and - only: it is typed")
@@ -578,14 +609,19 @@ def main():
     hands = Input()
     put_away = prepare()
     try:
-        session(person, hands, "keys", ["rows", "settings", "escape_gives_back", "lock", "question", "sign_out"])
-        session(person, hands, "pointer", ["rows", "settings", "lock", "question", "sign_out"])
+        if not a.alone:
+            session(person, hands, "keys", ["rows", "settings", "escape_gives_back", "lock", "question", "sign_out"])
+            session(person, hands, "pointer", ["rows", "settings", "lock", "question", "sign_out"])
+        if a.sleep:
+            session(person, hands, "keys", ["sleep"])
         fact("seconds", round(time.monotonic() - began))
         if a.restart and not failed:
             print("restart: chosen in the menu now; the computer goes", flush=True)
             session(person, hands, "keys", ["restart"])
         elif a.restart:
             print(f"restart: not tried, {len(failed)} checks before it did not hold", flush=True)
+        if a.shut_down:
+            session(person, hands, "keys", ["shut_down"])
     finally:
         hands.close()
         left = put_away() + ([] if person.is_gone() else ["a session"])
