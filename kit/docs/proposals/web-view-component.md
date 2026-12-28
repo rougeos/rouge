@@ -53,7 +53,7 @@ interface WebState {
 }
 ```
 
-Commands are methods on the page: `go(address)`, `back(steps?)`, `forward(steps?)`, `reload()`, `stop()`, `find(text)`, `findNext(isBackward)`, `setZoom(factor)`, `setMuted(isMuted)`, `sleep()`, `close()`, `keep()` (an opaque record of its history, to open it again after a restart, D501).
+Commands are methods on the page: `go(address)`, `back(steps?)`, `forward(steps?)`, `reload()`, `stop()`, `find(text)`, `findNext(isBackward)`, `setZoom(factor)`, `setMuted(isMuted)`, `sleep()`, `close()`, `keep()` (a record of its history, to open it again after a restart, 2.5).
 
 **The address bar** shows the committed address. It shows a pending one only when the person asked for it (`go`), or the tab is new and empty. Otherwise a link to a slow site would put that site's name over another's content. `isFromPerson` is true for what `go` asked, as it was asked (a redirect does not change it), and false for what the page started.
 
@@ -370,6 +370,109 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
 - **A permission question** is `state.question` with `kind: "permission"`, the site's origin, and `answer("allow" | "refuse")`. `PageQuestion` draws it beside the address. Which answers are remembered is the browser's to keep.
 - **A sleeping tab** needs no code here: showing it wakes it.
 - **A hidden tab** keeps its question until someone looks. A tab asking is marked in the list.
+
+### 2.4 A question, and how it ends (T2184)
+
+Asked for by Apps, 2026-12-27. **Today no question reaches an app:** every one is refused in the engine, and `<WebView>` tells nothing of it. What exists is the numbers on the line between the framework and the engine ([web-view.md](../web-view.md#the-line)). The rest of this section is a proposal.
+
+```ts
+interface WebState {                              // added to section 1
+  readonly document: number;                      // another number for each document committed, also at the same address
+  readonly question?: WebQuestion;                // the one that has waited longest
+  readonly questionsWaiting: number;              // with that one; at most 8 a page, the engine's side refuses the ninth
+}
+interface WebQuestion {                           // what is the same for every kind
+  readonly number: number;                        // never used twice while the app runs, by no page
+  readonly document: number;
+  readonly origin: string;
+  answer(answer: …): Promise<"counted" | "tooLate">;
+}
+// a handler of the page, beside onVisit
+onQuestionEnded: (question: number, how: "answered" | "withdrawn" | "newDocument" | "closed" | "engineGone") => void;
+```
+
+**A question is one asking, not its words.** The same site asking for the same thing again is another question with another number. So an identical replacement is told apart by its number, never by its text.
+
+| What happens | `document` | The question | `onQuestionEnded` |
+| --- | --- | --- | --- |
+| The page takes it back | the same | goes; the next that waits takes its place | `withdrawn` |
+| The page takes it back and asks the same again | the same | another number | `withdrawn`, for the old one |
+| A reload, or a link to the same address, is committed | another | goes, with all that wait | `newDocument`, for each |
+| A load is on its way (`pending`) | the same | stays: the document on screen still asks it | |
+| That load is stopped, or fails before it is committed | the same | stays. Read `state.question`: the page may have changed its mind meanwhile | |
+| The page changes its own address (a step inside one document) | the same | stays | |
+| The page or its tab is closed | | goes | `closed`, before `onClosed` |
+| The engine ends | the same | goes | `engineGone` |
+
+- **State is one picture.** There is no moment at which a new document's address stands beside the old one's question.
+- **`answer` says whether it counted.** `counted`: the engine took it while the page was still asking. `tooLate`: it changed nothing; the question had ended, or was answered already. So a second press is `tooLate` too, and so is one that was on its way as the tab closed. An app remembers an answer ("always allow") when it reads `counted`, not at the press.
+- **A tab that is opened again** from a saved address is another page. Its questions have other numbers, and nothing of the old tab's can answer them.
+
+**A press that began on the old question.** Give the element the question's number as its key:
+
+```tsx
+{state.question ? <PageQuestion key={state.question.number} question={state.question} /> : null}
+```
+
+Without the key React keeps the button and gives it the new question's handler, so a press that goes down on the old one and up on the new one answers the new one. With it the old button goes, and its press with it. The dialogs that `<WebView>` draws itself do the same.
+
+**A hidden page** goes on, and may ask. Its question waits, with no end of its own, until somebody looks or the page takes it back. It is in `page.state` like any other, so a list of tabs can mark it, also for a profile that is not on the screen. Going back to the page tells nothing by itself: draw what `state.question` says then. A swipe that is taken back answers nothing, as it calls nothing.
+
+**Which one is shown.** The one that has waited longest, and one at a time. A dialog that holds the page is behind an earlier permission, not over it: a page could otherwise cover a question it asked with another.
+
+**What needs a trial in the engine:**
+
+- That each kind says when it was taken back. The embedded framework's public headers (read 2026-12-28) tell it for its general permission prompt, and for a page's dialogs all at once. For the camera and the microphone they have no such call, so today only a new document or a closing could end that question.
+- Whether a hidden page's dialog waits, or the engine answers it by itself.
+- The time between the page taking a question back and `state` saying so. A press in that time has to read `tooLate`.
+- The key above, with real input: a press that goes down on the old button, the question replaced, and the release on the new one (a check of ours, no engine needed). A press names the element it went down on, so it should reach nobody; that is read in the code, not tried.
+
+**Open, for the look of it:** whether a button of a question takes a press in its first half second. A page chooses the moment it asks, and could put the button under a press that is already on its way.
+
+### 2.5 A page that is kept, and opened again (T2228, D501)
+
+Asked for by Apps, 2026-12-27. **Nothing of this exists.** A `<WebView>` that is taken away takes its page along, with its history and what was typed (seen by Apps in the real engine). That a page lives without its view is the first version's (section 8); the record is the second's.
+
+```ts
+interface WebVisit { readonly number: number; readonly address: string; readonly title: string }   // one committed visit; an address seen twice is two numbers
+interface WebRecord {                             // plain data: an app writes it to its database as it is
+  readonly profile: string;                       // the profile's own id, made with its folder: not its name
+  readonly address: string;                       // of the visit it was taken at, readable without the engine
+  readonly title: string;
+  readonly history: string;                       // the engine's, opaque; may be too old one day
+}
+page.keep(): Promise<{ kind: "kept"; visit: number; record: WebRecord } | { kind: "nothing"; why: "closed" | "engineGone" | "private" | "noVisit" }>;
+openWebPage({ profile, record, ...handlers });    // `record` or `address`, never both
+recordFits(record, profile): "whole" | "addressOnly" | "otherProfile";
+```
+
+**What a record holds:** the visit on the screen, what is behind and before it with the place among them, and how far each was scrolled. It is taken at a committed visit, and `visit` says which, so an app knows what it has.
+
+- **A load on its way is not in it.** After a restart the committed visit is back and the other is not asked for again. An app that wants to offer it saves `state.pending.address` itself, where `isFromPerson` is true.
+- **A visit that sent a form** is shown again without sending it. Where the site cannot do that, the page asks first (a question, 2.4).
+- **A private page gives none.**
+
+**Saving it.** Call `keep()` after each `onVisit`, and write the answer where the tab still is:
+
+```sql
+UPDATE tabs SET record = ?, visit = ? WHERE id = ? AND visit < ?
+```
+
+The tab's `id` is the app's own, made anew for each opening. A record that arrives after Close finds no row and changes nothing. One that is overtaken by a later one changes nothing either. When the engine has gone, the record written before still holds.
+
+**Opening it.**
+
+- The page is there at once with the record's address, title and history, and **asleep**: nothing is loaded before it is shown. Fifty tabs cost one page.
+- Shown, it loads its visit once. That commit is told by `onVisit` with `isReopened: true`, so a browser does not write it into its history a second time. Nobody calls `go` for it.
+- Back and Forward then lead where they led, each loading when it is reached.
+
+| `recordFits` | What it means | What opening does |
+| --- | --- | --- |
+| `whole` | | as above |
+| `addressOnly` | the engine cannot read the history any more | opens the address in its own profile, with nothing behind or before; `state.isHistoryLost` is true, so that the browser can say it |
+| `otherProfile` | the profile is gone, or this is another one; one made anew under the same name is another | nothing: no page is made, no address asked for. It is an error to try |
+
+**What needs a trial, and what stands in the way today.** The embedded framework lets an app read a page's visits, and has no call to give them back (its public headers, read 2026-12-28). So until the engine is our own embedding, every record would be `addressOnly`. The trial then has to show: that a history comes back in the same profile after the app has ended, also when it was killed; that a stopped or pending load is not in it; that one address visited twice gives two visits; what a newer engine says of an older record; and what of a form's text is in it. That last one is to be decided before it is built: the record lies in the app's own data.
 
 ## 3. Everything a page can ask
 
