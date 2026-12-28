@@ -30,7 +30,7 @@ export const runtimeName = isBun ? "bun" : "node";
 export interface AppsAnswer {
   readonly kind:
     | "apps" | "activated" | "started" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
-    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
+    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed" | "closedBeforeDelivery";
   readonly fileKind?: string;
   readonly app?: { readonly id: string; readonly name: string };
   readonly apps?: readonly { readonly id: string; readonly name: string }[];
