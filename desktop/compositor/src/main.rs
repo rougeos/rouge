@@ -48,6 +48,7 @@ mod entering;
 mod entries;
 mod feed;
 mod finished;
+mod first_click;
 mod foreign;
 mod frames;
 mod glide;
@@ -578,6 +579,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::LauncherMs) {
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
+        }
+        // How long a first click's release waits (first_click.rs, WAIT), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::FirstClickMs) {
+            state.first_click.wait = std::time::Duration::from_millis(ms);
         }
         // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
         if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {

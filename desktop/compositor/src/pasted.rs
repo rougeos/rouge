@@ -107,6 +107,13 @@ impl Default for Clipboard {
     }
 }
 
+impl Clipboard {
+    /// Whether this client is to be offered a copy that another has made, once it has the keyboard.
+    pub fn is_news_to(&self, client: &ClientId) -> bool {
+        self.reader.as_ref() != Some(client) && self.copy.as_ref().and_then(|c| c.client()).is_some_and(|c| c.id() != *client)
+    }
+}
+
 /// Why an answer is empty. For the log and the tests, never told a client.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Refusal {
