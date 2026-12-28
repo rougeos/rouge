@@ -4094,7 +4094,8 @@ def self_test_keep_screen(check):
             for folder, _, _ in os.walk(efi):
                 os.chmod(folder, 0o555 if how == "ro" else 0o755)
 
-        def shared(files, *args, by=None, image_has=new, mounted=True, state="ro", fails="none", more=(), tells=None, does_cp=None):
+        def shared(files, *args, by=None, image_has=new, mounted=True, state="ro", fails="none", more=(), tells=None, does_cp=None,
+                   unit="not-found", looks=0):
             """(status, what was asked for, the partition's files after it)."""
             told = tells or f'echo "autofs rw,fd=1"; echo "vfat $(cat "{d}/state"),fmask=0177"'
             for name, does in (("mount", f'o=${{2#remount,}}; how=${{o%%,*}}; [ "$1 $3" = "-o {efi}" ] && [ "$o" != "$2" ] || exit 9; '
@@ -4108,6 +4109,8 @@ def self_test_keep_screen(check):
                                # Where there is none (a Mac), the lock is not what is tested.
                                *(() if shutil.which("flock") else (("flock", '[ "$*" = "-w 60 9" ]'),)),
                                ("mountpoint", f"exit {int(not mounted)}"),
+                               ("systemctl", f'[ "$*" = "show -P LoadState efi.mount" ] || exit 9; echo {unit}'),
+                               ("ls", f'[ "$1" != "{efi}" ] || exit {looks}; exec /bin/ls "$@"'),
                                ("systemd-analyze", '[ "$1 $3" = "compare-versions gt" ] && [ "$2" != "$4" ] && '
                                                    '[ "$(printf "%s\\n" "$2" "$4" | sort -V | tail -n 1)" = "$2" ]')):
                 with open(os.path.join(tools, name), "w") as f:
@@ -4151,9 +4154,13 @@ def self_test_keep_screen(check):
         check("  none of ours: not opened", lambda: start(None, asks=()))
         check("  another system's loader like ours is not touched", lambda: start(
             None, asks=(), besides={"EFI/systemd/systemd-bootx64.efi": old, "EFI/systemd/systemd-bootx64.efi.new": b"theirs"}))
-        check("  one that says no version: not opened", lambda: start(b"MZ no word", asks=()))
-        check("  another product's: not opened", lambda: start(boot_loader("1", product="other-boot"), asks=()))
-        check("  the image's says no version: not opened", lambda: start(boot_loader("1"), asks=(), image_has=b"MZ no word"))
+        check("  one that says no version: said, not opened", lambda: start(b"MZ no word", shut=1, asks=()))
+        check("  another product's: the same", lambda: start(boot_loader("1", product="other-boot"), shut=1, asks=()))
+        check("  the image's says no version: the same", lambda: start(boot_loader("1"), shut=1, asks=(), image_has=b"MZ no word"))
+        check("  our folder without it: put back", lambda: start(None, left=anew, besides={"EFI/ROUGE/other": b"x"}))
+        check("  the same beside what a cut left", lambda: shared({half: b"MZ"})[0::2] == (0, anew))
+        check("  one with a number of ours is newer than systemd's", lambda: start(
+            new, left={ours: boot_loader("261.5-1")}, image_has=boot_loader("261.5-1")))
         check("  what a cut left of an update: removed", lambda: start(new, left="swept", besides={half: b"MZ"}))
         check("  the same beside an older one: that is replaced", lambda: shared({ours: old, half: b"MZ"})[2] == anew)
         check("  it cannot be opened: said, nothing written", lambda: start(old, shut=32, asks=("rw",), fails="rw"))
@@ -4171,7 +4178,7 @@ def self_test_keep_screen(check):
             file's entry with the file, not with the folder."""
             return [f"--file-system all: {holds}", f"EFI/ROUGE: {holds}"]
         check("  replaced: whole before it has the name, and the one before freed only after that", lambda: syncs({ours: old}) == [
-            f"{half}: BOOTX64.EFI BOOTX64.NEW held", *settled("BOOTX64.EFI held"), *settled("BOOTX64.EFI")])
+            *settled("BOOTX64.EFI BOOTX64.NEW held"), *settled("BOOTX64.EFI held"), *settled("BOOTX64.EFI")])
         check("  removed: on the disk the same way", lambda: syncs({ours: new, half: b"MZ"}) == settled("BOOTX64.EFI")
               and syncs({ours: old}, does_cp='echo MZ >"$2"; exit 1') == settled("BOOTX64.EFI held"))
         check("  nothing to do: nothing is synced", lambda: syncs({ours: new}) == [])
@@ -4192,6 +4199,10 @@ def self_test_keep_screen(check):
         check("  close: said where it cannot be told", lambda: shared(anew, "close", tells="exit 1")[0] == 1)
         check("  no partition of its own: bootctl, as systemd's unit has it", lambda: shared(anew, mounted=False)[:2] == (
             0, ["bootctl --variables=no --graceful update"]))
+        check("  one that is not mounted: said, and never bootctl", lambda: all(
+            shared(anew, mounted=False, unit=x)[:2] == (1, []) for x in ("loaded", "error", "")))
+        check("  one that cannot be mounted at the first look: said", lambda: shared({ours: old}, looks=2)[1] == []
+              and shared({ours: old}, looks=2)[0] != 0)
         if shutil.which("flock"):
             # The second starts while the first copies, and finds its work done.
             both = f'echo cp >>"{asked}"; [ -e "{d}/second" ] || {{ : >"{d}/second"; /bin/sh "{script}" 9>&- & sleep 1; }}; exec /bin/cp "$@"'

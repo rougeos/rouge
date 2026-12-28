@@ -10,14 +10,16 @@
 #
 #   shared-efi           what systemd-boot-update.service runs: our loader there
 #                        is replaced where it is of an older version than this
-#                        system's, and what a cut left goes. Where /efi is not in
-#                        use: bootctl, as systemd has it.
+#                        system's, put back where it is missing in our folder,
+#                        and what a cut left goes. Where this system has no /efi:
+#                        bootctl, as systemd has it.
 #   shared-efi replace   replaced whatever it is (rouge-update keys)
 #   shared-efi close     shut, whatever became of what opened it (ExecStopPost=)
 #
 # What is older goes by bootctl's rule (systemd 261, bootctl-install.c): the same
 # version in other bytes (built or signed anew) and a higher one (after going
 # back) stay. Going by the bytes would open the partition at every start then.
+# One whose version cannot be read stays too, and that is an error.
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
 set -eu
 efi=${ROUGE_TEST_EFI:-/efi}
@@ -39,29 +41,32 @@ close() {
 # with the file and not with its folder, so the whole file system first; that
 # sends no flush to the drive, which the folder's does (our bootc's patch 0002).
 settle() {
-    sync --file-system "$efi"
-    sync "$efi/EFI/ROUGE"
+    sync --file-system "$efi" && sync "$efi/EFI/ROUGE"
 }
 
-# "systemd-boot 261.5" of a program that says so, else nothing.
-info() {
-    LC_ALL=C grep -a -o '#### LoaderInfo: [^#]* ####' "$1" | head -n 1 | sed 's/^#### LoaderInfo: //; s/ ####$//'
+# "261.5" of a systemd-boot that says so, else nothing.
+version() {
+    LC_ALL=C grep -a -o '#### LoaderInfo: systemd-boot [^#]* ####' "$1" | head -n 1 | sed 's/^.*systemd-boot //; s/ ####$//'
 }
 
 older() { # THERE NEW
-    [ -e "$1" ] || return 1
-    there=$(info "$1")
-    new_=$(info "$2")
-    [ -n "$there" ] && [ -n "$new_" ] && [ "$there" != "$new_" ] && [ "${there%% *}" = "${new_%% *}" ] &&
-        systemd-analyze compare-versions "${new_#* }" gt "${there#* }" >/dev/null
+    there=$(version "$1")
+    new_=$(version "$2")
+    if [ -z "$there" ] || [ -z "$new_" ]; then
+        echo "shared-efi: the version of our boot loader cannot be read (there: '$there', this system's: '$new_'); it is left as it is" >&2
+        exit 1
+    fi
+    [ "$there" != "$new_" ] && systemd-analyze compare-versions "$new_" gt "$there" >/dev/null
 }
 
 if ! mountpoint -q "$efi"; then
-    case $how in
-    update) exec bootctl --variables=no --graceful update ;;
-    close) exit 0 ;;
-    esac
-    echo "shared-efi: $efi is not in use" >&2
+    [ "$how" != close ] || exit 0
+    # A computer that has this partition and could not mount it is not one
+    # without it: bootctl would look for another.
+    if [ "$how" = update ] && [ "$(systemctl show -P LoadState efi.mount)" = not-found ]; then
+        exec bootctl --variables=no --graceful update
+    fi
+    echo "shared-efi: $efi is not mounted" >&2
     exit 1
 fi
 umask 077
@@ -70,6 +75,8 @@ flock -w 60 9
 trap 'close || exit 1' EXIT
 trap 'exit 1' HUP INT TERM
 [ "$how" != close ] || exit 0
+# An automount is mounted by the first look into it, and says here if it cannot.
+ls "$efi" >/dev/null
 
 set -- "$from"/systemd-boot*.efi.signed
 [ -e "$1" ] || exit 0
@@ -81,13 +88,13 @@ arch=${1##*/systemd-boot}
 half=$efi/EFI/ROUGE/BOOT$(printf %s "${arch%.efi.signed}" | tr '[:lower:]' '[:upper:]')
 loader=$half.EFI
 half=$half.NEW
-if [ "$how" = replace ] || older "$loader" "$1"; then
+if [ "$how" = replace ] || { [ -d "${loader%/*}" ] && { [ ! -e "$loader" ] || older "$loader" "$1"; }; }; then
     mount -o "remount,rw,$options" "$efi"
     mkdir -p "${loader%/*}"
     # Held open, the one before is not freed until the new one has its name on
     # the disk: a cut in between finds one of the two whole.
     [ ! -e "$loader" ] || exec 8<"$loader"
-    if ! { cp "$1" "$half" && sync "$half" && mv -f "$half" "$loader"; }; then
+    if ! { cp "$1" "$half" && settle && mv -f "$half" "$loader"; }; then
         rm -f "$half"
         settle
         exit 1

@@ -196,8 +196,10 @@ Other systems use the same tools and the same folders, so without a proof those 
 
 **On the installed computer** the boot partition is at `/boot` and the start-up partition at `/efi` (systemd's own rule). `/efi` is mounted read-only, so that a start of ours changes no bit of it, not even FAT's mark that it is in use. One program opens it, for our loader alone (`/usr/libexec/rouge/shared-efi`), one at a time:
 
-- where our loader there is of an older version than this system's. `systemd-boot-update.service` runs it instead of `bootctl`. The same version built or signed anew opens nothing.
-- where our loader's signing key was withdrawn (`rouge-update keys`).
+- where our loader there is of an older version than this system's, or is missing in our folder. `systemd-boot-update.service` runs it instead of `bootctl`. The same version built or signed anew opens nothing. One whose version cannot be read is left, and the service fails.
+- where our loader's signing key was withdrawn (`rouge-update keys`): the running system's loader then goes there, whatever its version.
+
+A computer that has such a partition and could not mount it is told so: `bootctl` never runs in its place.
 
 The new one is whole on the disk under its second name, and the one before is not freed until the new one has its name there: a power cut in between leaves one of the two whole.
 
@@ -207,9 +209,11 @@ It shuts the partition again at once, also when it is stopped. If that fails it 
 
 - It does so whether or not Windows' drive is encrypted. Windows binds its key to how it was started, so the start has to be the same before and after its encryption is turned on.
 - That is one patch of ours to systemd-boot, which has it as a setting, off, for encrypted drives only (`os/patches/systemd`). A setting would need a file on the shared partition. So the loader is our own build (`rouge/start-up-loader.bst`), the same one on every computer.
-- Its version is systemd's with a number of ours, `261.5-1`: newer than `261.5`, older than `261.6`. A computer that has the loader of before gets this one at its next start, beside Windows too. After going back to an older version of the system, the newer loader stays.
-- Where the firmware's list has no entry named "Windows Boot Manager", nothing is started: a sentence says so for ten seconds, and the list is shown again.
-- Not known yet: how real firmware takes it, and a computer with a second Windows on another disk, whose entry has the same name. The first of that name is taken.
+- Its version is systemd's with a number of ours, `261.5-1`: newer than `261.5`, older than `261.6`. The first start of a system that brings a newer loader is still made by the one of before, and puts the new one in its place. It is in use from the start after that, beside Windows too. After going back to an older version of the system the newer loader stays, unless a signing key is withdrawn there.
+- The firmware's entry for it is known by its path: `\EFI\Microsoft\Boot\bootmgfw.efi` on the partition that the loader lies on. So an entry for a second Windows on another disk is not taken for it, whatever its name. An entry that is not active is passed over.
+- Where the firmware lists no such entry, or does not take the note, nothing is started. A sentence says so for ten seconds, or until a key is pressed, and the list is shown.
+- Where Windows is what starts by default, the list is shown for five seconds first, unless a person has set the seconds.
+- Not known yet: how real firmware takes it.
 
 **An empty partition** is one in which no file system or other signature is recognised. That does not prove that it holds nothing, so the question says when it is not all zeros where it was looked at.
 
