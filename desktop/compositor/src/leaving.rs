@@ -215,12 +215,16 @@ pub enum Picture {
 }
 
 impl Picture {
-    /// The pixels it holds.
-    fn pixels(&self) -> u64 {
-        let (w, h) = match self {
+    pub(crate) fn size(&self) -> (u32, u32) {
+        match self {
             Picture::Gles(t) => (t.width(), t.height()),
             Picture::Pixman(t) => (t.width(), t.height()),
-        };
+        }
+    }
+
+    /// The pixels it holds.
+    pub(crate) fn pixels(&self) -> u64 {
+        let (w, h) = self.size();
         u64::from(w) * u64::from(h)
     }
 }
@@ -547,6 +551,19 @@ impl Leaving {
     /// Whether a window is leaving on `screen`.
     pub fn has_window_on(&self, screen: ScreenId) -> bool {
         self.windows.iter().any(|g| g.screen == screen)
+    }
+
+    /// The picture of the window of `surface`, which has just gone; the part of it that is the window's body
+    /// of `size` points, without its shadow; and the scale of its screen.
+    pub(crate) fn body_of(&self, surface: &WlSurface, size: Size<i32, Logical>) -> Option<(&Picture, Rectangle<f64, BufferCoords>, f64)> {
+        let kept = &self.windows.iter().find(|g| g.surface == *surface)?.kept;
+        let (w, h) = (f64::from(size.w) * kept.scale, f64::from(size.h) * kept.scale);
+        let body = Rectangle::<f64, Physical>::new((kept.middle.0 - w / 2.0, kept.middle.1 - h / 2.0).into(), (w, h).into());
+        let part = body.intersection(kept.at.to_f64()).filter(|r| r.size.w >= 1.0 && r.size.h >= 1.0)?;
+        // (One at half its size has half as many pixels a side.)
+        let per = f64::from(kept.picture.size().0) / f64::from(kept.at.size.w);
+        let from = part.loc - kept.at.loc.to_f64();
+        Some((&kept.picture, Rectangle::new((from.x * per, from.y * per).into(), (part.size.w * per, part.size.h * per).into()), kept.scale))
     }
 
     /// The window of `surface` is shown again: what is still seen of it as it was ends.
@@ -1042,12 +1059,13 @@ where
         opaque_regions: &[Rect],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
-        let is_halved = self.is_halved();
-        if is_halved {
+        // (pixman has the one filter, for what is made smaller too: a picture in the dock, pictures.rs.)
+        let is_smooth = (i64::from(self.tex.width()), i64::from(self.tex.height())) != (i64::from(self.geo.size.w), i64::from(self.geo.size.h));
+        if is_smooth {
             R::enlarge_smoothly(frame, true)?;
         }
         let drawn = RenderElement::<R>::draw(&self.inner, frame, src, dst, damage, opaque_regions, cache);
-        if is_halved {
+        if is_smooth {
             R::enlarge_smoothly(frame, false)?;
         }
         drawn
@@ -1127,7 +1145,7 @@ pub(crate) fn halved(
 }
 
 /// A picture of `size` with nothing in it yet.
-fn image_of(r: &mut PixmanRenderer, size: Size<i32, Physical>) -> Result<pixman::Image<'static, 'static>, String> {
+pub(crate) fn image_of(r: &mut PixmanRenderer, size: Size<i32, Physical>) -> Result<pixman::Image<'static, 'static>, String> {
     Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, PIXMAN_ORDER, (size.w, size.h).into()).map_err(|e| format!("{e:?}"))
 }
 

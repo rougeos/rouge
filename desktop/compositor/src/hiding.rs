@@ -135,7 +135,7 @@ fn keeps_no_room(l: &LayerSurface) -> bool {
 
 impl Comp {
     /// The dock's surface, once it has said how it is.
-    fn dock_surface(&self) -> Option<LayerSurface> {
+    pub(crate) fn dock_surface(&self) -> Option<LayerSurface> {
         self.shell.iter().enumerate().filter(|(_, p)| p.dock.is_some()).find_map(|(i, p)| {
             self.screens.ids().find_map(|s| {
                 let map = layer_map_for_output(&self.screens[s].output);

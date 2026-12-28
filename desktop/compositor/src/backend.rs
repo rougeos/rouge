@@ -171,6 +171,21 @@ impl Backend {
         }
     }
 
+    /// The small picture of a window: `part` of the one its fade has (pictures.rs).
+    pub fn shrink(&mut self, from: &crate::leaving::Picture, part: smithay::utils::Rectangle<f64, smithay::utils::Buffer>, side: i32) -> Result<crate::leaving::Picture, String> {
+        use crate::{leaving::Picture, pictures::{shrink_gles, shrink_pixman}};
+        match (self, from) {
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }), Picture::Gles(tex)) => shrink_gles(r, tex, part, side),
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { renderer: r }, .. }), Picture::Pixman(tex)) => shrink_pixman(r, tex, part, side),
+            (Backend::Udev(u), from) => match (&mut u.renderer, from) {
+                (ScreenRenderer::Gles(r), Picture::Gles(tex)) => shrink_gles(r, tex, part, side),
+                (ScreenRenderer::Pixman(r), Picture::Pixman(tex)) => shrink_pixman(r, tex, part, side),
+                _ => Err("another renderer made it".into()),
+            },
+            _ => Err("another renderer made it".into()),
+        }
+    }
+
     /// Whether the processor draws.
     pub fn is_pixman(&self) -> bool {
         match self {

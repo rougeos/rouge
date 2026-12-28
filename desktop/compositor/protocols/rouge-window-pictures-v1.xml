@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_window_pictures_v1">
+  <copyright>SPDX-License-Identifier: MIT</copyright>
+
+  <interface name="rouge_window_pictures_manager_v1" version="1">
+    <description summary="where the dock shows the pictures of the minimized windows">
+      Offered to the desktop's own pieces only. The compositor keeps a small
+      picture of each minimized window. The piece that is the dock says where
+      on its surface each belongs, and the compositor draws it there.
+
+      Nothing of a picture is ever sent to a client: there is no event and no
+      answer here. That a window has a picture, and its size in pixels, is in
+      the list of windows on the piece's feed.
+
+      Of any surface but the dock's own, what is said here is kept and not
+      drawn.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="the manager goes; objects made from it stay"/>
+    </request>
+    <enum name="error">
+      <entry name="already_has" value="0" summary="the surface already has such an object"/>
+    </enum>
+    <request name="get_window_pictures">
+      <description summary="the places on a surface">
+        One per wl_surface: a second one while the first exists is a protocol
+        error (already_has).
+      </description>
+      <arg name="id" type="new_id" interface="rouge_window_pictures_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+
+  <interface name="rouge_window_pictures_v1" version="1">
+    <description summary="the places on a surface; pending until the surface commits">
+      The state is double-buffered: it applies with the surface's next commit,
+      so a picture moves with what the client draws around it. When the surface
+      is destroyed the object becomes inert: any request but destroy is then a
+      protocol error (gone).
+    </description>
+    <enum name="error">
+      <entry name="too_many" value="0" summary="an array that is not whole places, or more than 64 of them"/>
+      <entry name="gone" value="1" summary="a request after the surface was destroyed"/>
+    </enum>
+    <request name="destroy" type="destructor">
+      <description summary="no place at the surface's next commit"/>
+    </request>
+    <request name="set_places">
+      <description summary="where each window's picture belongs">
+        Replaces the whole set; an empty array is none (the default). Eleven
+        32-bit integers a place:
+        - the window's number, as the feed has it, its upper half first;
+        - x, y, width, height, in the surface's local coordinates (points);
+        - the radius of its corners, brought into 0 to 32;
+        - x, y, width, height of the part of the place where the surface's own
+          pixels stay in front of the picture, from the place's corner and cut
+          to the place; with no area, there is none.
+
+        The picture fills its place, over the surface's own pixels and under
+        its popups. Nothing is drawn for a window that is not minimized or has
+        no picture, for a second place of the same window, and for a place with
+        no area, with a side of more than 64, or not wholly on the surface.
+      </description>
+      <arg name="places" type="array"/>
+    </request>
+  </interface>
+</protocol>

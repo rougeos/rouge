@@ -499,6 +499,8 @@ pub struct Comp {
     pub tint: crate::fill::Tint,
     /// The popups and the windows that have gone and are still seen (leaving.rs).
     pub leaving: crate::leaving::Leaving,
+    /// The small pictures of the minimized windows, and where the dock has them (pictures.rs).
+    pub window_pictures: crate::pictures::WindowPictures,
     /// The windows on their way in (entering.rs).
     pub entering: crate::entering::Entering,
     /// The popups finished and still drawn (finished.rs).
@@ -580,6 +582,7 @@ impl Comp {
         let waiting = crate::waiting::global(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let leaving = crate::leaving::Leaving::new(&dh);
+        let window_pictures = crate::pictures::WindowPictures::new(&dh);
         let activation = crate::activation::Activation::new(&dh, &handle)?;
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
@@ -745,6 +748,7 @@ impl Comp {
             material_global,
             tint: Default::default(),
             leaving,
+            window_pictures,
             entering: Default::default(),
             finished: None,
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
@@ -1018,6 +1022,7 @@ impl Comp {
     pub fn layers_changed_with(&mut self, refit: bool) {
         self.edge_look();
         self.hiding_look();
+        self.pictures_look();
         for screen in self.screens.ids() {
             self.note_layer_zones(screen);
             let u = self.usable_rect(screen);
@@ -3292,6 +3297,7 @@ impl CompositorHandler for Comp {
         let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.question_commit(surface, has_buffer(surface));
+        self.pictures_commit(surface);
         self.cursor_commit(surface);
         self.drag_commit(surface);
         // (Sent only if it changed since the surface was last told.)
@@ -3490,6 +3496,7 @@ impl Comp {
         // First, with its home and before it leaves the list of those shown.
         self.restore_window_goes(window);
         self.session_window_leaves(window);
+        self.picture_ends(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             // What it kept for the stuck look goes with its picture (S4);
             // its next first place is judged again.
@@ -4135,6 +4142,7 @@ impl XdgShellHandler for Comp {
         let Some(window) = window else { return };
         self.restore_window_goes(&window);
         self.session_window_gone(&window);
+        self.picture_ends(&window);
         self.space.unmap_elem(&window);
         self.tidy_desktops();
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {

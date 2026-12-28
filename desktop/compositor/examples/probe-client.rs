@@ -273,6 +273,11 @@
 //!   material win|popup|layer:NAME fill-flood N   N set_fill of as many colors, no commit
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
 //!                                                use; nothing committed): "ok" or "dead ..."
+//!   pictures LAYER places N...                   rouge_window_pictures_v1's set_places on that layer surface, with
+//!                                                these int32 as they are, eleven a place (nothing committed)
+//!   pictures LAYER commit | second | destroy | gone
+//!                                                commit the surface; a second object for it; destroy the
+//!                                                object; the surface destroyed, then a set_places
 //!   material win|popup ints N...                 set_rects with these int32 as they are (not whole rects)
 //!   material win|popup none | commit | second | destroy | flood N | gone
 //!                                                an empty set; commit the surface; a second object for it;
@@ -486,6 +491,22 @@ mod menus_proto {
     wayland_scanner::generate_client_code!("protocols/kde-appmenu.xml");
 }
 use menus_proto::{org_kde_kwin_appmenu::OrgKdeKwinAppmenu, org_kde_kwin_appmenu_manager::OrgKdeKwinAppmenuManager};
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod pictures_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-window-pictures-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-window-pictures-v1.xml");
+}
+use pictures_proto::{rouge_window_pictures_manager_v1::RougeWindowPicturesManagerV1, rouge_window_pictures_v1::RougeWindowPicturesV1};
+
+const _PICTURES_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-window-pictures-v1.xml");
 
 const _MENUS_PROTOCOL: &[u8] = include_bytes!("../protocols/kde-appmenu.xml");
 
@@ -750,6 +771,8 @@ struct State {
     material_win: Option<RougeMaterialV1>,
     material_popup: Option<RougeMaterialV1>,
     material_layers: std::collections::HashMap<String, RougeMaterialV1>,
+    /// rouge_window_pictures_v1 (`pictures`), by the layer's name.
+    pictures: std::collections::HashMap<String, RougeWindowPicturesV1>,
     /// Scale events and toplevel configures, in order (`order`).
     events: Vec<&'static str>,
     /// The drag icon and what keeps its drag alive (`drag-icon`).
@@ -2435,6 +2458,34 @@ fn main() {
                 if let (Some(name), Some(o)) = (layer, of_layer) {
                     cx.state.material_layers.insert(name.to_string(), o);
                 }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["pictures", name, rest @ ..] => {
+                let mgr: RougeWindowPicturesManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("window pictures manager");
+                let bytes = |v: &[i32]| v.iter().flat_map(|n| n.to_ne_bytes()).collect::<Vec<u8>>();
+                match rest {
+                    ["commit"] => layers[*name].0.commit(),
+                    ["second"] => {
+                        mgr.get_window_pictures(&layers[*name].0, &cx.qh, ());
+                    }
+                    ["destroy"] => cx.state.pictures.remove(*name).unwrap().destroy(),
+                    ["gone"] => {
+                        let (surface, layer) = layers.remove(*name).unwrap();
+                        layer.destroy();
+                        surface.destroy();
+                        cx.state.pictures[*name].set_places(Vec::new());
+                    }
+                    ["places", nums @ ..] => {
+                        let n: Vec<i32> = nums.iter().map(|v| v.parse().unwrap()).collect();
+                        let surface = &layers[*name].0;
+                        cx.state.pictures.entry(name.to_string()).or_insert_with(|| mgr.get_window_pictures(surface, &cx.qh, ())).set_places(bytes(&n));
+                    }
+                    _ => panic!("bad pictures command"),
+                }
+                mgr.destroy();
                 match cx.queue.roundtrip(&mut cx.state) {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead {e}"),
@@ -4974,6 +5025,8 @@ impl Dispatch<WpFractionalScaleV1, ()> for State {
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: ignore WlOutput);
 delegate_noop!(State: WlShmPool);
+delegate_noop!(State: RougeWindowPicturesManagerV1);
+delegate_noop!(State: RougeWindowPicturesV1);
 impl Dispatch<WlBuffer, ()> for State {
     fn event(st: &mut Self, _: &WlBuffer, ev: wayland_client::protocol::wl_buffer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let wayland_client::protocol::wl_buffer::Event::Release = ev {

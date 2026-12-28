@@ -174,6 +174,8 @@ smithay::backend::renderer::element::render_elements! {
     Black=Black,
     /// A popup or a window that has gone, as its picture (leaving.rs).
     Leaving=crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// A minimized window's small picture in the dock (pictures.rs).
+    WindowPicture=Rounded<crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>>,
 }
 
 /// The scene's elements for a renderer.
@@ -222,6 +224,8 @@ pub struct SceneInput<'a> {
     pub edge: Option<&'a crate::edge::Edge>,
     /// Where the dock is while it hides (hiding.rs).
     pub hiding: &'a crate::hiding::Hiding,
+    /// The small pictures of the minimized windows (pictures.rs).
+    pub pictures: &'a crate::pictures::WindowPictures,
     /// The grips' tints, when shown (grips_show.rs).
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
@@ -326,6 +330,7 @@ macro_rules! scene_input {
             corners_top: $c.corners_top(screen),
             edge: Some(&$c.edge).filter(|e| e.is_drawn() && screen == $c.main_screen()),
             hiding: &$c.hiding,
+            pictures: &$c.window_pictures,
             grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
@@ -1116,6 +1121,11 @@ fn relative(rects: impl IntoIterator<Item = Rectangle<i32, Physical>>, at: Point
 }
 
 impl<E> Rounded<E> {
+    /// One that is whole of its own, with nothing in front of it that belongs to it.
+    pub fn new(inner: E, clip: RoundClip) -> Rounded<E> {
+        Rounded { inner, clip, was: None, hidden: Vec::new(), outside_only: false, at: clip.rect.loc }
+    }
+
     pub fn corner_squares(&self) -> Vec<Rectangle<i32, Physical>> {
         self.clip.squares()
     }
@@ -2342,6 +2352,12 @@ where
             let app = App::of(l.wl_surface());
             let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            // Behind its popups.
+            let pictures = s.pictures.elements(r, l.wl_surface(), geo.size, loc, scale);
+            if !pictures.is_empty() {
+                let own = before + crate::pictures::own_from(&out[before..], l.wl_surface());
+                out.splice(own..own, pictures);
+            }
             tag(s, &out[before..], &format!("layer {}", l.namespace()));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);

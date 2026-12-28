@@ -80,6 +80,8 @@ const TABLE: &[(&str, Rule)] = &[
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),
+    // Where the dock has the pictures of the minimized windows, which no client gets (pictures.rs).
+    ("rouge_window_pictures_manager_v1", Shell),
     // How long a person has been away is private (D184; idle.rs). It has no
     // cap on what one client asks for, because only our own pieces can.
     ("ext_idle_notifier_v1", Shell),

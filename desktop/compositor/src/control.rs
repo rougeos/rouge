@@ -72,6 +72,9 @@
 //!   {"cmd":"hold_entering","ms":53}  each of them held as it is that long
 //!                       after its first frame; null: let run from its start.
 //!                       Only with test input on
+//!   {"cmd":"window_pictures"}  the small pictures of the minimized windows
+//!                       (pictures.rs): their sizes in pixels, the bytes of them all,
+//!                       and how long the last one took to make
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
 //!                       after it went; null: let run. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
@@ -224,6 +227,8 @@ enum Request {
     SetTint { color: Option<String> },
     /// The popups and windows that have gone and are still seen (leaving.rs), and what they cost.
     Leaving,
+    /// The small pictures of the minimized windows (pictures.rs): their sizes, and what they cost.
+    WindowPictures,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
     /// The windows on their way in (entering.rs).
@@ -1094,6 +1099,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::WindowPictures => json!({"ok": true, "window_pictures": state.window_pictures.report()}),
         Request::Entering => json!({"ok": true, "entering": state.entering.report()}),
         Request::HoldEntering { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::HoldEntering { ms } => {
