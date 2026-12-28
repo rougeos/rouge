@@ -333,6 +333,22 @@ def seq(d):
     return read(f"/sys/block/{d}/diskseq", "none")
 
 
+def own_number(name, d):
+    """The number with which udisks tells of a disk and of each of its partitions: it
+    comes as one of the links that systemd's rules give a device at each event."""
+    table, own, mine = f"{UD}/block_devices/{d}", seq(d), {}
+
+    def known():
+        mine.clear()
+        for p, o in sorted(objects().items()):
+            if p == table or o.get("org.freedesktop.UDisks2.Partition", {}).get("Table") == table:
+                links = [re.search(r"^/dev/disk/by-diskseq/(\d+)(-part\d+)?$", x) for x in o[BLOCK].get("Symlinks", [])]
+                mine[os.path.basename(p)] = [m[1] for m in links if m]
+        return mine and all(n == [own] for n in mine.values())
+    wait(known, 5)
+    say(f"{name}-number", "the disk's number, as udisks has it", ", ".join("its own" if n == [own] else f"{x} {n} and not {own}" for x, n in mine.items()))
+
+
 def mount_of(dev):
     """(folder, options, file system) of a device's mount, or None."""
     for line in read("/proc/self/mountinfo").splitlines():
@@ -742,6 +758,7 @@ def two():
     """Two volumes on one disk: who sees it, and who opens them."""
     d, a = plugged("TWO01", 2)
     say("two-file", "ann's file", shown(of(ANN, "disks", a)))
+    own_number("two", d)
     say("two-file-behind", "bob's file", f"{len(state(BOB)['disks'])} disks")
     call("two-behind-open", BOB, "Open", volume=f"{a}-p1")
     call("two-behind-eject", BOB, "Eject", attachment=a)
@@ -875,6 +892,7 @@ def disc():
         say("broken disc", "the drive with the disc; ann's file", f"{d}; {json.dumps(state(ANN)['disks'])}")
         return
     say("disc-file", "ann's file", shown(of(ANN, "disks", a)))
+    own_number("disc", d)
     count = lambda: read(f"/sys/block/{d}/device/ioerr_cnt")
     before = count()
     p = open_it("disc-open", ANN, a, 0)
@@ -1204,6 +1222,7 @@ def card():
     end, file = watched(lambda: parts_again(d), a)
     say("card-again", "its partitions are looked for once more", end)
     say("card-again-file", "ann's file meanwhile", file)
+    own_number("card", d)
     p = open_it("card-open", ANN, a)
     say("card-reads", "ann: reads and writes there", person(ANN, "sh", f"cat {p}/who.txt && echo x > {p}/new.txt && echo wrote")[1])
     eject("card-eject", ANN, d, a)
