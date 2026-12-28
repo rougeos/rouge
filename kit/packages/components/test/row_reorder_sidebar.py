@@ -261,7 +261,7 @@ def on_menu(a, row, *keys):
 
 
 def places_said(a):
-    return [text for text in said(a.tree()) if " of " in text]
+    return [text for text in said(a.tree()) if text and " of " in text]
 
 
 def from_menu(a, folder):

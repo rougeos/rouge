@@ -22,7 +22,8 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 from verdicts import check, failures  # noqa: E402
 from kitapp import App, find, screenshot, window_rect  # noqa: E402
-from pixels import near, pixel, png_rows  # noqa: E402
+import png  # noqa: E402
+from pixels import near  # noqa: E402
 from reading import bounds, walk  # noqa: E402
 
 LONG = "Quarterly Reports and Budgets"
@@ -50,18 +51,16 @@ def drawn_after(a, rows, scale, row, name):
     ys = range(int(n[1] * scale), int((n[1] + n[3]) * scale))
     if not xs:
         return 0
-    ground = pixel(rows, xs[0], ys[0])
-    return sum(not near(pixel(rows, x, y), ground, 12) for y in ys for x in xs)
+    ground = rows[ys[0]][xs[0]]
+    return sum(not near(rows[y][x], ground, 12) for y in ys for x in xs)
 
 
 def run(a, folder):
     time.sleep(0.5)
     path = os.path.join(folder, "rows.png")
     screenshot(a, path)
-    with open(path, "rb") as file:
-        data = file.read()
-    rows = png_rows(data)
-    scale = len(rows[0]) / 4 / window_rect(a.p.pid)["width"]
+    width, _, rows = png.read(path)
+    scale = width / window_rect(a.p.pid)["width"]
     for row, name in (("vault", "Vault"), ("long", LONG)):
         ink = drawn_after(a, rows, scale, f"sb420-{row}", name)
         check(f"sidebar-badge.fits.{row}", bool(ink) and ink > 20, {"pixels after the name": ink})
