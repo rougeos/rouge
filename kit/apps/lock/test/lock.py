@@ -228,15 +228,22 @@ def run(work):
         picture("locked")
         check("lock.the-first-picture-is-its-own", len(seen) == 4 and all(not s["cover"] and s["time"] > 300 and s["shown"] == 1 for s in seen), seen)
 
+        # (The picture is of the last frame, one behind what the compositor says. The cover may come in between: the first
+        # motion of its life makes its drawing programs, a second and more where there is no graphics card: T1046.)
+        def once(what, is_so, name=None):
+            """`what` of the picture that has all it was told, once it is so; None if it does not come."""
+            def look():
+                n = what(png_rows(picture(name))) if is_seen() else None
+                return n is not None and is_so(n) and (n,)
+            return (wait_for(look, 5, 0.01) or (None,))[0]
+
         # Letters.
         empty = dots_in(png_rows(picture()))
         typed(PASSWORD[:3])
-        wait_for(is_seen, 5, 0.01)
-        three = dots_in(png_rows(picture("typed")))
+        three = once(dots_in, lambda n: n > empty + 6, "typed")
         typed(PASSWORD[3:6])
-        wait_for(is_seen, 5, 0.01)
-        six = dots_in(png_rows(picture()))
-        check("lock.a-dot-for-each-letter", empty < 6 and 0 < three < six and abs(six - 2 * three) <= 8 and is_seen(), {"dark in the field": [empty, three, six], "program": program()})
+        six = once(dots_in, lambda n: n > (three or 0) + 6)
+        check("lock.a-dot-for-each-letter", bool(empty < 6 and three and six and abs(six - 2 * three) <= 8 and is_seen()), {"dark in the field": [empty, three, six], "program": program()})
 
         # Alone, lit, on battery. The minute's turn draws the new time, with its move, which takes longer the
         # slower the machine: between two turns, once it rests.
@@ -291,14 +298,12 @@ def run(work):
 
         # Caps Lock.
         told(cmd="test_key", code=ESCAPE)
-        wait_for(is_seen, 5, 0.01)
-        off = message_in(png_rows(picture()))
+        off = once(message_in, lambda n: n < 20)
         told(cmd="test_key", code=CAPS)
-        wait_for(is_seen, 5, 0.01)
-        on = message_in(png_rows(picture("caps")))
+        on = once(message_in, lambda n: n > 40, "caps")
         told(cmd="test_key", code=CAPS)
-        wait_for(is_seen, 5, 0.01)
-        check("lock.says-that-caps-lock-is-on", off < 20 and on > 40 and message_in(png_rows(picture())) < 20, {"white in the line under the field": [off, on]})
+        gone = once(message_in, lambda n: n < 20)
+        check("lock.says-that-caps-lock-is-on", None not in (off, on, gone), {"white in the line under the field": [off, on, gone]})
 
         # A display more, and gone.
         check("lock.another-display-has-the-background-alone", *another_display("second"))
