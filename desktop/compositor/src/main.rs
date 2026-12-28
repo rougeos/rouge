@@ -34,6 +34,8 @@ mod display_props;
 mod drag;
 mod edge;
 mod ending;
+mod engine;
+mod engine_limits;
 mod engine_line;
 mod entering;
 mod entries;
@@ -81,6 +83,10 @@ mod scroll;
 mod session;
 mod sessions;
 mod blur;
+// The picture reader's, which uses the rest of it.
+#[allow(dead_code)]
+#[path = "../../../os/picture-helper/src/calls.rs"]
+mod calls;
 mod card_times;
 mod carried;
 mod fill;

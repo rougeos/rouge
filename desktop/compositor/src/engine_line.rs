@@ -97,7 +97,7 @@ pub struct Line {
     method: &'static str,
     conns: Vec<Conn>,
     /// Which connection has each of `NAMES`.
-    owners: [Option<usize>; 2],
+    owners: [Option<usize>; Self::CONNECTIONS],
     at: At,
     /// Asked before it was ready.
     waits: Option<Question>,
@@ -110,9 +110,14 @@ pub struct Line {
     marked: Option<Range<usize>>,
     /// What it has said since it was last asked something.
     unasked: usize,
+    /// Something did not go to it for want of room: from then on it would answer to half of what is said.
+    is_deaf: bool,
 }
 
 impl Line {
+    /// How many connections it opens.
+    pub const CONNECTIONS: usize = NAMES.len();
+
     pub fn new(method: &'static str) -> Line {
         Line {
             method,
@@ -125,13 +130,14 @@ impl Line {
             unfinished: String::new(),
             marked: None,
             unasked: 0,
+            is_deaf: false,
         }
     }
 
     /// One more connection, by its place. None: it has all that it needs.
     pub fn joins(&mut self) -> Option<usize> {
         let place = self.conns.len();
-        (place < NAMES.len()).then(|| self.conns.push(Conn::default()))?;
+        (place < Self::CONNECTIONS).then(|| self.conns.push(Conn::default()))?;
         Some(place)
     }
 
@@ -350,7 +356,8 @@ impl Line {
 
     fn sends(&mut self, conn: usize, message: &Message) -> Result<(), Why> {
         let unsent = &mut self.conns[conn].unsent;
-        if unsent.len() + message.data().len() > UNSENT_MAX {
+        self.is_deaf |= unsent.len() + message.data().len() > UNSENT_MAX;
+        if self.is_deaf {
             return Err("it does not take what it is sent");
         }
         unsent.extend_from_slice(message.data());
@@ -710,6 +717,9 @@ mod tests {
         let mut line = ready();
         let sent = (0..10_000).take_while(|n| line.asks(*n, key('g'), false).is_ok()).count();
         assert!(sent > 100 && line.unsent(0).len() <= UNSENT_MAX && line.unsent(0).len() > UNSENT_MAX - 512);
+        // What did not go is not made up for by what goes later.
+        line.unsent(0).clear();
+        assert!(line.asks(1, key('g'), false).is_err() && line.forgets().is_err());
     }
 
     #[test]
