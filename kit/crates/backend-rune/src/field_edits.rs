@@ -203,7 +203,12 @@ impl Host {
         let is_changed = e.content_revision() != before;
         // With nothing selected, what is in the clipboard stays.
         if let Some(text) = out.copy.filter(|t| !t.is_empty()) {
-            tx.copy(text);
+            // (A copy that was not made is said, and nothing of what it was.)
+            tx.copy_then(text, |_: &mut Host, result, _| {
+                if let Err(e) = result {
+                    eprintln!("kit: what was copied in a field was not put on the clipboard: {e}");
+                }
+            });
         }
         self.field_edits.edited = Some(id);
         if is_changed {

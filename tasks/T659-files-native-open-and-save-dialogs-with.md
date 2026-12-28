@@ -5,12 +5,9 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T05:37Z
-blocked: Waiting for the owner to review the spacing and 13 pt text in Simple Save and Attach a Picture, iteration 7.
-waiting: the owner
+updated: 2026-12-28T06:22Z
 parent: T651
 preview: canvas kit/t659-save-layout: Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
-priority: high
 ---
 
 ## Goal
@@ -61,10 +58,12 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-28T05:37Z agent, iteration 7: In Simple Save, both gaps now measure 16 pt, including when there’s an error under the filename.
   - Save As, Where, the filename and the buttons now use 13 pt. In Attach a Picture, “Choose a picture” is still 13 pt in the lighter gray. Compare it with Cancel beside it.
   - Do the spacing and the hint look right now?
+- 2026-12-28T06:08Z owner: Ok. Good enough for now. Ship it.
+- 2026-12-28T06:16Z agent, state: I’ll move the approved layout into the current Files code and check what still separates it from a real app’s Open and Save requests.
 
 ## Done when
 
-- [ ] Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
+- [x] Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
 - [ ] Coordinate the caller contract, independent chooser lifetime, window parenting and portal integration with Kit and OS. Ask the owner in Tasks before committing to major architecture choices.
 - [ ] Check on both architectures with an ordinary Files window, cold and warm starts, a missing caller, a failed preview and two independent requests. With a sandboxed caller, only confirmation can grant new access.
 
@@ -292,3 +291,17 @@ A person should be able to attach a picture in another app, try several pictures
   - The title line to Save As and Where to the buttons both measure 16 pt with or without the one-line validation error. Simple Save is 440 × 175 pt, or 440 × 197 pt with the error. I inspected Simple Save, Attach, full Save, Quick Look and the long replacement question.
   - The label token is 13 pt and the control scale matches main. The gray hint was already 13 pt. No live requests, synthetic input, CI or changes to real files.
 - 2026-12-28T05:37Z blocked: Waiting for the owner to review the spacing and 13 pt text in Simple Save and Attach a Picture, iteration 7.
+- 2026-12-28T06:16Z unblocked: The owner approved iteration 7 on 28 December 2026 UTC. “Ok. Good enough for now. Ship it.”
+- 2026-12-28T06:16Z The owner, 28 December 2026 UTC, on the design in iteration 7
+  - “Ok. Good enough for now. Ship it.”
+  - Starting the integration review with the current Files and Kit code. Keep the preview available.
+- 2026-12-28T06:20Z Iteration 7 has a separate preview. On kit/t659-integration we are connecting the approved layouts to the request server, folder rows and selection checks on main.
+  - The live window can grow for Browse but lowering the minimum does not bring Simple Save back to 440 × 175 pt. Asked Kit for support in T2309.
+  - Use the existing Quick Look until T650 settles its own review. Folder grants, access choice, removable media and the installed portal check still need their own proof.
+- 2026-12-28T06:20Z checked: Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
+- 2026-12-28T06:20Z priority: cleared
+- 2026-12-28T06:21Z Quick Look needs a chooser mode with no Open action. I checked QuickLookContent on main. Its Open button is unconditional. Requested the optional action under Kit T102 before enabling it in the dialog.
+- 2026-12-28T06:22Z Integration started on kit/t659-integration from main ae0673324. The approved iteration 7 layout will use the existing dialog, navigation and pinning controllers.
+  - The Files entry point stays unchanged until an editable request can show its access choice. Kit omits this field for a server without access support.
+  - T2309 covers shrinking the same live window when leaving Browse. T102 covers the chooser variant of Quick Look.
+- 2026-12-28T06:22Z D239 and T1718 settle when to offer the access choice. The next design review covers just that choice in Open and the two failure notices from T935. Ordinary Attach and both Save layouts keep the approved design.

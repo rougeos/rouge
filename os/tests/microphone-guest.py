@@ -29,7 +29,7 @@ import time
 
 ME = os.path.abspath(__file__)
 WORK = "/run/g34"
-ONE, TWO = "com.rougeos.test.Sound", "com.rougeos.test.Listen"
+ONE, TWO = "org.rouge.Test.Sound", "org.rouge.Test.Listen"
 REASON = "To test the microphone"  # of ONE's package (flatpak-repo.sh)
 SERVERS = ("pipewire.service", "pipewire-pulse.service", "wireplumber.service")
 ANSWERS = "/run/rouge-answers/answers"
