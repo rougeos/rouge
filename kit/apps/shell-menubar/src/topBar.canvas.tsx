@@ -22,6 +22,7 @@ import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
+import { useRecording } from "./useRecording.ts";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppName } from "./useAppName.ts";
 import { useAppStatusIcons } from "./useAppStatusIcons.ts";
@@ -219,6 +220,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
     failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
   })),
   fake(useAppStatusIcons, () => ({ icons: [] })),
+  fake(useRecording, () => ({ state: "quiet", recorders: [], spoken: undefined })),
   fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones])),
   fake(useSound, () => soundFixture()),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),

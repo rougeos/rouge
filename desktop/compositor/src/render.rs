@@ -2166,8 +2166,14 @@ where
     // The overlay above everything; the top layer above the windows, unless
     // the front window is fullscreen (mode.rs): then below it. What lies
     // beside the desktop's edge has its own place, whichever it asks for.
-    let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
-        upper.into_iter().filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface()))).partition(|l| l.layer() == Layer::Overlay);
+    // (The shell's dot for a microphone in use stands for the bar's sign, and
+    // is drawn only where a full-screen window covers the bar: the same frame
+    // as has the one has not the other.)
+    let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper
+        .into_iter()
+        .filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface())))
+        .filter(|l| s.front_full || l.namespace() != RECORDING_DOT)
+        .partition(|l| l.layer() == Layer::Overlay);
     layers(r, &mut out, s, &map, &overlay, scale);
     if !cards.is_empty() {
         let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
@@ -2356,6 +2362,10 @@ where
     }
     tag(s, &out[before..], "shell piece");
 }
+
+/// The namespace of the shell's dot for a microphone in use (README.md, "The
+/// recording dot").
+const RECORDING_DOT: &str = "recording-dot";
 
 /// Layer surfaces of the output, front to back, each with its material.
 fn layers<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, map: &LayerMap, which: &[&LayerSurface], scale: f64)
