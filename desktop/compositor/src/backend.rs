@@ -853,6 +853,7 @@ impl Comp {
         }
         self.lock.screen_goes(screen);
         self.let_go_head(screen, true);
+        self.ready_unseen("no screen is lit");
         let tick = Timer::from_duration(crate::render::FRAME_THROTTLE);
         self.screens[screen].dark_timer = self
             .handle
@@ -965,6 +966,7 @@ impl Comp {
         if !self.pass_draws(screen) {
             return;
         }
+        self.early_look();
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer(screen);

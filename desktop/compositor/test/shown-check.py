@@ -148,7 +148,10 @@ class App:
 class Session:
     """One compositor, and what it told the service manager's socket, with the time."""
 
-    def __init__(self, card, rt, name, vt, tools, env=()):
+    # The piece never draws, so READY=1 waits to its bound, past the first frame.
+    OPTIONS = "--start open --no-shell-folders --shell 'sleep 600'"
+
+    def __init__(self, card, rt, name, vt, tools, env=(), program="rouge-compositor", options=OPTIONS):
         self.name, self.vt, self.unit, self.said = name, vt, f"rouge-shown-{name}", []
         self.log = os.path.join(rt, name + ".log")
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -168,9 +171,8 @@ class Session:
                  f"StandardError=append:{self.log}", "CapabilityBoundingSet=", "RuntimeMaxSec=240", "TimeoutStopSec=5", "SendSIGHUP=yes"]
         env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_CLASS=user", "LIBSEAT_BACKEND=logind", "NO_COLOR=1",
                f"NOTIFY_SOCKET={note.getsockname()}", f"STATE_DIRECTORY={rt}", *env]
-        # The piece never draws, so READY=1 waits to its bound, past the first frame.
-        command = (f"PATH={tools}:$PATH; export PATH; exec {tools}/rouge-compositor --renderer gles --drm-device {card} "
-                   f"--socket wayland-{name} --start open --no-shell-folders --shell 'sleep 600'")
+        command = (f"PATH={tools}:$PATH; export PATH; exec {tools}/{program} --renderer gles --drm-device {card} "
+                   f"--socket wayland-{name} {options}")
         subprocess.run(["systemd-run", "--quiet", "--no-block", f"--unit={self.unit}", *(f"-p{p}" for p in props),
                         *(f"--setenv={e}" for e in env), "/bin/sh", "-c", command], check=True)
 
@@ -252,7 +254,34 @@ def behind(first, second, clients, rt, seconds):
             a.end()
 
 
-def run(card, target, rt, clients, seconds):
+def sign_in_screens(card, checked, rt, tools, shim, start):
+    """READY=1 of a sign-in screen waits for its first finished frame (T1631), and not where none can come."""
+    greeter = ["XDG_SESSION_CLASS=greeter"]
+    behind = start("greeter-behind", VTS[1], [*greeter, f"LD_PRELOAD={shim}"], options="--start locked --no-shell-folders")
+    ready = behind.has("READY=1", 30)
+    time.sleep(0.5)
+    check(ready and "another session is in front" in read(behind.log) and not any(s.startswith("shown") for s in behind.statuses()),
+          f"a sign-in screen that starts behind another session is ready with no frame: {[line for _, line in behind.said]}")
+    behind.end()
+
+    # A program that never draws holds the first finished frame back for a second. In that second
+    # another terminal comes to the front.
+    shutil.copy(os.path.join(checked, "rouge-compositor"), os.path.join(tools, "with-hooks"))
+    pieces, picture = os.path.join(rt, "shell.d"), os.path.join(rt, "splash.bmp")
+    os.mkdir(pieces, 0o755)
+    put(os.path.join(pieces, "draws.shell"), "command = /usr/bin/sleep 600\nlock = yes\n")
+    subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../os/files/splash/make-splash"), picture], check=True)
+    front = start("greeter-front", VTS[0], [*greeter, f"ROUGE_COMPOSITOR_TEST_EARLY_PICTURE={picture}"], program="with-hooks",
+                  options=f"--start locked --shell-folders {pieces}")
+    is_there = wait_for(lambda: os.path.exists(front.log) and "the first commit is on the screen" in read(front.log), 30)
+    early, ordered = front.at("READY=1"), switch(VTS[1])
+    ready = front.has("READY=1", 5)
+    check(is_there and early is None and ready and "(another session is in front)" in read(front.log),
+          f"one that goes behind before its first finished frame is ready then: {(front.at('READY=1') or 0) - ordered:.3f} s after the order")
+    front.end()
+
+
+def run(card, target, checked, rt, clients, seconds):
     tools = os.path.join(rt, "bin")
     os.mkdir(tools, 0o700)
     put(os.path.join(tools, "systemctl"), "#!/bin/sh\nexit 0\n")
@@ -263,8 +292,8 @@ def run(card, target, rt, clients, seconds):
     subprocess.run(["cc", "-shared", "-fPIC", "-o", shim, "-x", "c", "-", "-x", "none", "-l:libsystemd.so.0"], input=STAYS_BEHIND, text=True, check=True)
     sessions, accounts = [], Accounts()
 
-    def start(name, vt, env=()):
-        sessions.append(Session(card, rt, name, vt, tools, env))
+    def start(name, vt, env=(), **more):
+        sessions.append(Session(card, rt, name, vt, tools, env, **more))
         return sessions[-1]
 
     try:
@@ -324,6 +353,10 @@ def run(card, target, rt, clients, seconds):
         else:
             print(f"UNJUDGED behind: no test-client in {clients}")
         assert first.runs() and second.runs(), "a compositor has ended"
+        second.end()
+        first.end()
+        switch(VTS[0])
+        sign_in_screens(card, checked, rt, tools, shim, start)
     finally:
         for session in sessions:
             session.end()
@@ -340,6 +373,7 @@ def main():
     args.add_argument("--target", default="target/checked")
     args.add_argument("--clients", default="target/checked/examples", help="the folder of test-client")
     args.add_argument("--seconds", type=int, default=10, help="how long the first is watched behind the second")
+    args.add_argument("--checked", default="target/checked", help="where the build with the checks' hooks is")
     a = args.parse_args()
     card = next((c for c in sorted(glob.glob("/dev/dri/card*"))
                  if "vkms" in os.path.realpath(f"/sys/class/drm/{os.path.basename(c)}/device")), None)
@@ -355,7 +389,7 @@ def main():
     if why is None:
         with tempfile.TemporaryDirectory() as rt:
             try:
-                run(card, os.path.abspath(a.target), rt, os.path.abspath(a.clients), a.seconds)
+                run(card, os.path.abspath(a.target), os.path.abspath(a.checked), rt, os.path.abspath(a.clients), a.seconds)
             except Exception as e:
                 check(False, f"{type(e).__name__}: {e}")
             finally:

@@ -305,6 +305,11 @@ impl LockProgram {
         self.shown(output, stage).is_none() || self.line.as_ref().is_some_and(Line::is_at_rest)
     }
 
+    /// Whether its very first picture is still to come, and it is not late with it.
+    pub fn is_awaited(&self) -> bool {
+        self.line.as_ref().is_some_and(|l| l.drawn == 0) && self.late.is_none() && !self.is_aside && !self.is_put_away
+    }
+
     /// The last state that it was told, and the one that it has drawn. None: the cover is seen in its
     /// place, whatever it draws.
     pub fn told_and_drawn(&self) -> Option<(u64, u64)> {

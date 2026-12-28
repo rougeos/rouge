@@ -30,6 +30,26 @@ fn named<T: ResourceHandle>(card: &DrmDeviceFd, object: T, name: &CStr) -> Resul
     found.ok_or_else(|| format!("no property {name:?}"))
 }
 
+/// Whether the card would show `mode` on this screen without setting a mode, asked of the kernel:
+/// a test, which changes nothing. An error is its "no", or that it cannot be asked.
+pub fn is_lit(card: &DrmDeviceFd, connector: connector::Handle, crtc: crtc::Handle, mode: &Mode) -> Result<(), String> {
+    use property::Value;
+    let blob = card.create_property_blob(mode).map_err(|e| format!("the mode: {e}"))?;
+    let asked = || -> Result<(), String> {
+        let mut req = AtomicModeReq::new();
+        req.add_property(connector, named(card, connector, c"CRTC_ID")?, Value::CRTC(Some(crtc)));
+        req.add_property(crtc, named(card, crtc, c"MODE_ID")?, blob);
+        req.add_property(crtc, named(card, crtc, c"ACTIVE")?, Value::Boolean(true));
+        // Without the leave to set a mode, one that is needed is refused.
+        card.atomic_commit(AtomicCommitFlags::TEST_ONLY, req).map_err(|e| e.to_string())
+    };
+    let answer = asked();
+    if let Value::Blob(id) = blob {
+        let _ = card.destroy_property_blob(id);
+    }
+    answer
+}
+
 /// Set the mode with the picture; returns once it is on the screen.
 pub fn light(card: &DrmDeviceFd, screen: &Light) -> Result<(), String> {
     use property::Value;

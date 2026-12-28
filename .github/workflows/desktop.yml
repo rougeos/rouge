@@ -244,6 +244,17 @@ jobs:
         tail -1 ../../build/screens-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/screens-check.log; then echo "::warning::screens: UNJUDGED"; fi
         exit "$rc"
+    # The early start's picture until something finished is there (T1631), on virtual cards of its
+    # own; and with it when a sign-in screen says that it is ready.
+    - name: The picture from the early start to the first frame
+      if: ${{ !cancelled() }}
+      run: |
+        mkdir -p ../../build
+        python3 -I test/early-check.py --target target/checked 2>&1 | tee ../../build/early-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/early-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/early-check.log; then echo "::warning::early: UNJUDGED"; fi
+        exit "$rc"
     # What the typing method's program may do (T1922), tried from inside, and fcitx5 typing Korean in
     # the same limits. Ubuntu keeps user namespaces from most programs, and the limits are made of
     # them: first that nothing is started without, then, with that setting off on this machine alone,

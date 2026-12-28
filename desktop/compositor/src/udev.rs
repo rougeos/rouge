@@ -69,7 +69,13 @@ use smithay::{
             PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
         },
         libinput::LibinputInputBackend,
-        renderer::{Bind, Color32F, Frame, ImportDma, Renderer, gles::GlesRenderer, pixman::PixmanRenderer},
+        renderer::{
+            Bind, Color32F, Frame, ImportAll, ImportDma, ImportMem, Renderer, Texture,
+            element::{self, Id, solid::SolidColorRenderElement},
+            gles::GlesRenderer,
+            pixman::PixmanRenderer,
+            utils::CommitCounter,
+        },
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
         udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu},
     },
@@ -93,9 +99,11 @@ use smithay::{
 
 use crate::{
     backend::{Backend, RendererChoice},
+    blur::MaterialDraw,
     card_times,
     devices::Devices,
-    render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
+    early::Early,
+    render::{BG, OutElem, RoundDraw, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
     screens::ScreenId,
     scroll::{Kind, Step},
@@ -230,6 +238,60 @@ fn crtc_for(drm: &DrmDevice, res: &ResourceHandles, info: &connector::Info, take
 enum Scene {
     Gles(Vec<OutElem<GlesRenderer>>),
     Pixman(Vec<OutElem<PixmanRenderer>>),
+}
+
+/// That of a start in front, which has no desktop yet: the early start's picture, and whether it is
+/// that; or the cover's color (`OutElems::Solid` over the whole).
+fn first_scene(renderer: &mut ScreenRenderer, output: &smithay::output::Output, early: Option<&Early>) -> (Scene, bool) {
+    fn elems<R>(r: &mut R, output: &smithay::output::Output, early: Option<&Early>) -> (Vec<OutElem<R>>, bool)
+    where
+        R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+        R::TextureId: Clone + Texture + Send + 'static,
+    {
+        let Some(px) = output.current_mode().map(|m| m.size) else { return (Vec::new(), false) };
+        match early.map(|e| crate::render::early(r, e, px, output.current_scale().fractional_scale())) {
+            Some(Ok(elems)) => return (elems, true),
+            Some(Err(e)) => tracing::warn!("the early start's picture cannot be drawn: {e}"),
+            None => {}
+        }
+        let color = SolidColorRenderElement::new(Id::new(), Rectangle::from_size(px), CommitCounter::default(), crate::lock::COLOR, element::Kind::Unspecified);
+        (vec![OutElem::Solid(color)], false)
+    }
+    match renderer {
+        ScreenRenderer::Gles(r) => {
+            let (elems, is_early) = elems(r, output, early);
+            (Scene::Gles(elems), is_early)
+        }
+        ScreenRenderer::Pixman(r) => {
+            let (elems, is_early) = elems(r, output, early);
+            (Scene::Pixman(elems), is_early)
+        }
+    }
+}
+
+/// Say in the log whether the first commit sets a mode, and why: the kernel is asked, and the
+/// reason read from what the card shows now. The commit itself lets the kernel set one only where
+/// it has to.
+fn say_mode(drm: &DrmDevice, found: &Found) {
+    let ours = mode_name(&found.mode);
+    if !drm.is_atomic() {
+        return tracing::info!("the first commit sets the mode {ours}: the card has no way to be asked whether it needs to");
+    }
+    match crate::light::is_lit(drm.device_fd(), found.connector, found.crtc, &found.mode) {
+        Ok(()) => tracing::info!("the first commit sets no mode: the screen is lit in ours, {ours}"),
+        Err(e) => {
+            let encoder = drm.get_connector(found.connector, false).ok().and_then(|c| c.current_encoder());
+            let from = encoder.and_then(|e| drm.get_encoder(e).ok()).and_then(|e| e.crtc());
+            let was = from.and_then(|c| drm.get_crtc(c).ok()).and_then(|c| c.mode());
+            let why = match (from, was) {
+                (Some(c), Some(was)) if c != found.crtc => format!("it is lit from another part of the card, in {}", mode_name(&was)),
+                (_, Some(was)) if was != found.mode => format!("it is lit in {}", mode_name(&was)),
+                (_, Some(_)) => "it is lit in that mode, and the card wants it set all the same".to_string(),
+                _ => "it is dark".to_string(),
+            };
+            tracing::info!("the first commit sets the mode {ours}: {why} (the card's answer: {e})");
+        }
+    }
 }
 
 impl Screen {
@@ -608,6 +670,11 @@ pub struct Udev {
 }
 
 impl Udev {
+    /// Whether a frame of ours can come on a screen: we are in front, and one is lit.
+    pub fn is_lit(&self) -> bool {
+        self.active && self.heads.iter().any(|h| h.screen.is_set_up())
+    }
+
     /// Whether the service manager was to be told that a frame is on the screen.
     pub fn has_shown(&self) -> bool {
         self.shown.said > 0
@@ -853,11 +920,13 @@ struct Back {
 struct Shown {
     said: u64,
     is_owed: bool,
+    /// The early start's picture still stands (early.rs): a frame with it is not the one meant.
+    is_early: bool,
 }
 
 impl Default for Shown {
     fn default() -> Self {
-        Shown { said: 0, is_owed: true }
+        Shown { said: 0, is_owed: true, is_early: false }
     }
 }
 
@@ -869,7 +938,7 @@ impl Shown {
 
     /// A frame is on the screen: the N to say now, if one is owed.
     fn frame(&mut self) -> Option<u64> {
-        if !std::mem::take(&mut self.is_owed) {
+        if self.is_early || !std::mem::take(&mut self.is_owed) {
             return None;
         }
         self.said += 1;
@@ -1266,7 +1335,9 @@ impl UdevOpen {
 
     /// Set up the DRM output, if the session is in front, and the event
     /// sources (page flips, the session, libinput).
-    pub fn start(self, output: &smithay::output::Output, handle: &LoopHandle<'static, Comp>) -> Result<Udev, String> {
+    /// In front, the first commit shows `early`, the early start's picture, or the
+    /// cover's plain color without one: never black, which would be seen (early.rs).
+    pub fn start(self, output: &smithay::output::Output, handle: &LoopHandle<'static, Comp>, early: Option<&Early>) -> Result<Udev, String> {
         let UdevOpen {
             session,
             session_notifier,
@@ -1314,11 +1385,34 @@ impl UdevOpen {
         // behind by now, by the login service's record and not by the
         // error, waits for its turn like one that was started there.
         let mut active = session.is_active();
-        let set_up = |card_of: &mut Card, screen: &mut Screen, renderer: &mut ScreenRenderer| match own {
-            true => card_of.set_up_own(screen, &main.found, output),
-            false => card_of.set_up_managed(screen, renderer, &main.found, output, None),
+        // For the check, what a virtual card never does: how many first commits it refuses.
+        let mut refusals: u32 = test_hooks::parsed(Hook::FirstRefuse).unwrap_or(0);
+        let mut set_up = || {
+            on_manager!(&card_of, |m| say_mode(m.device(), &main.found));
+            if own {
+                return card_of.set_up_own(&mut screen, &main.found, output);
+            }
+            let from = Instant::now();
+            let first = first_scene(&mut renderer, output, early);
+            let what = if first.1 { "the early start's picture" } else { "the cover's color" };
+            let mut commit = |scene| match refusals {
+                0 => card_of.set_up_managed(&mut screen, &mut renderer, &main.found, output, scene),
+                _ => {
+                    refusals -= 1;
+                    Err("refused by the check".to_string())
+                }
+            };
+            let set = commit(Some(first.0)).or_else(|e| {
+                // A start is not lost for a picture.
+                tracing::warn!("the first commit with {what} is refused ({e}): tried with nothing in it");
+                commit(None)
+            });
+            if set.is_ok() {
+                tracing::info!("the first commit is on the screen, with {what}, in {:.1} ms", from.elapsed().as_secs_f64() * 1e3);
+            }
+            set
         };
-        if active && let Err(e) = set_up(&mut card_of, &mut screen, &mut renderer) {
+        if active && let Err(e) = set_up() {
             if !crate::session::went_behind() {
                 return Err(e);
             }
@@ -1853,6 +1947,7 @@ impl Comp {
         if !self.pass_draws(screen) {
             return;
         }
+        self.early_look();
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer(screen);
@@ -2089,6 +2184,7 @@ impl Comp {
             {
                 tracing::info!("{line}");
             }
+            self.ready_shown("the screen shows it already");
         }
         let from = Instant::now();
         self.after_frame(screen, drawn);
@@ -2130,6 +2226,7 @@ impl Comp {
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
+        u.shown.is_early = self.early.is_some();
         let word = head.flip.completed(shown, &mut u.shown);
         head.black = None;
         if let Some(line) = head.flip.line() {
@@ -2139,6 +2236,7 @@ impl Comp {
             self.handle.remove(t);
         }
         self.say_shown(word);
+        self.ready_shown("its first frame is on the screen");
         self.unused_shown();
         self.screens[screen].frames.flips += 1;
         #[cfg(feature = "scanout-check")]
@@ -2263,6 +2361,7 @@ impl Comp {
                     }
                 }
                 tracing::info!(frame_in_flight_dropped = dropped, "session paused: the screen and input are given back");
+                self.ready_unseen("another session is in front");
                 self.unused_away();
                 self.keep_awake_look();
                 self.lock_on(crate::lock::Event::Away, "another session is in front");
@@ -2817,6 +2916,20 @@ mod tests {
         assert_eq!(f.completed(t, &mut word), Some(1));
         f.queued(t);
         assert_eq!(f.completed(t, &mut word), None, "once");
+    }
+
+    /// T1631: the second buffer is filled with the early start's picture too, and that frame
+    /// is not the finished one.
+    #[test]
+    fn nothing_is_said_while_the_early_picture_stands() {
+        let t = Instant::now();
+        let (mut f, mut word) = (Flip::default(), Shown::default());
+        word.is_early = true;
+        f.queued(t);
+        assert_eq!(f.completed(t, &mut word), None, "the picture again");
+        word.is_early = false;
+        f.queued(t);
+        assert_eq!(f.completed(t, &mut word), Some(1));
     }
 
     #[test]
