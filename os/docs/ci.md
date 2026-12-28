@@ -78,6 +78,8 @@ Where this comes from: on 2026-12-18 the session brick (T208) took three base ru
 
 ## A change to the test scripts alone: one job, not a whole run
 
+The cuts around marking a start good (T2433) are a test by hand, on any Linux machine with root, the `nbd` module and `mkfs.vfat`, in about 4 minutes: `sudo python3 -B os/tests/entry-cuts.py`.
+
 A fix that touches only `os/tests` does not need the image built again. The accounts workflow, started by hand, takes its scripts from the branch it is started on and its image from the base run it is given:
 
 ```sh
