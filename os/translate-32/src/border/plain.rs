@@ -106,7 +106,7 @@ macro_rules! plain_structures {
 /// for a gap that C has no name for; of one that ends with `..` only the place is known. Compiled against
 /// the kernel's headers (tests/layouts.rs).
 ///
-/// ```ignore
+/// ```text
 /// layouts! {
 ///     /// What `stat64` answers.
 ///     struct Stat64For32: 32 "struct stat64" in Header("asm/stat.h") {
