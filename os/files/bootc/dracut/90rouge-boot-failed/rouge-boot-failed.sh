@@ -19,7 +19,7 @@ rouge_boot_failed() {
     console=${ROUGE_TEST_CONSOLE:-/dev/console}
 
     # What is done never waits for what is said: a line is written by a shell
-    # of its own that nobody waits for (the initramfs is given no `timeout`), and
+    # of its own that nobody waits for (no program is needed for it), and
     # what the programs here would print to a terminal is dropped.
     [ ! -t 1 ] || exec >/dev/null
     [ ! -t 2 ] || exec 2>/dev/null
