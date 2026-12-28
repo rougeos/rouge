@@ -322,7 +322,9 @@ socket is never given.
 `os/files/flatpak-ceiling/ceiling` holds it, written from the owner's
 rulings, which its comments name. No element installs it. `os/tools/check-sources`
 runs the lint over it as a product's (no `#open` or `#yes` line, both `ask`
-lines), and a line added to the TEST list by a ruling is added here too.
+lines), and holds it to the TEST list (`flatpak-ceiling-lint compare`): the
+same lines, but for what the TEST list marks and the two `ask` lines. So a
+line that a ruling adds to one is added to the other.
 
 It goes into a product image only when all of this is true:
 
