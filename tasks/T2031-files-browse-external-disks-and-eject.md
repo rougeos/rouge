@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T01:03Z
+updated: 2026-12-28T01:24Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -149,3 +149,4 @@ Start with a focused design round and the interface with the system. Check the i
   - The canceled copy never ran. The trial simulated removal. It cannot establish that the disk is safe to unplug.
 - 2026-12-28T01:03Z T2262 saved an individual cancellation during the brief wait from T2259. The next copy could start on time. Both Linux trials passed 92 checks.
   - This protects the database record. Native release of the volume still needs a separate check before telling anyone it is safe to unplug.
+- 2026-12-28T01:24Z T2269 follows the copy across a gap in the observations. If Files was closed when the volume began closing, the final disk record may identify a disk without identifying the affected copy.
