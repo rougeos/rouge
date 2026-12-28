@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:06Z
+updated: 2026-12-28T06:58Z
 parent: T1910
 ---
 
@@ -52,3 +52,4 @@ Apps does the other half: the question before an app is removed with its data sa
 - 2026-12-28T06:06Z Red as wanted: F29 on the seventeenth joint branch's image, which lacks the patch (run 52234089823). 9 of its 12 verdicts fail, the same as by hand: what the app saved is gone at the next start.
   - F3 failed in that run too, by a fault of the new test: its clean-up removed a folder that F3 needs later. Repaired; the next run has to show F3 green.
   - The image with the patch is still being built.
+- 2026-12-28T06:58Z The image with the patch is built (run 52234076097, all green). The tests on it run now: all account tests with F29 and F3, and the groups memory and play (run 52243716687).

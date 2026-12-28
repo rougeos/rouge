@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:16Z
+updated: 2026-12-28T06:57Z
 parent: T2218
 ---
 
@@ -46,3 +46,7 @@ The element has not been built yet.
 - [ ] `os/elements/kit/lock.bst` builds at a pin that has `kit/apps/lock`, and is in the test image's stack and in the lists that name the painter
 - [ ] On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
 - [ ] Seen red once with `lock.shell` taken away
+
+## Log
+
+- 2026-12-28T06:57Z Kit's fifty-second is on its way with the program that draws the locked screen, switched off until this element is there. It is meant for the eighteenth joint branch. Kit sends the commit when it lands, and what the element needs beyond the text we have.
