@@ -3761,6 +3761,8 @@ def t_own_language():
     visits += [f"mia_more_{what}" for what in ("signed_in", "manager", "program", "compositor", "login", "sshd", "bus",
                                                "every_process", "layout", "system_same", "changes", "signed_out")]
     visits += ["mia_back_changes", "mia_japanese_changes", "shapes_differ"]
+    # In a sandboxed app, and in what is started after a change in the same session.
+    visits += ["app_installed", "mia_more_app", "mia_back_app", *(f"mia_{x}_after_change" for x in ("computer", "more", "back"))]
     visits += [f"mia_{of}_{what}" for of in ("japanese", "chinese") for what in ("signed_in", "listed", "shapes", "signed_out")]
     checks = ["first_account", "second_account", "one_file", "file_modes", "screen_image", *visits, "mia_computer_changes", "computer_chosen",
               "screen_anew", "screen_computer", "screen_after_mia", "file_after_visits", "service_anew",
@@ -3775,9 +3777,9 @@ def t_own_language():
             "both times, and for the other the American and then the German one. The sign-in screen has the image's language, then the "
             "computer's once it is started again, also after the person with her own. In her last session the person with her own took "
             "four more languages and other formats (T172): from her next sign-in LANGUAGE goes up to her first English one, PANGO_LANGUAGE has "
-            "them all but the one that the image lacks (the desktop's own pieces, which do not use it, go without), and eight LC_ have the "
-            "formats, in each of those places and in a program "
-            "that the session's bus starts. There she gives them back, and after the next sign-in none of it is left. The file is the same one after the "
+            "them all but the one that the image lacks, and eight LC_ have the "
+            "formats, in each of those places, in a program that the session's bus starts and in an app in Flatpak's sandbox. "
+            "What is started after a change in the same session still has the languages of the sign-in. There she gives them back, and after the next sign-in none of it is left. The file is the same one after the "
             "sign-outs and after the service's stop and start, and is gone once the account is wiped. Two sessions more, with English "
             "first and then Japanese, or Simplified Chinese, further down the list (T2093): a window of Files on a file whose name "
             "has four Han characters draws its list the same as with that one language alone, and not the same for the two")
@@ -3792,6 +3794,7 @@ def t_own_language():
         v.run("mkdir -p /run/g25 /run/ag", check=True)
         push_file(v, os.path.join(here, "own-language-guest.py"), "/run/g25/own-language-guest.py")
         push_file(v, os.path.join(here, "accounts-guest.py"), "/run/g25/ag.py")
+        push_file(v, os.path.join(here, "flatpak-repo.sh"), "/run/g25/flatpak-repo.sh")
         rc, out = v.run("python3 /run/g25/own-language-guest.py 2>&1", timeout=900)
         # The pictures of Files' window that T2093's checks compare.
         import base64

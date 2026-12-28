@@ -302,6 +302,7 @@ They reach the person's session so (D421, T1776), from the next sign-in on:
   - What the image lacks is left out at each question: one `LC_` that it lacks turns a whole program to English. With none of the person's languages there the computer's holds, and without that one the image's own.
   - The service reads the names of the image's locales once, when it starts. It never asks the C library, which keeps every name that it does not find.
   - A record without a `language` loses its `moreLanguages` when it is read.
+  - An app in Flatpak's sandbox gets all of them too. A container gets none by itself: whoever starts one hands them in, and only names of locales that the container has.
   - After a rollback an earlier image passes over the two fields, and loses them if it writes the record. The person sets them again (accepted).
 - **The keyboard** is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}`, for every account that has a layout, signed in or not. It is root's and anyone may read it (0644, in a folder 0755).
   - The service writes it at its start and after every change, by a rename, and only where its text changes. It is removed when the account has no layout any more or is wiped, and stays when the service ends. What could not be written is tried again every few seconds, at the space manager's next pass.
