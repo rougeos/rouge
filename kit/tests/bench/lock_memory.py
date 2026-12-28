@@ -37,6 +37,10 @@ SCENARIOS = {
     "lock-small": LOCK_OPEN | dict(size=(1280, 800)),
     "lock-dense": LOCK_OPEN | dict(size=(2880, 1800), scale=2),
     "lock-cpu": LOCK_OPEN | dict(painter="cpu"),
+    "empty-cpu": dict(kind="surface", size=(1920, 1080), scale=1, painter="cpu"),
+    "desktop-cpu": dict(kind="desktop", size=(1920, 1080), scale=1, painter="cpu"),
+    "lock-locked-cpu": LOCK_OPEN | dict(stage="locked", painter="cpu"),
+    "lock-still-clock": LOCK_OPEN | dict(stage="locked", bundle="still-clock"),
     "lock-no-gold": LOCK_OPEN | dict(bundle="no-gold"),
     "lock-bare-surface": LOCK_OPEN | dict(bundle="bare"),
 }
@@ -60,6 +64,9 @@ def readable():
 
 # Each variant: a file of the program, and what is written for what.
 VARIANTS = {
+    "still-clock": ("../../../packages/lock-look/src/lockClock.tsx",
+                    '<AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth testID={`${timeID}-number`} />',
+                    "{HOURS_MINUTES.format(minutes % (24 * 60)) as never}"),
     "no-gold": ("lockGold.tsx", "  return (\n    <GoldBackground", "  return false && (\n    <GoldBackground"),
     "bare": ("lockProgram.tsx", "{(w, h) => <LockScreen ", "{(w, h) => false && <LockScreen "),
 }
@@ -97,7 +104,18 @@ def program(comp, bundle):
     return None
 
 
-def read(name, spec, work, settle, heap, stacks):
+def busy(pid):
+    """The processor time each thread of `pid` has had, in seconds."""
+    used = collections.Counter()
+    for thread in os.listdir(f"/proc/{pid}/task"):
+        with contextlib.suppress(OSError):
+            said = open(f"/proc/{pid}/task/{thread}/stat").read()
+            name, rest = said[said.index("(") + 1:said.rindex(")")], said[said.rindex(")") + 2:].split()
+            used[name] += (int(rest[11]) + int(rest[12])) / os.sysconf("SC_CLK_TCK")
+    return used
+
+
+def read(name, spec, work, settle, heap, stacks, minute):
     rt = tempfile.mkdtemp(prefix="r", dir=work)
     if spec["kind"] == "node":
         p = subprocess.Popen([NODE, "-e", "setInterval(() => {}, 1e9)"])
@@ -174,15 +192,26 @@ def read(name, spec, work, settle, heap, stacks):
             except Exception:  # not serving yet
                 return False
 
-        if not wait_for(lambda: os.path.exists(control), 15) or not wait_for(ready, 60, 0.2):
+        start = time.monotonic()
+        if not wait_for(lambda: os.path.exists(control), 15) or not wait_for(ready, 60, 0.02):
             sys.exit(f"{name}: nothing drawn in a minute\n{tail()}")
+        drawn_after = time.monotonic() - start
         if spec.get("screens", 1) > 1:
             assert told(cmd="test_screen_add", width=w, height=h).get("ok"), "no second display"
         time.sleep(settle)
         pid = program(comp.pid, bundle)
         if pid is None:
             sys.exit(f"{name}: its program is not found\n{tail()}")
-        one = {"maps": memory.by_mapping(memory.smaps(pid)), "kit": Inspect(sock).call("memory")}
+        maps = memory.smaps(pid)
+        files = collections.Counter()
+        for m in maps:
+            files[m["path"].rsplit("/", 1)[-1] or "(anonymous)"] += m["Pss"]
+        one = {"maps": memory.by_mapping(maps), "kit": Inspect(sock).call("memory"), "files": dict(files.most_common(14)), "drawn_after_s": round(drawn_after, 2)}
+        if minute:
+            # 65 s hold one change of the minute, or two.
+            before = busy(pid)
+            time.sleep(65)
+            one["cpu_in_65_s"] = {k: round(v, 2) for k, v in (busy(pid) - before).most_common(8)}
         if spec["kind"] == "lock":
             one["stage"] = told(cmd="lock_state")["lock"]["stage"]
             one["shown"] = told(cmd="lock_state")["program"]["shown"]
@@ -203,6 +232,7 @@ def main():
     a.add_argument("--only", default=",".join(SCENARIOS))
     a.add_argument("--runs", type=int, default=2)
     a.add_argument("--heap", action="store_true")
+    a.add_argument("--minute", action="store_true", help="also each program's processor time over 65 s at rest")
     a.add_argument("--stacks", default="0,8")
     a.add_argument("--settle", type=float, default=35, help="V8 collects by itself for the first time 20 to 30 s after the start")
     a.add_argument("--out", default=os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "lock-memory"))
@@ -222,10 +252,13 @@ def main():
         rows = {}
         for name in a.only.split(","):
             with readable():
-                runs = [read(name, SCENARIOS[name], work, a.settle, heap, [int(x) for x in a.stacks.split(",")]) for _ in range(a.runs)]
+                runs = [read(name, SCENARIOS[name], work, a.settle, heap, [int(x) for x in a.stacks.split(",")], a.minute) for _ in range(a.runs)]
             rows[name] = runs
             total = [sum(m["pss"] for m in r["maps"].values()) / 1024 for r in runs]
-            print(f"RESULT {name}: {statistics.median(total):.1f} MB Pss {[round(t, 1) for t in total]} {runs[-1].get('stage', '')} shown={runs[-1].get('shown', '')}", flush=True)
+            print(f"RESULT {name}: {statistics.median(total):.1f} MB Pss {[round(t, 1) for t in total]} {runs[-1].get('stage', '')} shown={runs[-1].get('shown', '')} drawn after {[r.get('drawn_after_s') for r in runs]} s", flush=True)
+            print(f"FILES {name}: " + ", ".join(f"{k} {v / 1024:.1f}" for k, v in runs[-1].get("files", {}).items()), flush=True)
+            if a.minute:
+                print(f"CPU {name}: {[round(sum(r['cpu_in_65_s'].values()), 2) for r in runs]} s of processor in 65 s; {runs[-1]['cpu_in_65_s']}", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     with open(os.path.join(OUT, f"lock-memory{'-heap' if a.heap else ''}.json"), "w") as f:
