@@ -891,11 +891,11 @@ def assistive(is_on):
 def heard():
     """What an assistive client is told has the focus: as the panel opens, as another result is selected, and once it is away."""
     assistive(True)
-    d = Desktop(BUNDLE)
+    names = {"org.example.Files": "Files", "org.example.Settings": "Settings", "org.example.Songs": "Songs", "org.example.TaskManager": "Task Manager"}
+    d = Desktop(BUNDLE, prepare=lambda desktop: desktop.install("org.example.Songs", "Songs"))
     try:
-        ready = bool(wait_for(lambda: d.now()["ready"], 40, 0.05)) and d.shows(["org.example.Files", "org.example.Settings", "org.example.TaskManager"])
+        ready = bool(wait_for(lambda: d.now()["ready"], 40, 0.05)) and d.shows([*names])
         client = Client(d.pid())
-        names = {"org.example.Files": "Files", "org.example.Settings": "Settings", "org.example.TaskManager": "Task Manager"}
 
         def told(does, awaited):
             """The names of what the client was told has the focus since `does`, once `awaited()` is the last of them."""
@@ -910,7 +910,7 @@ def heard():
         opens, its = told(d.chord, field)
         check("launcher.heard.the-field-as-it-opens", ready and its and opens[-1:] == [its], {"ready": ready, "told": opens, "field": its})
         first, one = told(lambda: d.type("s"), chosen)
-        then, other = told(lambda: d.key(DOWN), chosen)
+        then, other = told(lambda: (d.key(DOWN), wait_for(lambda: chosen() != one, 5)), chosen)
         check("launcher.heard.each-result-selected", one and other and one != other and first[-1:] == [one] and then == [other],
               {"typed": first, "selected": one, "down": then, "selected_then": other})
         d.key(ESC)
