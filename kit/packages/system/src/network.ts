@@ -114,6 +114,8 @@ export interface Network {
   readonly nearby: NearbySource;
   /** May take 75 seconds; a new one ends the one before. */
   readonly join: (target: JoinTarget) => Promise<JoinResult>;
+  /** The same of a saved one, by its `savedId` alone, with the password that is kept. */
+  readonly joinSaved: (savedId: string) => Promise<JoinResult>;
   /** Joins with what was typed in the password's field: a network that is not saved, or a saved one with a
    *  new password. With an empty field, or none, it ends as `needsPassword` and nothing is sent: never the
    *  saved password in its place. For an open network nothing is sent either. */
@@ -231,7 +233,7 @@ export function networkAt({ file, socket }: NetworkPlaces, passwords?: PasswordC
   const join: ServiceMethod<{ readonly name: string; readonly security: "open" }, boolean> = {
     service, method: "Join", timeoutMs: JOIN_MS, read: (v) => fieldsOf(v).network !== undefined,
   };
-  const joinSaved: ServiceMethod<{ readonly network: string }, boolean> = {
+  const joinKept: ServiceMethod<{ readonly network: string }, boolean> = {
     service, method: "JoinSaved", timeoutMs: JOIN_MS, read: (v) => fieldsOf(v) !== undefined,
   };
   // `password_saved`, since a network that is saved already can be joined and its new password not be kept.
@@ -281,15 +283,20 @@ export function networkAt({ file, socket }: NetworkPlaces, passwords?: PasswordC
     return failure.kind === "notJoined" ? { kind: "notKnown" } : failure;
   };
 
+  const joinSaved = async (savedId: string): Promise<JoinResult> => {
+    const result = await call(joinKept, { network: savedId });
+    return result.kind === "done" ? { kind: "done", isSaved: result.value } : failureOf(result);
+  };
+
   return {
     state,
     nearby: nearbyOver(look),
+    joinSaved,
     join: async ({ name, security, savedId, hasWrongPassword }) => {
       if (hasWrongPassword || (savedId === undefined && security === "password")) return { kind: "needsPassword" };
       if (savedId === undefined && security !== "open") return { kind: "refused", reason: "unsupported" };
-      const result = savedId === undefined
-        ? await call(join, { name: name.bytes, security: "open" })
-        : await call(joinSaved, { network: savedId });
+      if (savedId !== undefined) return joinSaved(savedId);
+      const result = await call(join, { name: name.bytes, security: "open" });
       return result.kind === "done" ? { kind: "done", isSaved: result.value } : failureOf(result);
     },
     joinWithPassword: async ({ name, security, savedId }, password) => {

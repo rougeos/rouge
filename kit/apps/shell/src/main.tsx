@@ -14,6 +14,7 @@ import { MenuBar } from "@rouge-kit/shell-menubar";
 import { NoticeBanners } from "@rouge-kit/shell-notices";
 import { Questions } from "@rouge-kit/shell-questions";
 import { Switcher } from "@rouge-kit/shell-switcher";
+import { joinAtLock } from "./joinAtLock.ts";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
 
@@ -30,3 +31,5 @@ render(
 );
 // The apps of the last session, which the compositor says to start (T426). It draws nothing.
 startAppsAgain();
+// And a network that is chosen at the locked screen (T2219).
+joinAtLock();

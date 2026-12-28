@@ -4,8 +4,8 @@
 import { useCallback, useRef, useState } from "react";
 import { controller, usePassword, type Password } from "@rouge-kit/react";
 import { tellJoinFailed } from "@rouge-kit/shell-notices";
-import { network, useNearbyNetworks, useSystemValue, type NotJoinedReason } from "@rouge-kit/system";
-import { looksAround, needsPassword, wifiRows, wifiShown, type WifiRow, type WifiShown } from "./wifiModel.ts";
+import { network, useNearbyNetworks, useSystemValue } from "@rouge-kit/system";
+import { isJoinFailure, looksAround, needsPassword, wifiRows, wifiShown, type WifiRow, type WifiShown } from "./wifiModel.ts";
 
 //
 // Types.
@@ -56,13 +56,6 @@ interface Asked {
   readonly isJoining: boolean;
   readonly refusal: WifiRefusal | undefined;
 }
-
-//
-// Constants.
-//
-
-/** A join that another press took the place of is no failure to tell of. */
-const SILENT: readonly NotJoinedReason[] = ["replaced"];
 
 //
 // Controller.
@@ -121,9 +114,7 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     }
     void network.join(row).then((result) => {
       if (press !== latest.current) return;
-      const isFailed = result.kind === "refused" || result.kind === "unavailable"
-        || (result.kind === "notJoined" && !SILENT.includes(result.reason));
-      if (isFailed) fail(row);
+      if (isJoinFailure(result)) fail(row);
     });
   }, [fail, password]);
 
@@ -147,8 +138,7 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
       }
       if (result.kind === "needsPassword") return ask("empty");
       setQuestion(undefined);
-      // Not known: the state says what is so.
-      if (result.kind !== "done" && result.kind !== "notKnown" && !(result.kind === "notJoined" && SILENT.includes(result.reason))) fail(row);
+      if (isJoinFailure(result)) fail(row);
     });
   };
 

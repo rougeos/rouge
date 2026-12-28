@@ -18,8 +18,8 @@ export interface BarStop {
 
 export interface BarKeysController {
   readonly keys: LockBarKeys;
-  /** A menu of the bar is open. */
-  readonly hasMenu: boolean;
+  /** The item whose menu is open. */
+  readonly menu: string | undefined;
 }
 
 //
@@ -39,7 +39,7 @@ const MENU_KEYS = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: 
 export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop[], isAsking: boolean): BarKeysController {
   const [stop, setStop] = useState<string>();
   const [request, setRequest] = useState<LockBarKeys["request"]>();
-  const [hasMenu, setHasMenu] = useState(false);
+  const [menu, setMenu] = useState<string>();
   const menuKeys: LockBarKeys["menuKeys"] = useRef(null);
   // The menu that is open, and whether Return has chosen in it, so that it closes by itself.
   const open = useRef<{ readonly id: string; hasChosen: boolean }>(undefined);
@@ -96,9 +96,17 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
 
   const onOpenChange = (id: string, isOpen: boolean) => {
     open.current = isOpen ? { id, hasChosen: false } : undefined;
-    setHasMenu(isOpen);
+    setMenu(isOpen ? id : undefined);
     sayMenu(isOpen);
   };
 
-  return { keys: { stop, request, menuKeys, room: SCREEN, onOpenChange }, hasMenu };
+  // An item that goes takes its open menu with it, and says nothing.
+  const isGone = menu !== undefined && !stops.some(s => s.id === menu);
+  useEffect(() => {
+    if (isGone && open.current) {
+      onOpenChange(open.current.id, false);
+    }
+  }, [isGone]);
+
+  return { keys: { stop, request, menuKeys, room: SCREEN, onOpenChange }, menu };
 });

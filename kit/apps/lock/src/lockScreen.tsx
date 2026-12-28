@@ -56,7 +56,7 @@ const Across = tiwi(Column)`
 
 export const LockScreen: FC<LockScreenProps> = props => {
   const { w, h, state, isMain, onSubmit, onChoose } = props;
-  const { isResting, leave, number, signIn } = state;
+  const { isResting, join, leave, number, signIn } = state;
   const { person } = usePerson(signIn);
   const color = person?.color ?? NOBODY;
   const { battery } = useBattery(!isResting);
@@ -83,7 +83,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
           <>
             {person ? <LockPassword person={person} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} /> : undefined}
             <LockStatus inset={barInset(CORNERS)} battery={battery} state={state} onChoose={onChoose} />
-            <LockLeave inset={barInset(CORNERS)} leave={leave} />
+            <LockLeave inset={barInset(CORNERS)} leave={leave} hasJoinFailed={join === "failed"} />
             <LockLevel w={w} h={h} isResting={isResting} />
           </>
         ) : undefined,

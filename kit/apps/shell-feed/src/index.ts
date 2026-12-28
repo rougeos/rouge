@@ -225,6 +225,9 @@ export type LeaveOrder = "sleep" | "restart" | "shutDown" | "back";
  *  signed in; anything else. No name goes with it, as anybody can read the locked screen. */
 export type LeaveRefusal = "work" | "people" | "failed";
 
+/** What became of a saved network that was to be joined from there. */
+export type JoinEnd = "done" | "failed";
+
 /** A window of the person's, on any desktop. */
 export interface ToldWindow {
   /** The compositor's number for it, never given to another. */
@@ -296,6 +299,7 @@ let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
 const leaveListeners = new Set<(order: LeaveOrder) => void>();
+const joinListeners = new Set<(network: string) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -624,6 +628,10 @@ function openFeed(): void {
     if (order !== undefined) {
       leaveListeners.forEach((listener) => listener(order));
     }
+    if (typeof message.join === "string") {
+      const network = message.join;
+      joinListeners.forEach((listener) => listener(network));
+    }
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
     }
@@ -836,6 +844,19 @@ export function watchLeave(listener: (order: LeaveOrder) => void): () => void {
 /** Says why the last of them came to nothing. Only after one: a compositor that knows none is told nothing. */
 export function sayLeaves(why: LeaveRefusal): void {
   sayBack("the locked screen could not be told why the computer stays on", { leaves: why });
+}
+
+/** Each saved network that the person presses on at the locked screen, by its `savedId` (T2219); returns the
+ *  way to stop. */
+export function watchJoin(listener: (network: string) => void): () => void {
+  openFeed();
+  joinListeners.add(listener);
+  return () => joinListeners.delete(listener);
+}
+
+/** Says what became of the last of them. Only after one, as `sayLeaves`. */
+export function sayJoins(end: JoinEnd): void {
+  sayBack("the locked screen could not be told of its network", { joins: end });
 }
 
 /** Says of an app that was to be started that it runs, or that it could not be or has ended. */

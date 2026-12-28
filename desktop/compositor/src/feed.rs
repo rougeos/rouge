@@ -519,7 +519,7 @@ impl Conn {
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
-                    Said::End(_) | Said::Leaves(_) => self.ends,
+                    Said::End(_) | Said::Leaves(_) | Said::Joins(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) => self.area,
                     Said::Question(_) => self.questions,
                 };
@@ -739,6 +739,7 @@ enum Said {
     End(EndOrder),
     /// Of the same: what became of what was started at the locked screen (leave.rs).
     Leaves(LeavesIs),
+    Joins(JoinsIs),
     /// Of the piece that may move the edge of the desktop's area (edge.rs).
     Area(edge::Say),
     Motion(MotionIs),
@@ -783,6 +784,13 @@ enum End {
 #[serde(deny_unknown_fields)]
 struct LeavesIs {
     leaves: crate::leave::Came,
+}
+
+/// `{"joins":"done"}`, `{"joins":"failed"}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JoinsIs {
+    joins: crate::leave::Joined,
 }
 
 /// `{"lock":"now"}`.
@@ -1006,6 +1014,7 @@ impl Comp {
                         Said::Lock(_) => locks = true,
                         Said::End(o) => ends.push(o.end),
                         Said::Leaves(l) => self.leave_said(i, generation, l.leaves),
+                        Said::Joins(j) => self.join_said(i, generation, j.joins),
                         Said::Area(s) => self.edge_said(s),
                         Said::Desktop(s) => self.desktop_said(s),
                         Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
@@ -1158,7 +1167,7 @@ impl Comp {
                 Said::Restore(s) => restore.push(s),
                 Said::Lock(_) => locks = true,
                 // (Its feed goes: an order of its ends with it, closing.rs.)
-                Said::End(_) | Said::Leaves(_) => {}
+                Said::End(_) | Said::Leaves(_) | Said::Joins(_) => {}
             }
         }
         if c.awake {
@@ -1315,9 +1324,9 @@ impl Comp {
 
     /// A line to the piece that may order an end, on what was started at the locked screen:
     /// the piece, and which feed of its. None: there is none.
-    pub fn feed_leave(&mut self, what: serde_json::Value) -> Option<(usize, u64)> {
+    pub fn feed_order(&mut self, line: &serde_json::Value) -> Option<(usize, u64)> {
         let (&i, c) = self.feed.conns.iter_mut().find(|(_, c)| c.ends)?;
-        c.queue.push_event(serde_json::json!({"leave": what}).to_string());
+        c.queue.push_event(line.to_string());
         let (generation, is_free) = (c.generation, c.watch.is_none());
         if is_free {
             self.feed_flush(i);

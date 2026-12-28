@@ -1,6 +1,6 @@
 // What the Wi-Fi item of the bar and the Wi-Fi tile show of the network service's state, and the rows
 // of their menu (T1897). No words here.
-import type { JoinedNetwork, NetworkBars, NetworkName, NetworkState, SeenNetwork, SystemValue } from "@rouge-kit/system";
+import type { JoinedNetwork, JoinResult, NetworkBars, NetworkName, NetworkState, SeenNetwork, SystemValue } from "@rouge-kit/system";
 
 /** At most this many networks in the menu. */
 const MAX_ROWS = 15;
@@ -60,6 +60,11 @@ export const needsPassword = (row: WifiRow): boolean =>
 /** Whether a press can join it, or asks for what it takes to. */
 export const canJoin = (row: WifiRow): boolean =>
   needsPassword(row) || (!row.isGone && !row.hasWrongPassword && (row.savedId !== undefined || row.security === "open"));
+
+/** Whether a join came to nothing that the person is to hear of: not one that another press took the place
+ *  of, nor one whose end is not known, where the state says what is so. */
+export const isJoinFailure = (result: JoinResult): boolean =>
+  result.kind === "refused" || result.kind === "unavailable" || (result.kind === "notJoined" && result.reason !== "replaced");
 
 const keyOf = (network: { readonly name: NetworkName; readonly security: string }) => `${network.security}:${network.name.bytes}`;
 

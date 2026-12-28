@@ -478,11 +478,11 @@ def program(hc, renderer, target, rt, say, right, everyone):
         # Nothing is started here, and Tab has no bar to go to (T2219).
         n = len(d.lines())
         hc.press(ctl, 15)
-        for what in ("restart", "sleep"):
+        for word in ({"start": "restart"}, {"start": "sleep"}, {"join": "n1"}):
             click()
-            d.says({"start": what})
+            d.says(word)
             time.sleep(0.3)
-        came = [l for l in d.lines()[n:] if l.get("leave")]
+        came = [l for l in d.lines()[n:] if l.get("leave") or l.get("join")]
         say(came == [], f"nothing is started here: {came}")
         came = [l for l in d.lines()[n:] if "key" in l or "bar" in l]
         say(came == [] and not hc.ask(ctl, {"cmd": "lock_state"})["program"]["bar"], f"and Tab goes nowhere: {came}")
