@@ -17,6 +17,7 @@ use tokio::sync::{Mutex, Notify, mpsc::UnboundedReceiver, watch};
 use tokio::task::spawn_local;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 
+use crate::asleep::Sleep;
 use crate::base::{self, Base, Content, Fault, Mount, NotOut, People, Still};
 use crate::hub::Order;
 use crate::messages::{AskedBy, Closing, Ended, Power, ReadOnly, Refused, Reply, Safety, Step, TakingOut, Unavailable, Why, Wish, Writing};
@@ -140,8 +141,12 @@ impl Open {
         self.rest_at = self.rest_at.min(Instant::now() + self.quiet);
     }
 
-    pub fn read_only(&self, volume: &base::Volume) -> Option<ReadOnly> {
-        self.is_read_only.then(|| volume.read_only().filter(|_| !self.was_writable).unwrap_or(ReadOnly::Fault))
+    pub fn read_only(&self, volume: &base::Volume, is_hibernated: bool) -> Option<ReadOnly> {
+        let first = || match volume.read_only() {
+            Some(ReadOnly::NotClean) if is_hibernated => Some(ReadOnly::Hibernated),
+            why => why,
+        };
+        self.is_read_only.then(|| first().filter(|_| !self.was_writable).unwrap_or(ReadOnly::Fault))
     }
 }
 
@@ -198,6 +203,8 @@ pub struct Disk {
     /// was lost.
     is_only_counted: bool,
     resting: Option<Resting>,
+    /// At the last opening, a Windows was asleep on it.
+    pub is_hibernated: bool,
     /// The volumes that were closed for that.
     pub rested: BTreeMap<u32, Rested>,
     /// One thing at a time. And what was under way tells by it whether a disk is the
@@ -251,7 +258,7 @@ impl Disk {
     fn opened(&self, place: u32) -> Option<Reply> {
         let volume = self.at.volumes.iter().find(|v| v.place == place)?;
         let open = self.open(place)?;
-        Some(Reply::Opened { opening: open.number, folder: open.folder.clone(), read_only: open.read_only(volume) })
+        Some(Reply::Opened { opening: open.number, folder: open.folder.clone(), read_only: open.read_only(volume, self.is_hibernated) })
     }
 
     fn can_be_written(&self) -> bool {
@@ -732,6 +739,7 @@ impl<B: Base> Disks<B> {
                 still: None,
                 is_only_counted: false,
                 resting: None,
+                is_hibernated: false,
                 rested: BTreeMap::new(),
                 turn: Turn { lock, entry: Rc::default() },
             });
@@ -1053,14 +1061,20 @@ impl<B: Base> Disks<B> {
         let held = self.base.hold(disk).await.ok_or_else(gone)?;
         let before = self.base.last_event().ok_or_else(|| failed("the kernel's last event cannot be read".into()))?;
         self.base.look_again(volume).await.map_err(|e| failed(format!("not looked at: {e}")))?;
+        let sleep = if volume.is_ntfs() { Some(self.base.sleep(disk).await) } else { None };
         // A card can be changed while its reader is held.
         let is_there = || self.base.is_there(disk, &held) && self.inner().of_turn(turn).is_some();
         if !is_there() {
             return Err(gone());
         }
-        let (mut folder, mut is_for_writing) = (self.base.open(volume, person, false).await, volume.can_be_written());
+        if let Some(sleep) = sleep {
+            self.inner_mut().disks.iter_mut().filter(|d| d.turn.is(turn)).for_each(|d| d.is_hibernated = sleep == Sleep::Yes);
+        }
+        // Opening it for writing can write to it already. If it cannot be told, nothing is.
+        let is_awake = sleep.is_none_or(|s| s == Sleep::No);
+        let (mut folder, mut is_for_writing) = (self.base.open(volume, person, !is_awake).await, is_awake && volume.can_be_written());
         // One that another computer did not close properly.
-        if matches!(folder, Err(Fault::Refused(_))) && volume.file_system.as_deref() == Some("ntfs") && is_there() {
+        if matches!(folder, Err(Fault::Refused(_))) && volume.is_ntfs() && is_awake && is_there() {
             (folder, is_for_writing) = (self.base.open(volume, person, true).await, false);
         }
         let end = match &folder {

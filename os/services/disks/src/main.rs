@@ -9,6 +9,7 @@
 //! - The main thread alone decides and acts (disks.rs). The calls reach it
 //!   through hub.rs.
 
+mod asleep;
 mod base;
 mod bus;
 mod device;
