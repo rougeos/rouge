@@ -138,6 +138,11 @@ An app is offered text input **only if the person has added a method of fcitx5's
 
 **Accents in GTK 4.** Once GTK 4 is offered text input, it leaves accents and the Compose key to the desktop [M]. So for a person who has added a method, the compositor makes them in those apps, and uses text input there all the time. In [an earlier trial](text-insert.md#10-what-must-be-built-and-what-was-tried) letters sent as keys and accents as text came out in another order when typed all at once. With fcitx5 in the compositor's place, 48 of 48 tries were right, and without it none of 24 [M]. So the compositor sends the letters as text there too. For everyone else GTK 4 keeps doing it itself.
 
+- **A password in a GTK 4 app** goes the same way, letters and accents. GTK 4 makes no accents there either [S], so a password with one could not be typed. No method is ever asked about it.
+- **In every app while a method is on,** the compositor makes them too: a letter that is sent as text never meets the dead key before it.
+- A dead key that waits for its letter is not shown. Some apps show it themselves today.
+- The sequences are the system's, as at the lock. The person's own file of them (`~/.XCompose`) does not count here, though it does in most apps today.
+
 **The framework's three gaps:**
 
 - Unfinished text is not part of a field's value, so a search as you type is one syllable behind.

@@ -1,6 +1,7 @@
 """What becomes of the keys while a typing method is on (T1922, piece 1b; src/typing.rs), with a method
 small enough to foretell (src/small_method.rs): it shows letters as unfinished capitals, a third one
-finishes the two before it, and any key that is no letter finishes the word and is not taken."""
+finishes the two before it, and any key that is no letter finishes the word and is not taken. And the
+accents that are made here (T1922, piece 1d; src/accents.rs)."""
 import json
 import os
 import time
@@ -8,6 +9,7 @@ import time
 SECONDS = (6, 7)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, C, D, ONE, SPACE, RETURN, BACKSPACE, CTRL, SHIFT = 30, 48, 46, 32, 2, 57, 28, 14, 29, 42
+E, O, ACUTE, COMPOSE = 18, 24, 40, 127  # the last two by the layout below
 NORMAL, PASSWORD = 0, 8
 
 
@@ -15,13 +17,16 @@ def step(hc, renderer, target, work):
     rt = os.path.join(work, f"{renderer}-typing")
     os.mkdir(rt, 0o700)
     say = lambda ok, what: hc.check(ok, f"{renderer}: typing: {what}")
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-typing", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-typing", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl", "XKB_DEFAULT_OPTIONS": "compose:menu"})
     hc.ask(ctl, {"cmd": "test_typing", "added": True})
-    # A GTK 3 app, as far as its files say.
-    cenv = dict(cenv, PROBE_MAPS=os.path.join(rt, "libgdk-3.so.0"))
-    with open(cenv["PROBE_MAPS"], "wb") as f:
-        f.write(b"x" * 4096)
-    a = hc.Probe(target, cenv)
+
+    def app_with(file):
+        """An app of the toolkit that this file is of, as far as anyone can see."""
+        path = os.path.join(rt, file)
+        with open(path, "wb") as f:
+            f.write(b"x" * 4096)
+        return hc.Probe(target, dict(cenv, PROBE_MAPS=path))
+    a = app_with("libgdk-3.so.0")
 
     def ask(cmd, **q):
         r = hc.ask(ctl, {"cmd": cmd, **q})
@@ -31,11 +36,11 @@ def step(hc, renderer, target, work):
     method = lambda **q: ask("test_typing", **q)
     key = lambda code, *state: ask("test_key", code=code, **({"state": state[0]} if state else {}))
 
-    def heard():
+    def heard(app=a):
         """What the app was told, in one row: "[A]" is unfinished text, "AB[C]" finished and unfinished
         in one change, "[]" neither; "+30 -30" a key, "press release" a button, "gone here" the keyboard."""
         row, finished, unfinished = [], "", ""
-        for what in json.loads(a("t heard")):
+        for what in json.loads(app("t heard")):
             part = what.split(":")
             if part[0] != "0":
                 row.append(what)
@@ -48,15 +53,15 @@ def step(hc, renderer, target, work):
                 finished = unfinished = ""
         return row
 
-    def settled():
+    def settled(app=a):
         """`heard` once every question so far has its answer and nothing waits."""
         hc.wait_for(lambda: not method()["is_busy"], 5, 0.005)
-        return heard()
+        return heard(app)
 
-    def types(*codes):
+    def types(*codes, app=a):
         for code in codes:
             key(code)
-        return settled()
+        return settled(app)
 
     try:
         a("toplevel 300 200 3355aa")
@@ -223,6 +228,55 @@ def step(hc, renderer, target, work):
         now = method()
         r += types(A)
         say(r == ["Cd", "+30", "-30"] and not now["on"] and now["starts"] == starts + 2, f"the third end within a minute is the last, and the keys are the app's: {r}, {now}")
+
+        # Accents: made here in the fields where the keys are written in as text.
+        r = types(ACUTE, E)
+        say(r == ["+40", "-40", "+18", "-18"], f"no method is on: a dead key and its letter are the app's: {r}")
+        method(on=True)
+        a("t 0 enable commit")
+        heard()
+        r = types(A, ACUTE, E, COMPOSE, O, C, E)
+        say(r == ["[A]", "A", "\u00e9", "\u00a9", "[E]"], f"one is on: an accent is text, after the word, and so is what Compose makes: {r}")
+        r = types(ACUTE, BACKSPACE, B)
+        say(r == ["[EB]"], f"Backspace after a dead key takes back the dead key alone: {r}")
+        types(SPACE, ACUTE)
+        key(CTRL, "press")
+        key(C)
+        key(CTRL, "release")
+        heard()
+        r = types(E)
+        say(r == ["[E]"], f"a shortcut ends a sequence: {r}")
+        types(SPACE)
+        key(ACUTE, "press")
+        time.sleep(0.75)  # past the keyboard's delay: it would come again
+        key(ACUTE, "release")
+        r = types(E)
+        say(r == ["\u00e9"], f"a dead key that is held is one: {r}")
+        a(f"t 0 enable kind=0,{PASSWORD} commit")
+        heard()
+        r = types(ACUTE, E)
+        say(r == ["+40", "-40", "+18", "-18"], f"in a password's field they are the app's: {r}")
+
+        # GTK 4 leaves them to us.
+        method(on=False)
+        g = app_with("libgtk-4.so.1")
+        g("toplevel 300 200 aa5533")
+        g("t new 1")
+        g("t 0 enable commit")
+        heard(g)
+        r = types(E, ACUTE, E, RETURN, app=g)
+        say(r == ["e", "\u00e9", "+28", "-28"], f"a GTK 4 app has its accents from here with no method on, and its letters as text: {r}")
+        g(f"t 0 enable kind=0,{PASSWORD} commit")
+        heard(g)
+        r = types(E, ACUTE, E, app=g)
+        method(on=True)
+        hc.wait_for(lambda: "enter" in g("t told"), 5, 0.01)
+        g(f"t 0 enable kind=0,{PASSWORD} commit")
+        heard(g)
+        before = method()["asked"]
+        r += types(E, ACUTE, E, app=g)
+        say(r == ["e", "\u00e9"] * 2 and method()["asked"] == before, f"in its password's field too, where a method that is on is not asked: {r}")
+        g.close()
         say(comp.poll() is None, "the compositor has run through all of it")
     finally:
         a.close()

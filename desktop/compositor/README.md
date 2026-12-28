@@ -2020,6 +2020,10 @@ What a client can and cannot do today:
   - The compositor finishes the word itself, as it is shown: before a shortcut, a press of a button, another
     window and the lock, and after 250 ms with no answer. After 2 s the method is started again, and after
     three ends in a minute it stays off.
+  - Dead keys and Compose are put together here in such a field (`src/accents.rs`), from the sequences that the
+    lock uses. A dead key that waits for its letter is not shown.
+  - An app of GTK 4 leaves that to the desktop once it is offered text input. So its keys go this way at any
+    time, with no method on too, and in a password's field, where no method is asked.
 - **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
   [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
   `xdg-session-management` v1, every app, and restores one by its name before its first commit.
