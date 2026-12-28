@@ -1,4 +1,4 @@
-From 5fe316928fa4b7f855790eaed7aac7ca9f6fc26e Mon Sep 17 00:00:00 2001
+From 72a15706bcd4e205783258f26584de979e5f1cb8 Mon Sep 17 00:00:00 2001
 From: Quentin Calvez <quentin.calvez@quentez.com>
 Date: Sun, 27 Dec 2026 16:59:28 -0800
 Subject: [PATCH] text: a line of Korean breaks at its spaces
