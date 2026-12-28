@@ -47,6 +47,29 @@ vmtest = load("vmtest_host", "../tools/vmtest.py")
 upd = load("updates_host", "updates.py")
 
 
+class TaskManagersTwoRows(unittest.TestCase):
+    """G7's comparison of Task Manager's two rows with the two units (T853)."""
+
+    UNITS = [(20.0, 80e6), (20.0, 148e6)]
+    SMALL = ("t/a", "org.a · 10:15 AM 20.0% 80 MB")
+    LARGE = ("t/b", "org.a · 10:15 AM 19.5% 147.6 MB")
+
+    def judged(self, rows, units=UNITS):
+        return load("integrity_play", "integrity_play.py").g7_two_launches(rows, units)
+
+    def test_right_in_both_orders(self):
+        self.assertTrue(self.judged([self.SMALL, self.LARGE]))
+        self.assertTrue(self.judged([self.LARGE, self.SMALL]))
+        self.assertTrue(self.judged([self.SMALL, self.LARGE], self.UNITS[::-1]))
+
+    def test_red(self):
+        self.assertFalse(self.judged([self.SMALL, ("t/b", self.SMALL[1])]), "two equal rows")
+        self.assertFalse(self.judged([self.SMALL, self.SMALL]), "a row twice")
+        self.assertFalse(self.judged([self.SMALL, self.LARGE], self.UNITS[:1]), "a unit is missing")
+        self.assertFalse(self.judged([self.SMALL]), "a row is missing")
+        self.assertFalse(self.judged([self.SMALL, ("t/b", "org.a · — 20.0% 148 MB")]), "no start time")
+
+
 class NamesOfTheHarness(unittest.TestCase):
     """A test that names a variable like a function it calls (`record`) loses
     its verdict at its end, after twenty minutes of a machine."""

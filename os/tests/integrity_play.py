@@ -861,6 +861,29 @@ print(json.dumps(out))
 """
 
 
+def g7_figures(label):
+    """(per cent, bytes) in the name of a row of Task Manager's table, None
+    where it has none."""
+    got = [re.search(rf"([0-9]+(?:\.[0-9]+)?)\s*{unit}", str(label)) for unit in ("%", "MB")]
+    return [float(m.group(1)) * scale if m else None for m, scale in zip(got, (1, 1e6))]
+
+
+def g7_figures_agree(label, cpu, memory):
+    """Whether a row's figures are these: per cent of a processor and bytes."""
+    got = g7_figures(label)
+    return None not in got and abs(got[0] - cpu) <= 8 and abs(got[1] - memory) <= 0.15 * memory
+
+
+def g7_two_launches(rows, units):
+    """Whether `rows`, (id, name) of the rows under an app's row, are two rows of
+    two ids, each with a start time (no dash), that match the two `units`, each
+    (per cent, bytes), one to one in either order."""
+    if len(rows) != 2 or len(units) != 2 or rows[0][0] == rows[1][0] or any("\u2014" in str(n) for _, n in rows):
+        return False
+    return any(g7_figures_agree(rows[0][1], *a) and g7_figures_agree(rows[1][1], *b)
+               for a, b in (units, units[::-1]))
+
+
 def launcher_steps(state, press, shot, app, name):
     """G7's step on the launcher (T972), its keys pressed on the machine's own
     keyboard. `state` reads os/tests/launcher-guest.py, `press` takes key
@@ -3675,7 +3698,7 @@ def t_play():
         checks["Task Manager ends with its last window"] = was_open and set_gone(st)
         ev.append(f"--- Task Manager after Control and W: {json.dumps(st)[:2000]}")
 
-        # T853, the figures: a test app started twice, each copy holding 100 MiB and
+        # T853, the figures: a test app started twice, one copy holding 64 MiB and the other 128, each
         # held to a fifth of a processor. Task Manager, opened again with its inspect
         # interface, shows one row of two processes, which opens to a row for each,
         # with figures that agree with the service manager's for the two units.
@@ -3692,11 +3715,6 @@ def t_play():
             except (ValueError, IndexError):
                 return None
 
-        def use_figures(label):
-            """(per cent, bytes) of a row's name, None where it has none."""
-            got = [re.search(rf"([0-9]+(?:\.[0-9]+)?)\s*{unit}", str(label)) for unit in ("%", "MB")]
-            return [float(m.group(1)) * scale if m else None for m, scale in zip(got, (1, 1e6))]
-
         def use_manager():
             """Per cent of a processor over five seconds, and bytes, unit by unit."""
             _, o = v.run(f"r() {{ for u in {' '.join(use_units)}; do echo $({mgr} systemctl --user show -P CPUUsageNSec $u) "
@@ -3706,10 +3724,6 @@ def t_play():
                 return []
             return [(100 * (b[0] - a[0]) / (b[2] - a[2]), b[1]) for a, b in zip(n[:2], n[2:])]
 
-        def use_agree(figures, cpu, memory):
-            return (None not in figures and abs(figures[0] - cpu) <= 8
-                    and abs(figures[1] - memory) <= 0.15 * memory)
-
         def use_until(ok, seconds=45):
             end = time.time() + seconds
             while True:
@@ -3718,9 +3732,10 @@ def t_play():
                     return got if isinstance(got, list) else []
                 time.sleep(2)
 
-        for unit in use_units:
+        # Clearly different amounts, so that each row can be only one of them.
+        for unit, mib in zip(use_units, (64, 128)):
             rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={unit} -p CPUQuota=20% "
-                  f"""python3 -c 'x=b"x"*104857600;exec("while 1: pass")'""", timeout=60, lines=3)
+                  f"""python3 -c 'x=b"x"*({mib}<<20);exec("while 1: pass")'""", timeout=60, lines=3)
         v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={use_sock}")
         rc_o, o_o = rcrun(f"{mgr} systemctl --user start {set_unit}", timeout=60, lines=3)
         v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
@@ -3731,7 +3746,7 @@ def t_play():
 
         def one_row(got):
             mine = [label for i, label in got if i == row_id]
-            return bool(mine) and "2 processes" in str(mine[0]) and use_agree(use_figures(mine[0]), *total)
+            return bool(mine) and "2 processes" in str(mine[0]) and g7_figures_agree(mine[0], *total)
         rows = use_until(one_row)
         checks["Task Manager shows a test app started twice as one row of two processes"] = any(
             i == row_id and "2 processes" in str(label) for i, label in rows)
@@ -3739,15 +3754,11 @@ def t_play():
         ev.append(f"--- the two units by the service manager (per cent, bytes): {said}; Task Manager's rows (rc {rc_o}) {o_o}: {json.dumps(rows)[:1000]}")
         use_ask("act", f"{row_id}-disclosure", "press")
 
-        def children(got):
-            return [label for i, label in got if str(i).startswith(row_id + "/") and not str(i).endswith("-disclosure")
-                    and use_figures(label) != [None, None]]
-
         def two_starts(got):
-            mine = children(got)
-            return len(mine) == 2 and bool(said) and all(
-                "\u2014" not in str(label) and use_agree(use_figures(label), *said[0]) | use_agree(use_figures(label), *said[1])
-                for label in mine)
+            under = [(i, label) for i, label in got if str(i).startswith(row_id + "/")
+                     and not str(i).endswith("-disclosure") and g7_figures(label) != [None, None]]
+            return g7_two_launches(under, said)
+
         rows = use_until(two_starts)
         checks["it opens to two start times, each with its unit's figures"] = two_starts(rows)
         ev.append(f"--- opened: {json.dumps(rows)[:2000]}")
