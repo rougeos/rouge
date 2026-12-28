@@ -12,6 +12,7 @@
 //! - `{"atOpened":[…]}`: its menu is this one from the next `Event … opened` on, and it does not say so.
 //! - `{"signals":N}`: says `LayoutUpdated` N times, with nothing changed; `"isPaced":true`: one each millisecond or two.
 //! - `{"take":"a.b"}`: takes that name, from who has it if they allow it, as it does itself; prints `took` or `refused`. `{"release":"a.b"}`.
+//!   `{"flaps":300,"name":"a.b"}`: takes and releases it so many times.
 //! - `{"register":[1,"/menu/1"]}` and `{"unregister":1}`: to the registrar; prints `done` or `refused`.
 //!   `"connections":N` beside it: from N connections more; `"on":3`: from the fourth of those.
 //! - `{"drop":3}`: that connection ends.
@@ -204,6 +205,11 @@ async fn run() -> zbus::Result<()> {
         if let Some(name) = line["take"].as_str() {
             let flags = RequestNameFlags::ReplaceExisting | RequestNameFlags::AllowReplacement | RequestNameFlags::DoNotQueue;
             println!("{}", if conn.request_name_with_flags(name, flags).await.is_ok() { "took" } else { "refused" });
+        }
+        for _ in 0..line["flaps"].as_u64().unwrap_or(0) {
+            let name = line["name"].as_str().unwrap();
+            conn.request_name(name).await?;
+            conn.release_name(name).await?;
         }
         if let Some(name) = line["release"].as_str() {
             conn.release_name(name).await?;

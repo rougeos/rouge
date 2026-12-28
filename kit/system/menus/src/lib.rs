@@ -62,7 +62,8 @@ use whose::{Client, GroupOf, Who};
 
 /// The lines' form.
 const PROTOCOL: u32 = 1;
-/// Changes of what is registered that come together change the menu in front once, and are told once.
+/// Changes of what is registered, or of who has a name, that come together change the menu in front
+/// once, and are told once.
 const GATHER: Duration = Duration::from_millis(50);
 const TELL: Duration = Duration::from_secs(1);
 /// The different lines of the log: an app can change what is wrong as often as it likes.
@@ -385,16 +386,20 @@ impl Desk {
         if is_gone && self.entries.gone(name) {
             self.registered(name.to_string());
         }
-        // Whoever has the name now is looked up anew.
-        if self.front.as_ref().and_then(|front| front.given.as_ref()).is_some_and(|(given, _)| given == name) {
-            if is_gone { self.ends() } else { self.bind() }
+        if let Some(front) = self.front.as_mut().filter(|front| front.given.as_ref().is_some_and(|(given, _)| given == name)) {
+            // Whoever has the name now is looked up anew.
+            if !is_gone {
+                front.chosen = None;
+                self.look_at.get_or_insert_with(|| Instant::now() + GATHER);
+            }
+            self.ends();
         }
     }
 
     /// The menu in front is no more, and its window may still be there. (An app that ends is nothing for
     /// the log.)
     fn ends(&mut self) {
-        let Some(front) = &mut self.front else { return };
+        let Some(front) = self.front.as_mut().filter(|front| front.menu.is_some() || front.looking.is_some()) else { return };
         self.bindings += 1;
         front.binding = self.bindings;
         front.let_go();

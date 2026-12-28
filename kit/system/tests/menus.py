@@ -236,7 +236,7 @@ def whose_menu(desk, a, b, boxed, twin, bare):
     desk.ask(15, before, press=5), desk.ask(15, press=5)
     calls = a.calls(), b.calls()
     a.tell({"take": "org.example.Mine"})
-    back = desk.top(15)
+    back = desk.until(lambda l: is_top(l, 15) and state_of(l) == "ready")
     report(state_of(got) == "none" and calls == ([], []) and titles(back) == TOP, "a-name-that-goes-to-another", f"{got}, {calls}, {back}")
     # A name that nobody has yet, and that is given back.
     got = desk.front(16, is_process(a), "org.example.Later")
@@ -245,6 +245,14 @@ def whose_menu(desk, a, b, boxed, twin, bare):
     a.tell({"release": "org.example.Later"})
     after = desk.top(16)
     report((state_of(got), titles(then), state_of(after)) == ("none", TOP, "none"), "a-name-that-comes-and-goes", f"{got}, {then}, {after}")
+    # One that comes and goes without end is looked up now and then.
+    desk.rest(0.1)
+    start = time.monotonic()
+    a.tell({"flaps": 300, "name": "org.example.Later"})
+    a.tell({"take": "org.example.Later"})
+    took, told = time.monotonic() - start, desk.rest()
+    report(titles(told[-1]) == TOP and len(told) <= 45 * took + 3, "a-name-that-flaps", f"{len(told)} lines for 300 in {took:.2f} s, {told[-1]}")
+    a.tell({"release": "org.example.Later"})
     got = [state_of(desk.front(17 + i, client, name)) for i, (client, name) in enumerate((
         (is_process(a), "org.example.Nobody"), (is_process(a), ":1.9999"), (is_process(a), "org.freedesktop.DBus"), (None, a.name), ({}, a.name)))]
     report(got == ["none"] * 5, "nobodys", got)
