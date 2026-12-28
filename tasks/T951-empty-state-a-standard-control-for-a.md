@@ -5,7 +5,8 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:08Z
+updated: 2026-12-27T02:49Z
+waiting: the owner
 preview: canvas kit/t951-empty-state: Empty state: the icon (compare); Empty state; Empty state: narrow, long words; Empty state: while loading
 ---
 
@@ -50,7 +51,6 @@ A design round comes first.
   - "Empty state" shows the one style in Notes, Messages and the three cases of Files. The darker look for a failed folder is gone
   - titles are now all written as macOS writes them, "This Folder Is Empty". You had not said, so this is my proposal
   - your turn: is 42% right, are the titles right, and is the loading rule right (nothing for 0.3 s, then a small busy sign)? If all three are, the design is done and I build it into the library
-- 2026-12-28T13:08Z owner: Let's try another variant with both icon + text more opaque. All the way to 100% so that I can really see a full scale.
 
 ## Done when
 

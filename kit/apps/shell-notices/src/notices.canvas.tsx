@@ -85,7 +85,7 @@ const noop = () => undefined;
 const Notices: FC = () => (
   <Layout>
     <Screen>
-      {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.kind}-${view.id}`} onOpen={noop} onExpire={noop} />)}
+      {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.kind}-${view.id}`} onOpen={noop} onExpire={noop} onClear={noop} />)}
     </Screen>
     <Fakes fakes={[fake(useNoticeList, () => ({ groups: GROUPS, open: noop, clear: noop }))]}>
       <Black appearance="dark">

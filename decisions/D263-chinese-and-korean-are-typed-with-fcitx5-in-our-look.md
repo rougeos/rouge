@@ -65,15 +65,6 @@ The answer was "Yes, except the ones I name", and it names nothing about which C
 - Which Chinese word list we ship. Its maker states a license (LGPL) and names no source, and an older open list under a share-alike license is in it. It is settled before anything ships. (This record first repeated a claim that the list derives from a commercial product. On a second look the page cited for it does not say so, and nothing else was found for it.)
 - Whether the key made for switching on Korean keyboards switches as well.
 
-## Refinement, 2026-12-28: the Chinese word list and the Korean key
-
-Later the same day the owner was asked two things, and took both suggestions: "Both as you picked".
-
-- **The list of Chinese words** is the one that comes with fcitx5. In a trial its first offer was right for 38 of 40 sentences. Its maker does not say where all the words come from, and an older open list is in it whole, whose license asks that anything made from it is shared on the same terms. The other was the list from Android's older Chinese keyboard, with a plain license and 31 of the same 40; newer words are missing from it. The list stays a package of its own, so that it can be changed later.
-- **The key that many Korean keyboards have** for switching between Korean and Latin letters switches too, beside Control-Space. It could also have been left to do nothing.
-
-This answers the two points on the word list and the Korean key under "What stays open". The owner gave no reason.
-
 ## Where the detail lives
 
 - [typing-chinese-and-korean.md](../kit/docs/proposals/typing-chinese-and-korean.md): the comparison, the way to the apps, privacy and the order of work

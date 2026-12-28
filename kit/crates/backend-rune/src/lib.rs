@@ -30,6 +30,7 @@ mod closing;
 #[cfg(target_os = "linux")]
 mod command_token;
 mod content_size;
+mod corners;
 mod cut_text;
 mod display_scale;
 mod drags;
@@ -494,6 +495,8 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
             }
         })
         .on_window_released(move |_: &rune::WindowHandle| windows::released(slot));
+    // Text that an input method makes, where no field of ours takes it (surface.rs).
+    let app = app.on_ime(surface::composed);
     // The display server's word on whether the window is the active one (activation.rs).
     app.on_activated(activation::activated)
 }
@@ -761,8 +764,8 @@ impl Backend for RuneBackend {
         &bus::Apps
     }
 
-    fn press_token(&self, app: Option<&str>) -> kit_core::apps::PressAsk {
-        launches::press_token(app)
+    fn press_token(&self, app: Option<&str>, is_sure: bool) -> kit_core::apps::PressAsk {
+        launches::press_token(app, is_sure)
     }
 
     fn app_gone(&self, why: &str) {

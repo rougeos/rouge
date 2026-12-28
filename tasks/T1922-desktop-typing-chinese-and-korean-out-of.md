@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:04Z
+updated: 2026-12-28T12:57Z
 parent: T193
 ---
 
@@ -193,8 +193,3 @@ Lean: 1
   - Section 15 of the page has the two runs of the eight real apps.
   - Running on that head: the unit tests with clippy and plain-check (52299710055), the steps typing and text_offer (52299726121), and text_input and menu_key with three neighbors that main changed (52299749293).
   - After them, if green: the whole desktop workflow on both architectures. Meanwhile: the plan of piece 2.
-- 2026-12-28T13:04Z Piece 2's plan is accepted by the coordinator: the line, the start in its limits, the checks with the real program, in that order.
-  - The limits are tried from inside in the desktop workflow's job with the virtual card, and later in the base's image test.
-  - A short filter refuses system calls that no typing method needs, built with the picture reader's code.
-  - To hold: a key typed in a password field never reaches the engine's line, seen with the fault put back; who connected is asked of the connection itself.
-  - The base's packages are on T2308, in three lots.

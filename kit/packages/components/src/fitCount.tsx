@@ -73,7 +73,10 @@ export const FitCount: FC<FitCountProps> = props => {
   const onVisibleRange = useCallback((_first: number, last: number) => change.current(Math.max(1, last - 1)), []);
 
   return (
-    <Frame role="none">
+    // The ruler reaches far past the frame and is not drawn there: a viewport, so that the
+    // pictures' overflow check does not judge it (test/checks.mjs). A group, because a test id
+    // on a node of role none does not reach the tree.
+    <Frame role="group" testID="viewport-fit">
       <Ruler items={MARKS} keyField="key" rowHeight={width} hasScrollBar={false} onVisibleRange={onVisibleRange}
         row={() => <Place role="none" style={{ h: width }} />} />
     </Frame>

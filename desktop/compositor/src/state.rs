@@ -234,6 +234,8 @@ pub struct Comp {
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
+    /// Which apps of other makers are told Control where Command is held (translate.rs).
+    pub translate: crate::translate::Translate,
     /// What the screen does when nobody uses the machine (unused.rs).
     pub unused: crate::unused::Unused,
     /// Screens that left while dark (held_screens.rs).
@@ -379,12 +381,17 @@ pub struct Comp {
     pub launcher: crate::launcher::Launcher,
     /// The system menu's key (menu_key.rs).
     pub menu_key: crate::menu_key::MenuKey,
+    /// The order to close before an end (closing.rs).
+    pub closing: Option<crate::closing::Closing>,
+    /// A press taken for an end that is ordered later: whose, and on which feed.
+    pub end_permit: Option<(usize, u64)>,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
     pub edge: crate::edge::Edge,
     /// An app that opens, while nobody has the keyboard (opening.rs).
     pub opening: crate::opening::Opening,
+    pub questions: crate::questions::Questions,
     /// The core's speed asked for the thread that draws (speed.rs).
     pub speed: crate::speed::Speed,
     /// The held system key that repeats, and its timer.
@@ -466,6 +473,10 @@ pub struct Comp {
     /// Who tells that the session ends (ending.rs).
     pub callers: crate::ending::Callers,
     _waiting: smithay::reexports::wayland_server::backend::GlobalId,
+    /// The fields that the desktop can put text in (text_input.rs).
+    pub text: crate::text_input::TextInputs,
+    /// The typing method that is on, and what waits for its answer (typing.rs).
+    pub typing: crate::typing::Typing,
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
@@ -483,9 +494,10 @@ pub struct Comp {
     /// What is typed at it, and the service that checks that (T1516).
     pub password: crate::password::Password,
     pub check: crate::check::Checks,
+    pub between: crate::between::Between,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
-    pub shadows: crate::frames::Shadows,
+    pub sliced: crate::frames::SlicedPictures,
     /// The passes that are due are to be drawn (render.rs, `draw_due`).
     pub due_queued: bool,
     /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
@@ -556,6 +568,7 @@ impl Comp {
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
         let awake = crate::awake::Awake::new(&dh);
+        let text = crate::text_input::TextInputs::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -594,6 +607,7 @@ impl Comp {
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),
+            translate: Default::default(),
             unused: crate::unused::Unused::new(),
             held_screens: Default::default(),
             manager: Default::default(),
@@ -662,10 +676,13 @@ impl Comp {
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
+            closing: None,
+            end_permit: None,
             menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
             opening: Default::default(),
+            questions: Default::default(),
             speed: Default::default(),
             key_repeat: None,
             switcher: Default::default(),
@@ -700,6 +717,8 @@ impl Comp {
             restore: Default::default(),
             callers: Default::default(),
             _waiting: waiting,
+            text,
+            typing: Default::default(),
             material_global,
             tint: Default::default(),
             leaving,
@@ -708,8 +727,9 @@ impl Comp {
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
             password: Default::default(),
             check: Default::default(),
+            between: Default::default(),
             frame_draws: Default::default(),
-            shadows: Default::default(),
+            sliced: Default::default(),
             due_queued: false,
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),
@@ -837,7 +857,9 @@ impl Comp {
                 layer_map_for_output(&self.screens[screen].output)
                     .layers_on(layer)
                     .rev()
-                    .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()))
+                    .find(|l| {
+                        l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()) && !self.is_unasked_question(l)
+                    })
                     .map(|l| l.wl_surface().clone())
             })
         })
@@ -861,7 +883,16 @@ impl Comp {
             return;
         }
         let kb = self.seat.get_keyboard().unwrap();
+        if kb.current_focus() != to {
+            // While the app that has it still reads what it is sent.
+            self.typing_breaks_off();
+        }
+        let is_going = to.is_none();
         kb.set_focus(self, to, serial);
+        // (Smithay calls `focus_changed` for a surface only.)
+        if is_going {
+            self.text_moves();
+        }
     }
 
     /// Whether no window gets the keyboard now: a layer surface holds it
@@ -1766,11 +1797,33 @@ impl Comp {
     /// its state after the key goes on the feed. While the screen is locked
     /// (lock.rs) the VT keys and the system keys do as ever, and every other
     /// key is kept: it types the password. The key that locks is kept too.
-    pub fn key_input(
+    pub fn key_input(&mut self, code: smithay::input::keyboard::Keycode, state: smithay::backend::input::KeyState, time: smithay::backend::input::InputTime) {
+        let field = self.typing_field();
+        if self.typing.waits(crate::typing::Waiting::Key(code, state, time, field, std::time::Instant::now())) {
+            return;
+        }
+        self.key_is_done(code, state, time, field);
+    }
+
+    /// `field`: the one that keys are written in as text now, if this one was typed there (typing.rs).
+    pub fn key_is_done(
         &mut self,
         code: smithay::input::keyboard::Keycode,
         state: smithay::backend::input::KeyState,
         time: smithay::backend::input::InputTime,
+        field: Option<u64>,
+    ) {
+        if let Some(vt) = self.key_does(code, state, time, field).filter(|v| *v > 0) {
+            self.change_vt(vt);
+        }
+    }
+
+    fn key_does(
+        &mut self,
+        code: smithay::input::keyboard::Keycode,
+        state: smithay::backend::input::KeyState,
+        time: smithay::backend::input::InputTime,
+        field: Option<u64>,
     ) -> Option<i32> {
         use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
@@ -1799,6 +1852,8 @@ impl Comp {
         let mut desktop = None;
         // What the key that switches apps asks (switcher.rs).
         let mut switch = None;
+        // The window that Alt-F4 is to close (shortcut_key.rs).
+        let mut closes = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -1811,6 +1866,8 @@ impl Comp {
         // The key that locks; and what a key did to the password.
         let mut is_lock = false;
         let mut typed = Did::Nothing;
+        // A key that is written in a field as text, or that a typing method is asked about.
+        let mut asked = None;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
@@ -1855,38 +1912,55 @@ impl Comp {
             } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
                 KeyFate::Dropped
+            } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
+                && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
+            {
+                closes = Some(w);
+                KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
                 KeyFate::Dropped
             } else if is_dropping && modifier == Some(false) {
                 dropped = Some(sym == keysyms::KEY_Escape);
                 KeyFate::Dropped
+            } else if modifier == Some(false) && field.is_some() && !(held.ctrl || held.alt || held.logo) {
+                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time });
+                KeyFate::Typed
             } else {
+                if modifier == Some(false) {
+                    data.typing_breaks_off();
+                }
                 KeyFate::Forwarded
             };
             // Every press writes where it went, over whatever an earlier press
             // of the code left (a release that never came).
             data.key_fates.insert(code, fate);
-            if data.key_repeat.as_ref().is_some_and(|r| r.code == code) {
+            if data.key_repeat.as_ref().is_some_and(|r| r.code == code || (modifier == Some(false) && matches!(r.what, Repeats::Typed(_)))) {
                 data.key_repeat_stop();
             }
             match fate {
                 KeyFate::Vt => FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
                 KeyFate::System(key) => {
                     if data.feed_key(key, false) {
-                        data.key_repeat_start(code, key);
+                        data.key_repeat_start(code, Repeats::System(key));
                     } else {
                         // No feed took it: no repeat of a press nobody saw.
                         data.key_repeat_stop();
                     }
                     FilterResult::Intercept(0)
                 }
-                KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked => FilterResult::Intercept(0),
+                KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked | KeyFate::Typed => FilterResult::Intercept(0),
                 KeyFate::Forwarded => {
                     if modifier == Some(false)
                         && let Some(c) = &keyed
                     {
                         data.copy_again(c);
+                    }
+                    // Before the key goes: what it is to be read with.
+                    if modifier == Some(false)
+                        && let Some(client) = focus.as_ref().and_then(|f| f.client())
+                    {
+                        data.translate_key(&client, code, crate::layout::letter_of(&keysym), *held);
                     }
                     FilterResult::Forward
                 }
@@ -1896,13 +1970,7 @@ impl Comp {
         // its window and is remembered for its client: a kept key gives no
         // client a serial of input to present, nor a ping to time.
         if pressed && kept.is_none() {
-            // An app may read a scroll otherwise with it held (a zoom).
-            self.glide_end();
-            if let Some(w) = focus.as_ref().and_then(|f| self.window_of(f)) {
-                self.ping_window(&w);
-            }
-            self.note_input(serial, focus.as_ref());
-            self.key_presses.insert(code, serial);
+            self.key_went(code, serial, focus.as_ref());
         } else if !pressed
             && kept.is_none()
             && let Some(press) = self.key_presses.remove(&code)
@@ -1921,13 +1989,17 @@ impl Comp {
         let to = keyed.filter(|_| kept.is_none() && modifier.is_some());
         // The first press of a choice of app or window is the person's, as the launcher's key is.
         let is_switch = self.switching().is_none() && matches!(switch, Some(crate::switcher::Act::Tab(..) | crate::switcher::Act::Window(..)));
-        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher || is_switch) {
+        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher || is_switch || asked.is_some()) {
             let now = std::time::Instant::now();
             self.activation.presses.pressed(now, crate::launched::step_now(), stroke);
             if let Some(c) = to {
                 self.activation.presses.sent(c.clone(), serial.into());
                 self.activation.presses.went_down(c, number, now);
+                if let Some(focus) = kb.current_focus() {
+                    self.question_pressed(&focus);
+                }
             }
+            self.question_press_look();
             if !is_launcher {
                 self.opening_over("another press");
                 self.launcher_forget();
@@ -1961,15 +2033,63 @@ impl Comp {
         }
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
+        // (A window held by a dialog is not closed, as by its button.)
+        if let Some(w) = closes
+            && self.holder(&w).is_none()
+        {
+            self.close_asked(&w);
+        }
         if let Some(way) = desktop {
             self.switcher_cancel();
             self.step_desktop(self.pointer_screen(), way);
         }
-        if is_lock {
-            // (Refused, it says so in the log.)
-            let _ = self.lock_order("the key");
+        // Where nothing could open it again it is not locked, and the log says so. The key leads to
+        // the desktop all the same: a picture of a locked screen, which an app can draw over the
+        // whole screen, never stands after it.
+        if is_lock && self.lock_order("the key").is_err() {
+            self.take_out();
         }
+        if let (Some(field), Some(key)) = (field, asked) {
+            self.key_repeat_start(code, Repeats::Typed(key));
+            self.typing_key(field, key);
+        }
+        // Last of all: the library has told of the modifiers by now.
+        self.translate_sync();
         kept
+    }
+
+    /// A key's press went to the focused client.
+    fn key_went(&mut self, code: smithay::input::keyboard::Keycode, serial: Serial, focus: Option<&WlSurface>) {
+        // An app may read a scroll otherwise with it held (a zoom).
+        self.glide_end();
+        if let Some(w) = focus.and_then(|f| self.window_of(f)) {
+            self.ping_window(&w);
+        }
+        self.note_input(serial, focus);
+        self.key_presses.insert(code, serial);
+    }
+
+    /// A key that is held and was kept for a typing method goes to the focused client after all, as a
+    /// key, and so will its release.
+    pub fn key_goes_on(&mut self, key: crate::typing::Key) {
+        let kb = self.seat.get_keyboard().unwrap();
+        let focus = kb.current_focus();
+        let client = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
+        if let Some(c) = &client {
+            self.copy_again(c);
+        }
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        self.key_fates.insert(key.code, KeyFate::Forwarded);
+        // The app repeats it.
+        if self.key_repeat.as_ref().is_some_and(|r| r.code == key.code) {
+            self.key_repeat_stop();
+        }
+        kb.input_forward(self, key.code, smithay::backend::input::KeyState::Pressed, serial, key.time, false);
+        self.key_went(key.code, serial, focus.as_ref());
+        if let Some(c) = client {
+            self.activation.presses.sent(c.clone(), serial.into());
+            self.activation.presses.went_down(c, key.code.raw().saturating_sub(8), std::time::Instant::now());
+        }
     }
 
     /// The release of `code`: whether its press was kept (a VT key, a system
@@ -2006,10 +2126,11 @@ impl Comp {
     /// after `repeat_limit` (10 s: a level's whole range is about 4 s of
     /// repeats), in one line of the log: a release that never comes (a sleep
     /// with no pause of the session) cannot make it repeat for ever.
-    fn key_repeat_start(&mut self, code: smithay::input::keyboard::Keycode, key: crate::feed::SystemKey) {
+    /// So does a key that is held for a typing method.
+    fn key_repeat_start(&mut self, code: smithay::input::keyboard::Keycode, what: Repeats) {
         use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
         self.key_repeat_stop();
-        if !key.repeats() {
+        if matches!(&what, Repeats::System(key) if !key.repeats()) {
             return;
         }
         let delay = std::time::Duration::from_millis(REPEAT_DELAY_MS as u64);
@@ -2018,7 +2139,7 @@ impl Comp {
         let t = self.handle.insert_source(Timer::from_duration(delay), move |_, _, state: &mut Comp| {
             // Ours still (the same press), or it ends.
             if !state.key_repeat.as_ref().is_some_and(|r| r.code == code && r.since == since)
-                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_)))
+                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_) | KeyFate::Typed))
             {
                 return TimeoutAction::Drop;
             }
@@ -2026,18 +2147,22 @@ impl Comp {
             // is not removed from inside its own callback.
             let r = state.key_repeat.take();
             if since.elapsed() > state.repeat_limit {
-                tracing::warn!("a system key held for more than {} s: its repeat ends (its release did not come)", state.repeat_limit.as_secs_f32());
+                tracing::warn!("a key held for more than {} s: its repeat ends (its release did not come)", state.repeat_limit.as_secs_f32());
                 return TimeoutAction::Drop;
             }
-            if !state.feed_key(key, true) {
+            let goes_on = match what {
+                Repeats::System(key) => state.feed_key(key, true),
+                Repeats::Typed(key) => state.typing_repeats(key),
+            };
+            if !goes_on {
                 return TimeoutAction::Drop;
             }
             state.key_repeat = r;
             TimeoutAction::ToDuration(every)
         });
         match t {
-            Ok(token) => self.key_repeat = Some(KeyRepeat { code, token, since }),
-            Err(e) => tracing::warn!("a held system key cannot repeat: {e}"),
+            Ok(token) => self.key_repeat = Some(KeyRepeat { code, what, token, since }),
+            Err(e) => tracing::warn!("a held key cannot repeat: {e}"),
         }
     }
 
@@ -2052,6 +2177,9 @@ impl Comp {
     /// A button from the seat. The launcher's key waits for the last to be up
     /// (launcher.rs), and for all that its release does.
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
+        if self.typing.waits(crate::typing::Waiting::Button(button, state, time)) {
+            return;
+        }
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
         if !is_down {
             self.activation.presses.went_up(button, std::time::Instant::now());
@@ -2072,8 +2200,14 @@ impl Comp {
             self.kept_presses.retain(|b| *b != button);
             if is_down {
                 self.button_is_down(button);
+                if !only_lights {
+                    self.between_wakes();
+                }
                 if only_lights || !self.lock_program_press(button, time) {
                     self.press_kept(button);
+                    if !only_lights {
+                        self.between_press();
+                    }
                 }
             } else if is_its {
                 self.lock_program_release(button, time);
@@ -2133,6 +2267,7 @@ impl Comp {
         let others_held = self.buttons_down.iter().any(|b| *b != button);
         if state == smithay::backend::input::ButtonState::Pressed {
             self.glide_end();
+            self.typing_breaks_off();
             // (Before anything is looked for under it.)
             self.rows_rest();
             self.button_is_down(button);
@@ -2143,6 +2278,7 @@ impl Comp {
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
             self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), Stroke::Command);
+            self.question_press_look();
             self.launcher_forget();
         } else {
             self.buttons_down.retain(|b| *b != button);
@@ -2322,9 +2458,12 @@ impl Comp {
         // another client's when it ended a menu's grab. A release went to the
         // focus before it, which it may have ended.
         if pressed {
-            if let Some(c) = pointer.current_focus().and_then(|t| t.client()) {
+            if let Some(t) = pointer.current_focus()
+                && let Some(c) = t.client()
+            {
                 self.activation.presses.sent(c.id(), serial.into());
                 self.activation.presses.went_down(c.id(), button, std::time::Instant::now());
+                self.question_pressed(&t.0);
             }
         } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
             self.activation.presses.followed(&c.id(), serial.into());
@@ -2567,14 +2706,18 @@ impl Comp {
 
     /// The pointer moved to `pos`.
     pub fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
+        if self.typing.waits(crate::typing::Waiting::Pointer(pos, time)) {
+            return;
+        }
         let under = self.surface_under(pos);
         self.glide_over(under.as_ref().map(|u| &u.0));
         let pointer = self.seat.get_pointer().unwrap();
         let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
         // The pointer is drawn by us: it moved, so the screen it left and the one it is on
-        // changed. It is not drawn over the cover (render.rs), but over what a program draws there.
-        if !self.lock.is_shut() || self.lock_program.is_seen() {
+        // changed. It is not drawn over the cover (render.rs), but over what a program draws there, or
+        // where the cover has a sign to press.
+        if !self.lock.is_shut() || self.lock_program.is_seen() || self.between_has_pointer() {
             self.schedule_redraw_on(was.bit() | self.screen_at(pos).bit());
         }
     }
@@ -2608,6 +2751,8 @@ pub enum KeyFate {
     Launcher,
     Dropped,
     Locked,
+    /// Kept for a typing method, which is asked about it (typing.rs).
+    Typed,
 }
 
 /// The release of `code`, decided from where its press went (`fates`, whose
@@ -2624,7 +2769,7 @@ fn release_decision(
 ) -> (bool, bool) {
     match fates.remove(&code) {
         Some(KeyFate::Vt | KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked) => (true, false),
-        Some(KeyFate::System(_)) => (true, repeating == Some(code)),
+        Some(KeyFate::System(_) | KeyFate::Typed) => (true, repeating == Some(code)),
         Some(KeyFate::Forwarded) | None => (false, false),
     }
 }
@@ -2637,10 +2782,18 @@ pub const REPEAT_RATE: i32 = 25;
 /// The longest a held system key repeats, its release not come.
 pub const REPEAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// A held system key's repeat: the key, its timer, and when it was pressed
+/// What a held key that no app was sent does again.
+#[derive(Clone, Copy)]
+enum Repeats {
+    System(crate::feed::SystemKey),
+    Typed(crate::typing::Key),
+}
+
+/// A held key's repeat: the key, its timer, and when it was pressed
 /// (which press it is).
 pub struct KeyRepeat {
     pub code: smithay::input::keyboard::Keycode,
+    what: Repeats,
     pub token: RegistrationToken,
     pub since: std::time::Instant,
 }
@@ -2836,6 +2989,10 @@ pub struct ClientState {
     pub came: std::time::Duration,
     /// What it draws with (toolkit.rs).
     pub toolkit: std::sync::Mutex<crate::toolkit::Known>,
+    /// Text may be put in its fields (text_input.rs), as it was known when it connected.
+    pub takes_text: bool,
+    /// It leaves accents to the desktop, as it is offered text input (accents.rs).
+    pub leaves_accents: bool,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
     /// The app of the image that the unit it ran in when it connected is named
@@ -2947,6 +3104,7 @@ impl CompositorHandler for Comp {
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
         let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        self.question_commit(surface, has_buffer(surface));
         self.cursor_commit(surface);
         self.drag_commit(surface);
         // (Sent only if it changed since the surface was last told.)
@@ -2991,6 +3149,7 @@ impl CompositorHandler for Comp {
         }
         self.popups.commit(surface);
         self.finished_commit(surface);
+        self.text_drawn(surface);
         self.popup_answers(surface);
         self.edge_commit(surface);
         // After an unmap the client commits again to ask for its initial
@@ -3619,7 +3778,7 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface, hides: bo
         drop(map);
         state.layers_changed();
         if let Some(i) = surface.client().and_then(|c| crate::shell::running(state, &c)) {
-            crate::shell::layer_committed(state, i, !sent && !hides, has_buffer(surface), zone);
+            crate::shell::layer_committed(state, i, l.namespace(), !sent && !hides, has_buffer(surface), zone);
         }
     }
 }
@@ -4196,9 +4355,11 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
+        self.translate_focus(client.as_ref());
         self.copy_follows(client);
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
+            self.text_moves();
             self.switcher_used(f);
         }
         // A window with the keyboard has the attention it asked for.

@@ -46,6 +46,7 @@ hooks! {
     HoldMs = "ROUGE_COMPOSITOR_TEST_HOLD_MS",
     IdleAfterFile = "ROUGE_IDLE_AFTER_FILE",
     Input = "ROUGE_COMPOSITOR_TEST_INPUT",
+    InputDevices = "ROUGE_COMPOSITOR_TEST_INPUT_DEVICES",
     KeyboardFolder = "ROUGE_KEYBOARD_FOLDER",
     KeyboardRefuse = "ROUGE_KEYBOARD_REFUSE",
     LateMs = "ROUGE_COMPOSITOR_TEST_LATE_MS",

@@ -10,12 +10,15 @@
 //!   and one at each change.
 //! - **Who is chosen** is known here and nowhere else: whoever signed in last, or
 //!   else the first of the list. Left and Right choose another while nothing is
-//!   typed. A choice empties the field.
+//!   typed, and Escape the one that it began with. A choice empties the field.
 //! - **Nobody is put in another's place.** Where the chosen person leaves the list,
-//!   what was typed goes, and nobody is chosen until the next arrow. So no key that
-//!   was meant for one comes into the field of another.
+//!   what was typed goes, and nobody is chosen until the next arrow. Nor is anybody
+//!   where the one who was picked on the screen before this is not in the list, until
+//!   they are. So no key that was meant for one comes into the field of another.
 //! - **There is a field** once somebody could sign in (`Greet::has_field`), and then
-//!   also while the service is gone, with its sign, as at any lock.
+//!   also while the service is gone, with its sign, as at any lock. And not before it is
+//!   known who was picked on the screen before this one (between.rs), nor for somebody who
+//!   is signed in, where the service can bring their own locked screen: Return does that.
 //! - **A sign-in** has a connection of its own, made at Return: the service gives a
 //!   request 10 s, and answers one on each. It says the steps before its answer,
 //!   each once and in their order, and each has its limit. So every try has an end.
@@ -24,14 +27,19 @@
 //!   to the front: then it goes on to its end. Another session in front is no reason
 //!   to give up, as that is what a sign-in is for (lock.rs, `lock_on`).
 //!
+//! The program that draws the locked screen is told all of this but the password
+//! (`Greet::who`), and may choose somebody after a press on it (lock_program.rs).
+//!
 //! The log has the steps and the answers, and nobody's name.
 
-use std::{fmt::Display, path::PathBuf, time::Duration};
+use std::{fmt::Display, path::PathBuf, rc::Rc, time::Duration};
 
+use serde_json::json;
 use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
 
 use crate::{
     accounts_line::{AccountsLine, Holder, TURN},
+    between::WORDS,
     check,
     lock::Sign,
     state::Comp,
@@ -55,9 +63,9 @@ enum Said {
     Answer(Answer),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Step {
+pub enum Step {
     Checking,
     /// The password is right: the session starts behind this one.
     Starting,
@@ -111,10 +119,41 @@ struct List {
     last: Option<String>,
 }
 
-#[derive(serde::Deserialize)]
-struct Account {
+/// One of the people, as the service says it and as the program is told.
+#[derive(Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct Account {
+    /// The sign-in name.
     user: String,
+    /// The full name.
+    #[serde(default)]
+    name: Option<String>,
+    /// `inactive`, `active` (signed in), `closing` (being signed out), and others.
     state: String,
+    /// Their last sign-out could not save everything.
+    #[serde(default)]
+    unsaved: bool,
+}
+
+/// What the program that draws the locked screen is told of the sign-in screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Who {
+    people: Rc<Vec<Account>>,
+    chosen: Option<String>,
+    /// What the service said last of the sign-in that runs.
+    step: Option<Step>,
+    /// Why the last try came to nothing: the service's reason, or `desktop` for one
+    /// that did not come. None with a sign too, where no reason was given.
+    why: Option<String>,
+}
+
+impl Who {
+    /// Its fields, into a state's line.
+    pub fn add_to(&self, line: &mut serde_json::Value) {
+        line["people"] = json!(*self.people);
+        line["chosen"] = json!(self.chosen);
+        line["step"] = json!(self.step);
+        line["why"] = json!(self.why);
+    }
 }
 
 #[derive(Default)]
@@ -122,14 +161,19 @@ pub struct Greet {
     list: AccountsLine,
     sign_in: AccountsLine,
     /// Everyone who has an account, as the service said it last.
-    people: Vec<Account>,
+    people: Rc<Vec<Account>>,
     chosen: Option<String>,
+    /// Who was chosen first, by the list or on the screen before this one.
+    began: Option<String>,
+    /// Who was picked there, until a list has them. Nobody is chosen meanwhile.
+    told: Option<String>,
     /// The chosen person has left the list, and nobody has been chosen since.
     is_left: bool,
     /// What the service said last of the sign-in that runs.
     step: Option<Step>,
-    /// The last answer was that the chosen person is just being signed out.
-    waits_for_closing: bool,
+    /// Why the last one came to nothing (`Who::why`), whether its sign still stands or not; and on
+    /// every screen, why the last change to another person did (between.rs).
+    pub why: Option<String>,
 }
 
 impl Greet {
@@ -143,6 +187,52 @@ impl Greet {
     /// Whether the chosen person is just being signed out.
     fn is_closing(&self) -> bool {
         self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.state == "closing")
+    }
+
+    /// Whether the chosen person is signed in. (Not while this screen signs them in.)
+    fn is_in(&self) -> bool {
+        !self.runs() && self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.state == "active")
+    }
+
+    /// `has_sign`: the last try still has one.
+    fn who(&self, has_sign: bool) -> Who {
+        let why = self.why.clone().filter(|_| has_sign);
+        Who { people: self.people.clone(), chosen: self.chosen.clone(), step: self.step.filter(|_| self.runs()), why }
+    }
+
+    /// Somebody is chosen by name. False: nobody has it, or they are chosen already.
+    fn pick(&mut self, user: &str) -> bool {
+        let is_other = self.chosen.as_deref() != Some(user) && self.people.iter().any(|p| p.user == user);
+        if is_other {
+            (self.chosen, self.is_left, self.told) = (Some(user.into()), false, None);
+        }
+        is_other
+    }
+
+    /// Who was picked on the screen before this one, if anybody. Whether another person is chosen by that,
+    /// or nobody.
+    fn tells(&mut self, user: Option<String>) -> bool {
+        self.told = user;
+        let Some(user) = &self.told else { return false };
+        let was = self.chosen.take();
+        if self.people.iter().any(|p| p.user == *user) {
+            (self.chosen, self.is_left) = (self.told.take(), false);
+        } else {
+            self.is_left |= !self.people.is_empty();
+        }
+        self.began = self.chosen.clone();
+        was != self.chosen
+    }
+
+    /// What stands over the field on the plain screen (letters.rs): the chosen
+    /// person's sign-in name, with a mark on each side where Left and Right choose
+    /// somebody. None: there is nobody at all.
+    pub fn shows(&self) -> Option<String> {
+        let at = self.people.iter().position(|p| Some(&p.user) == self.chosen.as_ref());
+        let last = self.people.len().checked_sub(1)?;
+        let mark = |is_there: bool, mark: char| if is_there { mark } else { ' ' };
+        // (A mark that is not there keeps its place, so that the name keeps its.)
+        Some(format!("{} {} {}", mark(at != Some(0), '<'), self.chosen.as_deref().unwrap_or(""), mark(at != Some(last), '>')))
     }
 
     /// Whether a sign-in runs.
@@ -162,8 +252,11 @@ impl Greet {
 
     /// The list is this now. Whether another person is chosen by that, or nobody.
     fn list_is(&mut self, list: List) -> bool {
-        self.people = list.accounts;
-        self.people.retain(|p| is_name(&p.user));
+        self.people = Rc::new(list.accounts.into_iter().filter(|p| is_name(&p.user)).collect());
+        // Nobody stands in for who was picked.
+        if let Some(told) = self.told.take() {
+            return self.tells(Some(told));
+        }
         let has = |name: &String| self.people.iter().any(|p| p.user == *name);
         if self.chosen.as_ref().is_some_and(has) {
             return false;
@@ -172,12 +265,18 @@ impl Greet {
         let was = self.chosen.take();
         if !self.is_left {
             self.chosen = list.last.filter(has).or_else(|| self.people.first().map(|p| p.user.clone()));
+            self.began = self.chosen.clone();
         }
         was != self.chosen
     }
 
-    /// The person before or after the chosen one, who is chosen now. False: there
-    /// is none that way.
+    /// Whether another is chosen than the one that the screen began with, who is
+    /// there. (Where the chosen one has gone, only an arrow or a press chooses.)
+    fn can_go_back(&self) -> bool {
+        self.chosen.is_some() && self.chosen != self.began && self.people.iter().any(|p| Some(&p.user) == self.began.as_ref())
+    }
+
+    /// Another person is chosen that way. False: there is none.
     fn choose(&mut self, way: Way) -> bool {
         let at = self.people.iter().position(|p| Some(&p.user) == self.chosen.as_ref());
         let next = match (way, at) {
@@ -185,23 +284,25 @@ impl Greet {
             (Way::After, Some(at)) => Some(at + 1),
             (Way::Before, None) => self.people.len().checked_sub(1),
             (Way::After, None) => Some(0),
+            (Way::Back, _) => self.people.iter().position(|p| Some(&p.user) == self.began.as_ref()),
         };
         let Some(next) = next.and_then(|n| self.people.get(n)) else { return false };
-        (self.chosen, self.is_left) = (Some(next.user.clone()), false);
+        (self.chosen, self.is_left, self.told) = (Some(next.user.clone()), false, None);
         true
     }
 }
 
-/// Which way the next person is, in the list's order.
+/// Which way the next person is: in the list's order, or whom the screen began with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Way {
     Before,
     After,
+    Back,
 }
 
 /// Whether the service could have an account of this name (os/accounts/src/util.rs,
 /// `valid_name`). It goes into the request as it is.
-fn is_name(name: &str) -> bool {
+pub fn is_name(name: &str) -> bool {
     let is_part = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-');
     name.len() <= 31 && name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_') && name.bytes().all(is_part)
 }
@@ -209,7 +310,8 @@ fn is_name(name: &str) -> bool {
 impl Comp {
     /// Connects to the service at `socket`, at the start.
     pub fn greet_start(&mut self, socket: PathBuf) {
-        match self.accounts_start(LIST, socket.clone()).and_then(|()| self.accounts_start(SIGN_IN, socket)) {
+        let all = [LIST, SIGN_IN, WORDS].into_iter().try_for_each(|holder| self.accounts_start(holder, socket.clone()));
+        match all {
             Ok(()) => self.accounts_open(LIST),
             Err(e) => tracing::warn!("nobody can sign in: {e}"),
         }
@@ -225,6 +327,8 @@ impl Comp {
             }
             greet.list.answers()?;
             greet.list.say("{\"op\":\"list\"}\n")?;
+            // (Also after a start of the service's, which may know more words than the one before.)
+            self.accounts_open(WORDS);
             self.lock_field();
             return Ok(());
         }
@@ -237,11 +341,15 @@ impl Comp {
         } else if !greet.has_field() {
             self.password.wipe();
             self.lock.said = None;
-        } else if greet.waits_for_closing && !greet.is_closing() {
+        } else if greet.why.as_deref() == Some("closing") && !greet.is_closing() {
             // The sign to wait was for that.
-            greet.waits_for_closing = false;
+            greet.why = None;
             self.lock.said = self.lock.said.filter(|s| *s != Sign::Wait);
         }
+        if self.greet_signed_in().is_some() {
+            self.password.wipe();
+        }
+        self.between_waits();
         self.lock_field();
         Ok(())
     }
@@ -253,12 +361,13 @@ impl Comp {
         self.lock_field();
     }
 
-    /// What a key says to choose, if it does: an arrow, while nothing is typed and
-    /// no sign-in runs.
+    /// What a key says to choose, if it does: an arrow, or Escape where it is not
+    /// for the sign alone, while nothing is typed and no sign-in runs.
     pub fn greet_key(&self, syms: &[Keysym], held: &ModifiersState) -> Option<Way> {
         let way = match syms {
             [one] if one.raw() == keysyms::KEY_Left => Way::Before,
             [one] if one.raw() == keysyms::KEY_Right => Way::After,
+            [one] if one.raw() == keysyms::KEY_Escape && self.check.greet.can_go_back() => Way::Back,
             _ => return None,
         };
         let is_free = !(held.ctrl || held.alt || held.logo) && !self.check.greet.runs() && self.password.dots() == 0;
@@ -273,6 +382,41 @@ impl Comp {
         self.lock_field();
     }
 
+    /// A press on the program that draws the locked screen chose somebody.
+    pub fn greet_pick(&mut self, user: &str) {
+        if self.check.greet.pick(user) {
+            self.greet_ends("another person is chosen");
+            self.greet_other();
+            self.lock_field();
+        }
+    }
+
+    /// Somebody was picked on the screen before this one, or nobody was: then who is chosen stays so.
+    pub fn greet_told(&mut self, user: Option<String>) {
+        if self.check.greet.tells(user) {
+            self.greet_ends("somebody was picked on the screen before");
+            self.greet_other();
+            self.lock_field();
+        }
+    }
+
+    /// Whom Return brings forward, with no password here: the chosen person is signed in, and the
+    /// service can change to them (between.rs).
+    pub fn greet_signed_in(&self) -> Option<String> {
+        let greet = &self.check.greet;
+        greet.chosen.clone().filter(|_| self.lock.is_greeter && self.between.offers() && greet.is_in())
+    }
+
+    /// Whether the service has said who there is.
+    pub fn greet_has_list(&self) -> bool {
+        !self.check.greet.people.is_empty()
+    }
+
+    /// What that program is told of this. None: this is no sign-in screen.
+    pub fn greet_who(&self) -> Option<Who> {
+        self.lock.is_greeter.then(|| self.check.greet.who(self.lock.said.is_some()))
+    }
+
     /// Another person is chosen, or nobody: nothing that was typed, said or to be
     /// waited for is theirs.
     fn greet_other(&mut self) {
@@ -284,12 +428,12 @@ impl Comp {
     /// Return was pressed: the chosen person signs in with what was typed. False: it
     /// cannot be asked.
     pub fn greet_ask(&mut self) -> bool {
-        let Some(user) = &self.check.greet.chosen else {
+        let Some(user) = self.check.greet.chosen.clone() else {
             self.password.wipe();
             return false;
         };
+        (self.check.greet.step, self.check.greet.why) = (None, None);
         let asks = format!("{{\"op\":\"signin\",\"user\":\"{user}\"");
-        (self.check.greet.step, self.check.greet.waits_for_closing) = (None, false);
         self.accounts_ask(SIGN_IN, asks, self.check.limit(check::LIMIT), |state| {
             state.greet_ends("there was no answer in time");
             state.lock_says(Sign::Cannot);
@@ -299,7 +443,7 @@ impl Comp {
     /// One line on a sign-in's connection. Err: it is none of these, or not its turn
     /// for it.
     fn greet_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
-        let said: Said = serde_json::from_slice(line).map_err(|_| "the service said something else")?;
+        let said: Said = serde_json::from_slice(line).map_err(|_| check::ELSE)?;
         let answer = match said {
             Said::Step { step } => {
                 if self.check.greet.step >= Some(step) {
@@ -322,9 +466,13 @@ impl Comp {
         tracing::info!("the sign-in: {answer:?} after {:.1} s", took.as_secs_f64());
         // It answers one request on each.
         self.check.greet.sign_in.leave();
-        self.check.greet.waits_for_closing = matches!(&answer, Answer::Unavailable { reason } if reason == "closing");
         self.lock.until = match answer {
             Answer::Wrong { seconds } | Answer::Early { seconds } => check::until(seconds),
+            _ => None,
+        };
+        self.check.greet.why = match &answer {
+            Answer::Unavailable { reason } => Some(reason.clone()),
+            Answer::Failed { .. } => Some("desktop".into()),
             _ => None,
         };
         self.lock.said = match answer {
@@ -365,7 +513,7 @@ mod tests {
     use super::*;
 
     fn list(users: &[&str], last: Option<&str>) -> List {
-        let accounts = users.iter().map(|u| Account { user: u.to_string(), state: "inactive".into() }).collect();
+        let accounts = users.iter().map(|u| Account { user: u.to_string(), state: "inactive".into(), ..Default::default() }).collect();
         List { accounts, last: last.map(Into::into) }
     }
 
@@ -422,6 +570,99 @@ mod tests {
     }
 
     #[test]
+    fn the_name_has_a_mark_where_there_is_somebody_else() {
+        let mut g = Greet::default();
+        assert_eq!(g.shows(), None);
+        g.list_is(list(&["ann"], None));
+        assert_eq!(g.shows().as_deref(), Some("  ann  "));
+        g.list_is(list(&["ann", "mei", "tom"], None));
+        for shows in ["  ann >", "< mei >", "< tom  "] {
+            assert_eq!(g.shows().as_deref(), Some(shows));
+            g.choose(Way::After);
+        }
+        // Nobody is chosen: an arrow either way chooses.
+        g.list_is(list(&["ann", "mei"], None));
+        assert_eq!(g.shows().as_deref(), Some("<  >"));
+    }
+
+    #[test]
+    fn back_is_to_whom_the_screen_began_with() {
+        let mut g = Greet::default();
+        assert!(!g.can_go_back());
+        g.list_is(list(&["ann", "mei", "tom"], Some("mei")));
+        assert!(!g.can_go_back(), "they are chosen");
+        g.choose(Way::After);
+        assert!(g.can_go_back() && g.choose(Way::Back));
+        assert_eq!(chosen(&g), Some("mei"));
+        // Gone, and there again.
+        g.list_is(list(&["ann", "tom"], Some("tom")));
+        assert!(!g.can_go_back() && chosen(&g).is_none());
+        g.choose(Way::After);
+        assert!(!g.can_go_back());
+        g.list_is(list(&["ann", "mei", "tom"], Some("tom")));
+        assert!(g.can_go_back() && g.choose(Way::Back));
+        assert_eq!(chosen(&g), Some("mei"));
+        // Not in the place of another who has gone.
+        g.choose(Way::After);
+        g.list_is(list(&["ann", "mei"], None));
+        assert!(!g.can_go_back() && chosen(&g).is_none());
+    }
+
+    #[test]
+    fn whether_the_chosen_person_is_signed_in() {
+        let mut g = Greet::default();
+        assert!(!g.is_in());
+        let mut l = list(&["ann", "mei"], Some("mei"));
+        l.accounts[0].state = "active".into();
+        g.list_is(l);
+        assert!(!g.is_in());
+        assert!(g.choose(Way::Before) && g.is_in());
+    }
+
+    #[test]
+    fn nobody_stands_in_for_who_was_picked_before() {
+        let (all, others) = (|| list(&["ann", "mei", "tom"], Some("tom")), || list(&["ann", "tom"], Some("tom")));
+        let mei = || Some("mei".to_string());
+        let is_mei = |g: &Greet| assert_eq!((chosen(g), g.has_field(), g.can_go_back(), &g.told), (Some("mei"), true, false, &None));
+        // Before the first list, that has them or not, or has nobody at all.
+        for before in [vec![], vec![others()], vec![list(&[], None)], vec![list(&[], None), others(), others()]] {
+            let mut g = Greet::default();
+            assert!(!g.tells(mei()));
+            for l in before {
+                assert!(!g.list_is(l));
+                assert_eq!((chosen(&g), g.has_field()), (None, false));
+            }
+            assert!(g.list_is(all()));
+            is_mei(&g);
+        }
+        // With somebody chosen.
+        let mut g = Greet::default();
+        g.list_is(others());
+        assert!(g.tells(mei()));
+        assert_eq!((chosen(&g), g.has_field(), g.can_go_back()), (None, false, false));
+        assert!(!g.list_is(others()) && chosen(&g).is_none());
+        assert!(g.list_is(all()));
+        is_mei(&g);
+        assert!(!g.tells(mei()) && g.tells(Some("ann".into())));
+        assert_eq!((chosen(&g), g.can_go_back()), (Some("ann"), false));
+        // Over, or the person chooses: a list that has them later chooses nobody.
+        for by_the_person in [false, true] {
+            let mut g = Greet::default();
+            g.list_is(others());
+            g.tells(mei());
+            assert_eq!(if by_the_person { g.choose(Way::After) } else { g.tells(None) }, by_the_person);
+            assert!(!g.list_is(all()));
+            assert_eq!(chosen(&g), by_the_person.then_some("ann"));
+        }
+        // Over before there was a list: as if nobody had been picked.
+        let mut g = Greet::default();
+        g.tells(mei());
+        g.tells(None);
+        assert!(g.list_is(all()));
+        assert_eq!(chosen(&g), Some("tom"));
+    }
+
+    #[test]
     fn there_is_a_field_only_where_somebody_can_sign_in() {
         let mut g = Greet::default();
         assert!(!g.list_is(list(&[], None)) && !g.has_field());
@@ -467,7 +708,34 @@ mod tests {
         for other in ["", "{}", "{\"answer\":\"right\"}", "{\"step\":\"done\"}", "{\"answer\":\"failed\"}", "{\"accounts\":[]}"] {
             assert!(read(other).is_err(), "{other}");
         }
-        let list: List = serde_json::from_str("{\"accounts\":[{\"user\":\"tom\",\"name\":\"Tom\",\"state\":\"active\",\"unsaved\":false}],\"last\":null}\n").unwrap();
-        assert_eq!((list.accounts[0].user.as_str(), list.accounts[0].state.as_str(), list.last), ("tom", "active", None));
+        let list: List = serde_json::from_str("{\"accounts\":[{\"user\":\"tom\",\"name\":\"Tom B\",\"state\":\"active\",\"unsaved\":true}],\"last\":null}\n").unwrap();
+        assert_eq!(list.last, None);
+        assert_eq!(list.accounts, [Account { user: "tom".into(), name: Some("Tom B".into()), state: "active".into(), unsaved: true }]);
+    }
+
+    #[test]
+    fn the_program_is_told_who_and_a_reason_only_beside_a_sign() {
+        let mut g = Greet::default();
+        g.list_is(list(&["ann", "tom"], None));
+        (g.step, g.why) = (Some(Step::Starting), Some("space".into()));
+        let one = |user| json!({"user": user, "name": null, "state": "inactive", "unsaved": false});
+        // (No sign-in runs, so the step is over.)
+        for (has_sign, why) in [(true, Some("space")), (false, None)] {
+            let mut line = json!({"n": 1});
+            g.who(has_sign).add_to(&mut line);
+            assert_eq!(line, json!({"n": 1, "people": [one("ann"), one("tom")], "chosen": "ann", "step": null, "why": why}));
+        }
+    }
+
+    #[test]
+    fn only_one_of_the_list_is_picked() {
+        let mut g = Greet::default();
+        g.list_is(list(&["ann", "tom"], None));
+        assert!(!g.pick("ann") && !g.pick("mei") && !g.pick(""));
+        assert_eq!(chosen(&g), Some("ann"));
+        assert!(g.pick("tom"));
+        // Nobody is chosen, and then somebody is.
+        g.list_is(list(&["ann"], None));
+        assert!(g.pick("ann") && g.has_field());
     }
 }

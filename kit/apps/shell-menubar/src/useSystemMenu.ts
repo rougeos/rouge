@@ -1,18 +1,20 @@
 // What the system menu needs to draw its rows, and what a chosen row does (T2200).
 //
-// A row is offered only where it works: Lock Screen where the compositor takes the order. About This
-// Computer and Settings have no window yet, and Restart, Shut Down and Sign Out come with the
-// question before a session ends.
+// A row is offered only where it works: Lock Screen where the compositor takes the order, and
+// Restart, Shut Down and Sign Out where it takes the order to close the windows first. About This
+// Computer and Settings have no window yet.
 import { controller } from "@rouge-kit/react";
-import { askForLock, watchCanLock } from "@rouge-kit/shell-feed";
+import { askForLock, watchCanLock, watchEnding } from "@rouge-kit/shell-feed";
+import { accounts, loginSession, useSystemValue } from "@rouge-kit/system";
 import { useEffect, useState } from "react";
-import { sleepComputer } from "./sleepComputer.ts";
+import type { SessionEnd } from "./sessionEnd.ts";
+import { sessionEnd } from "./useSessionEnd.ts";
 
 //
 // Types.
 //
 
-export type SessionEnd = "restart" | "shutDown" | "signOut";
+export type { SessionEnd };
 
 export type SystemMenuRow = "about" | "settings" | "lock" | "sleep" | SessionEnd;
 
@@ -37,21 +39,29 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
     setCanLock(now === true);
     return stop;
   }, []);
+  const [canEnd, setCanEnd] = useState(false);
+  useEffect(() => {
+    const { now, stop } = watchEnding((ending) => setCanEnd(ending.canEnd));
+    setCanEnd(now.canEnd);
+    return stop;
+  }, []);
+  const accountList = useSystemValue(accounts.list);
+  const own = accountList.kind === "value" ? accountList.value.own : undefined;
+  const work = useSystemValue(loginSession.unfinishedWork);
+  const isBusy = work.kind === "value" && (work.value.apps.length > 0 || work.value.hasOthers);
+  const ends: readonly SessionEnd[] = ["restart", "shutDown", "signOut"];
 
   return {
-    personName: "",
-    offered: canLock ? ["sleep", "lock"] : ["sleep"],
-    asked: [],
+    personName: own?.displayName ?? own?.signInName ?? process.env.USER ?? "",
+    offered: ["sleep", ...(canLock ? (["lock"] as const) : []), ...(canEnd ? ends : [])],
+    asked: isBusy ? ends : [],
     choose: (row) => {
       if (row === "lock") {
         askForLock();
       } else if (row === "sleep") {
-        // A refusal is only in the log until the question's dialog is there.
-        void sleepComputer().then((result) => {
-          if (result.kind !== "done") {
-            console.log(`[system-menu] no sleep: ${result.kind}`);
-          }
-        });
+        sessionEnd().sleep();
+      } else if (row === "restart" || row === "shutDown" || row === "signOut") {
+        sessionEnd().choose(row);
       }
     },
   };

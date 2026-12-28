@@ -5,7 +5,7 @@ status: in-progress
 owner: t431-corners-on
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T13:03Z
+updated: 2026-12-28T12:55Z
 ---
 
 ## Goal
@@ -141,9 +141,3 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Left: the desktop run 52293380799 is red where older checks meet the new corners (decide per step), then reruns, faults, cost, pictures. Kit's arm64 passed (52293385541).
 - 2026-12-28T12:55Z started
 - 2026-12-28T12:55Z Resumed by an agent of the same name at 6c68c4365. Going through the failing steps of desktop run 52293380799 one by one.
-- 2026-12-28T13:03Z The failing steps are decided; pushed 0f13906a1, with hosted jobs trying it.
-  - The step `run`, the desktop as it starts, now expects black in the screen's four corners.
-  - Eight steps judge what a window, a layer or the wallpaper itself has in the screen's corners, and start without the desktop's: shell, window_frames, server_frames, shapes, shape_review, app_scaled, wallpaper, fills. One shared place says why (`no_corners`). So do the two rounds of the virtual card with a maximized window.
-  - Found: in run 52293380799 the parts 2 and 5 broke off in the new step (a name that was gone), so the steps after it had not run at all.
-  - Kit's x86_64 jobs of run 52293385541 are all green.
-  - A trial reads every picture a check takes and says which looks at a pixel under the corners, to find checks that are green and test less.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:06Z
+updated: 2026-12-28T12:56Z
 preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
 ---
 
@@ -114,9 +114,3 @@ Lean: 1
   - not tried: dragging the slider by hand in the preview's window, which only the owner opens
   - asked with it: whether the panel beside the notch takes 0.3 s or stays at 0.15 s, as it was judged (T1908 is the fault behind it)
 - 2026-12-28T12:56Z started
-- 2026-12-28T13:06Z The title comes down with the black, on the branch at e25e7d057; main is merged in, and the preview needs no new native module (main's fits)
-  - the pill's content hangs from the black's lower edge: 26 points down, as wide as the black at every moment, its blur of 6 points and its fade clearing on the black's own spring
-  - the bar's artwork and level come down 27 points into their places in the pill while they fade with a blur in 0.1 s; before, they stopped after 8
-  - back the same way; the bar's own two show again near the end, as the card's do
-  - the notch is drawn solid: what passes behind it is not seen, as on the real one
-  - three hosted jobs compare it with the held frames before it is posted

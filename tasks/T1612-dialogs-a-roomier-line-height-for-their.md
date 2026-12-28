@@ -1,11 +1,11 @@
 ---
 id: T1612
 title: Dialogs: a roomier line height for their text, side by side
-status: done
+status: in-progress
 owner: t454-build
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T13:05Z
+updated: 2026-12-28T12:07Z
 parent: T771
 preview: canvas kit/t1612-dialog-lines: Dialog: line height (compare)
 ---
@@ -52,8 +52,8 @@ Lean: 2
 
 ## Done when
 
-- [x] The owner has compared line heights in short and long dialogs through Open Preview and has chosen
-- [x] The choice is in the library's dialog with its checks and the design note, and Apps is told
+- [ ] The owner has compared line heights in short and long dialogs through Open Preview and has chosen
+- [ ] The choice is in the library's dialog with its checks and the design note, and Apps is told
 
 ## Log
 
@@ -75,10 +75,3 @@ Lean: 2
 - 2026-12-28T09:53Z assigned: t454-build
 - 2026-12-28T10:45Z t454-build: taking it (the coordinator's assignment): 19 goes in with the dialogs' spacing on kit/t454-dialog.
 - 2026-12-28T12:07Z Built with T454's dialog family on kit/t454-dialog (7fddfa5bf): description on a line of 19, 10 under the title, 12 above what follows. Whole run 52285454006 passed; handed to the coordinator to land.
-- 2026-12-28T13:05Z done
-- 2026-12-28T13:05Z checked: The owner has compared line heights in short and long dialogs through Open Preview and has chosen
-- 2026-12-28T13:05Z checked: The choice is in the library's dialog with its checks and the design note, and Apps is told
-
-## Result
-
-On main with the 57th build (2c45c37ea), with T454's spacing. A dialog's text stands on a line of 19, as the owner chose. Apps is told.

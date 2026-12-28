@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:07Z
+updated: 2026-12-28T12:56Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -403,16 +403,3 @@ Lean: 1
   - Which desktop a minimized window returns to: as the classic Mac does (D63); my lean is the one it was minimized on
   - The prototype (kit/t780-dock a9fc96073) lands with the next kit build, after a look at its three new exceptions in checks.mjs
 - 2026-12-28T12:56Z started
-- 2026-12-28T13:03Z The real dock has begun, on the coordinator's word. Piece 1, room for several surfaces, is written: kit/t780-room at e24c630e2.
-  - A piece's file names its surfaces that keep space (`zones`), from the app's declaration (`reservingSurfaces`), and the session's start waits for the space of each.
-  - `reserves = yes` stays as it is: the image's elements and tests read that line at the version they pin.
-  - Under way: three hosted jobs (the compositor's checks, the faults put back, the desktop's program as it starts). Meanwhile the page on piece 2.
-- 2026-12-28T13:06Z The page on piece 2 (the row) is with the coordinator, before any code of it.
-  - Two things wait for the coordinator's word: how the hook of T662 (kit/t662-hook, one commit, b36e16017) comes to the row's branch, as it is not on main; and a small word in the compositor so that the Apps button opens the launcher, which the plan had missed.
-  - Piece 1's three hosted jobs still run.
-- 2026-12-28T13:07Z The coordinator said yes to the page on piece 2 (the row), with these terms:
-  - The hook of T662 comes to kit/t780-row as the one commit b36e16017, and its first run against the real feed belongs to this piece.
-  - The word that opens the launcher from the Apps button is built here, as a commit of its own, under the same rule as the word to lock: once for a press on one of the piece's own surfaces.
-  - A press on a running app that only its command line reaches does not bring its window forward until piece 3.
-  - The row is drawn from what the feed says and never guesses: when the feed is gone, the kept apps stay and the dots go.
-  - Before anything goes to the owner, the coordinator gets one sheet of pictures (both sizes, light and dark, beside the prototype), and one picture of the dock with the development strip, with the area left for windows.

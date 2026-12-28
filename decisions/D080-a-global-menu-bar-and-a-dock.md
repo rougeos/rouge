@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D270]
+refined_by: []
 specs:
   - specs/13-app-framework.md
   - kit/design/README.md
