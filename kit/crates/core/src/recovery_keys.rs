@@ -124,6 +124,16 @@ struct Parameters<'a> {
 /// an error as it came, or the key's number in the key's place. Empty: it was not read whole, is not
 /// understood, or has a key where none belongs; the app cannot know what was done.
 pub fn read_answer(from: &mut UnixStream) -> String {
+    // The connection is made so that nothing waits on it, and the answer is waited for here.
+    if from.set_nonblocking(false).is_err() {
+        return String::new();
+    }
+    let answer = read_whole(from);
+    let _ = from.set_nonblocking(true);
+    answer
+}
+
+fn read_whole(from: &mut UnixStream) -> String {
     let mut block = Zeroizing::new(vec![0; MAX_ANSWER_BYTES]);
     let mut length = 0;
     let end = loop {
@@ -195,6 +205,23 @@ mod tests {
         assert_eq!(build(n, 1).unwrap().as_str(), KEY);
         assert!(forget(n) && !forget(n));
         assert!(build(n, 1).is_none() && !is_drawn(n));
+    }
+
+    #[test]
+    fn it_waits_on_a_connection_that_was_made_not_to() {
+        let _alone = alone();
+        let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+        ours.set_nonblocking(true).unwrap();
+        let later = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            theirs.write_all(b"{\"parameters\":{\"recovery_key\":\"cbde\"}}\0").unwrap();
+            theirs
+        });
+        let answer = read_answer(&mut ours);
+        assert!(answer.starts_with(r#"{"parameters":{"recovery_key":"#), "{answer}");
+        // And it is handed on as it came.
+        assert_eq!(std::io::Read::read(&mut ours, &mut [0]).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+        drop(later.join().unwrap());
     }
 
     #[test]
