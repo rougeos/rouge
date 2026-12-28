@@ -2352,6 +2352,55 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def t_system_menu():
+    """G43 (task T2200): the desktop's system menu with nobody at the computer
+    (os/tests/system-menu-guest.py, which the lab's computer runs too), and
+    Restart chosen in it at the end."""
+    title = "The system menu: its rows do what they say, by the keys and by the pointer, and a screen reader is told of each"
+    crit = ("In one session by the keys and in one by the pointer: a screen reader finds the menu's rows by their names and "
+            "is told of each in turn; Settings opens with the keyboard; Lock Screen locks and the password opens it; with work "
+            "under way Sign Out asks, and Cancel leaves the session, its windows and the work; with none it signs out with no "
+            "question and the person's folder is closed. Escape gives the keyboard back. Then Restart, by the keys: the computer "
+            "starts again. Sleep and Shut Down are read and not chosen")
+    here = os.path.dirname(os.path.abspath(__file__))
+    user, password, folder = "g43", f"g43-{os.urandom(6).hex()}", "/run/g43"
+    ev, checks, up = [], {}, False
+    t0 = time.time()
+    v = vm(overlay("G43"), "G43", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"])
+    try:
+        v.start()
+        v.login(300)
+        v.run(f"mkdir -p {folder}", check=True)
+        push_file(v, os.path.join(here, "system-menu-guest.py"), f"{folder}/system-menu-guest.py")
+        v.run(f"NEWPASSWORD={password} rouge-accounts create {user} --size 1G", check=True)
+        _, was = v.run("cat /proc/sys/kernel/random/boot_id")
+        # Its output goes to the disk, which the restart leaves.
+        said, mark = "/var/tmp/g43", v.mark()
+        v.send(f"\nprintf '%s\\n%s\\n' {user} {password} | python3 -I {folder}/system-menu-guest.py --restart > {said} 2>&1; echo G43-\"ended\"\n")
+        # The computer goes, or the program ends without having chosen Restart.
+        p, _ = v.wait([LOGIN, r"G43-ended"], 600, since=mark)
+        up = p == LOGIN and relogin(v, mark)
+        if p is not None:
+            _, out = v.run(f"cat {said}; rm -f {said}")
+            out = out.replace("\r", "")
+            for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+                checks[n] = ok == "True" and checks.get(n, True)
+            ev.append(out[-12000:])
+            _, now = v.run("cat /proc/sys/kernel/random/boot_id")
+            checks["Restart, chosen in the menu, starts the computer again"] = up and now.strip() != was.strip() and "restart: chosen" in out
+            _, said_of = v.run(f"journalctl -b {'-1' if up else '0'} -o short-monotonic --no-pager -u 'rouge-session@*' -u rouge-leave | tail -40 | cut -c1-240")
+            ev.append(f"--- the journal\n{said_of}")
+        checks["ran to its end"] = p is not None
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}".replace(password, "(the password)"))
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G43 took {time.time() - t0:.0f} s")
+    record("G43", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_app_view():
     """G28 (task T1983): with two people signed in as in G27, what an app of one
     can learn about the other's programs, and a dev environment's container too
