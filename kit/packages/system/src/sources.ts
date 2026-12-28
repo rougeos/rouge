@@ -392,6 +392,44 @@ const artwork: HelperSource<MediaArtwork> = { family: "player", name: "player.ar
 /** The player family: the media player shown, and its song's picture. */
 export const player = { current, artwork } as const;
 
+/** An icon that an app asks to have in the bar, so that a person sees that it runs. */
+export interface StatusIcon {
+  /** Never given to another icon while the helper runs. */
+  readonly id: number;
+  /** The app's id, found from its sandbox and never from what it says: name the icon by it. */
+  readonly appId: string;
+  /** What the app says of the icon, on one line, bounded and with no control characters. Any words, another
+   *  app's name included: to be shown beside the app's own, never in its place. */
+  readonly title: string | undefined;
+  /** `passive`: the app has nothing to show now. `attention`: it asks to be looked at. */
+  readonly state: "active" | "attention" | "passive";
+  /** The app's picture for it; undefined where it sends none that can be drawn. */
+  readonly picture: MediaArtworkPixels | undefined;
+}
+
+const ICON_STATES: readonly StatusIcon["state"][] = ["active", "attention", "passive"];
+
+function readStatusIcons(json: unknown): readonly StatusIcon[] {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (Array.isArray(o.icons) ? o.icons : []) as readonly (Record<string, unknown> | null)[];
+  return rows.flatMap((row): StatusIcon[] => {
+    const id = numberOf(row?.id);
+    const state = ICON_STATES.find((s) => s === row?.state);
+    if (id === undefined || typeof row?.app !== "string" || state === undefined) {
+      return [];
+    }
+    const picture = (row.picture ?? {}) as Record<string, unknown>;
+    return [{ id, appId: row.app, title: typeof row.title === "string" ? row.title : undefined, state, picture: readMediaArtworkPixels(picture.side, picture.pixels) }];
+  });
+}
+
+const items: HelperSource<readonly StatusIcon[]> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
+
+/** The statusIcons family: the icons of the apps that ask for one, the oldest first. For the desktop's
+ *  bar alone: while it is watched, this session tells its apps that there is a place for them.
+ *  `unknown` while another program has that name. */
+export const statusIcons = { items } as const;
+
 const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
 
 /** The folders family: the person's Documents, Downloads and Projects. */
