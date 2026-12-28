@@ -5,7 +5,7 @@ status: in-progress
 owner: t2143-app-network
 area: os
 created: 2026-12-27
-updated: 2026-12-28T14:38Z
+updated: 2026-12-28T19:09Z
 parent: T1940
 ---
 
@@ -120,3 +120,15 @@ Lean: 1
   - All is in local commits, not pushed. The diff goes to the coordinator for reading. G35 in its new form has not run yet.
 - 2026-12-28T14:37Z Read by the coordinator and pushed: cd76721c2, run 52316840974 (the image and G35 in its new form). Both outside readings go beside it; the code stays as it is meanwhile.
 - 2026-12-28T14:38Z The coordinator, after reading: this piece does not land on main before the relay that finds devices at home (T2333), or before the owner has said that it may. Finding a TV, a printer or a game at home would stop working until then, and a person notices that.
+- 2026-12-28T14:43Z G35 as pushed would have stopped after its new check: the size that came back had taken the name of the look before it. Repaired in the test alone and pushed (run 52317963597); the run before it is cancelled.
+  - Every part of the test was run with stand-in answers: the old file stops there, the new one runs to its end in all five.
+  - Review points repaired come in one more push, after this run and the second reading.
+- 2026-12-28T15:40Z One check of the image test is red and being repaired; it goes into the round of repairs that is under way.
+- 2026-12-28T16:57Z Two commits for the coordinator to read, on the branch and not pushed: the review points repaired, and the red check repaired.
+  - Both build without a warning and pass their tests. The source checks pass.
+  - The image test has new checks for each repair. It has not run on an image yet.
+- 2026-12-28T17:08Z The range is read and approved. The push waits for the coordinator's word, as the hosted machines are in use.
+  - The check of containers is stricter now.
+- 2026-12-28T17:53Z All local runs on the final tree are green. The push waits for the coordinator's word.
+- 2026-12-28T19:08Z The twenty-first joint branch is merged into the work branch, locally. Three lists had a new line on both sides; both are kept. The source checks are green. The coordinator reads the merge before the push.
+- 2026-12-28T19:09Z Pushed with the twenty-first joint branch merged in; run 52365314623 builds the image and runs G35.

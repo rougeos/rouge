@@ -5,8 +5,7 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:50Z
-blocked: Waits for a third app source (T1600): with two, there is no other source that could be silent before the good one.
+updated: 2026-12-28T19:25Z
 parent: T516
 ---
 
@@ -34,3 +33,6 @@ First it is tried with the apps service itself, which people's installs go throu
 - 2026-12-27T07:50Z Waits: the fault needs a second source beside the app's own that is silent and a third that has the runtime; the images have two sources at most, so no computer can be in it yet.
   - Design, numbers and a simpler way to try first are in build/t1987/design.md.
 - 2026-12-27T07:50Z blocked: Waits for a third app source (T1600): with two, there is no other source that could be silent before the good one.
+- 2026-12-28T19:17Z The third source is on main (Flatport, T1600), so there is now a source that can be silent before the good one. The design is written (build/t1987/design.md); this can be built.
+- 2026-12-28T19:17Z unblocked
+- 2026-12-28T19:25Z started

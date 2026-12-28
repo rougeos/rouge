@@ -1,11 +1,11 @@
 ---
 id: T826
 title: Dev environments: how a person links an app to one, designed before it is built
-status: in-progress
-owner: t826-dev-env
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T14:24Z
+updated: 2026-12-28T19:14Z
 ---
 
 ## Goal
@@ -168,3 +168,11 @@ Lean: 1
 - 2026-12-28T14:24Z checked: Taking a link away says what happens to a connection that is already open
 - 2026-12-28T14:24Z checked: What the person sees is agreed with the apps coordinator: where a link is made, its entry in the apps menu, how a window and a terminal show their environment
 - 2026-12-28T14:24Z checked: A link follows the environment through a rename and a restart
+- 2026-12-28T16:04Z Nobody is at work on this task, on purpose: the design is finished. Its page is ready and goes into the repository with tonight's last landing, as specs/43-dev-environments.md; then this task is closed.
+- 2026-12-28T16:04Z assigned: os-coordinator
+- 2026-12-28T17:45Z blocked: The design is finished; its page goes into the repository with the twentieth joint branch, whose tests run now. Then this task is closed.
+- 2026-12-28T19:14Z done
+
+## Result
+
+The design is a page of the repository (c679471ad): specs/43-dev-environments.md. The pieces are T2352 to T2356.
