@@ -128,8 +128,8 @@ SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.sl
 env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, KIT_FAKE_UNITS=units, MALLOC_ARENA_MAX="2")
 
 
-def between(path, word, act, sent=None):
-    """The bus at `path`, by way of this process: `act` is told each time a helper sends `word`, with
+def between(path, word, act, sent=None, to=bus_path):
+    """The bus (at `to`) at `path`, by way of this process: `act` is told each time a helper sends `word`, with
     how many times that makes, and holds everything until it returns. True ends the connection. All
     that a helper sends is added to `sent`."""
     taker = socket.socket(socket.AF_UNIX)
@@ -142,7 +142,7 @@ def between(path, word, act, sent=None):
         while True:
             its = taker.accept()[0]
             bus = socket.socket(socket.AF_UNIX)
-            bus.connect(bus_path)
+            bus.connect(to)
             is_over = False
             while not is_over:
                 for end, other in ((its, bus), (bus, its)):
@@ -1163,12 +1163,16 @@ try:
     report(first == "fake-player: called Pause" and took < 1, "pause-all-behind-no-slow-one", f"{first} after {took:.2f} s")
     report(answers.get(63) == "superseded" and answers.get(64) == "done" and calls == ["Next", "Pause"], "pause-all-takes-back-a-waiting-play", f"{answers}, {calls}")
 
-    # Asked before the players are known: they are read, and then paused.
+    # Asked while the bus is still being asked who is there: they are read, and then paused.
     for n in ("one", "two"):
         names[n].tell({"status": "Playing"})
         names[n].called()
     close(helper)
-    helper, out = start_helper(its)
+    path, asked = os.path.join(state, "all-slow-to-list"), threading.Event()
+    between(path, b"ListNames", lambda n: asked.set() or time.sleep(1), to=os.path.join(state, "all-bus"))
+    helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+    assert asked.wait(5), "the helper did not ask who is there"
+    time.sleep(0.2)
     a, _ = write(helper, out, 65, "pauseAll", None)
     calls = {n: names[n].called() for n in ("one", "two", "rest")}
     report(a and a["result"] == "done" and calls == {"one": ["Pause"], "two": ["Pause"], "rest": []}, "pause-all-before-they-are-known", f"{json.dumps(a)}, {json.dumps(calls)}")
@@ -1261,6 +1265,11 @@ try:
     send(helper, {"watch": ["player.artwork"]})
     line = out.json(2.0)
     report(first == {"source": SOURCE, "state": "unknown"} and line == {"source": "player.artwork", "state": "noService"}, "a-watch-during-a-later-try", json.dumps(line))
+    # And a pause of all that waits for the players is told that there is nobody to ask (T2489).
+    while tries.get(timeout=10) < 3:
+        pass
+    a, _ = write(helper, out, 67, "pauseAll", None, 4.0)
+    report(a == {"source": SOURCE, "write": 67, "result": "unavailable"}, "pause-all-of-a-bus-that-goes", json.dumps(a))
     # Once it has followed one, the bus's end is its own: the package starts another helper.
     send(helper, {"watch": []})
     pid = bus_at(path)

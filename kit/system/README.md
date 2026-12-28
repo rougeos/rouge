@@ -391,7 +391,7 @@ nothing has to be put together from what a player said and what it answered.
   - They are asked side by side, apart from the one call at a time above: one that does not answer in
     2 seconds holds up no other, and the answer is `unknown` with how many did not say that they paused.
   - The presses that wait are `superseded`, so that no play starts one after it. Said before the players
-    are known, it waits until they are.
+    are known, it waits until they are; with no bus to ask, or one that goes first, it is `unavailable`.
 - **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
   `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
   connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is

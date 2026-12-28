@@ -311,7 +311,10 @@ async fn follow(
         match event {
             None | Some(Event::Signal(_)) => {}
             // It may end before its list fails for that.
-            Some(Event::BusEnded) => return starting.is_none().then(bus::ended),
+            Some(Event::BusEnded) => {
+                writes.give_up_all();
+                return starting.is_none().then(bus::ended);
+            }
             Some(Event::Listed(listed)) => {
                 reads.ended(BUS);
                 let changed = changed_since.take().unwrap_or_default();
@@ -335,7 +338,10 @@ async fn follow(
                         }
                         starting.get_or_insert(new);
                     }
-                    Err(failure) if starting.is_none() => return Some(failure),
+                    Err(failure) if starting.is_none() => {
+                        writes.give_up_all();
+                        return Some(failure);
+                    }
                     // Those kept stay, and it is read again, by the rules of any read.
                     Err(_) => reads.want(BUS, Instant::now()),
                 }
@@ -789,6 +795,13 @@ impl Writes {
     fn supersede_waiting(&mut self) {
         for (id, _, _) in self.waiting.drain(..) {
             lines::send(&answer(Some(id), json!({ "result": "superseded" })));
+        }
+    }
+
+    /// The bus went before the players were known: the pauses of all that wait reach nobody.
+    fn give_up_all(&mut self) {
+        for id in self.all.drain(..) {
+            lines::send(&answer(Some(id), json!({ "result": "unavailable" })));
         }
     }
 
