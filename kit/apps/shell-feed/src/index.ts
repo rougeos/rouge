@@ -27,8 +27,10 @@
 //   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`.
 //
 // - For the piece that starts the last session's apps again (`restoresApps`, T426), the state line
-//   also says `"restore":{"start":["org.example.Mail"],…}`: the apps to start now, in that order. Each
-//   stays there until the program says `{"restore":"started","id":"…"}` or `"failed"`.
+//   also says `"restore":{"start":["org.example.Mail"],"offer":[],…}`: the apps to start now, in that
+//   order, and those that did not come back by themselves and are offered to the person. Each of the
+//   first stays there until the program says `{"restore":"started","id":"…"}` or `"failed"`; the offer
+//   until it says `{"restore":"open"}` or `"dismiss"`, 7 days at most.
 //
 // - For the piece that has the column (`area`, T1731), the state line also says
 //   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
@@ -178,6 +180,8 @@ const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
 const switcherListeners = new Set<(state: SwitcherState | undefined) => void>();
 let switcher: SwitcherState | undefined;
+const offerListeners = new Set<(offer: readonly string[]) => void>();
+let appsOffered: readonly string[] = [];
 let area: DesktopArea | undefined;
 const desktopListeners = new Set<(row: DesktopRow | undefined) => void>();
 let desktops: DesktopRow | undefined;
@@ -219,8 +223,10 @@ function publishLauncher(state: LauncherState, openings: number | undefined): vo
   events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
 }
 
+const isSameList = (one: readonly string[], other: readonly string[]) => one.length === other.length && one.every((id, i) => id === other[i]);
+
 function publishAppsToStart(start: readonly string[]): void {
-  if (start.length === appsToStart.length && start.every((id, i) => id === appsToStart[i])) {
+  if (isSameList(start, appsToStart)) {
     return;
   }
   appsToStart = start;
@@ -244,6 +250,14 @@ function questionOf(value: unknown): QuestionFeed | undefined {
   const { press, counts } = (judged !== null && typeof judged === "object" ? judged : {}) as { press?: unknown; counts?: unknown };
   return { mayShow: mayShow === true, hidden: typeof hidden === "number" ? hidden : 0, up: typeof up === "string" ? up : undefined, isAsked: asked === true,
     judged: typeof press === "number" ? { press, counts: counts === true } : undefined };
+}
+
+function publishAppsOffered(offer: readonly string[]): void {
+  if (isSameList(offer, appsOffered)) {
+    return;
+  }
+  appsOffered = offer;
+  offerListeners.forEach((listener) => listener(offer));
 }
 
 function publishCanLock(value: boolean): void {
@@ -336,9 +350,9 @@ function areaOf(value: unknown): DesktopArea | undefined {
 }
 
 /** The apps a line says are to be started; none for one that is not understood. */
-function appsToStartOf(value: unknown): readonly string[] {
-  const start = value !== null && typeof value === "object" ? (value as { start?: unknown }).start : undefined;
-  return Array.isArray(start) ? start.filter((id): id is string => typeof id === "string") : [];
+function restoreListOf(value: unknown, field: "start" | "offer"): readonly string[] {
+  const list = value !== null && typeof value === "object" ? (value as Record<string, unknown>)[field] : undefined;
+  return Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : [];
 }
 
 /** The focus a line names, or undefined for a line that names none or is not understood. */
@@ -416,7 +430,8 @@ function openFeed(): void {
       publishQuestion(questionOf(message.question));
     }
     if ("restore" in message) {
-      publishAppsToStart(appsToStartOf(message.restore));
+      publishAppsToStart(restoreListOf(message.restore, "start"));
+      publishAppsOffered(restoreListOf(message.restore, "offer"));
     }
     if ("area" in message) {
       publishArea(areaOf(message.area));
@@ -517,6 +532,27 @@ export function watchAppsToStart(listener: (start: readonly string[]) => void): 
   openFeed();
   restoreListeners.add(listener);
   return { now: appsToStart, stop: () => restoreListeners.delete(listener) };
+}
+
+/** The apps of the last session that are offered to the person, and each change of the list; returns
+ *  the way to stop. */
+export function watchAppsOffered(listener: (offer: readonly string[]) => void): { readonly now: readonly string[]; readonly stop: () => void } {
+  openFeed();
+  offerListeners.add(listener);
+  return { now: appsOffered, stop: () => offerListeners.delete(listener) };
+}
+
+/** The person's answer to the offer: they want the apps, or none of them. */
+export function sayOfOffer(word: "open" | "dismiss"): void {
+  const fd = shellFeed();
+  if (fd === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ restore: word })}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of the offer: ${(e as Error).message}`);
+  }
 }
 
 /** Says of an app that was to be started that it runs, or that it could not be or has ended. */

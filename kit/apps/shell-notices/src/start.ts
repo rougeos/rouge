@@ -8,7 +8,7 @@
 // helper ends.
 import { log } from "@rouge-kit/react/platform";
 import { giveTables } from "@rouge-kit/shell-db";
-import { watchDesktopArea, watchLocked } from "@rouge-kit/shell-feed";
+import { sayOfOffer, watchAppsOffered, watchDesktopArea, watchLocked } from "@rouge-kit/shell-feed";
 import { apps, current, notices as said, power, storage, takeAppNotices, watch, type Source } from "@rouge-kit/system";
 import { followApps } from "./appNotices.ts";
 import { createNotices, NOTICE_TABLES, type Notices } from "./rules.ts";
@@ -41,7 +41,7 @@ function later(run: () => void, ms: number): () => void {
 async function start(): Promise<Notices> {
   // Before the first wait: a part that asks for the notices may query them in the same render.
   const store = await giveTables(NOTICE_TABLES);
-  const notices = createNotices(store, Date.now);
+  const notices = createNotices(store, Date.now, sayOfOffer);
 
   // The lock first: until the compositor has said, nothing is shown or counted as seen.
   notices.setLocked(watchLocked(notices.setLocked).now !== false);
@@ -58,6 +58,21 @@ async function start(): Promise<Notices> {
   watch(apps.runs, ends);
   watch(apps.names, ends);
   ends();
+
+  // The offer of the apps the person had open: told once it is known which of them are still here.
+  let offered: readonly string[] = [];
+  const tellOffer = () => {
+    const names = current(apps.names);
+    if (offered.length === 0 || (names.kind === "value" && names.value.isWhole)) {
+      notices.offer(offered, id => names.kind === "value" && names.value.apps.has(id));
+    }
+  };
+  offered = watchAppsOffered(list => {
+    offered = list;
+    tellOffer();
+  }).now;
+  watch(apps.names, tellOffer);
+  tellOffer();
 
   followApps({
     notices,
