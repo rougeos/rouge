@@ -30,15 +30,23 @@ enum Item {
 thread_local! {
     /// Each item with the hash of the stack up to it.
     static STACK: RefCell<Vec<(Item, u64)>> = const { RefCell::new(Vec::new()) };
-    /// The window fills the display, so it has no corners of its own.
+    /// The window fills the display.
     static IS_SQUARE: Cell<bool> = const { Cell::new(false) };
 }
 
-/// A view run starts. `is_square`: the window is maximized or full screen. A tiled one is not
-/// told apart, and keeps its clearance.
+/// What macOS rounds a window's corners by, in points, where the app declares no radius
+/// (measured: kit/docs/scrolling.md, "Insets").
+const MACOS_CORNER: f32 = 16.0;
+
+/// A view run starts. `is_square`: the window fills the display, so it has no corners of its own.
+/// A tiled one is not told apart, and keeps its clearance.
 pub(crate) fn begin(is_square: bool) {
     STACK.with_borrow_mut(Vec::clear);
     IS_SQUARE.set(is_square);
+    // A window of macOS's own: its lower corners (the upper ones are under the title bar).
+    if cfg!(target_os = "macos") && !is_square {
+        push(Item::Frame("kit-root".into(), [0.0, 0.0, MACOS_CORNER, MACOS_CORNER]));
+    }
 }
 
 /// What a subtree built now depends on, for the memo that may keep it.

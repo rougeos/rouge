@@ -1044,7 +1044,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     h.program.last_env.set(Some(env));
-    crate::corners::begin(cx.is_maximized() || cx.is_full_screen());
+    // A maximized window of macOS's keeps its corners.
+    crate::corners::begin(cx.is_full_screen() || (cx.is_maximized() && !cfg!(target_os = "macos")));
     crate::window::before_build(h.slot, cx);
     crate::window::read_parent(h);
     #[cfg(feature = "overlay-surfaces")]
