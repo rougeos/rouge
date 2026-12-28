@@ -21,6 +21,9 @@ interface Case {
 
 const SENTENCE = "오늘은 날씨가 정말 좋아서 산책을 갔어요";
 const SENTENCE_LINES = "오늘은 날씨가\n정말 좋아서\n산책을 갔어요";
+// The last line a clamp keeps is cut where its ellipsis leaves room, inside a word too: only the
+// first line's end is given by hand.
+const CLAMP_LINES = "오늘은 날씨가\n정말 좋아서 산책을 갔어요";
 const LONG = "대한민국임시정부수립기념사업회";
 const LONG_LINES = "대한민국임시정부\n수립기념사업회";
 
@@ -123,7 +126,7 @@ const App: FC = () => (
     <Column>
       <Pair>
         <Box testID="clamp" className="w-[135px]"><Clamped>{SENTENCE}</Clamped></Box>
-        <Box testID="clamp-want" className="w-[135px]"><Clamped>{SENTENCE_LINES}</Clamped></Box>
+        <Box testID="clamp-want" className="w-[135px]"><Clamped>{CLAMP_LINES}</Clamped></Box>
       </Pair>
       {AREAS.map(value => (
         <Pair key={value.id}>
