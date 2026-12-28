@@ -4,6 +4,7 @@ import sys
 
 TI, TY, ST, TK, AC = "src/text_input.rs", "src/typing.rs", "src/state.rs", "src/toolkit.rs", "src/accents.rs"
 EN, EL, LI = "src/engine.rs", "src/engine_line.rs", "src/engine_limits.rs"
+WL = "src/word_list.rs"
 # Name: what is replaced in which file, and a part of the line it is to turn red.
 FAULTS = {
     "before-commit": ([(TI, "        if !is_commit {\n            return;\n        }\n", "")], "a field counts from its commit"),
@@ -34,6 +35,21 @@ FAULTS = {
     "saves-each": ([(TY, "        if self.typing.saves.is_some() {\n            return;\n        }\n", "")], "what it learned is written down"),
     "killed-at-once": ([(EN, "        self.is_leaving = true;\n", "        self.is_leaving = false;\n")], "it ends by itself"),
     "never-killed": ([(EN, "                    let _ = child.kill();\n                }\n                child.wait()", "                }\n                child.wait()")], "one that does not is ended"),
+    # word_list.py
+    "wl-password": ([(TY, "(!field.kind.is_secret && !self.question_has_keyboard())", "(!self.question_has_keyboard())")], "it goes as the field becomes a password's"),
+    "wl-locked": ([(WL, "        let place = self.typing_offers().and_then(|_| self.text_place());\n", "        if self.lock.is_shut() {\n            return;\n        }\n        let place = self.typing_offers().and_then(|_| self.text_place());\n")], "it is never on the locked screen"),
+    "wl-not-drawn": ([(WL, "        } else if is_drawn {\n            self.kept_show", "        } else {\n            self.kept_show")], "nothing said drawn it is not seen"),
+    "wl-old-stays": ([(WL, "OLD: Duration = Duration::from_millis(150)", "OLD: Duration = Duration::from_millis(1500)")], "an old list goes after a while"),
+    "wl-walks": ([(WL, "list.caret.filter(|_| !list.is_first)", "list.caret.filter(|_| false)")], "it stays where the word began"),
+    "wl-shadow": ([(WL, "    taken.and_then(|r| r.intersection(whole)).filter(|r| !r.is_empty()).unwrap_or(whole)", "    let _ = taken;\n    whole")], "with a shadow around it"),
+    "wl-any-press": ([(WL, " && std::mem::take(&mut list.is_pressed) {", " {")], "a choice with no press on the list"),
+    "wl-any-list": ([(WL, "n == list.kept.number() && ", "n > 0 && ")], "a word of an older list"),
+    "wl-press-ends": ([(ST, "            if !is_on_words {\n                self.typing_breaks_off();", "            if true {\n                self.typing_breaks_off();")], "a press on it ends neither"),
+    "wl-told-to-all": ([("src/feed.rs", "        if words {\n            v[\"words\"]", "        if words || true {\n            v[\"words\"]")], "and no other piece is"),
+    "wl-keyboard": ([("src/kept.rs", "current().keyboard_interactivity = KeyboardInteractivity::None", "current().keyboard_interactivity = KeyboardInteractivity::Exclusive")], "the keyboard stays with the app"),
+    "wl-no-text": ([(WL, "text: caret.is_none().then(", "text: false.then(")], "with no caret it is told"),
+    "wl-no-room": ([(WL, "(was_above || below.saturating_add(size.h) > end.y)", "was_above")], "with no room below it stands above"),
+    "wl-died": ([("src/kept.rs", "            if self.kept_piece(whose) == Some(i) {\n                self.kept_hide(whose);", "            if self.kept_piece(whose) == Some(i) {")], "its end takes the list alone"),
     # typing.py
     "keys-overtake": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Key(code, state, time, field, std::time::Instant::now())) {\n", "        if false {\n")], "are done after it, in order"),
     "click-overtakes": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Button(button, state, time)) {\n", "        if false {\n")], "are done after it, in order"),
