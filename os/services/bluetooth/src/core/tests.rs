@@ -552,3 +552,17 @@ fn a_keyboard_that_is_listed_late_keeps_bluetooth_off() {
     bed.until("off", |t| t.person.as_ref().filter(|w| w.power == Power::Off).map(drop));
     assert!(!bed.world(|w| w.is_powered));
 }
+
+#[test]
+fn switched_off_stays_off_when_the_adapter_is_switched_on_by_another_once_each_time() {
+    let bed = bed("came-on", Some("yes"), |_| {});
+    bed.until("off", |t| t.person.as_ref().filter(|w| w.power == Power::Off).map(drop));
+    // As after an aeroplane key pressed twice.
+    bed.change(|w| w.is_powered = true);
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!bed.world(|w| w.is_powered));
+    // At once again: it is left on.
+    bed.change(|w| w.is_powered = true);
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(bed.world(|w| w.is_powered));
+}

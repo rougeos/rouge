@@ -40,6 +40,9 @@ const RETRY: Duration = Duration::from_secs(30);
 /// How long after the start a keyboard may still be on its way to the kernel's
 /// list, before Bluetooth is switched on for want of one.
 const SETTLE: Duration = Duration::from_millis(if cfg!(test) { 600 } else { 5000 });
+/// An adapter that comes on again this soon after it was switched off again
+/// is left on: nobody is fought with.
+const AGAIN: Duration = Duration::from_secs(10);
 const ERROR_REJECTED: &str = "org.bluez.Error.Rejected";
 const ERROR_CANCELED: &str = "org.bluez.Error.Canceled";
 /// The one bit that the service keeps: the person switched Bluetooth off.
@@ -107,6 +110,9 @@ pub struct Core {
     /// A look that is owed whether or not somebody watches.
     later: Option<Instant>,
     settled: Instant,
+    /// The adapter as it was last seen, and whether it was on.
+    seen: Option<(String, bool)>,
+    switched_off_again: Option<Instant>,
     /// Switched off by the person, and kept.
     is_off_kept: bool,
     /// An adapter that has come is still to be set as the person left it.
@@ -139,6 +145,8 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys
         watching: 0,
         later: None,
         settled: Instant::now() + SETTLE,
+        seen: None,
+        switched_off_again: None,
         is_off_kept,
         is_to_be_set: true,
         was_on_for_keyboard: false,
@@ -283,12 +291,23 @@ impl Core {
     async fn set_power_as_left(&mut self) {
         let Some(picture) = &self.picture else { return };
         let Some(adapter) = &picture.adapter else { return };
-        if !self.is_to_be_set {
-            return;
-        }
         let needs_keyboard = !self.besides.has_keyboard
             && picture.devices.iter().any(|d| d.is_paired && model::kind_of(&d.icon) == Kind::Keyboard);
         let (path, is_powered) = (adapter.path.clone(), adapter.is_powered);
+        let came_on = is_powered && self.seen.as_ref().is_some_and(|(p, was_on)| *p == path && !was_on);
+        self.seen = Some((path.clone(), is_powered));
+        if !self.is_to_be_set {
+            // Somebody else's switching on: an aeroplane key that was pressed
+            // twice has BlueZ do it. What the person chose holds.
+            if came_on && self.is_off_kept {
+                if needs_keyboard {
+                    self.was_on_for_keyboard = true;
+                } else {
+                    self.switch_off_again(&path).await;
+                }
+            }
+            return;
+        }
         self.was_on_for_keyboard = self.is_off_kept && needs_keyboard;
         let wanted = !self.is_off_kept || needs_keyboard;
         if wanted && !is_powered && self.besides.is_held_off {
@@ -311,6 +330,22 @@ impl Core {
             return;
         }
         self.is_to_be_set = false;
+        self.seen = Some((path, wanted));
+        self.picture = self.bus.read().await.ok();
+    }
+
+    async fn switch_off_again(&mut self, path: &str) {
+        if self.switched_off_again.is_some_and(|at| at.elapsed() < AGAIN) {
+            log!("rouge-bluetooth: the adapter came on again at once: it is left on");
+            return;
+        }
+        log!("rouge-bluetooth: the adapter came on while Bluetooth is switched off: it is switched off again");
+        self.switched_off_again = Some(Instant::now());
+        if let Err(e) = self.bus.set_powered(path, false).await {
+            log!("rouge-bluetooth: a call did not succeed: {}", e.name());
+            return;
+        }
+        self.seen = Some((path.to_owned(), false));
         self.picture = self.bus.read().await.ok();
     }
 
