@@ -54,6 +54,9 @@ test("words are the package's, and a new one is read as the interface says", () 
   assert.equal(state.disks[0].volumes[0].state, "notReadable");
   assert.equal(state.disks[0].volumes[0].readOnly, "other");
 
+  newer.disks[0].volumes[0].read_only = "hibernated";
+  assert.equal(readDisksFile(JSON.stringify(newer)).state.disks[0].volumes[0].readOnly, "hibernated");
+
   const ended = stateOf("state-ejected-done");
   Object.assign(ended.ejected[0], { end: "parked", asked_by: "timer" });
   const [entry] = readDisksFile(JSON.stringify(ended)).state.ejected;

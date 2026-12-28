@@ -17,7 +17,10 @@ export type DiskKind = "stick" | "disk" | "card" | "optical";
  *  broken, and never offer to erase it because of this. */
 export type VolumeState = "closed" | "opening" | "open" | "closing" | "encrypted" | "notReadable" | "failed";
 
-export type ReadOnly = "switch" | "fileSystem" | "notClean" | "fault" | "other";
+/** `notClean`: another computer did not close it properly, or nobody can tell whether a Windows sleeps
+ *  on it. `hibernated`: one does. A change made here before it wakes would be lost, so its disk is only
+ *  read; its Restart ends that, and its Shut Down often does not. */
+export type ReadOnly = "switch" | "fileSystem" | "notClean" | "hibernated" | "fault" | "other";
 
 /** `soon`: about to be closed because nobody uses it: who only looks lets go now. `closed`: it was
  *  closed for that, and is opened at its next use. `other`: a word that is newer than this: let go, and
@@ -185,7 +188,7 @@ const KINDS: Readonly<Record<string, DiskKind>> = { stick: "stick", disk: "disk"
 const STATES: Readonly<Record<string, VolumeState>> = {
   closed: "closed", opening: "opening", open: "open", closing: "closing", encrypted: "encrypted", not_readable: "notReadable", failed: "failed",
 };
-const READ_ONLY: Readonly<Record<string, ReadOnly>> = { switch: "switch", file_system: "fileSystem", not_clean: "notClean", fault: "fault" };
+const READ_ONLY: Readonly<Record<string, ReadOnly>> = { switch: "switch", file_system: "fileSystem", not_clean: "notClean", hibernated: "hibernated", fault: "fault" };
 const ASKED: Readonly<Record<string, AskedBy>> = { person: "person", sign_out: "signOut", shutdown: "shutdown" };
 const RESTS: Readonly<Record<string, VolumeRest>> = { soon: "soon", closed: "closed" };
 const SAFETY: Readonly<Record<string, TakingOut["now"]>> = { safe: "safe", not_safe: "notSafe", not_known: "notKnown" };
