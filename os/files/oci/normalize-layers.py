@@ -89,6 +89,7 @@ def rewrite_layer(src, dst, keep_checksum, keep_dot, dates):
                 member.mtime = dates.pop(strip_dot(member.name), member.mtime)
                 times[member.name] = member.mtime
             elif member.islnk():
+                # A KeyError, which stops the build, for a target that is not in this layer.
                 member.mtime = times[member.linkname]
             if member.isreg():
                 tout.addfile(member, tin.extractfile(member))
