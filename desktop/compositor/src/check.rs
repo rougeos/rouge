@@ -16,14 +16,16 @@
 //! - **The sign-in screen** has nothing of this: what the lock asks here goes on to
 //!   greet.rs there.
 //! - **The service's words of a change between two people** come on this connection too,
-//!   at any moment, and are between.rs's.
+//!   at any moment, and are between.rs's. So do those of a question for an administrator
+//!   (administrator.rs), whose answers have its number: no such answer opens the lock.
 //!
 //! The log has what was answered, and never what was asked.
 
 use std::{fmt::Display, path::PathBuf, time::Duration};
 
 use crate::{
-    accounts_line::{AccountsLine, Holder},
+    accounts_line::{AccountsLine, Holder, TURN},
+    administrator,
     between::{Step, Word},
     greet::Greet,
     lock::{Event, Sign, since_boot},
@@ -38,7 +40,9 @@ pub const SOCKET: &str = "/run/rouge/accounts-check";
 /// (30 s), and 5 s to spare. A sign-in has it until its first step, which comes after
 /// 5 s for the try before it, and then a limit for each (greet.rs, `Step::limit`).
 pub const LIMIT: Duration = Duration::from_secs(45);
-pub const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: 256, said: Comp::check_said, lost: Comp::check_lost };
+/// The longest line of the service's, without its end: a question's, with all its names.
+pub const LONGEST: usize = 8 * 1024 - 1;
+pub const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: LONGEST, said: Comp::check_said, lost: Comp::check_lost };
 
 pub const ELSE: &str = "the service said something else";
 
@@ -47,8 +51,19 @@ pub const ELSE: &str = "the service said something else";
 #[serde(untagged)]
 pub enum Said {
     Word(Word),
+    Question(administrator::Word),
     Step(Step),
-    Answer(Answer),
+    Answer(Answered),
+}
+
+/// An answer, and the number of the question that the password was for: none for the lock's check
+/// and for a change.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+pub struct Answered {
+    #[serde(default)]
+    pub question: Option<u64>,
+    #[serde(flatten)]
+    pub answer: Answer,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -125,8 +140,11 @@ impl Comp {
     fn check_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
         let answer = match serde_json::from_slice(line).map_err(|_| ELSE)? {
             Said::Word(word) => return self.between_word(word),
+            Said::Question(word) => return self.asking_word(word),
             Said::Step(step) => return self.between_step(step),
-            Said::Answer(answer) => answer,
+            Said::Answer(Answered { question: None, answer }) => answer,
+            // No password has been sent for one.
+            Said::Answer(Answered { question: Some(_), .. }) => return Err(TURN),
         };
         if let Answer::Ready { people, others } = answer {
             self.check.line.answers()?;
@@ -233,6 +251,21 @@ mod tests {
         assert_eq!(read("{\"answer\":\"unavailable\",\"reason\":\"memory\"}\n").unwrap(), Answer::Unavailable { reason: "memory".into() });
         for other in ["", "right", "\"right\"", "{}", "{\"answer\":\"Right\"}", "{\"answer\":\"yes\"}", "{\"answer\":\"wrong\"}", "{\"answer\":true}"] {
             assert!(read(other).is_err(), "{other}");
+        }
+    }
+
+    #[test]
+    fn an_answer_to_a_question_is_no_check() {
+        let question = |line: &str| match serde_json::from_str(line) {
+            Ok(Said::Answer(Answered { question, answer: Answer::Right })) => Some(question),
+            Ok(other) => panic!("{line}: {other:?}"),
+            Err(_) => None,
+        };
+        assert_eq!(question(r#"{"answer":"right"}"#), Some(None));
+        assert_eq!(question(r#"{"answer":"right","question":18446744073709551615}"#), Some(Some(u64::MAX)));
+        // Nor is one whose number cannot be read.
+        for other in [r#"{"answer":"right","question":"7"}"#, r#"{"answer":"right","question":-7}"#, r#"{"question":7.5,"answer":"right"}"#, r#"{"answer":"right","question":{}}"#] {
+            assert_eq!(question(other), None, "{other}");
         }
     }
 }

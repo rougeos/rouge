@@ -438,7 +438,7 @@ impl Comp {
     /// Whether the desktop is where somebody can see it: not behind the lock or
     /// another session, nor with the screens dark (unused.rs) or all gone.
     /// Whatever the last frame showed then: there may be none after it.
-    fn is_desktop_seen(&self) -> bool {
+    pub fn is_desktop_seen(&self) -> bool {
         !(self.is_behind() || self.lock.is_shut() || self.unused.is_off() || self.screens.ids().all(|s| self.screens[s].is_dark))
     }
 

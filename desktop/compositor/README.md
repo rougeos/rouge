@@ -742,7 +742,7 @@ shares no build with the renderer.
   - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
     ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
     `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
-    to 60 s, and at once at a Return.
+    to 5 s, and at once at a Return.
   - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
     for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
     until the next key. While it is checked only Escape is taken.
@@ -778,16 +778,6 @@ shares no build with the renderer.
   - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
     Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
   - Keys are the computer's own layout, for everyone.
-  - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
-    ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
-    `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
-    to 5 s, and at once at a Return.
-  - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
-    for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
-    until the next key. While it is checked only Escape is taken.
-  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
-    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
-    says of it goes nowhere.
 - **From one person's screen to another's** (T2315; `src/between.rs`;
   [between-people-line.md](docs/proposals/between-people-line.md)). The account service alone changes who is in front.
   What it says to a compositor comes on the connection of the check, at any moment, each with a number; the sign-in
@@ -812,6 +802,13 @@ shares no build with the renderer.
     counts but Escape. 1.5 s after the service has begun there is a sign to wait, and before that nothing in the field's
     place. Escape gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The
     connection ends with it, so nothing that comes late has a way in.
+- **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
+  another person's network or device forgotten, one's own app data shown. The account service puts it to the
+  compositor in front, on the connection of the check, and will have the password for it from there. So far there are
+  only the words, and what follows from each: nothing can show a question, so the service is told that the words are not
+  known (`people`, version 1), and one that comes all the same is declined.
+  - Each has a number. An answer that has one is never taken for the lock's.
+  - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
@@ -2304,6 +2301,11 @@ What a client can and cannot do today:
   - It is ready when it has a buffer, asks for the keyboard exclusively and is on the top or the
     overlay layer. The shell asks for no keyboard to have it taken away, and for it again when it is
     ready for the next time.
+  - It shows the apps, or the list of shortcuts (T741): Command-? opens it with that. While it is open
+    each of the two keys goes to its own from the other, and puts its own away. The feed says what it is
+    to show (`launcherView`), and the piece draws it and says so. Kept, it is drawn with the apps, so the list
+    comes once it is drawn, or 50 ms later as it is; a key pressed meanwhile brings it at once and is
+    the panel's. The question mark is found by what the key types, on any layout that has one.
   - The key again, a press outside, the shell, the end of its process and another surface that takes
     the keyboard exclusively (a system prompt) close it, and its popups with it. The press outside does
     nothing else, as with a menu. The keyboard goes back to the window that had it, and to nobody if
@@ -2440,7 +2442,7 @@ What a client can and cannot do today:
     The method itself stays on. A switch between two methods of fcitx5's does not start it anew.
   - `"isForgettingWords": true` in the same file has what fcitx5 learned removed: it ends (or is killed after
     1 s), its folder of words goes, it starts again, and the compositor takes the word out of the file. That
-    and an account's first file are all that the compositor writes there.
+    and an account's first file are all that the compositor writes there. A file asks once, however often it is read.
   - After three ends within a minute it stays off until the person switches to it again.
   - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
   - The menu bar is told of the list, which is on, and why the keys type plain letters all the same, and says
@@ -2756,7 +2758,8 @@ What a client can and cannot do today:
     end means that nothing is paused. It is opened again after 1 s, then more slowly, or as the
     socket is made; a system with no such socket has no guard.
   - The question to the person is one piece's of the shell. While it is seen, all else is under a
-    plain color and takes no press.
+    plain color and takes no press. A program that does not draw what it is told for 20 s is ended,
+    and the question comes back with the next one.
 - Floods. A client that never reads is disconnected when its store is full, and its windows go in
   the same turn of the loop. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
