@@ -893,9 +893,17 @@ impl Comp {
     }
 
     /// **The one way a surface gets the keyboard:** none does while the screen is
-    /// locked, whoever asks (lock.rs).
+    /// locked, whoever asks (lock.rs); and while a layer surface holds it
+    /// exclusively, that one does, and the window it was for has it after.
     pub fn give_keyboard(&mut self, to: Option<WlSurface>, serial: Serial) {
         if self.lock.is_shut() && to.is_some() {
+            return;
+        }
+        if let Some(layer) = to.as_ref().and_then(|to| self.kept_from(to)) {
+            self.focus_layer(&layer);
+            if let Some(window) = to.filter(|to| self.window_for_surface(to).is_some()) {
+                self.focus_return = Some(window);
+            }
             return;
         }
         let kb = self.seat.get_keyboard().unwrap();
@@ -908,6 +916,22 @@ impl Comp {
         // (Smithay calls `focus_changed` for a surface only.)
         if is_going {
             self.text_moves();
+        }
+    }
+
+    /// The layer surface that holds the keyboard exclusively, if `surface` does not
+    /// get it past that one. A menu does: the person opened it (`popup_grab_allowed`).
+    fn kept_from(&self, surface: &WlSurface) -> Option<WlSurface> {
+        self.exclusive_layer().filter(|layer| layer != surface && get_role(surface) != Some(XDG_POPUP_ROLE))
+    }
+
+    /// The same for what `give_keyboard` is not asked: the library gives a menu's
+    /// window the keyboard itself, if the pointer's grab ends before the
+    /// keyboard's (`release_input`). From the loop's pass, and before a key.
+    pub fn keyboard_follow(&mut self) {
+        let focus = self.seat.get_keyboard().unwrap().current_focus();
+        if focus.as_ref().is_some_and(|f| self.kept_from(f).is_some()) {
+            self.give_keyboard(focus, smithay::utils::SERIAL_COUNTER.next_serial());
         }
     }
 
@@ -1941,6 +1965,7 @@ impl Comp {
         if pressed && self.is_menu_key(code) {
             self.menu_key_pressed();
         }
+        self.keyboard_follow();
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let keyed = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
@@ -2185,6 +2210,7 @@ impl Comp {
     /// A key that is held and was kept for a typing method goes to the focused client after all, as a
     /// key, and so will its release.
     pub fn key_goes_on(&mut self, key: crate::typing::Key) {
+        self.keyboard_follow();
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let client = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
