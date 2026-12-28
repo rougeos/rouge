@@ -302,7 +302,8 @@ def item(name):
             f.write(b"x" * 4096)
         here = SimpleNamespace(ours={"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "PROBE_MAPS": library}, ctl=ctl, app=bar,
                                picture=lambda: png_rows(picture()))
-        blocks = Window(here, "blocks", (900, 600), "02000000")
+        # (Blocks of 80: one ends in the window's middle, and so behind the list's.)
+        blocks = Window(here, "blocks", (800, 600), "02000000")
         ending.callback(blocks.close)
         wait_for(lambda: any(w["focused"] and w["app_id"] == "blocks" for w in ask(ctl, {"cmd": "windows"})["windows"]), 10)
         for line in ("t new 1", "t 0 enable commit picture"):
