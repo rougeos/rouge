@@ -3,9 +3,9 @@
 use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
-use crate::{bus, changed, reserved, rules, settings};
+use crate::{bus, changed, framework, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
-use crate::open::{self, Running};
+use crate::open::{self, Running, Took};
 use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
@@ -240,14 +240,16 @@ impl Apps {
     }
 
     /// The builds of an app that are open, the newest first, and whether one of
-    /// them is not the one that is installed.
-    fn open_builds(&self, app: &Installed, running: &[Running], installed: &dyn Fn(&str) -> Option<String>) -> (Vec<Open>, Or<bool>) {
+    /// them is not the one that is installed, or started with another build of
+    /// an extension of its own than the one installed (`part`).
+    fn open_builds(&self, app: &Installed, running: &[Running], installed: &dyn Fn(&str) -> Option<String>, part: &dyn Fn(&Took) -> Option<String>) -> (Vec<Open>, Or<bool>) {
         let mut open: Vec<Open> = Vec::new();
         let (mut has_other, mut is_known) = (false, true);
         for r in running.iter().filter(|r| r.id == app.piece.id) {
             let commit = if r.commit.is_empty() { Err("not-known") } else { Ok(r.commit.clone()) };
             is_known &= commit.is_ok();
             has_other |= commit.as_ref().is_ok_and(|c| installed(&r.branch).as_ref() != Some(c));
+            has_other |= r.took.iter().any(|t| part(t).is_some_and(|now| now != t.commit));
             if let Some(same) = open.iter_mut().find(|o| o.commit == commit) {
                 same.count += 1;
                 continue;
@@ -315,10 +317,16 @@ impl Apps {
             .collect();
         let languages = languages(&installation);
         let translation = |app: &Installed| account.iter().find(|i| i.translates(app));
+        // Whether an extension that the app declares (the web engine, say) has
+        // something newer at the source that it came from.
+        let has_newer_part = |app: &Installed| {
+            declared_of(app, &account).any(|i| offers.get(i.source.as_str()).and_then(|o| o.as_ref().ok()).is_some_and(|all| has_more(i, all.get(&i.piece), languages.as_deref()) == Ok(true)))
+        };
         let update = |app: &Installed, place: Place, in_image: bool| -> Or<bool> {
             let offers = offers.get(app.source.as_str()).ok_or("unknown-source")?.as_ref().map_err(|why| *why)?;
             let commit = offers.get(&app.piece).ok_or("not-offered")?;
             match (*commit == app.commit, in_image || image.is_err()) {
+                (true, _) if place == Place::Account && has_newer_part(app) => Ok(true),
                 (true, _) => translation(app).filter(|_| place == Place::Account).map_or(Ok(false), |i| has_more(i, offers.get(&i.piece), languages.as_deref())),
                 (false, false) => Ok(true),
                 // Another build, and nothing yet that says which is newer.
@@ -346,7 +354,12 @@ impl Apps {
                     let find = |all: &[Installed]| all.iter().find(|i| i.piece.kind == Kind::App && i.piece.id == id && i.piece.branch == branch).map(|i| i.commit.clone());
                     find(&account).or_else(|| find(image.as_deref().unwrap_or_default()))
                 };
-                let (open, restart) = self.open_builds(app, &running, &installed);
+                // Of an extension, the account's copy is the one that is mounted.
+                let part = |t: &Took| {
+                    let find = |all: &[Installed]| all.iter().find(|i| i.piece.kind == Kind::Runtime && i.piece.id == t.id && i.piece.branch == t.branch).map(|i| i.commit.clone());
+                    find(&account).or_else(|| find(image.as_deref().unwrap_or_default()))
+                };
+                let (open, restart) = self.open_builds(app, &running, &installed, &part);
                 let made = |i: &Installed| install_of(&self.folder(&i.piece));
                 let (date, install) = match place {
                     Place::Account => (Build::read(&self.folder(&app.piece).join(&app.commit)).map(|b| b.date).ok_or("not-given"), made(app)),
@@ -669,6 +682,13 @@ pub fn has_more(i: &Installed, offered: Option<&String>, languages: Option<&[Str
         (_, None) if i.is_translation() => Err("not-known"),
         (_, None) => Ok(false),
     }
+}
+
+/// What is installed of the extensions that an app declares.
+fn declared_of<'a>(app: &Installed, all: &'a [Installed]) -> impl Iterator<Item = &'a Installed> {
+    let metadata = app.metadata().ok().and_then(|m| KeyFile::read(&m).ok());
+    let declared = metadata.and_then(|m| framework::declared(&m, &flatpak::arch())).unwrap_or_default();
+    all.iter().filter(move |i| declared.contains(&i.piece))
 }
 
 /// The person's languages. None when they cannot be read, which stops nothing

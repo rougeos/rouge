@@ -18,6 +18,11 @@ npm run build         # regenerate RFDs + production client + Cloudflare Worker 
 npm run preview       # preview the built Worker locally in workerd
 ```
 
+The Vite plugin generates decision pages on startup and on each build.
+It also watches the source records during development. CI runs
+`npm run check:types` after the build to reuse that output. For a standalone
+type check use `npm run typecheck`, which regenerates the records first.
+
 ## Task previews on macOS
 
 The Tasks app uses `web/dev/preview-mac --task ID` for both website branches
@@ -37,11 +42,18 @@ Keep the directory and URL out of the task. Setting a new address with
 `tools/task preview --page` replaces the private entry, including any `devServer`.
 Run `node web/dev/test-page-preview.mjs` from the repository root for the
 off-screen lifecycle check with a temporary board and an offline HTTPS fixture.
+Add `--slow-start` to exercise a 44-second startup followed by a 3-second render.
+
+Local previews give Vite two minutes for the first page response. The launcher
+allows three minutes in total after starting Electron. If opening a page takes a
+long time, check `build/preview/<task>/preview.log` for the time to connect to
+Vite and the time to receive its first response. Both are measured from the
+start of the readiness check.
 
 ## Architecture & Conventions
 
 - **Brand config (`src/brand.ts`):** Centralizes the product name, repository URL, placeholder domain, worker name, and navigation link structure so renaming under Q79 is a single-file change.
 - **Design tokens (`src/styles/app.css`):** Full light/dark token set sourced from `kit/design/theme.css` and `kit/design/tokens.md`, switched via native CSS `light-dark(...)` and `data-appearance="light" | "dark"` (`src/lib/appearance.ts`). Self-hosts `Inter` and `Fira Code` via `@fontsource-variable/*` with zero third-party font requests.
-- **Localization (`src/i18n/`):** Lightweight, SSR-safe localization foundation (`SUPPORTED_LOCALES`, typed message keys in `src/i18n/messages/en.ts`, `LocaleProvider`, `useLocale`, `useTranslations`, and path prefix helpers ready for additional locales).
+- **Localization** lives in `src/i18n/`. Keep shared text and page metadata in `messages/en.ts`. Import each page’s typed translation hook directly from its own module in `messages/` so the browser only loads that page’s copy. The locale provider supplies the current language and localized paths.
 - **Components (`src/components/`):** Every component follows the `// Props.`, `// Style.`, `// Component.` structure from `kit/docs/component-style.md` (one component per lower-camel-case file, `readonly` prop interfaces, predicate booleans, all styling via named Tiwi components). Interactive primitives wrap `@base-ui/react` via `tiwi(BaseUIPrimitive)`.
 - **Worker config (`wrangler.jsonc`):** Configures `@tanstack/react-start/server-entry`, `nodejs_compat`, and observability.

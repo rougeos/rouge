@@ -17,7 +17,7 @@ Today the framework, and so every app on it, is in the TEST/dev image only (`os/
 
 Copy `os/elements/apps/files.bst`. What it does, in order:
 
-1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now eight elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
+1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now nine elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `lock`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
 2. **The workspace.** `os/files/kit-launcher/node-modules.mjs` links the workspace's own packages (the root `package.json`'s `workspaces`, `apps/*` among them) and the build tools' npm packages (`kit/tools/*.bst`). There is no network in the sandbox and nothing comes from npm at build time. Every folder under `apps/` needs a `package.json`; kit's unit job runs the same resolver on every commit (`kit/tests/ci/image-resolver.sh`), so a tree it refuses is red there first.
 3. **The declaration.** The app's `package.json` `kit` section is read and checked for what the element relies on: the id, a window, and `runsWithoutWindow` for an app that stays with no window.
 4. **The build**, as the app's README says it: `kit-react build` from the app's folder, with `ESBUILD_BINARY_PATH` pointing at `kit/tools/esbuild.bst`'s binary.
@@ -82,6 +82,8 @@ It is a question and not a guarantee. When the person chooses to end, the app ge
 A program of the system that ends an app (a task manager, the dialog for a full memory) stops the app's units in the person's service manager: `app-<id>….service` for an app of ours, every `app-flatpak-<id>-*.scope` for a Flatpak. An app can have more than one scope.
 
 Not `flatpak kill`: with Chromium it left a helper process and its scope behind each of the three times it was tried on the test PC on 2026-12-25 (about 25 MB, no window, and `flatpak ps` does not list it), so the app still looks as if it ran. Stopping the units left nothing.
+
+A stop of a scope sends SIGTERM to all its processes at once. The one that carries a Flatpak app's bus messages (`xdg-dbus-proxy`, with the `bwrap` around it) ignores it (patch `os/patches/flatpak/0015`, T2292): the app can still use the bus while it ends, and the proxy goes by itself once the app has gone.
 
 ## Where its windows were
 
@@ -152,6 +154,32 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 - **An app that its maker renamed.** At the first start under the new id, Flatpak moves the old folder to the new name, `app.toml` included, and leaves a link at the old one. It does so only if the new folder does not exist yet. So the store must not write `app.toml` in the new folder before that start: the app would begin with no data of its own.
 - **A test account from before this change** starts its Flatpaks afresh. Their old files stay in `~/apps/<id>/data/` under `data/`, `config/`, `cache/` and `.local/`, and may be deleted by hand. Nothing moves them. Files' database does not move.
 
+## Nothing is installed for the whole machine
+
+A Flatpak is installed in a person's account (`~/config/flatpak`) and nowhere else. Flatpak's system helper, which installs for the whole machine, is not in the image: not its program, its unit, its bus name, its polkit actions and rule, nor its user. `os/elements/rouge/flatpak.bst` leaves it out, and `os/tools/flatpak-ceiling-lint no-helper` checks each image, for the sources too.
+
+- **`flatpak install <app>`** goes to the account.
+- **Sources** are the account's too. The image has none for the whole machine: with a second Flathub there, Flatpak asks which of the two is meant, or fails. The one that each account gets is `/usr/share/rouge/flatpak/remotes/flathub.flatpakrepo`.
+- **With `--system`** it ends in an error, for an administrator too: "No remote refs found", or "Permission denied" for a file. Test `F2` of `os/tests/accounts.py` checks it.
+- **`/var/lib/flatpak`** holds the image's overrides, which our Flatpak applies to every account's apps (D108). It is in memory, and new at every start.
+
+## The ids kept for the image's own apps
+
+An app installed as a Flatpak may not take an id of ours (T527, D227). The list is `/usr/share/rouge/flatpak/reserved-ids` (`os/files/flatpak/reserved-ids`), in every image: one name a line, today `com.rougeos`, which stands for itself and every name under it. Our Flatpak holds to it (`os/patches/flatpak/0007`).
+
+- **Where they come from.** An app, a platform or an extension under such an id is started only from the Flatpak installation the image carries, `/usr/share/rouge/flatpak/core`. That path is compiled in: no variable and no file in `/etc/flatpak/installations.d` moves it. The image has no such installation yet (T515), so today nothing under `com.rougeos` runs as a Flatpak.
+- **Their updates.** Until T2312 is built, our apps change with the system's updates only, and a copy from our own source is refused too.
+- **With what.** The app's platform, and the extensions of both, are looked for in that installation alone. `--app-path`, `--app-fd`, `--usr-path`, `--usr-fd` and the portal's forms of them are refused, an empty `/app` included.
+- **Installing.** Nothing under such an id is installed or updated anywhere else. It is refused as soon as the id is known, whether it comes from a source, a `.flatpakref`, a bundle or an image: before a source is added, and before it is downloaded.
+- **A new name.** A source can say that an app has a new name, and Flatpak then installs that one in its place and moves the data to it. It does neither for an id of ours, and downloads nothing: `~/apps/<id>/` stays with the image's app. A former id that is not a valid name is refused.
+- **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started." A step at sign-in that removes the other copy is T515's, and is not built yet.
+- **If the list cannot be read,** every id counts as kept, so that only the image's apps start. It is read as strictly as the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md), "The files"), and a list with no name in it is a fault. `os/tools/flatpak-ceiling-lint reserved` checks it in each image.
+- **When the list grows,** a computer may already have an app from elsewhere under the new name. Before our app takes that id, a step must remove the other copy and move its `~/apps/<id>/` aside, since ours would otherwise start on the other app's data (T515; not built).
+- **A developer.** `kit-react dev` is no Flatpak and does not change. A packaged build of one of our apps needs an id outside `com.rougeos`.
+- **A test** that installs an app of ours puts another list over the image's with a bind mount, as root (`os/tests/app-delivery-guest.py`). Test `F17` of `os/tests/accounts.py` checks the rule, with a stand-in for the image's installation.
+
+What the compositor and our services may rely on, and what they may not, is in [service.md](service.md), "An app of ours, by its id".
+
 ## The list of system apps
 
 `/usr/lib/rouge/system-apps.list` (`os/elements/apps/system-apps.bst`): one app id a line, `#` comments. These are our own system apps (D85's refinement, spec 32 section 3.1): apps of the image that may run with no window and no status icon, and are left out of the list of what runs in the background. It holds Files alone (D225, point 2); another app goes on it only by name, on the owner's word.
@@ -209,4 +237,4 @@ An app gets the pixels of a picture, or of a page of a PDF, from the base's pict
 
 ## Moving the pin
 
-Everything built from our repository moves together: the seven elements (point 1 above), the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
+Everything built from our repository moves together: the elements of point 1 above, the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.

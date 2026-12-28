@@ -10,3 +10,7 @@ variables:
   platform-glibc: '2.44'
   # The extension's name.
   framework-id: com.rougeos.Platform.Kit
+  # The web engine's extension, and where an app mounts it, below /app
+  # (files/delivery/kit-run names that folder too).
+  web-engine-id: com.rougeos.Platform.Web
+  web-engine-directory: lib/web-engine

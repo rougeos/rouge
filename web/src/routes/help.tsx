@@ -9,8 +9,9 @@ import { MoreHelpCard } from '../components/help/moreHelpCard'
 import { RecoveryStepsList } from '../components/help/recoveryStepsList'
 import { ScreenOverviewGrid } from '../components/help/screenOverviewGrid'
 import { SectionContainer } from '../components/sectionContainer'
-import { DEFAULT_LOCALE, translate, useTranslations } from '../i18n'
-import type { MessageKey } from '../i18n'
+import { DEFAULT_LOCALE, translate } from '../i18n'
+import { useHelpTranslations } from '../i18n/messages/help'
+import type { HelpKey } from '../i18n/messages/help'
 import { normalizeSearchCodeParam, parseRecoveryCode } from '../lib/recoveryCodes'
 import type { RecoveryDetail } from '../lib/recoveryCodes'
 
@@ -23,10 +24,10 @@ interface HelpSearchParams {
 }
 
 interface DetailCopyKeys {
-  readonly title: MessageKey
-  readonly lead: MessageKey
-  readonly whatHappenedTitle: MessageKey
-  readonly whatHappenedBody: MessageKey
+  readonly title: HelpKey
+  readonly lead: HelpKey
+  readonly whatHappenedTitle: HelpKey
+  readonly whatHappenedBody: HelpKey
 }
 
 //
@@ -150,7 +151,7 @@ function validateSearch(search: Record<string, unknown>): HelpSearchParams {
 }
 
 const HelpPage: FC = () => {
-  const t = useTranslations()
+  const t = useHelpTranslations()
   const search = Route.useSearch()
   const parsed = parseRecoveryCode(search.code)
 
