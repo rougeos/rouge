@@ -2,7 +2,8 @@
 """The dock (T780) as it ships, in the desktop's one program under our compositor:
 
 - the piece's file names it among the surfaces that keep room, and the windows' area ends 88 points over
-  the screen's bottom, 76 with the small size; its tiles, gaps and place are the settled ones;
+  the screen's bottom, 76 with the small size; its tiles, gaps and place are the settled ones, on whole
+  points;
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
@@ -207,7 +208,7 @@ def as_it_ships():
         lefts = [round(t[0] - bar[0], 1) for t in tiles]
         under = d.usable() + OVER - (bar[1] + bar[3])
         check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[2:4] == [48, 48] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
-              and abs(bar[0] + bar[2] / 2 - SCREEN[0] / 2) <= 0.5, {"bar": bar, "tiles_from_its_edge": lefts, "under_it": under})
+              and abs(bar[0] + bar[2] / 2 - SCREEN[0] / 2) <= 0.5 and bar[0] == int(bar[0]), {"bar": bar, "tiles_from_its_edge": lefts, "under_it": under})
         rows = d.picture()
         x, y = round(bar[0] + bar[2] / 2), SCREEN[1] - 8 - 4
         check("dock.is-on-the-screen", not near(pixel(rows, x, y), pixel(rows, 20, y)), {"in_it": pixel(rows, x, y), "beside_it": pixel(rows, 20, y)})

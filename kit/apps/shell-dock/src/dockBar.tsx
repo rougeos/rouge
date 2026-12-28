@@ -1,13 +1,13 @@
 // The bar and what is in it (T780): the launcher's button, a line, the apps. Each item is placed by
 // dockGeometry.ts, and the bar and the items make room together, on the standard motion's Resize.
 import { useRef, type FC } from "react";
-import { Column, Icon, Row } from "@rouge-kit/components";
+import { Icon, Row } from "@rouge-kit/components";
 import { layoutGrid } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { DockAppItem } from "./dockAppItem.tsx";
-import { EDGE, layoutDock, metricsFor, SEPARATOR, type DockSize } from "./dockGeometry.ts";
+import { EDGE, layoutDock, metricsFor, SEPARATOR, surfaceHeight, type DockSize } from "./dockGeometry.ts";
 import { DockItem } from "./dockItem.tsx";
 import { useDockApps } from "./useDockApps.ts";
 
@@ -30,15 +30,13 @@ interface DockBarProps {
 // Style.
 //
 
-const Room = tiwi(Column)`
+const Room = tiwi.view`
+  relative
   size-full
-  items-center
-  justify-end
 `;
 
 const Bar = tiwi.view`
-  relative
-  shrink-0
+  absolute
   corner-continuous
   bg-chrome
   translucent:bg-material
@@ -78,11 +76,14 @@ export const DockBar: FC<DockBarProps> = props => {
   const metrics = metricsFor(size, keys, width ?? 0);
   const { tile, inset, radius } = metrics;
   const layout = layoutDock(keys, metrics);
+  // On whole points: its width is odd, for the line in it, and on a half one the icons would be soft.
+  const start = Math.floor(((width ?? 0) - layout.width) / 2);
+  const top = surfaceHeight(size) - EDGE - layout.height;
 
   return (
-    <Room ref={room} role="none" style={{ pb: EDGE }}>
+    <Room ref={room} role="none">
       {apps && width !== undefined ? (
-        <Bar isWindowMaterial takesPointer role="toolbar" aria-label={t`Dock`} testID={testID} style={{ w: layout.width, h: layout.height, radius }}>
+        <Bar isWindowMaterial takesPointer role="toolbar" aria-label={t`Dock`} testID={testID} style={{ abs: [start, top], w: layout.width, h: layout.height, radius }}>
           <DockItem start={layout.starts.get(LAUNCHER)!} metrics={metrics} label={t`Apps`} testID={`${testID}-${LAUNCHER}`} onPress={onLauncher}>
             <LauncherTile role="none" style={{ radius: radius - inset }}><Icon icon={layoutGrid} size={Math.round(tile * 0.54)} stroke={1.75} /></LauncherTile>
           </DockItem>

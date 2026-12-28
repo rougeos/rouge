@@ -4,7 +4,7 @@
     "1iAfs_8J": {
       "source": "Dock",
       "where": [
-        "src/dockBar.tsx:85"
+        "src/dockBar.tsx:86"
       ],
       "state": "draft",
       "translation": "程序坞"
@@ -12,7 +12,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/dockBar.tsx:86"
+        "src/dockBar.tsx:87"
       ],
       "state": "draft",
       "translation": "应用"
