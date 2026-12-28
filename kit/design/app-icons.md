@@ -128,8 +128,8 @@ One control of the library, `AppIcon`, draws an app's icon in every place (T2330
 
 - **Every icon has our tile's shape and our one shadow**, whoever made the app (T2392; the owner's direction of 2026-12-28 is that no icon is see-through or uncut, and the formal question is still open). The rule is in one place, `decodeAppIcon`, and is told from the picture once:
   - **A full square**, opaque into all four corners, is scaled into the tile (the owner, of the store, T508: "Make sure the app icons use curvature continuity, like our dock icons.").
-  - **A picture opaque over our whole tile** is cut to it: ours, the store's catalog's (a tile from 72 to 952 with a radius of 140, its symbol within 96 to 928), and another maker's tile with smaller corners, which loses them. What it drew outside the tile, its own shadow too, goes.
-  - **Any other picture** (round, a bare drawing, a small tile, a wide one) is shown whole at 80% of the tile's side, on a plain tile: #ebecef in light, #3a3b40 in dark.
+  - **A picture opaque over our whole tile** is cut to it: ours, the store's catalog's (a tile from 72 to 952 with a radius of 140, its symbol within 96 to 928), and another maker's tile with smaller corners, which loses them. A disc that reaches the edges of its box is opaque over our tile too, and is cut to it. What it drew outside the tile, its own shadow too, goes.
+  - **Any other picture** (round, a bare drawing, a small tile, a wide one, a full square with a hole in it) is shown whole at 80% of the tile's side, on a plain tile: #ebecef in light, #3a3b40 in dark.
 - **An app with no icon** has a plate of our tile's shape with the sign of a window.
 - **An app that does not answer** has its tile darkened, with a spinner that stands still after 10 s. Other marks (a badge, a dot, the dock's running mark) are the place's.
 - **A small place** is decoded at its own size up to 20 pt; above that places share pictures of 48 and 96 pt.

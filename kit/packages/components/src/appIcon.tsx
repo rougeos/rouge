@@ -66,7 +66,10 @@ const Back = tiwi.view`
   ${{
     ground: {
       none: "",
-      plain: "bg-[#ebecef] dark:bg-[#3a3b40]",
+      plain: `
+        bg-[#ebecef]
+        dark:bg-[#3a3b40]
+      `,
     },
   }}
 `;
