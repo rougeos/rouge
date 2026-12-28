@@ -1371,7 +1371,7 @@ mod tests {
             l.queued(screen);
             l.on_screen(screen);
         }
-        l.held = Some(std::fs::File::open("/dev/null").unwrap().into());
+        l.held = Some(std::os::fd::OwnedFd::from(std::fs::File::open("/dev/null").unwrap()).into());
         assert!(l.is_said() && !l.is_calm(), "the second is not at rest");
         l.screens_away(second.bit());
         assert!(l.is_calm() && l.held.is_none(), "away, it holds no sleep up");
