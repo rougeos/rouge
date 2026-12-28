@@ -410,6 +410,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`, in the pin from `af924499`): in a runtime that borrows its state, the focus sync writes the runtime's focus over the fields' `focused` flags before it reads them | behaviour `overlay-surfaces`, `os.surface.field` (`secret`, `row`, `tab`, `plain`), red without it | T2043 |
 | A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`, in the pin from `0c146d16`): `El::waits_on_activating_press`; on such an element no focus, caret, selection, arming or pressed look follows that press, and a link under it still acts | behaviour `first-click` (`first-click.*`), macOS `os.mac.activating-press.*`. Without the patch kit does not build (`view.rs`) | T2210 |
 | A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`, in the pin from `72a15706`): a Hangul letter breaks as a Latin letter does, so a line is broken inside a word only where the word alone is wider than it and the text may be cut anywhere | behaviour `korean-lines` (`korean-lines.words`, `.latin`, `.area-words` and more), red without it; `.chinese`, `.chinese-comma` and `.japanese` hold without and with it | T2236 |
+| A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`, in the pin from `d4f2f2dd`): a copy written after the pointer or the keyboard left the surface of the last press is not dropped | behaviour `edit-menu.surface.pointer-leaves`, red without it | T2293 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -537,6 +538,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`) | yes | a popup whose element is applied again as built takes focus back from a moved field, or drops it; `AppDriver` gains one method with a default |
 | A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`) | yes | an option, off by default: any app that would not move a caret or delete something with the click that brings its window forward needs the renderer to hold that press back |
 | A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`) | yes | what Korean readers expect of any app; a tailoring UAX #14 names |
+| A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`) | yes | a plain fault: a menu's Copy loses what was copied when the pointer leaves the menu at once |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -3432,3 +3434,18 @@ size.
 - **Tests**: none in the renderer. `packages/components/test/korean_lines.py`.
 - **Upstream**: not reported.
 - **In the pin** since 2026-12-28: `72a15706` (tag `pin-2026-12-28b`).
+
+### A copy keeps the serial of a press the pointer has left (T2293)
+
+- **What**: `copy-after-leave.patch`, in `rune-host`'s Wayland clipboard. Both writes ask with
+  `latest_copy_input`: the live serial, or else the last press's or key's, which the serial tracker keeps
+  past a leave for launches.
+- **Why**: the tracker forgets its one "last input" when the pointer or the keyboard leaves that surface,
+  or the surface goes. A copy written after that was dropped with no word. A menu carries out its Copy row
+  after it has gone, so moving the pointer off the menu at once lost the copy.
+- **So**: a compositor that checks the serial may refuse an old one, which is the loss there was. Ours
+  does not look at it: who may copy is decided by who has the keyboard.
+- **Unchanged**: popups, activation and launches; a copy with a live serial.
+- **Tests**: none in the renderer. `packages/components/test/edit_menu.py`, `pointer-leaves`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `d4f2f2dd`.
