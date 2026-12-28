@@ -1,0 +1,96 @@
+# The translator for 32-bit programs
+
+Games and old Windows programs bring 32-bit code. The processor runs it in a 64-bit process, but
+the kernel's own door for 32-bit requests stays shut on Rouge: every sandbox refuses it, because it
+is a second way into the kernel that hardly anybody looks after. This program stands in between. It
+loads a 32-bit program into a 64-bit process, catches each request that the program makes of the
+kernel, and makes the same request in its 64-bit form.
+
+**State:** first version, x86_64 only, in the test image only, and off there until somebody starts
+it for a trial (T2408). Nothing of what a sandbox allows is changed for it.
+
+## What it is not
+
+- **Not a wall.** It runs with the rights of the program that it runs, and has none of its own. What
+  the program may do is decided by the sandbox around both. A fault in it hurts the program that uses
+  it.
+- **Not an emulator.** The program's instructions run as they are. Only its requests are translated.
+
+## How it works
+
+1. **The kernel starts it.** One registration (`registration`, for `binfmt_misc`) says that 32-bit
+   programs go through this file. The kernel opens the file when it is registered, so it is there in
+   every sandbox, although no app sees the file.
+2. **It loads the program** into the lowest 4 GB, and its loader if it names one, at places chosen by
+   chance (`program.rs`, `address_space.rs`). The stack holds what a 32-bit program expects there.
+   The app brings its own 32-bit libraries.
+3. **It asks the kernel to hand back** every request that does not come from its own code (Syscall
+   User Dispatch, `border/start.rs`), and goes over to 32-bit code (`border/crossing.rs`).
+4. **A request comes back as a signal** (`border/signal_entry.rs`). `requests/rows.rs` says what
+   becomes of each number. Most C libraries take a shorter way, through the page that the kernel
+   gives each program for this; the translator gives them its own (`vdso.rs`).
+5. **Signals for the program** are given to it as a 32-bit kernel gives them (`signals.rs`).
+
+## Rules
+
+- **Every number has a row** in `requests/rows.rs`: the same, translated, or refused with the reason.
+  `tests/requests.rs` holds the rows against the kernel's two lists.
+- **Every structure is one table** in `layouts/`, and `tests/layouts.rs` has a C compiler check each
+  field against the kernel's own description of it.
+- **What is not known is refused, and said.** A number without a translation answers `ENOSYS`, an
+  unknown device request `ENOTTY`. The journal gets one line for each, at most twenty a program, with
+  the program's name and the number and nothing that it passed:
+  `journalctl -t rouge-translate-32`.
+- **Unsafe code is in `src/border` only,** and `tests/unsafe_only_here.rs` holds that.
+- **Nothing here is copied from the kernel or from other translators.** The tests read the kernel's
+  files where they lie; they are not in this folder.
+
+## Parts
+
+| Folder or file | What it does |
+| --- | --- |
+| `src/requests/` | One file a subject: files, sockets, devices, time and so on. `rows.rs` is the list |
+| `src/layouts/` | The kernel's structures, each in the forms that are needed |
+| `src/program.rs`, `src/elf.rs` | Loads a program and lays out its stack |
+| `src/address_space.rs` | Which pages of the lowest 4 GB are used, and where new ones go |
+| `src/signals.rs` | Handlers, their frames, and segments that the processor has no longer |
+| `src/process.rs` | What is known of the process: its name, its file, its handlers |
+| `src/journal.rs` | The lines for what is refused |
+| `src/vdso.rs` | The page through which C libraries make requests and read the clock |
+| `src/border/` | Memory of the program, the kernel, threads, and all assembly and unsafe code |
+
+## Tests
+
+```sh
+cargo test                                      # what needs no 32-bit program
+KERNEL_SOURCE=… KERNEL_HEADERS=… cargo test -- --include-ignored    # and against the kernel's files
+tests/build.sh FOLDER                           # the 32-bit programs (CC32 and CC64 name compilers)
+sudo REGISTER=1 tests/compare.sh FOLDER TRANSLATOR
+sudo tests/refused.sh FOLDER TRANSLATOR
+```
+
+`compare.sh` runs each program twice: as the kernel runs it, and through the translator under a
+filter that ends whoever makes a 32-bit request. Both must show the same. A new translation gets a
+line in one of `tests/programs/`. `anything.c` throws senseless values at
+most numbers; its two lists say which it leaves out, and of which it compares only that they fail.
+
+## Known limits
+
+What a program can notice. Refused things are in `requests/rows.rs` with their reasons, and the first
+four are the ones worth knowing.
+
+- **Refused:** debuggers (`ptrace`), a program's own filter for requests, `io_uring`, and the
+  kernel's asynchronous reading. Programs have ways without the last two.
+- **16-bit programs** (Windows 3, under Wine) are not supported and were not tried.
+- **Locks shared between programs:** when a program holds one and is ended with force, or becomes
+  another program, the kernel does not let go of it for the others. An orderly end does.
+- **Devices:** sound without a sound server (ALSA), cameras (V4L2), raw USB, the sizes of raw disks and
+  the older wireless and routing requests are refused. Graphics (DRM), controllers, `ntsync` and
+  terminals are translated. Nvidia's own requests are passed on where their form is the same in both
+  sizes, and were not tried.
+- **Files larger than 2 GB** open always, also for a program that did not say it can hold them.
+- **Another error** may be told first when several things are wrong at once.
+- **A program started from an open file** that is marked to close then finds that file open.
+- **The highest 16 MB** of the 4 GB stay free, and a stack grows to 64 MB at most.
+- **It needs** a kernel with Syscall User Dispatch, and a processor that lets programs set the base of
+  a segment (FSGSBASE). Without them it says so and ends.

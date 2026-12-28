@@ -1,0 +1,43 @@
+#!/bin/sh
+# compare.sh PROGRAMS TRANSLATOR [NAME...]
+#
+# Runs each 32-bit test program twice, as the kernel runs such programs and through the translator under
+# a filter that ends whoever makes a 32-bit request, and compares what they show. PROGRAMS is the folder
+# that build.sh made.
+#
+# With REGISTER=1, for root, the kernel is told of the translator while the second one runs. Without it a
+# program that starts itself again differs, because then nobody starts the translator for it.
+programs=$1 translator=$2
+shift 2
+[ $# -gt 0 ] || set -- $(cat "$programs/names")
+kernel=/proc/sys/fs/binfmt_misc
+register() {
+    [ -z "$REGISTER" ] || printf %s "$(sed "s|@TRANSLATOR@|$translator|" "$programs/registration")" >$kernel/register
+}
+unregister() {
+    [ -z "$REGISTER" ] || echo -1 >$kernel/rouge-translate-32
+}
+work=$(mktemp -d) || exit 2
+cd "$work" || exit 2
+failed=0
+limit=${SECONDS_EACH:-60}
+for name; do
+    rm -rf native translated
+    mkdir native translated
+    (cd native && timeout $limit "$programs/$name" >../native.txt 2>&1; echo "exit $?" >>../native.txt)
+    register
+    (cd translated && timeout $limit "$programs/refuse32" "$translator" "$programs/$name" >../translated.txt 2>&1; echo "exit $?" >>../translated.txt)
+    unregister
+    if cmp -s native.txt translated.txt; then
+        echo "the same: $name ($(wc -l <native.txt) lines)"
+    else
+        echo "NOT THE SAME: $name"
+        diff native.txt translated.txt | head -${LINES_SHOWN:-60}
+        failed=$((failed + 1))
+    fi
+    # What does not hold when the kernel runs it, or stops half-way, is a fault of the test.
+    grep -H -e ': NO$' -e '^exit 1[2-9][0-9]$' native.txt && failed=$((failed + 1))
+done
+cd / && rm -rf "$work"
+echo "$failed failed"
+[ $failed = 0 ]

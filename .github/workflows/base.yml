@@ -24,17 +24,18 @@ on:
   # that every branch can restore from. Work branches (base/<name>) get runs
   # too, with no edit here: a push that needs no build says [skip ci] in its
   # head commit's message. A push that changes only Markdown under os/ starts
-  # no run (the pattern with `!`), and so does one under os/video-translator,
-  # which no image contains yet (T2078; its own workflow checks it).
+  # no run (the pattern with `!`), and so does one under os/video-translator
+  # or os/translate-32, which no image contains yet (T2078, T2408; their own
+  # workflows check them).
   push:
     branches: [main, 'base/**']
-    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', '!os/translate-32/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', '!os/translate-32/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   workflow_dispatch:
     inputs:
       kernel:

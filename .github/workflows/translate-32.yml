@@ -1,0 +1,63 @@
+# Checks the translator for 32-bit programs (os/translate-32): its lists and layouts against the source of
+# the image's kernel, and each test program run twice, by the machine's kernel and through the translator.
+name: translate-32
+
+on:
+  push:
+    branches: [main, 'base/**']
+    paths: [os/translate-32/**, '!os/translate-32/**/*.md', os/elements/kernel/linux.bst, .github/workflows/translate-32.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: translate-32-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: os/translate-32
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A 32-bit compiler, and the devices that the tests use
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends gcc-multilib "linux-modules-extra-$(uname -r)"
+          for module in uinput joydev vgem vkms ntsync; do
+            sudo modprobe $module || echo "not here: $module"
+          done
+      - name: The kernel's source
+        run: tests/kernel.sh "$RUNNER_TEMP/kernel"
+      - name: Linter, unit tests, and the lists and layouts against the kernel's
+        run: |
+          rustc --version
+          cargo fmt --check
+          cargo clippy --locked --lib --bins --tests -- -D warnings
+          export KERNEL_SOURCE=$RUNNER_TEMP/kernel KERNEL_HEADERS=$RUNNER_TEMP/kernel/usr/include
+          cargo test --locked -- --include-ignored
+      - name: The translator and the test programs
+        run: |
+          cargo build --locked --release
+          tests/build.sh "$RUNNER_TEMP/programs"
+          sudo install -D target/release/rouge-translate-32 /usr/libexec/rouge-translate-32
+      - name: Each program, as the kernel runs it and through the translator
+        run: |
+          uname -r
+          sudo REGISTER=1 tests/compare.sh "$RUNNER_TEMP/programs" /usr/libexec/rouge-translate-32
+      - name: What is refused, and what the journal gets
+        run: sudo tests/refused.sh "$RUNNER_TEMP/programs" /usr/libexec/rouge-translate-32
+      - name: What a request costs
+        run: |
+          echo "by the kernel:"
+          "$RUNNER_TEMP/programs/cost"
+          echo "through the translator:"
+          /usr/libexec/rouge-translate-32 "$RUNNER_TEMP/programs/cost"

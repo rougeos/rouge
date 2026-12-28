@@ -1,0 +1,73 @@
+# The places in the kernel that ask whether a 32-bit program is calling, and what that means here: the
+# translator's requests are 64-bit ones, so each of them answers it the other way. tests/requests.rs finds
+# them again in the kernel's source. A place that is new, or gone, is read before it is written down.
+arch/x86/entry/vdso/vma.c             the page for requests: the translator has its own (vdso.rs)
+arch/x86/include/asm/compat.h         the question itself
+arch/x86/include/asm/ftrace.h         for who traces the kernel
+arch/x86/include/asm/thread_info.h    the question itself
+arch/x86/kernel/fpu/regset.c          for debuggers, which are refused
+arch/x86/kernel/process.c             a new thread's segment (processes.rs); arch_prctl is absent
+arch/x86/kernel/process_64.c          for a third kind of program
+arch/x86/kernel/ptrace.c              for debuggers, which are refused
+arch/x86/kernel/shstk.c               a second stack, which 32-bit programs do not get
+arch/x86/kernel/signal_64.c           frames of handlers (signals.rs)
+arch/x86/kernel/sys_x86_64.c          where memory goes (address_space.rs)
+arch/x86/kernel/uprobes.c             for who traces the program
+arch/x86/mm/mmap.c                    where memory goes (address_space.rs)
+drivers/ata/libata-scsi.c             disks: refused (devices.rs)
+drivers/cdrom/cdrom.c                 disks: refused
+drivers/char/hpet.c                   a clock's device: refused
+drivers/char/lp.c                     printers by the parallel port: refused
+drivers/char/ppdev.c                  the parallel port: refused
+drivers/firewire/core-cdev.c          FireWire: refused
+drivers/hid/uhid.c                    the first form of making a device of one's own, replaced in 2014: not translated
+drivers/input/input-compat.c          controllers: events, and shaking (devices.rs)
+drivers/input/input-compat.h          the same
+drivers/input/misc/uinput.c           controllers that a program makes (devices.rs)
+drivers/media/v4l2-core/v4l2-ioctl.c  cameras: refused
+drivers/nvme/host/ioctl.c             disks: refused
+drivers/platform/raspberrypi/vchiq-interface/vchiq_dev.c  not on this processor
+drivers/ptp/ptp_chardev.c             clocks in network cards: refused
+drivers/scsi/aacraid/commctrl.c       disks: refused
+drivers/scsi/megaraid/megaraid_sas_base.c  disks: refused
+drivers/scsi/scsi_ioctl.c             disks: refused
+drivers/scsi/sg.c                     disks: refused
+fs/ext4/dir.c                         places in a folder (folders.rs)
+fs/nfs/dir.c                          the same in a server's folders, passed on whole: a C library with 32-bit places may stop there
+fs/nfs/fs_context.c                   mounting, by the oldest form of its options: not translated
+fs/read_write.c                       a copy is no longer than its answer can tell (files.rs)
+include/linux/compat.h                the question itself
+include/linux/mtio.h                  tapes: refused
+include/linux/netfilter/x_tables.h    tables of the packet filter: refused (sockets.rs)
+io_uring/io_uring.c                   refused
+io_uring/register.c                   refused
+io_uring/wait.c                       refused
+kernel/auditsc.c                      what is written of a program that a filter ended
+kernel/futex/futex.h                  locks of 64 bits, which no program can ask for
+kernel/power/user.c                   putting the computer to sleep: refused
+kernel/ptrace.c                       for debuggers, which are refused
+kernel/seccomp.c                      a filter of the program's own: refused
+kernel/signal.c                       signals with a message (signals.rs)
+kernel/time/time.c                    the upper half of nanoseconds, which does not count (time.rs)
+lib/iov_iter.c                        pieces of memory (pieces.rs)
+mm/huge_memory.c                      where memory goes (address_space.rs)
+mm/mempolicy.c                        refused
+mm/migrate.c                          refused
+mm/process_vm_access.c                pieces of memory (pieces.rs)
+mm/util.c                             where memory goes (address_space.rs)
+net/bridge/br_ioctl.c                 bridges, by the oldest form: refused
+net/bridge/netfilter/ebtables.c       tables of the packet filter: refused
+net/core/dev_ioctl.c                  a list of the network's interfaces, and their hardware (devices.rs)
+net/core/filter.c                     a filter for packets (sockets.rs)
+net/core/sock.c                       times in options (sockets.rs)
+net/ipv4/ip_sockglue.c                groups of receivers; two options are refused (sockets.rs)
+net/ipv4/netfilter/ip_tables.c        tables of the packet filter: refused
+net/ipv4/tcp.c                        receiving without a copy: refused (sockets.rs)
+net/ipv6/ipv6_sockglue.c              as for the older internet
+net/ipv6/netfilter/ip6_tables.c       tables of the packet filter: refused
+net/netfilter/x_tables.c              tables of the packet filter: refused
+net/sctp/socket.c                     connecting to several addresses: refused (sockets.rs)
+net/socket.c                          messages, options and interfaces (sockets.rs, devices.rs)
+net/xfrm/xfrm_state.c                 encrypted networks, set up by an administrator: not translated
+net/xfrm/xfrm_user.c                  the same
+virt/kvm/kvm_main.c                   virtual machines: their requests are refused

@@ -41,6 +41,7 @@ text = [
     "os/services/secrets/LICENSE",
     "os/services/x11/LICENSE",
     "os/system-programs/LICENSE",
+    "os/translate-32/LICENSE",
     "os/video-translator/LICENSE",
     "hardware/apple/biometrics/LICENSE",
     "hardware/apple/fwextract/LICENSE",
@@ -531,6 +532,12 @@ keeper = "os"
 [[packages]]
 lock = "os/services/secrets/Cargo.lock"
 ships = true
+keeper = "os"
+
+[[packages]]
+# In no image yet (T2408).
+lock = "os/translate-32/Cargo.lock"
+ships = false
 keeper = "os"
 
 [[packages]]

@@ -1,0 +1,22 @@
+io_setup: -1 ENOSYS
+  SYSLOG_IDENTIFIER=rouge-translate-32
+PRIORITY=5
+MESSAGE=refused: request 245 (io_setup) is not translated
+io_setup, again: -1 ENOSYS
+ptrace: -1 ENOSYS
+  MESSAGE=refused: request 26 (ptrace) is not translated
+io_uring_setup: -1 ENOSYS
+  MESSAGE=refused: request 425 (io_uring_setup) is not translated
+clone3, which every C library tries first: -1 ENOSYS
+rseq, as well: -1 ENOSYS
+a number that there is not: -1 ENOSYS
+  MESSAGE=refused: request 5000 (unknown) is not translated
+the largest number: -1 ENOSYS
+  MESSAGE=refused: request 4294967295 (unknown) is not translated
+a device request: -1 ENOTTY
+  MESSAGE=refused: device request 0xc01c5601 is not translated
+the same of a file, which is no device: -1 ENOTTY
+of no file: -1 EBADF
+a table of the packet filter: -1 ENOPROTOOPT
+  MESSAGE=refused: socket option 0/64 is not translated
+after forty more: 20 lines
