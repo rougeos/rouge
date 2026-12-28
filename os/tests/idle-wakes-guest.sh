@@ -12,7 +12,7 @@ result() { echo "result $1 $2"; }
 
 # The folders each of the four watches that no package brings. A missing one
 # is named, so that a red run says which to make.
-for d in /etc/NetworkManager/VPN /usr/lib/*-linux-gnu/NetworkManager/VPN \
+for d in /etc/NetworkManager/VPN /usr/lib/NetworkManager/VPN \
 	/etc/polkit-1/actions /run/polkit-1/actions /run/polkit-1/rules.d \
 	/usr/local/share/polkit-1/actions /usr/local/share/polkit-1/rules.d \
 	/etc/nvme \
