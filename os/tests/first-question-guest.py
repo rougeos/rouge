@@ -13,6 +13,7 @@ Run as root, beside flatpak-repo.sh and guest_lib.py:
     kill-desktop   ends the desktop's program, by SIGKILL
     said           the lines of starts that were not made
 """
+import gzip
 import json
 import os
 import pwd
@@ -127,6 +128,10 @@ def setup():
         with open(f"{d}/files/bin/start", "w") as f:
             f.write(START)
         os.chmod(f"{d}/files/bin/start", 0o755)
+        # Its name for a store and for the question, where Flatpak reads it. With none the question shows the app's id.
+        must(f"mkdir -p {d}/files/share/app-info/xmls")
+        with gzip.open(f"{d}/files/share/app-info/xmls/{app}.xml.gz", "wt") as f:
+            f.write(f'<components version="0.8"><component type="desktop-application"><id>{app}</id><name>{name}</name></component></components>\n')
         with open(f"{d}/export/share/applications/{app}.desktop", "w") as f:
             f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec=start\n" + ("DBusActivatable=true\n" if name == ON_BUS else ""))
         if name == ON_BUS:
@@ -236,7 +241,8 @@ def state():
             seen["question"] = {
                 "at": {n["id"]: n["bounds"] for n in card if n.get("id") and n.get("bounds")},
                 "on": [n["id"] for n in card if n.get("id") and "checked" in (n.get("states") or [])],
-                "says": list(dict.fromkeys(str(n[k]) for n in card for k in ("label", "text", "value") if n.get(k)))}
+                # A name stands between two marks that set it apart from the text around it (U+2068, U+2069).
+                "says": list(dict.fromkeys(str(n[k]).strip("\u2068\u2069") for n in card for k in ("label", "text", "value") if n.get(k)))}
         # An item's place on the screen: its surface is at the bottom, 28 points higher than the room that the dock
         # keeps (kit/apps/shell-dock/test/dock.py, place).
         _, y, _, h = screen["usable"]
