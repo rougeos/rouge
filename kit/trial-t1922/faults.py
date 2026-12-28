@@ -85,6 +85,10 @@ FAULTS = {
     "wait-leaving-stays": ([(TY, "        self.typing.is_leaving &= !self.typing.waiting.is_empty();\n", "")], "a way out of it ends that at once"),
     "wait-asked-once": ([(TY, "if std::mem::take(&mut reader.is_again)\n", "if std::mem::take(&mut reader.is_again) && false\n")], "one that owes an answer"),
     "wait-elsewhere": ([(TY, "        self.typing_word_ends();\n        self.typing_reads_no_more();\n", "        self.typing_word_ends();\n")], "another window that has the keyboard|Traceback"),
+    # (Without the lock's way through it, which would go round for ever.)
+    "wait-other-window": ([(TY, "        self.typing_word_ends();\n        self.typing_reads_no_more();\n", "        self.typing_word_ends();\n"),
+                           (TY, "        self.typing_breaks_off();\n        while !self.typing.waiting.is_empty() {\n            self.typing_goes_on();\n            self.typing_breaks_off();\n",
+                            "        self.typing_breaks_off();\n        self.typing_reads_no_more();\n        while !self.typing.waiting.is_empty() {\n            self.typing_goes_on();\n            self.typing_breaks_off();\n            self.typing_reads_no_more();\n")], "another window that has the keyboard"),
     "wait-with-none": ([(TY, "if self.typing.is_leaving || !self.typing.is_added {", "if self.typing.is_leaving {")], "there a letter after a Return waits with no method on too"),
     "wait-for-all": ([(ST, "modifier == Some(false) && field.is_some() {\n            self.typing_app_reads", "modifier == Some(false) {\n            self.typing_app_reads")], "with no method on nothing does"),
     "end-overtakes": ([(EN, "            while self.engine_hears(number, conn) == Found::Something {}\n", "            let _ = conn;\n")], "with its end right after it counts"),
