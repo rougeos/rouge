@@ -354,6 +354,7 @@ says of an app that it quit unexpectedly or could not open.
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of this start, which no other ever has |
 | `state` (in `runs`) | `starting`, `running` or `ending` |
+| `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
 | `status` (in `ends`) | what it exited with, or the number of the fault's signal |
 

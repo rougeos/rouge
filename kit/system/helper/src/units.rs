@@ -3,7 +3,8 @@
 //!
 //! What the app is told, one line each time it changes, ten a second at most:
 //! - `runs`: each start of an app that is not over: the app's id, `start` (the manager's own id of
-//!   that start, which no other ever has), and `starting`, `running` or `ending`;
+//!   that start, which no other ever has), `starting`, `running` or `ending`, and whether its unit is
+//!   that of a sandbox (Flatpak's);
 //! - `ends`: each start that ended by itself while this helper ran, until the app's next start:
 //!   by a `fault` (a crash, the memory guard, the watchdog), or `exited` with its `status`. An end
 //!   that somebody asked for is not there: a stop, or a signal that is a program's normal end or
@@ -724,7 +725,7 @@ impl Model {
     }
 
     fn value(&self) -> Json {
-        let runs = self.runs.iter().map(|run| json!({ "id": run.app, "start": run.start, "state": run.state }));
+        let runs = self.runs.iter().map(|run| json!({ "id": run.app, "start": run.start, "state": run.state, "isSandboxed": is_sandbox(&run.path) }));
         let ends = self.ends.iter().map(|end| {
             json!({ "id": end.app, "start": end.start, "how": if end.is_fault { "fault" } else { "exited" }, "status": end.status })
         });
@@ -806,6 +807,11 @@ fn number(properties: &Properties, key: &str) -> Option<i32> {
 /// digits.
 fn app_of_path(path: &str) -> Option<String> {
     app_of(&unescaped(path.strip_prefix(UNITS)?, "_")?)
+}
+
+/// Whether the unit at `path` is one that Flatpak makes for a sandbox, by its name: `app-flatpak-ID-ANY.scope`.
+fn is_sandbox(path: &str) -> bool {
+    path.strip_prefix(UNITS).is_some_and(|unit| unit.starts_with("app_2dflatpak_2d") && unit.ends_with("_2escope"))
 }
 
 /// The app that a unit is named after: `app-ID.service`, `app-ID@ANY.service` or `app-ID-ANY.scope`,
@@ -1237,8 +1243,17 @@ mod tests {
         let scope = "app-flatpak-org.example.Photos-77.scope";
         m.model.changed(&path(scope), place(), UNIT, &unit("active", "running", 1, 0));
         assert_eq!(m.model.runs[0].app, "org.example.Photos");
+        assert_eq!(m.model.value()["runs"][0]["isSandboxed"], true);
         m.model.changed(&path(scope), place(), UNIT, &unit("inactive", "dead", 1, 0));
         assert_eq!((m.runs(), m.ends()), (vec![], vec![]));
+    }
+
+    #[test]
+    fn only_flatpaks_own_unit_is_a_sandboxs() {
+        assert!(is_sandbox(&path("app-flatpak-org.example.Photos-77.scope")));
+        for unit in ["app-org.example.Photos-77.scope", "app-org.example.Photos@1.service", "app-flatpak-org.example.Photos@1.service", "app-flatpak.Photos-77.scope", "flatpak-session-helper.service"] {
+            assert!(!is_sandbox(&path(unit)), "{unit}");
+        }
     }
 
     #[test]

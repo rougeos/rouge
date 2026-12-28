@@ -417,6 +417,9 @@ export interface AppRun {
   /** The service manager's own id of this start, which no other start ever has (`forceQuit`). */
   readonly start: string;
   readonly state: "starting" | "running" | "ending";
+  /** It is Flatpak's sandbox that runs, by the name of its unit. A start from here has a unit of its own too,
+   *  which ends with it. */
+  readonly isSandboxed: boolean;
 }
 
 /** A start that ended by itself. One that somebody asked for is never told: a stop, or a signal
@@ -477,7 +480,7 @@ function readAppRuns(json: unknown): AppRuns {
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as readonly (Record<string, unknown> | null)[];
   const runs = rows(o.runs).flatMap((row): AppRun[] => {
     const state = RUN_STATES.find((s) => s === row?.state);
-    return typeof row?.id === "string" && typeof row.start === "string" && state !== undefined ? [{ id: row.id, start: row.start, state }] : [];
+    return typeof row?.id === "string" && typeof row.start === "string" && state !== undefined ? [{ id: row.id, start: row.start, state, isSandboxed: row.isSandboxed === true }] : [];
   });
   const ends = rows(o.ends).flatMap((row): AppEnd[] =>
     typeof row?.id === "string" && typeof row.start === "string" && typeof row.status === "number"

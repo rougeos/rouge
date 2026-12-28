@@ -43,7 +43,7 @@ test("the player shown, read as the helper writes it, and a press on it", () => 
 
 test("how each start of an app goes and ended, read as the helper writes it, and the word that ends one", () => {
   const json = {
-    runs: [{ id: "org.example.Photos", start: "a1", state: "running" }],
+    runs: [{ id: "org.example.Photos", start: "a1", state: "running", isSandboxed: true }],
     ends: [{ id: "org.example.Notes", start: "b2", how: "fault", status: 11 }, { id: "org.example.Office", start: "c3", how: "exited", status: 0 }],
   };
   assert.deepEqual(apps.runs.read(json, 0), json);
