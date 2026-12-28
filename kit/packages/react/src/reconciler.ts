@@ -894,6 +894,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.needsWindowControls) w.needs_window_controls = true;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
+  // (`WindowPicturePlace`'s alone, windowPicture.ts: no app's type has it.)
+  if (p.windowPicture) w.window_picture = p.windowPicture;
   if (p.isWindowContent) w.is_window_content = true;
   if (p.isWindowFit) w.is_window_fit = true;
   if (p.isWindowFitRoom) w.is_window_fit_room = true;
