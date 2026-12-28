@@ -198,7 +198,11 @@ pub(crate) fn around(key: &str, st: &Style, horizontal: bool) -> Around {
 
 #[cfg(test)]
 mod tests {
-    use super::measure;
+    use kit_core::style::Style;
+    use rune::{App, AppSpec, Cx, El, Env, ScrollSpec, col};
+
+    use super::{Item, around, begin, measure, push};
+    use crate::scroll_bar::Around;
 
     const FRAME: ([f32; 4], [f32; 4]) = ([0.0, 0.0, 200.0, 300.0], [16.0; 4]);
 
@@ -216,6 +220,29 @@ mod tests {
         assert_eq!(at([2.0, 2.0, 196.0, 296.0]), [8.5, 8.5]);
         // Longer than the frame, which crops it: the bar ends inside what is seen.
         assert_eq!(at([0.0, 0.0, 200.0, 308.0]), [10.5, 18.5]);
+    }
+
+    thread_local! {
+        static LAST: std::cell::Cell<Around> = const { std::cell::Cell::new(Around { frame: [0.0; 2], covered: [false; 2] }) };
+    }
+
+    fn list_in_a_card(_: &(), _: &mut Cx<()>) -> El {
+        begin(false);
+        push(Item::Frame("card".into(), [16.0; 4]));
+        let list = col().scroll(ScrollSpec::default()).key("list").w_full().h_full().min_h(0.0);
+        LAST.set(around("list", &Style::default(), false));
+        col().key("card").w(200.0).h(300.0).child(list)
+    }
+
+    /// The bar stands right in the first frame: the view runs again before that frame is drawn.
+    #[test]
+    fn the_first_frame_knows_the_corners() {
+        rune::credentials::scoped_headless(|| {
+            let spec = AppSpec::<()>::new("corners", (200.0, 300.0), || (), list_in_a_card);
+            let mut rt = App::new(spec).headless_runtime((200.0, 300.0), Env::new(false, 1.0));
+            rt.frame(0.0);
+            assert_eq!(LAST.get().frame, [10.5, 10.5]);
+        });
     }
 
     #[test]
