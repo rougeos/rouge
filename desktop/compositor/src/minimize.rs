@@ -86,8 +86,8 @@ impl Comp {
     }
 
     /// Whether the window was minimized since the person made that press: then it leads there no more, as to
-    /// a desktop that they have left since (`go_to_window`). Command-M is such a press itself, and what its
-    /// app shows next is not what it asked for.
+    /// a desktop that they have left since (`go_to_window`). An app may answer a press late, as with the
+    /// dialog for a file's name, and the person has put its window away by then.
     pub fn is_minimized_since(&self, w: &Window, press: u64) -> bool {
         self.is_minimized(w) && press_before(&root_of(w)).is_some_and(|before| press <= before)
     }

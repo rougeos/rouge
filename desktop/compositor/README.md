@@ -1083,12 +1083,13 @@ shares no build with the renderer.
 - **Minimizing** (T780, T2390, `src/minimize.rs`): a window goes to the dock with its dialogs, and is out of
   sight as on another desktop: its app is told so (`suspended`), and it keeps its place, size and desktop.
   - *Who does it:* the window's button, Command-M, and the app itself (`set_minimized`). Not a window that
-    fills the screen, nor one whose app said that it may not be (its shape). The button of a window behind
-    brings nothing forward.
+    fills the screen, nor one whose app said that it may not be (its shape). As with any press on a frame, that
+    on the button brings the window forward first; after it the next window has the keyboard.
   - *Only while the dock is there:* the piece with the `dock` has its feed and its surface is on the screen. Else
     the button is drawn disabled, nothing is minimized, and apps are told (`wm_capabilities`).
   - *Back:* by the dock, by Command-Tab for an app that has no other window (the one used last), and by an
-    activation with a good token. The window is on top of its desktop, which comes into sight, and has the
+    activation with a good token, from a press made since: what an app still had to answer as its window was
+    minimized, as with a dialog, stays with that window and asks for attention. The window is on top of its desktop, which comes into sight, and has the
     keyboard. An activation without one marks it as asking for attention.
   - *No window is lost:* when the dock goes, they wait 5 s for its next start; then all come back to their
     desktops, behind what is there, and the keyboard stays. As a session ends, those that are asked to close come
