@@ -22,8 +22,8 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 const STAND_INS = {
   "@rouge-kit/system": `
     export const network = globalThis.wifi.network;
-    export const useSystemValue = () => ({ kind: "value", value: { cable: "none", internet: "offline", wifi: { isOn: true } } });
-    export const useNearbyNetworks = () => ({ nearby: { kind: "asking" } });`,
+    export const useSystemValue = () => ({ kind: "value", value: { cable: "none", internet: "offline", wifi: { isOn: globalThis.wifi.isOn } } });
+    export const useNearbyNetworks = () => ({ nearby: globalThis.wifi.nearby });`,
   "@rouge-kit/shell-notices": `export const tellJoinFailed = (name) => globalThis.wifi.told.push(name);`,
   "@rouge-kit/react": `
     export const controller = (hook) => hook;
@@ -49,8 +49,10 @@ await build({
 const row = (name, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId: undefined, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
 
 /** The controller over stand-ins that keep what they were asked. A join ends when the test says. */
-async function start() {
+async function start(isMenuOpen = false) {
   const wifi = {
+    isOn: true,
+    nearby: { kind: "asking" },
     asked: [],
     told: [],
     end: undefined,
@@ -68,12 +70,15 @@ async function start() {
   const { useWifi } = await import(`${pathToFileURL(join(dir, "useWifi.mjs")).href}?${Math.random()}`);
   let now;
   const Probe = () => {
-    now = useWifi(false);
+    now = useWifi(isMenuOpen);
     return null;
   };
-  await act(async () => void render(React.createElement(Probe)));
+  let drawn;
+  await act(async () => void (drawn = render(React.createElement(Probe))));
   const does = (what) => act(async () => what());
-  return { wifi, does, now: () => now, ends: (result) => does(() => wifi.end(result)) };
+  /** The service's state, or its list, is another. */
+  const changes = (more) => does(() => (Object.assign(wifi, more), drawn.update(React.createElement(Probe))));
+  return { wifi, does, changes, now: () => now, ends: (result) => does(() => wifi.end(result)) };
 }
 
 test("a network whose password is needed is asked about, and nothing is sent until it is typed", async () => {
@@ -155,4 +160,31 @@ test("each press that asks is an opening of its own, also for the same network",
   const again = it.now().question.opening;
   await it.does(() => it.now().join(row("Office")));
   assert.equal(new Set([first, again, it.now().question.opening]).size, 3);
+});
+
+test("Wi-Fi that goes off or on by itself shows without a press", async () => {
+  const it = await start(true);
+  const seen = { name: { text: "Studio", bytes: "Studio" }, security: "password", bars: 2, savedId: undefined, hasWrongPassword: false };
+  await it.changes({ nearby: { kind: "list", networks: [seen] } });
+  assert.deepEqual([it.now().isOn, it.now().rows.length], [true, 1]);
+  await it.changes({ isOn: false });
+  assert.deepEqual([it.now().isOn, it.now().rows.length], [false, 0]);
+  await it.changes({ isOn: true });
+  assert.deepEqual([it.now().isOn, it.now().rows.length], [true, 1]);
+  assert.deepEqual(it.wifi.asked, [], "nothing was asked of the service");
+});
+
+test("a join whose end is not known is not sent again", async () => {
+  for (const [network, asked] of [[row("Cafe", { security: "open" }), "join Cafe"], [row("Office", { savedId: "c" }), "join Office"]]) {
+    const it = await start();
+    await it.does(() => it.now().join(network));
+    await it.ends({ kind: "notKnown" });
+    assert.deepEqual([it.wifi.asked, it.wifi.told, it.now().failure], [[asked], [], undefined]);
+  }
+  const it = await start();
+  await it.does(() => it.now().join(row("Studio")));
+  it.wifi.password.isEmpty = false;
+  await it.does(() => it.now().question.join());
+  await it.ends({ kind: "notKnown" });
+  assert.deepEqual(it.wifi.asked, ["typed Studio"]);
 });
