@@ -108,6 +108,11 @@ pub fn hold(device: &str, wanted: u64) -> Option<File> {
     open(device, 0).ok().filter(|f| seq(f).is_ok_and(|s| s == wanted))
 }
 
+/// A volume, to be read.
+pub fn reader(device: &str) -> io::Result<File> {
+    open(device, 0)
+}
+
 pub fn is_still(held: &File, wanted: u64) -> bool {
     seq(held).is_ok_and(|s| s == wanted)
 }

@@ -368,6 +368,10 @@ fn people(is_ann_there: bool) -> People {
 impl Base for Computer {
     type Held = u64;
 
+    async fn sleep(&self, _: &base::Disk) -> Sleep {
+        Sleep::No
+    }
+
     async fn changed(&self) {
         self.changed.notified().await;
         self.alive().await;

@@ -5,6 +5,7 @@
 
 use tokio::time::Instant;
 
+use crate::asleep::Sleep;
 use crate::messages::{Kind, Name, ReadOnly, State};
 use crate::records::{Count, Records};
 
@@ -90,6 +91,10 @@ impl Volume {
         }
     }
 
+    pub fn is_ntfs(&self) -> bool {
+        self.file_system.as_deref() == Some("ntfs")
+    }
+
     /// Whether it can be opened for writing at all.
     pub fn can_be_written(&self) -> bool {
         !matches!(self.read_only(), Some(ReadOnly::Switch | ReadOnly::FileSystem))
@@ -171,6 +176,8 @@ pub trait Base: 'static {
     /// The number of the disk that has this name now.
     fn seq(&self, device: &str) -> Option<u64>;
 
+    /// Whether a Windows sleeps on one of the disk's volumes: it had them all open.
+    async fn sleep(&self, disk: &Disk) -> Sleep;
     /// Has a volume looked at again, which gives its next folder a new name.
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault>;
     /// The folder.

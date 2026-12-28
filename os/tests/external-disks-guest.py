@@ -1053,6 +1053,16 @@ def ntfs_next():
     front(ANN)
 
 
+def asleep():
+    """The disk of a Windows computer that sleeps: Ann can read it, and it stays as it is."""
+    d, a = plugged("WIN01")
+    p = open_it("asleep-open", ANN, a)
+    say("asleep-file", "ann's file: why it can only be read", next((v.get("read_only") for x in state(ANN)["disks"] if x["attachment"] == a for v in x["volumes"]), None))
+    say("asleep-reads", "ann: a file on it", person(ANN, "sh", f"cat {p}/who.txt")[1])
+    say("asleep-saves", "ann: saves one", person(ANN, "sh", f"echo of ann > {p}/new.txt || echo refused")[1].splitlines()[-1])
+    eject("asleep-eject", ANN, d, a)
+
+
 def case():
     """The same as a hard disk in a USB case. Without our rule, udev asks such a disk
     for its name at each event, also during an eject, and this one does not know that."""

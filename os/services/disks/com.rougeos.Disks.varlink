@@ -228,9 +228,14 @@ type Rest (soon, closed)
 
 #   switch: a switch on the card or the stick, or the disk as a whole.
 #   file_system: this kind can only be read, or only here.
-#   not_clean: another computer did not close it properly.
+#   not_clean: another computer did not close it properly, or it cannot be told
+#     whether hibernated holds.
+#   hibernated: a Windows sleeps on this disk and goes on with what it knew of it
+#     when it wakes. What is changed here before that would be lost, and with it
+#     maybe more. (Its "Shut down" is such a sleep too, unless Fast Startup is off;
+#     its "Restart" is not.)
 #   fault: it could be written to, and the system has stopped that.
-type ReadOnly (switch, file_system, not_clean, fault)
+type ReadOnly (switch, file_system, not_clean, hibernated, fault)
 
 # A volume as it was, of a disk that was ejected or has gone.
 type Label (volume: string, name: ?Name, number: int, size: int)

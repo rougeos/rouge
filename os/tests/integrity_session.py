@@ -2038,6 +2038,7 @@ def t_external_disks():
             "that it cannot be read, unless that stays so. "
             "On an NTFS stick, a name with accents, Chinese letters and a picture is the same here and on another computer, and what one "
             "person has saved the next one can change. "
+            "A disk on which a Windows sleeps is opened only to be read, and not a byte of it changes; a used-up file of such a sleep does not count. "
             "Each of the base's text files is tried with and without it")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "external-disks-guest.py")
     slow = 10_000_000
@@ -2047,18 +2048,21 @@ def t_external_disks():
                         "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
                         "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n",
                         "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": "",
-                        "ntfs": "label: dos\nstart=2048, type=7\n"}.items():
+                        "ntfs": "label: dos\nstart=2048, type=7\n", "asleep": "label: dos\nstart=2048, type=7\n"}.items():
         img[name] = os.path.join(A.work, f"g29-{name}.img")
         with open(img[name], "wb") as f:
             f.truncate((3 << 30) if name == "two" else (128 << 20))
         if table:
             sh("sfdisk", "-q", img[name], input=table)
-    with open(img["ntfs"], "r+b") as f:
-        f.seek(2048 * 512)
-        f.write(lzma.open(os.path.join(os.path.dirname(guest), "fixtures/ntfs-names/volume.img.xz")).read())
+    ntfs = lzma.open(os.path.join(os.path.dirname(guest), "fixtures/ntfs-names/volume.img.xz")).read()
+    # The first has a hibernation file that is used up, as most disks of Windows computers do.
+    for name, volume in (("ntfs", ntfs), ("asleep", ntfs.replace(b"wake\0", b"hibr\0"))):
+        with open(img[name], "r+b") as f:
+            f.seek(2048 * 512)
+            f.write(volume)
     img["disc"] = os.path.join(A.work, "g29-disc.img")
     disc_image(img["disc"], "FILM", "who.txt", "DSC01-1\n")
-    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01", "ntfs": "NTF01"}
+    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01", "ntfs": "NTF01", "asleep": "WIN01"}
     said, order, t0 = {}, [], time.time()
     v = vm(overlay("G29"), "G29", usb=True, extra_args=[
         "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01",
@@ -2174,6 +2178,13 @@ def t_external_disks():
         plug("ntfs")
         g("ntfs-next")
         v.unplug("ntfs")
+        # A Windows sleeps on it: nothing may be written to that disk, not by the opening either.
+        plug("asleep")
+        g("asleep")
+        v.unplug("asleep")
+        with open(img["asleep"], "rb") as f:
+            f.seek(2048 * 512)
+            said["asleep-raw"] = "as it was" if f.read(len(ntfs)) == ntfs.replace(b"wake\0", b"hibr\0") else "changed"
         # A slow disk: a copy lasts as long as the disk needs, and the eject is short.
         plug("two", write_rate=slow)
         g("limit")
@@ -2308,6 +2319,8 @@ def t_external_disks():
         "ntfs-open": r"ok /run/media/ann/\S+ \(.*", "ntfs-theirs": "0: from another computer", "ntfs-ours": "0: saved", "ntfs-eject": off,
         "ntfs-raw": "the name in UTF-16; no number of its owner",
         "ntfs-next-open": r"ok /run/media/bob/\S+ \(.*", "ntfs-next-changes": "0: of ann / of bob / of bob", "ntfs-next-eject": off,
+        "asleep-open": r"ok /run/media/ann/\S+ hibernated \(.*", "asleep-file": "hibernated", "asleep-reads": "0: NTF01-1",
+        "asleep-saves": "refused", "asleep-eject": off, "asleep-raw": "as it was",
         # `done` is said when it is true.
         "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
         "bad-later": "no entry; " + unsure + r"p1 BAD \d+ exfat closed", "bad-killed-before": "no entry; " + unsure + r"p1 BAD \d+ exfat closed",

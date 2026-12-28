@@ -39,6 +39,8 @@ struct World {
     changes_to: Option<base::Disk>,
     /// A person's file cannot be written: the process ends there.
     cannot_say: bool,
+    /// What a look into a disk finds. None: no Windows, and nobody cares when it was looked.
+    sleep: Option<Sleep>,
     /// Looking at a volume again before it is opened takes this long.
     looks_slowly: Duration,
     /// udisks does not close these, whatever holds them.
@@ -164,6 +166,14 @@ impl Base for Rc<Fake> {
 
     fn seq(&self, device: &str) -> Option<u64> {
         self.world.borrow().disks.iter().find(|d| d.device == device).map(|d| d.seq)
+    }
+
+    async fn sleep(&self, disk: &base::Disk) -> Sleep {
+        let sleep = self.world.borrow().sleep;
+        if sleep.is_some() {
+            self.do_it(format!("look into {}", disk.device));
+        }
+        sleep.unwrap_or(Sleep::No)
     }
 
     async fn look_again(&self, _: &Volume) -> Result<(), Fault> {
@@ -2230,6 +2240,50 @@ fn an_opening_whose_end_is_not_known() {
             assert_eq!(has_failed(&t.eject(ANN, "boot-41").await), is_opened);
         });
     }
+}
+
+/// What is on such a disk is not touched, nor is that of the volumes beside it: Windows had them
+/// open too. It is known before the first opening, and that one is to read.
+#[test]
+fn a_windows_sleeps_on_it() {
+    trial(|| async {
+        let mut disk = base::Disk { switch: None, ..stick(41, "sda", &["WINDOWS", "WORK", "HOLIDAY"]) };
+        disk.volumes[0].file_system = Some("ntfs".into());
+        disk.volumes[1].file_system = Some("ntfs".into());
+        let t = Trial::new(vec![disk]);
+        let why = |reply| if let Reply::Opened { read_only, .. } = reply { read_only } else { panic!("{reply:?}") };
+        let why_in_file = |t: &Trial| t.file(ANN).disks[0].volumes.iter().map(|v| v.read_only).collect::<Vec<_>>();
+        t.change(|w| w.sleep = Some(Sleep::Yes)).await;
+        t.done();
+        assert_eq!(why(t.open(ANN, "boot-41-p1").await), Some(ReadOnly::Hibernated));
+        assert_eq!(why(t.open(ANN, "boot-41-p2").await), Some(ReadOnly::Hibernated));
+        // Another kind of file system is not looked into, and takes nothing from what was found.
+        assert_eq!(why(t.open(ANN, "boot-41-p3").await), None);
+        let asked: Vec<String> = t.done().into_iter().filter(|d| d.starts_with("open") || d.starts_with("look into")).collect();
+        assert_eq!(asked, ["look into sda", "open sda1 to read", "look into sda", "open sda2 to read", "open sda3"]);
+        assert_eq!(why_in_file(&t), [Some(ReadOnly::Hibernated), Some(ReadOnly::Hibernated), None]);
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
+        // It cannot be told: to read too, and no more is said than is known.
+        t.change(|w| w.sleep = Some(Sleep::NotKnown)).await;
+        t.done();
+        assert_eq!(why(t.open(ANN, "boot-41-p1").await), Some(ReadOnly::NotClean));
+        assert!(!t.done().contains(&"open sda1".to_owned()));
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
+        // It was started and shut down, and is back.
+        t.change(|w| w.sleep = Some(Sleep::No)).await;
+        assert_eq!(why(t.open(ANN, "boot-41-p1").await), None);
+        assert_eq!(why_in_file(&t)[0], None);
+    });
+    // Refused to read as well: not tried for writing after that.
+    trial(|| async {
+        let mut disk = stick(41, "sda", &["WINDOWS"]);
+        disk.volumes[0].file_system = Some("ntfs".into());
+        let t = Trial::new(vec![disk]);
+        t.change(|w| (w.sleep, w.refuses) = (Some(Sleep::Yes), true)).await;
+        t.done();
+        assert_eq!(t.open(ANN, "boot-41-p1").await, Reply::NotOpened);
+        assert_eq!(t.done().iter().filter(|d| d.starts_with("open")).collect::<Vec<_>>(), ["open sda1 to read"]);
+    });
 }
 
 #[test]

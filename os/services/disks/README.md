@@ -17,10 +17,11 @@ What Files and the desktop speak to about the disks that a person plugs in (task
 | `src/records.rs` | What is known of each disk: whether everything is on it, and whether somebody was told of a loss. |
 | `src/view.rs` | What each person's file says. |
 | `src/base.rs` | What the rules ask of the computer. The tests put one of their own in its place. |
-| `src/real.rs` | The computer: the three files below together. |
+| `src/real.rs` | The computer: the four files below together. |
 | `src/bus.rs` | udisks and the sign-in service, on the system bus. |
 | `src/device.rs` | The kernel and udev: numbers, errors, what is mounted, the flush. |
 | `src/file.rs` | A person's folder and file. |
+| `src/asleep.rs` | Whether a Windows sleeps on an NTFS volume, read from the volume itself. |
 
 At every message of udisks or of the sign-in service, everything is read again. So nothing rests on having heard each message, or on their order. What is open is what the kernel says is mounted, so a service that starts again finds what the one before it left.
 
@@ -59,7 +60,16 @@ An opening:
 
 1. The disk is held open to read. While it is, its name goes to no other disk.
 2. udisks looks at the volume again. That gives its folder a name that was never there before.
-3. udisks opens it for the person. If the folder's number is not newer than step 2, or cannot be compared, the volume is closed again and the call fails. The same is done when udisks' answer does not come. Should the closing fail too, the file says `failed` for that volume and gives no folder, though it is still mounted; an eject closes it.
+3. With NTFS, the service looks whether a Windows sleeps on the disk (below). Then step 4 opens it only to be read.
+4. udisks opens it for the person. If the folder's number is not newer than step 2, or cannot be compared, the volume is closed again and the call fails. The same is done when udisks' answer does not come. Should the closing fail too, the file says `failed` for that volume and gives no folder, though it is still mounted; an eject closes it.
+
+**A Windows that sleeps.** When Windows hibernates, and at each "Shut down" with its Fast Startup, it keeps what it knows of its disks in `hiberfil.sys`, and goes on with that when it wakes. It does not see what was changed meanwhile and writes over it, so files are lost. The kernel's driver does not look at that file. Opening a volume for writing can write to it at once, so the service reads the file's first bytes before that, from the volume itself: the table of files, the top folder, the file.
+
+- An empty or used-up file does not count. Any other does, also one with a word that is not known here.
+- It holds for every NTFS volume of the disk: Windows had them all open.
+- If it cannot be told, the volume is opened only to be read too, and the file says `not_clean`.
+- Not seen: a Windows on an encrypted volume of the same disk, or on another disk that the volume belonged to. Nothing on this volume tells of it.
+- After its own start, the service calls such a volume that is open `not_clean`.
 
 udisks takes a name for the volume and not the disk's number. So a card that is changed at that very moment is opened in place of the one that was meant:
 
@@ -136,7 +146,7 @@ A sign-out closes the person's disks in the same way, tries every 3 s until they
 - **Who can read the files.** That one person, by an access list on the folder, and root. The person at the screen sees every external disk: names, labels, sizes, and the account name of somebody else who has it open. Somebody behind sees only the disks that they have open. The numbers in a file say that something was counted, not what.
 - **What it reads that others control.**
   - From a caller, one message of at most 4096 bytes within 10 s, into its type. The volume or disk in it is compared with those that are known, and never becomes a path.
-  - From a disk: its maker, model, labels and kinds of file system, as udisks and udev read them. They are cut to 64 characters, and what cannot be shown is replaced. They are never logged, and never become a folder's name. The service does not interpret a disk's bytes itself: it opens a disk and flushes it.
+  - From a disk: its maker, model, labels and kinds of file system, as udisks and udev read them. They are cut to 64 characters, and what cannot be shown is replaced. They are never logged, and never become a folder's name. The service interprets a disk's bytes itself in one place, [asleep.rs](src/asleep.rs), when an NTFS volume is opened: it only reads, no more than 64 MB and 256 KiB at once, checks each number where it is used, and has one of three answers. Otherwise it opens a disk and flushes it.
   - From udisks and the kernel, a device's name. It becomes a path under `/dev` and `/sys` only if it is letters and digits alone.
   - From the system bus, signals of udisks, of the sign-in service and of the bus itself. The bus keeps those of any other program from it ([rouge-disks.conf](../../files/disks-rights/rouge-disks.conf)). A signal of the first two has everything read again. Of what it says, one thing is used: the login service's word that the computer goes to sleep or has woken.
 - **What udisks lets it do.** The bus lets it make six calls: the list, and one for each of five rights that it has on removable drives alone, in [60-rouge-disks.rules](../../files/disks-rights/60-rouge-disks.rules): look again, open for a person, close, open a tray, switch off. Not format, unlock, change partitions or repair. Which mount options may be asked for is in [mount_options.conf](../../files/disks-rights/mount_options.conf): no program can be started from an external disk.
