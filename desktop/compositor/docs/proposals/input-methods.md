@@ -314,7 +314,7 @@ Each person has a compositor of their own, and so an fcitx5 of their own.
 - nothing else of the person's folder, and no other program's sockets or processes;
 - the line, and nothing else to speak on;
 - no system call that no typing method needs: to look into another process, to load a program into the kernel, to keep a key there, and the like (`src/engine_limits.rs` has the list). Each is refused, not punished, so that a library that only asks goes on;
-- 512 MiB of address space, 64 MiB for a file, 4 MiB for what it writes in memory, and no core dump.
+- 256 MiB of address space, where pinyin has 110 at the most and Korean 17 [M]; 64 MiB for a file, 4 MiB for what it writes in memory, and no core dump.
 
 **Each was tried from inside** (`test/engine-limits-check.py`): a program in fcitx5's place tries every one once, and sees through each wall that is taken out. fcitx5 itself gets ready in the same limits and types Korean. The workflow does that on the machine of its job with the virtual card, where one setting lets a program make such walls. Where they can't be made, fcitx5 is not started at all.
 

@@ -9,7 +9,7 @@ import signal
 import socket
 import time
 
-SECONDS = (30, 30)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (14, 14)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, C, D, SPACE, BACKSPACE = 30, 48, 46, 32, 57, 14
 NORMAL, PASSWORD, PIN, HIDDEN, SENSITIVE = 0, 8, 9, 64, 128
@@ -120,7 +120,7 @@ def step(hc, renderer, target, work):
         its_env = {name: value for name, value in one["env"].items() if name != "LC_CTYPE"}  # (Python's own)
         say(its_env == {} and one["score"] == 600, f"it gets nothing of the session's environment, and is ended early when memory is short: {its_env}, {one['score']}")
         most = {name: limit[1] for name, limit in one["limits"].items()}
-        say(most == {"AS": 512 << 20, "FSIZE": 64 << 20, "CORE": 0, "NOFILE": 256}, f"it has its limits: {most}")
+        say(most == {"AS": 256 << 20, "FSIZE": 64 << 20, "CORE": 0, "NOFILE": 256}, f"it has its limits: {most}")
         words = os.path.join(data, "fcitx5")
         binds = [one["args"][i + 1] for i, arg in enumerate(one["args"]) if arg == "--bind"]
         say(binds == [words] and os.stat(words).st_mode & 0o777 == 0o700, f"the one folder that it can write to is the learned words': {[os.path.relpath(b, rt) for b in binds]}")
