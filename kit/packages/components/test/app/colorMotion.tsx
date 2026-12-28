@@ -2,7 +2,7 @@
 // of "go", on a spring slow enough to be read on its way.
 //   cm-size      20 px wide, then 220: how far the spring is.
 //   cm-fill      black, then white.
-//   cm-fill-ink  the text colors as fills (secondary, then primary): tokens that are partly clear.
+//   cm-fill-ink  black partly clear, then less so, as the text tokens are.
 //   cm-ink       letters, black then white.
 //   cm-ink-token letters, secondary then primary.
 import { useState, type FC } from "react";
@@ -62,8 +62,8 @@ const TokenFill = tiwi.view`
 
   ${{
     at: {
-      start: `bg-secondary`,
-      end: `bg-primary`,
+      start: `bg-[#00000080]`,
+      end: `bg-[#000000e0]`,
     },
   }}
 `;
