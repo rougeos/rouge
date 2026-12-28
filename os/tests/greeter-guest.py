@@ -530,8 +530,13 @@ def helper():
 def said():
     """What the sign-in screen's compositor of now, or the last one, has written."""
     # Its processes are in the login session's scope: read by the name the unit
-    # gives its log, never by the unit. ExecMainPID stays after the end.
-    return out("journalctl -b -o cat --no-pager -t rouge-greeter _PID=$(systemctl show -P ExecMainPID rouge-greeter)")
+    # gives its log, never by the unit. A stopped unit is forgotten at once, and
+    # ExecMainPID with it: then it is the process that wrote last.
+    pid = out("systemctl show -P MainPID rouge-greeter")
+    if pid == "0":
+        last = out("journalctl -b -o json --output-fields=_PID --no-pager -n 1 -t rouge-greeter")
+        pid = json.loads(last)["_PID"] if last else pid
+    return out(f"journalctl -b -o cat --no-pager -t rouge-greeter _PID={pid}")
 
 
 def told_people():

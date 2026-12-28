@@ -17,11 +17,10 @@
 // The place has its size from the first frame, so nothing moves when the icon arrives.
 import type { FC } from "react";
 import type { Text } from "@rouge-kit/intl";
-import { Image, type DecodedImage } from "@rouge-kit/react";
-import { tiwi } from "@rouge-kit/style";
+import type { DecodedImage } from "@rouge-kit/react";
 import type { AppIconFile } from "@rouge-kit/system";
 import { iconShape } from "./app-icons.ts";
-import { AppIconStandIn } from "./appIconStandIn.tsx";
+import { AppIconPicture } from "./appIconPicture.tsx";
 import { AppIconVeil } from "./appIconVeil.tsx";
 import { useAppIcon } from "./useAppIcon.ts";
 
@@ -44,43 +43,6 @@ export interface AppIconProps {
 }
 
 //
-// Style.
-//
-
-const Place = tiwi.view`
-  relative
-  shrink-0
-`;
-
-const Picture = tiwi(Image)`
-  absolute
-`;
-
-// The tile under a picture that is not all of it: the shadow of one cut to it, and the ground of one
-// shown whole on it.
-const Back = tiwi.view`
-  absolute
-  corner-continuous
-  shadow-[0_1px_2px_rgb(0_0_0/0.3)]
-
-  ${{
-    ground: {
-      none: "",
-      plain: `
-        bg-[#ebecef]
-        dark:bg-[#3a3b40]
-      `,
-    },
-  }}
-`;
-
-const Tile = tiwi(Image)`
-  absolute
-  corner-continuous
-  shadow-[0_1px_2px_rgb(0_0_0/0.3)]
-`;
-
-//
 // Component.
 //
 
@@ -89,25 +51,10 @@ export const AppIcon: FC<AppIconProps> = props => {
   const file = icon && "folder" in icon ? icon : undefined;
   const { image: read } = useAppIcon(file, size);
   const image = icon && "folder" in icon ? read : icon;
-  const shape = image && iconShape(image);
-  // Where our own icons have their tile.
-  const margin = size * 96 / 1024;
-  const tile = size - 2 * margin;
-  const atTile = { abs: [margin, margin], w: tile, h: tile, radius: tile / 4 } as const;
-  // A picture on the plain tile, whole.
-  const whole = tile * 0.8;
 
   return (
-    <Place role={label ? "image" : "none"} aria-label={label} style={{ w: size, h: size }} className={className} testID={testID}>
-      {image === undefined ? <AppIconStandIn size={size} />
-        : shape === "square" ? <Tile source={{ pixels: image }} isDecorative style={atTile} />
-        : (
-          <>
-            <Back role="none" $ground={shape === "tile" ? "none" : "plain"} style={atTile} />
-            <Picture source={{ pixels: image }} isDecorative style={shape === "tile" ? { abs: [0, 0], w: size, h: size } : { abs: [(size - whole) / 2, (size - whole) / 2], w: whole, h: whole }} />
-          </>
-        )}
+    <AppIconPicture picture={image && { image, shape: iconShape(image) }} size={size} isDimmed={false} label={label} className={className} testID={testID}>
       {isNotResponding ? <AppIconVeil size={size} /> : undefined}
-    </Place>
+    </AppIconPicture>
   );
 };

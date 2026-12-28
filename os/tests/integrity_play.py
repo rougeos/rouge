@@ -832,6 +832,9 @@ def walk(n, keep):
 if sys.argv[2] == "window":
     print(json.dumps((ask({"op": "window"}) or {}).get("drawnOn")))
     sys.exit(0)
+if sys.argv[2] == "hide":
+    print(json.dumps(ask({"op": "override", "id": sys.argv[3], "style": {"hidden": True}}) is not None))
+    sys.exit(0)
 if sys.argv[2] == "node":
     walk(ask({"op": "tree"}), lambda n: n.get("id") == sys.argv[3])
 elif sys.argv[2] == "textboxes":
@@ -1298,9 +1301,10 @@ def t_play():
             "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). "
             "Then Settings (T2387), typed in the launcher and later called by its name on the session bus, opens one window "
-            "with the keyboard each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
-            "owning its name; it asks for this machine's power readings (kit-system power among the unit's processes) and "
-            "Control with W leaves neither window nor process. G7-settings.png is kept, to be looked at: the machine has no "
+            "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
+            "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
+            "the call, until its title bar is pressed. It asks for this machine's power readings (kit-system power among the "
+            "unit's processes) and Control with W leaves neither window nor process, both times. G7-settings.png is kept, to be looked at: the machine has no "
             "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
             "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
@@ -2322,9 +2326,10 @@ def t_play():
         # 東京 five times with no space: a click gives it the focus, a
         # double-click on its third character selects a word, and x typed
         # over it is read back from the tree. The field lies lower than the
-        # window may be tall (the dock takes its room), so the wheel brings it
-        # into the window's visible part first, and its place is read again:
-        # a click at a place outside the window would reach something else.
+        # window may be tall (the dock takes its room), and the screen does not
+        # scroll: the two fields above it, which nothing here uses, are hidden
+        # through the inspect interface, and its place is read again. A click at
+        # a place outside the window would reach something else.
         # One 東京 replaced by x passes;
         # one ideograph replaced would be the fallback. The session's demo was
         # closed before the tall window; this one, framed by ours like it (a
@@ -2374,20 +2379,23 @@ def t_play():
         def ja_inside(node):
             x, y, w, h = node["bounds"]
             return x >= 0 and y >= 0 and x + w <= ja_win["width"] and y + h <= ja_win["height"]
-        ja_seen, wheels = False, 0
+        ja_seen, hid = False, []
         if ja_win and field:
             time.sleep(2)
-            point_at(ja_win["x"] + ja_win["width"] / 2, ja_win["y"] + ja_win["height"] / 2)
-            while not (field and ja_inside(field)) and wheels < 20:
-                qmp_input([[{"type": "btn", "data": {"down": down, "button": "wheel-down"}}] for down in (True, False)])
-                wheels += 1
+            for other in ("rtl-field", "ime-field"):
+                _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} hide {other} 2>&1 | tail -1", timeout=60)
+                hid.append(t.strip()[-200:])
+            end = time.time() + 15
+            while True:
                 time.sleep(1)
                 _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} node ja-field 2>&1 | tail -1", timeout=60)
                 try:
                     field = (json.loads(t.strip().splitlines()[-1]) or [None])[0]
                 except (ValueError, IndexError, AttributeError):
                     field = None
-            ja_seen = bool(field) and ja_inside(field)
+                ja_seen = bool(field) and ja_inside(field)
+                if ja_seen or time.time() >= end:
+                    break
         checks["the Japanese field is inside the window's visible part before it is clicked"] = ja_seen
         if ja_seen:
             fb = field["bounds"]
@@ -2419,7 +2427,7 @@ def t_play():
             checks["a double-click selects one Japanese word (the system's ICU)"] = (
                 isinstance(ja_value, str) and ja_value.count("x") == 1 and ja_value.replace("x", "東京") == "東京" * 5)
         ev.append(f"--- the demo on its text screen (rc {rc}) {out}\n--- its window {ja_win and {k: ja_win.get(k) for k in ('x', 'y', 'width', 'height', 'frame')}}; "
-                  f"ja-field {field} after {wheels} turns of the wheel; after a click, a double-click on its third ideograph and x typed: {ja_value!r}")
+                  f"ja-field {field} with the fields above it hidden ({hid}); after a click, a double-click on its third ideograph and x typed: {ja_value!r}")
         jw, jh, jpx = screendump(qsock, "G7-japanese")
 
         # A framed window's lower corners (T450): the window's content is 680

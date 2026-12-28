@@ -26,14 +26,16 @@ slots() { cryptsetup luksDump "$I" | sed -n '/^Keyslots:/,/^Tokens:/p' | grep -E
 is_slots() { [ "$(slots)" = "$1" ] || { echo "== slots are $(slots), not $1"; return 1; }; }
 area_open() { mountpoint -q /var/lib/rouge/area && echo open || echo closed; }
 # The services that keep files in the area are stopped first: the accounts, the
-# network's, for its saved networks (T897), and ours for Bluetooth. Who holds the area is printed
+# network's two, for its saved networks and who saved them (T897, T2344), and
+# Bluetooth's two, for the paired devices (T896, T2252). Who holds the area is printed
 # before that and after, so that another holder is seen and not hidden.
 holders() { echo "== who holds the area, $1:"; python3 -I /run/area-holders.py 2>&1; }
 stop_area() {
     [ -n "${seen:-}" ] || { seen=1; holders "with every service running"; }
     # rouge-bluetooth asks for BlueZ again as soon as that is gone, and BlueZ,
     # started again, holds the area.
-    systemctl stop NetworkManager.service rouge-accounts.service rouge-bluetooth.socket rouge-bluetooth.service || return 1
+    systemctl stop NetworkManager.service rouge-network.socket rouge-network.service rouge-accounts.service \
+        rouge-bluetooth.socket rouge-bluetooth.service bluetooth.service || return 1
     holders "with these services stopped"
     systemctl stop rouge-machine-area.service && [ ! -e /dev/mapper/rouge-machine-area ]
 }
