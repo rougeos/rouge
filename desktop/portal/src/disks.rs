@@ -201,13 +201,12 @@ impl Keeper {
                 // First: an eject waits for this.
                 self.holds.follow(&self.snapshot.volumes);
             }
+            // (One that does not run, as an app outside a sandbox, is let go of again in `settle`.)
             Event::Gave(app, uris) => {
-                if running(&self.places).contains_key(&app) {
-                    let paths: Vec<_> = uris.iter().map(|uri| path_of(uri)).collect();
-                    for volume in &self.snapshot.volumes {
-                        if paths.iter().any(|path| is_of(path, &volume.folder)) {
-                            self.holds.add(volume, &app);
-                        }
+                let paths: Vec<_> = uris.iter().map(|uri| path_of(uri)).collect();
+                for volume in &self.snapshot.volumes {
+                    if paths.iter().any(|path| is_of(path, &volume.folder)) {
+                        self.holds.add(volume, &app);
                     }
                 }
             }
