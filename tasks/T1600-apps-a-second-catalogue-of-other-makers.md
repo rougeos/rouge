@@ -1,12 +1,11 @@
 ---
 id: T1600
 title: Apps: a second catalogue of other makers' apps, with its keys in the image
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T09:15Z
-priority: high
+updated: 2026-12-28T09:30Z
 ---
 
 ## Goal
@@ -52,7 +51,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
+- [x] The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
 - [ ] Its keys have a file of their own in the image, named for that source alone; a test shows that they cannot sign an app of ours, and that ours are not needed for theirs
 - [ ] It cannot offer an app under our own ids, and it is settled what a person gets when Flathub has the same app
 - [ ] A key of it can be changed and withdrawn with an OS update, and the check for keys near their end covers it
@@ -75,3 +74,16 @@ Lean: 1
   - Today the service gives other makers' sources by name, which would put Flathub before FlatPort. The order gets a place of its own in the image, and List gives the sources in it.
   - Today the key of another maker's source is read once, when an account first gets the source. So a changed key would not reach an account that exists already. The way for FlatPort has to be another one.
   - The work can start with a made-up source and throwaway keys. The real keys go in once it is settled whether a third, offline one belongs to them.
+- 2026-12-28T09:16Z priority: cleared
+- 2026-12-28T09:17Z started
+- 2026-12-28T09:18Z checked: The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
+- 2026-12-28T09:18Z The set of keys is settled: the two that sign the catalogue today, and no third one (the owner, as given by the lead coordinator). Their file was checked against the fingerprints.
+  - The piece is being built now, tried with a made-up source and throwaway keys first.
+  - The part that counts most is that a system update can replace both keys at once, also in accounts that exist already.
+- 2026-12-28T09:29Z The order of the sources is one file in the image, and an account's keys of FlatPort are put right at each sign-in. Written, not yet pushed.
+  - Tried with a made-up source and throwaway keys: both keys exchanged at once, also with the source switched off, one of two withdrawn, and all withdrawn.
+  - The changed words of the interface are with the coordinator, for Apps and Kit.
+  - Next: the service's tests, FlatPort's own keys, and the tests in the image.
+- 2026-12-28T09:30Z The changed words of the apps service went to Apps and Kit before main; no field is added or removed.
+  - The image will hold FlatPort to its own apps and the parts of them: no shared runtime or extension may come from it. FlatPort's coordinator agreed (09:30Z). Its list has none today.
+  - Flathub's key gets the same treatment as a task of its own, T2343.

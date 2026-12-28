@@ -1,11 +1,11 @@
 ---
 id: T1899
 title: Families: what parents lack in the parental controls of today
-status: in-progress
+status: done
 owner: t-family-research
 area: os
 created: 2026-12-27
-updated: 2026-12-28T09:15Z
+updated: 2026-12-28T09:17Z
 ---
 
 ## Goal
@@ -44,10 +44,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] What parents complain about, by theme and by the child's age, each with its sources and how often it was seen
-- [ ] How children get around the controls of today, in general terms, and what parents say about trust and privacy
-- [ ] What Windows, macOS, ChromeOS and Linux offer today, side by side
-- [ ] The three to five gaps worth aiming at, each with what it asks of our base, and what we already have for it
+- [x] What parents complain about, by theme and by the child's age, each with its sources and how often it was seen
+- [x] How children get around the controls of today, in general terms, and what parents say about trust and privacy
+- [x] What Windows, macOS, ChromeOS and Linux offer today, side by side
+- [x] The three to five gaps worth aiming at, each with what it asks of our base, and what we already have for it
 - [ ] The choices that are the owner's, few and each with a recommendation
 
 ## Log
@@ -75,3 +75,15 @@ Lean: 1
   - A covered game still runs, plays sound and talks to its server, so covering goes with silencing it, and perhaps with pausing it.
   - "Time is up" is not the lock: the child's own password must not open it, and somebody else's may. It is the same question as a second person's password at a locked screen (T1276).
 - 2026-12-28T09:15Z answered: option 1 (The four aims and all five as recommended); For "asking an adult", an admin password can also be used. In general, we should probably let admins reset passwords for non admins. Yes to ask the age range (won't be necessary when using online accounts), also, we should work to provide age range info to apps. We should also integrate these limits and checks to our builtin browsers. Limit categories of websites, limit time on YouTube, etc.
+- 2026-12-28T09:17Z checked: What parents complain about, by theme and by the child's age, each with its sources and how often it was seen
+- 2026-12-28T09:17Z checked: How children get around the controls of today, in general terms, and what parents say about trust and privacy
+- 2026-12-28T09:17Z checked: What Windows, macOS, ChromeOS and Linux offer today, side by side
+- 2026-12-28T09:17Z checked: The three to five gaps worth aiming at, each with what it asks of our base, and what we already have for it
+- 2026-12-28T09:17Z done
+
+## Result
+
+The research is in specs/41-families.md, and the owner chose on 2026-12-28: four aims and five choices (D460).
+  - The design of the first version is T2339, with the limits in our own browser. It comes after a first release of the system.
+  - The age group of an account, and what apps may learn of it, is T2340. It comes before a public release.
+  - Whether an administrator may set a new password for somebody else is asked in T2341.
