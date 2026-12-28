@@ -376,7 +376,7 @@ def step(hc, renderer, target, work):
             weak = wait_for(lambda: abs(over_window() - want) <= 4, 2, 0.05)
             say(weak, f"{stage}, under a picture that does not say that it is opaque the cover is as strong as alone: {over_window()} (want {want:.0f})")
             d.p("layer-draw one %d %d 2040a0 argb opaque" % hc.SIZE)
-            assert wait_for(lambda: judged(c, 1, w, 0.5, is_dark, moves=is_card)[0], 2, 0.05), "as strong again as the look has it"
+            ok = bool(wait_for(lambda: judged(c, 1, w, 0.5, is_dark, moves=is_card)[0], 2, 0.05)) and ok
             if stage == "locking":
                 d.p("layer-unmap one")
                 gone = drawn(False)
