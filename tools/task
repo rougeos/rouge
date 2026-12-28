@@ -2874,7 +2874,7 @@ def main(argv=None):
                        description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
                                    "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
                                    "machine, with hot reload and the task's thread beside them. A web preview is the website of the "
-                                   "branch at a route (web/dev/preview-mac). A page is opened in the browser; its address "
+                                   "branch at a route (web/dev/preview-mac). A page is opened in the same window; its address "
                                    "is kept in build/preview/targets.json of the main checkout, never in the task file.")
     s.add_argument("id")
     s.add_argument("--branch", help="the work branch whose worktree runs the canvas or the website")

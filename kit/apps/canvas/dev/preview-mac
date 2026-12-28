@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opens what a task's preview names (specs/14-task-board.md, "Previews and the thread"): the
-# Tasks app's Open Preview and Open Page run it. Works from the main checkout or any worktree.
+# Tasks app runs it for a canvas preview. Works from the main checkout or any worktree.
 #
 #   kit/apps/canvas/dev/preview-mac --task ID [--background]
 #   kit/apps/canvas/dev/preview-mac --task ID --close
