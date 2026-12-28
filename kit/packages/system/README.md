@@ -357,6 +357,40 @@ const quit = () => {
 };
 ```
 
+### `apps.copies`
+
+The running copies of each app, for the system's Task Manager (T506, T2412): `copies`, one for each
+launch. To read only: nothing is written to it.
+
+| Field | |
+| --- | --- |
+| `id` | the app's id, as in `apps.names` |
+| `start` | the manager's own id of the launch, which no other ever has; it stays for the copy's life |
+| `starts` | the ids of all the units' starts that are this launch, `start` among them |
+| `isLaunchUnsure` | set where it cannot be told whether this is a launch of its own or part of another |
+| `startedAt` | when the manager began it, milliseconds since 1970 |
+| `name` | the app's name as the desktop saw it when this copy started |
+| `isInstalled` | whether it runs the version that is installed now |
+| `cpu` | cores kept busy over about the last second; 1 is one |
+| `memory` | bytes, as `apps.running` counts them |
+
+- **One launch is one copy.** A sandboxed app's launch has two units, the desktop's and the scope Flatpak
+  makes. They are one only where the first one's process is in the second or started what is in it, never
+  by their names or times. Flatpak's portal starts sandboxes for running apps and for themselves, and
+  whose those are cannot be told.
+- **Where any copy of an app has `isLaunchUnsure`, show the app's total** (`apps.running`) and count no
+  copies.
+- **What is not known is `undefined`,** never 0 and never a share of the total. A new copy has no
+  `memory` for one reading and no `cpu` for two. The sum of the copies need not equal the app's total.
+- **`name` is `undefined` where nobody saw the start:** it began before the desktop did, or while the
+  desktop's program was starting again. The names are kept in the person's own runtime folder, which
+  other programs of theirs can write: show it as text, and never choose what is acted on by it.
+- **`isInstalled`** is, for a Flatpak, whether its commit is still the installed one; for another app,
+  whether its desktop entry is the file it was when the desktop saw the start (an entry of the image
+  cannot change while the computer runs). `undefined` where neither can be told.
+- **No sandboxed app can read it:** it has neither the service manager nor the control groups, and gets
+  `noService`. A program outside a sandbox could ask the manager itself.
+
 ### `brightness.automatic`
 
 Whether the light around the computer sets the brightness of its display and its keys together

@@ -59,3 +59,5 @@ export type {
 export { onMinute } from "./minute.ts";
 export { useNearbyNetworks } from "./useNearbyNetworks.ts";
 export type { NearbyList } from "./useNearbyNetworks.ts";
+export type { AppCopies, AppCopy } from "./appCopies.ts";
+export { ownAppStartsKeeper } from "./appStarts.ts";
