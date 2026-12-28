@@ -12,6 +12,8 @@ SECONDS = (60, 0)  # an estimate
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "administrator-lines.jsonl")
 
 TAB, DOWN = 15, 108
+# As the real program names it: with its app's id.
+NAME = "com.rougeos.Lock.question"
 GREEN, BLOCK = (32, 192, 64), (300, 80)
 ON_IT, BESIDE = (100, 50), (700, 500)
 
@@ -79,9 +81,9 @@ class Question:
         self.d = self.born()
         assert self.hc.wait_for(lambda: self.d.answers().get("stage"), 5, 0.02), "it is told nothing"
         self.d.up()
-        self.d.p("layer question overlay 0 0 20c040 anchor=tlbr screen=0 argb")
-        self.d.p("layer-unmap question")
-        self.d.p("layer-map question %d %d 20c040 argb" % BLOCK)
+        self.d.p(f"layer {NAME} overlay 0 0 20c040 anchor=tlbr screen=0 argb")
+        self.d.p(f"layer-unmap {NAME}")
+        self.d.p("layer-map %s %d %d 20c040 argb" % (NAME, *BLOCK))
 
     def told(self):
         return self.d.told().get("question") or {}
@@ -424,9 +426,9 @@ def endings(hc, c, q, say, ask, secret):
     # Its surface goes, and its screen.
     n = q.stands(ask)
     q.types(secret)
-    q.d.p("layer-unmap question")
+    q.d.p(f"layer-unmap {NAME}")
     say(q.says({"op": "decline", "question": n, "why": "cannot"}) and q.is_gone() and q.is_wiped(secret), f"its picture is taken away: {q.words()[-1]}")
-    q.d.p("layer-map question %d %d 20c040 argb" % BLOCK)
+    q.d.p("layer-map %s %d %d 20c040 argb" % (NAME, *BLOCK))
     q.ended(n, "not_shown")
 
     # The service goes.

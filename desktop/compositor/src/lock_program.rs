@@ -54,7 +54,7 @@
 //!   seen on a locked screen, within `LEVEL_LIFE` of a key for that level, and `LEVELS` times a key at most:
 //!   a volume that an app changes shows nothing here.
 //! - **A question for an administrator** (administrator.rs) is its to draw too, over the open desktop: on a surface of
-//!   its own, with the namespace `QUESTION`, on the output that the state's `question` names. While one stands it has
+//!   its own, whose namespace ends in `QUESTION`, on the output that the state's `question` names. While one stands it has
 //!   the pointer, a menu and the bar as the locked screen does, and says `{"submit":"now"}`, `{"answer":"no"}` and
 //!   `{"by":1}`, an administrator by the place in the list, each after a press.
 //! - **While nobody is to see it** its frames come as a hidden window's do, once a second.
@@ -117,7 +117,7 @@ pub const TAB: &str = "tab";
 pub const BACKTAB: &str = "backtab";
 pub const RETURN: &str = "return";
 pub const ESCAPE: &str = "escape";
-/// The namespace of the surface with the question for an administrator.
+/// The last part of the namespace of the surface with the question for an administrator: its app's id is before it.
 const QUESTION: &str = "question";
 /// How long after a key for a level it is told how that level stands, and how often: as it was, no longer
 /// muted, as it is, and once more.
@@ -1003,7 +1003,7 @@ impl Comp {
             return true;
         };
         // One an output, and one for a question: the newest.
-        if layer.namespace() == QUESTION {
+        if layer.namespace().rsplit('.').next() == Some(QUESTION) {
             if let Some((_, old)) = self.lock_program.question.replace((output, layer.clone())) {
                 old.layer_surface().send_close();
             }
