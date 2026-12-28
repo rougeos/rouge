@@ -1,6 +1,122 @@
 {
   "language": "zh-Hans",
   "messages": {
+    "oPoynRdL": {
+      "source": "Apps have unsaved work. Unlock the screen first.",
+      "where": [
+        "src/lockLeave.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "有 App 的内容尚未存储。请先解锁屏幕。"
+    },
+    "OPRGkqKw": {
+      "source": "Other people are signed in. Unlock the screen first.",
+      "where": [
+        "src/lockLeave.tsx:22"
+      ],
+      "state": "draft",
+      "translation": "还有其他人已登录。请先解锁屏幕。"
+    },
+    "9yqusutl": {
+      "source": "The computer could not go to sleep.",
+      "where": [
+        "src/lockLeave.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "电脑无法进入睡眠。"
+    },
+    "aYZy0131": {
+      "source": "The computer could not be restarted.",
+      "where": [
+        "src/lockLeave.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "电脑无法重新启动。"
+    },
+    "xVRuq6_o": {
+      "source": "The computer could not be shut down.",
+      "where": [
+        "src/lockLeave.tsx:26"
+      ],
+      "state": "draft",
+      "translation": "电脑无法关机。"
+    },
+    "ADctrKOY": {
+      "source": "Restart?",
+      "where": [
+        "src/lockLeave.tsx:85",
+        "src/lockLeave.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "要重新启动吗？"
+    },
+    "4cRu0Drf": {
+      "source": "Shut Down?",
+      "where": [
+        "src/lockLeave.tsx:85",
+        "src/lockLeave.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "要关机吗？"
+    },
+    "Sq_3-RoA": {
+      "source": "Open apps will be closed.",
+      "where": [
+        "src/lockLeave.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "打开的 App 将会关闭。"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/lockLeave.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "取消"
+    },
+    "6z9W13KB": {
+      "source": "Restart",
+      "where": [
+        "src/lockLeave.tsx:95",
+        "src/lockStatus.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "重新启动"
+    },
+    "ptoeFx-w": {
+      "source": "Shut Down",
+      "where": [
+        "src/lockLeave.tsx:95",
+        "src/lockStatus.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "关机"
+    },
+    "fvg2KTA4": {
+      "source": "Restarting…",
+      "where": [
+        "src/lockLeave.tsx:100"
+      ],
+      "state": "draft",
+      "translation": "正在重新启动…"
+    },
+    "XfjWYGc4": {
+      "source": "Shutting down…",
+      "where": [
+        "src/lockLeave.tsx:100"
+      ],
+      "state": "draft",
+      "translation": "正在关机…"
+    },
+    "c-BHuTSt": {
+      "source": "Some apps may have been closed.",
+      "where": [
+        "src/lockLeave.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "部分 App 可能已关闭。"
+    },
     "-6Au6Kbx": {
       "source": {
         "match": [
@@ -164,7 +280,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/lockScreen.tsx:59"
+        "src/lockScreen.tsx:61"
       ],
       "state": "draft",
       "translation": "锁定屏幕"
@@ -172,7 +288,7 @@
     "YQsxQBYC": {
       "source": "{$time}, {$date}",
       "where": [
-        "src/lockScreen.tsx:65"
+        "src/lockScreen.tsx:67"
       ],
       "state": "draft",
       "translation": "{$time}，{$date}"
@@ -180,7 +296,7 @@
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [
-        "src/lockStatus.tsx:17"
+        "src/lockStatus.tsx:19"
       ],
       "state": "draft",
       "translation": "电池 {$level}%，正在充电"
@@ -188,7 +304,7 @@
     "P9EkMFNh": {
       "source": "Battery {$level}%, on power",
       "where": [
-        "src/lockStatus.tsx:18"
+        "src/lockStatus.tsx:20"
       ],
       "state": "draft",
       "translation": "电池 {$level}%，已接通电源"
@@ -196,7 +312,7 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/lockStatus.tsx:19"
+        "src/lockStatus.tsx:21"
       ],
       "state": "draft",
       "translation": "电池 {$level}%"
@@ -204,7 +320,7 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/lockStatus.tsx:21"
+        "src/lockStatus.tsx:23"
       ],
       "state": "draft",
       "translation": "{$level}%"
@@ -212,7 +328,7 @@
     "xrb3FG7l": {
       "source": "Ethernet: Connected",
       "where": [
-        "src/lockStatus.tsx:25"
+        "src/lockStatus.tsx:27"
       ],
       "state": "draft",
       "translation": "以太网：已连接"
@@ -220,7 +336,7 @@
     "eTvNmg3k": {
       "source": "Wi-Fi: Connected",
       "where": [
-        "src/lockStatus.tsx:26"
+        "src/lockStatus.tsx:28"
       ],
       "state": "draft",
       "translation": "Wi-Fi：已连接"
@@ -228,7 +344,7 @@
     "eGHsyvTn": {
       "source": "Wi-Fi: Off",
       "where": [
-        "src/lockStatus.tsx:27"
+        "src/lockStatus.tsx:29"
       ],
       "state": "draft",
       "translation": "Wi-Fi：已关闭"
@@ -236,7 +352,7 @@
     "kzelo34L": {
       "source": "Wi-Fi: Not Connected",
       "where": [
-        "src/lockStatus.tsx:28"
+        "src/lockStatus.tsx:30"
       ],
       "state": "draft",
       "translation": "Wi-Fi：未连接"
@@ -244,15 +360,31 @@
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/lockStatus.tsx:55"
+        "src/lockStatus.tsx:59"
       ],
       "state": "draft",
       "translation": "键盘布局：{$layout}"
     },
+    "NHfDC5II": {
+      "source": "Power",
+      "where": [
+        "src/lockStatus.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "电源"
+    },
+    "57mYwImI": {
+      "source": "Sleep",
+      "where": [
+        "src/lockStatus.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "睡眠"
+    },
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/lockStatus.tsx:58"
+        "src/lockStatus.tsx:72"
       ],
       "state": "draft",
       "translation": "系统"

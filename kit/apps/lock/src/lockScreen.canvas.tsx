@@ -26,7 +26,7 @@ const W = 1440;
 const H = 900;
 
 const LOCKED: LockState = {
-  number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
+  number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined, leave: undefined,
 };
 
 const noop = () => undefined;
@@ -83,5 +83,11 @@ export const Busy = entry("Busy with another check", () => <Screen state={{ chec
 export const Volume = entry("Volume, after its key", () => <Screen change={{ kind: "volume", level: 0.5625, isMuted: false }} />, OPTIONS);
 export const Muted = entry("Volume, muted", () => <Screen change={{ kind: "volume", level: 0.5625, isMuted: true }} />, OPTIONS);
 export const Brightness = entry("Brightness, after its key", () => <Screen change={{ kind: "brightness", level: 0.75 }} />, OPTIONS);
+export const AskRestart = entry("The question before a restart", () => <Screen state={{ leave: { what: "restart", is: "asks", hasClosed: false } }} />, OPTIONS);
+export const AskShutDown = entry("The question before a shutdown", () => <Screen state={{ leave: { what: "shutDown", is: "asks", hasClosed: false } }} />, OPTIONS);
+export const Restarting = entry("Restarting", () => <Screen state={{ leave: { what: "restart", is: "goes", hasClosed: false } }} />, OPTIONS);
+export const UnsavedWork = entry("No restart: apps have unsaved work", () => <Screen state={{ leave: { what: "restart", is: "work", hasClosed: true } }} />, OPTIONS);
+export const OthersSignedIn = entry("No shutdown: others are signed in", () => <Screen state={{ leave: { what: "shutDown", is: "people", hasClosed: false } }} />, OPTIONS);
+export const NoSleep = entry("It could not sleep", () => <Screen state={{ leave: { what: "sleep", is: "failed", hasClosed: false } }} />, OPTIONS);
 export const Resting = entry("Nobody sees it: no time", () => <Screen state={{ isResting: true }} />, OPTIONS);
 export const OtherDisplay = entry("Another display", () => <Screen isOther />, OPTIONS);

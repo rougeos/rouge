@@ -7,6 +7,7 @@ import { barInset, clockTop, dayTop, LeavingScreen, LockClock, LockDay, PROMPT, 
 import { tiwi } from "@rouge-kit/style";
 import { CORNERS, LockGold, TIME } from "./lockGold.tsx";
 import type { LockState } from "./lockLine.ts";
+import { LockLeave } from "./lockLeave.tsx";
 import { LockLevel } from "./lockLevel.tsx";
 import { LockPassword } from "./lockPassword.tsx";
 import { LockStatus } from "./lockStatus.tsx";
@@ -49,7 +50,7 @@ const Across = tiwi(Column)`
 
 export const LockScreen: FC<LockScreenProps> = props => {
   const { w, h, state, isMain, onSubmit } = props;
-  const { isResting, layout, number } = state;
+  const { isResting, layout, leave, number } = state;
   const { name, color } = usePerson();
   const { battery } = useBattery(!isResting);
   const { isMoving } = useSceneMotion(number, !isResting && battery?.state !== "discharging");
@@ -74,7 +75,8 @@ export const LockScreen: FC<LockScreenProps> = props => {
         content: isMain ? (
           <>
             <LockPassword name={name} color={color} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} />
-            <LockStatus inset={barInset(CORNERS)} battery={battery} layout={layout} isResting={isResting} />
+            <LockStatus inset={barInset(CORNERS)} battery={battery} layout={layout} isResting={isResting} isAsking={leave?.is === "asks"} />
+            <LockLeave inset={barInset(CORNERS)} leave={leave} />
             <LockLevel w={w} h={h} isResting={isResting} />
           </>
         ) : undefined,

@@ -37,7 +37,7 @@ export interface LockBarKeys {
   /** Each new number opens the menu of `stop`, or closes it. */
   readonly request: { readonly stop: string; readonly number: number } | undefined;
   /** Where the open menu puts its key handler. */
-  readonly menuKeys: { current: ((e: KeyDownEvent) => void) | null };
+  readonly menuKeys: { current: ((e: Pick<KeyDownEvent, "key">) => void) | null };
   readonly onOpenChange: (stop: string, isOpen: boolean) => void;
 }
 

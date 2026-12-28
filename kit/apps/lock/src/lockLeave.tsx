@@ -1,0 +1,109 @@
+// Under the bar: the question before a restart or a shutdown that was started here, that it is being done, and why
+// it came to nothing (T2219). It names no app and nobody, as anyone can read it.
+import type { FC } from "react";
+import { Button, Column, PressableContext, Row, Text } from "@rouge-kit/components";
+import { t, type Text as Label } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import type { LockLeave as Leave } from "./lockLine.ts";
+import { useLeaveKeys } from "./useLeaveKeys.ts";
+
+//
+// Constants.
+//
+
+/** The bar's height, and the space under it. */
+const UNDER_BAR = 32 + 8;
+
+function sentence({ what, is }: Leave): Label {
+  if (is === "work") {
+    return t`Apps have unsaved work. Unlock the screen first.`;
+  }
+  if (is === "people") {
+    return t`Other people are signed in. Unlock the screen first.`;
+  }
+  return what === "sleep" ? t`The computer could not go to sleep.`
+    : what === "restart" ? t`The computer could not be restarted.`
+    : t`The computer could not be shut down.`;
+}
+
+//
+// Props.
+//
+
+interface LockLeaveProps {
+  /** The bar's distance from the display's edges. */
+  readonly inset: number;
+  readonly leave: Leave | undefined;
+}
+
+//
+// Style.
+//
+
+// As a popover (popover.tsx of the library), which takes the keyboard and is not for here.
+const Card = tiwi(Column)`
+  absolute
+  w-72
+  gap-1
+  p-3
+  rounded-xl
+  corner-continuous
+  bg-surface-1
+  dark:bg-surface-2
+  border-hairline
+  border-line-1
+  dark:border-line-2
+  shadow-menu
+  text-primary
+`;
+
+const Title = tiwi(Text)`
+  font-semibold
+`;
+
+const Buttons = tiwi(Row)`
+  justify-end
+  gap-2
+  pt-3
+`;
+
+//
+// Component.
+//
+
+export const LockLeave: FC<LockLeaveProps> = props => {
+  const { inset, leave } = props;
+  const isAsking = leave?.is === "asks";
+  const { choice, answer } = useLeaveKeys(isAsking);
+
+  if (leave === undefined || (leave.is === "goes" && leave.what === "sleep")) {
+    return undefined;
+  }
+  const isRestart = leave.what === "restart";
+  // `abs`: start, top, end, bottom.
+  return (
+    <Card role={isAsking ? "dialog" : "alert"} aria-label={isAsking ? (isRestart ? t`Restart?` : t`Shut Down?`) : undefined} testID="lock-leave" style={{ abs: [null, inset + UNDER_BAR, inset, null] }}>
+      {isAsking ? (
+        <>
+          <Title>{isRestart ? t`Restart?` : t`Shut Down?`}</Title>
+          <Text>{t`Open apps will be closed.`}</Text>
+          <Buttons role="none">
+            <PressableContext.Provider value={{ hasKeys: choice === "no" }}>
+              <Button testID="lock-leave-no" onPress={() => answer(false)}>{t`Cancel`}</Button>
+            </PressableContext.Provider>
+            <PressableContext.Provider value={{ hasKeys: choice === "yes" }}>
+              <Button variant="primary" testID="lock-leave-yes" onPress={() => answer(true)}>{isRestart ? t`Restart` : t`Shut Down`}</Button>
+            </PressableContext.Provider>
+          </Buttons>
+        </>
+      ) : leave.is === "goes" ? (
+        <Text>{isRestart ? t`Restarting…` : t`Shutting down…`}</Text>
+      ) : (
+        <>
+          <Text>{sentence(leave)}</Text>
+          {leave.hasClosed ? <Text>{t`Some apps may have been closed.`}</Text> : undefined}
+        </>
+      )}
+    </Card>
+  );
+};

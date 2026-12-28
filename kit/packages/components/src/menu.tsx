@@ -28,7 +28,7 @@ export interface MenuProps {
   readonly openRequest?: number;
   /** For a surface that never has the keyboard (the locked screen): where the open menu puts its key
    *  handler. The keys come from there alone. */
-  readonly keysTo?: { current: ((e: KeyDownEvent) => void) | null };
+  readonly keysTo?: { current: ((e: Pick<KeyDownEvent, "key">) => void) | null };
   /** On such a surface: the keys are on the trigger. */
   readonly hasKeys?: boolean;
   readonly testID?: string;

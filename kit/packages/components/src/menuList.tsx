@@ -154,7 +154,7 @@ export interface MenuListProps {
   readonly surfaceRef?: { current: any };
   /** A submenu: where it puts its key handler for the menu above, which keeps the focus and
    *  passes the keys on while the submenu has them. */
-  readonly keysTo?: { current: ((e: KeyDownEvent) => void) | null };
+  readonly keysTo?: { current: ((e: Pick<KeyDownEvent, "key">) => void) | null };
   /** A submenu's: the keys act on it, or on a submenu of its own. A screen reader follows its row. */
   readonly hasKeys?: boolean;
   /** Where it puts its handle for a held press (useHold): the press's moves and its release. */
@@ -375,7 +375,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const subSurface = useRef<any>(null);
   // The keys stay with the top menu's focused list; while a submenu has them (opened by the
   // keys, or the pointer went into it) they are passed on to it.
-  const childKeys = useRef<((e: KeyDownEvent) => void) | null>(null);
+  const childKeys = useRef<((e: Pick<KeyDownEvent, "key">) => void) | null>(null);
   const [areKeysInSub, setAreKeysInSub] = useState(false);
   // Timers and the pointer's way toward an open submenu: the triangle's apex, the apex before it
   // (to judge the move that brought the pointer onto another row), and the row (or none: a
@@ -536,7 +536,7 @@ export const MenuList: FC<MenuListProps> = props => {
     const next = at < 0 ? (by > 0 ? 0 : enabled.length - 1) : Math.min(enabled.length - 1, Math.max(0, at + by));
     highlight(enabled[next].value);
   };
-  const onKey = (e: KeyDownEvent) => {
+  const onKey = (e: Pick<KeyDownEvent, "key">) => {
     if (chosenNow.current) return;
     if (openSubNow.current && areKeysInSub && childKeys.current) return childKeys.current(e);
     const it = itemOf(hi);

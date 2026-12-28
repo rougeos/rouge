@@ -3,7 +3,7 @@
 // keys are the field's again. A menu that is open has them all.
 import { useEffect, useRef, useState } from "react";
 import type { LockBarKeys } from "@rouge-kit/lock-look";
-import { controller, type KeyDownEvent } from "@rouge-kit/react";
+import { controller } from "@rouge-kit/react";
 import { leaveBar, sayMenu, watchKeys, type LockKey } from "./lockLine.ts";
 
 //
@@ -20,7 +20,7 @@ export interface BarStop {
 // Constants.
 //
 
-const MENU_KEYS: Partial<Record<LockKey, string>> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", tab: "Tab", backtab: "Tab", return: "Enter" };
+const MENU_KEYS = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", tab: "Tab", backtab: "Tab", return: "Enter" } as const satisfies Partial<Record<LockKey, string>>;
 
 //
 // Controller.
@@ -30,7 +30,7 @@ const MENU_KEYS: Partial<Record<LockKey, string>> = { up: "ArrowUp", down: "Arro
 export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop[], isAsking: boolean): LockBarKeys {
   const [stop, setStop] = useState<string>();
   const [request, setRequest] = useState<LockBarKeys["request"]>();
-  const menuKeys = useRef<((e: KeyDownEvent) => void) | null>(null);
+  const menuKeys: LockBarKeys["menuKeys"] = useRef(null);
   // The menu that is open, and whether Return has chosen in it, so that it closes by itself.
   const open = useRef<{ readonly id: string; hasChosen: boolean }>(undefined);
   const latest = useRef({ stops, stop, isAsking });
@@ -59,7 +59,7 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
       }
       if (menu) {
         menu.hasChosen ||= key === "return";
-        menuKeys.current?.({ key: MENU_KEYS[key]!, shift: key === "backtab", cmd: false, alt: false, ctrl: false, repeat: false, target: undefined! });
+        menuKeys.current?.({ key: MENU_KEYS[key] });
         return;
       }
       const is = all.findIndex(s => s.id === at);
