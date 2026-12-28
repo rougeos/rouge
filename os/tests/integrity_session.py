@@ -2365,8 +2365,8 @@ def t_system_menu():
             "starts again; Sleep, and after it the screen is locked and the password opens it; Shut Down, and the computer is off. "
             "For the desktop's 65th build and later")
     here = os.path.dirname(os.path.abspath(__file__))
-    # On the disk, which a restart leaves.
-    user, password, folder = "g43", f"g43-{os.urandom(6).hex()}", "/var/tmp/g43"
+    # A place that a restart leaves: /var is in memory (E1).
+    user, password, folder = "g43", f"g43-{os.urandom(6).hex()}", "/var/lib/rouge/machine/g43"
     ended, boot = r"G43-ended", "cat /proc/sys/kernel/random/boot_id"
     ev, checks, up = [], {}, False
     t0 = time.time()
