@@ -9,13 +9,13 @@
 
 use std::cell::{Ref, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use rouge_peer::log;
 use tokio::sync::{Mutex, Notify, mpsc::UnboundedReceiver, watch};
 use tokio::task::spawn_local;
-use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until, timeout};
+use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 
 use crate::base::{self, Base, Content, Fault, Mount, NotOut, People, Still};
 use crate::hub::Order;
@@ -34,8 +34,6 @@ const LET_GO: Duration = Duration::from_secs(1);
 const TRY_AGAIN: Duration = Duration::from_millis(100);
 /// Nobody is there who could let go: until the next try after a sign-out.
 const LEFT_AGAIN: Duration = Duration::from_secs(3);
-/// An opening that has opened something of another card waits this long for what goes on there.
-const OTHERS: Duration = Duration::from_secs(20);
 /// While it cannot be read how things are: until the next try, and how often
 /// something under way tries.
 const READ_AGAIN: Duration = Duration::from_secs(1);
@@ -207,7 +205,20 @@ pub struct Disk {
     turn: Turn,
 }
 
-type Turn = Rc<Mutex<()>>;
+#[derive(Clone, Default)]
+struct Turn {
+    /// It goes with the device's name, as udisks' work does. So what began before a look missed
+    /// the disk, or before another card was in the reader, has it still.
+    lock: Rc<Mutex<()>>,
+    /// The disk's entry in the list, which is another one then.
+    entry: Rc<()>,
+}
+
+impl Turn {
+    fn is(&self, other: &Turn) -> bool {
+        Rc::ptr_eq(&self.entry, &other.entry)
+    }
+}
 
 impl Disk {
     pub fn volume(&self, place: u32) -> String {
@@ -360,6 +371,8 @@ struct Inner {
     /// The volumes that are being closed again after an opening that failed, in the same way.
     /// Nobody is given one.
     taken_back: BTreeSet<(u64, u32)>,
+    /// The turn of each device by its name, for as long as anything has it.
+    locks: BTreeMap<String, Weak<Mutex<()>>>,
     /// As they were kept last.
     remembered: Option<Records>,
 }
@@ -376,7 +389,7 @@ impl Inner {
 
     /// The disk whose turn this is, if it was there at every look since.
     fn of_turn(&self, turn: &Turn) -> Option<usize> {
-        self.disks.iter().position(|d| Rc::ptr_eq(&d.turn, turn))
+        self.disks.iter().position(|d| d.turn.is(turn))
     }
 
     /// The disk of which this eject is under way. The same holds.
@@ -436,8 +449,14 @@ impl Inner {
                 disk.iter_mut().for_each(|d| d.is_only_counted = false);
             }
         }
+        let Some(disk) = disk else { return };
+        // Something else was opened meanwhile, by nobody knows whom, and nothing counts for it.
+        if records.get(seq).is_even() && disk.was_writable() {
+            disk.is_only_counted = false;
+            records.is_lost(seq);
+        }
         // An eject that has begun meanwhile has still to end.
-        if disk.is_some_and(|d| d.under.is_some()) {
+        if disk.under.is_some() {
             records.closes(seq);
         }
     }
@@ -501,6 +520,7 @@ impl<B: Base> Disks<B> {
             opens: Vec::new(),
             given: BTreeSet::new(),
             taken_back: BTreeSet::new(),
+            locks: BTreeMap::new(),
             remembered,
         };
         Rc::new(Disks { base, boot, inner: RefCell::new(inner), looking: Mutex::new(()), moved: Notify::new() })
@@ -688,6 +708,9 @@ impl<B: Base> Disks<B> {
                 };
                 inner.records.opens(at.seq, at.volumes.iter().any(base::Volume::can_be_written), first);
             }
+            inner.locks.retain(|_, lock| lock.strong_count() > 0);
+            let lock = inner.locks.get(&at.device).and_then(Weak::upgrade).unwrap_or_default();
+            inner.locks.insert(at.device.clone(), Rc::downgrade(&lock));
             inner.disks.push(Disk {
                 attachment: format!("{}-{}", self.boot, at.seq),
                 at,
@@ -707,7 +730,7 @@ impl<B: Base> Disks<B> {
                 is_only_counted: false,
                 resting: None,
                 rested: BTreeMap::new(),
-                turn: Rc::default(),
+                turn: Turn { lock, entry: Rc::default() },
             });
         }
         inner.disks.sort_by_key(|d| d.at.seq);
@@ -945,7 +968,7 @@ impl<B: Base> Disks<B> {
             Ok(Way::Go(attachment, ..)) => self.inner().disk(&attachment).map(|d| d.turn.clone()).unwrap_or_default(),
             Err(reply) => return reply,
         };
-        let _turn = turn.lock().await;
+        let _turn = turn.lock.lock().await;
         // It may have been a while.
         if !is_wanted() {
             return Reply::NotKnown;
@@ -1053,7 +1076,9 @@ impl<B: Base> Disks<B> {
                 if is_new { Ok(is_for_writing) } else { Err(failed("its folder is not a new one".into())) }
             }
         };
-        // Without an answer, it may be open too.
+        // Without an answer, it may be open too, but it will not be later. The bus says that there
+        // is none once it has not found udisks, or once udisks has ended with all its threads. One
+        // of those is in the kernel for the opening, and no other program is (disks-rights.bst).
         let was_open = matches!(folder, Ok(_) | Err(Fault::Lost(_)));
         if end.is_err() && was_open {
             self.take_back(attachment, disk, volume, turn).await;
@@ -1062,57 +1087,38 @@ impl<B: Base> Disks<B> {
     }
 
     /// Closes what an opening has opened that failed. Another card can be in the reader by now,
-    /// or a look has missed the disk, and udisks opens and closes what has the name. So somebody
-    /// can have opened it since, and what was given to a caller stays.
+    /// or a look has missed the disk, and udisks opens and closes what has the name. Nothing else
+    /// of that name is opened or closed meanwhile: this has its turn. But somebody can have been
+    /// given what is open there by now, and then it stays.
     async fn take_back(self: &Rc<Self>, attachment: &str, disk: &base::Disk, volume: &base::Volume, turn: &Turn) {
-        let is_other = |d: &&Disk| d.at.device == disk.device && d.at.seq >= disk.seq && !Rc::ptr_eq(&d.turn, turn);
-        let other = self.inner().disks.iter().find(is_other).map(|d| (d.turn.clone(), d.attachment.clone()));
-        // An opening of its own can be under way there. (Nobody who has that turn waits for that
-        // of a disk that came before it.)
-        let _others = match &other {
-            Some((turn, _)) => match timeout(OTHERS, turn.lock()).await {
-                Ok(turn) => Some(turn),
-                // After a sign-out it can be closing for as long as a program holds something. It
-                // closes this one too.
-                Err(_) => return,
-            },
-            None => None,
-        };
-        if other.is_some() {
-            self.look().await;
-        }
         let now = self.base.seq(&disk.device);
-        let is_given = || {
-            let inner = self.inner();
-            let is_opening = |d: &Disk| Some(d.at.seq) == now && d.opening == Some(volume.place);
-            now.is_some_and(|seq| inner.given.contains(&(seq, volume.place))) || inner.disks.iter().filter(is_other).any(is_opening)
-        };
-        if is_given() {
+        if now.is_some_and(|seq| self.inner().given.contains(&(seq, volume.place))) {
             return;
         }
-        {
+        let is_other = |d: &&mut Disk| Some(d.at.seq) == now && !d.turn.is(turn);
+        let attachment = {
             let mut inner = self.inner_mut();
-            // Its own disk is under way still, if no eject has settled it meanwhile.
-            let is_settled = |seq| volume.can_be_written() && inner.records.get(seq).is_even();
-            if let Some(seq) = now.filter(|seq| *seq != disk.seq || is_settled(*seq)) {
+            // (Its own disk is under way still, and `opened` decides on it.)
+            if let Some(seq) = now.filter(|seq| *seq != disk.seq) {
                 inner.records.is_lost(seq);
             }
             // Nor is it given to anybody from now on.
             inner.taken_back.extend(now.map(|seq| (seq, volume.place)));
-            inner.disks.iter_mut().filter(|d| is_other(&&**d)).for_each(|d| {
+            let other = inner.disks.iter_mut().find(is_other);
+            other.map_or_else(|| attachment.to_owned(), |d| {
                 d.failed.insert(volume.place);
-            });
-        }
+                d.attachment.clone()
+            })
+        };
         self.say();
-        let attachment = other.as_ref().map_or(attachment, |(_, attachment)| attachment);
-        let is_it = move |base: &B| base.seq(&disk.device) == now && !is_given();
-        self.clone().close_one(attachment.to_owned(), volume.clone(), Instant::now(), is_it).await;
+        let is_it = move |base: &B| base.seq(&disk.device) == now;
+        self.clone().close_one(attachment, volume.clone(), Instant::now(), is_it).await;
         self.look().await;
         let mut inner = self.inner_mut();
         if let Some(seq) = now {
             inner.taken_back.remove(&(seq, volume.place));
         }
-        inner.disks.iter_mut().filter(|d| is_other(&&**d) && !d.open.contains_key(&volume.place)).for_each(|d| {
+        inner.disks.iter_mut().filter(is_other).filter(|d| !d.open.contains_key(&volume.place)).for_each(|d| {
             d.failed.remove(&volume.place);
         });
     }
@@ -1171,7 +1177,7 @@ impl<B: Base> Disks<B> {
     /// nothing holds it. It is asked once, and nobody hears of it.
     async fn put_to_rest(self: Rc<Self>, turn: Turn, place: u32, number: u64) {
         sleep(SOON).await;
-        let _turn = turn.lock().await;
+        let _turn = turn.lock.lock().await;
         let at = {
             let inner = self.inner();
             let is_told = |d: &&Disk| d.open.get(&place).and_then(|o| o.soon.as_ref()).is_some_and(|s| s.number == number && s.is_told);
@@ -1365,7 +1371,7 @@ impl<B: Base> Disks<B> {
     /// Closes every volume of a disk, and says how that ended.
     async fn close(self: Rc<Self>, attachment: String, eject: u64, asked_by: AskedBy, tell: watch::Sender<Option<Reply>>) -> Reply {
         let (turn, seq) = self.inner().of_eject(eject).map(|d| (d.turn.clone(), d.at.seq)).unwrap_or_default();
-        let _turn = turn.lock().await;
+        let _turn = turn.lock.lock().await;
         let mut end = self.close_all(&attachment, eject, asked_by).await;
         // Nobody is disturbed by another try, and nobody else could close it.
         let is_left = || asked_by == AskedBy::SignOut && !self.inner().people.is_shutting_down && self.inner().of_eject(eject).is_some_and(|d| self.inner().is_left(d));

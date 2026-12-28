@@ -105,6 +105,8 @@ enum AtOpen {
     Old,
     /// Not the first volume. The other one it does.
     Refused,
+    /// Only after a while. Everything else goes on meanwhile.
+    Slow,
 }
 
 /// What stays the same in one order.
@@ -120,7 +122,7 @@ fn settings() -> Vec<Setting> {
     let mut all = Vec::new();
     for counts in [true, false] {
         all.extend([AtClose::Well, AtClose::Held, AtClose::Late, AtClose::Refused].map(|closing| Setting { counts, closing, opening: AtOpen::Well }));
-        all.extend([AtOpen::Lost, AtOpen::Old, AtOpen::Refused].map(|opening| Setting { counts, closing: AtClose::Well, opening }));
+        all.extend([AtOpen::Lost, AtOpen::Old, AtOpen::Refused, AtOpen::Slow].map(|opening| Setting { counts, closing: AtClose::Well, opening }));
     }
     all
 }
@@ -140,8 +142,9 @@ impl Truth {
         self.untold.insert(seq);
     }
 
-    /// Somebody reads a file. What is wrong in it.
-    fn reads(&mut self, state: &State) -> Option<String> {
+    /// Somebody reads a file. What is wrong in it. `in_use`: this disk has something open, or
+    /// udisks is opening something with its name.
+    fn reads(&mut self, state: &State, in_use: Option<u64>) -> Option<String> {
         let number = |attachment: &str| attachment.rsplit('-').next().unwrap().parse::<u64>().unwrap();
         // That something is missing is read before the rest.
         for e in state.ejected.iter().filter(|e| e.end == Ended::Failed) {
@@ -153,7 +156,9 @@ impl Truth {
         let safe = state.disks.iter().filter(|d| d.taking_out.is_some_and(|t| t.now == Safety::Safe)).map(|d| ("is `safe`", &d.attachment));
         let taken_out = state.vanished.iter().filter(|v| v.was_writing == Writing::No && !self.read.contains(&v.vanished)).map(|v| ("was taken out with nothing being written", &v.attachment));
         let is_wrong = |(_, attachment): &(&str, &String)| self.untold.contains(&number(attachment));
-        let wrong = done.chain(safe).chain(taken_out).find(is_wrong).map(|(what, disk)| format!("{disk} {what}, after a loss that nobody was told of"));
+        let too_soon = done.clone().chain(safe.clone()).find(|(_, attachment)| Some(number(attachment)) == in_use);
+        let too_soon = too_soon.map(|(what, disk)| format!("{disk} {what}, with something open or about to be"));
+        let wrong = done.chain(safe).chain(taken_out).find(is_wrong).map(|(what, disk)| format!("{disk} {what}, after a loss that nobody was told of")).or(too_soon);
         self.read.extend(state.ejected.iter().map(|e| e.eject).chain(state.vanished.iter().map(|v| v.vanished)));
         wrong
     }
@@ -164,6 +169,8 @@ struct World {
     /// Of the card that is in the reader.
     seq: u64,
     mounts: [Option<Mount>; 2],
+    /// What udisks was asked to open, and has not opened yet.
+    opening: usize,
     /// The kernel closes them then, whatever has become of the service.
     late: Vec<(Instant, String)>,
     errors: u64,
@@ -232,6 +239,9 @@ impl Computer {
                 self.fails(NEVER.into());
             }
             self.moved.notify_one();
+            if when == BeforeOpen && self.world().setting.opening == AtOpen::Slow {
+                sleep(Duration::from_secs(5)).await;
+            }
             self.alive().await;
         }
     }
@@ -328,7 +338,7 @@ impl Computer {
             Ends => {
                 world.process += 1;
                 world.last = None;
-                (world.calls, world.closers) = (0, 0);
+                (world.calls, world.closers, world.opening) = (0, 0, 0);
                 world.agrees = false;
             }
         }
@@ -432,10 +442,12 @@ impl Base for Computer {
 
     async fn open(&self, volume: &Volume, person: &str, is_read_only: bool) -> Result<String, Fault> {
         self.asks("an opening");
+        self.world().opening += 1;
         sleep(MOMENT).await;
         self.reaches(BeforeOpen).await;
         let folder = {
             let mut world = self.world();
+            world.opening -= 1;
             let i = volume.place as usize - 1;
             if world.mounts[i].is_some() || (i == 0 && world.setting.opening == AtOpen::Refused) {
                 return Err(Fault::Refused("a test".into()));
@@ -556,7 +568,11 @@ impl Base for Computer {
 
     fn say(&self, uid: u32, state: Option<&State>) {
         let Some(state) = state.filter(|_| !self.has_ended()) else { return };
-        let wrong = self.world().truth.reads(state);
+        let wrong = {
+            let mut world = self.world();
+            let in_use = (world.opening > 0 || world.mounts.iter().any(Option::is_some)).then_some(world.seq);
+            world.truth.reads(state, in_use)
+        };
         wrong.into_iter().for_each(|why| self.fails(why));
         if uid == ANN {
             self.world().last = Some(state.clone());
@@ -643,6 +659,7 @@ fn how(setting: Setting, steps: &[Step], ejects: bool) -> How {
         setting,
         seq: 1,
         mounts: [None, None],
+        opening: 0,
         late: Vec::new(),
         errors: 0,
         word: false,
@@ -775,7 +792,9 @@ fn all(length: usize, whats: &[What], settings: &[Setting], (part, parts): (usiz
     }
     let work = {
         let all = work.into_inner().unwrap();
-        std::sync::Mutex::new(all.into_iter().filter(|(_, (what, when))| is_next(&[(Opens, Quiet)], *what, *when)).enumerate().filter(|(i, _)| i % parts == part).map(|(_, w)| w).collect::<Vec<_>>())
+        // A slow opening is another one only if something happens during it.
+        let is_new = |(setting, (what, when)): &(Setting, Step)| is_next(&[(Opens, Quiet)], *what, *when) && (setting.opening != AtOpen::Slow || *when == BeforeOpen);
+        std::sync::Mutex::new(all.into_iter().filter(is_new).enumerate().filter(|(i, _)| i % parts == part).map(|(_, w)| w).collect::<Vec<_>>())
     };
     let found = std::sync::Mutex::new((0, Vec::new()));
     std::thread::scope(|scope| {

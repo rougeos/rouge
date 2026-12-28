@@ -1609,7 +1609,7 @@ fn an_order_that_nobody_waits_for() {
         assert_eq!(t.done(), Vec::<String>::new());
         // They leave while it waits for its turn.
         let turn = t.disks.inner().disks[0].turn.clone();
-        let before = turn.lock().await;
+        let before = turn.lock.lock().await;
         let waits = spawn_local(t.disks.clone().serve(order(open(), Arc::downgrade(&caller))));
         sleep(Duration::from_secs(1)).await;
         drop(caller);
@@ -1758,12 +1758,12 @@ fn the_end_of_a_closing_that_lost_its_disk() {
         let first = t.eject_later(ANN, "boot-41");
         sleep(Duration::from_millis(500)).await;
         t.misses().await;
-        // Opened again, and the system stops the writing to it.
+        // Opened again: that waits for the end of the eject. Then the system stops the writing.
         opened(t.open(ANN, "boot-41-p1").await);
+        assert!(first.is_finished());
+        assert!(matches!(first.await.unwrap(), Reply::NotEjected { end: Ended::Gone, .. }));
         t.fake.volume("sda1", |v| v.mount.as_mut().unwrap().is_read_only = true);
         t.change(|_| {}).await;
-        assert!(!first.is_finished());
-        assert!(matches!(first.await.unwrap(), Reply::NotEjected { end: Ended::Gone, .. }));
         assert!(has_failed(&t.eject(ANN, "boot-41").await));
     });
     // The kernel says once that it could not write something. It says it to that eject.
@@ -1821,6 +1821,20 @@ fn an_eject_that_waits_for_an_opening_that_fails() {
         assert_eq!(t.taking_out(ANN).0, Safety::NotKnown);
         assert!(is_done(&t.eject(ANN, "boot-41").await));
         assert_eq!(t.taking_out(ANN).0, Safety::Safe);
+    });
+    // A look has missed the disk during that opening. What the eject has kept stays, so a
+    // process that ends at the flush leaves it to the next one.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY", "WORK"])]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| (w.refuses, w.opening) = (true, [("sda2".into(), Duration::from_secs(5))].into())).await;
+        let open = t.open_later(ANN, "boot-41-p2").await;
+        t.misses().await;
+        let eject = t.eject_later(ANN, "boot-41");
+        assert_eq!(open.await.unwrap(), Reply::Refused(Refused::Gone));
+        assert!(is_done(&eject.await.unwrap()));
+        let kept = t.fake.world.borrow().kept_at_flush.clone();
+        assert_eq!(kept.unwrap().get(41), Account::Closing(Some(Count::Errors(0, 0))));
     });
 }
 
@@ -2144,6 +2158,25 @@ fn an_opening_that_fails() {
         assert_eq!(t.open(BOB, "boot-42-p1").await, Reply::NotOpened);
         assert_eq!(t.done(), ["1001: Opening", "1001: Failed"]);
     });
+    // Something else is open by then, for somebody who has signed out. Nothing was counted for
+    // it, so its closing does not make the disk a safe one.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY", "WORK"])]);
+        t.change(|w| (w.refuses, w.opening) = (true, [("sda1".into(), Duration::from_secs(2))].into())).await;
+        let open = t.open_later(ANN, "boot-41-p1").await;
+        t.change(|w| w.disks[0].volumes[1].mount = Some(Mount { person: "ann".into(), folder: "/run/media/ann/other".into(), is_read_only: false })).await;
+        t.change(|w| {
+            w.people.signed_in.retain(|p| p.uid == BOB);
+            (w.people.at_screen, w.errors_at_close) = (Some(BOB), 1);
+        })
+        .await;
+        t.done();
+        open.await.unwrap();
+        sleep(Duration::from_secs(5)).await;
+        let done: Vec<String> = t.done().into_iter().filter(|d| !d.starts_with("100")).collect();
+        assert_eq!(done, ["close sda2", "closed sda2", "flush sda"]);
+        assert_eq!(t.taking_out(BOB).0, Safety::NotKnown);
+    });
 }
 
 /// Its folder is not given to anybody, also when it cannot be closed again.
@@ -2375,9 +2408,10 @@ fn a_disk_that_one_look_misses() {
         let first = t.open_later(ANN, "boot-41-p1").await;
         t.misses().await;
         let second = t.open_later(ANN, "boot-41-p2").await;
-        // (It closes what it has opened only after that one, so that it closes nothing of it.)
-        assert_eq!((t.states(ANN)[1], t.taking_out(ANN).0), (VolumeState::Opening, Safety::NotSafe));
+        // (That one waits until the first has closed what it has opened.)
+        assert_eq!((t.states(ANN)[1], t.taking_out(ANN).0), (VolumeState::Closed, Safety::NotKnown));
         assert_eq!(first.await.unwrap(), Reply::Refused(Refused::Gone));
+        assert_eq!(t.states(ANN)[0], VolumeState::Closed);
         opened(second.await.unwrap());
         assert_eq!(t.states(ANN), [VolumeState::Closed, VolumeState::Open]);
     });
@@ -2402,11 +2436,28 @@ fn a_disk_that_one_look_misses() {
         let first = t.eject_later(ANN, "boot-41");
         sleep(Duration::from_millis(100)).await;
         t.misses().await;
-        t.fake.world.borrow_mut().writing.insert("sda2".into(), Duration::from_secs(4));
         let second = t.eject_later(ANN, "boot-41");
+        sleep(Duration::from_millis(100)).await;
+        assert!(t.file(ANN).disks[0].closing.is_some() && !first.is_finished(), "the second eject waits for the first");
         let Reply::NotEjected { end: Ended::Gone, .. } = first.await.unwrap() else { panic!("the first eject") };
-        assert!(t.file(ANN).disks[0].closing.is_some(), "the second eject goes on");
         assert!(is_done(&second.await.unwrap()));
+    });
+    // While udisks opens it, and then it is ejected. That waits for the opening, which closes
+    // what it has opened and waits for nobody: it has the turn itself.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| w.opening = [("sda1".into(), Duration::from_secs(10))].into()).await;
+        let first = t.open_later(ANN, "boot-41-p1").await;
+        t.misses().await;
+        t.done();
+        let began = Instant::now();
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        assert!(began.elapsed() > Duration::from_secs(9) && began.elapsed() < Duration::from_secs(12), "{:?}", began.elapsed());
+        assert_eq!(first.await.unwrap(), Reply::Refused(Refused::Gone));
+        let done: Vec<String> = t.done().into_iter().filter(|d| !d.starts_with("100")).collect();
+        assert_eq!(done, ["close sda1", "closed sda1", "flush sda"]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
     });
 }
 
@@ -2443,28 +2494,25 @@ fn a_card_that_is_changed_just_before_it_is_opened() {
         assert!(is_done(&t.eject(ANN, "boot-42").await));
         assert_eq!(t.taking_out(ANN).0, Safety::Safe);
     });
-    // The new card is being closed after a sign-out, and a program holds it: that has no end.
-    // The call for the old one has one.
+    // A card is being closed after a sign-out, and a program holds it: that has no end. The turn
+    // goes with the name, but not so long: the next card in the reader can be opened.
     trial(|| async {
-        let card = |seq| base::Disk { kind: Kind::Card, switch: None, ..stick(seq, "sda", &["HOLIDAY", "WORK"]) };
+        let card = |seq| base::Disk { kind: Kind::Card, switch: None, ..stick(seq, "sda", &["HOLIDAY"]) };
         let t = Trial::new(vec![card(41)]);
-        t.change(|w| w.opening = [("sda1".into(), Duration::from_secs(10))].into()).await;
-        let open = t.open_later(ANN, "boot-41-p1").await;
-        t.change(|w| w.disks[0] = card(42)).await;
-        opened(t.open(ANN, "boot-42-p2").await);
+        opened(t.open(ANN, "boot-41-p1").await);
         t.change(|w| {
-            w.held_until = [("sda2".into(), Instant::now() + Duration::from_secs(300))].into();
+            w.held_until = [("sda1".into(), Instant::now() + Duration::from_secs(300))].into();
             w.people.signed_in.retain(|p| p.uid != ANN);
             w.people.at_screen = Some(BOB);
         })
         .await;
-        let end = tokio::time::timeout(Duration::from_secs(60), open).await;
-        assert_eq!(end.expect("it has an end").unwrap(), Reply::Refused(Refused::Gone));
-        sleep(Duration::from_secs(300)).await;
-        assert!(t.fake.world.borrow().disks[0].volumes.iter().all(|v| v.mount.is_none()), "closed, both of them");
+        sleep(Duration::from_secs(10)).await;
+        t.change(|w| (w.disks[0], w.held_until) = (card(42), BTreeMap::new())).await;
+        let open = tokio::time::timeout(Duration::from_secs(10), t.open(BOB, "boot-42-p1")).await;
+        opened(open.expect("it does not wait for the old card"));
     });
-    // Somebody opens the new card while the call for the old one is under way. It is theirs, and
-    // stays open, also when a look misses the card meanwhile.
+    // Somebody opens the new card while the call for the old one is under way. That waits until
+    // what the old one has opened is closed again, also when a look misses the card meanwhile.
     trial(|| async {
         for is_missed in [false, true] {
             let card = |seq| base::Disk { kind: Kind::Card, switch: None, ..stick(seq, "sda", &["HOLIDAY", "WORK"]) };
@@ -2474,14 +2522,17 @@ fn a_card_that_is_changed_just_before_it_is_opened() {
             t.change(|w| (w.disks[0], w.opening) = (card(42), BTreeMap::new())).await;
             // udisks may be opening something of it: nobody can call it safe.
             assert_eq!(t.taking_out(ANN).0, Safety::NotKnown);
-            let (_, folder) = opened(t.open(ANN, "boot-42-p1").await);
             if is_missed {
                 t.misses().await;
             }
+            let (_, folder) = opened(t.open(ANN, "boot-42-p1").await);
             assert_eq!(first.await.unwrap(), Reply::Refused(Refused::Gone));
             let now = t.file(ANN).disks[0].volumes[0].clone();
             assert_eq!((now.state, now.folder), (VolumeState::Open, Some(folder)), "{is_missed}");
-            assert!(is_done(&t.eject(ANN, "boot-42").await), "{is_missed}: nothing was lost");
+            // It was open for a moment before that, and nobody has counted its errors.
+            assert!(has_failed(&t.eject(ANN, "boot-42").await), "{is_missed}");
+            opened(t.open(ANN, "boot-42-p1").await);
+            assert!(is_done(&t.eject(ANN, "boot-42").await), "{is_missed}");
         }
     });
     // What the new card has lost before anybody looked at it is no old error. A reader that had

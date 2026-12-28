@@ -63,10 +63,11 @@ An opening:
 
 udisks takes a name for the volume and not the disk's number. So a card that is changed at that very moment is opened in place of the one that was meant:
 
+- One thing at a time is done under one name: an opening, a rest or an eject. What comes after it waits, also for a new card in the reader, and for a disk that a look has missed and the next one has found again. So no eject ends `done` while udisks can still open something of that disk.
 - Everything that is known hangs on the number that the kernel gives each medium (`diskseq`), never on the drive or its name.
 - A disk that comes under the name of one that is being opened is `closing` from the first, and not `clean`, with a count of zero: it may have lost something before anybody looked.
 - What was opened by mistake is closed again at once. The disk that has the name by then is `lost`: its next eject says so.
-- If somebody has opened that volume of the new card meanwhile, it is theirs, and stays open.
+- If somebody was given that volume of the new card meanwhile, it is theirs, and stays open.
 
 An opening that fails changes nothing of what was known of the disk. After one that cannot be followed to its end, the disk is `lost`. One that was open for a moment, or may have been, and was closed again counts as written to. A volume that the system lets nobody write to by the time it is open, because of a fault, makes the disk `lost` too, also when another volume was open before it.
 
@@ -153,7 +154,7 @@ A sign-out closes the person's disks in the same way, tries every 3 s until they
 
 `src/tests.rs` runs the rules against a computer of its own, with a clock that the test moves. `src/bus.rs`, `src/device.rs` and `src/file.rs` have theirs beside them, and every line of `examples.jsonl` is held to the code. In every one of those tests, each file that is written is looked at: none may call a disk `safe` that is in use or whose last eject failed, and none may say it at the moment when a volume is about to be opened. `src/orders.rs` goes through every order of the few things that can happen to a disk, against a small computer that knows what was lost and what a person has read. It knows nothing of the words above. Its rules:
 
-- After a loss that nobody was told of, no file says `done` or `safe`.
+- After a loss that nobody was told of, no file says `done` or `safe`. Nor does one while something of the disk is open, or udisks is still opening something under its name.
 - What a caller was given stays open until an eject, a rest or a sign-out.
 - During a shut-down, nothing is asked again and again.
 - A good disk is `done` and `safe` again once its loss was told.

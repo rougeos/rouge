@@ -32,7 +32,8 @@ impl Count {
     }
 }
 
-/// One of these for each disk, and nothing beside it.
+/// One of these for each disk, and nothing beside it. "With that count": if the disk has the
+/// same one still. `Unread` is never the same, not as another `Unread` either.
 ///
 /// | | An opening to write begins from | An eject can end `done` | The next process finds |
 /// | --- | --- | --- | --- |
@@ -258,6 +259,27 @@ mod tests {
                 records.is_told(1);
                 assert_eq!(records.get(1), Told);
                 assert!(!records.ends(1, now), "nothing was opened since");
+            }
+        }
+    }
+
+    #[test]
+    fn a_count_ends_well_only_with_itself() {
+        let count = |a, b| Count::Errors(a, b);
+        for (before, now, is_well) in [
+            (count(3, 1), count(3, 1), true),
+            (count(3, 1), count(4, 1), false),
+            (count(3, 1), count(2, 1), false),
+            (count(3, 1), Count::Unread, false),
+            (Count::Unread, Count::Unread, false),
+            (Count::Nothing, Count::Nothing, true),
+        ] {
+            for is_closing in [false, true] {
+                let mut records = Records::default();
+                records.opens(1, true, before);
+                records.is_open_to_write(1, Clean);
+                assert!(!is_closing || records.closes(1));
+                assert_eq!(records.ends(1, now), is_well, "{before:?} {now:?}");
             }
         }
     }
