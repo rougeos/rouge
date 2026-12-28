@@ -1474,5 +1474,8 @@ impl<B: Base> Disks<B> {
 }
 
 #[cfg(test)]
+#[path = "orders.rs"]
+mod orders;
+#[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
