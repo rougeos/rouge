@@ -120,6 +120,8 @@ def step(hc, renderer, target, work):
         hc.press(c.ctl, hc.ESCAPE)
         d.says({"start": "sleep"})
         say(stays() and orders() == [], f"and the press before that Escape is used up: {d.told().get('leave')}, {orders()}")
+        # (Of three within 2 s it would be put aside.)
+        hc.press(c.ctl, SHIFT)
         starts("restart")
         is_("restart", **{"is": "asks"})
         press()

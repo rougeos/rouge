@@ -123,25 +123,33 @@ def step(hc, renderer, target, work):
         # The button chooses in the menu that it opened as it is let go, whichever comes first here.
         button = lambda state: hc.told_to(c.ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
         asks = lambda: bool(hc.wait_for(lambda: d.answers().get("leave", {}).get("is") == "asks", 1, 0.02))
-        button("press")
-        d.says({"menu": "open"})
-        hc.wait_for(lambda: has("menu"), 2)
+        def button_opens():
+            button("press")
+            d.says({"menu": "open"})
+            assert hc.wait_for(lambda: has("menu"), 2), f"no menu: {c.program()}"
+
+        def ends():
+            press(hc.ESCAPE)()
+            d.says({"menu": "closed"})
+            until(lambda t: "leave" not in t and not has("menu"), "the question's end")
+
+        button_opens()
         d.says({"start": "restart"})
-        held = asks()
+        say(not asks(), f"held down it chooses nothing in it: {d.told().get('leave')}")
+        button("release")
+        d.says({"menu": "closed"})
+        until(lambda t: not has("menu"), "the menu's end")
+        button_opens()
         button("release")
         d.says({"start": "restart"})
-        say(not held and asks(), f"held down it chooses nothing, and let go it does: {held}, {d.told().get('leave')}")
-        press(hc.ESCAPE)()
-        d.says({"menu": "closed"})
-        until(lambda t: "leave" not in t and not has("menu"), "the question's end")
+        say(asks(), f"let go it does: {d.told().get('leave')}")
+        ends()
         button("press")
         button("release")
         d.says({"menu": "open"})
         d.says({"start": "restart"})
         say(asks(), f"let go before the menu has said that it is open, too: {d.told().get('leave')}")
-        press(hc.ESCAPE)()
-        d.says({"menu": "closed"})
-        until(lambda t: "leave" not in t and not has("menu"), "the question's end")
+        ends()
 
         # It hangs with the bar.
         press(TAB)()
