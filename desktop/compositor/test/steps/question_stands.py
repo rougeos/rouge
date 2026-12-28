@@ -278,7 +278,7 @@ def answers(hc, c, q, say, asks, secret):
     q.types("we")
     c.press(hc.ENTER)
     time.sleep(0.2)
-    held = len(a.approved) == sent and q.told()["check"] == "ready"
+    held = len(a.approved) == sent and q.told().get("check") == "ready"
     q.puts(answer="right", question=n)
     time.sleep(0.2)
     say(ok and held and q.state("stands") and q.words()[-1] == {"op": "asked", "question": m} and a.came == came, f"an answer that comes after its question is for no other: {q.words()[-1]}")
