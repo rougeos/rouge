@@ -13,7 +13,6 @@ to BS12."""
 import importlib.util
 import json
 import os
-import pwd
 import socket
 import subprocess
 import sys
@@ -101,6 +100,8 @@ def session(name):
                 got = held.next()
             elif "next" in what:
                 got = held.next(what["next"])
+            elif "run" in what:
+                got = {"said": sh(*what["run"])[1]}
             elif "close" in what:
                 held.s.close()
                 got = {}
@@ -175,6 +176,8 @@ class Device:
 
     def __init__(self, capability="DisplayYesNo"):
         pair.settings(pair.Management(), 1, "le")
+        pair.adapter(1, "Discoverable", "b", "true")
+        pair.adapter(1, "Pairable", "b", "true")
         self.agent = pair.Agent(capability)
         self.agent.send("default-agent")
 
@@ -197,6 +200,9 @@ def pairing(who, device, answer):
     found = reply_of(who, lambda p: any(f.get("name", {}).get("text") == NAME for f in p["found"]))
     rows = [f for f in found.get("parameters", {}).get("found", []) if f.get("name", {}).get("text") == NAME]
     if not rows:
+        out["listed"] = found.get("parameters", found)
+        out["heard"] = [(p, {k: v.get("data") for k, v in i["org.bluez.Device1"].items() if k in ("Name", "Alias", "Icon", "RSSI", "Paired")})
+                        for p, i in pair.objects().items() if "org.bluez.Device1" in i]
         return out
     out["found"] = rows[0]
     out["pair"] = ask(who, call=["Pair", {"session": session_of, "found": rows[0]["found"]}])
@@ -233,6 +239,14 @@ def left():
 NOTHING = {"pairable": False, "searching": False, "paired": False}
 
 
+def locked_hint(word):
+    """What a screen locker says of the session at the screen."""
+    active = sh("loginctl", "show-seat", "seat0", "-P", "ActiveSession")[1]
+    path = sh("busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1",
+              "org.freedesktop.login1.Manager", "GetSession", "s", active)[1].split('"')[1]
+    sh("busctl", "call", "org.freedesktop.login1", path, "org.freedesktop.login1.Session", "SetLockedHint", "b", word)
+
+
 def to_a_question(who):
     """An Add and a pairing of WHO's, up to the question."""
     first_reply = ask(who, add=True)
@@ -258,10 +272,7 @@ def interruptions(check):
         elif what == "the caller goes away":
             ask("ann", close=True)
         elif what == "the screen locks":
-            active = sh("loginctl", "show-seat", "seat0", "-P", "ActiveSession")[1]
-            sh("loginctl", "lock-session", active)
-            sh("busctl", "call", "org.freedesktop.login1", f"/org/freedesktop/login1/session/_3{active}",
-               "org.freedesktop.login1.Session", "SetLockedHint", "b", "true")
+            locked_hint("true")
         elif what == "another person comes":
             front("bob")
         if test == "BS4":
@@ -276,9 +287,7 @@ def interruptions(check):
         now = until(lambda: left() == NOTHING, 10) or left() == NOTHING
         check(test, f"{what}: nothing is paired, pairable or searching", now, left())
         if what == "the screen locks":
-            active = sh("loginctl", "show-seat", "seat0", "-P", "ActiveSession")[1]
-            sh("busctl", "call", "org.freedesktop.login1", f"/org/freedesktop/login1/session/_3{active}",
-               "org.freedesktop.login1.Session", "SetLockedHint", "b", "false")
+            locked_hint("false")
         device.stop()
     front("ann")
     pair.forget()
@@ -377,8 +386,7 @@ def run():
     with open(f"{RUN}/flatpak-info", "w") as f:
         f.write("[Application]\nname=org.example.Fake\n")
     os.chmod(f"{RUN}/flatpak-info", 0o644)
-    uid = pwd.getpwnam("ann").pw_uid
-    boxed = sh("systemd-run", "-q", "--user", "-M", f"{uid}@", "--pipe", "--wait", "--scope", "--unit=app-flatpak-org.example.Fake-1", *box)[1]
+    boxed = ask("ann", run=["systemd-run", "-q", "--user", "--scope", "--unit=app-flatpak-org.example.Fake-1", *box]).get("said", "")
     check("BS8", "a sandboxed app of the person at the screen is refused", "Refused not_allowed" in boxed, boxed[-300:])
     check("BS8", "a system service is refused", "Refused not_allowed" in
           sh("systemd-run", "-q", "--wait", "--pipe", "--uid=rouge-example", "python3", "-I", ME, "boxed")[1])

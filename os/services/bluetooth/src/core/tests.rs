@@ -510,6 +510,10 @@ fn outside_an_add_the_adapter_is_not_pairable() {
     bed.hub.orders.send(Order::Closed { session }).unwrap();
     bed.until("gone", |t| t.add.is_none().then_some(()));
     assert!(!is_pairable());
+    // What root sets later stays.
+    bed.change(|w| w.is_pairable = true);
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(is_pairable());
 }
 
 #[test]

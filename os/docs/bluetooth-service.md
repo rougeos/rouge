@@ -61,6 +61,8 @@ It asks of BlueZ, by the bus and nothing else: the list of objects and their sig
 
 On or off over a restart follows the answer for Wi-Fi (T898), with one exception: with no other keyboard the service switches Bluetooth on and says `on_for_keyboard`. A keyboard or pointer that a program made does not count. At its start the service gives a keyboard on a cable 5 seconds to appear before it decides so.
 
+**Pairable.** BlueZ starts an adapter pairable. The service takes that back once, when it first sees the adapter, after BlueZ or itself starts again and after a sleep; from then on the adapter is pairable during an `Add` alone. What root sets later stays root's.
+
 **Switched off stays off.** BlueZ switches an adapter on again when a switch that held it off is released. Where Bluetooth is switched off the service switches the adapter off again, once for each such change; one that comes on again within 10 seconds is left on. Both are one line in the journal.
 
 **What wakes it.** While a `Watch` or an `Add` is open, it looks at everything every 2 seconds, for what only the kernel knows (another keyboard, a pointer, a switch). With nobody watching it looks only when BlueZ or the login service says something: BlueZ says `Powered` when a switch turns an adapter off or on, so the file stays true. A new `Watch` has a look of its own before its first reply. While BlueZ has not taken the agent, it is asked again every 30 seconds.

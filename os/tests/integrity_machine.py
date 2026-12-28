@@ -26,6 +26,8 @@ BT_PAIR = (
     "a() { busctl --timeout=3 get-property org.bluez /org/bluez/hci$1 org.bluez.Adapter1 Address | cut -d'\"' -f2; }; "
     "[ -n \"$(a 0)\" ] || { echo 'pair rc=no-bluetooth'; false; } && { "
     "d=dev_$(a 1 | tr : _); c=dev_$(a 2 | tr : _); "
+    # The service leaves the adapter not pairable (T2252); root pairs here.
+    "busctl set-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 Pairable b true; "
     "for h in 1 2; do busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Alias s device-$h; "
     "busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Discoverable b true; done; "
     "systemd-run --quiet --collect --unit=rouge-test-btagent sh -c "

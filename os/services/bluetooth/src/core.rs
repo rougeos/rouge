@@ -113,6 +113,8 @@ pub struct Core {
     /// The adapter as it was last seen, and whether it was on.
     seen: Option<(String, bool)>,
     switched_off_again: Option<Instant>,
+    /// The adapter from which BlueZ's starting "pairable" has been taken.
+    unpairable: Option<String>,
     /// Switched off by the person, and kept.
     is_off_kept: bool,
     /// An adapter that has come is still to be set as the person left it.
@@ -147,6 +149,7 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys
         settled: Instant::now() + SETTLE,
         seen: None,
         switched_off_again: None,
+        unpairable: None,
         is_off_kept,
         is_to_be_set: true,
         was_on_for_keyboard: false,
@@ -268,13 +271,17 @@ impl Core {
         }
         self.set_power_as_left().await;
         self.check_add().await;
-        // Pairable during an Add alone. BlueZ starts so, and a service that
-        // was killed or a computer that slept may have left it so.
+        // BlueZ starts an adapter pairable, and a service that was killed or
+        // a computer that slept may have left one so. Taken back once for each
+        // such start: what root sets later is root's.
         if self.add.is_none()
-            && let Some(a) = self.picture.as_ref().and_then(|p| p.adapter.as_ref()).filter(|a| a.is_powered && a.is_pairable)
-            && let Err(e) = self.bus.set_pairable(&a.path, false).await
+            && let Some(a) = self.picture.as_ref().and_then(|p| p.adapter.as_ref()).filter(|a| a.is_powered)
+            && self.unpairable.as_ref() != Some(&a.path)
         {
-            log!("rouge-bluetooth: the adapter stays pairable: {}", e.name());
+            match if a.is_pairable { self.bus.set_pairable(&a.path, false).await } else { Ok(()) } {
+                Ok(()) => self.unpairable = Some(a.path.clone()),
+                Err(e) => log!("rouge-bluetooth: the adapter stays pairable: {}", e.name()),
+            }
         }
         if let Some(p) = &self.picture {
             let there = |path: &str| p.devices.iter().any(|d| d.path == path);
@@ -357,12 +364,16 @@ impl Core {
                 self.stop_add(Stopped::NotRunning).await;
                 self.is_to_be_set = true;
                 self.is_registered = false;
+                self.unpairable = None;
                 self.picture = None;
                 self.register().await;
                 return true;
             }
             Heard::Sleep(true) => self.stop_add(Stopped::Sleep).await,
-            Heard::Sleep(false) => return true,
+            Heard::Sleep(false) => {
+                self.unpairable = None;
+                return true;
+            }
             Heard::Asked(message, device, ask) => self.asked(message, device, ask).await,
             Heard::AskGone => {
                 if let Some(p) = self.add.as_mut().and_then(|a| a.pairing.as_mut()) {
