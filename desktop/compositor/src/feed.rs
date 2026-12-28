@@ -80,7 +80,7 @@
 //!   (T1516) has `"canLock":true` in its state line while an order to lock is
 //!   taken (a password can be checked), else `false`. It can say one thing back,
 //!   by the rules below: `{"lock":"now"}`. It counts only when the person's last
-//!   press went to that piece, once for each press (`feed_lock`). One that is
+//!   press went to that piece, once for each press (`feed_is_pressed`). One that is
 //!   refused changes nothing, and has its line in the log. While the screen is
 //!   locked `"capsLock"` (below) stays as it was: that key types too.
 //! - **The system keys** (T555): a piece whose file also says
@@ -162,8 +162,12 @@
 //!   `{"launcher":"wanted"}` is a line of its own, when the key was pressed and
 //!   no panel was ready: an event, sent at once and in order with the key
 //!   lines, under the same bound. No other piece is told.
-//!   It can say one thing back, by the rules above:
-//!   `{"launcher":"open","opening":3}`, once it has read that the panel is
+//!   It can say `{"launcher":"open"}`, by the rules above, for a press on its own
+//!   button for the panel: the panel then opens as at its key. It counts as the
+//!   order to lock does, only when the person's last press went to that piece and
+//!   once for each press (`feed_is_pressed`). `"launcherOnPress":true` in its state
+//!   line says that this compositor knows the word (T780).
+//!   And it can say `{"launcher":"open","opening":3}`, once it has read that the panel is
 //!   closed, when an app that was started from it did not open; the number is
 //!   the `launcherOpenings` at which it was started. The panel comes back only
 //!   while nobody has the keyboard for that app and nothing was typed
@@ -201,6 +205,7 @@ use std::{
 };
 
 use smithay::{
+    backend::input::InputTime,
     reexports::{
         calloop::{
             Interest, Mode, PostAction, RegistrationToken,
@@ -646,14 +651,15 @@ enum RowWord {
     Choose,
 }
 
-/// `{"launcher":"open","opening":N}`: its panel is asked for again, for an app
-/// that was started from it at its opening N (`launcherOpenings`).
+/// `{"launcher":"open"}`: its panel is asked for, for a press on the piece. With
+/// `"opening":N` it is asked for again, for an app that was started from it at
+/// its opening N (`launcherOpenings`).
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Ask {
     #[serde(rename = "launcher")]
     _open: Open,
-    opening: u64,
+    opening: Option<u64>,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -797,7 +803,8 @@ impl Comp {
                 for s in said {
                     match s {
                         Said::Awake(s) => awake.push(s),
-                        Said::Launcher(a) => self.launcher_asked(a.opening),
+                        Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
+                        Said::Launcher(_) => self.feed_launcher_opens(i),
                         Said::Switcher(RowSaid { switcher: RowWord::Drawn, n, at: None }) => self.switcher_row_drawn(n),
                         Said::Switcher(RowSaid { switcher: RowWord::Choose, n, at: Some(at) }) => self.switcher_row_chosen(n, at),
                         // (A word with what it does not take says nothing.)
@@ -953,19 +960,34 @@ impl Comp {
         }
     }
 
-    /// The piece's order to lock. It needs a press of the person's on that piece,
-    /// and one press gives one order. Else a piece that says it again and again
-    /// would lock the screen each time it has opened. (No press goes to the piece
-    /// for a screen reader's action, which no device made: it does not count yet.)
+    /// Whether the piece may have what it asks for: that needs a press of the
+    /// person's on that piece, and one press gives one thing. Else a piece that says
+    /// it again and again would lock the screen each time it has opened. (No press
+    /// goes to the piece for a screen reader's action, which no device made: it does
+    /// not count yet.)
+    fn feed_is_pressed(&mut self, i: usize, what: &str) -> bool {
+        let is_pressed = self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c));
+        if !is_pressed {
+            // (No louder, as a piece can say it as often as it likes.)
+            tracing::debug!("shell process `{}` asks for {what} with no press on it", self.shell[i].name());
+        }
+        is_pressed
+    }
+
+    /// The piece's order to open the launcher's panel (the dock's button): as its key.
+    fn feed_launcher_opens(&mut self, i: usize) {
+        if self.feed_is_pressed(i, "the launcher") {
+            self.launcher_key(InputTime::now());
+        }
+    }
+
+    /// The piece's order to lock.
     fn feed_lock(&mut self, i: usize) {
-        if self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c)) {
+        if self.feed_is_pressed(i, "the lock") {
             // The lock takes the keyboard, and a key may be in hand here (`feed_is_open`):
             // it goes where it was going, and the lock comes after it. The press is
             // taken now, as that key may be the next one. (Refused, it says so in the log.)
             self.handle.insert_idle(|state| _ = state.lock_order("the shell's menu"));
-        } else {
-            // (No louder, as a piece can say it as often as it likes.)
-            tracing::debug!("shell process `{}` asks for the lock with no press on it", self.shell[i].name());
         }
     }
 
@@ -1300,7 +1322,7 @@ impl Comp {
         }
         if launcher {
             let (now, openings) = self.launcher.told();
-            (v["launcher"], v["launcherOpenings"]) = (now.into(), openings.into());
+            (v["launcher"], v["launcherOpenings"], v["launcherOnPress"]) = (now.into(), openings.into(), true.into());
         }
         if switcher {
             v["switcher"] = self.switcher_row.told();
@@ -1416,9 +1438,9 @@ mod tests {
         assert_eq!(heard(b"{\"apps\":\"ask\"}\n{\"apps\":\"end\",\"program\":3}\n", CHUNK), (2, Ok(())));
         assert_eq!(heard(b"{\"apps\":\"end\"}\n", CHUNK), (0, Err("a line that is not known")));
         // The launcher's word, and nothing like it.
-        assert_eq!(heard(b"{\"launcher\":\"open\",\"opening\":3}\n", CHUNK), (1, Ok(())));
+        assert_eq!(heard(b"{\"launcher\":\"open\",\"opening\":3}\n{\"launcher\":\"open\"}\n", CHUNK), (2, Ok(())));
         for bad in [
-            &br#"{"launcher":"open"}"#[..],
+            &br#"{"launcher":"close"}"#[..],
             br#"{"launcher":"close","opening":3}"#,
             br#"{"launcher":true,"opening":3}"#,
             br#"{"launcher":"open","opening":-3}"#,

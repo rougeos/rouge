@@ -23915,6 +23915,38 @@ def launcher(renderer, target, work):
         edges = [red(-100, -60), red(99, 59), red(-101, 0), red(100, 0), red(0, -61), red(0, 60)]
         check(edges == [True, True, False, False, False, False], f"{renderer}: it stands in the middle of the display, whatever edge and margin it asks for and whatever the bar keeps: {edges} (T972)")
 
+        # Its own button for the panel: a word on the feed, which a press on the piece gives once (T780).
+        chord()
+        word = lambda: desk("feed-write " + b'{"launcher":"open"}\n'.hex())
+        click = lambda at: ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+        comes = lambda: bool(wait_for(lambda: now()["open"], 0.4))
+        on_bar, n = (10, 10), now()["openings"]
+        word()
+        check(not comes() and now()["openings"] == n, f"{renderer}: the word with no press opens nothing: {now()} (T780 word, none)")
+        click(on_window)
+        word()
+        check(not comes() and now()["openings"] == n, f"{renderer}: nor does it for a press on a window: {now()} (T780 word, window)")
+        click(on_bar)
+        word()
+        came_up, m = comes(), count(desk)
+        key(KEY_A)
+        check(came_up and shows(RED) and count(desk) == m + 1 and o("kfocus") == "kfocus none",
+              f"{renderer}: for a press on the piece's bar it opens the panel, which has the keyboard: {now()}, {o('kfocus')} (T780 word, bar)")
+        m = count(desk, "pointer")
+        click(on_bar)
+        check(not now()["open"] and count(desk, "pointer") == m, f"{renderer}: open, a press on that bar closes it and is not the piece's: {now()} (T780 word, again)")
+        word()
+        check(not comes(), f"{renderer}: so the word after it opens nothing: {now()} (T780 word, closed)")
+        click(on_bar)
+        word()
+        came_up = comes()
+        desk(f"layer-keyboard {PANEL} none")
+        desk(f"layer-keyboard {PANEL} exclusive")
+        away = now()
+        word()
+        check(came_up and away["ready"] and not away["open"] and not comes(), f"{renderer}: one press opens it once: {away}, then {now()} (T780 word, once)")
+        chord()
+
         # It ends by itself with the panel open.
         desk("exit 1 gone with its panel open")
         check(wait_for(lambda: o("kfocus") == "kfocus main", 3) and not now()["open"], f"{renderer}: a panel whose process ends gives the keyboard back: {o('kfocus')} (T972)")
