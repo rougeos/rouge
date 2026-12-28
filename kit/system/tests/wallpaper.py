@@ -7,7 +7,7 @@ TARGET_DIR holds kit-system-fake-helper (cargo's release folder), whose picture 
 written here: a picture is a file that says what the helper is to answer. Prints one PASS or FAIL
 line a case, and exits non-zero on any FAIL.
 """
-import fcntl, json, os, resource, select, shutil, signal, socket, stat, subprocess, sys, tempfile, time
+import contextlib, fcntl, json, os, resource, select, shutil, signal, socket, stat, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
 from threads import switches  # noqa: E402
@@ -146,6 +146,12 @@ class Helper:
             return None
 
 
+def remove(path):
+    """Also where a fault has left nothing to remove: what comes after is judged all the same."""
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(path)
+
+
 def is_tried(count):
     """A picture more than `count` has come to the picture helper's place."""
     end = time.monotonic() + 10
@@ -158,7 +164,7 @@ hung_account = Account()
 hung = Helper(hung_account)
 hung_from, hung_id = time.monotonic(), hung.send({"picture": picture("hung", wait=60)})
 is_tried(0)
-os.unlink(tried)
+remove(tried)
 
 account = Account()
 helper = Helper(account)
@@ -243,7 +249,7 @@ name = (account.file() or {}).get("picture") or "none"
 report(answer == ("done", None) and account.there() == sorted([name, making, unread, *mine]), "what-was-left-goes-and-what-is-being-made-or-not-ours-stays", (answer, account.there()))
 os.close(held)
 for name in (unread, *mine):
-    os.unlink(os.path.join(account.copies, name))
+    remove(os.path.join(account.copies, name))
 
 # A newer choice while one is made.
 count = len(tries())
