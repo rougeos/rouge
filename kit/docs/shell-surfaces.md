@@ -641,6 +641,13 @@ runs there is no field, and nor is there on a screen that came to the front with
 one says after a second how the field comes: not at once, as a screen that was picked has none either
 until its first picture is seen.
 
+**A question for an administrator stands over the open desktop** (T2380; `question` in `lockLine.ts`): a restart
+while somebody else is signed in, another person's network or device forgotten, one's own app data shown. The same
+piece draws it (`administratorQuestion.tsx`), on one more surface, `question`, on the display that the compositor
+names. The compositor reads the password, dims what is behind and says the keys for its buttons as for a bar. The
+piece says a press on them: `askForCheck`, `answer(false)`, and `askForAdministrator` for another one of those who
+can say yes. The surface is there only while a question is.
+
 The launcher closes this piece to the person's other programs before the app starts
 (`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.
 

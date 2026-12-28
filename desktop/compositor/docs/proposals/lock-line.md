@@ -114,6 +114,26 @@ of a percent.
 The last three stand until the next key, or for 10 s. `closed` says that apps were asked to close before that. No
 name and no number of anything is told.
 
+**A question for an administrator** (T2380, `administrator.rs`) is in the state while it stands, as `question`. The
+stage is `open` then, and the state's own words are at rest:
+
+```json
+{"number":"8123456789","screen":"eDP-1","what":"restart","thing":null,
+ "people":[{"name":"Marie","user":"marie","own":false}],"more":0,
+ "by":[{"name":"Paul","user":"paul","own":false}],"moreBy":0,"chosen":0,
+ "typed":3,"caps":false,"check":"ready","until":null,"why":null}
+```
+
+- `what` is `restart`, `shutDown`, `forgetNetwork`, `forgetDevice` or `appData`; `thing` is the network's or the
+  device's name. `chosen` is a place in `by`.
+- `check`, `until` and `why` are as the lock's own, but for the service's reasons in `why`
+  (`../../test/administrator-lines.jsonl`).
+- It is drawn on a surface of its own, on the output that `screen` names. The last part of its namespace is
+  `question`, and the compositor dims what is behind it.
+- Its answer is that of the state. The person's input is the question's from then on, and counts 0.5 s after the
+  picture is on the screen.
+- A menu, the bar and `return` are as on the locked screen; the bar's stops are its buttons.
+
 ## What it says
 
 | Line | Counts |
