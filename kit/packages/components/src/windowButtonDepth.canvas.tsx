@@ -47,7 +47,7 @@ const TODAY_GLYPHS = { close: x, minimize: minus, zoom: plus } as const;
 
 const LOOKS: readonly { readonly look: Look; readonly name: string; readonly note: string }[] = [
   { look: "today", name: "Today", note: "Flat, with a half-point border." },
-  { look: "lit", name: "A · Lit", note: "Light from above and a short soft shadow. The family of the checkbox's look." },
+  { look: "lit", name: "A · Lit", note: "Light from above and a short soft shadow." },
   { look: "set", name: "B · Set in", note: "Sunk into the bar: shaded at the top, the bar catching light below." },
   { look: "keycap", name: "C · Keycap", note: "A crisp lip along the bottom. A press takes it down." },
 ];
@@ -450,11 +450,6 @@ const Over = tiwi.view`
         border-hairline
         border-line-2
       `,
-      litSheen: `
-        bg-linear-to-b
-        from-[rgb(255_255_255/0.24)]
-        to-[rgb(0_0_0/0.1)]
-      `,
       litRim: `
         shadow-[inset_0_0.5px_0_rgb(255_255_255/0.18),inset_0_-0.5px_0.5px_rgb(0_0_0/0.24),inset_0_0_0_0.5px_rgb(0_0_0/0.08)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.24),inset_0_-0.5px_0.5px_rgb(0_0_0/0.3)]
@@ -554,15 +549,33 @@ const Enlarge = tiwi.view`
 // Component.
 //
 
-/** A sign drawn for this size, in points on the disc, 1.5 points thick. The plus and the minus
- *  stand a quarter point up and toward the start of center, so that their straight edges fall on
- *  whole pixels at scale 2 (at scale 1 one edge does, the other is half a pixel). */
+/** `hex` under black at `amount`, as the steps of the other looks are drawn. */
+function darken(hex: string, amount: number) {
+  return "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - amount)).toString(16).padStart(2, "0")).join("");
+}
+
+/** `hex` with its lightness moved by `by` (0 to 1), its hue and saturation kept. */
+function lighten(hex: string, by: number) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+  const light = (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
+  const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+  const saturation = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * light - 1));
+  const next = Math.min(1, Math.max(0, light + by));
+  const spread = saturation * (1 - Math.abs(2 * next - 1));
+  // Each channel keeps its place between the lowest and the highest.
+  return "#" + [r, g, b].map(v => {
+    const place = chroma === 0 ? 0.5 : (v - Math.min(r, g, b)) / chroma;
+    return Math.round((next + (place - 0.5) * spread) * 255).toString(16).padStart(2, "0");
+  }).join("");
+}
+
+/** A sign drawn for this size, in points on the disc, 1.5 points thick and on its center, with
+ *  the same soft edge on both sides. */
 const Sign: FC<SignProps> = props => {
   const { kind, size, isLightInk, isFaint } = props;
   // The icon's grid is 24 units on `size` points.
   const u = (points: number) => +((points * 24) / size).toFixed(3);
   const c = size / 2;
-  const edge = c - 0.25;
   const bar = (x1: number, y1: number, x2: number, y2: number, width: number) => {
     const length = Math.hypot(x2 - x1, y2 - y1);
     const nx = (-(y2 - y1) / length) * (width / 2);
@@ -570,12 +583,12 @@ const Sign: FC<SignProps> = props => {
     const r = u(width / 2);
     return `M${u(x1 - nx)} ${u(y1 - ny)}L${u(x2 - nx)} ${u(y2 - ny)}A${r} ${r} 0 0 1 ${u(x2 + nx)} ${u(y2 + ny)}L${u(x1 + nx)} ${u(y1 + ny)}A${r} ${r} 0 0 1 ${u(x1 - nx)} ${u(y1 - ny)}Z`;
   };
-  // Each bar ends in a round cap, so its ends stop a cap short of the sign's reach. The cross is
-  // on the disc's center, and reaches less each way, as its diagonals read longer.
+  // Each bar ends in a round cap, so its ends stop a cap short of the sign's reach. The cross
+  // reaches less each way, as its diagonals read longer.
   const reach = 3.25 - STROKE / 2;
   const slant = 1.9;
-  const f = kind === "minimize" ? bar(edge - reach, edge, edge + reach, edge, STROKE)
-    : kind === "zoom" ? bar(edge - reach, edge, edge + reach, edge, STROKE) + bar(edge, edge - reach, edge, edge + reach, STROKE)
+  const f = kind === "minimize" ? bar(c - reach, c, c + reach, c, STROKE)
+    : kind === "zoom" ? bar(c - reach, c, c + reach, c, STROKE) + bar(c, c - reach, c, c + reach, STROKE)
     : bar(c - slant, c - slant, c + slant, c + slant, STROKE) + bar(c + slant, c - slant, c - slant, c + slant, STROKE);
   const icon: IconData = { name: `sign-${kind}`, o: "", f };
   return (
@@ -598,6 +611,13 @@ const Disc: FC<DiscProps> = props => {
   const isLightInk = !isNeutral && accentInk(accent.light) === "#ffffff";
   const step = isGray || isNeutral || kind === "close" ? undefined : kind === "minimize" ? "stepOne" : "stepTwo";
   const picks = way === "lights" || way === "rises";
+  // Lit paints the disc in its own color: a lighter step at the top, a little deeper at the bottom.
+  // The pointed one gives up its step and is lighter still.
+  const isTinted = hasDepth && look === "lit" && !isHeld;
+  const isBright = picks && state === "mine";
+  const darkening = isBright || kind === "close" ? 0 : kind === "minimize" ? 0.18 : 0.34;
+  const raise = isBright ? 0.11 : 0.055;
+  const lit = (hex: string, by: number) => isNeutral ? lighten(hex === accent.light ? "#d1d1d6" : "#68686e", by) : lighten(darken(hex, darkening), by);
   const hasSign = state !== "disabled" && (isOver || !!isNeutral);
   const drop = !hasDepth || (isHeld && look !== "set") ? "none"
     : look === "lit" && isMine && way === "rises" ? "litUp"
@@ -613,9 +633,10 @@ const Disc: FC<DiscProps> = props => {
         </Lip>
       ) : undefined}
     <Face $drop={drop} $lowered={isHeld && look === "keycap"} style={{ w: size, h: size, fill }} $gray={state === "disabled" ? "dead" : state === "behind" ? "behind" : undefined}>
-      {step && !(hasDepth && picks && state === "mine") ? <Over $coat={step} /> : undefined}
-      {hasDepth && picks && state === "mine" ? <Over $coat="bright" /> : undefined}
-      {hasDepth && look === "lit" ? <Over $coat={isHeld ? "litHeld" : "litSheen"} /> : undefined}
+      {step && !isTinted && !(hasDepth && picks && state === "mine") ? <Over $coat={step} /> : undefined}
+      {hasDepth && look !== "lit" && picks && state === "mine" ? <Over $coat="bright" /> : undefined}
+      {isTinted ? <Over style={{ grad: { a: 180, s: [[0, { l: lit(accent.light, raise), d: lit(accent.dark, raise) }], [1, { l: lit(accent.light, -0.035), d: lit(accent.dark, -0.035) }]] } }} /> : undefined}
+      {hasDepth && look === "lit" && isHeld ? <Over $coat="litHeld" /> : undefined}
       {hasDepth && look === "set" ? <Over $coat="setSheen" /> : undefined}
       {hasDepth && isHeld ? <Over $coat="held" /> : undefined}
       {hasDepth && look === "lit" && !isHeld ? <Over $coat="litRim" /> : undefined}
