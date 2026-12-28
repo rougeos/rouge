@@ -18,7 +18,7 @@ in front of it, apart from it, before each step. Linux's names begin `first-clic
 - `.front`: a press in the window that is already in front waits for nothing.
 - `.surface.*`, with the checks' build of the native module, whose producer says what it gets: a surface
   (a web view's) gets no press and no release of a press that brings the window forward, `.press` held
-  and moved, `.secondary`; `.double`: the press after it is a first one and the third a second;
+  and moved, `.secondary`; `.focus`: nor does that press give it the keyboard; `.double`: the press after it is a first one and the third a second;
   `.behind`: the pointer's place (and on our compositor the wheel) reach it in the window behind.
 - `.late.*` (our compositor): a press and release on a window behind that the compositor sends at once,
   to an app held still or running, so that the app may hear of the keyboard before it judges the press, still takes that press for the one that brought
@@ -471,6 +471,14 @@ def surface_steps(desk):
     desk.press("page")
     after = new()
     judge("surface.press", [held, after] == [[], one], [held, after])
+
+    desk.front()
+    desk.press("first")
+    desk.behind()
+    new()
+    desk.press("page")
+    got = [new(("focus",)), desk.focus()]
+    judge("surface.focus", got == [[], ["first"]], got)
 
     desk.behind()
     new()
