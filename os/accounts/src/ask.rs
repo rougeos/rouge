@@ -135,6 +135,8 @@ enum Asked {
     SetAdministrator { password: Password, target: Target, administrator: bool },
     ResetPassword { password: Password, target: Target, new_password: Password },
     SetAppDataChanges { target: Target, on: bool },
+    /// On with the password, else off.
+    SetDevMode { revision: u64, on: Option<Password> },
 }
 
 /// The account that a call names, as its caller saw it.
@@ -352,7 +354,7 @@ fn read(message: &[u8], is_administrator: impl FnOnce() -> Res<bool>) -> Result<
         }
         // Nothing waits for it on this connection, or not any more.
         Some("Confirm") => Err(if is_confirm(message) { Said::Refused("changed") } else { Said::BadRequest }),
-        Some(method @ ("Add" | "Remove" | "SetAdministrator" | "ResetPassword")) => match is_administrator() {
+        Some(method @ ("Add" | "Remove" | "SetAdministrator" | "ResetPassword" | "SetDevMode")) => match is_administrator() {
             Ok(true) => read_administrators(method, message),
             Ok(false) => Err(Said::Refused("not_allowed")),
             Err(_) => Err(Said::Refused("failed")),
@@ -426,6 +428,25 @@ fn read_administrators(method: &str, message: &[u8]) -> Result<Asked, Said> {
             let (proof, mut new_password) = (password(w.password, "password")?, password(w.new_password, "new_password")?);
             own::fit_to_set(new_password.bytes()).map_err(|_| Said::Value("new_password"))?;
             Ok(Asked::ResetPassword { password: proof, target, new_password })
+        }
+        "SetDevMode" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Written<'a> {
+                #[serde(deserialize_with = "revision")]
+                revision: u64,
+                dev_mode: bool,
+                #[serde(borrow, default, deserialize_with = "given")]
+                password: Option<&'a str>,
+            }
+            let w: Written = parameters(message)?;
+            let on = match (w.dev_mode, w.password) {
+                (true, Some(typed)) => Some(password(typed, "password")?),
+                (true, None) => return Err(Said::Value("password")),
+                (false, None) => None,
+                (false, Some(_)) => return Err(Said::BadRequest),
+            };
+            Ok(Asked::SetDevMode { revision: w.revision, on })
         }
         _ => {
             #[derive(Deserialize)]
@@ -733,6 +754,16 @@ pub fn may_be_switched_by(area: &Area, by: (u32, &str), target: &Target, on: boo
     r.filter(|r| !on || r.app_data_changes || r.generation == target.revision).ok_or_else(|| CHANGED.into())
 }
 
+/// The account `name` of the user `uid`, an administrator's, whose dev mode (D432)
+/// they may set to `on`. An old press may switch it off, and never on.
+pub fn may_set_dev_mode(area: &Area, uid: u32, name: &str, revision: u64, on: bool) -> Res<Record> {
+    if !is_administrator(area, uid, name)? {
+        return Err(NOT_ALLOWED.into());
+    }
+    let is_seen = |r: &Record| r.uid == uid && (!on || r.dev_mode || r.generation == revision);
+    area.read_record(name)?.filter(is_seen).ok_or_else(|| CHANGED.into())
+}
+
 /// Whether the administrator `by` may add an account of this `name`, and give it their
 /// right.
 pub fn may_be_added_by(ctx: &Ctx, by: (u32, &str), name: &str, administrator: bool) -> Res<()> {
@@ -792,6 +823,15 @@ pub fn set_app_data_changes(ctx: &Ctx, by: (u32, &str), name: &str, target: &Tar
     match may_be_switched_by(ctx.area, by, target, on) {
         Ok(r) if r.user_name == name => put(op, ctx, &r, Record { app_data_changes: on, ..r.clone() }, begin),
         Ok(_) => not_begun(op, name, CHANGED),
+        Err(e) => not_begun(op, name, &e),
+    }
+}
+
+/// Dev mode of the account `name` set to `on`, as `change` makes a change.
+pub fn set_dev_mode(ctx: &Ctx, uid: u32, name: &str, revision: u64, on: bool, begin: impl FnOnce()) -> Said {
+    let op = "set-dev-mode";
+    match may_set_dev_mode(ctx.area, uid, name, revision, on) {
+        Ok(r) => put(op, ctx, &r, Record { dev_mode: on, ..r.clone() }, begin),
         Err(e) => not_begun(op, name, &e),
     }
 }
@@ -1194,6 +1234,7 @@ pub fn start() -> io::Result<()> {
                 Asked::SetAdministrator { password, target, administrator } => own::set_administrator(s, (uid, name), password, &target, administrator),
                 Asked::ResetPassword { password, target, new_password } => own::reset_password(s, (uid, name), password, &target, new_password),
                 Asked::SetAppDataChanges { target, on } => own::set_app_data_changes(s, (uid, name), &target, on),
+                Asked::SetDevMode { revision, on } => own::set_dev_mode(s, uid, name, revision, on),
             }));
         });
         rouge_peer::log!("accounts-ask: {e}; again in 10 s");
@@ -1280,6 +1321,12 @@ mod tests {
                     assert_eq!((target.account.as_str(), target.revision), if on { (BEN, 3) } else { ("4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1", 7) });
                     7
                 }
+                Ok(Asked::SetDevMode { revision, on }) => {
+                    let is_on = on.is_some();
+                    assert!(on.is_none_or(|mut p| p.bytes() == b"an example, not a password"));
+                    // Off is asked for after on.
+                    revision - u64::from(!is_on)
+                }
                 Ok(Asked::Change(want)) => want.revision,
                 Ok(Asked::SetPassword(mut want)) => {
                     assert_eq!((want.own.password.bytes(), want.new_password.bytes()), (&b"an example, not a password"[..], &b"another example"[..]));
@@ -1308,7 +1355,7 @@ mod tests {
             assert_eq!(revision, 7, "{call}");
             now += 1;
         }
-        assert_eq!(now, 22);
+        assert_eq!(now, 24);
     }
 
     #[test]
@@ -1328,6 +1375,7 @@ mod tests {
             ("remove-done", Said::Removed),
             ("set-administrator-done", Said::Done(4)),
             ("set-app-data-changes-done", Said::Done(4)),
+            ("set-dev-mode-done", Said::Done(8)),
             ("confirm-done", Said::Confirmed("4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1".into(), 8)),
             ("confirm-done-add", Said::Confirmed("c83e17d4-05b2-4f96-a1ce-7d42f6830b5c".into(), 1)),
             ("refused-value-first-password", Said::Value("first_password")),
@@ -1364,7 +1412,7 @@ mod tests {
     fn every_call_of_the_interface_is_known_and_no_other() {
         let methods: Vec<&str> = include_str!("../com.rougeos.Accounts.varlink").lines()
             .filter_map(|l| l.strip_prefix("method ")?.split('(').next()).collect();
-        assert_eq!(methods.len(), 12);
+        assert_eq!(methods.len(), 13);
         for m in methods {
             // With what each needs.
             let parameters = match m {
@@ -1483,6 +1531,24 @@ mod tests {
         assert_eq!(call(1, &"YWFh".repeat(86)), Said::Value("new_password"), "258 bytes");
         let key = "Y2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXY=";
         assert_eq!(call(1, key), Said::Value("new_password"), "a recovery key's form");
+        // Dev mode: on with a password, off without one, and an administrator's alone,
+        // before anything else of the call is looked at.
+        let dev = |parameters: &str, is_administrator: bool| read(of("SetDevMode", parameters).as_bytes(), || Ok(is_administrator)).err();
+        for (parameters, want) in [
+            (r#"{"revision":7,"dev_mode":true,"password":"eA=="}"#, None),
+            (r#"{"revision":7,"dev_mode":false}"#, None),
+            (r#"{"revision":7,"dev_mode":true}"#, Some(Said::Value("password"))),
+            (r#"{"revision":7,"dev_mode":true,"password":""}"#, Some(Said::Value("password"))),
+            (r#"{"revision":7,"dev_mode":false,"password":"eA=="}"#, Some(Said::BadRequest)),
+            (r#"{"revision":7,"dev_mode":false,"password":null}"#, Some(Said::BadRequest)),
+            (r#"{"revision":7,"dev_mode":true,"password":"eA=\u003d"}"#, Some(Said::BadRequest)),
+            (r#"{"revision":7,"dev_mode":1,"password":"eA=="}"#, Some(Said::BadRequest)),
+            (r#"{"dev_mode":false}"#, Some(Said::BadRequest)),
+            (r#"{"revision":7}"#, Some(Said::BadRequest)),
+            (r#"{"revision":7,"dev_mode":false,"account":"x"}"#, Some(Said::BadRequest)),
+        ] {
+            assert_eq!((dev(parameters, true), dev(parameters, false)), (want, Some(Said::Refused("not_allowed"))), "{parameters}");
+        }
         // The same form for the one that an administrator gives.
         let given = |new: &str| read(of("ResetPassword", &json!({"password": "eA==", "account": "x", "revision": 7, "new_password": new}).to_string()).as_bytes(), || Ok(true)).err();
         assert_eq!(given(&format!("{}YQ==", "YWFh".repeat(85))), None);
@@ -2417,6 +2483,53 @@ mod tests {
         b.area.write_record(&Record { admin: true, ..record("ann") }).unwrap();
         b.area.write_record(&Record { provisional: true, ..record("ben") }).unwrap();
         assert_eq!(set(&ann, &ben, 5, true), allowed(6));
+    }
+
+    #[test]
+    fn dev_mode_is_an_administrators_for_themself() {
+        let b = Bed::new("ask-dev");
+        let [ann, ben, _] = three(&b, false);
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
+        let record = |name: &str| b.area.read_record(name).unwrap().unwrap();
+        let set = |who: &Record, revision, on| {
+            let (mut begun, before) = (false, record(&who.user_name));
+            let said = set_dev_mode(&ctx, who.uid, &who.user_name, revision, on, || begun = true);
+            let after = record(&who.user_name);
+            // Nothing but the switch is another than before, and only where it is.
+            assert_eq!(after, Record { dev_mode: before.dev_mode != begun, generation: before.generation + u64::from(begun), ..before }, "{said:?}");
+            if let Said::Done(revision) = said {
+                assert_eq!((after.dev_mode, revision), (on, after.generation));
+            } else {
+                assert!(!begun, "{said:?}");
+            }
+            said
+        };
+        let (not_allowed, changed) = (|| Said::Refused("not_allowed"), || Said::Refused("changed"));
+        // On as it was seen, and so already whatever was seen; off whatever was seen.
+        assert_eq!((set(&ann, 2, true), set(&ann, 1, true), set(&ann, 1, true)), (changed(), Said::Done(2), Said::Done(2)));
+        assert_eq!((set(&ann, 9, false), set(&ann, 1, false)), (Said::Done(3), Said::Done(3)));
+        // The press that switched it on does not do so again.
+        assert_eq!(set(&ann, 1, true), changed());
+        // Nobody else's, and nobody's who has the name by now.
+        assert_eq!((set(&ben, 1, true), set(&ben, 1, false)), (not_allowed(), not_allowed()));
+        assert_eq!(may_set_dev_mode(&b.area, ann.uid + 7, "ann", 3, false), Err(NOT_ALLOWED.into()));
+
+        // It goes with the right, taken by whoever takes it, and does not come back with it.
+        assert_eq!(set_administrator(&ctx, by(&ann), "ben", &target(&ben), true, None, || {}), Said::Done(2));
+        for at in [3, 6] {
+            assert_eq!(set(&ben, at - 1, true), Said::Done(at));
+            let taken = |on| set_administrator(&ctx, if at == 3 { by(&ann) } else { by(&ben) }, "ben", &target(&record("ben")), on, None, || {});
+            assert_eq!((taken(false), record("ben").dev_mode, record("ben").admin), (Said::Done(at + 1), false, false));
+            assert_eq!(set(&ben, at + 1, true), not_allowed());
+            assert_eq!(set_administrator(&ctx, by(&ann), "ben", &target(&record("ben")), true, None, || {}), Said::Done(at + 2));
+            assert!(!record("ben").dev_mode);
+        }
+        // Being taken is taken.
+        b.area.write_intent("ben", &Intent::Update { record: Record { admin: false, generation: 9, ..record("ben") }, sweep: vec![], entry: None }).unwrap();
+        for on in [true, false] {
+            assert_eq!(may_set_dev_mode(&b.area, ben.uid, "ben", 8, on), Err(NOT_ALLOWED.into()));
+        }
     }
 
     /// An administrator's on and the person's own off at once: both were let through

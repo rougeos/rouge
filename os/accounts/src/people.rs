@@ -90,6 +90,9 @@ fn row(p: &Person, reader: &Record, all: &Administrators) -> Value {
     if own && !r.provisional && ask::may_switch_protection(r, pair).is_ok() {
         may.push("advanced_protection");
     }
+    if own && r.admin {
+        may.push("dev_mode");
+    }
     if !own && ask::is_resettable(reader, r, pair).is_ok() {
         may.push("reset_password");
     }
@@ -113,7 +116,9 @@ fn row(p: &Person, reader: &Record, all: &Administrators) -> Value {
         v["needs_sign_in"] = json!(true);
     }
     if own {
-        if !r.admin {
+        if r.admin {
+            v["dev_mode"] = json!(r.dev_mode);
+        } else {
             v["advanced_protection"] = json!(!pair::has_key(r));
         }
         if let Some(word) = ask::reset_waits_for(r, pair) {
@@ -331,6 +336,7 @@ mod tests {
                     generation: a["revision"].as_u64().unwrap(),
                     admin: a["administrator"].as_bool().unwrap(),
                     app_data_changes: a["app_data_changes"].as_bool().unwrap(),
+                    dev_mode: a["dev_mode"] == true,
                     provisional: a.get("display_name").is_none(),
                     real_name: text(&a["display_name"]).unwrap_or_default(),
                     language: text(&a["language"]),
@@ -359,7 +365,7 @@ mod tests {
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 27);
+        assert_eq!(seen, 29);
     }
 
     /// The interface ties the three together: no display name, and nothing is
@@ -393,6 +399,21 @@ mod tests {
         }
     }
 
+    /// Nobody else is told, another administrator neither.
+    #[test]
+    fn dev_mode_is_said_on_an_administrators_own_row_alone() {
+        for (own, admin, on) in [(true, true, false), (true, true, true), (true, false, false), (false, true, true), (false, false, false)] {
+            let mut p = person(1000, "ann", admin, "active");
+            p.record.dev_mode = on;
+            for provisional in [false, true] {
+                p.record.provisional = provisional;
+                let r = seen(&p, own, true, None, false);
+                let has_word = r["may"].as_array().unwrap().contains(&json!("dev_mode"));
+                assert_eq!((r.get("dev_mode"), has_word), ((own && admin).then_some(&json!(on)), own && admin), "{own} {admin} {on} {provisional}");
+            }
+        }
+    }
+
     /// Of two administrators one removes their own account: the other is the last
     /// one, and may do neither to themself from then on. An administrator who has
     /// not signed in since their account was taken back in counts as any other.
@@ -408,10 +429,10 @@ mod tests {
         let another = json!(["remove", "administrator", "app_data_changes"]);
         for provisional in [false, true] {
             people[1].record.provisional = provisional;
-            assert_eq!(may(&people), [json!(["change", "password", "recovery_key", "remove", "administrator", "app_data_changes", "add"]), another.clone(), another.clone()]);
+            assert_eq!(may(&people), [json!(["change", "password", "recovery_key", "remove", "administrator", "app_data_changes", "add", "dev_mode"]), another.clone(), another.clone()]);
         }
         people.remove(1);
-        assert_eq!(may(&people), [json!(["change", "password", "recovery_key", "app_data_changes", "add"]), another]);
+        assert_eq!(may(&people), [json!(["change", "password", "recovery_key", "app_data_changes", "add", "dev_mode"]), another]);
     }
 
     /// Every word of `may`, against what the call itself is refused before a password is
@@ -478,6 +499,7 @@ mod tests {
                         ("remove", remove(false)), ("administrator", ask::may_be_set_by(&ctx, by, &seen(), !r.admin, false).is_ok()),
                         ("app_data_changes", ask::may_be_switched_by(&b.area, by, &seen(), !r.app_data_changes).is_ok()),
                         ("reset_password", ask::may_be_reset_by(&ctx, by, &seen()).is_ok()),
+                        ("dev_mode", own && ask::may_set_dev_mode(&b.area, r.uid, &r.user_name, r.generation, !r.dev_mode).is_ok()),
                         ("add", own && ask::may_be_added_by(&ctx, by, "new", false).is_ok()),
                         ("change", own), ("password", own), ("recovery_key", own),
                     ];
@@ -505,7 +527,7 @@ mod tests {
             }
         }
         // What can be refused was, and was not.
-        assert_eq!(some.len(), 23, "{some:?}");
+        assert_eq!(some.len(), 26, "{some:?}");
     }
 
     /// Who added the account is told nothing of it afterwards.

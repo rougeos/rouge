@@ -1858,11 +1858,18 @@ AC = {
     "AC18": ("Who can give a new password as administrators and folders come and go", "one is made an administrator and the other steps down: the new one "
              "can; one made by root waits for another's password, and one who was added needs keys of their own; a folder taken back in and a lost pair: "
              "nobody can, no slot is left over, and the person can allow it again"),
+    "AC19": ("An administrator switches dev mode on and off for themself", "refused with no try: on without a password, off with one, an old press, "
+             "anybody who is no administrator; a sandbox too; a wrong password is one; done: their own file says so at the reply and another "
+             "administrator's never does; on already nothing changes; a restart of the service leaves it; off needs no password and any revision "
+             "does; the recovery key does as the password; the service killed before the change is written down and after: off, and on"),
+    "AC20": ("Dev mode goes with the right of an administrator", "taken by another administrator, by the person and by root's request, each with dev "
+             "mode on: the record and their file say off with it, and off when the right is given again; the service killed as it is written down: "
+             "both are gone at the next start; a folder taken back in: off, and the folder's copy does not have it"),
 }
 
 
 def part_ac():
-    """AC1 to AC18 (tasks T1813, T1607, T2341): what a person's own programs read and ask of the
+    """AC1 to AC20 (tasks T1813, T1607, T2341, T2352): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -2014,7 +2021,7 @@ TABLE = [
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 18)),
+    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 20)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),

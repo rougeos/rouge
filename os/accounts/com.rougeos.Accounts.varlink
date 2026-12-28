@@ -2,7 +2,7 @@
 # that runs as a person may read and ask, first of all Settings (T1813). This
 # file is the truth for names and types. examples.jsonl beside it has one line
 # for each call, each way it can end and each kind of file, with its `stage`
-# where that is not the first. Stages 1 to 4 and 6 are built, and
+# where that is not the first. Stages 1 to 4, 6 and 7 are built, and
 # SetAppDataChanges but for its stage 5.
 #
 # Reading:  /run/rouge/accounts-list/<uid>.json, one List, replaced whole.
@@ -119,9 +119,9 @@ type Account (
   # own, Remove for another), administrator (SetAdministrator), app_data_changes
   # (SetAppDataChanges): to switch it to what it is not now. On the reader's own
   # row also: add (Add), a new account, one of an administrator only where
-  # reset_waits_for is not own_keys; advanced_protection (Protect, Unprotect), to
-  # switch that to what it is not now. On another's also: reset_password
-  # (ResetPassword). A word is there only once its call is built, and only while the
+  # reset_waits_for is not own_keys; advanced_protection (Protect, Unprotect) and
+  # dev_mode (SetDevMode), to switch that to what it is not now. On another's also:
+  # reset_password (ResetPassword). A word is there only once its call is built, and only while the
   # call would not be refused for what the accounts are now.
   may: []string,
 
@@ -133,11 +133,16 @@ type Account (
   # Where the row of another administrator has neither remove nor administrator, only
   # that person can give others a new password. They pass that on to the other
   # administrators, each of whom has signed in once, when their password is right in
-  # an Add, Remove, RemoveOwn, SetAdministrator or ResetPassword. To sign in is not
-  # enough.
+  # an Add, Remove, RemoveOwn, SetAdministrator, ResetPassword or SetDevMode. To sign
+  # in is not enough.
   needs_sign_in: ?bool,
 
   # ---- Of the reader's own account only ----
+
+  # Stage 7. Dev mode, in an administrator's row. Absent: there is none, so off.
+  # Nobody else is told. The whole file missing is not off: it is not known.
+  # Then begin nothing that needs it, and end nothing that has it.
+  dev_mode: ?bool,
 
   # What is saved, such as fr_CH.UTF-8. Absent: the computer's holds. A new one
   # holds from the next sign-in: LANG says which one holds now.
@@ -303,6 +308,20 @@ method Confirm() -> (account: string, revision: int)
 # when that is over: done, or Refused `declined`. Close the connection to take
 # the question away.
 method SetAppDataChanges(account: string, revision: int, app_data_changes: bool) -> (revision: int)
+
+
+# ---- Dev mode ----
+
+# Stage 7. Of the caller's own account, an administrator's: anybody else is Refused
+# `not_allowed`. What is so already stays, and the revision with it, but a
+# password that comes along is looked at all the same.
+# To switch it on: the row's revision, and `password`; without one the call is
+# Refused `value`, `password`. To switch it off, any revision will do, and there is
+# no password: with one it is BadRequest.
+# It goes off by itself, in the same change, when the account stops being an
+# administrator's, and stays off if it is made one again.
+# The reply says that it is written, not that anything has started or ended.
+method SetDevMode(revision: int, dev_mode: bool, password: ?string) -> (revision: int)
 
 
 # ---- An administrator's ----

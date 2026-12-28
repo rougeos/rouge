@@ -863,6 +863,7 @@ pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
             real_name: a.real_name.to_string(),
             admin: a.admin,
             app_data_changes: false,
+            dev_mode: false,
             known: if a.by_another { vec![KIND_PASSWORD.into(), KIND_RECOVERY.into()] } else { Vec::new() },
             public: Some(pair::persons_public(&keys.uuid(), &vk)?),
             copy: None,
@@ -3951,6 +3952,42 @@ pub mod tests {
         };
         let (n, bad) = explore(&b, "ben", &op, &instant, &after);
         report("a right given", n, &bad);
+        assert_eq!(ends.into_inner().len(), 2, "one of the two ends was never met");
+    }
+
+    /// Dev mode goes in the same write as the right, by what the file itself says.
+    #[test]
+    fn every_reachable_state_of_a_right_taken_has_dev_mode_with_the_right_alone() {
+        let b = Bed::new("x-right-taken");
+        ann_and_ben(&b);
+        let pair = b.pair("ann", "pw");
+        let mut rec = b.area.read_record("ben").unwrap().unwrap();
+        pair::set_right(&mut rec, true, Some(&pair)).unwrap();
+        // As the change to an administrator's leaves it: without the administrators' key.
+        update(&b.ctx(&Imgs(b.disk.clone()), &NoHook), "ben", |r| *r = Record { dev_mode: true, ..rec.clone() }).unwrap();
+        let op = |c: &Ctx| {
+            let _ = update(c, "ben", |r| pair::set_right(r, false, None).unwrap());
+        };
+        let ends = RefCell::new(std::collections::BTreeSet::new());
+        let instant = |b: &Bed| -> Res<()> {
+            let text = std::fs::read(b.dir.join("accounts/users/ben.json")).map_err(|e| e.to_string())?;
+            let v: serde_json::Value = serde_json::from_slice(&text).map_err(|e| e.to_string())?;
+            if v["admin"] != v["devMode"] || !v["admin"].is_boolean() {
+                return Err(format!("admin {}, devMode {}", v["admin"], v["devMode"]));
+            }
+            Ok(())
+        };
+        let after = |b: &Bed| -> Res<()> {
+            instant(b)?;
+            let rec = b.area.read_record("ben")?.ok_or("no record")?;
+            if b.area.read_intent("ben")?.is_some() {
+                return Err(format!("{rec:?}"));
+            }
+            ends.borrow_mut().insert(rec.admin);
+            settled(b, "ben", "old-pw")
+        };
+        let (n, bad) = explore(&b, "ben", &op, &instant, &after);
+        report("a right taken", n, &bad);
         assert_eq!(ends.into_inner().len(), 2, "one of the two ends was never met");
     }
 

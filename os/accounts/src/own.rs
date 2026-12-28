@@ -1391,6 +1391,36 @@ pub(crate) fn set_app_data_changes(caller: &UnixStream, by: (u32, &str), target:
     }
 }
 
+/// Dev mode of the caller's own account, an administrator's: `on` with their
+/// password, else off. Off takes the account's lock alone, and nothing that was
+/// forgotten or changed meanwhile keeps anybody from it.
+pub(crate) fn set_dev_mode(caller: &UnixStream, uid: u32, name: &str, revision: u64, on: Option<signin::Password>) -> ask::Said {
+    let op = "set-dev-mode";
+    // Of all its waits together.
+    let end = Instant::now() + CHECK_WAIT;
+    let is_on = on.is_some();
+    let mut admins = None;
+    if let Some(password) = on {
+        let look = || ask::may_set_dev_mode(&svc().area, uid, name, revision, true).map(drop);
+        if let Err(e) = first_look(caller, end, name, look) {
+            return ask::not_begun(op, name, &e);
+        }
+        let pair = match proven(caller, end, name, password, look) {
+            // No fault with it keeps them from their own switch.
+            Ok(pair) => pair.unwrap_or_default(),
+            Err(said) => return said,
+        };
+        admins = admins_by(caller, end);
+        if admins.is_none() {
+            return ask::Said::Refused("busy");
+        }
+        give_copies(caller, end, pair.as_ref());
+    }
+    let said = asked_change(op, caller, end, name, |begin| ask::set_dev_mode(&ctx(), uid, name, revision, is_on, begin));
+    drop(admins);
+    said
+}
+
 // --- what the sign-in screen's requests (greet.rs) ask of the service -------
 
 /// A request made in the service itself, in the logs as one from the socket is.

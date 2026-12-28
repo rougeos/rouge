@@ -182,6 +182,8 @@ pub fn set_right(rec: &mut Record, is_administrator: bool, pair: Option<&Pair>) 
         return Ok(());
     }
     rec.admin = is_administrator;
+    // Whoever is made one again switches it on themself.
+    rec.dev_mode = false;
     rec.copy = None;
     end_way_in(rec);
     pair.filter(|_| is_administrator).map_or(Ok(()), |p| p.give(rec))
@@ -444,10 +446,16 @@ mod tests {
             let with = after.clone();
             set_right(&mut after, true, given).unwrap();
             assert_eq!(after, with, "so already");
+            after.dev_mode = true;
+            set_right(&mut after, true, given).unwrap();
+            assert!(after.dev_mode, "so already");
             b.area.write_record(&after).unwrap();
             assert_eq!(opened(&c, "ben", "pw"), Ok(has.then(|| pair.public.clone())));
             set_right(&mut after, false, given).unwrap();
             assert_eq!(after, Record { grant: with.grant, ..ben.clone() });
+            // Given back, dev mode is off.
+            set_right(&mut after, true, given).unwrap();
+            assert!(!after.dev_mode);
             // Whatever an earlier version did with the right alone.
             b.area.write_record(&Record { admin: false, ..with }).unwrap();
             assert_eq!(record(&b, "ben").copy, None);

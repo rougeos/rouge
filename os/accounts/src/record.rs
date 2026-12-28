@@ -54,6 +54,8 @@ pub struct Record {
     /// alone has it: a person could write the one in their folder, and with
     /// neither of the two others it is off again.
     pub app_data_changes: bool,
+    /// Dev mode (D432), an administrator's. In the area's copy alone too.
+    pub dev_mode: bool,
     /// The kinds of the keys that whoever added the account typed or was shown
     /// (D464), each until it is replaced, and `KIND?` where that is not known. Not
     /// in the header's copy, which anyone with the disk can read.
@@ -310,7 +312,7 @@ fn text(v: &Value, k: &str) -> Res<String> {
 impl Record {
     pub fn to_json(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
-               "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "known": self.known, "luksUuid": self.luks_uuid,
+               "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "devMode": self.dev_mode, "known": self.known, "luksUuid": self.luks_uuid,
                "public": self.public, "copy": locked_json(&self.copy), "wayIn": locked_json(&self.way_in), "grant": self.grant,
                "language": self.language, "moreLanguages": self.more_languages, "formats": self.formats, "layout": self.layout, "variant": self.variant,
                "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
@@ -320,7 +322,7 @@ impl Record {
     pub fn folder_json(&self) -> Value {
         let mut v = self.to_json();
         if let Some(fields) = v.as_object_mut() {
-            for k in ["appDataChanges", "public", "copy", "wayIn", "grant"] {
+            for k in ["appDataChanges", "devMode", "public", "copy", "wayIn", "grant"] {
                 fields.remove(k);
             }
         }
@@ -340,9 +342,10 @@ impl Record {
             real_name: real_name(v)?,
             admin,
             app_data_changes: v.get("appDataChanges").and_then(Value::as_bool).unwrap_or(false),
+            // An earlier image changes the right and leaves these three as they are.
+            dev_mode: admin && v.get("devMode").and_then(Value::as_bool).unwrap_or(false),
             known: known(v),
             public: v.get("public").and_then(Value::as_str).filter(|p| is_digest(p)).map(String::from),
-            // An earlier image changes the right and leaves these as they are.
             copy: locked(v, "copy").filter(|_| admin),
             way_in: locked(v, "wayIn").filter(|_| !admin),
             grant: v.get("grant").and_then(Value::as_u64).unwrap_or(0),
@@ -449,6 +452,7 @@ impl Record {
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
             app_data_changes: false,
+            dev_mode: false,
             known: known(&Value::Null),
             public: None,
             copy: None,
@@ -530,6 +534,7 @@ pub fn sample(name: &str) -> Record {
         real_name: format!("{name} Example"),
         admin: true,
         app_data_changes: false,
+        dev_mode: false,
         known: Vec::new(),
         public: None,
         copy: None,
@@ -571,6 +576,24 @@ mod tests {
         for v in [Value::Null, json!("true"), json!(1), json!([true])] {
             let mut j = on.to_json();
             j["appDataChanges"] = v;
+            assert_eq!(Record::from_json(&j), Ok(off.clone()), "{j}");
+        }
+    }
+
+    /// As the app data switch, and an administrator's alone, whatever an image that
+    /// does not know it did with the right.
+    #[test]
+    fn dev_mode_is_in_an_administrators_record_in_the_area_alone() {
+        let (off, key) = (sample("u1"), [7u8; 32]);
+        let on = Record { dev_mode: true, ..off.clone() };
+        assert_eq!(Record::from_json(&on.to_json()), Ok(on.clone()));
+        assert_eq!((on.folder_json(), on.token_json(&key)), (off.folder_json(), off.token_json(&key)));
+        let mut j = on.to_json();
+        j["admin"] = json!(false);
+        assert_eq!(Record::from_json(&j), Ok(Record { admin: false, ..off.clone() }));
+        for v in [Value::Null, json!("true"), json!(1)] {
+            let mut j = on.to_json();
+            j["devMode"] = v;
             assert_eq!(Record::from_json(&j), Ok(off.clone()), "{j}");
         }
     }
