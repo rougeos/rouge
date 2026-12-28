@@ -4,7 +4,7 @@
     "1iAfs_8J": {
       "source": "Dock",
       "where": [
-        "src/dockBar.tsx:105"
+        "src/dockBar.tsx:108"
       ],
       "state": "draft",
       "translation": "Dock"
@@ -12,7 +12,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/dockBar.tsx:107"
+        "src/dockBar.tsx:113"
       ],
       "state": "draft",
       "translation": "Apps"
@@ -21,8 +21,8 @@
       "source": "Open Folder",
       "where": [
         "src/dockFolderCard.tsx:138",
-        "src/dockMenus.ts:60",
-        "src/dockMenus.ts:75"
+        "src/dockMenus.ts:63",
+        "src/dockMenus.ts:78"
       ],
       "state": "draft",
       "translation": "Ordner öffnen"
@@ -92,10 +92,18 @@
       "state": "draft",
       "translation": "Sofort beenden"
     },
+    "Q2hV5BCK": {
+      "source": "Hide the Dock Automatically",
+      "where": [
+        "src/dockMenus.ts:49"
+      ],
+      "state": "draft",
+      "translation": "Dock automatisch ausblenden"
+    },
     "_EQ7lQHm": {
       "source": "Bring Back",
       "where": [
-        "src/dockMenus.ts:49"
+        "src/dockMenus.ts:52"
       ],
       "state": "draft",
       "translation": "Zurückholen"
@@ -103,7 +111,7 @@
     "xU9tEIPL": {
       "source": "{$label} (minimized)",
       "where": [
-        "src/dockMenus.ts:53"
+        "src/dockMenus.ts:56"
       ],
       "state": "draft",
       "translation": "{$label} (minimiert)"
@@ -111,7 +119,7 @@
     "gWWY24NX": {
       "source": "Show as Grid",
       "where": [
-        "src/dockMenus.ts:62"
+        "src/dockMenus.ts:65"
       ],
       "state": "draft",
       "translation": "Als Raster zeigen"
@@ -119,7 +127,7 @@
     "koUQ4fFg": {
       "source": "Show as List",
       "where": [
-        "src/dockMenus.ts:63"
+        "src/dockMenus.ts:66"
       ],
       "state": "draft",
       "translation": "Als Liste zeigen"
@@ -133,7 +141,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/dockMenus.ts:79"
+        "src/dockMenus.ts:82"
       ],
       "state": "draft",
       "translation": {
@@ -147,7 +155,7 @@
     "DSaSG94T": {
       "source": "This folder is missing",
       "where": [
-        "src/dockMenus.ts:85"
+        "src/dockMenus.ts:88"
       ],
       "state": "draft",
       "translation": "Dieser Ordner fehlt"
@@ -155,7 +163,7 @@
     "28dV1lOj": {
       "source": "This folder cannot be read",
       "where": [
-        "src/dockMenus.ts:87"
+        "src/dockMenus.ts:90"
       ],
       "state": "draft",
       "translation": "Dieser Ordner kann nicht gelesen werden"
@@ -163,7 +171,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/dockMenus.ts:89"
+        "src/dockMenus.ts:92"
       ],
       "state": "draft",
       "translation": "Dieser Ordner ist leer"
@@ -171,7 +179,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:110"
+        "src/dockMenus.ts:113"
       ],
       "state": "draft",
       "translation": "Läuft"
@@ -179,7 +187,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:116"
+        "src/dockMenus.ts:119"
       ],
       "state": "draft",
       "translation": "{$name} wird geöffnet"
@@ -187,7 +195,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:118"
+        "src/dockMenus.ts:121"
       ],
       "state": "draft",
       "translation": "{$name} braucht lange zum Öffnen"
@@ -195,7 +203,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:120"
+        "src/dockMenus.ts:123"
       ],
       "state": "draft",
       "translation": "{$name} reagiert nicht"
@@ -203,7 +211,7 @@
     "TBhnmq5Z": {
       "source": "{$name} quit unexpectedly",
       "where": [
-        "src/dockMenus.ts:122"
+        "src/dockMenus.ts:125"
       ],
       "state": "draft",
       "translation": "{$name} wurde unerwartet beendet"
@@ -211,7 +219,7 @@
     "C2y5hEFC": {
       "source": "{$name} could not open",
       "where": [
-        "src/dockMenus.ts:124"
+        "src/dockMenus.ts:127"
       ],
       "state": "draft",
       "translation": "{$name} konnte nicht geöffnet werden"
@@ -219,7 +227,7 @@
     "eYxSSCA6": {
       "source": "{$name} could not ask what it may do",
       "where": [
-        "src/dockMenus.ts:126"
+        "src/dockMenus.ts:129"
       ],
       "state": "draft",
       "translation": "{$name} konnte nicht fragen, was die App darf"
@@ -227,7 +235,7 @@
     "gDo2rqVZ": {
       "source": "{$name} changed while you were asked about it",
       "where": [
-        "src/dockMenus.ts:128"
+        "src/dockMenus.ts:131"
       ],
       "state": "draft",
       "translation": "{$name} hat sich geändert, während du dazu gefragt wurdest"

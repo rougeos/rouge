@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
 import { byteLabel, nameBytes } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot, VolumeFolders } from "./folderCache.ts";
@@ -7,6 +7,7 @@ export interface FolderController {
   readonly byteTitle?: string;
   readonly snapshot: FolderSnapshot | undefined;
   readonly preload: (path: string) => void;
+  readonly retry: () => void;
 }
 
 export type FolderPictures = Pick<FolderCache, "readThumbnail"> | Pick<VolumeFolders, "volumeOpening">;
@@ -24,12 +25,32 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
   const subscribe = useCallback((notify: () => void) => cache.subscribe(path, notify), [cache, path]);
   // A held refresh may leave an existing reader on its last complete rows.
   // Subscribe alone is too early: a new visit must first commit fresh rows.
-  const displayed = useRef<{ cache: FolderSource; path: string } | undefined>(undefined);
-  const snapshot = useSyncExternalStore(subscribe, () =>
-    cache.get(path, displayed.current?.cache === cache && displayed.current.path === path));
+  const visit = useMemo(() => ({ cache, path }), [cache, path]);
+  const displayed = useRef<typeof visit | undefined>(undefined);
+  const snapshot = useSyncExternalStore(subscribe, () => cache.get(path, displayed.current === visit));
   useLayoutEffect(() => {
-    displayed.current = snapshot === undefined ? undefined : { cache, path };
-  }, [cache, path, snapshot]);
+    displayed.current = snapshot === undefined ? undefined : visit;
+    return () => { displayed.current = undefined; };
+  }, [visit, snapshot]);
+
+  // A retry joins a read already in flight. The cache keeps an identical
+  // failure without notifying us, so end progress when that read settles.
+  const [retrying, setRetrying] = useState<{ visit: typeof visit; snapshot: FolderSnapshot }>();
+  const retry = async () => {
+    if (!snapshot?.error || displayed.current !== visit || cache.get(path, true) !== snapshot) {
+      return;
+    }
+    const request = { visit, snapshot };
+    setRetrying(request);
+    try {
+      await cache.preload(path);
+    } catch {
+      // A declined read leaves the last known failure in place.
+    } finally {
+      setRetrying(current => current === request ? undefined : current);
+    }
+  };
+
   // A new account mapping gets one round of hints. Redrawing or refreshing
   // Home alone must not restart a scan of folders the cache evicted.
   const hinted = useRef<readonly string[] | undefined>(undefined);
@@ -71,5 +92,10 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
     const parent = cache.get(separator < 0 ? "" : path.slice(0, separator));
     byteTitle = parent?.entries.find(row => row.name === key)?.label ?? byteLabel(nameBytes(key));
   }
-  return { snapshot, byteTitle, preload: target => { void cache.preload(target); } };
+  return {
+    snapshot: retrying?.visit === visit && retrying.snapshot === snapshot ? undefined : snapshot,
+    byteTitle,
+    preload: target => { void cache.preload(target); },
+    retry,
+  };
 });

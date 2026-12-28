@@ -285,7 +285,7 @@ def locked(hc, renderer, target, work, say):
     with hc.lock_with(renderer, target, rt, "wayland-dock-locked", "right", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, pieces={"dock": piece}) as c:
         dock, other = hc.ShellProbe(listener), hc.Probe(target, c.cenv)
         try:
-            dock(f"layer {DOCK} top 400 60 222222 anchor=b keyboard=none")
+            dock(f"layer {DOCK} top 400 60 222222 anchor=b exclusive=60 keyboard=none")
             other("toplevel 200 150 aa5533")
             time.sleep(0.4)
             order = lambda: [w["id"] for w in hc.told_to(c.ctl, {"cmd": "windows"})["windows"]]
