@@ -195,6 +195,14 @@ def processes():
         yield int(pid), parent, command
 
 
+def unit_of(pid):
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
 def desktop():
     """The desktop's program: a child of the compositor's."""
     all_ = list(processes())
@@ -240,7 +248,8 @@ def state():
     except (OSError, ValueError, LookupError, TypeError, UnboundLocalError) as e:
         seen["errors"].append(f"desktop: {type(e).__name__}: {e}")
     units = json.loads(must("systemctl --user list-units --all --output=json 'app-*'") or "[]")
-    running = [" ".join(command) for pid, _, command in processes() if pid != os.getpid()]
+    # In its sandbox an app's process does not name the app in its command. The unit that it is in does.
+    running = [" ".join(command) + unit_of(pid) for pid, _, command in processes() if pid != os.getpid()]
     seen["apps"] = {}
     for app in APPS:
         starts = f"{HOME}/apps/{app}/data/starts"
