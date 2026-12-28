@@ -1292,13 +1292,20 @@ impl Comp {
     ///
     /// One that does not pass ends its client: true, and it is left with no
     /// parent and in no tree. The program that draws the locked screen has
-    /// none, whatever it is of (lock_program.rs): that one is told to go.
+    /// none, whatever it is of (lock_program.rs): true, and that one is told
+    /// to go.
     fn popup_refused(&mut self, popup: &PopupSurface, new: bool) -> bool {
         let surface = popup.wl_surface();
         let is_locks = surface.client().is_some_and(|c| crate::shell::draws_lock(&c));
         let why = match popup_parents(surface) {
-            _ if is_locks => "",
             Err(why) => why,
+            Ok(()) if is_locks => {
+                // (One of a layer surface comes here twice.)
+                if new {
+                    popup.send_popup_done();
+                }
+                return true;
+            }
             Ok(()) if !new || with_states(surface, |s| s.data_map.insert_if_missing_threadsafe(|| HadPopup)) => return false,
             // A surface whose popups come and go (a menu hidden and shown).
             Ok(()) => {
@@ -1316,13 +1323,6 @@ impl Comp {
                 d.lock().unwrap().parent = None;
             }
         });
-        if is_locks {
-            // (One of a layer surface comes here twice.)
-            if new {
-                popup.send_popup_done();
-            }
-            return true;
-        }
         tracing::warn!("popup: protocol error invalid_popup_parent: {why}");
         popup.xdg_popup().post_error(xdg_wm_base::Error::InvalidPopupParent, why);
         true
