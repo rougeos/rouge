@@ -103,7 +103,7 @@ So in a game, a list or a menu no question is asked, and a key costs what it cos
 | --- | --- |
 | The lock | The word is finished as the screen locks. fcitx5 is asked nothing until the unlock |
 | Sign-in and first setup | Another compositor, for nobody yet. It never starts fcitx5 |
-| An administrator's question | Refused for that window as a whole, whatever its field says |
+| An administrator's question | Refused for that window as a whole, whatever its field says (piece 3; until then by its field alone, and nobody can turn a method on) |
 | A field marked as sensitive, but not hidden (a private browser window) | Typing works, and nothing is learned [M] |
 | A password asked for in a terminal | Not marked by anyone, so the keys do go through (D263) |
 | The launcher and the emoji picker | Fields like any other: a search in Korean works |
@@ -207,7 +207,19 @@ That was with the Wayland way under another desktop. **In our compositor,** with
 - **In Firefox it has also happened at a person's pace:** in one of 72 tries 40 ms apart, over five runs, a Return was lost. It is the only miss at that speed in any app.
 - **A shortcut in the middle of a word** is a key among texts as Return is. Its order held in all seven 40 ms and 5 ms apart. All at once it was wrong in 8 of 8 in Qt 6 and in about half in Firefox.
 - **GTK 4 is not free of it.** All at once, with the check's small method in fcitx5's place, a Return came late there in up to 6 of 8.
-- The compositor could hold the next text back until the app has dealt with the Return, but an app does not say when it has. I leave it, and it is a thing to watch for in piece 3.
+
+**An app that is busy for a moment is enough.** Real fcitx5, Korean typed 40 ms a key, with a Return after a word, while the app stands still for 0.4 s; 8 times each [M]:
+
+| | GTK 3 | GTK 4 | Qt 6 | Firefox | Chromium | Electron |
+| --- | --- | --- | --- | --- | --- | --- |
+| Wrong, of 8 | 8 | 8 | 8 | 8 | 0 | 0 |
+
+In the first three the Returns come after the text that was typed after them, and in Firefox they are lost. Our own app has not been tried with this.
+
+**So the next text is to wait until the app has read the key** (piece 2b). An app does not say when it has dealt with a key, but it answers a ping once it has read what came before. Two bounds:
+
+- in an app that answers at once a person does not feel it;
+- one that does not answer costs 250 ms once, and not at every key: after that nothing waits until it answers again.
 
 ## 7. The list of words
 
@@ -384,7 +396,8 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 0 | The base builds the packages (section 16). It can start now | They run in the test image, and type from a script | large |
 | 1 | Text input in the compositor, with a small engine of ours for the test; accents for those who need them | In GTK 3, GTK 4, Qt 6, Firefox, Chromium and our own field: unfinished and finished text, order at three speeds, password fields, accents as before | large |
 | 2 | fcitx5 on its line, in its limits | Stopped, killed and sending nonsense in the middle of a word; the limits seen from inside; nothing typed in any log | medium |
-| 3 | Korean: Control-Space and the key marked 한/영, the item, the menu | A person's day: apps, lock, a password, a game, two people | medium |
+| 2b | Text after a Return waits for the app (section 6) | First a trial in the real apps, with the time from a key to its text, with and without; an app that is busy, and one that never answers | small |
+| 3 | Korean: Control-Space and the key marked 한/영, the item, the menu; an administrator's question is refused as a whole window (section 4), which the compositor does not know yet | A person's day: apps, lock, a password, a game, two people | medium |
 | 4 | The list of words, after its design round; pinyin | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
 | 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
 | 6 | Zhuyin, and Traditional from pinyin | As 4, with these | small |
