@@ -26108,6 +26108,30 @@ def lock_line(renderer, target, work):
         told_to(c.ctl, {"cmd": "test_motion", "x": spot[0], "y": spot[1]})
         ok = bool(wait_for(lambda: not close(pixel(c.look(), spot[0] + 1, spot[1] + 3), BLUE), 2))
         say(ok and d.p("scrolled") == had, f"the pointer is drawn over it, and a scroll is nobody's: {d.p('scrolled')}")
+        # A touchpad's fingers over it: two that scroll, rest and pinch, and three that swipe to the next desktop.
+        told_to(c.ctl, {"cmd": "test_scroll", "source": "finger", "dy": 30})
+        d.p("hold"), d.p("pinch")
+        for kind, *steps in (("hold", {"phase": "begin", "fingers": 2}, {"phase": "end", "cancelled": True}), ("pinch", {"phase": "begin", "fingers": 2}, {"phase": "change", "scale": 1.5}, {"phase": "end"}),
+                             ("swipe", {"phase": "begin", "fingers": 3}, {"phase": "change", "dx": -2, "time_us": 8000}, {"phase": "change", "dx": -15, "time_us": 16000})):
+            for step in steps:
+                told_to(c.ctl, {"cmd": "test_" + kind, **step})
+        moving = ask(c.ctl, {"cmd": "desktops"})["moving"]
+        told_to(c.ctl, {"cmd": "test_swipe", "phase": "end"})
+        heard = [d.p(of) for of in ("scrolled", "held", "pinched")]
+        say(heard[0] == had and all(h.startswith("begins 0 ") for h in heard[1:]) and moving == [], f"nor is a touchpad's scroll, rest, pinch or swipe: {heard}, {moving}")
+        # A drag from the screen's edge, and one of the window under it by the keys that move a window.
+        place = lambda: [window(c.ctl)[k] for k in ("x", "y", "width", "height")]
+        was, n, before = place(), int(d.p("pointer").split()[3]), c.win("pointer")
+        for x, y, keys in ((SIZE[0] - 1, SIZE[1] // 2, ()), (*mid, (CONTROL, SUPER))):
+            for k in keys:
+                told_to(c.ctl, {"cmd": "test_key", "code": k, "state": "press"})
+            told_to(c.ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+            told_to(c.ctl, {"cmd": "test_motion", "x": x - 90, "y": y + 60})
+            told_to(c.ctl, {"cmd": "test_button", "x": x - 90, "y": y + 60, "state": "release"})
+            for k in keys:
+                told_to(c.ctl, {"cmd": "test_key", "code": k, "state": "release"})
+        say(place() == was and int(d.p("pointer").split()[3]) == n + 4 and c.win("pointer") == before,
+            f"a drag over it is presses of its own, and moves nothing under it: {was} to {place()}, {n} to {d.p('pointer')}, {before} to {c.win('pointer')}")
         aside(c)
 
         # It opens by the password alone, with the program's picture until it is gone.

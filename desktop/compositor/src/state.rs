@@ -988,6 +988,9 @@ impl Comp {
     /// The surface under a point, front to back: overlay and top layers,
     /// windows, bottom and background layers. While the screen is locked, what
     /// the program that draws it has there, or none: the cover is over them all.
+    /// The pointer is over it then, and has its press there (`button_input`);
+    /// what a press does to windows, menus, the launcher and the edge is not
+    /// reached (`button_does`), nor is a scroll or a gesture (scroll.rs).
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         if self.lock.is_shut() {
             return self.lock_program_under(pos);

@@ -9,6 +9,8 @@ this file goes.
 - The piece whose file says `lock = yes`. One has it: a second that asks is not started. It has no
   `feed`, keeps no space, and the session does not wait for it to be ready.
 - It inherits a socket, named in `ROUGE_SHELL_LOCK`. Each line is one JSON object.
+- No program that it starts has that socket: its launcher marks it close-on-exec before the program runs, takes the
+  variable away, and closes the socket where it cannot be marked.
 - It draws one layer surface an output, of the output's size. The compositor keeps them apart from
   the desktop's: they have no zone, no keyboard and no place among the windows. A popup of its is
   dismissed, and a window of its ends it.

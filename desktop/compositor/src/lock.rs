@@ -599,7 +599,9 @@ impl Lock {
         self.calm.queued(screen);
     }
 
-    /// The scene made last is what `screen` shows already.
+    /// The scene made last is what `screen` shows already. A frame before it may
+    /// still be on its way: for these few milliseconds what is seen can have an
+    /// older time on it, and nothing of the desktop.
     pub fn unchanged(&mut self, screen: ScreenId) {
         self.calm.queued(screen);
         self.calm.on_screen(screen);

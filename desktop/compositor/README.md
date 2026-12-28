@@ -580,8 +580,9 @@ shares no build with the renderer.
   - **Where it is**: in one block of memory, made at the start, which is never moved, is locked in memory, is in no
     core dump and is empty in a child process. It is sent from there, in one piece, and is zeroed at once. So it is at
     Escape, at a sleep, with another session in front, as the lock opens, at the end, and in a panic of the thread that types. It
-    is in no log, on no feed and in no answer of the control socket, nor is its length: that is told to the program that
-    draws the locked screen alone, 13 at most.
+    is in no log, on no feed and in no answer of the control socket. Its length is told to the program that
+    draws the locked screen alone, 13 at most. (In a build for the tests, whoever may ask the control socket can count
+    it: `told` of `lock_state` goes up with each character. No other build has that socket.)
   - **The compositor's memory is shut on a screen** (`shut_memory` in `src/main.rs`: `PR_SET_DUMPABLE` 0): no other
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
     **It leaves no core dump there either**, and a debugger, a profiler and a count of its memory (`smaps`) need
