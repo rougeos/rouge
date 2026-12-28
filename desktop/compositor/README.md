@@ -600,7 +600,8 @@ shares no build with the renderer.
     - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
-    desktop behind may do and costs, and the pieces in order.
+    desktop behind may do and costs, and the pieces in order;
+    [between-people-line.md](docs/proposals/between-people-line.md) what the compositor and the account service say.
 - **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).
   What is typed under the lock opens it, once the account service has said that it is right.
   - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. Dead keys
@@ -633,8 +634,8 @@ shares no build with the renderer.
   sign-in, on `/run/rouge/greet`, and never for a check. Nothing there opens the screen: the service starts the
   person's session behind it, brings that forward, and ends this one.
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
-    Right choose the one before or after, while nothing is typed. Where the chosen person leaves the list, what was
-    typed goes and nobody is chosen until the next arrow.
+    Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
+    person leaves the list, what was typed goes and nobody is chosen until the next arrow.
   - **There is a field** only where somebody can sign in: somebody is chosen, and at least one person is not just being
     signed out. Else the padlock stands alone and what is typed is not kept. A service that goes later leaves the
     field, with its sign.
@@ -643,8 +644,48 @@ shares no build with the renderer.
   - **Its limits**: 45 s to the service's first step, then one for each step, which comes once: 130 s for the check and
     the folder, 100 s for the desktop's start, 63 s for its first frame. They are a little over the service's own limits
     together, so only a service that stands still comes to the end of one.
-  - **Not built yet**: the name on this plain screen, what the lock's program is told of the people, and a start with
-    no other program and no socket for one. Keys are the computer's own layout, for everyone.
+  - **The name** of the chosen person is over the field, in small letters of our own (`src/letters.rs`): a sign-in name
+    has 38 characters to choose from. `<` and `>` beside it say that Left and Right choose somebody. No name goes into
+    the log or on the control socket.
+  - **The lock's program** is told the people, who is chosen, the step of a sign-in and why the last one came to nothing,
+    and may choose somebody after a press on it (`docs/proposals/lock-line.md`).
+  - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
+    Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
+  - Keys are the computer's own layout, for everyone.
+  - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
+    ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
+    `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
+    to 5 s, and at once at a Return.
+  - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
+    for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
+    until the next key. While it is checked only Escape is taken.
+  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
+    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
+    says of it goes nowhere.
+- **From one person's screen to another's** (T2315; `src/between.rs`;
+  [between-people-line.md](docs/proposals/between-people-line.md)). The account service alone changes who is in front.
+  What it says to a compositor comes on the connection of the check, at any moment, each with a number; the sign-in
+  screen has a connection for it beside its list's. It is said only where both know it: a service of before hears nothing
+  new, and the lock is as it was.
+  - **`get_ready`**: the program that draws the locked screen draws it anew, still behind the other session, and then
+    `drawn` is said. After 1.5 s it is said all the same, and the cover comes to the front. 15 s after it, with nobody
+    brought forward, the program rests again.
+  - **`open`**, after a sign-in: the session opens as it comes to the front, once. `lock`, a sleep and the end of the
+    connection take that back.
+  - **`lock`**: it locks, and `locked` is said once nothing of the desktop is on a lit screen. A check that runs ends.
+  - In front it says that it sets up the screens, and that its first frame is there. The service goes back to the other
+    session where neither comes. What could not be said is said on the next connection, but only while it is true.
+  - **A screen that comes back without being picked has no field and takes no key** before a press on it, or Escape: the
+    rest of a password typed for somebody else never lands there. The sign-in screen waits up to 2 s to hear who was
+    picked. If that is somebody who is not in its list yet, nobody is chosen until they are. In front it takes keys only
+    once the picture with who was picked is seen.
+  - **The person asks for somebody else**, where the service says that it can bring them (`others`): by a press on the
+    program that draws the locked screen, or, where the cover is seen instead, on a sign under its field (also Tab and
+    Return). The pointer is drawn on the cover then. At the sign-in screen it is Return, for somebody who is signed in:
+    they have no field there. A check that runs ends, what was typed goes, and until the other's screen is there no key
+    counts but Escape. 1.5 s after the service has begun there is a sign to wait, and before that nothing in the field's
+    place. Escape gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The
+    connection ends with it, so nothing that comes late has a way in.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
