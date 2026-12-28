@@ -23,7 +23,7 @@ use crate::file::{Count, StateFile, since_start};
 use crate::hub::{Hub, Order};
 use crate::manager::{self, Fault, Heard, Lock, Manager, New, Picture, Point, Profile, Radio, Step};
 use crate::messages::{Cable, End, HeldBy, Internet, Joined, Joining, Name, NotJoined, Refused, Reply, Secret, Security, Seen, State, Unavailable, Wifi, Wish};
-use crate::online;
+use crate::online::{self, Found};
 
 const SOCKET: &str = "/run/dbus/system_bus_socket";
 /// The protected store. Mounted: what is saved is there at the next start.
@@ -111,16 +111,16 @@ struct Check {
 struct Asking {
     /// Of these joins, and of no others. Empty: it says nothing any more.
     joins: Vec<String>,
-    task: JoinHandle<Option<Internet>>,
+    task: JoinHandle<Option<Found>>,
     /// It is over; inside, None: with no answer.
-    end: Option<Option<Internet>>,
+    end: Option<Option<Found>>,
 }
 
 /// What was found. It goes for good once the computer is joined to anything
 /// else, or to anything less.
 struct Checked {
     joins: Vec<String>,
-    found: Internet,
+    found: Found,
     /// In seconds since the computer's start.
     at: u64,
     /// No check has begun after it.
@@ -776,7 +776,7 @@ impl Network<'_> {
             Some(asking) if asking.joins != joins => {}
             Some(Asking { end: None, .. }) => return,
             Some(Asking { end: Some(Some(found)), .. }) => {
-                self.checked = Some(Checked { joins, found: *found, at: since_start().as_secs(), is_last: true });
+                self.checked = Some(Checked { joins, found: found.clone(), at: since_start().as_secs(), is_last: true });
             }
             // The file goes on saying what was found before.
             Some(Asking { end: Some(None), .. }) => is_answered = false,
@@ -1138,10 +1138,11 @@ impl Network<'_> {
             saved: self.count.now(),
             internet: match &self.checked {
                 _ if !is_joined => Internet::Offline,
-                Some(checked) => checked.found,
+                Some(checked) => checked.found.internet,
                 None => Internet::Unknown,
             },
             internet_checked: self.checked.as_ref().map(|c| c.at),
+            sign_in_open: self.checked.as_ref().and_then(|c| c.found.open.clone()),
             metered: now.metered.filter(|_| is_joined),
             cable,
             wifi: now.radio.as_ref().map(|_| Wifi { on: is_on, held_off_by: now.is_held_off.then_some(HeldBy::Switch), joined, joining }),

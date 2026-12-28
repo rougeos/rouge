@@ -1,38 +1,98 @@
-# rouge-online: does this network want a sign-in page?
+# rouge-online: does this network want a sign-in page, and is the internet there?
 
-A hotel's or a train's network lets a computer in and then shows it a page before anything else works. This program finds that out (task T751). [rouge-network](../network/README.md) starts it, writes what it says into its file, and is the only one that may ask. For programs there is `CheckInternet` in [com.rougeos.Network](../network/com.rougeos.Network.varlink).
+A hotel's or a train's network lets a computer in and then shows it a page before anything else works. This program finds that out, and whether the internet answers (task T751). [rouge-network](../network/README.md) starts it, writes what it says into its file, and is the only one that may ask. For programs there is `CheckInternet` in [com.rougeos.Network](../network/com.rougeos.Network.varlink).
 
-## How
+One connection to `/run/rouge-online/socket` is one round of questions. Nothing is sent. The answer is one line, within 6 s: `online`, `sign_in`, `sign_in ADDRESS`, `no_internet` or `unknown`.
 
-It asks for a web page at `http://192.0.2.1/`. That address is kept for examples in documents (RFC 5737), so no computer has it. A network with a sign-in page catches such a request, whatever its address. On any other network nobody answers.
+## Without a server of ours
 
-No server is asked, ours or anyone's, and nobody learns that a computer is there but the network it is on.
+So it is in the image today: the file that would name one is not there ([below](#the-file-that-names-our-servers)).
 
-One connection to `/run/rouge-online/socket` is one question. Nothing is sent. The answer is one word, within 6 s:
+It asks for a web page at `http://192.0.2.1/`. That address is kept for examples in documents (RFC 5737), so no computer has it. A network with a sign-in page catches such a request, whatever its address. On any other network nobody answers. No server is asked, and nobody learns that a computer is there but the network it is on.
 
-| Word | The network's reply |
+| Line | The network's reply |
 | --- | --- |
 | `sign_in` | It sends the computer to another address (301, 302, 303, 307, 308), or answers with a page (2xx) or with 511, "network authentication required" (RFC 6585). |
 | `unknown` | None within 5 s; 204, 4xx, 5xx, something else before its answer (1xx); or what is no web reply. |
 
-- **The page's address is not handed on.** Whoever shows the page opens `http://192.0.2.1/`, and the network sends it on: that is how it was found. The address in the reply is a stranger's text, and often holds the computer's hardware address or a ticket.
+It misses networks that only give wrong answers to names, and those that leave this address alone. It cannot say that the internet is there.
+
+## With a server of ours
+
+The owner has agreed to a small server of ours for this ([D453](../../../decisions/D453-a-small-server-says-whether-a-computer-is-online.md)). Where it runs and its name are still open (T2329).
+
+It is asked for the page `/`, over HTTPS and plain, and its one right answer is 204, "no content". The request holds the server's name and nothing of this computer: no version, number, cookie or name of a browser.
+
+| HTTPS | Plain | Line |
+| --- | --- | --- |
+| right | not needed | `online` |
+| right but for the certificate's date | right | `online`: this computer's clock may be wrong |
+| not right, or silent | a page, or where one is | `sign_in ADDRESS`, the server's own |
+| not right, or silent | anything else | `unknown` |
+| silent, at two servers | silent, at both | `no_internet` |
+
+- **Only HTTPS says `online`.** Anybody on the way can give the plain answer.
+- **Silent** means that no connection came about. Somebody who refuses one, or takes it and says nothing, is not silent.
+- **`no_internet` takes two servers.** One that is silent may be away itself, so with one server in the file it is `unknown`. A server that this network has no way to, such as an IPv6 address on a network without IPv6, is not asked and does not count as silent.
+- **The clock.** HTTPS goes first. The plain question goes out as soon as HTTPS is not right, or beside it after 0.7 s: a network with a sign-in page often drops HTTPS without a word, and somebody waits for the page. The second server is asked when the first is silent for 2 s. All of it ends after 5 s.
+- **A slow line.** Where the plain question is caught while HTTPS has a connection, HTTPS has until 3 s to answer: else a page would open by mistake.
+
+## What both have in common
+
+- **The page's address is not handed on.** Whoever shows the page opens `http://192.0.2.1/`, or the server's address where that was caught, and the network sends it on: that is how it was found. The address in the reply is a stranger's text, and often holds the computer's hardware address or a ticket. No redirect is followed.
 - It uses the network that the computer uses: the one that programs without a VPN of their own go out by. With a cable and Wi-Fi that is the cable.
+- No name is looked up: the servers are named by their addresses.
 - A network can also announce its page itself (RFC 8910). NetworkManager 1.58 does not ask for that, so nothing here uses it.
-- **It misses** networks that only give wrong answers to names, and those that leave this address alone.
-- **It cannot say** that the internet is there. That takes a server that we know.
 
 It is a service of its own, and not a part of `rouge-network`, because it reads what strangers send and that one handles passwords.
+
+## The file that names our servers
+
+`/usr/share/rouge-online/server`, which this program alone reads:
+
+```text
+# A line of words.
+name online.example
+address 203.0.113.7
+address 2001:db8::7
+until 2028-06-30
+-----BEGIN CERTIFICATE-----
+```
+
+One name; one or two addresses; the last day; then the roots that the servers' certificates come from, and no others are trusted.
+
+- **The last day.** Until then the addresses are surely ours and answer. Afterwards they may be anybody's, so the file counts as absent: a computer that was not updated asks nobody's address again, and says `sign_in` or `unknown`. It neither calls a network "no internet" because our servers have moved, nor opens a page at an address that is somebody else's by then. A clock that is behind keeps the file in use for longer.
+- **A file that is not whole** counts as absent too, and the log says so.
+- **To add it:** put the file here as `server`, install it in [the element](../../elements/services/online/online.bst), list it in [allowed-paths](../../files/services/online/allowed-paths), and add its addresses to `IPAddressAllow=` in the unit. A test holds the unit and the file together, and fails the build where one names an address that the other does not.
+
+## How it is made
+
+| File | What |
+| --- | --- |
+| `src/main.rs` | The line, and whom this network has a way to. |
+| `src/server.rs` | The file that names our servers. |
+| `src/round.rs` | Whom to ask when, and what the replies say together. |
+| `src/question.rs` | One question to one address, and what is read of the reply. |
+| `src/tls.rs` | HTTPS with the system's OpenSSL, through the few of its functions that this takes, and all that is unsafe. |
+
+OpenSSL never has the connection. It is handed the bytes that came and hands out those that go, so the program's own code counts them and keeps the time. It takes TLS 1.3 alone and reads none of the system's settings for it.
 
 ## Threat list
 
 - **Who can reach the socket.** `rouge-network` (mode 0600) and root. What they send is not read.
-- **What it can do that its caller cannot.** Speak to one address, `192.0.2.1`. The kernel drops everything else for it (`IPAddressDeny=any`), so a fault in it leads nowhere: not to this computer, not to the network around it, not to a name server. It has no capability, no socket of this computer's own, no state and no secret.
-- **What it reads that others control.** The reply of whoever has caught the request: anybody on the way. Only its first line is read, 512 bytes at most and 5 s for all of it, however slowly it comes. Three digits of it are looked at. Then the connection is closed.
-- **What goes on from there.** One of two words. `rouge-network` takes nothing else from it.
-- **What a network can make it say.** Either word. A network that lies can have a sign-in page shown, or keep one from being shown. It cannot have the computer called online.
+- **What it can do that its caller cannot.** Speak to `192.0.2.1` and to the servers in the file. The kernel drops everything else for it (`IPAddressDeny=any`), so a fault in it leads nowhere: not to this computer, not to the network around it, not to a name server. It has no capability, no socket of this computer's own, no state and no secret.
+- **What it reads that others control.** The reply of whoever has the connection: anybody on the way.
+  - Plain: its first line, 512 bytes at most. Three digits of it are looked at.
+  - Over HTTPS: 32 KiB at most in all, of it 16 KiB of certificates, which OpenSSL reads. Of the page the same first line, and only once the certificate has proven the server.
+  - All of it within 5 s, however slowly it comes. Then the connection is closed.
+- **What goes on from there.** One of four words, and with `sign_in` an address in numbers out of our own file. `rouge-network` takes nothing else from it, and makes the web address of the number itself.
+- **What a network can make it say.** `sign_in`, `unknown` or `no_internet`. A network that lies can have a sign-in page shown, or keep one from being shown. For `online` it takes a certificate of our server's.
 - **What is left to whoever opens the page.** The network can send it anywhere, to this computer too. So whatever opens it refuses this computer's addresses at each connection.
-- **Limits.** `rouge-network` asks one question at a time, at most once in 3 s. Four processes at most, each with one thread and 16 MiB, ended after 10 s in any case.
+- **What our server learns.** The address that the computer goes out by, and when. Nothing here tells two computers behind one address apart.
+- **Limits.** `rouge-network` asks one round at a time, at most once in 3 s. Four processes at most, each with five threads and 16 MiB, ended after 10 s in any case.
 
 ## Tests
 
-`src/tests.rs`, against a server of its own: each kind of reply, a damaged line, one without an end, slow bytes and silence. On the TEST image: NW19 to NW23 of `os/tests/integrity.py` (`os/tests/network-online-guest.py`), with virtual radios and a hotel of the test's.
+`src/tests.rs` and `src/tests/`, against servers of their own: each kind of reply, a damaged line, one without an end, slow bytes and silence; the table and the clock above; each certificate that is not right, with a root that the tests make; the file, and that the unit names the same addresses. No test asks a real server.
+
+On the TEST image: NW19 to NW23 and NW25 of `os/tests/integrity.py` (`os/tests/network-online-guest.py`), with virtual radios, a hotel of the test's, and for NW25 servers of ours in it.

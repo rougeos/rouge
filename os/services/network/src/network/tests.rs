@@ -1562,6 +1562,26 @@ fn a_check_and_what_the_file_says_of_it() {
     assert_eq!(internet(&bed.state()), (Some("unknown"), true));
 }
 
+/// With a server of ours: its words, and what the sign-in window opens.
+#[test]
+fn what_to_open_goes_with_its_sign_in() {
+    let bed = bed("check-open", at_home);
+    let online = Online::new(&bed);
+    bed.until_on("Home");
+    for (line, word, open) in [
+        ("sign_in 203.0.113.7\n", "sign_in", Some("http://203.0.113.7/")),
+        ("sign_in\n", "sign_in", None),
+        ("sign_in 2001:db8::7\n", "sign_in", Some("http://[2001:db8::7]/")),
+        ("online\n", "online", None),
+        ("no_internet\n", "no_internet", None),
+    ] {
+        bed.check(&online, line);
+        let state = bed.state();
+        assert_eq!((internet(&state), state["sign_in_open"].as_str()), ((Some(word), true), open), "{line}");
+        std::thread::sleep(CHECK_AGAIN);
+    }
+}
+
 /// The desktop asks every five seconds, and one that is early is not turned
 /// away.
 #[test]
@@ -1611,7 +1631,7 @@ fn a_check_without_an_answer() {
     let online = Online::new(&bed);
     assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
     // What the file says already stays.
-    for line in ["", "sign_in", "online\n", "Sign_in\n", "sign_in\n\n", "sign_in http://a.example/\n", "unknown\nsign_in\n"] {
+    for line in ["", "sign_in", "offline\n", "online 203.0.113.7\n", "Sign_in\n", "sign_in\n\n", "sign_in http://a.example/\n", "unknown\nsign_in\n"] {
         std::thread::sleep(CHECK_AGAIN);
         assert_eq!(bed.check(&online, line), failed, "{line:?}");
         assert_eq!(internet(&bed.state()), (Some("sign_in"), true));

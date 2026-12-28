@@ -3,10 +3,10 @@
 What the desktop, Settings and the setup of a new computer speak to about networks (task T898). They never speak to NetworkManager, which joins the networks underneath: only this service does ([D411](../../../decisions/D411-networkmanager-now-our-own-later.md); [os/files/network](../../files/network) closes it to everybody else).
 
 - `/run/rouge/network/state.json` says how things are. Everyone may read it.
-- `/run/rouge-network/socket` takes the calls, one a connection: look for networks near by, join, leave, turn Wi-Fi on and off, and ask whether a network wants a sign-in page.
+- `/run/rouge-network/socket` takes the calls, one a connection: look for networks near by, join, leave, turn Wi-Fi on and off, and ask whether a network wants a sign-in page and the internet is there.
 - [com.rougeos.Network.varlink](com.rougeos.Network.varlink) is the truth for names, limits and ends. [examples.jsonl](examples.jsonl) has one line for every one of them; the tests of this service and of the desktop read the same file.
 
-**Not written yet:** the calls for the list of saved networks (to change and to forget one), and whether the internet is there: `internet` says `sign_in` or `unknown` while the computer is on a network, and never more. A company's network that root has saved is joined by NetworkManager itself and shown; `JoinSaved` says `unsupported` for it.
+**Not written yet:** the calls for the list of saved networks (to change and to forget one). While no server of ours is named in the image (T2329), `internet` says `sign_in` or `unknown` on a network, and never more. A company's network that root has saved is joined by NetworkManager itself and shown; `JoinSaved` says `unsupported` for it.
 
 ## How it is made
 
@@ -17,7 +17,7 @@ What the desktop, Settings and the setup of a new computer speak to about networ
 | `src/file.rs` | The file, replaced whole, and the count of changes. |
 | `src/hub.rs` | Where the threads that serve callers and the one that joins networks meet. |
 | `src/network.rs` | That one thread: what is under way, what the file says, when to look around. |
-| `src/online.rs` | The one question to [rouge-online](../online/README.md), and what it may answer. |
+| `src/online.rs` | The question to [rouge-online](../online/README.md), and what it may answer. |
 | `src/manager.rs` | NetworkManager's calls, messages and numbers, and nothing of ours. What replaces it one day replaces this file. |
 
 1. The caller is checked, before anything it sent is read and once more after it.
@@ -36,11 +36,12 @@ A join:
 
 After `Leave`, NetworkManager stays away from that network, also once Wi-Fi was turned off and on. The service then joins it again, once, when it is near and the computer is on no other.
 
-Whether a network wants a sign-in page (T751) is asked of another program, `rouge-online`: this service has no network, and what strangers send is not read beside passwords.
+Whether a network wants a sign-in page, and whether the internet is there (T751), is asked of another program, `rouge-online`: this service has no network, and what strangers send is not read beside passwords.
 
 - It asks only when somebody calls `CheckInternet`, at most once in 3 s, and one at a time. Whoever calls meanwhile hears the same answer. No other call waits for it.
 - What was found holds for the networks that the computer was on at the start and at the end of the check. With another network, or a cable more or less, it is forgotten for good, and the file has no `internet_checked`. So it is when the computer goes to sleep and when it wakes, which the login service says.
 - The reply is the word that the file has when the reply goes out.
+- With `sign_in` the file may name an address to open (`sign_in_open`): the server of ours that the network caught the question to. Without it, that is `http://192.0.2.1/`.
 
 It stores nothing. The saved networks and their passwords are in NetworkManager's folder in the machine area. A profile in memory that no join of this process made is of one before it: joined, it is saved; else it is taken away. So is one that could not be saved, once the computer is off that network. One of a join that was given up is never saved, also when it is joined all the same.
 
@@ -53,7 +54,7 @@ It stores nothing. The saved networks and their passwords are in NetworkManager'
 - **What it reads that others control.**
   - From a caller, one message of at most 4096 bytes within 10 s, into its type. A name of 1 to 32 bytes, a password of 1 to 64, an identifier of letters and digits.
   - From the air, the names of networks: any 32 bytes. Shown without control characters, unseen ones and those that turn the direction of writing. They are never logged and never become a file's name.
-  - From `rouge-online`, one of two words. Anything else is no answer.
+  - From `rouge-online`, one of four words, and with `sign_in` an address in numbers, of which the web address is made here. Anything else is no answer.
   - From the system bus, messages that say they are NetworkManager's. Any program may send one, and the bus library does not check a sender that is known by name: only those of the connection that has the name now are heard. The same holds for the login service's word that the computer sleeps, the one message of its that is listened to.
 - **What NetworkManager lets it do.** The calls and messages listed by name in [rouge-network.conf](../../files/network/rouge-network.conf), and four of its rights in [60-rouge-network.rules](../../files/network/60-rouge-network.rules). The call that gives a kept password back is not among them.
 - **Passwords.** One comes in with a call and goes to NetworkManager. All memory of the service is overwritten when it is given back, the bus library's too, so no copy outlives the join. No reply, no file of the service's and no line of its log ever holds one, there is no core file and no swap, and no call gives a kept one back.

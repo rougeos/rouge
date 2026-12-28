@@ -238,16 +238,16 @@ def network_link(qsock, up):
 
 
 def t_network_online():
-    """NW19 to NW23: whether a network wants a sign-in page (T751): the word,
-    when it is asked, hostile replies, and the walls around the one that asks
-    (os/tests/network-online-guest.py)."""
+    """NW19 to NW23, NW25: whether a network wants a sign-in page (T751): the
+    word, when it is asked, hostile replies, the walls around the one that asks,
+    and what a server of ours adds (os/tests/network-online-guest.py)."""
     qsock = os.path.join(tempfile.mkdtemp(prefix="nw19-"), "qmp.sock")
     with vm(overlay("NW19"), "NW19", extra_args=["-qmp", f"unix:{qsock},server=on,wait=off"]) as v:
         v.login(300)
         # The question goes out by the network that the computer uses: with a
         # cable that is the cable, and no test asks anybody but its own.
         network_link(qsock, False)
-        checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", guest="network-online-guest.py",
+        checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", "server", guest="network-online-guest.py",
                                      more=("unit-locks-guest.py",))
         v.poweroff()
     network_record("NW19", "A network that wants a sign-in page is noticed",
@@ -268,8 +268,14 @@ def t_network_online():
                    "text: each check ends within 7 s with `unknown`, and nothing of the reply is in the log", checks, said, "hostile")
     network_record("NW23", "The one that asks can reach one address and nothing else, and rouge-network has no network",
                    "While a check waits, G22's comparison finds the locks of its unit on it. A program in its place, under the same unit, reaches "
-                   "192.0.2.1 and not the network around it, this computer, the bus or a second process, and writes nowhere. Only rouge-network may "
+                   "192.0.2.1 and not the network around it, this computer or the bus, starts no sixth process, and writes nowhere. Only rouge-network may "
                    "ask it. rouge-network has the loopback alone", checks, said, "walls")
+    network_record("NW25", "With a server of ours the computer knows whether the internet is there",
+                   "With servers of the test's that a file names, under the image's own unit: `online` only for the right certificate, or for one "
+                   "wrong by its date alone with the right plain answer. A page in its place is `sign_in`, with the server's address to open: "
+                   "within 2 s where HTTPS is dropped without a word, and never while an HTTPS connection may still answer (3 s). Both servers "
+                   "silent is `no_internet`; one alone, or one with no way to the other, is `unknown`. After the file's last day, and without the "
+                   "file, only nobody's address is asked", checks, said, "server")
 
 
 def t_network_life():
