@@ -5,7 +5,7 @@ status: in-progress
 owner: t1897-show
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:05Z
+updated: 2026-12-28T13:14Z
 parent: T193
 preview: canvas kit/t1897-password-field: Desktop/Wi-Fi/Password, with Show Password; Desktop/Wi-Fi/Password, without Show Password; Desktop/Wi-Fi/Password, wrong; Desktop/Wi-Fi/Password, joining
 ---
@@ -160,3 +160,4 @@ Lean: 1
 - 2026-12-28T13:05Z The field is on main with the 57th build (f2a40ee49): a network that needs a password asks for it where it was chosen.
   - Show Password: both readings received, judged. The repairs are begun on a branch of its own from main, kit/t1897-show.
 - 2026-12-28T13:05Z t1897-show begins the Show Password repairs on kit/t1897-show from origin/main.
+- 2026-12-28T13:14Z Show Password: the repairs are written on kit/t1897-show (338244672). On the question's keyboard: the bar is never told of it, so the dismissal of the popover is the rule there (coordinator's yes). Node tests pass with their faults red. Hosted job gh-52302640798 runs the rest.

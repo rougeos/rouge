@@ -5,9 +5,7 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:10Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T13:31Z
 parent: T1128
 preview: canvas kit/t1907-folder-icons: Folder icons: 1 Pressed in; Folder icons: 2 Cut out; Folder icons: 3 Small, in the corner; Folder icons: a download under way; Folder icons: the height beside app icons; Folder icons: every accent
 ---
@@ -41,6 +39,10 @@ While something downloads, the bar now sits higher, under the arrow. The page "a
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T13:22Z option 1: Pressed into the folder
+
 ## Thread
 
 - 2026-12-27T02:29Z agent, iteration 1: The folder in the style of the app icons, plain and for Documents, Downloads and Projects, drawn with Astra (Open Preview).
@@ -69,6 +71,11 @@ Lean: 1
 - 2026-12-28T13:10Z agent, iteration 3: The folder is taller, in the accent, with quieter signs, and the download bar now sits higher, inside the folder.
   - Look at pages 1 to 3 for the signs, then at "a download under way" for the bar
   - In dark mode the folder keeps the same yellow: the accent's darker dark-mode shade made it brown
+- 2026-12-28T13:21Z owner: Much better.
+  - Ok for the pressed in look.
+  - Download: under the arrow.
+  - Let's try also building an icon set for file types, because now it's jaring next to the lucide outlines.
+- 2026-12-28T13:22Z agent, state: read it: pressed in, with the bar under the arrow. The icons for file types go to the coordinator now, as the next piece of work
 
 ## Done when
 
@@ -145,3 +152,33 @@ Lean: 1
 - 2026-12-28T13:10Z Iteration 3 is with the owner, with the coordinator's yes and its wording: which sign, with the bar under the arrow.
   - open before the final drawing: the folder compared with public folder icons (rule 12 of kit/design/app-icons.md)
   - the eight accents besides our yellow are trial values; which ones a person is offered is open (T1530)
+- 2026-12-28T13:12Z Looked up, as rule 12 of kit/design/app-icons.md asks: the plain folder and its three signs beside eleven public folder sets. A look, not a trademark search.
+  - nearest: the yellow folder of a widely used desktop system. The same color family, a tab at the left, a strip of white paper, and signs in a deeper tone of the folder
+  - what differs: our tab belongs to the front, the paper shows to the right of the tab, the yellow is deeper, and the folder has a thick foot
+  - signs pressed in, tone on tone, are common: two other systems do it. Our three shapes are not theirs: they use a page, an arrow in a ring and a hammer
+  - not seen: that system's own Documents and Downloads folders, and phone and web file apps
+  - no change to the drawing; it is with the coordinator
+- 2026-12-28T13:22Z answered: option 1 (Pressed into the folder)
+- 2026-12-28T13:22Z Settled by the owner on 2026-12-28 (13:21Z, and option 1 of the question at 13:22Z): "Much better. Ok for the pressed in look. Download: under the arrow."
+  - so the folder's design is right: front tab, 14 rows high, in the accent, signs pressed in, the bar as a groove under the arrow
+  - new in the same message: "Let's try also building an icon set for file types, because now it's jaring next to the lucide outlines." This task's goal leaves the kinds of file as T1128 has them, so it goes to the coordinator
+- 2026-12-28T13:22Z The design is frozen, and what follows holds these values (kit/t1907-folder-icons at 45d7ed453, entry "Folder icons: 1 Pressed in", and "Folder icons: a download under way", bar 1).
+  - grid: a sixteenth of an app's tile; the folder takes 14 of 16 rows and the tile's whole width, the tab is on the front
+  - colors: every tone is made from the accent by one rule in OKLCH; in dark the folder keeps the light theme's accent
+  - signs: lines of text, an arrow, angle brackets; one stroke, a sixteenth wide, pressed into the middle of the front; a drawing of their own at 16
+  - bar: a groove in the front filled with white, one sixteenth high, its top at the 12th, two sixteenths in from each side; the arrow moves up for it
+  - on a selected row in the accent the folder is pale
+  - next, from the coordinator: the drawing and its rules into kit/design, and one component in the library for the dock (T780) and Files (T775), written like AppIcon (T2330). Its props go to the coordinator first
+- 2026-12-28T13:23Z The component's props are with the coordinator: <FolderIcon kind size progress isSelected label>, with size meaning what it means for AppIcon.
+  - found: rows of Table and List and items of the icon grid take a glyph in one ink or decoded pixels with a thumbnail's frame, never an element. So the dock can use the component at once; Files' views need a piece of their own, which T1128's file icons need too
+  - the person's accent cannot be read by an app yet (T1530); the library keeps our yellow in one place until then
+- 2026-12-28T13:28Z The component is agreed: <FolderIcon kind size progress isSelected label>, without kind for an ordinary folder. Written on kit/t1907-folder-icon, from main.
+  - its drawing is the approved one: 288 drawings (four folders, small and regular, selected, with a bar, nine accents) compared with kit/t1907-folder-icons, none differs
+  - the dock's agent (T780) and the rows' agent (T2386) have the name and how it is used
+  - next: tests, the canvas entry, kit/design/folder-icons.md, one hosted job
+- 2026-12-28T13:31Z The component is on kit/t1907-folder-icon at 9157c26a9, signed and pushed: FolderIcon, drawnIcons, kit/design/folder-icons.md, a canvas entry and a note of the change.
+  - its picture is now 1.25 times its tile, so a whole number of pixels: the left edge at 48 and 40 was a half-toned pixel and is a clean step. The drawing itself is the approved one, in all 288 states compared
+  - the accent comes from one hook (useIconAccent), which T1530 changes
+  - types and the 217 plain tests of the library pass on a Mac; five faults put back, each caught by its test
+  - looked at off screen, light and dark, scale 2. Hosted job gh-52305418115 runs all plain tests and draws the entry on Linux
+  - not seen: the live dock and Files; that is T780's and T2386's to join

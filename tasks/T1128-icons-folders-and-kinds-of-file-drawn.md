@@ -5,8 +5,7 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-24
-updated: 2026-12-28T02:39Z
-blocked: Waits for the owner's look at the folder icons (T1907); the kinds of file follow in the same style.
+updated: 2026-12-28T13:22Z
 parent: T775
 preview: canvas kit/t1128-folders: Folder icon: four options
 ---
@@ -129,3 +128,8 @@ Which of the four folder drawings? Withdrawn as it is asked: the owner answered 
   - its drawings at 16, 64 and 96 are on kit/t1128-folders, unchanged
   - the other remark of that message, the pill around a name in the icon view, is for Files' own agent
 - 2026-12-28T02:39Z blocked: Waits for the owner's look at the folder icons (T1907); the kinds of file follow in the same style.
+- 2026-12-28T13:22Z assigned: t224-icons
+- 2026-12-28T13:22Z The owner wants an icon for each kind of file in the style of the new folders. On 2026-12-28, in T1907's thread: "Let's try also building an icon set for file types, because now it's jaring next to the lucide outlines."
+  - This replaces what was said on 2026-12-27, that the kinds of file stay as they are.
+- 2026-12-28T13:22Z unblocked
+- 2026-12-28T13:22Z started
