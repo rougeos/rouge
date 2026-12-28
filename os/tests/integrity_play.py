@@ -1219,7 +1219,8 @@ def t_play():
             "and not running, from its sandbox, by an entry whose client does nothing with its activation token: within 8 s of that Return "
             "the window of Files has the keyboard and is drawn active again, and the new one has not (T455); 'zebra' typed there, the "
             "same app by the entry whose client presents its token (T1397): its new window has the keyboard within 1 s of being there; "
-            "with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
+            "with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); "
+            "the shell's piece file has a `questions = ` line, for the system's questions (T1734); stop "
             "and sign-out exit 0. Before that sign-out Files is closed, the tests' Flatpak app started and in sight, then Files opened and pressed; after it the person "
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
@@ -3138,8 +3139,12 @@ def t_play():
         checks["the shell's programs have no variable that names Flatpak's folders"] = bool(given) and not any(
             n == "XDG_DATA_DIRS" or n.startswith("FLATPAK_") for names in given for n in names)
         ev.append(f"--- the variables of each program of the shell:\n{t.strip()}")
-        _, t = v.run("grep '^launcher' /usr/share/rouge/shell.d/shell.shell", timeout=30)
-        ev.append(f"--- the launcher; its piece's line: {t.strip()}\n" + "\n".join(seen_l)
+        # Without that line the compositor takes no word of a question, and
+        # nobody could answer one. No list of the image asks one yet.
+        rc_q, _ = v.run("grep -q '^questions = ' /usr/share/rouge/shell.d/shell.shell", timeout=30)
+        checks["the shell's piece names the surface of the system's questions"] = rc_q == 0
+        _, t = v.run("grep -E '^(launcher|switcher|questions) ' /usr/share/rouge/shell.d/shell.shell", timeout=30)
+        ev.append(f"--- the surfaces that the shell's piece names:\n{t.strip()}\n--- the launcher\n" + "\n".join(seen_l)
                   + f"\n--- from the key to the panel's first frame on the screen, ms (recorded, not judged; no graphics card here): {ms}")
         print(f"launcher: ms from the key to its first frame (no graphics card): {ms}", flush=True)
 
