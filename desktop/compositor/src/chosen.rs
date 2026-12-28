@@ -422,6 +422,8 @@ impl Comp {
     pub fn wallpaper_look(&mut self) {
         if self.wallpaper.chosen.asks.is_some() && self.wallpaper_sizes() != self.wallpaper.chosen.sizes {
             self.wallpaper_next();
+            // Another screen can be the main one.
+            self.wallpaper_color();
         }
     }
 
@@ -477,15 +479,14 @@ impl Comp {
         }
         self.wallpaper_next();
         self.wallpaper_color();
+        self.schedule_redraw();
     }
 
-    /// Another picture is shown from the next frame on. One color for all windows, whatever screen
-    /// they are on: that of the main screen's picture.
+    /// One color for all windows, whatever screen they are on: that of the main screen's picture.
     fn wallpaper_color(&mut self) {
         let main = self.pass_size(self.main_screen()).unwrap_or_default();
         self.wallpaper.color = self.wallpaper.color_at(main);
         self.set_tint(self.wallpaper.color);
-        self.schedule_redraw();
     }
 
     /// The picture under way does not come.
@@ -506,6 +507,7 @@ impl Comp {
                 // The gradient itself, after a picture: the next frame makes it.
                 self.wallpaper.pictures.clear();
                 self.wallpaper_color();
+                self.schedule_redraw();
             }
         }
     }

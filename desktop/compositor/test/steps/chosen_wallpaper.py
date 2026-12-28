@@ -19,7 +19,8 @@ Each of these is a fault that was put back and seen here:
 13. a picture kept that no screen has the size of;
 14. a second picture for a second screen of the same size;
 15. a new picture that is no new element of the scene;
-16. the memory of a picture kept after a change.
+16. the memory of a picture kept after a change;
+17. the tint of a main screen that has gone.
 
 What this cannot try, and an image's test has to: the picture helper itself, with its sandbox."""
 
@@ -270,6 +271,18 @@ def step(hc, renderer, target, work):
             time.sleep(0.4)
             e = off(d, picture(20))
             say(e[0] <= 1.6 and len(d.notes()) == asked, f"another scale the exact way keeps the picture: {e}, {len(d.notes()) - asked} asked")
+
+    # The main screen goes, and another is it, with a picture of its own shape.
+    with Desk("main", first={"blue": 140}) as d:
+        d.until(lambda w: w["loads"] == 1)
+        d.do("test_screen_add", width=600, height=900)
+        d.until(lambda w: w["loads"] == 2)
+        before = rgb(d.wall()["color"])
+        d.do("test_screen_remove", output="HEADLESS-1")
+        w = d.until(lambda w: w["pictures"] == [[600, 900]], 3)
+        got, want = rgb(d.wall()["color"]), mean(picture(140), 600, 900)
+        say(w and hc.close(before, mean(picture(140), W, H), 2) and hc.close(got, want, 2) and not hc.close(before, want, 2) and rgb(d.do("material")["tint"]) == got,
+            f"the main screen gone, the tint is that of the one that is it now, {want}: {before}, then {got}")
 
     # 5. A change, looked at while the renderer is given the parts, on a screen of eight.
     big = (2560, 1600)
