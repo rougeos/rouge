@@ -153,6 +153,14 @@ def step(hc, renderer, target, work):
         press_dock()
         bring(k)
         say((got, focused()) == (m, k), f"a number that nobody has does nothing, takes the press, and the dock is still heard: {got}, {focused()}")
+        # From a menu of the dock's, which ends only after its line was said.
+        press_dock()
+        r = pieces["dock"](f"popup-of {DOCK} 100 100 60 22aa22 grab last")
+        held = ask(cmd="info")["grabs"]
+        bring(m)
+        pieces["dock"]("popup-destroy")
+        time.sleep(0.3)
+        say(held["keyboard"] and focused() == m, f"one chosen in a menu of the dock keeps the keyboard as the menu goes: {focused()}, {m} is meant: {r}, {held}")
 
         # On another desktop.
         one = next(w["desktop"] for w in windows() if w["id"] == p)

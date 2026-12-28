@@ -142,6 +142,11 @@ impl Comp {
             tracing::debug!("the dock asks for window {}, which is gone", say.bring);
             return;
         };
+        // The dock's own menu is open still as a line of it is chosen. Ended after this, it would give the
+        // keyboard back to the window before.
+        if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
+            self.end_menus(serial, grab);
+        }
         if self.switcher_bring(&w) {
             self.focus_window(&w);
             self.ping_window(&w);
