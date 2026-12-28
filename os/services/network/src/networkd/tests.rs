@@ -31,9 +31,12 @@ fn a_wired_card_and_what_is_none() {
     assert!(!other(r#""CarrierState":"carrier""#, r#""CarrierState":"no-carrier""#).unwrap().has_carrier);
 }
 
+/// What is said of a link, by its number; None: nothing.
+type Answer = (i32, Option<Result<String, &'static str>>);
+
 /// A networkd of the test's own, over a connection without a bus: the links of
-/// `names`, numbered from 2. `answers`: what is said of a link; None: nothing.
-async fn networkd(names: &'static [&'static str], answers: Arc<Mutex<Vec<(i32, Option<Result<String, &'static str>>)>>>) -> Connection {
+/// `names`, numbered from 2.
+async fn networkd(names: &'static [&'static str], answers: Arc<Mutex<Vec<Answer>>>) -> Connection {
     let (ours, its) = tokio::net::UnixStream::pair().unwrap();
     let server = zbus::connection::Builder::unix_stream(its).server(zbus::Guid::generate()).unwrap().p2p().build();
     let client = zbus::connection::Builder::unix_stream(ours).p2p().build();
@@ -243,8 +246,7 @@ fn watched(name: &str, link: Option<String>, slot: Option<&str>, refused: &'stat
         tokio::time::sleep(Duration::from_secs(seconds)).await;
     });
     std::fs::remove_dir_all(folder).unwrap();
-    let said = said.lock().unwrap().clone();
-    said
+    said.lock().unwrap().clone()
 }
 
 fn bare(is_plugged: bool) -> Option<String> {

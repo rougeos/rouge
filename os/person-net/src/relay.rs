@@ -111,9 +111,11 @@ impl Computer {
     }
 }
 
-/// Every address in the network that this process is in: its interface, the
-/// flags of that, and the mask, where it has one.
-fn addresses() -> Res<Vec<(CString, libc::c_int, IpAddr, Option<IpAddr>)>> {
+/// An address: its interface, the flags of that, and the mask, where it has one.
+type Address = (CString, libc::c_int, IpAddr, Option<IpAddr>);
+
+/// Every address in the network that this process is in.
+fn addresses() -> Res<Vec<Address>> {
     let mut first: *mut libc::ifaddrs = std::ptr::null_mut();
     ok("getifaddrs", unsafe { libc::getifaddrs(&mut first) } as i64)?;
     let (mut all, mut next) = (Vec::new(), first);
