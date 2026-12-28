@@ -69,24 +69,22 @@ const Surface = tiwi.view`
 const Header = tiwi(Row)`
   shrink-0
   w-[464px]
-  h-[46px]
+  h-[50px]
   pl-4
   pr-2.5
   pt-2.5
-  pb-2
+  pb-3
 `;
 
-// It ends in the card's own lower corners, so that its scroll bar keeps clear of them by itself.
+// It ends in the card's own lower corners, so that its scroll bar keeps clear of them by itself. The room
+// round the items is its own, so that the bar starts level with the first of them, and above them too: a
+// list fades 4 at rest, and a pressed tile's fill stands clear of that.
 const Scroller = tiwi.scroll`
   max-h-[408px]
+  p-2
   rounded-b-window
   corner-continuous
   scroll-fade
-`;
-
-// 8 above the first line too: a list fades 4 at rest, and a pressed tile's fill stands clear of it.
-const Lines = tiwi(Column)`
-  p-2
 `;
 
 // As high as its longest name: the last line ends 16 from the edge too.
@@ -197,7 +195,7 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
         {lines.length > 0 ? (
           <CutTextTooltip isEnabled testID={`${testID}-names`}>
             <Scroller testID={`${testID}-scroller`} initialScroll={isAtEnd ? "end" : undefined}>
-              <Lines>{lines.map((line, i) => <Line key={i}>{line}</Line>)}</Lines>
+              <Column>{lines.map((line, i) => <Line key={i}>{line}</Line>)}</Column>
             </Scroller>
           </CutTextTooltip>
         ) : (

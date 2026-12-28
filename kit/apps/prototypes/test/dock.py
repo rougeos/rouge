@@ -178,14 +178,15 @@ def main():
         click(a, "dock-folder-downloads")
         opened = wait_for(lambda: "dock-panel-downloads" in ids(a))
         away(a)
-        # At rest. The hairline is a point wide on each side at 1x, and the first line starts inside it.
+        # At rest. The hairline is a point wide on each side at 1x, and the first line starts inside it. The
+        # button is as wide as its words, so its place is rounded to a pixel: half a point here.
         time.sleep(1)
         x, y, w, h = node(a, "dock-panel-downloads").get("bounds")
-        check("dock.folder", opened and [round(w), round(h)] == [466, 456], [w, h])
+        check("dock.folder", opened and [round(w), round(h)] == [466, 460], [w, h])
         bx, by, bw, bh = node(a, "dock-panel-downloads-files").get("bounds")
         tx, ty, _, th = node(a, "dock-panel-downloads-title").get("bounds")
         edges = {"button from the side": x + w - 1 - bx - bw, "button from the top": by - y - 1}
-        check("dock.folder-first-line", round(tx - x - 1, 1) == 16 and all(round(v, 1) == 10 for v in edges.values()) and round(ty + th / 2 - by - bh / 2, 1) == 0, {"title from the side": tx - x - 1, **edges, "button": [bw, bh], "title's height": th})
+        check("dock.folder-first-line", round(tx - x - 1, 1) == 16 and all(abs(v - 10) <= 0.5 for v in edges.values()) and round(ty + th / 2 - by - bh / 2, 1) == 0, {"title from the side": tx - x - 1, **edges, "button": [bw, bh], "title's height": th})
         shot(a, "09-downloads")
         # A pressed item's fill, clear of the 4 points that a list fades at rest. Let go elsewhere: no press.
         top = node(a, "dock-panel-downloads-scroller").get("bounds")[1]
@@ -215,7 +216,8 @@ def main():
         pointer("scroll", -4000)
         time.sleep(0.25)
         rows = bar_rows(a, "09-downloads-start", card)
-        print("  the bar at the start:", rows, "the list starts at", round(top - card[1], 1))
+        first = node(a, "dock-panel-downloads-d1").get("bounds")[1] - card[1]
+        check("dock.folder-bar-level-with-first-item", rows is not None and abs(rows[0] - first) <= 1, {"bar's rows": rows, "the first item": first})
         check("dock.folder-back-at-start", round(centre(a, "dock-panel-downloads-d6")[1] - py, 1) == 0, centre(a, "dock-panel-downloads-d6")[1] - py)
         x, y = centre(a, "dock-panel-downloads-d3")
         pointer("move", int(x), int(y) + 32)
