@@ -26252,13 +26252,6 @@ def lock_line(renderer, target, work):
         d = born()
         until(d, lambda t: t.get("stage") == "open")
         d.up()
-        own = os.path.join(keyboards, f"{os.geteuid()}.json")
-        with open(own + ".new", "w") as f:
-            f.write('{"layout":"de","variant":""}')
-        os.rename(own + ".new", own)
-        german = until(d, lambda t: t["layout"] == "German")
-        os.remove(own)
-        say(german and until(d, lambda t: t["layout"] == "English (US)"), f"another keyboard layout is told, and the first again: {german}, {d.told()}")
 
         def let_go(within=1.0):
             return bool(select.select([bus.sleep_lines[-1]], [], [], within)[0])
@@ -26282,6 +26275,13 @@ def lock_line(renderer, target, work):
         time.sleep(0.3)
         say(passes() == n and d.told()["rests"], f"asleep, nothing is drawn and it rests: {passes() - n}, {d.told()}")
         say(awake() and until(d, lambda t: not t["rests"]) and blue(c), f"awake, it is told so: {d.told()}")
+        own = os.path.join(keyboards, f"{os.geteuid()}.json")
+        with open(own + ".new", "w") as f:
+            f.write('{"layout":"de","variant":""}')
+        os.rename(own + ".new", own)
+        german = until(d, lambda t: t["layout"] == "German")
+        os.remove(own)
+        say(german and until(d, lambda t: t["layout"] == "English (US)"), f"locked, another keyboard layout is told, and the first again: {german}, {d.told()}")
 
         bus.sleeps(True)
         ok = bool(wait_for(lambda: d.told()["rests"], 0.2, 0.01))
