@@ -86,11 +86,12 @@ BAR = (200, 14)
 
 class Desktop:
     """Our compositor with the desktop's program as its one piece, and a folder of apps. `through`: a
-    command that starts the program, given its words. `made_in` is where its folder is made."""
+    command that starts the program, given its words. `without`: keys of the piece's file to leave out.
+    `made_in` is where its folder is made."""
 
     made_in = "/tmp"
 
-    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None, through=()):
+    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None, through=(), without=()):
         self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir=self.made_in)
         self.at = lambda *p: os.path.join(self.work, *p)
         self.apps = self.at("data", "applications")
@@ -116,7 +117,7 @@ class Desktop:
                  "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_IMAGE": self.at("image"),
                  "KIT_TEST_IMAGE_SHARE": self.at("image", "share"), "FLATPAK_SYSTEM_DIR": self.flatpaks["systems"], **(env or {})}
         command = " ".join(["/usr/bin/env", *(f"{k}={v}" for k, v in given.items()), *through, os.path.realpath(NODE), CLI, "start", "--app", SHELL, "--bundle", bundle])
-        self.piece = [l for l in written.splitlines() if l and not l.startswith("#")]
+        self.piece = [l for l in written.splitlines() if l and not l.startswith("#") and l.split(" = ")[0] not in without]
         with open(self.at("shell.d", "desktop.shell"), "w") as f:
             f.write("\n".join(f"command = {command}" if l.startswith("command") else l for l in self.piece) + "\n")
         self.log_path = self.at("compositor.log")

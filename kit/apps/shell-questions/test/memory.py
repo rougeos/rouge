@@ -118,7 +118,8 @@ class Memory:
                 f.write(RELAY)
             through[:] = [sys.executable, desktop.at("relay.py"), desktop.work]
 
-        self.d = Desktop(BUNDLE, prepare=prepare, through=through)
+        # (A compositor that knew of the question would keep its surface off the screen: the guard says nothing here.)
+        self.d = Desktop(BUNDLE, prepare=prepare, through=through, without=("memory",))
         self.opened = []
 
     def write(self, name, text):
