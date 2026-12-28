@@ -82,7 +82,7 @@ desktop does not. Such a program is the person (D183), and only the system's own
 no session bus (specs/04).
 
 **Qt and others do not check who calls.** Their menu sits on their main connection, so their only guard is the
-filter: another sandboxed app given a talk permission for that app's name could read and press it (question 1).
+filter: another sandboxed app given a talk permission for that app's name could read and press it (accepted: "Settled", 1).
 
 The desktop's own connection owns the registrar name **and nothing else**: every app may talk to that name, and
 talking to a name reaches all that its connection has.
@@ -176,14 +176,17 @@ Checks, each seen to fail first: another sandboxed app is refused (with and with
 program that is not the desktop is refused; a window naming another app's menu shows none; no title on a broadcast;
 one press runs one command, after the keyboard is back; a silent app delays nothing; past each limit.
 
+## Settled
+
+By the coordinator of the framework, 2026-12-28:
+
+1. **For other makers' apps, a talk permission for an app's name also opens its menu.** Accepted, and said where the
+   permission is given. The desktop does not refuse such grants. Our own apps are not affected.
+2. **Menus of GTK apps come later** (T2300). They speak another interface, and need a reader of their own.
+
 ## Open
 
-1. **Question for the owner.** For other makers' apps, a talk permission for an app's name also opens its menu.
-   May the desktop refuse such grants between apps, or is it accepted? Proposed: accept it, say it where a grant is
-   made. Our own apps are not affected.
-2. **Question for the owner.** GTK apps speak another interface. Add a reader for it later, or leave them without
-   menus? Proposed: later, under T2300.
-3. D151 names the proposed standard for our apps. This direction replaces that: the record and spec need the change.
-4. To be tried: Qt's and Electron's window link; on an image (T2367), the filter, and the bus (`dbus-daemon`) giving
+1. D151 names the proposed standard for our apps. This direction replaces that: the record and spec need the change.
+2. To be tried: Qt's and Electron's window link; on an image (T2367), the filter, and the bus (`dbus-daemon`) giving
    the peer's `ProcessFD`, so that a process number used again is never taken for the old one.
-5. An app must compute gray and ticked as of its own window while the launcher has the keyboard. To be checked.
+3. An app must compute gray and ticked as of its own window while the launcher has the keyboard. To be checked.
