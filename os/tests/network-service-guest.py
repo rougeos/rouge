@@ -1134,6 +1134,22 @@ def no_radio(check):
         json.dump(pids, f)
 
 
+def try_radio(check):
+    """Not to land: a radio comes; where it is not seen, what the others say."""
+    until(state, 10)
+    print("uptime", open("/proc/uptime").read().split()[0], "helper", main_pid(HELPER), flush=True)
+    name = radios("up", 2)
+    start = time.monotonic()
+    seen = until(lambda: wifi().get("on") and state(), 20)
+    print("seen after", round(time.monotonic() - start, 2), flush=True)
+    check("a radio that comes later is in it", bool(seen), seen)
+    if not seen:
+        for argv in (["nmcli", "-f", "GENERAL", "device", "show", name], ["nmcli", "device"], ["nmcli", "general"], ["udevadm", "info", f"/sys/class/net/{name}"],
+                     ["journalctl", "-b", "-o", "short-monotonic", "--no-pager", "-n", "90", "-u", "NetworkManager", "-u", "systemd-udevd", "-u", HELPER, "-u", UNIT],
+                     ["journalctl", "-b", "-k", "-o", "short-monotonic", "--no-pager", "-n", "15"], ["ip", "link"], ["udevadm", "settle", "--timeout=5"]):
+            print("--", " ".join(argv), "\n" + sh(*argv)[1], flush=True)
+
+
 def helper_is(check, when):
     """The Wi-Fi helper's one process: under its own user, with its two rights
     and no more, and with the switch for the radios open."""
@@ -1281,7 +1297,7 @@ def slept(check):
 
 PARTS = {"prepare": prepare, "file": the_file, "ends": ends, "who": who, "secrets": secrets, "restarts": restarts, "names": names,
          "looks": looks, "flood": flood, "room": room, "costs": costs, "closed": closed, "after-closed": after_closed,
-         "setup": setup, "after-setup": after_setup, "no-radio": no_radio, "helper": helper, "slept": slept}
+         "setup": setup, "after-setup": after_setup, "no-radio": no_radio, "try-radio": try_radio, "helper": helper, "slept": slept}
 
 
 def main(parts):
