@@ -172,6 +172,20 @@ def step(hc, renderer, target, work):
         t = tries("z")
         say(whose(t) == (tom, "z"), f"with only what is typed since: {whose(t)}")
         shows((0, "wrong"))
+        # (The list that had them back empties the field too. Here none comes in between.)
+        types("vexq")
+        shows((4, None))
+        a.people = everyone[:2]
+        shows(None)
+        keys(LEFT)
+        say(shows((0, None)), f"they go once more, and an arrow chooses at once: {seen()}")
+        t = tries("y")
+        say(whose(t) == (mei, "y"), f"and what was typed before it is in nobody's try: {whose(t)}")
+        shows((0, "wrong"))
+        a.people = everyone
+        time.sleep(0.3)
+        keys(RIGHT)
+        shows((0, None))
 
         # Each end of a try. The next one is asked all the same, on a connection of its own.
         for says, sign in (
