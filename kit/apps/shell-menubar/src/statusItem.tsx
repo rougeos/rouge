@@ -1,4 +1,5 @@
-// One status item of the bar that opens a menu: a glyph, on the bar's black. It is a menu's trigger.
+// One status item of the bar that opens a menu: a glyph or a few letters, on the bar's black. It is a
+// menu's trigger.
 import type { FC } from "react";
 import { Icon, Pressable } from "@rouge-kit/components";
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
@@ -12,8 +13,9 @@ import { tiwi } from "@rouge-kit/style";
 interface StatusItemProps {
   /** What assistive technology says of it. */
   readonly label: Text;
-  readonly icon: IconData | FilledIcon;
-  /** Drawn at the secondary ink: on, with nothing connected. */
+  /** A glyph, or the letters that stand in its place. */
+  readonly icon: IconData | FilledIcon | string;
+  /** Drawn at the secondary ink: on, with nothing connected, or with no effect now. */
   readonly isFaint: boolean;
   readonly testID: string;
 }
@@ -45,15 +47,27 @@ const ItemBox = tiwi(Pressable)`
   }}
 `;
 
+const Letters = tiwi.text`
+  text-xs
+
+  ${{
+    ink: {
+      full: `text-white/90`,
+      secondary: `text-white/58`,
+    },
+  }}
+`;
+
 //
 // Component.
 //
 
 export const StatusItem: FC<StatusItemProps> = props => {
   const { label, icon, isFaint, testID } = props;
+  const ink = isFaint ? "secondary" : "full";
   return (
-    <ItemBox label={label} $ink={isFaint ? "secondary" : "full"} testID={testID}>
-      <Icon icon={icon} />
+    <ItemBox label={label} $ink={ink} testID={testID}>
+      {typeof icon === "string" ? <Letters $ink={ink}>{icon}</Letters> : <Icon icon={icon} />}
     </ItemBox>
   );
 };

@@ -201,14 +201,18 @@ pub(crate) fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_in
     }
 }
 
-/// `folder`: instead of the base system's (the check's).
-pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
-    let keyboard = state.seat.get_keyboard().unwrap();
-    let text = keyboard.with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
+/// Notes the keymap that the seat was made with.
+pub fn begins(state: &mut Comp) {
+    let text = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
     // (What the library made it of; with none, it is American.)
     let code = std::env::var("XKB_DEFAULT_LAYOUT").ok().and_then(|l| first_of(&l).map(str::to_owned)).filter(|l| !l.is_empty());
     state.layouts.seats = Keymap { code: code.unwrap_or_else(|| "us".into()), text };
     state.layouts.has = state.layouts.seats.clone();
+    name(state);
+}
+
+/// `folder`: instead of the base system's (the check's).
+pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
     state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).filter(|_| state.test_input).map(PathBuf::from);
     if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
         tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
@@ -218,7 +222,7 @@ pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
 }
 
 /// Notes the name of the layout that is typed with: at the start, and at each other keymap.
-pub fn name(state: &mut Comp) {
+fn name(state: &mut Comp) {
     state.layouts.name = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
         let xkb = xkb.xkb().lock().unwrap();
         xkb.layout_name(xkb.active_layout()).to_owned()
