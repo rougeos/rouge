@@ -322,17 +322,35 @@ Beside it, small pieces that need nobody's answer, started on 2026-12-25 while t
   - the desktop's sixty-fourth version (642944739): a window goes into the dock and comes back from there (T2390), the battery has a menu (T2223), an app from another maker shows its icon in the menu bar with Open and Quit (T2301), an app that did not open says so and why in the dock (T2200, T2422), Files' sidebar is sized, hidden and found again as it was (T875), a refused name of a file is explained (T2419), a folder on a server that is gone holds no other app up (T2381), and the sign-in screen's repairs between two people (T2416, T2219);
   - the check of Settings and of the Japanese field looks at the screen as a person sees it under the dock (G7, T2387);
   - seven tests are repaired that failed by themselves on a right image (F9, F13, G5, G20, MS1, MS2, NW26).
-- **Then the next one**, in this order of weight, each only if it is ready when these are on `main`:
-  - the sign that a USB drive nobody opened may be pulled out (T2305's first piece);
-  - Software, once its package is ready (T508);
+- **The twenty-second joint branch**, from the evening of 2026-12-28, with the desktop's sixty-fifth version. Each piece only if its own run is green by then. If that is too long for one run, the later ones go into the next. First what other teams wait for:
   - the question at an app's first start, switched on (T1733);
-  - a new version's start entry is whole after a power cut right after it was marked good (T2433).
+  - our core apps come with the image, read-only, and an older copy in an account gives way to them (T515);
+  - a program in a dev environment asks for a command on the computer, and nothing runs before the person's yes (T2355, D457);
+  - several people signed in at once (T1940).
+- Then what loses data or a start:
+  - a new version's start entry is whole after a power cut right after it was marked good (T2433);
+  - a USB drive that nobody uses may be pulled out (T2305).
+- Then the rest:
+  - a new password for somebody who forgot theirs, with an administrator's help (T2341, T2409);
+  - a network of its own for each person's apps and dev environments (T2143);
+  - the packages for typing Korean and Chinese (T2308);
+  - the installer writes our start-up keys (T2361), and the first stage of installing beside a system that is there (T1619);
+  - a desktop that hangs is ended, started again and locked (T2442).
+- **The twenty-third joint branch:**
+  - the cable, as the first stage of our own network manager (T2345, D461);
+  - the boot loader built by us (T2351);
+  - the microphone stays shut until the person says yes to that app (T2299);
+  - an app finds printers and players on the home network (T2333).
+- **Small, beside them:**
+  - an install does not wait for a source of apps that it does not need (T1987): with Flatport there are three;
+  - a word on the screen when no desktop has come after 25 seconds (T2452);
+  - the message bus's own limits, chosen and measured (T2443), after the twenty-second.
+- **32-bit programs (T1954, T2408):** a translator of our own was tried and works with free programs. It is in no image, and goes on only with the owner's answer.
 - **Our own sign-in screen in use (T2326).** The compositor's half is in the image: it lists the people and can sign one in, on the plain cover, which shows the chosen person's name. The test image shows it by default since 2026-12-28, and the check G20 signs two people in with real keys against the account service. Left:
   - the unit of the sign-in screen keeps `--no-shell-folders` until the program that draws a person's locked screen can show the people and who is chosen (Kit's T2398): today it would lie over the cover and say neither.
 - **The web engine's own updates (T2378):** the service fetches a newer engine by itself, shown on an image. After the eighteenth, and before the browser is public.
 - **The program that draws the locked screen (T2296, for Kit's T2218):** its element is on `main` with the seventeenth. While the program is gone the plain cover is seen.
 - **A second source of other makers' apps, Flatport (T1600, [D459](../decisions/D459-three-sources-of-apps-in-one-order.md)).** The order of the sources is written in the image, its keys reach accounts that exist already, and it can sign or offer nothing of ours. On `main` since 2026-12-28.
-- **After it, a small one:** a check of a silent app source (T1987).
 - **External disks for Files (T2034, for Apps' T2031).** The image has the disk service, started when a program asks, and the kernel reads the usual formats. The service that Files uses is on `main` since 2026-12-28: external disks only, for the person at the screen, a request that can never reach another disk that took the same name, and an answer that a disk may be unplugged which is true. The owner's rules of the same day are [D456](../decisions/D456-two-people-use-an-external-disk-together.md): two people use a disk together, each after opening it at the computer. That second view is built with T2305, before a second sign-in is offered. How an app asks for a drive, and an agent without a click, gets a page first (T2332).
 - **A drive that may be pulled out without ejecting, and who still uses one (T2305, for Apps' T2036).** The owner, 2026-12-28: people do not know when they have to eject, and are told that something unknown uses the drive. The disk service brings a drive at rest to a state in which pulling it out loses nothing, and says by name what uses it when it is not at rest. The first piece, the sign for a drive at rest, is agreed with Apps and Kit and is in its tests. The next one is agreed too, on 2026-12-28: a drive that nobody has used for five seconds is closed by the service, so that it can be pulled out, and opens again at the next click; a file that a running app was given keeps it open. The desktop's own program finds who still uses a drive, and asks that app to close. Beside it, a copy to a slow stick ends when it is on the stick (T2323). Small and behind it: a stick that was pulled out keeps its name in the notice (T2331). After that, an eject that says `failed` although nothing is lost, because a program asked the stick a question that it refused (T2321).
 - **Thunderbolt docks (T2328), later:** a dock's network and disks need somebody to let the dock in, and nothing in the image does. A page with a proposal comes first. It blocks nobody today.

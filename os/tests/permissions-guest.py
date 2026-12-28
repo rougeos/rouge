@@ -328,7 +328,8 @@ def ceiling(is_asking):
     if not is_asking:
         return
     share = f"{HERE}/share"
-    must(f"rm -rf {share}; mkdir {share}; cp -a {SHARE}/. {share}/")
+    # Without the image's own apps, 1.5 GB of them (T515), whose folder stays, empty.
+    must(f"rm -rf {share}; mkdir -p {share}/core; find {SHARE} -mindepth 1 -maxdepth 1 ! -name core -exec cp -a -t {share} {{}} + && chmod 755 {share} {share}/core")
     with open(f"{share}/ceiling") as f:
         text = f.read()
     asking, n = re.subn(r"(?ms)^#yes$.*?^#end$\n", "ask files\nask notifications\nportal org.freedesktop.portal.Notification\n", text)

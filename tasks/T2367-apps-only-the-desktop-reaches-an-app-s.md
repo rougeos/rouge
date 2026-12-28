@@ -5,7 +5,7 @@ status: in-progress
 owner: t2367-menu-reach
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:50Z
+updated: 2026-12-28T19:13Z
 parent: T741
 ---
 
@@ -22,8 +22,8 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
 ## Done when
 
 - [x] The five questions of Kit's author are answered from the source of the versions we ship, each with the file it was read in
-- [ ] Seen on an image: an app in a sandbox tries another app's menu by its own name and by its connection's number, and is refused; the desktop's own way works
-- [ ] Seen on an image: only the desktop can own the name under which menus are registered
+- [x] Seen on an image: an app in a sandbox tries another app's menu by its own name and by its connection's number, and is refused; the desktop's own way works
+- [x] Seen on an image: only the desktop can own the name under which menus are registered
 - [ ] What a permission to talk with another app gives over its menu is written down, and what our list of permissions does about it
 
 ## Log
@@ -43,3 +43,9 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
   - Repaired (d9e0d704d), read and pushed. Run 52304751178 tests it on the image that is already built.
 - 2026-12-28T13:30Z The by-hand run 52304751178 stopped at once: G36 runs inside G3, and I had asked for it by its own name. Started again as run 52305250909.
 - 2026-12-28T13:50Z G36 is green on an image (run 52305250909): only the desktop reaches an app's menu. It goes into the next joint branch.
+- 2026-12-28T15:30Z Landing: its rule and test are in the nineteenth joint branch, whose image is being built now.
+- 2026-12-28T17:10Z In both whole runs of tonight (52339641444, 52339767119); their tests come from about 17:45Z.
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T19:13Z checked: Seen on an image: an app in a sandbox tries another app's menu by its own name and by its connection's number, and is refused; the desktop's own way works
+- 2026-12-28T19:13Z checked: Seen on an image: only the desktop can own the name under which menus are registered
+- 2026-12-28T19:13Z On main (c679471ad, run 52346729081): G36 shows on an image that only the desktop reaches an app's menu.

@@ -1,0 +1,15 @@
+# Where the person's holder is asked for their network (rouge-person-net.service).
+[Unit]
+Description=The network of this person's apps and containers
+ConditionUser=!@system
+
+[Socket]
+ListenStream=%t/rouge-person-net/socket
+FileDescriptorName=listen
+SocketMode=0600
+DirectoryMode=0700
+RemoveOnStop=yes
+
+[Install]
+# Enabled by the image's user preset (rouge/presets.bst).
+WantedBy=sockets.target

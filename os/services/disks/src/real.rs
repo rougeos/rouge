@@ -10,11 +10,12 @@ use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
-use crate::base::{Base, Disk, Errors, Fault, NotOut, People, Records, Volume};
+use crate::base::{Base, Disk, Fault, NotOut, People, Still, Volume};
 use crate::bus::{self, Bus};
 use crate::device::{self, Device};
 use crate::file::{Files, since_start};
 use crate::messages::State;
+use crate::records::{Count, Records};
 
 pub struct Real {
     bus: Bus,
@@ -65,6 +66,10 @@ impl Base for Real {
         device::is_still(held, disk.seq) && self.device.seq(&disk.device) == Some(disk.seq)
     }
 
+    fn seq(&self, device: &str) -> Option<u64> {
+        self.device.seq(device)
+    }
+
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault> {
         self.bus.look_again(&volume.path).await
     }
@@ -85,12 +90,21 @@ impl Base for Real {
         self.bus.open_tray(tray).await
     }
 
-    fn errors(&self, disk: &Disk) -> Errors {
+    fn errors(&self, disk: &Disk) -> Count {
         self.device.errors(&disk.device)
     }
 
-    fn written(&self, disk: &Disk) -> u64 {
+    fn still(&self, disk: &Disk) -> Option<Still> {
+        self.device.still(&disk.device)
+    }
+
+    fn written(&self, disk: &Disk) -> Option<u64> {
         self.device.written(&disk.device)
+    }
+
+    fn moved(&self, volume: &Volume) -> Option<u64> {
+        // udisks calls it as the kernel does.
+        self.device.moved(volume.path.rsplit('/').next()?)
     }
 
     fn is_writing(&self, disk: &Disk) -> bool {

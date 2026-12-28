@@ -17,7 +17,8 @@ Task T2034. How Files and the desktop see the disks that a person plugs in, open
 | Open a volume | `Open` with its `volume`, at the socket `/run/rouge-disks/disks` |
 | Have a disk ready to be taken out | `Eject` with its `attachment`. All its volumes are closed |
 | Let go in time | when a volume goes to `closing`, close what is open in it at once; leave a write under way alone |
-| Say that it can be taken out | when `ejected` has `done` for that attachment. For no other reason |
+| Say that an eject has ended and the disk can be taken out | when `ejected` has `done` for that attachment, with a higher number than before |
+| Say whether a disk can be taken out as it is, without an eject | `taking_out` of the disk: `safe`, `not_safe` or `not_known`. For no other reason, and never because all its volumes are closed |
 | Say who still uses a disk | `ejected` has `busy` with the volumes. Who holds them, the person's own programs can find out; this service does not say |
 | Say that a disk was pulled out too early | `vanished`, unless `during_sleep` is true. Whether something may be missing on it says `was_writing` |
 
@@ -26,6 +27,8 @@ Task T2034. How Files and the desktop see the disks that a person plugs in, open
 **An older end is not the answer.** A reader that stays plugged in keeps its last entry in `ejected`, `done` too. Remember its `eject` number before asking: only a higher one can be the end of what was asked. With no `closing` and no higher number, say that it is not known how it ended.
 
 **`done` holds until a volume of the disk is opened again.** The entry stays, and `disks` has the volume as `opening` or `open`: then the disk is not to be taken out.
+
+**`safe` is over when its number is.** `taking_out.since` is new each time the word changes. So a sentence, a notice or a picture that was made for one number is taken away when the file has another. Read the file again when the sentence is drawn, not only when it changes. An absent `taking_out`, a word that you do not know, a file that is not there and a reading with a lower `since` are all "not known".
 
 **No file means "not known",** not "no disks".
 
@@ -59,20 +62,39 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - An app that has the file open keeps the volume busy. The document portal is then the one that holds it, so ask the portal which app it is.
 - When the app has let go, the portal still holds the file. `rouge-portal` sees to that at `closing`; nobody else need do anything.
 
+## A volume that nobody uses
+
+A volume can be closed when nobody uses it, so that its disk is `safe` without an eject. It is opened again at its next use, in half a second or less with most sticks (measured in a virtual machine: 0.35 to 0.8 s).
+
+**It is not to be used yet.** It waits until everything that reads a document by its name again holds it open: `rouge-portal` for the apps that were given a file, and Preview.
+
+- Say `rests: true` in `Open` only if you follow `rest` in the file. One caller that does not say it keeps the volume open for all.
+- `rest: soon` is on the volume for about a second. Close the folder that you only show. Keep what the person works with: a document, a copy.
+- `rest` is gone and the volume is `open`: something held it. Take the folder up again; `opening` and `folder` are the same.
+- `rest: closed`: show the volume as before, and `Open` it when the person uses it. Do not open it only to show it, or it never rests.
+- `taking_out` alone says whether the disk can be taken out. With `rest: closed` it can be `not_known`.
+- A program that has a document open and no handle on it loses it. So hold a handle for as long as the document is open (`O_PATH` is enough).
+
+`MayRest` is for the desktop alone: `rouge-portal` calls it. Without it nothing rests.
+
 ## What a person sees change
 
 - **A disk is in the file once what is on it is known.** That takes a moment after it was put in. A disc is there when its drive has read it, which can take longer. So `not_readable` can be said as soon as it is there: no screen has to wait first, to see whether it stays so. The one exception is a disk whose partitions take longer than five seconds to be found.
 - **An eject has no limit in time.** Everything is written out first, which can take minutes on a slow stick. `closing.written` goes up meanwhile. How much is left is not known, so there is no percentage.
 - **A write is never cut off.** An eject during a copy ends `busy`. Volumes that nobody held are closed then. The others stay open, with the same `opening` and folder as before.
 - **`done` with `power: on`** is just as good: the reader or drive stays on, and the card or disk can be taken out.
+- **A disk that nobody has opened is `safe`,** from the moment it is listed. The system reads what is on it and writes nothing (tried with FAT, exFAT, NTFS, ext4, Btrfs, XFS, swap and an encrypted disk, one minute each). So a person who only charges something, or changes their mind, need not eject.
+- **`safe` is taken back first.** Before any volume of the disk is opened, for whomever, every file says `not_safe`. It says so for a volume that is open only to be read, too. `not_safe` does not mean that something is being written.
+- **`not_known` is not `safe`.** No volume is open here, but an eject has failed, or an opening that failed can have been open for a moment. (One that surely opened nothing leaves the word as it was.) An environment that has mounted the volume a second time makes the eject fail too, for as long as it has it. It stays so for whoever signs in later, and when the service starts again. Opening a volume and ejecting the disk can settle it.
 - **`failed` stays.** When the disk could not write something, each further eject of it ends `failed` too, until a volume of it is opened again. It ends so too when the service cannot know whether everything was written. The disk stays on. Say that not everything may be on it; the person can still take it out.
 - **A disk that went without a `done`** is in `vanished`. With `was_writing` `yes` or `not_known`, something may be missing on it. With `no`, nothing is. Do not go by `was_open` for that: after an eject that ended `failed`, nothing is open any more, and it still is `not_known`, however much later the disk is taken out.
 - **`failed` with `after_sleep`** is the milder one: the computer slept while the disk was open, and the disk has counted an error since. A good disk can do that for a sleep alone, with nothing lost, but the two cannot be told apart. Say that it is not known whether everything was written, and offer to open the disk and eject it again. If nothing else is wrong, that ends `done`.
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
+- **A copy to a slow stick goes as fast as the stick.** No more than 16 MiB wait in memory for one disk, so the progress of a copy is true but for those, and the `fsync` and the eject after it are short. Two are left out: a USB disk with 10 Gb/s and more, which is fast enough without, and Btrfs, for which the kernel counts apart. There a copy can still seem to end early, so do not leave out the `fsync`.
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
 - **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
 - **After a sleep** it depends on the port. Where it kept its power, the disk is the same one and stays open. Where it lost it, an open disk is gone and comes back as a new attachment, and `vanished` says `during_sleep`. Seen so far: the first on one real computer, with a virtual USB drive (`s2idle`); the second in a virtual machine. Not tried: a laptop, or a real stick on a port that loses its power.
-- **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`.
+- **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`. If the one before it ended in the middle of an opening or an eject, or after an eject that has not ended `done`, the next eject of that disk can say `failed` once though nothing is missing: one `failed` too many is better than one too few.
 
 ## What is not there
 
@@ -93,7 +115,8 @@ Only root and `rouge-disks` may speak to udisks, the disk service under ours. Ea
 | `rouge-disks.conf` (bus) | every program reads the labels and folders of everybody's disks |
 | `60-rouge-disks.rules` (polkit) | the service may open nothing |
 | `mount_options.conf` | a request may ask for a volume from which programs run |
-| `75-rouge-disks.rules` (udev) | the service cannot read a disk, a folder's name comes back, and after a sleep the kernel can take another disk for the same one |
+| `59-rouge-disks.rules` (udev) | an eject of a hard disk in a USB case, one without partitions, can end `failed` with nothing lost: udev asks the disk inside for its name at each event |
+| `75-rouge-disks.rules` (udev) | the service cannot read a disk, a folder's name comes back, after a sleep the kernel can take another disk for the same one, and a copy to a slow stick seems to have ended long before it is there |
 
 The service checks who calls: a person's own program outside a sandbox, and for most calls the person at the screen. It asks udisks for nothing but opening, closing and switching off, and does not take its word for the last two: before `done`, it opens the disk for itself alone, has it written out, and compares the disk's own count of errors.
 

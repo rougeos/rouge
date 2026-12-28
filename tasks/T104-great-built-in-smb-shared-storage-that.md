@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-28T14:34Z
+updated: 2026-12-28T19:18Z
 ---
 
 ## Goal
@@ -82,3 +82,56 @@ The work, in the coordinator's reading:
   - The page is ready for its first reader. What the setting costs in speed is still to be measured.
 - 2026-12-28T14:34Z The page is corrected after its first reader: what is promised and what is only the aim, what comes with which stage, how long falling asleep takes in each case. The details of the service and the passwords are in an appendix.
   - The four questions now have a text of their own that can be read without the page.
+- 2026-12-28T15:09Z Kit's plan for calls on a share (T2381, kit/docs/proposals/shares.md) is agreed. Its nine points about the state file, by number:
+  - 1. Yes. `interrupted` within 2 s, also for a server that hangs. The service asks the server itself, on a connection of its own that touches no file, so nothing of it waits in the kernel.
+  - 2. Yes. Back to `connected` only when one real call on the share was answered.
+  - 3. Yes. The number is kept over an interruption and over a restart of the service, and never given twice.
+  - 4. Yes, Kit's way. A server that answers the service but is slow with its files (disks that start) stays `connected`. 2 s means "say so"; an app of ours ends the call after 30 s.
+  - 5. Yes. From `disconnecting` on, users of the folder have 5 s to let go. Then the answer is `busy`, with the names of the apps.
+  - 6. Yes. A counter for each connection that goes up each time waiting calls were ended by force.
+  - 7. Yes. The file goes when the service ends, also when it ends by a fault. So a missing file means "not known", not "gone". A connection is gone only when a file is there without its number.
+  - 8. Yes, as the draft has it.
+  - 9. Yes to the need. The form comes with the trial of how a single file gets into a sandbox.
+  - The trial that Kit needs first (does a process that wrote to a share and was ended stay until its data has arrived) runs on this task's test server.
+- 2026-12-28T15:33Z Two trials are through, in our own image.
+  - How a single file of a share gets to an app in the sandbox is still to be settled.
+  - A server that hangs or is cut off is known within 2 seconds, by a question of our own that never touches the share. A NAS whose disk only stands still is not called gone.
+  - The four questions are rewritten after their first reader.
+- 2026-12-28T15:38Z Decided by lead-coordinator, 2026-12-28 (D470), on two of the three questions:
+  - Opening folders of this computer from other computers comes later, not in the first version. Using a NAS, a Mac's or a Windows computer's folders comes first, and a server that others can reach gets a security review of its own.
+  - Signing in with a company account (Active Directory and the like) comes later, as a step of its own. Connecting again after a restart, the list of servers nearby and picking a whole project folder come before it.
+  - Which NAS we buy for the lab goes to the owner.
+- 2026-12-28T16:16Z On a shared folder the system's own 'rename, but never replace' does not hold when two programs want one name at the same moment. The way by a second name held in all of 2,000 rounds, so Files takes that one.
+- 2026-12-28T16:17Z Correction from Apps on the preceding entry. The 2,000 attempts tested two people asking for the same new name. They did not test what happens if the original document changes before its old name is removed.
+  - Files will leave Rename and Move unavailable on a share unless the server can perform the entire rename in one step without overwriting a document (D505).
+- 2026-12-28T16:17Z Correction of the line on renaming: Files keeps Rename and Move off on a shared folder: no server tried so far does the whole rename in one step and refuses a name that is taken.
+- 2026-12-28T16:58Z Slow servers, breaks and speed are tried; the design has the results.
+  - A NAS whose disks took up to 28 s to answer gave no app an error. A waiting call is ended only after 30 s without any answer, and never while something waits to be saved.
+  - The settings for the first version held in all 123 breaks: no save stood still for good, and nothing was missing on the server.
+  - Speed was measured on hosted machines, without a real network: encryption costs nothing on Intel and AMD, and on ARM it still carries more than a 2.5 Gb/s cable does.
+  - Not tried yet: a real NAS, large files with breaks, an app in the sandbox.
+- 2026-12-28T17:01Z Decided by os-coordinator, 2026-12-28: the first version encrypts everything that goes to a server, whenever the server can.
+  - A server that cannot encrypt has to sign what it sends. One that takes a password and can do neither is refused.
+  - A place that was encrypted once is never connected without it.
+  - Why now and not in a second step: one rule is simpler for a person than two stages, and on Intel and AMD it is also faster than signing.
+  - What it costs, for a film of 10 GB in the small pieces of the first version, over 10 Gb/s:
+  - Intel or AMD: not protected 9 s, signed 27 to 76 s, encrypted 9 s.
+  - ARM: not protected 9 s, signed 12 to 16 s, encrypted 24 s.
+  - Measured on hosted machines with a cable inside the machine, not on a real network or with a real NAS. Encryption at 2.5 Gb/s was not measured; the slowest figure, 411 MB/s, is more than such a cable carries.
+  - Also decided: a server that hangs but still takes connections can hold a waiting call for up to about 53 s. An order that would shorten this is not in the first version, because the small part with the system's rights gets no right to manage the network for it.
+- 2026-12-28T17:05Z The page on folders on a server is read and approved, with a record of its own for the encryption (D471). It goes onto main after one point is settled; until then the base's own part goes on.
+- 2026-12-28T17:18Z Decided by the OS coordinator, on Kit's question: what happens to unsaved data at sign-out and sleep.
+  - Somebody is there (sign-out, shut-down, Sleep from a menu): the desktop asks first, with the amount and the place.
+  - Lid closed on mains power: nothing is given up; the computer stays awake until the data has arrived, then sleeps.
+  - Lid closed on battery: the only exception. After the gentler steps the wait may be ended by force, and the loss is told at the wake. A laptop awake in a bag would run empty and lose the same data.
+- 2026-12-28T17:34Z The first piece of the code, the small part that connects and lets go, compiles and its first tests pass. Its trial against test servers has begun.
+  - Found by it: with today's kernel, a file name with an umlaut, in Japanese or with an emoji comes out garbled on the server, and such a name made on the server cannot be read here. The kernel lacks one option for it (NLS_UTF8). It goes into the next kernel build; until then no folder on a server is right for such names.
+- 2026-12-28T17:42Z File names in every script: our kernel gets the module it lacks for them, with the twenty-second joint branch. Until then the connecting program refuses to connect rather than garble a name.
+- 2026-12-28T18:20Z The small part that connects a folder on a server and lets go of it stands on a local branch, with the interface of the service to come. The coordinator reads it first; both outside reviews come after that. Nothing is pushed.
+  - Tried on the image in a virtual machine (aarch64), against test servers that encrypt, only sign, are too old, say nothing or go away: 68 checks right in the last whole run, 1 not as expected.
+  - That one: letting go of a server that has gone away can wait in the kernel until it is back, even with nothing left to write. If the waiting calls are ended first, it ends about 35 s after the break (7 of 7). The folder is off the list at once, so the person does not wait.
+  - A server that takes the call and never answers is given up after 25 s.
+  - Not tried: x86_64, a real NAS, and names in every script, which need the next kernel build.
+- 2026-12-28T18:24Z A correction to the entry of 18:20Z: 67 checks were right, not 68. The one taken out was to show that letting go of a folder first sends what still waits. It did not show that, because the program had sent everything already. It is tried anew, and the small part is changed so that it sends first by itself.
+- 2026-12-28T19:14Z Decided by the lead coordinator and recorded as D470 (c679471ad): the first version is for using folders on a server. Opening folders of a Rouge computer from others, and signing in with a company account, come later.
+- 2026-12-28T19:18Z The second reading's points are being repaired.

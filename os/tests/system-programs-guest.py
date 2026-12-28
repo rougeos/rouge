@@ -12,6 +12,7 @@ nothing but a test's own machine does, and set "log" again at the end.
 Prints one JSON object on its last line: {"results": [[id, passed,
 evidence], ...]}. A result passes only if all of its checks ran and held.
 """
+import importlib.util
 import json
 import os
 import pwd
@@ -32,6 +33,10 @@ NR_HUGE = "/proc/sys/vm/nr_hugepages"
 HUGE = False
 RUNTIME = "org.rouge.Test.Platform"
 RESULTS = []
+# flatpak-guest.py, beside this file.
+spec = importlib.util.spec_from_file_location("fg", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fg.py"))
+fg = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fg)
 
 
 def sh(cmd, timeout=600, env=None):
@@ -272,6 +277,7 @@ def sp4(user, home):
                             f"flatpak install --user -y --noninteractive sp org.rouge.Test", timeout=900)
     ev["install"] = out[-800:]
     checks["a Flatpak app installs"] = rc == 0
+    fg.allow(user, "org.rouge.Test")
     step("a Flatpak app runs", "flatpak run --command=sh org.rouge.Test -c 'echo RAN'")
     as_user(user, f"cp /usr/bin/bash {home}/user/sp/shell")
     step("a program in the person's files runs inside the app",

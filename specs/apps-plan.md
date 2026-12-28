@@ -23,6 +23,8 @@ For Files New Window (T1709), verify the focused window’s shortcut, independen
 
 Give each Files window its visible folder name in the dock and window switcher (T2451, T2390). Check that the two names follow their own windows through navigation and restart.
 
+Review **Keep in Dock** on the same folder in the Files list and sidebar (T2417). The preview uses a temporary list. Once the wording is settled, connect both menus to the dock’s list (T774, T780). Ship the dock’s removal command with the Files action that can put a folder back. Removing a shortcut must leave the folder and Favorites intact.
+
 Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Until T2382, rename temporarily uses List and then returns to the previous view.
 
 Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). Check the first frame, selection in active and inactive windows, and that real thumbnails take precedence.
@@ -31,7 +33,7 @@ After T1709, review the [choice between a temporary window and Retry](16-files-a
 
 The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). For Kit 65, show totals, app icons and individual launches where Kit can group them reliably (T1661, T2337, T2412). Verify search and sort after reopening and compare the list with the signed-in account’s apps on a clean image with two accounts active (T853). Keep Quit and Force Quit disabled until the desktop can recheck the selected launches (T1151, T662). Check that collapsing a group clears the selected child, a replacement launch survives confirmation and Quit protects unsaved work.
 
-The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Check the signed package and the installed service grant on both architectures (T2397, T515, T516). Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
+The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Check the signed package and the installed service grant on both architectures (T2397, T515, T516). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
 Check Preview’s transition from pinching to scrolling on a trackpad in T643 iteration 9. Keep zoom continuous through 100%. Compare any jump with the recorded frames before bringing the shared control into the installed viewer (T1118, T1120).
 
@@ -53,7 +55,7 @@ Kit’s combined run 52210602832 passed. The Files and Software changes are on m
 
 Use the [short CI path](../kit/docs/ci.md#a-change-to-our-apps-alone) for eligible changes under `apps/` (T2287). Apps reviews the unit and screen jobs on arm64 and x86_64 and can [land a green run](../agents/ci.md) directly. Mixed changes and missing compatible builds take the full route. Watch the full run on `main` and fix or revert a failing Apps change immediately.
 
-Image 19 includes the Files changes from image 18 and pins Files and Settings to Kit 63 with the compositor repair (T2391, T2432). Open Files from the launcher. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
+The combined image through 21 pins Files and Settings to Kit 64 and includes the compositor repair (T2391, T2432). Open Files from the launcher. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
 
 Check the Files sidebar and drawings together in Kit 64 (T875, T822, T1126). Check that each window keeps its width after a drag and a restart, and that narrowing a window or cancelling a drag leaves that preference alone. In Columns, hide the sidebar with the keyboard and check that Down still selects in the current folder (T2426).
 
@@ -64,7 +66,6 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 ## Later work
 
 - After Kit 65, try **Use as Wallpaper** on one picture in Files once the desktop can keep a copy (T2444, T1528). Check that moving the original leaves the wallpaper in place.
-- Once Kit supports pinning a folder from Files (T774, T780), try **Keep in Dock** in the context menus of local folders in Home and their sidebar shortcuts (T2417). Check that removing a dock shortcut leaves Favorites alone.
 - After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).
 - Keep account access with the system. Settle the [adapter lifetime](adapter-access.md) in T2081 before connecting Mail, Calendar and Contacts. Coordinate the Google provider with Branding (T1951).

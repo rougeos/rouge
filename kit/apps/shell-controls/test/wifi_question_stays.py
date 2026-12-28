@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """The question for a network's password (T2389), opened from the Wi-Fi menu of the bar and of the column,
 in the desktop's own shell surfaces under our compositor. The network is chosen by a press on its row and
-by the keys; the question then stays, a letter typed and Return answer it, and Escape and a press elsewhere
-close it, with the keyboard back where it was. Without a window too, as after the first sign in. The Wi-Fi
-is made up (apps/shell/test/app/wifiQuestionStays.tsx): it joins with whatever was typed, and with nothing
-typed the question stands. In the bar also with the menu's loss of the keyboard heard late, as the question
-is asked for or once it is open (KIT_TEST_LATE_LEAVE, the checks' build): it does not close for that. The compositor's binary as for the column's check. Linux:
+by the keys. In the bar also from the menu reached by the keys alone, the system menu's key and then Right:
+before anything on the bar was pressed, and after (T1790). The question then stays, a letter typed and
+Return answer it, and Escape and a press elsewhere close it, with the keyboard back where it was. Without a
+window too, as after the first sign in. The Wi-Fi is made up (apps/shell/test/app/wifiQuestionStays.tsx): it
+joins with whatever was typed, and with nothing typed the question stands. In the bar also with the menu's
+loss of the keyboard heard late, as the question is asked for or once it is open (KIT_TEST_LATE_LEAVE, the
+checks' build): it does not close for that. The compositor's binary as for the column's check. Linux:
 
     python3 apps/shell-controls/test/wifi_question_stays.py
 
@@ -15,9 +17,9 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import column  # noqa: E402 (it sets the paths to the rest)
-from column import BAR_HEIGHT, DOWN, ENTER, ESC, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
+from column import BAR_HEIGHT, DOWN, ENTER, ESC, RIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
 
-LETTER = 30
+CTRL, LETTER = 29, 30
 
 
 class Traced(column.Desktop):
@@ -59,8 +61,25 @@ class Question:
     def row(self):
         return find_words(self.d.node(f"{self.opener}-menu") or {}, "Studio")
 
+    def walk(self):
+        """The bar's Wi-Fi menu by the keys alone. What went wrong, or None."""
+        self.d.key(CTRL, "press")
+        self.d.key(ESC)
+        self.d.key(CTRL, "release")
+        if not wait_for(lambda: self.d.node("menu-bar-system-menu"), 5):
+            return "no system menu"
+        self.key(RIGHT)
+        return None if wait_for(self.row, 5) else "no menu at Right"
+
     def choose(self, by):
-        """The network chosen in the menu, by a "press" or by the "keys". What went wrong, or None."""
+        """The network chosen in the menu, by a "press" or by the "keys", or by them from the first key on (the
+        "walk"). What went wrong, or None."""
+        if by == "walk":
+            wrong = self.walk()
+            # The menu opens on Wi-Fi's own switch.
+            for code in (DOWN, ENTER) if not wrong else (ESC,):
+                self.key(code)
+            return wrong
         opener = wait_for(lambda: self.d.node(self.opener), 5)
         if not opener:
             return "no opener"
@@ -127,8 +146,11 @@ def run(place, with_window, late=None):
         if not ready:
             return
         back = [window] if window is not None and place == "bar" else []
-        for by in ("press", "keys") if not late else ("press",):
-            wrong = q.choose(by)
+        ways = [("press", "press"), ("keys", "keys")][:1 if late else 2]
+        if place == "bar" and not late:
+            ways = [("walk", "walk"), *ways, ("walk", "walk-after-a-press")]
+        for how, by in ways:
+            wrong = q.choose(how)
             if not judge(f"{at}.by-{by}.opens-and-has-the-keys", not wrong and q.stands(), q, {"wrong": wrong}):
                 continue
             q.key(LETTER)

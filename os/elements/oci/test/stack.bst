@@ -32,6 +32,9 @@ depends:
 # Inter and Fira Code, the desktop's own fonts, in the folder that every
 # program and every sandboxed app reads (tasks T341, T381).
 - rouge/desktop-fonts.bst
+# fcitx5 and its Korean engine (task T2308), which the compositor will start:
+# TEST/dev image only, with the compositor (os/files/product-absent).
+- rouge/typing.bst
 # Our own compositor, rouge-compositor (task T240): the build with the checks'
 # hooks (T1915, T1995), at the path of the one for people. In no product image
 # (the lint job checks).
@@ -123,9 +126,15 @@ depends:
 # run with no window (Files alone). TEST/dev image only for now, as the
 # framework it runs on (os/files/product-absent).
 - apps/files.bst
+# The image's own app installation (task T515): the apps that come with it,
+# sandboxed, and what they run on. In no product image while the framework is
+# not (os/files/product-absent).
+- delivery/core.bst
 - apps/system-apps.bst
 # Settings (T2387), made as Files is; it runs only while it has a window.
 - apps/settings.bst
+# Task Manager (T853), as Settings.
+- apps/task-manager.bst
 # The account service with its test hook (spec 26 section 6.8), for the
 # accounts tests.
 - test/accounts-test-hook.bst

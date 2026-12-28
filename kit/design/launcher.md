@@ -54,7 +54,7 @@ Sources are the systems' own documentation and source code where it exists (GNOM
 - From classic Spotlight: one key, the categories, Command-Down and Up between them, Command-Return to show a file, and B's form (the menu from the bar, its column of category names).
 - From Spotlight 2014: A's form, the preview beside the results, and a panel that keeps one size once it has results.
 - From KRunner and Alfred: C's place (under the middle of the bar), computed answers as ordinary rows, Escape that clears and then closes.
-- From GNOME: a cap per source, and a fixed order of sources (ours: computed, apps, files).
+- From GNOME: a cap per source, and a fixed order of sources (ours: apps, files, computed).
 - From rofi and the Run box: steadiness first; late rows are added under, never above.
 - From PowerToys: naming the trade-off. Ours is not a setting: the first picture waits for no one, and what comes late goes below.
 
@@ -77,7 +77,7 @@ Each is the same behavior and the same results list in a different form, on the 
 Shared by all three:
 
 - **Before anything is typed: the field alone** (recommended), or, as a knob, the six apps opened last with nothing selected, so that Return on an empty field opens nothing by accident.
-- **One character finds apps only;** files from two characters (D175). At most 8 apps and 30 files; past 30, one last row "Show All N in Files". A computed answer comes first, then apps, then files.
+- **One character finds apps only;** files from two characters (D175). At most 8 apps and 30 files; past 30, one last row "Show All N in Files". Apps come first, then files, then a computed answer, so that Return always opens the app that is found.
 - **Ranking within a source:** the whole name, then the start of the name, then the start of a word, then the initials ("ss" finds System Settings), then the text anywhere, then another word for the app ("browser" finds Web). Equal matches by how often the app was opened, or how recently the file changed. No learning yet; that is a later question.
 - **Keys:** the field keeps the focus throughout. Down and Up move the selection (no wrap); Tab and Shift-Tab, or Command-Down and Up, go to the next or previous section's first row; Return opens; Command-Return shows a file in Files; Return on a calculation or a conversion copies the answer; Escape clears the text, and on an empty field closes. A press on a row opens it.
 - **"No Results"** is said only when every source has answered: during the wait for a late source, nothing is shown under the field, so that no message is contradicted by a row a moment later.

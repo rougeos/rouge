@@ -184,7 +184,10 @@ if [ "${1:-}" = check ]; then
     -e '^delivery/cef-ready-made\.bst$' -e '^delivery/web-engine\.bst$' -e '^delivery/web-test-app\.bst$'
     -e '^delivery/web-test-repo\.bst$')
   # Not cached: what composes an image.
-  uncached=(-e '^oci/')
+  uncached=(-e '^oci/'
+    # The image's app installation (T515): about 1.5 GB of copies, made in
+    # minutes from cached pieces; its files are compared in again-image.
+    -e '^delivery/core\.bst$' -e '^delivery/core-files\.bst$')
   # Not compared: what an image is made from (its files are compared in the
   # image).
   uncompared=(-e '^oci/\(.*/\)\?\(filesystem\|init-scripts\|owners\|stack\)\.bst$')
@@ -236,7 +239,7 @@ cache_elements() {
   if [ "${kernel}" = rouge ]; then echo rouge/kernel-licenses.bst; fi
   printf '%s\n' rouge/accounts.bst rouge/session.bst test/accounts-test-hook.bst test/session.bst
   printf '%s\n' rouge/machine-area.bst rouge/computer.bst rouge/bluetooth.bst rouge/network.bst rouge/upower-config.bst rouge/sleep.bst rouge/idle-guard.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/metadata-room.bst rouge/hardening.bst rouge/cannot-start.bst rouge/sound.bst rouge/game-mode.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/locales-left-out.bst rouge/desktop-fonts.bst rouge/emoji-font.bst rouge/not-opened.bst rouge/esp-pieces.bst rouge/system-programs.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/person-net.bst rouge/metadata-room.bst rouge/hardening.bst rouge/cannot-start.bst rouge/sound.bst rouge/game-mode.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/locales-left-out.bst rouge/desktop-fonts.bst rouge/emoji-font.bst rouge/not-opened.bst rouge/esp-pieces.bst rouge/system-programs.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/xdg-desktop-portal-files.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst test/btvirt.bst
   # test/btvirt.bst, the last of these, is in the TEST image only and never in
@@ -259,6 +262,11 @@ cache_elements() {
   echo rouge/image-policy.bst
   # Our own compositor (task T240), TEST/dev image only for now.
   printf '%s\n' rouge/compositor.bst test/compositor-hooks.bst
+  # fcitx5 with its Korean and pinyin engines (task T2308), TEST/dev image only
+  # for now: rouge/typing.bst takes its files from the others, which are built
+  # for that alone.
+  printf '%s\n' rouge/nlohmann-json.bst rouge/libhangul.bst rouge/fcitx5.bst rouge/fcitx5-hangul.bst rouge/typing.bst
+  printf '%s\n' rouge/boost-iostreams.bst rouge/libime.bst rouge/fcitx5-chinese-addons.bst rouge/pinyin-words.bst
   # The desktop's portal backend (task T341), TEST/dev image only: a small
   # Rust build.
   echo services/portal/portal.bst
@@ -273,6 +281,9 @@ cache_elements() {
   # The questions about it (the same task), TEST/dev image only: a small Rust
   # build.
   echo services/permissions/permissions.bst
+  # What answers org.freedesktop.Flatpak (task T2355), in every image: a small
+  # Rust build.
+  echo services/environments/environments.bst
   # The computer's networks (task T898), with what the base gives the service:
   # TEST/dev image only for now; a small Rust build.
   printf '%s\n' services/network/network.bst rouge/network-rights.bst
@@ -307,9 +318,9 @@ cache_elements() {
   echo rouge/power-modes.bst
   # The picture helper (task T675): TEST/dev image only; one crate.
   echo rouge/picture-helper.bst
-  # Our apps in the image (tasks T519, T2387, os/docs/apps.md): Files, the list
-  # of system apps and Settings, TEST/dev image only for now; small, so in this entry.
-  printf '%s\n' apps/files.bst apps/system-apps.bst apps/settings.bst
+  # Our apps in the image (tasks T519, T2387, T853, os/docs/apps.md): Files, the list
+  # of system apps, Settings and Task Manager, TEST/dev image only for now; small, so in this entry.
+  printf '%s\n' apps/files.bst apps/system-apps.bst apps/settings.bst apps/task-manager.bst
   # The framework's Flatpak extension and a TEST app in one repository (task
   # T245), in no image. Only the repository: the elements it is made of
   # are copies of files kept elsewhere, needed again only to make it again.
@@ -355,7 +366,7 @@ case "${what}" in
   again-rust) again_rust ;;
   again-image)
     cache_elements | grep -vxF -f <(again_kernel; again_rust)
-    printf '%s\n' oci/image.bst oci/test/image.bst
+    printf '%s\n' delivery/core-files.bst delivery/core.bst oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;
   *) echo "own-elements: cache, blobs, kernel, vtools, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;

@@ -1813,7 +1813,7 @@ jobs:
             mkdir -p "$r/$(dirname $p)"
             # A folder the image does not have is fine; any other error fails.
             if ! err=$(sudo podman cp "$cid:/$p" "$r/$(dirname $p)/" 2>&1); then
-              echo "$err" | grep -qi "no such file or directory" || { echo "$v: podman cp /$p: $err" >&2; exit 1; }
+              [[ ${err,,} == *"no such file or directory"* ]] || { echo "$v: podman cp /$p: $err" >&2; exit 1; }
             fi
           done
           sudo podman rm -f "$cid" >/dev/null
@@ -2091,7 +2091,7 @@ jobs:
               t=$(mktemp -d); export HOME=$t XDG_CACHE_HOME=$t/cache XDG_CONFIG_HOME=$t/config
               fam=$(fc-match -f "%{family[0]}" sans-serif 2> $t.err)
               n=$(ls -A $t/cache/fontconfig 2>/dev/null | wc -l)
-              fc-conflist 2>> $t.err | grep -q "^+ /etc/fonts/conf.d/52-rouge-fonts.conf:" || { echo "fc-conflist does not read it"; exit 1; }
+              case "$(fc-conflist 2>> $t.err)" in *"+ /etc/fonts/conf.d/52-rouge-fonts.conf:"*) ;; *) echo "fc-conflist does not read it"; exit 1 ;; esac
               [ ! -s $t.err ] || { echo "fontconfig wrote: $(cat $t.err)"; exit 1; }
               [ "$n" = 0 ] || { echo "a first call wrote $n cache files"; exit 1; }
               v=$(ls /usr/lib/fontconfig/cache | sed -n "s/.*\.cache-//p" | sort -u | tr "\n" " ")

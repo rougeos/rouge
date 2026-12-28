@@ -56,7 +56,7 @@ The same unit serves a launch through the bus and a restart after a crash. Nothi
 
 ## An app with no background life
 
-Settings (`com.rougeos.Settings`, `apps/settings`, T2387) ends with its last window. Its element is Files' with less in it:
+Settings (`com.rougeos.Settings`, `apps/settings`, T2387) ends with its last window, and so does Task Manager (`com.rougeos.TaskManager`, `apps/task-manager`, T853). Their elements are Files' with less in them:
 
 - `kit.runsWithoutWindow` is refused, and the unit's `ExecStart` must not have `--windowless`. The framework's command then writes no `After=`, `PartOf=` or `Restart=`;
 - no link in `graphical-session.target.wants`, and no line in the list of system apps;
@@ -190,7 +190,7 @@ A Flatpak is installed in a person's account (`~/config/flatpak`) and nowhere el
 
 An app installed as a Flatpak may not take an id of ours (T527, D227). The list is `/usr/share/rouge/flatpak/reserved-ids` (`os/files/flatpak/reserved-ids`), in every image: one name a line, today `com.rougeos`, which stands for itself and every name under it. Our Flatpak holds to it (`os/patches/flatpak/0007`).
 
-- **Where they come from.** An app, a platform or an extension under such an id is started only from the Flatpak installation the image carries, `/usr/share/rouge/flatpak/core`. That path is compiled in: no variable and no file in `/etc/flatpak/installations.d` moves it. The image has no such installation yet (T515), so today nothing under `com.rougeos` runs as a Flatpak.
+- **Where they come from.** An app, a platform or an extension under such an id is started only from the Flatpak installation the image carries, `/usr/share/rouge/flatpak/core`. That path is compiled in: no variable and no file in `/etc/flatpak/installations.d` moves it. The TEST/dev image carries it (T515, [app-delivery.md](app-delivery.md), "The image's own installation"); no product image does yet.
 - **Their updates.** Until T2312 is built, our apps change with the system's updates only, and a copy from our own source is refused too.
 - **With what.** The app's platform, and the extensions of both, are looked for in that installation alone. `--app-path`, `--app-fd`, `--usr-path`, `--usr-fd` and the portal's forms of them are refused, an empty `/app` included.
 - **Installing.** Nothing under such an id is installed or updated anywhere else. It is refused as soon as the id is known, whether it comes from a source, a `.flatpakref`, a bundle or an image: before a source is added, and before it is downloaded.
