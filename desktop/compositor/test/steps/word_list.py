@@ -181,7 +181,7 @@ def step(hc, renderer, target, work):
         unsaid = told()
         draws()
         at = report()["at"]
-        say(unsaid["text"] == "n" and at == [left + (300 - 180) // 2, top + 200 - 100 - GAP_AT_THE_BOTTOM], f"with no caret it is told what is unfinished, and stands at the bottom of the window: {unsaid.get('text')}, {at}")
+        say(unsaid.get("text") == "n" and at == [left + (300 - 180) // 2, top + 200 - 100 - GAP_AT_THE_BOTTOM], f"with no caret it is told what is unfinished, and stands at the bottom of the window: {unsaid.get('text')}, {at}")
         a("t 0 caret=40,50,2,16 commit picture")
         said = until(lambda: "text" not in (told() or {}))
         draws()
@@ -205,17 +205,18 @@ def step(hc, renderer, target, work):
         written()
         os.kill(int(piece("pid").split()[1]), signal.SIGKILL)
         gone = until(lambda: not shown())
-        types(I)
         piece = hc.ShellProbe(listener)
+        makes(200, 120)
+        time.sleep(0.1)
+        say(gone and not shown(), f"its end takes the list alone, and the next one's is not seen before it is said drawn: {report()}")
+        types(I)
         again = json.loads(piece("feed"))["lines"]
         words = [l["words"] for l in map(json.loads, again) if "words" in l]
         types(TWO)
         r = written()
-        say(gone and words and words[-1]["rows"][0] == "NI1" and r == ["[ni]", "NI2"], f"its end takes the list alone, and the next one is told of the words that are there: {r}, {len(words)}")
+        say(words and words[-1]["rows"][0] == "NI1" and r == ["[ni]", "NI2"], f"and it is told of the words that are there: {r}, {len(words)}")
 
         # A field that becomes a password's with the word still unfinished, and one that is.
-        piece(f"layer {NS} overlay 200 120 00ff00")
-        until(lambda: report()["surface"])
         field((40, 50, 2, 16))
         types(N)
         there = draws()
