@@ -61,7 +61,10 @@ apps = []
 
 
 class Bus:
-    """A private bus. `limits`: of its configuration."""
+    """A private bus, with the limits that a session's has. `limits`: others."""
+
+    LIMITS = {"max_incoming_bytes": 10**9, "max_outgoing_bytes": 10**9, "max_completed_connections": 10**5, "max_connections_per_user": 10**5,
+              "max_names_per_connection": 50000, "max_match_rules_per_connection": 50000, "max_replies_per_connection": 50000}
 
     def __init__(self, name, limits=None):
         self.address = f"unix:path={state}/{name}"
@@ -76,7 +79,7 @@ class Bus:
         with open(self.config, "w") as f:
             f.write(f"<busconfig><type>session</type><listen>{self.address}</listen><policy context='default'>"
                     "<allow send_destination='*' eavesdrop='true'/><allow eavesdrop='true'/><allow own='*'/></policy>"
-                    + "".join(f"<limit name='{name}'>{n}</limit>" for name, n in limits.items()) + "</busconfig>")
+                    + "".join(f"<limit name='{name}'>{n}</limit>" for name, n in (self.LIMITS | limits).items()) + "</busconfig>")
 
 
 class App(Lines):
