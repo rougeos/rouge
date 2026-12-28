@@ -58,6 +58,15 @@ Where the app has a window on the screen the row is Force Quit, as in the dock's
 there is lost. That is read as the menu opens, and again at the press: if a window came meanwhile, Quit ends
 nothing. An app that goes on is said to be so in the place of its name.
 
+## How the person types
+
+A person with a typing method (Korean; T1922) has an item for it before Bluetooth (`src/typingStatus.tsx`): two
+or three letters of the layout, or the method's own letter, and on a press all of them with a check on the one
+that is on. The compositor says which there are and which is on (`typing` on the feed;
+[shell-surfaces.md](../../docs/shell-surfaces.md)), so the item is true whichever way it was changed. It is
+dimmed while the keys type plain letters all the same. Everyone else has no such item. Its check is
+`test/typing_item.py`; its canvas entries are in `src/typing.canvas.tsx`.
+
 ## Known limits
 
 - An app's own menu rows are not in its icon's menu yet: they come with the reader of the apps' menus

@@ -229,7 +229,7 @@ In the first three the Returns come after the text that was typed after them, an
 | Chromium, Electron and ours, each | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 - **All at once,** with no pause: Qt 6 was wrong 8 times, Firefox 6 and GTK 3 twice. With either wait none was, in any of the seven.
-- **A person does not feel it** in an app that answers: 40 ms after a Return a key's text is in the app as soon as without it, in the six that are not ours. In ours that was not measured; the key waited about 2 ms there, and less in the others.
+- **A person does not feel it** in an app that answers: 40 ms after a Return a key's text is in the app as soon as without it, in the six that are not ours. In ours a letter is on the screen 8 ms after its key with no method on, 12 with one, and 19 right behind a Return [M].
 - **An app that never answers** costs the longest wait once. After that nothing waits until it answers again.
 - **GTK 4 needs it in English too,** with the method off, once a person has added one: its letters go as text then (section 5). In the other apps nothing waits so with the method off.
 - **A person who goes on to something else waits for no app.** A click, Escape, or a key with Command, Control or Option ends the wait at once, and so do another window and the lock. In the seven apps, each standing still, it was over within 1 ms of a click or Escape, and within 11 ms of the others, which were looked at only every 10 ms [M].
@@ -414,7 +414,7 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 2 | fcitx5 on its line, in its limits | Stopped, killed and sending nonsense in the middle of a word; the limits seen from inside; nothing typed in any log | medium |
 | 2b | Text after a Return waits for the app, 1 s at the most, and for none after a click, Escape or a shortcut (section 6) | A trial in the real apps, with the time from a key to its text, with and without; an app that is busy, and one that never answers; each early end | small |
 | 3a | The person's list, Control-Space and the key marked 한/영; the system's question is refused as a whole (section 4) | With a choice and with none; keys that wait; a switch between two people; three ends in a minute | medium |
-| 3b | Korean: the item, the menu | A person's day: apps, lock, a password, a game, two people | small |
+| 3b | The item and its menu (built). Seen by a person: with the list of words, piece 4 | A person's day: apps, lock, a password, a game, two people | small |
 | 4 | The list of words, after its design round; pinyin | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
 | 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
 | 6 | Zhuyin, and Traditional from pinyin | As 4, with these | small |
@@ -479,6 +479,7 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52323499612](https://github.com/rougeos/rouge/actions/runs/52323499612) | The same: Firefox, Chromium, Electron, ours | None of 48 in each |
 | [52326085763](https://github.com/rougeos/rouge/actions/runs/52326085763) | What ends the wait at once: GTK 3, GTK 4, Qt 6 | Each of the five, 5 times of 5. For the other four apps it does not count: the script's click took the field away |
 | [52328890857](https://github.com/rougeos/rouge/actions/runs/52328890857) | The same: Firefox, Chromium, Electron, ours | The same, all 5 of 5. In Firefox the Return was lost in most |
+| [52349104434](https://github.com/rougeos/rouge/actions/runs/52349104434) | The desktop's own program under our compositor, with a stand-in for fcitx5: the item in the bar, and the time from a letter's key to a picture that has it, in our own app | All 6 points. 8 ms with no method, 12 with one, 19 right behind a Return |
 
 **Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; fcitx5 with our compositor as the base will build it (tried with Fedora's and, in its limits, Ubuntu's older one); pinyin and zhuyin from our compositor, and in its limits; any of this on a real computer; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
