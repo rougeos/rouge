@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""At no drawn frame is more of a zoom view's content out of the view than its edges allow (T1118).
+"""In no drawn frame is a zoom view's content out of the view, or far from where it just was (T1118).
 
 Under our compositor, headless with its test input, the fingers of test/app/zoomJump.tsx pinch,
 scroll, fling and rest, and keys ask for zooms, make the view smaller and give the content another
@@ -7,10 +7,14 @@ shape; the frame recorder (KIT_SCROLL_RECORD) says where every drawn frame has t
 each axis, in every frame:
 
 - content no longer than the view is within it, one longer leaves no gap inside an edge. What is
-  out by more than that only gets smaller, but for what the fingers themselves scroll past an edge,
-  which is never more than the rubber band;
+  out by more than that only gets smaller, but for what the fingers scroll past an edge: that is
+  the stretch of any scroll area, and no more;
 - content that fits is centered, or nearer the center than in the frame before;
+- content moves no further than a zoom about some point of the view takes it, and what the
+  fingers scrolled, or their glide;
 - at rest it is where the rule puts it.
+
+And a way is drawn in many frames, not in the one at its end.
 
 Named cases, then random sequences from a fixed seed: `ZOOM_SEED`, `ZOOM_SEQUENCES` (how many),
 `ZOOM_ONLY` (the numbers of those to run alone, commas). A failed sequence prints what it did.
@@ -32,9 +36,21 @@ BUNDLE = os.path.join(HERE, "app", "dist", "zoomJump.mjs")
 SEED = int(os.environ.get("ZOOM_SEED", "2718"))
 SEQUENCES = int(os.environ.get("ZOOM_SEQUENCES", "200"))
 ONLY = [int(n) for n in os.environ.get("ZOOM_ONLY", "").split(",") if n]
-# Points: what a whole pixel and f32 rounding leave; the rubber band of a scroll area at most.
+# Points: what a whole pixel and f32 rounding leave.
 EPS = 1.5
-BAND = 140.0
+# The stretch past an edge (rune's ScrollPhysics::APPKIT_NATIVE): how much of a pull shows at first;
+# it tends to the view's length. And how far the fastest glide, 20,000 points a second, runs past an
+# edge: 0.31 of its speed over 12.5 a second and e.
+STRETCH = 0.075
+GLIDE_PAST = 183.0
+GLIDE_MOST = 20000.0
+# Points that a frame may move beyond what explains it: the fingers' last movement is drawn a frame
+# later than it is told, and a pan during a way is at another scale.
+STRAY = 10.0
+# A way in fewer frames than this, or with more of it than this in one, was not drawn as it went.
+# It takes 480 ms: 29 frames at 60 a second, about 20 on the runners.
+WAY_FRAMES = 8
+WAY_SHARE = 0.5
 # How long no frame is drawn when everything stands.
 STILL_S = 0.3
 KEYS = {"f": 33, "1": 2, "2": 3, "5": 6, "3": 4, "r": 19, "p": 25}
@@ -54,10 +70,14 @@ class Stand:
         self.window = wait_for(lambda: flick.the_window(self.ctl), 10)
         self.read_to = 0
         self.frames = []
+        # What the fingers scrolled since the last frame, each way counted, and whether they came
+        # down or lifted.
+        self.wheel, self.phases = [0.0, 0.0], set()
         # What was done since the last `begin`, for the report of a failure.
         self.did = []
+        # The pointer moved during a pinch, which takes the content with it.
+        self.is_pointed = False
         self.is_small = self.is_tall = False
-        self.at = (324.0, 225.0)
 
     def read(self):
         """The frames drawn since the last read."""
@@ -72,8 +92,12 @@ class Stand:
         self.read_to += len(data)
         for line in data.splitlines():
             r = json.loads(line)
-            if r["k"] == "zoom":
-                new.append(r["view"])
+            if r["k"] == "ev":
+                self.wheel = [self.wheel[0] + abs(r["dx"]), self.wheel[1] + abs(r["dy"])]
+                self.phases.add(r["phase"])
+            elif r["k"] == "zoom":
+                new.append(dict(r["view"], t=r["t"], wheel=self.wheel, phases=self.phases))
+                self.wheel, self.phases = [0.0, 0.0], set()
         self.frames += new
         return new
 
@@ -91,7 +115,6 @@ class Stand:
             raise RuntimeError(f"{cmd} {more}: {r}")
 
     def point(self, x, y):
-        self.at = (x, y)
         self.did.append(f"point {x:.0f},{y:.0f}")
         self.send("test_motion", x=self.window["x"] + x, y=self.window["y"] + y)
 
@@ -139,6 +162,7 @@ class Stand:
         no frame from before the begin to after the end."""
         self.did.append(f"pinch to {scales[-1]:.3g} in {len(scales)}, gaps {[round(g) for g in gaps]}"
                         + (", moving" if moves else "") + (", pointer moving" if points else "") + (", within one frame" if is_held else ""))
+        self.is_pointed |= bool(points)
         pids = family(self.app.p.pid) if is_held else []
         for pid in pids:
             os.kill(pid, signal.SIGSTOP)
@@ -215,51 +239,78 @@ def measure(frame):
     return out, off, at
 
 
-def band(frame):
-    """How far past an edge the view's own place is, which two fingers that do not pinch scrolled
-    there: on its way there, content may show as much."""
-    if frame["pinched"]:
-        return [0.0, 0.0]
-    c, v = frame["content"], frame["view"]
-    natural = (900, 1200) if c[3] > c[2] else (1440, 960)
-    out = [0.0, 0.0]
-    for i in (0, 1):
-        size, at, port = natural[i] * frame["scale"], frame["at"][i], v[2 + i]
-        if size > port + 0.5:
-            out[i] = max(at, port - at - size, 0.0)
-    return out
+def stretched(pull, port):
+    """What shows of a `pull` past an edge, and what was pulled where that much shows."""
+    return pull * STRETCH / (1 + pull * STRETCH / port)
 
 
-def judge(frames, is_at_rest=True):
-    """The first frame that breaks the rule, or none; `frames[0]` is one at rest."""
+def pulled(shown, port):
+    shown = min(shown, 0.99 * port)
+    return shown / (STRETCH * (1 - shown / port))
+
+
+def judge(frames, is_at_rest=True, is_pointed=False):
+    """The frames that break a rule, in order; `frames[0]` is one at rest."""
     was = None
+    # Along each axis: how far the fingers pulled at most, had all of it been past an edge, and
+    # their fastest, in points a second.
+    pull, fastest = [0.0, 0.0], [0.0, 0.0]
     for n, frame in enumerate(frames):
         if frame["view"] is None or frame["content"][2] <= 0:
             continue
         out, off, at = measure(frame)
+        if was:
+            before, was_out, was_off, was_at = was
+            after = max(frame["t"] - before["t"], 0.001)
+            is_gliding = frame["source"] in ("Momentum", "EdgeReturn") or "ended" in frame["phases"]
+            is_theirs = is_gliding or frame["source"] == "Direct"
+            is_taken = frame["pinches"] > before["pinches"] or frame["commands"] > before["commands"]
+            # Another view or another content is laid out at once, and between two pinches in one
+            # frame it may have been anywhere within the edges.
+            is_anew = (before["view"][2:] != frame["view"][2:] or abs(shape(before) - shape(frame)) > 0.01
+                       or frame["pinches"] - before["pinches"] + before["pinched"] > 1 or (is_pointed and frame["pinched"]))
         for i in (0, 1):
-            said = None
-            if was:
-                was_frame, was_out, was_off, _ = was
-                # What the fingers, or the glide after them, scrolled in this frame.
-                is_theirs = frame["source"] in ("Direct", "Momentum")
-                went = abs(frame["offset"][i] - was_frame["offset"][i]) if is_theirs else 0.0
-                if out[i] > max(was_out[i] + went, band(frame)[i]) + EPS:
-                    said = "more out"
-                elif out[i] > max(BAND, was_out[i]) + EPS:
-                    said = "past the rubber band"
-                elif off[i] is not None and was_off[i] is not None and off[i] > was_off[i] + went + EPS:
-                    said = "away from the center"
+            if not was:
+                continue
+            port, said = frame["view"][2 + i], None
+            fingers = before["wheel"][i] + frame["wheel"][i]
+            if "began" in frame["phases"] or is_taken:
+                pull[i], fastest[i] = pulled(was_out[i], port) if "began" in frame["phases"] else 0.0, 0.0
+            pull[i] += frame["wheel"][i]
+            fastest[i] = min(max(fastest[i], fingers / max(after, 0.008)), GLIDE_MOST)
+            past = is_theirs * stretched(pull[i], port) + is_gliding * GLIDE_PAST * fastest[i] / GLIDE_MOST
+            # A zoom by `grown` about a point of the view leaves the edge between these two.
+            grown = frame["content"][2 + i] / before["content"][2 + i]
+            ends = sorted((was_at[i] * grown, was_at[i] * grown + port * (1 - grown)))
+            moved = max(ends[0] - at[i], at[i] - ends[1], 0.0)
+            explained = 1.05 * fingers + abs(out[i] - was_out[i]) + is_gliding * 2 * fastest[i] * after
+            if out[i] > max(was_out[i], past) + EPS:
+                said = "out of the view"
+            elif off[i] is not None and was_off[i] is not None and off[i] > was_off[i] + fingers + EPS:
+                said = "away from the center"
+            elif not is_anew and moved > explained + STRAY:
+                said = "jumped"
             if said:
-                return {"why": said, "frame": n, "of": len(frames), "axis": "xy"[i], "out": round(out[i], 1), "before": round(was[1][i], 1),
-                        "at": [round(v, 1) for v in at], "size": [round(v) for v in frame["content"][2:]], "view": [round(v) for v in frame["view"][2:]],
-                        "offset": [round(v) for v in frame["offset"]], "fix": [round(v) for v in frame["fix"]], "pinched": frame["pinched"], "source": frame["source"]}
+                yield {"why": said, "frame": n, "of": len(frames), "axis": "xy"[i], "out": round(out[i], 1), "before": round(was_out[i], 1), "past": round(past, 1),
+                       "jumped": round(moved, 1), "fingers": round(fingers, 1), "from": [round(v, 1) for v in was_at], "at": [round(v, 1) for v in at],
+                       "size": [round(v) for v in frame["content"][2:]], "view": [round(v) for v in frame["view"][2:]], "offset": [round(v) for v in frame["offset"]],
+                       "fix": [round(v) for v in frame["fix"]], "pinched": frame["pinched"], "source": frame["source"], "t": round(frame["t"], 3)}
         was = (frame, out, off, at)
     if is_at_rest and was:
         _, out, off, at = was
         if max(out) > EPS or any(o is not None and o > EPS for o in off):
-            return {"why": "at rest", "out": [round(v, 1) for v in out], "off center": [o and round(o, 1) for o in off], "at": [round(v, 1) for v in at]}
-    return None
+            yield {"why": "at rest", "out": [round(v, 1) for v in out], "off center": [o and round(o, 1) for o in off], "at": [round(v, 1) for v in at]}
+
+
+def shape(frame):
+    return frame["content"][3] / frame["content"][2]
+
+
+def way(frames):
+    """How many sizes a way was drawn in, and the most of it that one frame took."""
+    sizes = [f["content"][2] for f in frames]
+    steps = [abs(b - a) for a, b in zip(sizes, sizes[1:])]
+    return sum(step > 0 for step in steps), max(steps, default=0.0) / max(abs(sizes[-1] - sizes[0]), 1e-6)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -290,12 +341,12 @@ def named():
         yield f"300% far corner, pinched small, {how}", lambda s: zoomed(s, "3", (-3000, -3000)), lambda s, h=is_held: s.pinch(ramp(0.05, 8), is_held=h)
     yield "quick pinches in and out, no pause", zoomed, lambda s: [s.pinch(ramp(to, 4), gaps=(8,)) for to in (0.3, 3, 0.2, 5, 0.1)]
     yield "a pinch during the spring of the one before", zoomed, lambda s: (s.pinch(ramp(0.1, 4)), s.wait(60), s.pinch(ramp(6, 5)), s.wait(60), s.pinch(ramp(0.2, 5)))
-    yield "a pinch during a glide", lambda s: zoomed(s, pan=(0, 0)), lambda s: (s.fling(-900, -600), s.wait(30), s.pinch(ramp(0.2, 10)))
-    yield "a pinch during a glide into an edge", lambda s: zoomed(s, pan=(0, 0)), lambda s: (s.fling(2500, 1800), s.wait(60), s.pinch(ramp(0.1, 10)))
+    yield "a pinch during a glide", lambda s: zoomed(s, pan=(0, 0)), lambda s: (s.fling(-300, -200), s.wait(30), s.pinch(ramp(0.2, 10)))
+    yield "a pinch during a glide into an edge", lambda s: zoomed(s, pan=(0, 0)), lambda s: (s.fling(600, 430), s.wait(60), s.pinch(ramp(0.1, 10)))
     yield "two fingers that move while they pinch", zoomed, lambda s: s.pinch(ramp(0.1, 20), moves=((14, 9), (-3, 12)))
     yield "two fingers that move far while they spread", zoomed, lambda s: s.pinch(ramp(4, 12), moves=((60, 40),))
-    yield "a pinch ending in a fling", zoomed, lambda s: (s.pinch(ramp(0.6, 6)), s.fling(1200, 900))
-    yield "a pinch out ending in a fling", zoomed, lambda s: (s.pinch(ramp(0.15, 6)), s.fling(-1500, -900))
+    yield "a pinch ending in a fling", zoomed, lambda s: (s.pinch(ramp(0.6, 6)), s.fling(300, 220))
+    yield "a pinch out ending in a fling", zoomed, lambda s: (s.pinch(ramp(0.15, 6)), s.fling(-380, -220))
     yield "uneven times", zoomed, lambda s: s.pinch(ramp(0.12, 18), gaps=UNEVEN)
     for where, place in CORNERS.items():
         yield f"the center of the pinch at the {where}", zoomed, lambda s, p=place: (s.point(*p), s.pinch(ramp(0.15, 8)), s.wait(80), s.pinch(ramp(7, 8)))
@@ -308,8 +359,12 @@ def named():
     yield "tall content, to 50% from the near corner", lambda s: (s.key("p"), s.settle(), zoomed(s, "3", (3000, 3000))), lambda s: s.key("5")
     yield "tall content, pinched small from a corner", lambda s: (s.key("p"), s.settle(), zoomed(s, "3", (-3000, -3000))), lambda s: s.pinch(ramp(0.05, 8))
     yield "past the near edge, then pinched small", lambda s: zoomed(s, pan=(0, 0)), lambda s: (s.pan(3000, 3000, is_lifted=False), s.pan(-0.1, 0, steps=1, is_lifted=False), s.pan(1500, 1000, steps=6, is_lifted=False), s.pinch(ramp(0.1, 20)), s.lift())
-    yield "past the near edge, lifted, pinched on its way back", lambda s: zoomed(s, pan=(0, 0)), lambda s: (s.fling(2500, 1800, steps=10), s.wait(30), s.pinch(ramp(0.1, 20)))
-    yield "scrolled on right after a pinch", zoomed, lambda s: (s.pinch(ramp(0.4, 8)), s.pan(400, 300, steps=10))
+    yield "past the near edge, lifted, pinched on its way back", lambda s: zoomed(s, pan=(0, 0)), lambda s: (s.fling(900, 650, steps=10), s.wait(30), s.pinch(ramp(0.1, 20)))
+    for where, by in (("back", (160, 120)), ("on", (-160, -120))):
+        yield f"scrolled {where} right after a pinch in", lambda s: None, lambda s, by=by: (s.pinch(ramp(3, 6)), s.pan(*by, steps=10))
+        yield f"scrolled {where} right after a pinch out", zoomed, lambda s, by=by: (s.pinch(ramp(0.6, 8)), s.pan(*by, steps=10))
+        yield f"scrolled {where} from before a pinch's end", zoomed, lambda s, by=by: (s.pinch(ramp(1.4, 8), moves=((by[0] / 20, by[1] / 20),)), s.pan(*by, steps=12))
+        yield f"scrolled {where} while a command is on its way", zoomed, lambda s, by=by: (s.key("3"), s.wait(20), s.pan(*by, steps=14))
     yield "a command while a pinch springs back", zoomed, lambda s: (s.pinch(ramp(0.02, 8)), s.wait(20), s.key("2"), s.wait(40), s.key("f"))
     yield "a command within the frame of a pinch's end", zoomed, lambda s: (s.pinch(ramp(0.3, 4)), s.key("3"))
     yield "control and the wheel, out from a corner", lambda s: zoomed(s, "3", (-3000, -3000)), lambda s: s.wheel_zoom(-12)
@@ -318,8 +373,9 @@ def named():
 def sequence(s, rng):
     """A few gestures one after another, as they fall."""
     def place():
-        x = rng.choice((3, 645, 324, rng.uniform(3, 645)))
-        y = rng.choice((3, 447, 225, rng.uniform(3, 447)))
+        w, h = (448, 350) if s.is_small else (648, 450)
+        x = rng.choice((3, w - 3, w / 2, rng.uniform(3, w - 3)))
+        y = rng.choice((3, h - 3, h / 2, rng.uniform(3, h - 3)))
         return (x, y)
 
     def gaps():
@@ -334,10 +390,10 @@ def sequence(s, rng):
         s.pinch(ramp(to, rng.choice((1, 2, 3, 5, 8, 14, 22))), gaps(), moves, points, rng.random() < 0.1)
 
     def pan():
-        s.pan(rng.uniform(-900, 900), rng.uniform(-700, 700), rng.randint(1, 10), gaps(), rng.random() < 0.8)
+        s.pan(rng.uniform(-500, 500), rng.uniform(-400, 400), rng.randint(4, 14), gaps(), rng.random() < 0.8)
 
     def fling():
-        s.fling(rng.uniform(-2500, 2500), rng.uniform(-2000, 2000), rng.randint(2, 8))
+        s.fling(rng.uniform(-600, 600), rng.uniform(-500, 500), rng.randint(3, 8))
 
     def command():
         s.key(rng.choice("fff1253"))
@@ -360,19 +416,17 @@ def sequence(s, rng):
     s.lift()
 
 
-def run(s, name, start, act):
-    """Does one case and judges its frames; the detail of what was wrong, or none."""
+def run(s, start, act):
+    """Does one case and judges its frames: how many there were, and what was wrong, or none."""
     start(s)
     s.settle()
     k = len(s.frames) - 1
-    s.did = []
+    s.did, s.is_pointed = [], False
     act(s)
     s.settle()
     frames = s.frames[max(k, 0):]
-    if len(frames) < 2:
-        return {"why": "nothing drawn", "did": s.did}
-    wrong = judge(frames)
-    return wrong and dict(wrong, did=s.did)
+    wrong = next(judge(frames, is_pointed=s.is_pointed), None)
+    return len(frames) - 1, wrong and dict(wrong, did=s.did)
 
 
 def main():
@@ -397,18 +451,35 @@ def main():
         # The input arrives: a pinch changes the scale and two fingers scroll.
         before = s.frames[-1]
         s.pinch(ramp(3, 6))
+        s.settle()
+        pinched = s.frames[-1]
         s.pan(-100, -100)
         s.settle()
         after = s.frames[-1]
-        check("zoom.jump.input", after["scale"] > 2 * before["scale"] and max(after["offset"]) > 50,
-              {"scale": [before["scale"], after["scale"]], "offset": after["offset"]})
+        moved = [abs(after["content"][i] - pinched["content"][i]) for i in (0, 1)]
+        check("zoom.jump.input", pinched["scale"] > 2 * before["scale"] and min(moved) > 50,
+              {"scale": [before["scale"], pinched["scale"]], "scrolled": moved})
+        if failures:
+            return len(failures)
+        # Every other check is of the frames there are. A way drawn in one frame, at its end, would
+        # pass them all.
+        ways = []
+        for k in "3f2f3":
+            s.settle()
+            start = len(s.frames) - 1
+            s.key(k)
+            s.settle()
+            ways.append(way(s.frames[start:]))
+        many, most = sorted(w[0] for w in ways)[2], sorted(w[1] for w in ways)[2]
+        check("zoom.jump.a way is drawn as it goes", many >= WAY_FRAMES and most <= WAY_SHARE,
+              {"sizes drawn": [w[0] for w in ways], "most in one frame": [round(w[1], 2) for w in ways]})
         if not ONLY:
             for name, start, act in named():
                 s.reset()
-                wrong = run(s, name, start, act)
-                check(f"zoom.jump.{name}", not wrong, wrong or {})
+                many, wrong = run(s, start, act)
+                check(f"zoom.jump.{name}", many and not wrong, wrong or {"frames": many})
         if SEQUENCES or ONLY:
-            bad = []
+            bad, still, drawn = [], [], 0
             s.reset()
             numbers = ONLY or range(SEQUENCES)
             for count, i in enumerate(numbers):
@@ -416,13 +487,18 @@ def main():
                 # So that a sequence does not depend on all before it.
                 if count % 5 == 0 or ONLY:
                     s.reset()
-                wrong = run(s, i, lambda _: None, lambda s: sequence(s, rng))
+                many, wrong = run(s, lambda _: None, lambda s: sequence(s, rng))
+                drawn += many
+                # Nothing to do for a scroll of content that fits, or Fit in Fit; but not for many.
+                if not many:
+                    still.append(i)
                 if wrong:
                     bad.append(i)
                     if len(bad) <= 6:
                         print("zoom.jump.random", json.dumps(dict(wrong, sequence=i)), flush=True)
                     s.reset()
-            check("zoom.jump.random", not bad, {"seed": SEED, "sequences": len(numbers), "wrong": len(bad), "which": bad[:40]})
+            check("zoom.jump.random", not bad and len(still) <= len(numbers) / 5,
+                  {"seed": SEED, "sequences": len(numbers), "frames": drawn, "wrong": len(bad), "which": bad[:40], "drew nothing": still})
         check("zoom.jump.app-alive", s.app.p.poll() is None and "panicked" not in open(s.app.err_path, errors="replace").read(), {})
     finally:
         if s:
