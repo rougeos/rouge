@@ -46,6 +46,7 @@ pub mod password_calls;
 pub mod picture;
 pub mod props;
 pub mod protocol;
+pub mod recovery_keys;
 pub mod record;
 pub mod reorder;
 pub mod review;

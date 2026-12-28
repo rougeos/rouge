@@ -276,13 +276,25 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             paint::apply_text(e, &st, &inh2, dark)
         }
         Kind::Text | Kind::Raw => {
-            let t = p.text.clone().unwrap_or_default();
+            // A recovery key is drawn from the framework's own store, which the tree does not have
+            // (kit_core::recovery_keys), and is not selected, whatever its classes say.
+            let t = match p.recovery_key {
+                Some(key) => {
+                    st.select = None;
+                    kit_core::recovery_keys::text(key).map_or_else(String::new, |k| k.as_str().to_owned())
+                }
+                None => p.text.clone().unwrap_or_default(),
+            };
             crate::script_fonts::prepare(&t);
             let mut e = text(t.clone()).font(paint::text_style(&ts));
             // An underlined text: the underline in its own colour, under all of it.
             if inh2.ul == Some(true) && !t.is_empty() {
                 let ink = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
                 e = e.spans(vec![rune::Span::new(0, t.len()).underline(color(ink))]);
+            }
+            if p.recovery_key.is_some() {
+                // A screen reader says it letter by letter, in its groups.
+                e = e.label(kit_core::recovery_keys::spelled(&t).to_string()).description(kit_core::recovery_keys::MARK.to_owned());
             }
             paint::apply_text(e, &st, &inh2, dark)
         }
@@ -578,7 +590,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(l) = &p.label {
         e = e.label(l.clone())
     }
-    if let Some(d) = &p.description {
+    // A recovery key's description is the framework's own mark, which nothing takes the place of.
+    if let Some(d) = &p.description
+        && p.recovery_key.is_none()
+    {
         e = e.description(d.clone())
     }
     if p.mixed {
@@ -1006,6 +1021,39 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     })
 }
 
+/// After a frame was drawn: the recovery keys that it shows whole count as read from here on
+/// (kit_core::recovery_keys). Asked of what the frame's own elements showed, so a key that its element was
+/// only given since does not, and neither does one that is cut, scrolled or clipped in any part.
+pub(crate) fn keys_drawn(rt: &rune::Runtime<Host>) {
+    if !kit_core::recovery_keys::any_undrawn() {
+        return;
+    }
+    for e in rt.elements() {
+        let Some(shown) = &e.text else { continue };
+        if !e.exiting && e.opacity * e.layer_opacity > 0.0 && is_whole(&e) {
+            kit_core::recovery_keys::drawn(shown);
+        }
+    }
+}
+
+/// Whether all of the element's box is inside its clips, and all of its text inside the box. A number that
+/// is none says no.
+fn is_whole(e: &rune::ElementInfo) -> bool {
+    // Half a point, for what layout and clips round apart.
+    const SLACK: f32 = 0.5;
+    let [x, y, w, h] = e.rect;
+    let [vx, vy, vw, vh] = e.visible;
+    let [left, top, right, bottom] = e.inset;
+    w >= 1.0
+        && h >= 1.0
+        && vx <= x + SLACK
+        && vy <= y + SLACK
+        && vx + vw >= x + w - SLACK
+        && vy + vh >= y + h - SLACK
+        && !e.text_cut
+        && e.text_size.is_some_and(|[tw, th]| tw <= w - left - right + SLACK && th <= h - top - bottom + SLACK)
+}
+
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     let tree = h.tree();
@@ -1155,4 +1203,40 @@ pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     return crate::popups::poll(_h, _tx);
     #[cfg(not(feature = "overlay-surfaces"))]
     false
+}
+
+#[cfg(test)]
+mod whole_tests {
+    use super::is_whole;
+    use rune::ElementInfo;
+
+    /// A box of 100 by 20 with 2 points of inset at each side, all of it seen, and its text inside.
+    fn seen() -> ElementInfo {
+        ElementInfo {
+            rect: [10.0, 10.0, 100.0, 20.0],
+            visible: [10.0, 10.0, 100.0, 20.0],
+            inset: [2.0; 4],
+            text_size: Some([96.0, 16.0]),
+            ..ElementInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_text_is_whole_with_all_of_its_box_seen_and_all_of_it_in_the_box() {
+        assert!(is_whole(&seen()));
+        for (how, e) in [
+            ("cut off", ElementInfo { text_cut: true, ..seen() }),
+            ("wider than its box", ElementInfo { text_size: Some([97.0, 16.0]), ..seen() }),
+            ("taller than its box", ElementInfo { text_size: Some([96.0, 17.0]), ..seen() }),
+            ("of no measure", ElementInfo { text_size: None, ..seen() }),
+            ("a box of no size", ElementInfo { rect: [10.0, 10.0, 0.0, 20.0], ..seen() }),
+            ("clipped at the left", ElementInfo { visible: [11.0, 10.0, 99.0, 20.0], ..seen() }),
+            ("clipped at the top", ElementInfo { visible: [10.0, 11.0, 100.0, 19.0], ..seen() }),
+            ("clipped at the right", ElementInfo { visible: [10.0, 10.0, 99.0, 20.0], ..seen() }),
+            ("clipped at the foot", ElementInfo { visible: [10.0, 10.0, 100.0, 19.0], ..seen() }),
+            ("a number that is none", ElementInfo { visible: [10.0, 10.0, f32::NAN, 20.0], ..seen() }),
+        ] {
+            assert!(!is_whole(&e), "{how}");
+        }
+    }
 }

@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import type { RecoveryKey as RecoveryKeyHandle } from "@rouge-kit/react";
+import { RecoveryKey } from "@rouge-kit/react/recovery-key";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
@@ -462,6 +464,17 @@ export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<
       await rm(folder, { recursive: true, force: true });
     },
   };
+}
+
+/** A recovery key that is made up, for a canvas entry that shows one (`RecoveryKeyText`). */
+export function fakeRecoveryKey(text: string): RecoveryKeyHandle {
+  return new RecoveryKey(text);
+}
+
+/** As a page that draws the key: a test with no window says so before `confirm`, which is refused as
+ *  `notShown` for a key that was never on screen. Of a stand-in's key alone. */
+export function showRecoveryKey(key: RecoveryKeyHandle): void {
+  key.wire();
 }
 
 export interface FakeAccounts {

@@ -48,26 +48,33 @@ struct Listed {
     socket: &'static str,
     method: &'static str,
     passwords: &'static [Typed],
+    /// Its answer has a recovery key, which is read here and never given to the app
+    /// ([`crate::recovery_keys`]).
+    makes_key: bool,
 }
 
 const fn accounts(method: &'static str, passwords: &'static [Typed]) -> Listed {
-    Listed { interface: "com.rougeos.Accounts", socket: "/run/rouge/accounts-ask", method, passwords }
+    Listed { interface: "com.rougeos.Accounts", socket: "/run/rouge/accounts-ask", method, passwords, makes_key: false }
+}
+
+const fn accounts_key(method: &'static str, passwords: &'static [Typed]) -> Listed {
+    Listed { makes_key: true, ..accounts(method, passwords) }
 }
 
 /// The password here is the network's: typed once, since the network says whether it is the right one.
 const fn network(method: &'static str) -> Listed {
-    Listed { interface: "com.rougeos.Network", socket: "/run/rouge-network/socket", method, passwords: &[OWN] }
+    Listed { interface: "com.rougeos.Network", socket: "/run/rouge-network/socket", method, passwords: &[OWN], makes_key: false }
 }
 
 /// Every call that takes a password.
 const CALLS: [Listed; 11] = [
     accounts("SetPassword", &[OWN, new("new_password")]),
-    accounts("NewRecoveryKey", &[OWN]),
+    accounts_key("NewRecoveryKey", &[OWN]),
     accounts("RemoveOwn", &[OWN]),
-    accounts("Add", &[OWN, new("first_password")]),
+    accounts_key("Add", &[OWN, new("first_password")]),
     accounts("Remove", &[OWN]),
     accounts("SetAdministrator", &[OWN]),
-    accounts("Protect", &[OWN]),
+    accounts_key("Protect", &[OWN]),
     accounts("Unprotect", &[OWN]),
     accounts("ResetPassword", &[OWN, new("new_password")]),
     network("Join"),
@@ -137,6 +144,12 @@ impl PasswordCall {
         // `{` alone, or `{` and what a comma belongs before.
         let others = if text.len() > 1 { text.replacen('{', ",", 1) } else { String::new() };
         Ok(PasswordCall { listed, fields: found, others })
+    }
+
+    /// Its answer has a recovery key: whoever has the connection reads it with
+    /// [`crate::recovery_keys::read_answer`].
+    pub fn makes_key(&self) -> bool {
+        self.listed.makes_key
     }
 
     /// One of its fields: the others are in the same window.
@@ -489,6 +502,24 @@ mod tests {
         // The accounts' file calls the one that the service knows `password`. Any other there is new.
         let accounts = CALLS.iter().filter(|l| l.interface == "com.rougeos.Accounts");
         assert!(accounts.flat_map(|l| l.passwords).all(|p| p.is_twice == (p.name != "password")));
+    }
+
+    /// What a method of the file says it answers with.
+    fn answers(interface: &str, method: &str) -> String {
+        let text = interface.lines().map(|line| line.split('#').next().unwrap_or_default()).collect::<Vec<_>>().join(" ");
+        let of = text.split("method ").skip(1).find(|m| m.split('(').next().is_some_and(|name| name.trim() == method));
+        of.and_then(|m| m.split_once("->")).map_or_else(String::new, |(_, answer)| answer.split(')').next().unwrap_or_default().to_owned())
+    }
+
+    #[test]
+    fn a_call_that_the_services_file_answers_with_a_key_keeps_it_from_the_app() {
+        for l in &CALLS {
+            let file = SERVICES.iter().find(|(interface, ..)| *interface == l.interface).unwrap().1;
+            // One that the file does not have yet, or not with a key, is held to the list all the same.
+            assert!(l.makes_key || !answers(file, l.method).contains("recovery_key"), "{}", l.method);
+        }
+        let keyed: Vec<_> = CALLS.iter().filter(|l| l.makes_key).map(|l| l.method).collect();
+        assert_eq!(keyed, ["NewRecoveryKey", "Add", "Protect"]);
     }
 
     #[test]
