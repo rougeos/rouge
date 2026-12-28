@@ -60,6 +60,17 @@ test("asked for and gone with no window: it could not open", () => {
   assert.deepEqual(told([1000, [opening(1000)], []], [1100, [opening(1000)], [], [exited("a")]]), ["opening", "couldNotOpen"]);
 });
 
+test("asked for and gone before its launch is told: it could not open all the same", () => {
+  const gone = [1400, [], [], [exited("a", 194)]];
+  const late = [1410, [opening(1000)], [], [exited("a", 194)]];
+  assert.deepEqual(told(gone, late), [undefined, "couldNotAsk"]);
+  assert.deepEqual(told([1100, [], [run("a")]], gone, late, [3100, [], [], [exited("a", 194)]]), [undefined, undefined, "couldNotAsk", "couldNotAsk"]);
+  // A press after its end is for another start.
+  assert.deepEqual(told(gone, [1500, [opening(1450)], [], [exited("a", 194)]]), [undefined, "opening"]);
+  // The person closed the question: nothing is said of it.
+  assert.deepEqual(told([1400, [], [], [exited("a", 193)]], [1410, [opening(1000)], [], [exited("a", 193)]], [3100, [], [], [exited("a", 193)]]), [undefined, "opening", undefined]);
+});
+
 test("asked for and not started: it could not open, until its next start or launch, or its dismissal", () => {
   const told = (...steps) => {
     const joiner = appStatesJoiner();
