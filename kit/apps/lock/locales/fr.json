@@ -266,7 +266,7 @@
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/lockPassword.tsx:126"
+        "src/lockPassword.tsx:127"
       ],
       "state": "draft",
       "translation": "Mot de passe de {$name}"
@@ -274,7 +274,7 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/lockPassword.tsx:127"
+        "src/lockPassword.tsx:128"
       ],
       "state": "draft",
       "translation": "Mot de passe"
@@ -282,7 +282,7 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:128",
+        "src/lockPassword.tsx:129",
         "src/lockScreen.tsx:67"
       ],
       "state": "draft",
