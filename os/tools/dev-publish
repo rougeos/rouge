@@ -522,6 +522,16 @@ def latest_judge(ref, stand_in, folder):
     return f"{generic}@{digest}"
 
 
+def judge_command(image, out, roots, inside, args):
+    """The skopeo of IMAGE, a program out of an image, run over ARGS. It sees
+    the folder OUT and the roots ROOTS (at INSIDE) and nothing else of this
+    machine's files. Nothing of the environment reaches it, GH_TOKEN
+    included: no variable is given to the container, and podman's own passing
+    of the proxy variables is off."""
+    return ["podman", "run", "--rm", "--network=host", "--http-proxy=false", "-v", f"{out}:{out}",
+            "-v", f"{roots}:{inside}:ro", "--entrypoint", "/usr/bin/skopeo", image, *args]
+
+
 def verify(ref, digest, stand_in=None, judged_by=None):
     """The index at DIGEST and each of its images (or the one image DIGEST is,
     a hardware variant's), taken only as a computer with that image would take
@@ -577,11 +587,11 @@ def verify(ref, digest, stand_in=None, judged_by=None):
                     json.dump(made, f)
                 with open(os.path.join(out, "registries.d", "verify.yaml"), "w") as f:
                     f.write(attachments(ref))
-                done("podman", "run", "--rm", "--network=host", "-v", f"{out}:{out}",
-                     "-v", f"{os.path.abspath(roots)}:{pki['caRootsPath']}:ro", "--entrypoint", "/usr/bin/skopeo", judge,
-                     "--policy", os.path.join(out, "verify-policy.json"), "--registries.d",
+                done(*judge_command(
+                    judge, out, os.path.abspath(roots), pki["caRootsPath"],
+                    ["--policy", os.path.join(out, "verify-policy.json"), "--registries.d",
                      os.path.join(out, "registries.d"), "copy", "-q", "--retry-times", "3", *tls,
-                     f"docker://{ref}@{child}", f"dir:{out}/taken", what=f"{ref}@{child} is refused")
+                     f"docker://{ref}@{child}", f"dir:{out}/taken"]), what=f"{ref}@{child} is refused")
                 print(f"{ref}@{child}: taken with the image's policy")
                 if not one_image:
                     signed_in_registry(ref, digest, roots, pki["subjectEmail"], out)
@@ -1227,6 +1237,11 @@ def self_test():
     both = [("sha256:aa", "amd64"), ("sha256:bb", "arm64")]
     check("read-back: judged by the image this machine can run, or by none",
           [judge_of(both, "amd64"), judge_of(both, "arm64"), judge_of(both[1:], "amd64")], ["sha256:aa", "sha256:bb", None])
+    ran = judge_command("i", "/o", "/r.pem", "/in/r.pem", ["copy"])
+    check("read-back: nothing of the environment reaches the image's program",
+          ([w for w in ran if w.startswith(("-e", "--env"))], "--http-proxy=false" in ran[:ran.index("i")],
+           [ran[i + 1] for i, w in enumerate(ran) if w == "-v"]),
+          ([], True, ["/o:/o", "/r.pem:/in/r.pem:ro"]))
     check("signed: only the two images this run built",
           [signs(d) for d in (["sha256:aa", "sha256:bb"], ["sha256:aa", "sha256:cc"], ["sha256:bb", "sha256:aa"],
                               ["", ""])], [True, False, False, False])
