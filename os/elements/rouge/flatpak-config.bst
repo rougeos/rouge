@@ -36,6 +36,8 @@
 #   (T245, os/docs/app-delivery.md).
 # - The list of what an app gets written in its settings at its first
 #   install (D446), which rouge-apps reads (os/services/apps/src/settings.rs).
+# - The ids only the image's own apps may use (T527, os/docs/apps.md), read
+#   by our Flatpak's patch 0007.
 # License texts: none. Our own files (MIT) and Flathub's repository file, which is configuration and carries no license.
 kind: manual
 
@@ -110,6 +112,7 @@ config:
   - install -Dm644 settings "%{install-root}%{datadir}/rouge/flatpak/settings"
   - install -Dm644 global-override "%{install-root}%{datadir}/rouge/flatpak/overrides/global"
   - install -Dm644 -t "%{install-root}%{datadir}/rouge/flatpak/overrides" own-overrides/*
+  - install -Dm644 reserved-ids "%{install-root}%{datadir}/rouge/flatpak/reserved-ids"
   - install -Dm644 tmpfiles.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"
   - install -Dm644 /flathub%{sysconfdir}/flatpak/remotes.d/flathub.flatpakrepo "%{install-root}%{datadir}/rouge/flatpak/remotes/flathub.flatpakrepo"
   # Our own sources, described with no key (D406): none yet, as they have no

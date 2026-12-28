@@ -817,6 +817,8 @@ def t_session():
              "reads `none`, as does a session started with no file; a start that failed before ready leaves no file. (k) Three starts that hang, each ended by "
              "a stop command of 8 s more, still leave the unit failed with three runs and terminal 1 in front "
              "(T1317)")
+    crit += (". Of the names that programs of the image own on the session's bus, and the two that the desktop will, none is one that an app would own by "
+             "having it for its id (os/tests/bus-names-guest.py asks Flatpak; an id of nobody's is owned by its app)")
     user = "s1"
     pw = f"s1-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -1332,6 +1334,19 @@ except (ValueError, KeyError, TypeError):
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "game-mode-guest.py"),
                   "/run/g3/game-mode-guest.py")
         game_mode_step(v, "check", user, checks31, ev31)
+
+        # A name that a program of the image owns here is no app's to own by
+        # having it for its id (os/docs/flatpak-ceiling.md; T527).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bus-names-guest.py"), "/run/g3/bus-names-guest.py")
+        rc, said = v.run(f"chmod 644 /run/g3/bus-names-guest.py; {U} python3 -I /run/g3/bus-names-guest.py", timeout=120)
+        try:
+            bus = json.loads(said.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            bus = {}
+        checks["no app can have a name that a program of the image owns on the bus"] = (
+            rc == 0 and bus.get("free") == [] and bus.get("control") is True and "org.freedesktop.systemd1" in bus.get("owned", {}))
+        ev.append(f"--- names on the bus that an app would own by its id (add each to 0003's ceiling_reserved_names): "
+                  f"{bus.get('free', said[-1500:])}\nowned: {json.dumps(bus.get('owned'))}")
 
         # G5 (a, b): the compositor killed is restarted by its unit in the same
         # logind session (a new one), graphical-session.target

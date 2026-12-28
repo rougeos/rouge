@@ -24,6 +24,9 @@ build-depends:
 - freedesktop-sdk.bst:components/grep.bst
 - freedesktop-sdk.bst:components/gzip.bst
 - freedesktop-sdk.bst:components/sed.bst
+# The list of the ids kept for the image (T527): without it our Flatpak
+# installs nothing, and the tests install.
+- rouge/flatpak-config.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst

@@ -8,9 +8,10 @@
 # got no scope of its own (os/docs/service.md, task T686); 0005, an app sees
 # only its own folders of apps/<id>, with cache, tmp and reserved as
 # subvolumes that a snapshot leaves out (os/docs/apps.md, tasks T756 and
-# T2062); 0006, what an app
-# would get here, told before it is installed (os/docs/flatpak-ceiling.md,
-# task T782); 0008, the folder around a single file of the config directory
+# T2062); 0006, what an app would get here, told before it is installed
+# (os/docs/flatpak-ceiling.md, task T782); 0007, the ids kept for the image's
+# own apps, and which D-Bus service files an app exports (os/docs/apps.md,
+# task T527); 0008, the folder around a single file of the config directory
 # made in the app's own, so that the two GTK style files reach a new app
 # (os/docs/flatpak-ceiling.md, task T1188); 0009, an app is not shown the
 # person's own font cache and makes its own (task T1176); 0010, the sound

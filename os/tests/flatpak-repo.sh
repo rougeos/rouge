@@ -39,7 +39,7 @@ gpg --batch --export "$fpr" > "$dir/key.gpg"
 # /lib64/ld-linux-x86-64.so.2, goes to the same path below /usr: Flatpak
 # links /lib64 to /usr/lib64).
 rt="$dir/runtime"
-mkdir -p "$rt/usr/bin"
+mkdir -p "$rt/usr/bin" "$rt/usr/plug"
 for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
@@ -81,6 +81,11 @@ cat > "$rt/metadata" <<EOF
 name=org.rouge.Test.Platform
 runtime=org.rouge.Test.Platform/$arch/1
 sdk=org.rouge.Test.Platform/$arch/1
+
+[Extension org.rouge.Test.Platform.Plug]
+directory=plug
+version=1
+no-autodownload=true
 EOF
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
@@ -88,6 +93,10 @@ flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNU
 # --runtime=` asks for in the ceiling's checks (F9; ostree stores the
 # files once).
 sed -i 's/org\.rouge\.Test\.Platform\b/org.rouge.Test.Platform2/g' "$rt/metadata"
+flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
+  "$dir/repo" "$rt" 1 >/dev/null
+# And under an id kept for the image's own apps (F17).
+sed -i 's/org\.rouge\.Test\.Platform2\b/com.rougeos.test.KeptPlatform/g' "$rt/metadata"
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
 
@@ -221,6 +230,59 @@ rm -rf "$d"
 # unit's may be (255 bytes: each `-` is written as four there). F11.
 ceil "$(printf 'Long%060d' 0 | tr 0 -)" ''
 ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\norg.mpris.MediaPlayer2.ceilmany.*=own\norg.rouge.Test.CeilWild.Name=own\n'
+# The ids kept for the image's own apps (F17; os/docs/apps.md, task T527):
+# an app under one of them, with an extension of its own and one of the
+# platform's, which a test puts in an account or in the image's folder.
+d="$dir/kept"
+mkdir -p "$d/files/bin" "$d/files/plug" "$d/export"
+printf '#!/bin/sh\necho started >> "$HOME/user/fg-kept-started"\n' > "$d/files/bin/said"
+chmod 755 "$d/files/bin/said"
+printf '[Application]\nname=com.rougeos.test.Kept\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=said\n\n[Extension com.rougeos.test.Kept.Plug]\ndirectory=plug\nversion=1\nno-autodownload=true\n' \
+  "$arch" "$arch" > "$d/metadata"
+flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+rm -rf "$d"
+# One whose source says that it has a new name, outside the ids kept.
+for app in com.rougeos.test.KeptOld org.rouge.Test.Renamed; do
+  mkdir -p "$d/files" "$d/export"
+  printf '[Application]\nname=%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n' "$app" "$arch" "$arch" > "$d/metadata"
+  new=(); [ "$app" = org.rouge.Test.Renamed ] || new=(--end-of-life-rebase=org.rouge.Test.Renamed)
+  flatpak build-export "${new[@]}" --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+done
+for ext in com.rougeos.test.Kept.Plug org.rouge.Test.Platform.Plug; do
+  mkdir -p "$d/files"
+  echo "$ext" > "$d/files/name"
+  printf '[Runtime]\nname=%s\n' "$ext" > "$d/metadata"
+  flatpak build-export --runtime --files=files --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" 1 >/dev/null
+  rm -rf "$d"
+done
+# D-Bus service files (F18): an app with one under each kind of name, those
+# it may own here and those it may not, and an app whose id is the name of a
+# service of the image's. Each service says which name started it.
+service_app() {
+  local id=$1 policy=$2 name d="$dir/service-app"
+  shift 2
+  mkdir -p "$d/files/bin" "$d/export/share/dbus-1/services"
+  printf '#!/bin/sh\necho "$1" >> "$HOME/user/fg-service-started"\n' > "$d/files/bin/serve"
+  chmod 755 "$d/files/bin/serve"
+  for name in "$@"; do
+    printf '[D-BUS Service]\nName=%s\nExec=/app/bin/serve %s\n' "$name" "$name" > "$d/export/share/dbus-1/services/$name.service"
+  done
+  printf '[Application]\nname=%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=serve\n\n%b' \
+    "$id" "$arch" "$arch" "$policy" > "$d/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+}
+service_app org.rouge.Test.Names \
+  '[Session Bus Policy]\norg.gtk.GLib.PACRunner=own\norg.mpris.MediaPlayer2.FgNames=own\norg.rouge.FgGranted=own\n' \
+  org.rouge.Test.Names org.rouge.Test.Names.Under org.mpris.MediaPlayer2.FgNames org.rouge.FgGranted org.gtk.GLib.PACRunner
+service_app org.bluez.obex '' org.bluez.obex
+# Its id begins the name of a service of the image's; both are second names (D414).
+service_app org.gtk.GLib.PAC '[Session Bus Policy]\norg.gtk.GLib.PACRunner=own\norg.gtk.GLib.PACOther=own\n' \
+  org.gtk.GLib.PAC org.gtk.GLib.PACRunner org.gtk.GLib.PACOther
+# Its id is one of the image's own but for the capitals, which a second name may leave out.
+service_app Com.Rougeos.Test.Second '[Session Bus Policy]\ncom.rougeos.Test.Second=own\nCom.Rougeos.Test.SecondOther=own\n' \
+  Com.Rougeos.Test.Second com.rougeos.Test.Second Com.Rougeos.Test.SecondOther
 if [ "$with_wayland" = wayland ]; then
   wl="$dir/wayland"
   mkdir -p "$wl/files" "$wl/export"
