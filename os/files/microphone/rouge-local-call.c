@@ -42,6 +42,7 @@ typedef struct
   GCancellable *stop;
   GSocketConnection *connection;
   GByteArray *to_say; /* until it is connected */
+  gboolean is_too_much; /* some of it is missing */
   GByteArray *said;
   guint8 piece[4096];
 } Call;
@@ -96,15 +97,15 @@ on_time (gpointer data)
   return G_SOURCE_REMOVE;
 }
 
-/* What is to be said goes into the socket's buffer whole, or the other side
- * does not read and the call ends. */
+/* What is to be said goes into the socket's buffer whole, or the call ends:
+ * the other side never hears a part and takes it for all. */
 static gboolean
 call_send (Call *c)
 {
   GSocket *socket = g_socket_connection_get_socket (c->connection);
-  gssize sent = c->to_say->len == 0 ? 0 : g_socket_send_with_blocking (socket,
+  gssize sent = c->to_say->len == 0 || c->is_too_much ? 0 : g_socket_send_with_blocking (socket,
       (const gchar *) c->to_say->data, c->to_say->len, FALSE, NULL, NULL);
-  gboolean is_whole = sent == (gssize) c->to_say->len;
+  gboolean is_whole = !c->is_too_much && sent == (gssize) c->to_say->len;
   g_byte_array_set_size (c->to_say, 0);
   return is_whole;
 }
@@ -175,9 +176,11 @@ rouge_local_call_say (RougeLocalCall *self, guint number, const gchar *text)
   /* A program chose its name, and a script may have cut it inside a letter. */
   g_autofree gchar *valid = g_utf8_make_valid (text, -1);
 
-  if (!c || c->to_say->len + strlen (valid) >= LONGEST)
+  if (!c)
     return;
-  g_byte_array_append (c->to_say, (const guint8 *) valid, strlen (valid) + 1);
+  c->is_too_much |= c->to_say->len + strlen (valid) >= LONGEST;
+  if (!c->is_too_much)
+    g_byte_array_append (c->to_say, (const guint8 *) valid, strlen (valid) + 1);
   /* The reading sees the end, and says so. */
   if (c->connection && !call_send (c))
     g_socket_shutdown (g_socket_connection_get_socket (c->connection), TRUE, TRUE, NULL);
