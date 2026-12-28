@@ -35,7 +35,7 @@ struct Typed {
     is_twice: bool,
 }
 
-/// The person's own, which the service knows.
+/// One that there is already, which the service or what it speaks to knows.
 const OWN: Typed = Typed { name: "password", is_twice: false };
 
 const fn new(name: &'static str) -> Typed {
@@ -54,14 +54,21 @@ const fn accounts(method: &'static str, passwords: &'static [Typed]) -> Listed {
     Listed { interface: "com.rougeos.Accounts", socket: "/run/rouge/accounts-ask", method, passwords }
 }
 
+/// The password here is the network's: typed once, since the network says whether it is the right one.
+const fn network(method: &'static str) -> Listed {
+    Listed { interface: "com.rougeos.Network", socket: "/run/rouge-network/socket", method, passwords: &[OWN] }
+}
+
 /// Every call that takes a password.
-const CALLS: [Listed; 6] = [
+const CALLS: [Listed; 8] = [
     accounts("SetPassword", &[OWN, new("new_password")]),
     accounts("NewRecoveryKey", &[OWN]),
     accounts("RemoveOwn", &[OWN]),
     accounts("Add", &[OWN, new("first_password")]),
     accounts("Remove", &[OWN]),
     accounts("SetAdministrator", &[OWN]),
+    network("Join"),
+    network("JoinSaved"),
 ];
 
 /// A password field as the app's side has it: its node, and the password that this has to be the field of
@@ -417,8 +424,11 @@ mod tests {
         assert!(!taken.is_empty() && taken.len() < message.len());
     }
 
-    const FILE: &str = include_str!("../../../../os/accounts/com.rougeos.Accounts.varlink");
-    const EXAMPLES: &str = include_str!("../../../../os/accounts/examples.jsonl");
+    /// Each service of the list: its interface's name, its file and its examples.
+    const SERVICES: [(&str, &str, &str); 2] = [
+        ("com.rougeos.Accounts", include_str!("../../../../os/accounts/com.rougeos.Accounts.varlink"), include_str!("../../../../os/accounts/examples.jsonl")),
+        ("com.rougeos.Network", include_str!("../../../../os/services/network/com.rougeos.Network.varlink"), include_str!("../../../../os/services/network/examples.jsonl")),
+    ];
 
     /// By the interface's own rule: each parameter named `password`, or with a name that ends in `_password`,
     /// is one, and no other is.
@@ -445,14 +455,18 @@ mod tests {
 
     #[test]
     fn the_list_is_the_services_own() {
-        assert!(FILE.lines().any(|line| line == "interface com.rougeos.Accounts"));
-        // Where it listens is said there in words: a line of its own, whole.
-        let asking = FILE.lines().find_map(|line| line.trim_start_matches('#').trim().strip_prefix("Asking:")).unwrap();
-        let socket = asking.trim_start().split([',', ' ']).next().unwrap();
-        assert!(CALLS.iter().all(|l| l.interface == "com.rougeos.Accounts" && l.socket == socket), "{socket}");
-        let ours = CALLS.iter().map(|l| (l.method.to_owned(), l.passwords.iter().map(|p| p.name.to_owned()).collect()));
-        assert_eq!(sorted(ours.collect()), sorted(password_methods(FILE)));
-        // The file calls the one that the service knows `password`. Any other is new.
+        for (interface, file, _) in SERVICES {
+            assert!(file.lines().any(|line| line == format!("interface {interface}")));
+            // Where it listens is said there in words: a line of its own, whole.
+            let asking = file.lines().find_map(|line| line.trim_start_matches('#').trim().strip_prefix("Asking:")).unwrap();
+            let socket = asking.trim_start().split([',', ' ']).next().unwrap();
+            let listed = || CALLS.iter().filter(|l| l.interface == interface);
+            assert!(listed().all(|l| l.socket == socket), "{socket}");
+            let ours = listed().map(|l| (l.method.to_owned(), l.passwords.iter().map(|p| p.name.to_owned()).collect()));
+            assert_eq!(sorted(ours.collect()), sorted(password_methods(file)), "{interface}");
+        }
+        assert!(CALLS.iter().all(|l| SERVICES.iter().any(|(interface, ..)| l.interface == *interface)));
+        // The files call one that there is already `password`. Any other is new.
         assert!(CALLS.iter().flat_map(|l| l.passwords).all(|p| p.is_twice == (p.name != "password")));
     }
 
@@ -480,7 +494,7 @@ mod tests {
     #[test]
     fn a_call_is_the_services_own_example() {
         let mut made = std::collections::BTreeSet::new();
-        for line in EXAMPLES.lines() {
+        for line in SERVICES.iter().flat_map(|(_, _, examples)| examples.lines()) {
             let example: Value = serde_json::from_str(line).unwrap();
             let Some(request) = example.get("request") else { continue };
             let method = request["method"].as_str().unwrap();
@@ -497,8 +511,8 @@ mod tests {
             let mut block = [0; MAX_CALL_BYTES + 1];
             let length = call.write(&texts, &mut block).unwrap();
             assert_eq!(serde_json::from_slice::<Value>(&block[..length - 1]).unwrap(), *request, "{}", example["name"]);
-            made.insert(call.listed.method);
+            made.insert((call.listed.interface, call.listed.method));
         }
-        assert!(CALLS.iter().all(|l| made.contains(l.method)), "{made:?}");
+        assert!(CALLS.iter().all(|l| made.contains(&(l.interface, l.method))), "{made:?}");
     }
 }
