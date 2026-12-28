@@ -52,8 +52,9 @@ export const MOST_ITEMS = 60;
 
 /** After a change, before the folder is read: the rest of a burst is read with it. */
 const PAUSE_MS = 50;
-/** Between two readings, however much changes. */
-const APART_MS = 500;
+/** Between two readings, however much changes: this long, and as many times what the last one took. A
+ *  folder of 100,000 files, into which a long download goes, then costs a fifth of a processor at most. */
+const APART_MS = 500, APART_TIMES = 5;
 /** The thread ends when nothing was asked of it for this long. */
 const IDLE_MS = 5000;
 
@@ -179,13 +180,13 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
   let watcher: FSWatcher | undefined;
   /** The folder that is watched: another one can take its place. */
   let watched: string | undefined;
-  let isOver = false, isReading = false, hasChanged = false, lastAt = -Infinity;
+  let isOver = false, isReading = false, hasChanged = false, nextAt = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const changed = () => {
     hasChanged = true;
     if (!isReading && timer === undefined && !isOver) {
-      timer = setTimeout(() => void read(), Math.max(PAUSE_MS, lastAt + APART_MS - performance.now()));
+      timer = setTimeout(() => void read(), Math.max(PAUSE_MS, nextAt - performance.now()));
     }
   };
 
@@ -204,20 +205,19 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
     timer = undefined;
     isReading = true;
     hasChanged = false;
-    lastAt = performance.now();
+    const startedAt = performance.now();
     const answer = await ask(path);
+    nextAt = startedAt + Math.max(APART_MS, APART_TIMES * (performance.now() - startedAt));
     isReading = false;
     if (isOver) {
       return;
     }
     if (answer && answer.folder !== watched) {
-      // The first reading came after its watch. Another folder in its place is watched, and read again.
-      const isWatched = watched === undefined && watcher !== undefined;
+      // Only now, that the reader has looked at it: a watch is made on the thread that draws, and a path
+      // whose server is gone would hold that. Read again: something may have changed before the watch.
       watched = answer.folder;
-      if (!isWatched) {
-        startWatch();
-        hasChanged ||= watched !== undefined;
-      }
+      startWatch();
+      hasChanged ||= watched !== undefined;
     }
     onReading(answer?.reading ?? { kind: "unreadable" });
     if (hasChanged) {
@@ -225,7 +225,6 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
     }
   };
 
-  startWatch();
   void read();
   return {
     end: () => {

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { followFolder, MOST_ITEMS } from "../src/folderItems.ts";
+import { threadsMade } from "./threadsMade.mjs";
 
 /** A folder of its own, followed: `last()` is what was told last. */
 async function followed(t, fill = () => {}) {
@@ -126,4 +127,43 @@ test("many changes at once are read together", async t => {
   }
   await until(({ count }) => count === 300);
   assert.ok(told.length - before <= 4, `${told.length - before} readings`);
+});
+
+test("a folder is watched only after the reader has looked at it", async t => {
+  const fs = process.getBuiltinModule("node:fs"), did = [];
+  const { watch } = fs;
+  t.mock.method(fs, "watch", (...given) => {
+    did.push("watched");
+    return watch(...given);
+  });
+  const root = mkdtempSync(join(tmpdir(), "kit-dock-folder-"));
+  const folder = followFolder(root, () => did.push("told"));
+  t.after(() => {
+    folder.end();
+    rmSync(root, { recursive: true, force: true });
+  });
+  assert.deepEqual(did, [], "nothing on the caller's own thread");
+  await sleep(1500);
+  assert.deepEqual(did.slice(0, 3), ["watched", "told", "told"]);
+});
+
+test("a folder that takes long to read is read less often, and its last change is told all the same", async t => {
+  await sleep(5500); // The reader of the tests before is over then.
+  const made = threadsMade(t);
+  const { path, until } = await followed(t);
+  await until(holds());
+  const { postMessage } = made[0];
+  let readings = 0;
+  made[0].postMessage = function (...given) {
+    readings += 1;
+    setTimeout(() => postMessage.apply(this, given), 400);
+  };
+  const end = performance.now() + 5000;
+  for (let i = 0; performance.now() < end; i += 1) {
+    writeFileSync(join(path, `file ${i % 50}`), `${i}`);
+    await sleep(20);
+  }
+  assert.ok(readings >= 2 && readings <= 4, `${readings} readings of 400 ms in 5 s`);
+  writeFileSync(join(path, "last"), "");
+  await until(({ items }) => items?.some(({ name }) => name === "last"));
 });

@@ -193,11 +193,12 @@ def as_a_card():
         # opaque is a part of the way from the desktop to its color.
         first = [d.thumb(items[name]) for name in want[:4]]
         ground = (first[0][0] - 40, first[0][1])
-        shown, whole = [], []
+        shown, whole, read = [], [], {}
         for ms, data in seen:
             if len(shown) == 12:
                 break  # The entrance is over.
-            rows = png_rows(data, ground[1] + 1)
+            # Many are the same picture, and one takes half a second to read.
+            rows = read[data] = read.get(data) or png_rows(data, ground[1] + 1)
             if not near(pixel(rows, *ground), d.color(ground, before), 24):
                 shown.append(ms)
                 colors = [pixel(rows, *point) for point in first]
