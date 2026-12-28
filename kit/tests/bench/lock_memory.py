@@ -40,6 +40,12 @@ SCENARIOS = {
     "empty-cpu": dict(kind="surface", size=(1920, 1080), scale=1, painter="cpu"),
     "desktop-cpu": dict(kind="desktop", size=(1920, 1080), scale=1, painter="cpu"),
     "lock-locked-cpu": LOCK_OPEN | dict(stage="locked", painter="cpu"),
+    # No Vulkan and no EGL driver to load: what is left when none is, drawn by the processor.
+    "empty-no-driver": dict(kind="surface", size=(1920, 1080), scale=1, painter="cpu", env="no-driver"),
+    "lock-no-driver": LOCK_OPEN | dict(painter="cpu", env="no-driver"),
+    # The software driver alone, in place of every driver that the image carries.
+    "empty-one-driver": dict(kind="surface", size=(1920, 1080), scale=1, painter="shipped", env="one-driver"),
+    "lock-one-driver": LOCK_OPEN | dict(env="one-driver"),
     "lock-still-clock": LOCK_OPEN | dict(stage="locked", bundle="still-clock"),
     "lock-no-gold": LOCK_OPEN | dict(bundle="no-gold"),
     "lock-bare-surface": LOCK_OPEN | dict(bundle="bare"),
@@ -62,11 +68,17 @@ def readable():
             f.write(text)
 
 
+ENVS = {
+    "no-driver": {"VK_ICD_FILENAMES": "/nonexistent", "VK_DRIVER_FILES": "/nonexistent", "__EGL_VENDOR_LIBRARY_FILENAMES": "/nonexistent"},
+    "one-driver": {"VK_DRIVER_FILES": f"/usr/share/vulkan/icd.d/lvp_icd.{os.uname().machine}.json"},
+}
+
+
 # Each variant: a file of the program, and what is written for what.
 VARIANTS = {
     "still-clock": ("../../../packages/lock-look/src/lockClock.tsx",
                     '<AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth testID={`${timeID}-number`} />',
-                    "{HOURS_MINUTES.format(minutes % (24 * 60)) as never}"),
+                    "{String(minutes % (24 * 60)) as never}"),
     "no-gold": ("lockGold.tsx", "  return (\n    <GoldBackground", "  return false && (\n    <GoldBackground"),
     "bare": ("lockProgram.tsx", "{(w, h) => <LockScreen ", "{(w, h) => false && <LockScreen "),
 }
@@ -136,6 +148,7 @@ def read(name, spec, work, settle, heap, stacks, minute):
     mine = {"KIT_INSPECT": sock, "KIT_ADDON": env["KIT_ADDON"], **PAINTER_ENV[spec["painter"]]}
     if heap:
         mine |= {"LD_PRELOAD": heap, "KIT_HEAP": os.path.join(rt, "heap"), "KIT_HEAP_V8": os.path.join(rt, "v8")}
+    mine |= ENVS.get(spec.get("env"), {})
     stage = spec.get("stage", "open")
     args = ["--shell-folders", folder]
     if spec["kind"] == "lock":
@@ -224,6 +237,11 @@ def read(name, spec, work, settle, heap, stacks, minute):
         return one
     finally:
         stop(comp, log, log_path, f"lock-memory-{name}.log")
+        shutil.copy(log_path, os.path.join(OUT, f"{name}.log"))
+        for line in open(log_path, errors="replace"):
+            if "is drawn on" in line or "surface is drawn" in line:
+                print(f"PAINTER {name}: {line.split('kit: ', 1)[-1].strip()}", flush=True)
+                break
 
 
 def main():
