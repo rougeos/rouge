@@ -84,6 +84,15 @@ export const APPS: Record<AppId, DockApp> = {
 /** The apps the person keeps in the dock, in their order. */
 export const KEPT: readonly AppId[] = ["files", "browser", "mail", "messages", "calendar", "notes", "photos", "music", "videos", "terminal", "settings"];
 
+/** The second folder's files. In the dock it has only the first of them; the card's own pages show more. */
+export const INVOICE_FILES: readonly FolderItem[] = [
+  { id: "i1", name: t`Invoice 2026-118.pdf`, kind: "document", scene: "page" },
+  { id: "i2", name: t`Invoice 2026-117.pdf`, kind: "document", scene: "page" },
+  { id: "i3", name: t`Invoice 2026-116.pdf`, kind: "document", scene: "page" },
+  { id: "i4", name: t`Totals by month.csv`, kind: "sheet" },
+  { id: "i5", name: t`Invoice 2026-115.pdf`, kind: "document", scene: "page" },
+];
+
 const SCENES: Scene[] = ["garden", "boat", "night"];
 /** Older photos, so that Downloads has more than a card shows at once. */
 const PHOTOS: FolderItem[] = Array.from({ length: 26 }, (_, i) => {
@@ -109,13 +118,7 @@ export const FOLDERS: readonly PinnedFolder[] = [
     ],
   },
   {
-    id: "invoices", name: t`Invoices`, role: "folder", items: [
-      { id: "i1", name: t`Invoice 2026-118.pdf`, kind: "document", scene: "page" },
-      { id: "i2", name: t`Invoice 2026-117.pdf`, kind: "document", scene: "page" },
-      { id: "i3", name: t`Invoice 2026-116.pdf`, kind: "document", scene: "page" },
-      { id: "i4", name: t`Totals by month.csv`, kind: "sheet" },
-      { id: "i5", name: t`Invoice 2026-115.pdf`, kind: "document", scene: "page" },
-    ],
+    id: "invoices", name: t`Invoices`, role: "folder", items: INVOICE_FILES.slice(0, 1),
   },
 ];
 

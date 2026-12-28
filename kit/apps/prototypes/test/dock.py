@@ -242,6 +242,32 @@ def main():
         check("dock.folder-closed", wait_for(lambda: "dock-folder-downloads-contents" not in ids(a)), "closed")
         a.action("dock-choose-folder-grid")
 
+        print("a folder with one file: the file in the middle of a card two files wide, or a card one file wide")
+        for single, width in (("center", 242), ("narrow", 130)):
+            a.action(f"dock-choose-single-{single}")
+            click(a, "dock-folder-invoices")
+            opened = wait_for(lambda: "dock-panel-invoices" in ids(a))
+            away(a)
+            time.sleep(1)
+            x, y, w, h = node(a, "dock-panel-invoices").get("bounds")
+            middles = {i: round(centre(a, i)[0], 1) for i in ("dock-folder-invoices", "dock-panel-invoices", "dock-panel-invoices-i1")}
+            check(f"dock.one-file-{single}", opened and round(w) == width and max(middles.values()) - min(middles.values()) <= 1, {"card": [w, h], "middles": middles})
+            shot(a, f"09e-one-file-{single}")
+            if single == "narrow":
+                bx, by, bw, bh = node(a, "dock-panel-invoices-files").get("bounds")
+                tx, _, tw, _ = node(a, "dock-panel-invoices-title").get("bounds")
+                edges = [bw, bh, x + w - 1 - bx - bw, by - y - 1]
+                check("dock.one-file-icon-button", [round(v, 1) for v in edges] == [28, 28, 10, 10] and tx + tw <= bx - 9.5, {"width, height, from the side, from the top": edges, "title's end to the button": bx - tx - tw})
+                bx, by = centre(a, "dock-panel-invoices-files")
+                pointer("move", int(bx), int(by))
+                check("dock.one-file-button-named", wait_for(lambda: "dock-panel-invoices-files-name-tip" in ids(a)), [i for i in ids(a) if i.endswith("-tip")])
+                shot(a, "09e-one-file-narrow-named")
+                click(a, "dock-panel-invoices-files")
+            else:
+                key("Escape")
+            check(f"dock.one-file-{single}-closed", wait_for(lambda: "dock-panel-invoices" not in ids(a)), "closed")
+        a.action("dock-choose-single-center")
+
         print("a drag by the title bar, and zoom by its button")
         click(a, "dock-files")
         before = node(a, FILES).get("bounds")

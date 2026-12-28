@@ -4,6 +4,9 @@
 // the first line, which is a Files window's own, taken from the library: the title with the count under
 // it, and a button of a toolbar's size.
 //
+// It is as wide as its files, two at least and four at most (owner, 2026-12-28: "Let's go for "as wide
+// as its files", with a min of two files"). How it holds a single file is being chosen: `single`.
+//
 // Under it one measure, 16: from the edge to the names, between two names, and from a name to the
 // picture under it. Half of it is the card's and half a tile's own, so that a pressed tile's fill
 // stands 8 inside the edge and its corners share their center with the card's, as a window's content
@@ -13,11 +16,13 @@
 // The library's popover is opaque, so the surface is here, with the popover's measures.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Tr } from "@rouge-kit/intl";
-import { Button, Column, CutTextTooltip, Pressable, ProgressBar, Row, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
+import { t, Tr } from "@rouge-kit/intl";
+import { folderOpen } from "@rouge-kit/icons";
+import { Button, Column, CutTextTooltip, IconButton, Pressable, ProgressBar, Row, Toolbar, ToolbarSpace, ToolbarTitle, Tooltip } from "@rouge-kit/components";
 import { OnMaterial } from "../../../packages/components/src/material-context.ts";
 import { useInPreview } from "../../../packages/components/src/preview.tsx";
 import { itemCount, type PinnedFolder } from "./dock-apps.ts";
+import type { SingleFile } from "./dock-choices.ts";
 import { FileThumb } from "./fileThumb.tsx";
 
 //
@@ -36,8 +41,8 @@ interface DockFolderPanelProps {
   readonly folder: PinnedFolder;
   /** The key of the element it opens above; drawn in its place in the page without one. */
   readonly anchor: string | undefined;
-  /** With fewer than four items: only as wide as they are. Else always four wide. */
-  readonly isAsWideAsItems?: boolean;
+  /** How it holds a folder's only file. */
+  readonly single: SingleFile;
   /** The dock's own paint. */
   readonly material: Record<string, unknown>;
   /** Previews only: scrolled to its last line. */
@@ -65,9 +70,9 @@ const Surface = tiwi.view`
   exit-standard
 `;
 
-// As wide as its tiles, four at most and two at least, and the card's own 8 on each side. The title starts where the names do; the
-// button stands 10 from the card's top, from its end and from the list. The title is 1 higher and 1 lower than the
-// button, as in a window's bar.
+// As wide as its tiles, and the card's own 8 on each side. The title starts where the names do; the
+// button stands 10 from the card's top, from its end and from the list. The title is 1 higher and 1
+// lower than the button, as in a window's bar.
 const Header = tiwi(Row)`
   shrink-0
   h-12
@@ -77,6 +82,7 @@ const Header = tiwi(Row)`
 
   ${{
     columns: {
+      one: "w-[128px]",
       two: "w-[240px]",
       three: "w-[352px]",
       four: "w-[464px]",
@@ -99,6 +105,15 @@ const Scroller = tiwi.scroll`
 // As high as its longest name: the last line ends 16 from the edge too.
 const Line = tiwi(Row)`
   items-stretch
+
+  ${{
+    isCentered: "justify-center",
+  }}
+`;
+
+// The title's room beside an icon button: all that the button leaves.
+const NarrowTitle = tiwi(Row)`
+  grow
 `;
 
 const Item = tiwi(Pressable)`
@@ -161,7 +176,7 @@ const EmptyText = tiwi.text`
 //
 
 export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
-  const { folder, anchor, isAsWideAsItems, material, isAtEnd, testID, onClose } = props;
+  const { folder, anchor, single, material, isAtEnd, testID, onClose } = props;
   const { name, download, items } = folder;
   const isPreview = useInPreview();
 
@@ -184,7 +199,9 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
   }
   const lines = Array.from({ length: Math.ceil(tiles.length / COLUMNS) }, (_, i) => tiles.slice(i * COLUMNS, (i + 1) * COLUMNS));
 
-  const columns = !isAsWideAsItems || tiles.length >= COLUMNS ? "four" : tiles.length === 3 ? "three" : "two";
+  const isSingle = tiles.length === 1;
+  const isNarrow = isSingle && single === "narrow";
+  const columns = tiles.length >= COLUMNS ? "four" : tiles.length === 3 ? "three" : isNarrow ? "one" : "two";
 
   return (
     <Surface
@@ -197,16 +214,25 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
     >
       <OnMaterial.Provider value>
         <Header $columns={columns}>
-          <Toolbar label={name}>
-            <ToolbarTitle title={name} subtitle={itemCount(folder)} testID={`${testID}-title`} />
-            <ToolbarSpace />
-            <Button variant="light" testID={`${testID}-files`} onPress={onClose}><Tr>Open Folder</Tr></Button>
-          </Toolbar>
+          {isNarrow ? (
+            <Toolbar label={name}>
+              <NarrowTitle><ToolbarTitle title={name} subtitle={itemCount(folder)} testID={`${testID}-title`} /></NarrowTitle>
+              <Tooltip label={t`Open Folder`} testID={`${testID}-files-name`}>
+                <IconButton label={t`Open Folder`} icon={folderOpen} testID={`${testID}-files`} onPress={onClose} />
+              </Tooltip>
+            </Toolbar>
+          ) : (
+            <Toolbar label={name}>
+              <ToolbarTitle title={name} subtitle={itemCount(folder)} testID={`${testID}-title`} />
+              <ToolbarSpace />
+              <Button variant="light" testID={`${testID}-files`} onPress={onClose}><Tr>Open Folder</Tr></Button>
+            </Toolbar>
+          )}
         </Header>
         {lines.length > 0 ? (
           <CutTextTooltip isEnabled testID={`${testID}-names`}>
             <Scroller testID={`${testID}-scroller`} initialScroll={isAtEnd ? "end" : undefined}>
-              <Column>{lines.map((line, i) => <Line key={i}>{line}</Line>)}</Column>
+              <Column>{lines.map((line, i) => <Line key={i} $isCentered={isSingle && single === "center"}>{line}</Line>)}</Column>
             </Scroller>
           </CutTextTooltip>
         ) : (

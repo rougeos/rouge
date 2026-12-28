@@ -125,7 +125,7 @@ export const Dock: FC<DockProps> = props => {
           menu={folderMenu(folder, choices.folder)}
           isOpen={isOpen}
           contents={isOpen && choices.folder === "list" ? folderContents(folder) : undefined}
-          around={isOpen && choices.folder === "grid" ? <DockFolderPanel folder={folder} anchor={`dock-${id}-anchor`} material={material} testID={`dock-panel-${folder.id}`} onClose={() => showFolder(undefined)} /> : null}
+          around={isOpen && choices.folder === "grid" ? <DockFolderPanel folder={folder} anchor={`dock-${id}-anchor`} single={choices.single} material={material} testID={`dock-panel-${folder.id}`} onClose={() => showFolder(undefined)} /> : null}
           onPress={() => showFolder(folder.id)}
           onContentsClose={() => showFolder(undefined)}
           onMenu={value => { if (value === "grid" || value === "list") { onChange({ folder: value }); } }}

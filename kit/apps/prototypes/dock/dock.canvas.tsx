@@ -8,7 +8,7 @@ import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 import { SCREEN_H, SCREEN_W } from "./dock-geometry.ts";
 import { DockChoose } from "./dockChoose.tsx";
-import { cardsSize, DockFolderCards, EVERYDAY, FEW, SCROLLED, WALLPAPER_COLUMNS, WIDTH_COLUMNS } from "./dockFolderCards.tsx";
+import { cardsSize, DockFolderCards, EVERYDAY, FEW, SCROLLED, SINGLE } from "./dockFolderCards.tsx";
 import { DockStates } from "./dockStates.tsx";
 import { DockWallpapers, WALLPAPERS_SIZE } from "./dockWallpapers.tsx";
 
@@ -27,15 +27,21 @@ export const DockChooseEntry = entry("Dock: choose", () => <DockChoose />, SCREE
 
 export const DockStatesEntry = entry("Dock: what an icon can say", () => <DockStates />, { group: GROUP, size: [1168, 500], padding: 24 });
 
-export const DockFolderFewEntry = entry("Dock: the folder card with few files", () => <DockFolderCards states={FEW} columns={WIDTH_COLUMNS} />, { group: GROUP, size: cardsSize(FEW), padding: 24 });
+export const DockFolderSingleEntry = entry("Dock: the folder card with one file", () => <DockFolderCards page={SINGLE} />, { group: GROUP, size: cardsSize(SINGLE), padding: 24 });
 
-export const DockFolderCardsEntry = entry("Dock: the folder card", () => <DockFolderCards states={EVERYDAY} columns={WALLPAPER_COLUMNS} />, { group: GROUP, size: cardsSize(EVERYDAY), padding: 24 });
+export const DockFolderFewEntry = entry("Dock: the folder card with few files", () => <DockFolderCards page={FEW} />, { group: GROUP, size: cardsSize(FEW), padding: 24 });
 
-export const DockFolderEndEntry = entry("Dock: the folder card, scrolled down", () => <DockFolderCards states={SCROLLED} columns={WALLPAPER_COLUMNS} />, { group: GROUP, size: cardsSize(SCROLLED), padding: 24 });
+export const DockFolderCardsEntry = entry("Dock: the folder card", () => <DockFolderCards page={EVERYDAY} />, { group: GROUP, size: cardsSize(EVERYDAY), padding: 24 });
+
+export const DockFolderEndEntry = entry("Dock: the folder card, scrolled down", () => <DockFolderCards page={SCROLLED} />, { group: GROUP, size: cardsSize(SCROLLED), padding: 24 });
 
 export const DockWallpapersEntry = entry("Dock: over every wallpaper", () => <DockWallpapers />, { group: GROUP, size: WALLPAPERS_SIZE, padding: 24 });
 
 export const DockFolderGrid = entry("Dock, held: a folder as a grid", () => <Preview><DockChoose initialFolder="downloads" /></Preview>, SCREEN);
+
+export const DockFolderSingle = entry("Dock, held: a folder with one file", () => <Preview><DockChoose initialFolder="invoices" /></Preview>, SCREEN);
+
+export const DockFolderSingleNarrow = entry("Dock, held: a folder with one file, a narrow card", () => <Preview><DockChoose initial={{ single: "narrow" }} initialFolder="invoices" /></Preview>, SCREEN);
 
 export const DockFolderList = entry("Dock, held: a folder as a list", () => <Preview><DockChoose initial={{ folder: "list" }} initialFolder="downloads" /></Preview>, SCREEN);
 
