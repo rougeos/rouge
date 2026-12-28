@@ -54,7 +54,8 @@ def step(hc, renderer, target, work):
     listener.bind(file)
     listener.listen(4)
     with open(os.path.join(folder, "dock.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {file}\norder = 10\nfeed = yes\ndock = {DOCK}\n")
+        # (A piece with an area says how much motion the person wants.)
+        f.write(f"command = {probe} --connect {file}\norder = 10\nfeed = yes\ndock = {DOCK}\narea = org.rouge.Shell.column\n")
 
     def run(name, screen, scale, does):
         """`does` with a compositor of its own, on a screen of that many points."""
