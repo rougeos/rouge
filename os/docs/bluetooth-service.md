@@ -41,7 +41,7 @@ One `Add` runs in the computer at a time. `Pair`, `Answer`, `Cancel` and `Search
 
 A device is its pairer's to forget, and an administrator's (D465, the same as for Wi-Fi). `Watch` says `me`, `another` or `unknown`, and never who; `may` has `forget` for those who may.
 
-- **Whose it is** is written before BlueZ is asked to pair, so there is no moment at which a device is paired and not noted. A pairing that fails leaves no note, and a note for a device that is not paired is dropped.
+- **Whose it is** is written before BlueZ is asked to pair, so there is no moment at which a device is paired and not noted. A pairing that fails leaves no note, and a note is dropped when its device is neither paired nor being paired, whether BlueZ still lists it or not. Where the account of the person at the screen cannot be told, `Pair` is `Unavailable failed` and BlueZ is not asked; it is asked for again after 10 seconds. The setup of a new computer pairs without an account.
 - **It stays the first one's.** The service lets nobody pair a paired device again: it is not among `found`, and a paired device that asks to pair anew is refused by the agent.
 - **An account that is gone** stays in the file until the next start of the service or the next change of person. Then its devices are `unknown`. Where its number was given again, they read `another` until the new person first comes to the screen, and never `me`.
 - **A file that cannot be read** counts as empty, and the log says so: each device is `unknown`.
