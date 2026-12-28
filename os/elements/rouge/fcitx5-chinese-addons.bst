@@ -1,13 +1,13 @@
 # fcitx5-chinese-addons 5.1.16: fcitx5's pinyin engine with its punctuation
-# (task T2308, lot 2). To build only: the
-# image holds the files of rouge/typing.bst's list.
+# (task T2308, lot 2). To build only: the image holds the files of
+# rouge/typing.bst's list.
 #
 # Built without its windows, its browser and its cloud pinyin, which asks a
 # server on the internet: no Qt and no curl; and without OpenCC, for the
 # conversion to Traditional Chinese is not yet asked for (its add-on is built
-# all the same, and is in no image). Its helper add-on is built, because
-# pinyin is compiled against it, and is in no image; it takes the two tables
-# below, which its build would otherwise fetch.
+# all the same, and is in no image). Its helper add-on is built, because pinyin
+# is compiled against it, and is in no image; it takes the two tables below,
+# which its build would otherwise fetch.
 #
 # Licences: LGPL-2.1-or-later. GPL-2.0-or-later stands in one Lua file
 # (pinyin.lua), which is not installed without Lua.

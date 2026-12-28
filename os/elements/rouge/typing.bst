@@ -1,22 +1,23 @@
 # What the image holds of fcitx5 and its typing methods (task T2308; lot 1,
 # Korean, and lot 2, Chinese by pinyin): the files of the lists below, taken
 # from what the elements it stages under /typing-full install, and their
-# license texts. Nothing that draws a window, asks the internet or starts by itself,
-# no file for a bus, a session or a service: only the compositor starts it.
-# The image test is G37 (os/tests/typing-guest.py), which holds the same list:
-# change both together.
+# license texts. Nothing that draws a window, asks the internet or starts by
+# itself, no file for a bus, a session or a service: only the compositor starts
+# it. The image test is G37 (os/tests/typing-guest.py), which holds the same
+# list: change both together.
 #
 # Left out of what is installed besides the above: the add-ons that the
 # compositor does not turn on; the data of those add-ons (unicode,
 # quickphrase.d) and the default profiles of each language (default), for the
 # compositor writes the profile itself; translations, icons, tools and files
 # for builders. libhangul's table of Chinese characters is read by the Korean
-# engine, whose key for it the compositor turns off until it can draw the
-# list. Of pinyin's package: its table, stroke and full-width add-ons, the
-# conversion to Traditional, the cloud pinyin (not built), the emoji data it does not read, the next-word prediction, and the
-# tables of the other methods. Two files that look optional are not: pinyin does
-# not load without pinyin/symbols and pinyin/chaizi.dict. The symbols and emoji
-# it offers among the words are off by the compositor's settings (os/docs/typing.md).
+# engine, whose key for it the compositor turns off until it can draw the list.
+# Of pinyin's package: its table, stroke and full-width add-ons, the conversion
+# to Traditional, the cloud pinyin (not built), the emoji data it does not
+# read, the next-word prediction, and the tables of the other methods. Two
+# files that look optional are not: pinyin does not load without pinyin/symbols
+# and pinyin/chaizi.dict. The symbols and emoji it offers among the words are
+# off by the compositor's settings (os/docs/typing.md).
 #
 # TEST and dev images only for now, with the compositor that starts it
 # (os/files/product-absent).
