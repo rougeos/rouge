@@ -1,12 +1,11 @@
 ---
 id: T887
 title: Table — Explain a rejected name beside the inline editor
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T09:12Z
-waiting: the owner
+updated: 2026-12-27T03:55Z
 parent: T634
 preview: canvas kit/t887-edit-error: Table: why a name is refused
 ---
@@ -32,11 +31,14 @@ TableEdit exposes isInvalid. Files has no public way to put a message next to th
   - The row is in the accent here, as you settled it for tables today, so you see the ring as it will be. On a gray row it reads the same.
   - It is in the open window already; if the window is closed, press Open Preview.
   - Your turn: is this ring right? And should every other text field with a wrong value get the same red ring? Today they have the red border with the yellow one.
+- 2026-12-27T01:44Z owner: That works. Ship it. And yes, let's use that as the standard component. Same for the tooltip, let's standardize.
+- 2026-12-27T01:44Z agent, state: seen
+- 2026-12-27T01:44Z agent, state: shipping it: onto today's main, then the full checks. The standard for every field goes to the kit coordinator now
 
 ## Done when
 
-- [ ] Keep the duplicate name visible beside the field at 680 × 360. Preserve focus, the draft, keyboard actions and the positions of other rows.
-- [ ] Check the top and bottom rows as the table scrolls. Clear the warning on correction, cancel or end of editing. Tell Apps how to use it in T634.
+- [x] Keep the duplicate name visible beside the field at 680 × 360. Preserve focus, the draft, keyboard actions and the positions of other rows.
+- [x] Check the top and bottom rows as the table scrolls. Clear the warning on correction, cancel or end of editing. Tell Apps how to use it in T634.
 
 ## Log
 
@@ -70,3 +72,38 @@ TableEdit exposes isInvalid. Files has no public way to put a message next to th
 - 2026-12-26T09:12Z The owner, 2026-12-26T09:11Z, on iteration 1: "Yes, this works. Though the red border + yellow outline design doesn't really work. Can we try red border + red ring?"
   - So the place and the form of the reason are settled. The ring is red now, in 2fe65a267, with the class a text input already has as an option. Looked at in light and dark, on a gray row and on one in the accent.
   - Asked in iteration 2: whether the ring is right, and whether every text field with a wrong value gets it.
+- 2026-12-27T01:44Z The owner settled the look, on iteration 2 (2026-12-27T01:44Z): "That works. Ship it. And yes, let's use that as the standard component. Same for the tooltip, let's standardize."
+  - The first part is this task: the red border with the red ring on a refused name, and the reason under the field. It goes onto main, gets its checks and is reported for landing.
+  - The rest reaches past this change: every text field with a wrong value gets the same red ring, and the bubble with the reason becomes the standard one. That goes to the coordinator first.
+- 2026-12-27T01:46Z On today's main: 88935dfce on kit/t887-edit-error. Two conflicts, both small; the change's own code is as the owner saw it.
+  - The changes page has its entry: a refused name gives `error` with the words, in the place of `isInvalid`. The design page says the look, with the owner's words.
+  - Types and 285 plain tests pass (components, cli). A hosted job runs the behavior parts around it and every picture.
+  - The standard for every field is T1900, on the coordinator's word.
+- 2026-12-27T02:01Z Hosted job gh-52040056819 (88935dfce, arm64): the 13 behavior parts pass, 436 checks, none failed, none not judged. The pictures failed at their first step.
+  - All 8 failures are the check's, not the drawing's: it reads the reason's bubble over a row, or the field's red ring, as the row's text.
+  - 58055e9ee names those rows as an exception with the reason. The same rows with nothing over them are held beside them, in the same entries, and so is the field's own text. On the Mac's drawing the check passes at both scales.
+  - The later picture checks have not run on this head yet: gh-52041569169 runs them all.
+- 2026-12-27T02:09Z Ready to land: 58055e9ee on kit/t887-edit-error. Hosted job gh-52041569169 (arm64) passed on it: 1303 picture checks, none failed, none not judged. The behavior parts passed on the commit before (436), which differs by one line of the picture check.
+  - The entry's Linux pictures are looked at in light and dark.
+  - Not verified: x86_64, a try by hand in a window on the Mac, right to left.
+- 2026-12-27T02:09Z checked: Keep the duplicate name visible beside the field at 680 × 360. Preserve focus, the draft, keyboard actions and the positions of other rows.
+- 2026-12-27T02:13Z The coordinator has read it and taken 58055e9ee into the thirty-sixth build. Apps is told how to use it when it is on main.
+- 2026-12-27T03:53Z It is on main as de771b416, part of the thirty-sixth build, and compared with this branch's head: the field and its check are the same, and the table differs only by the text colors of T862.
+  - Apps is told how to use it when the coordinator says so; that question is sent.
+- 2026-12-27T03:53Z blocked: the coordinator's word that Apps can be told
+- 2026-12-27T03:54Z checked: Check the top and bottom rows as the table scrolls. Clear the warning on correction, cancel or end of editing. Tell Apps how to use it in T634.
+- 2026-12-27T03:54Z Apps is told how to use it, on the coordinator's word: the shape of the error field, when to give it and take it away, and that Files' own message goes.
+  - The last item is ticked on the check in job gh-52040056819 (Linux, arm64), where all 14 of its readings pass:
+  - On the last row, with no room below, the reason is above the field. While the list glides it keeps its place at the field.
+  - It hides when its row leaves the view at the top or the bottom, and is back with the row and its draft.
+  - It goes when the draft changes and at Escape. The table does not clear it by itself: the app takes it away, and Apps is told so.
+  - Not verified: x86_64 by me, a try by hand in a window on the Mac, right to left.
+- 2026-12-27T03:55Z done
+
+## Result
+
+On main in de771b416 (the thirty-sixth). A name that a table refuses has its reason in a small bubble under the field, with a red border and a red ring round it.
+
+- No row moves. On the last rows the bubble is above the field, it goes with the row while the list scrolls, and it hides when the row leaves the view.
+- An app gives the reason in edit.error and takes it away in onChange and onCancel. Apps knows.
+- Not tried by hand in a window on a Mac, nor in a right to left layout.

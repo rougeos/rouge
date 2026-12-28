@@ -102,7 +102,7 @@ const Title = tiwi.text`
   text-xs
   font-medium
   text-primary-solid
-  truncate
+  truncate-fade
 `;
 
 const Badge = tiwi.view`
@@ -180,7 +180,7 @@ const Line = tiwi.view`
 const LineNumber = tiwi.text`
   font-mono
   text-code-sm
-  text-tertiary-solid
+  text-secondary-solid
   tabular-nums
 `;
 

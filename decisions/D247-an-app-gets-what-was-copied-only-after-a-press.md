@@ -6,7 +6,7 @@ date: 2026-12-26
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D435]
 refines: [D184]
 specs:
   - specs/02-desktop-environment.md

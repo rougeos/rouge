@@ -25,8 +25,10 @@ base system's side builds or has told us, agreed with its coordinator on 2026-12
   get ready behind another session (section 3).
 - **The account service gets one new request,** "is this my password?", which opens nothing, over a connection that only
   the compositor has. One count of wrong ones serves signing in and unlocking. [OS]
-- **The first version has one person signed in to the desktop at a time.** Section 9 says what that costs.
-- **The owner has answered four of five questions.** The one on a second person is open (section 13).
+- **Several people can be signed in at once in the first version** ([D252](../../../../decisions/D252-a-second-person-signs-in-beside-the-first.md)).
+  This page was written for one at a time. What changes is a page of its own (T1939), not written yet; section 9 says what
+  is known.
+- **The owner has answered the five questions** (section 13).
 
 Words used below: the **cover** is what the compositor draws by itself while locked. The **lock program** is the program
 that draws the approved look. The **greeter** is the session before anyone has signed in.
@@ -170,7 +172,7 @@ front when it is ready. Only then do the session's programs end. [OS]
 | Event | Open | Locking | Locked | Opening |
 | --- | --- | --- | --- | --- |
 | The order to lock | Locking | No change | No change: a program that repeats it could else end every check | Locked at once, with the cover |
-| Sleep is coming | Locked at once, with the cover | The same | The same. A running check ends, the field is emptied | The same |
+| Sleep is coming | Locked at once, with the cover. A session that started open stays open where the password cannot be checked | The same | The same. A running check ends, the field is emptied | The same |
 | Awake again | | | The first frame is the locked one. Sleep is held again (below) | |
 | A screen comes, or lights up | It shows the desktop | Its first frame is the cover, in the very commit that lights it | As in Locking | As in Locking |
 | A screen goes | Its windows move | It is no longer waited for. With none lit there is nothing to wait for | As in Locking | |
@@ -233,6 +235,14 @@ beside the dots: wrong, wait, cannot be checked now. It has no text, because the
 frames' titles come from a program of the shell's). A person at the cover types the password and presses Return, as
 always. At the sign-in screen (a session of class `greeter`) the padlock stands alone, with no field, until there has
 been somebody to ask.
+
+**Where the lock program puts the person and the field** (T1618, step 5 takes it over; the owner's choice of
+2026-12-26, [lock-screen.md](../../../../kit/design/lock-screen.md), section 4). At the bottom: the line under the field
+ends **0.1 of the display's height** above its lower edge, as far as the time starts below the upper one, on every
+display. On a display too low for that, the space under the line gives way first, so that the block starts below the
+time (the time starts at 0.1 of the height and is 144 pt high); lower still, the block stays on the display and lies over
+the time. The controls at the top are drawn over both, so the power button is never covered. The cover, a stand-in,
+keeps its field under the middle.
 
 **Typing goes on through all of it.** A lock program that dies in the middle of a password comes back to the right
 number of dots.
@@ -315,8 +325,10 @@ question 5.
 
 - **Only the session's compositor is answered.** It opens the connection itself, at every start. The service takes it
   from nobody but the leader of a login session that our own sign-in opened, and for that session's account. So no other
-  program can guess, or use up the person's tries. A sign-in has the same rule through the helper: the two screens are
-  the only places that can count a wrong one.
+  program can ask here, or use up the lock's tries. A sign-in has the same rule through the helper: the two screens are
+  the only places that count a wrong one against the lock.
+- **A program of the person's own has another way to ask.** The service tells it whether the person's password is right,
+  as Settings needs, with a count of its own and the same waits. The lock's check answers the lock alone.
 - **The connection is made on the compositor's connection thread,** with a connect that waits: one that does not is
   refused while the service's queue is full (M, T1305). So the desktop never waits for it.
 - **There is a check once the service has said so.** It closes a caller that it does not answer without a word, and
@@ -378,11 +390,28 @@ gives no new tries. [OS]
 
 | When | How | Decided? |
 | --- | --- | --- |
-| The person's order: the menu, a key | The approved move | The key is Control-Command-Q (Ctrl+Super+Q), as on the Mac: the coordinator's choice until the owner has chosen |
+| The person's order: the menu, a key | The approved move | The key is Control-Command-Q (Ctrl+Super+Q), as on the Mac: the coordinator's choice until the owner has chosen. It is heard with every keyboard layout |
 | Sleep, whatever caused it | Before the machine sleeps, with no move | Yes (spec 22) |
 | The lid is closed | It means sleep, so the same. Only while a monitor and the charger are both connected does the computer go on, unlocked, as the person sits before the monitor. When either one goes, it sleeps within 5 s, and is locked by that [OS] (to be tried on a laptop in step 6) | Yes (D135, D427) |
 | Another program asks through the login service | "Lock" locks. **"Unlock" is ignored,** and said in the log. Nothing of ours uses it [OS] | |
 | By itself, after 10 minutes without a touch | The screen dims 15 s before, and any touch stops it. Then it goes dark, and is locked. Each person can change the time or turn it off. An app that keeps the screen on keeps it from locking too; the menu bar shows which one, and it can be stopped there | Yes (the owner, 2026-12-26). Built in step 11 |
+
+**Dark, as step 11 builds it:**
+
+- A screen is switched off by its CRTC alone (ACTIVE), so that it keeps its place, and lit again by the commit of a
+  picture drawn then. A locked screen goes dark one minute after the last input, however it was locked.
+- Going dark is one commit for all screens. Lighting is a commit for each screen, about 0.1 s each on the card
+  tried, one after the other: Smithay commits each surface by itself.
+- The first input on a dark screen only lights it. At the lock a key is typed into the password's field as well.
+- **A monitor that leaves the bus when dark** (some on DisplayPort) is not taken for a pulled cable (`held_screens.rs`).
+  Its screen is kept as it is, windows and all. Lit again, it has 10 s to come back; then, or as the lock opens if
+  that is sooner, it goes as an unplugged one. A new monitor waits to be lit while one is kept and the screens are
+  dark. **Not covered:** the same monitor under another connector number (some docks) counts as unplugged and
+  plugged; its windows go back by the screen's name.
+  While one is kept, the main screen stays the main one, though it may be the one away. The cover and the password
+  field are on every screen, the lock program is told first of a screen that is there, and opening ends the wait. A
+  sleep, and the dark, do not wait for the one away to come to rest. One case is left: a session that could not be
+  locked shows its menu bar on the absent screen for up to 10 s.
 
 **Sleep, step by step** (D for the login service's part):
 
@@ -395,12 +424,17 @@ gives no new tries. [OS]
 4. It draws again at the word that the machine is awake or at the first input, whichever comes first, so a sleep that
    was called off leaves no still picture. The first frame is the locked one, and sleep is held again.
 
+The line is let go after 2 s at the most, though the frame has not been shown; the compositor goes on trying, and
+stops drawing only once the cover was seen. A session that started open (`--start open`: test images, and the first
+setup) is locked by a sleep where the password can be checked then; else it stays open, and the log says so. Step 6
+is built without the wait for the lock program's frame, which comes with step 5.
+
 - **The promise, in full:** after a sleep nobody uses the session without the password, always. In a fault (the 5 s are
   gone, the graphics card hangs) an old picture may show for a moment at waking. Step 6's check looks for that over many
   cycles.
 - **Two conditions for the lid** [OS]: the compositor never holds the lid itself, and a screen that is off for idleness
-  is switched off but keeps its place on the card. Otherwise the login service counts the screens wrongly. Nothing
-  switches a screen off for idleness today (R): the first to do it is step 11, and it holds the second condition.
+  is switched off but keeps its place on the card. Otherwise the login service counts the screens wrongly. Step 11 is
+  the first to switch one off for idleness, and it holds the second condition.
 - systemd freezes the session during sleep, on every image today [OS]. For Nvidia's driver that is to be turned off
   (spec 22); step 3's "stops drawing" is what holds there.
 
@@ -433,10 +467,11 @@ gives no new tries. [OS]
 
 ## 9. Several people
 
-**The first version has one desktop session at a time** (R, spec 34). What that means:
+**There is one desktop session at a time today** (R, spec 34). The first version has several (D252), after step 13. Until
+then:
 
 - **On a locked screen only the person it belongs to is shown.** The approved look shows everyone: the others come back
-  with step 13. Until then a second person needs the first one's sign-out, or a restart: question 3.
+  with step 13. Until then a second person needs the first one's sign-out, or a restart.
 - **At the sign-in screen everyone is shown** who has an account. It tells a stranger the names and how many there are.
   That is decided (D111, with pictures).
 
@@ -494,7 +529,7 @@ Each lands alone and leaves the image working. The last column is the check that
 | 2 | **[OS]** T1178, then the check (T1305) | Right, wrong, busy; from any other program; two accounts in turn; nothing is mounted |
 | 3 | **The password in the compositor.** The lock works now, plain: the menu's line and the key appear. On the image it needs the session's unit first (T1317): the service answers the leader of a login session, and only there is that the compositor | A marker typed as the password is in no log and no dump, and another process of the person cannot read it. Dead keys work. A "right" that comes after a sleep, after Escape or after 45 s opens nothing, and one that takes 30 s opens |
 | 4 | **[OS]** The count and the waits of section 6 (T1307), before any real person uses any of this | Too early, a restart in between, a power cut right after a wrong one, a full disk, a wrong date |
-| 5 | **The lock program,** from the prototype, with real data | Killed, stopped or missing in the middle of a password: the cover, the dots go on, the unlock works. A letter typed in a menu is in the field, not in the program. Pictures against the approved ones |
+| 5 | **The lock program,** from the prototype, with real data, the person and the field at the bottom (section 4) | Killed, stopped or missing in the middle of a password: the cover, the dots go on, the unlock works. A letter typed in a menu is in the field, not in the program. Pictures against the approved ones |
 | 6 | **Sleep** | Asked to sleep in each of the four states, and while the lock program hangs, it wakes locked. After waking no frame has anything of the desktop, over 200 cycles. Lid closed, then the monitor or the charger pulled out: it sleeps |
 | 7 | **What works while locked:** the keys and their pill, battery, network, the power menu (needs the leave service) | One line in the check for each row of section 8. Memory full: needs the guard that pauses apps (T1308) [OS] |
 | 8 | **[OS]** The greeter's user, unit and helper; the limits of the handover; the sign-out that waits for it; what `list` keeps (T1306, after 1a). **Ours:** `--greeter`, the plain form | The test image starts to a screen that takes a password, and a desktop comes. The greeter killed ten times is back. A session's compositor that never gets ready, or dies at the change, ends in the greeter with words. Another user cannot open the helper's socket. The lab's capture shows no console between two sessions |
@@ -502,23 +537,22 @@ Each lands alone and leaves the image working. The last column is the check that
 | 10 | **[OS]** The account cards. **Ours:** pictures, languages, layouts | The second person's layout holds once they are chosen. With a sign-in screen in another language than the session, a dead key can give another character: each takes the table of its own |
 | 11 | **It locks by itself** (section 7). The screen that goes dark for idleness keeps its place on the card | |
 | 12 | **[OS]** The product image, with the desktop's own release | |
-| 13 | Later, with a page of its own: several people signed in, a terminal for each, the others on the locked screen | |
+| 13 | **Several people signed in,** a terminal for each, the others on the locked screen. In the first version (D252), with a page of its own before it is built (T1939) | |
 
 Until step 8 the test image signs in as it does today.
 
 ## 13. Questions for the owner
 
-Asked on 2026-12-24 and answered on 2026-12-26 (T1276). The third is open.
+Asked on 2026-12-24 and answered on 2026-12-26 (T1276).
 
 1. **Should the screen lock by itself when nobody has touched the computer for a while?** Yes, after 10 minutes, as
    section 7 has it. The other ways were: only when you ask or when the computer sleeps, or only on battery.
 2. **How long should one wait after wrong passwords?** As on a Mac, 8 hours at most (section 6). "We can be strict and
    follow a mac's timing. 8h max sounds reasonable." The pick was milder: five free tries, then 15 minutes at most.
 3. **May a second person sign in while the first one's screen is locked?** It is the largest piece of work here.
-   **Open:** the owner asks "What are other possibilities here?"
-   - (a) Not in the first version. The first person signs out, or the computer is restarted, which closes their apps.
-   - (b) It is part of the first version, which then comes later.
-   - **My pick:** (a), with (b) as the next thing after it.
+   Yes, from the first version, which comes later for it (D252). The owner first asked "What are other possibilities
+   here?", and chose among three: this one, signing the first person out with a password that allows it, or nothing. The
+   pick was the second, with this one right after it.
 4. **What may a locked screen show, and what may be done there without the password?** It shows nothing of the session:
    no notifications, no title of the music. Later, a choice in Settings: how many notifications wait and from which
    apps, without their text. Whoever stands there can press Play and join a network that the computer knows.

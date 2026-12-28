@@ -1,8 +1,9 @@
 // When a table prepares its rows' records (src/table.tsx, src/selectable.ts), and which it sends: not
 // again for a render that changes nothing, whatever new arrays, rows and columns the app gives, and for
 // a picture that arrives though the app's columns are the same ones; and what presses leave when the app
-// holds the selection and its handler throws or renders at once (T1217). The table and the reconciler are bundled
-// together, as an app is built, against a fake native host.
+// holds the selection and its handler throws or renders at once (T1217); and what a menu for the rows
+// changes in them (T1670). The table and the reconciler are bundled together, as an app is built, against
+// a fake native host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -20,6 +21,7 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
   stdin: {
     contents: `
+      export { ContextMenu } from "./src/contextMenu.tsx";
       export { Table } from "./src/table.tsx";
       export { decodedImage, instantly, render } from "@rouge-kit/react";
       export { file, folder } from "@rouge-kit/icons";`,
@@ -49,7 +51,7 @@ globalThis.__kitHost = {
     return { id, release() {} };
   },
 };
-const { Table, decodedImage, instantly, render, file, folder } = await import(pathToFileURL(join(dir, "table.mjs")).href);
+const { ContextMenu, Table, decodedImage, instantly, render, file, folder } = await import(pathToFileURL(join(dir, "table.mjs")).href);
 
 /** Beside a table: tells that the render it is part of is on screen. */
 const Rendered = ({ tell }) => { useEffect(tell); return null; };
@@ -151,7 +153,7 @@ test("a name edited in its row reads no row again, and sends none", async () => 
   assert.deepEqual(await sent({ ...given, edit: edit() }), []);
   // Another object at each render, as an app gives it; then a refused name.
   assert.deepEqual(await sent({ ...given, edit: edit() }), []);
-  assert.deepEqual(await sent({ ...given, edit: edit({ isInvalid: true }) }), []);
+  assert.deepEqual(await sent({ ...given, edit: edit({ error: "Name already in use." }) }), []);
   assert.deepEqual(await sent(given), []);
   assert.equal(count.reads, 0);
 });
@@ -286,4 +288,37 @@ test("an app that renders at once in its handler keeps the list's anchor and cur
   assert.equal(app.cursor, "c");
   await app.press("b", { shift: true });
   assert.deepEqual(app.selected, ["a", "b"]);
+});
+
+test("an open menu outlines the row it is about and no selected one, puts the keyboard's ring away, and sends no other row", async () => {
+  // What an event sends, the rows' records and a menu that opened, once records came and nothing more:
+  // each event here changes a row.
+  const after = async (e) => {
+    batches.splice(0);
+    if (e) event(e);
+    const turn = () => new Promise((r) => setTimeout(r, 10));
+    for (let i = 0; i < 300 && !batches.some((b) => b.ops.some((o) => o[0] === "rd")); i++) await turn();
+    await turn();
+    return batches.splice(0).flatMap((b) => b.ops);
+  };
+  const marks = (ops) => ops.filter((o) => o[0] === "rd").flatMap((o) => o[4]).map((r) => [r.key, r.isCursor, !!r.isOutlined]);
+  const menuIn = (ops) => ops.find((o) => o[0] === "c" && o[3].overlay)?.[1];
+  const entries = (rows) => [{ value: "act", label: `Act on ${rows.length}` }];
+  render(h(ContextMenu, { label: "File", entries, onAction() {} }, h(Table, { label: "Files", rowKey, columns: COLUMNS, rows: ROWS, defaultSelected: ["b"] })));
+  const made = await after();
+  const list = made.find((o) => o[0] === "rd")[1];
+  // The numbers of a row's two presses in the template.
+  const [press, context] = ["press", "context"].map((name) => Number(JSON.stringify(made).match(new RegExp(`"${name}":(\\d+)`))?.[1]));
+
+  // The selection says by itself that the menu is about it: the row is sent for its ink, now the accent.
+  const onSelected = await after({ t: "row", id: list, key: "b", action: context, at: [10, 20] });
+  assert.ok(menuIn(onSelected));
+  assert.deepEqual(marks(onSelected), [["b", false, false]]);
+  await after({ t: "dismiss", id: menuIn(onSelected) });
+
+  // Taken out of the selection, a row keeps the keyboard, and its ring.
+  assert.deepEqual(marks(await after({ t: "row", id: list, key: "b", action: press, cmd: true })), [["b", true, false]]);
+  const onOther = await after({ t: "row", id: list, key: "c", action: context, at: [10, 20] });
+  assert.deepEqual(marks(onOther), [["b", false, false], ["c", false, true]]);
+  assert.deepEqual(marks(await after({ t: "dismiss", id: menuIn(onOther) })), [["b", true, false], ["c", false, false]]);
 });

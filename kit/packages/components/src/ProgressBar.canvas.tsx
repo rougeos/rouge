@@ -44,7 +44,7 @@ const State = tiwi(Row)`
 const Name = tiwi.text`
   w-28
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Words = tiwi.text`

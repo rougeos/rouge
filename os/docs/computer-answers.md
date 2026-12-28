@@ -4,6 +4,13 @@ The computer keeps four answers of its own: its language, its keyboard, its time
 
 A person's own language and keyboard are on their account, not here (D111), and win once that person is chosen on the sign-in screen. There is one time zone, the computer's: a person has none of their own ([D421](../../decisions/D421-the-computer-keeps-its-language-keyboard-and-time-zone.md)).
 
+### A person's own
+
+They are fields of the account (spec [26](../../specs/26-account-service.md), section 6.9), and hold from the person's next sign-in, by whatever way:
+
+- **Language:** `LANG` in the whole session, the person's service manager and all it starts included. It is the person's own; else what `kept` has for the computer, read at that moment; else the image's `en_US.UTF-8`. We never set `LANGUAGE`.
+- **Keyboard:** `/run/rouge/keyboard/<uid>.json`, `{"layout": "ch", "variant": "fr"}`, there before the sign-in. The desktop watches it. No file: the computer's.
+
 ## Where they are kept
 
 In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's alone. systemd's own services write them:
@@ -17,6 +24,8 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 
 `/etc` is new at every start, so a drop-in for each service (`50-rouge-computer.conf`) names the folder instead. Reading needs no right. Setting asks for an administrator, as before.
 
+**A computer that was never named** is `rouge-` and four hex digits, such as `rouge-d60f`: systemd fills each `?` of `rouge-????` from a hash of the machine ID, so the name is the same after every start and holds nothing of the person or the device (T1946). The image says it twice: `DEFAULT_HOSTNAME` in `os-release`, which hostnamed answers with (`DefaultHostname`, and the name once a set one is taken back), and `/etc/hostname`, without which the computer would be named anew at every start (the initramfs's systemd names it from a random ID before the machine's is there, and the system keeps a name it finds). The ID comes from the TPM, so the same computer installed again has the same name until its TPM is cleared; with no TPM it is made at the first start and kept, so a new installation has a new name. In a start where an expected TPM does not answer, the name is another for that start. Nothing checks the network for a computer that already has the name: four digits are 65,536 names.
+
 ## What our program does
 
 `rouge-computer.service` runs `/usr/libexec/rouge/computer` once the area is open, and again when the folder changes. It:
@@ -25,7 +34,8 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 - keeps a copy of each good answer in `kept/`, and puts it back when the file itself turns out bad. hostnamed does not write a new name through to the disk, so a power cut can leave the file empty with the old name gone. The two change places in one step, so the file's name is never missing: a missing one means that the answer was taken back, and the copy goes too. A question counts as not answered only when there is no good copy either;
 - writes the good files through to the disk;
 - points `/etc/localtime` at the zone, and gives the running system the name;
-- writes the list of answered questions, with what is kept for each.
+- writes the list of answered questions, with what is kept for each;
+- writes the language once more, alone, for the sign-in screen's unit: `LANG=fr_CH.UTF-8` in `/run/rouge-computer/language.env`. This file is ours and no interface for apps, which read the list. It is there only while the computer has a language of its own. The screen reads it when it starts, so a change made while it is up shows the next time it comes.
 
 The three services wait for it at a start, so they never read a file it has not checked.
 
@@ -86,12 +96,14 @@ No service lists languages or layouts, so a program reads the image:
 
 **The image has every language the C library knows** (counted on the aarch64 development image, 2026-12-23): 500 entries, 326 of them UTF-8, in 211 languages, 233 MB in all. The other 174 use older character sets and take 24 MB. Beyond English, French adds almost nothing, German 0.4 MB, Spanish 2.6, Japanese 1.1, Korean 1.4 and Chinese 3.2. This is what programs need to sort, count and write dates in a language; whether our own apps are translated is another matter.
 
+**The regions of the first release's languages** ([D262](../../decisions/D262-the-languages-of-the-first-release.md)) are all there: German in Austria and Switzerland, French in Canada, Spanish in Latin America, Portuguese in Portugal and so on. freedesktop-sdk leaves out two by mistake, Spanish in Ecuador and English in the Seychelles; `rouge/locales-left-out.bst` adds them (T172). `os/tests/languages-guest.sh` asks for each region in every image.
+
 ## What to know
 
 - **With an area that does not open**, the services answer as the image does, and localed names no language. A new language, time zone or name is refused with an error.
 - **For whoever draws Settings: do not trust the yes to a new keyboard.** localed says yes even when it could not write the file, and then repeats the new layout when it is asked, so reading it back there proves nothing. The layout is kept once `kept.keyboard` in the list has it, layout and variant. A second layout that could not be written over a first one, on a full area, leaves the first one there; localed goes on naming the second until it ends for lack of work. How to tell is above, under "To know that a choice was kept".
 - **The text console keeps the US layout.** systemd sets it from `/etc/vconsole.conf`, before the area is open.
-- **The network may see the image's name first:** the network starts before the area is open.
+- **A network is told the computer's own name, or none.** NetworkManager starts once the name has been checked (`os/files/network/50-rouge-network.conf`, T897), and gives a network only a name that somebody chose. A name changed later is told at the next connection.
 - **A change made while systemd reloads its units** (`systemctl daemon-reload`) is not seen at once: systemd takes the watch off and puts a new one on. It is in its file, and is applied and in the list once the service that wrote it has ended, about half a minute after the last call to it. Until then the outcome is "not known". Measured on systemd 259: 50 of 50 not seen during a reload, none of 170 that came just before one. localed asks for a reload after each new language, and answers only once it is over, so whoever sends one change at a time does not meet that one.
 - **A change made while the computer shuts down** is not applied any more. It is in its file all the same, and the next start checks and applies it.
 - **A change made in the second before a power cut may be lost:** hostnamed says yes before the name is on the disk. The one before it holds.

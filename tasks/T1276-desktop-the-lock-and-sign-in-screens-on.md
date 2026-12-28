@@ -5,9 +5,8 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-26T12:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T02:39Z
+blocked: Its parts have tasks of their own: the lock's program (T2218, at work), what works while locked (T2219), the moves (T2220), several people (T1939, with the owner). It closes with them.
 ---
 
 ## Goal
@@ -41,6 +40,10 @@ What should a second person be able to do in the first version?
 3. Nothing: the first person unlocks or signs out, or the computer is restarted
 
 Lean: 1
+
+## Answer
+
+- 2026-12-27T03:22Z option 2: Sign in beside the first one from the start, as on a Mac. The first version comes later for it
 
 ## Done when
 
@@ -105,3 +108,8 @@ Lean: 1
   - The fifth answer adds something new: over an app in full screen the menu bar comes down when the pointer is at the very top, games included. That is a task of its own.
   - Open: what a second person can do, asked again with the ways there are.
 - 2026-12-26T12:31Z reworded: Thank you: four of the five are settled. You asked what else is possible for a second person while the first one's screen is locked. Here are the ways we see. In all of them the first person's things stay private. As on a Mac: the lock screen also shows the other people. Marie picks her name and signs in to a desktop of her own, and yours stays locked behind it with your apps still open. It is the most comfortable way, and the most work: two desktops share one screen, the sound, the camera and the memory. The first version would come later for it. The first person is signed out: the lock screen offers "Sign out and use another account". Your apps are asked to save first, and they come back where they were when you sign in again. It is much less work, as we are building both signing out and coming back anyway. But an app of another maker that does not save by itself could lose something, so it would need the password of someone who looks after the computer, or yours. Not at all: only the person who locked the screen can open it. Anyone else has to restart the computer. That closes your open apps without asking them, which is worse than the second way. I would start with the second way, and bring the first one right after the first version. What we build for the second is needed for the first as well, so nothing is thrown away. What should a second person be able to do in the first version? (1: Sign the first person out, with a password that allows it. A desktop of their own beside it comes right after; 2: Sign in beside the first one from the start, as on a Mac. The first version comes later for it; 3: Nothing: the first person unlocks or signs out, or the computer is restarted)
+- 2026-12-27T03:22Z answered: option 2 (Sign in beside the first one from the start, as on a Mac. The first version comes later for it)
+- 2026-12-27T03:32Z Recorded as D252: a second person signs in beside the first, from the first version. The page that comes before the work is T1939's. The base system's coordinator is told and asked what they take.
+  - Still open for the owner, and asked when the page is written: what a desktop behind may go on doing, how many people at once, and who may sign another person out.
+- 2026-12-27T22:00Z The page's steps that had no task have one now: the lock program (T2218), what works while locked (T2219), the moves (T2220). Step 6 is T2204, step 11 is T2205.
+- 2026-12-28T02:39Z blocked: Its parts have tasks of their own: the lock's program (T2218, at work), what works while locked (T2219), the moves (T2220), several people (T1939, with the owner). It closes with them.

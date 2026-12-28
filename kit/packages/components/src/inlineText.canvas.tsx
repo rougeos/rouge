@@ -53,7 +53,7 @@ const Case = tiwi(Column)`
 
 const Caption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Hint = tiwi.text`

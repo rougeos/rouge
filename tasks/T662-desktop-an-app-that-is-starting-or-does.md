@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T10:56Z
+updated: 2026-12-27T09:01Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -44,6 +44,16 @@ What exists: the launch knows when it was asked and when the first window came, 
   - Should the app in front have its icon in the bar too? My pick: yes, so every stuck app is in one place. The switch at the top shows both.
   - When you force an app to quit that still answers, should it ask first? My pick: yes, since work may be lost. One that is stuck quits at once.
 - 2026-12-26T10:49Z agent: The new standard spinner is now T1609, with an agent of its own. This round keeps today's until you have picked one there.
+- 2026-12-27T02:09Z owner: Still group the two apps together in the menu bar. Two icons side by side, one button with a dropdown with sections.
+  - The app in front also has an icon.
+- 2026-12-27T02:09Z agent, state: seen
+- 2026-12-27T02:11Z agent, iteration 3: The stuck apps now share one button in the menu bar, with their icons side by side. Its menu has a section for each app: which one it is, and Force Quit.
+  - The app in front is in it too, as the first icon. Its name and menus still go gray. I took out the switch that compared the two ways.
+  - To try: press the two icons at the right of the bar and force one app to quit. The other stays, with its own section.
+  - If the preview was open, close it and press Open Preview again.
+  - You do not need to answer my last question, whether Force Quit asks first. Here only an app that does not answer can be forced to quit, and that happens at once. It comes back with the dock.
+  - Your turn, one question: when an app cannot open at all, should that be the same kind of notification as one that quit unexpectedly? My pick: yes.
+  - And is the design right otherwise, or is there anything to change?
 
 ## Done when
 
@@ -240,3 +250,23 @@ What exists: the launch knows when it was asked and when the first window came, 
   - The job before it (gh-51936844915) failed one step because the check pressed the notice's row and not its Open button.
   - Not tried: the keyboard, and the Open button on the banner itself.
   - Waits for the owner: the icon of the app in front, and whether Force Quit asks first.
+- 2026-12-27T02:09Z The owner on iteration 2, in the thread: "Still group the two apps together in the menu bar. Two icons side by side, one button with a dropdown with sections. The app in front also has an icon."
+  - So: one button for all apps that do not answer, their icons side by side, one menu with a section for each app. The app in front is in it too.
+  - Not answered yet: whether Force Quit asks first when the app still answers.
+  - Next: iteration 3 on kit/t662-bar.
+- 2026-12-27T02:09Z The owner's answer to iteration 2 (2026-12-27T02:09Z, in the thread): "Still group the two apps together in the menu bar. Two icons side by side, one button with a dropdown with sections." And: "The app in front also has an icon."
+  - Settled: the app in front has its icon too. New: the icons of all stuck apps are one button, with one menu that has a section for each app.
+  - Not answered, for the third time asked: whether Force Quit asks first when the app still answers.
+  - The drawing is with the round's own agent, who is told. Nothing changes in the code before the design is called right.
+- 2026-12-27T02:11Z preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
+- 2026-12-27T02:11Z Iteration 3 is posted: one button for all apps that do not answer, their icons side by side, a section for each app in its menu.
+  - Branch kit/t662-bar at 0788764be, entry "Menu bar: an app that does not answer (try)". The preview window's newest change from main (T1616) is on the branch too, and is pushed when the hosted job ends.
+  - Checked: the type check, and pictures of the bar with two stuck apps, one, and none. A press check runs on a hosted runner (gh-52042614240).
+  - Asked: whether an app that cannot open gives the same kind of notification as one that quit unexpectedly.
+  - Taken back: the question whether Force Quit asks first. Nothing in this design forces an app to quit that still answers, so it waits for the dock.
+- 2026-12-27T02:15Z The press check of iteration 3 (gh-52042614240, 0788764be): 14 of 15 steps pass, 1 fails.
+  - Every press did the right thing: each Force Quit ends its own app, the other keeps its section, and the button goes with the last one.
+  - The failure is a real gap: the menu's section headings are not in the accessibility tree. A screen reader hears "Force Quit" twice, with no app named.
+  - The cause is in the library: menuList.tsx draws a group's heading with role none, for every menu. It is with the coordinator, and not worked around here.
+  - Correction to iteration 2: its step "the menu says which app" passed because the button carries the same words, not because the heading was found.
+- 2026-12-27T09:01Z The base team asks for it from a trial with real apps (T1138): an app that is opened and ends without ever showing a window should be said to the person. It is the page's "could not open"; the reading of how a start ends is on main, and the notice waits for the answer to the round's one question.

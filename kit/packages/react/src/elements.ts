@@ -7,6 +7,7 @@
 import type { Key, ReactNode, Ref } from "react";
 import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
+import type { Password } from "./password.ts";
 import type { HostNode } from "./reconciler.ts";
 import type { WindowProps } from "./window.tsx";
 
@@ -110,6 +111,9 @@ export interface BaseProps {
   onKeyDown?: (e: KeyDownEvent) => void;
   /** Paint as if in these interaction states, whatever input does: previews and snapshots only. */
   forceState?: ("press" | "focus")[];
+  /** The shortest time, in seconds, this element is drawn pressed: a click or a key press over
+   *  sooner still shows. `onPress` runs when it always did. */
+  pressHold?: number;
   disabled?: boolean;
   focusable?: boolean;
   /** Takes the keyboard focus as it appears when nothing in the window has it: a field (T353),
@@ -172,7 +176,10 @@ export interface BaseProps {
   /** An overlay asks to close: Escape, unless what is over it or the focused field uses that, and for a
    *  modal one a press outside it. Remove it to close it. */
   onDismiss?: () => void;
-  /** A secondary press (right-click, Control-click) over the element, at a point in the window. */
+  /** A secondary press (right-click, Control-click) over the element, at a point in the window. Of
+   *  nested elements that listen, the innermost is called; a disabled one is passed over. The menu key
+   *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim
+   *  `ContextMenu`. */
   onContextMenu?: (at: { x: number; y: number }) => void;
   /** A range control's value and bounds, for assistive technology (a slider's). */
   range?: { v: number; min: number; max: number; step?: number };
@@ -212,6 +219,11 @@ export interface BaseProps {
    *  they are, and takes no room when the window has none over its content (a title bar of the
    *  platform's, full screen, a platform where the request changes nothing). */
   windowControls?: { start: number; center: number };
+  /** The element takes room only while the window has controls of its own over its content, so
+   *  that where it has none (full screen, the platform's title bar) an app sees its window's title
+   *  centered. The components' `WindowTitleRow` says it for the room that balances the controls;
+   *  an app does not. */
+  needsWindowControls?: boolean;
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
@@ -225,6 +237,9 @@ export interface BaseProps {
    *  in an app's own window; of one inside another, the inner counts. With none, the content is
    *  the whole window. */
   isWindowContent?: boolean;
+  /** A press on it destroys something: the press that brings its window forward does nothing on
+   *  it or inside it. The library's buttons and `Pressable` take `isDestructive` and set this. */
+  isDestructive?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
@@ -251,6 +266,9 @@ export interface TrackEvent {
    *  window by its title bar) goes to its place at the press plus the travel. */
   dx: number;
   dy: number;
+  /** On `down` and `up`: the press is the one that brought its window forward
+   *  ({@link PressEvent.isActivating}). */
+  isActivating: boolean;
   /** On `up`: the gesture was taken away (Escape, focus lost); put back what it moved. */
   canceled: boolean;
 }
@@ -315,6 +333,10 @@ export interface PressEvent {
   /** The press's place in a run of quick presses by the pointer: 2 for the second press of a
    *  double press, 3 for a triple; 1 for a single press, a key or assistive technology. */
   count: number;
+  /** The pointer's press that brought its window forward. It acts as any other, except on text
+   *  and on what is marked destructive; `false` for a touch, a key or assistive technology, and
+   *  on a shell surface. */
+  isActivating: boolean;
 }
 
 /** A key named in `keys`, pressed while the element or a descendant had focus. */
@@ -373,6 +395,12 @@ export interface InputProps extends BaseProps {
   defaultValue?: string;
   placeholder?: HostText;
   secure?: boolean;
+  /** The field asks for this password (`usePassword`), which the app never has: no `onChangeText`,
+   *  and an `onSubmit` with an empty text. It is secure and of one line, whatever else it is given,
+   *  and takes no `value`. One field for one password, and for good: it keeps the first one it is given, so
+   *  a field for another password, or an ordinary one in its place, is another element, with a `key` of
+   *  its own. */
+  password?: Password;
   multiline?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;
@@ -431,7 +459,8 @@ export interface ScrollProps extends BaseProps {
    *  the fingers in any direction (`"free"`: a canvas, a map, a large image). A mouse wheel and
    *  the keyboard are the same either way. */
   panning?: "locked" | "free";
-  /** Where it shows from when it is built, before its first frame is drawn. */
+  /** Where it shows from when it is built, before its first frame is drawn. Without it, one built
+   *  under the `testID` another just had starts where that one was left (docs/lists.md). */
   initialScroll?: ScrollPlace;
 
   /** `false`: no scroll bar. Every scrolling element draws the theme's overlay scroll bar by default. */
@@ -471,7 +500,7 @@ export interface TListProps extends BaseProps {
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;
-  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }) => void;
+  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number; isActivating: boolean }, at?: { x: number; y: number }) => void;
 }
 
 /** A picture another producer draws and replaces over time (a web view's page): `source` names it. */

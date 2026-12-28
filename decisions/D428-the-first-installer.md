@@ -44,6 +44,8 @@ Until now the system is installed by a command in a test image. An installer for
 
 It was measured the same day on the build of that day. The Nvidia version has 84 of its 94 pieces in common with the standard one. What it adds is 400 MB, about 165 MB of download beside the 1.1 GB of the standard version. So it is nearly a pure layer, and one stick holds both.
 
+Measured again on 2026-12-27 (T1759), with the card's computing and video libraries in the image and the boot image counted: 84 of 95 pieces in common, about 0.72 GB more on the stick and 0.25 GB more to download. The decision stands.
+
 **The smallest disk.** A disk under 64 GB leaves too little room for two versions of the system, the apps and a person's files. A smaller number can be allowed later, a larger one cannot be asked of computers that are already installed. The owner:
 
 > "Yes. Even 128GB wouldn't be shocking at first until we get more requests."
@@ -51,8 +53,9 @@ It was measured the same day on the build of that day. The Nvidia version has 84
 ## Costs and consequences accepted
 
 - Somebody with one disk who wants to keep Windows cannot use the first version.
+- The installer's command can install into two partitions that somebody made beforehand, and leaves the other system as it is (T1876). The screens do not offer it yet; they follow with T1619. No partition is made smaller by us.
 - A computer installed without protection at start-up does not have the guarantee that only our system starts. The screens say so, then and later ([D106](D106-secure-boot-encouraged.md)).
-- Everybody downloads about 165 MB for a card that most do not have. In return nobody has to know which card they have.
+- Everybody downloads about 250 MB (165 MB when this was decided) for a card that most do not have. In return nobody has to know which card they have.
 - The tool that makes the stick ([D511](D511-bootable-usb-app.md)) is now part of how a person gets to the installer, and not only a way to try the system. It has to run on the computer a person has today. Until it exists, the stick is written with any common tool.
 - If the two versions ever grow apart, the choice between one stick and two downloads is looked at again.
 

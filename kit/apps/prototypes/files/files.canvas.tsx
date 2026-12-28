@@ -27,7 +27,7 @@ const FAKE = "What is fake: the disk is a fixture database (a few hundred files 
 // A note as wide as what it is under: one window, two side by side, or two 96 apart.
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 
   ${{

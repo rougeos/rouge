@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-26T12:10Z
+updated: 2026-12-27T15:10Z
 ---
 
 ## Goal
@@ -156,3 +156,7 @@ Lean: 1
   - for a device made by software, the real devices upstream of it in PipeWire's graph; a program that hands out a new stream of its own breaks the chain, and the answer is then "not known"
   - the memory guard tells the compositor before it pauses apps, or paused apps would look hung (T662)
 - 2026-12-26T12:10Z From the desktop (T1614): the music visualizer listens to what the computer plays, never to the microphone. The sign for listening has to judge by what a recording stream is linked to, or it would show while music plays.
+- 2026-12-27T15:10Z For the list of what starts at sign-in (D173, spec 32 section 3.2): it has to cover every place from which a person's service manager really loads units and timers.
+  - The section names one folder, marked as assumed.
+  - To do on the TEST image: read the manager's own search path, put a harmless unit and a timer into each place on it that a person can write to, and check that the list shows all of them, and marks one that carries the name of a unit of the system's.
+  - Why now: a user of another immutable Linux reports a program that stayed on the computer through exactly such a unit (https://discourse.nixos.org/t/found-a-backdoor-on-my-nixos-laptop-disguised-as-a-nix-update-service/80793; the account is not verified). Found by the daily reading (T2103).

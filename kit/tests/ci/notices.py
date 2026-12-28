@@ -67,8 +67,15 @@ for path in files:
 
 # The index of license texts that the elements give what brings none (os/files/license-texts).
 TEXTS = os.path.join(root, "os", "files", "license-texts")
-with open(os.path.join(TEXTS, "index")) as f:
-    index = [row.split("|") for row in f.read().splitlines() if row and not row.startswith("#")]
+
+def lines(path):
+    with open(path) as f:
+        return [row.split("|") for row in f.read().splitlines() if row and not row.startswith("#")]
+
+
+index = lines(os.path.join(TEXTS, "index"))
+# One element's own lines: its lock may not be in the repository, or not be one of what ships.
+own = [row for path in sorted(glob.glob(os.path.join(TEXTS, "index.d", "*", "index"))) for row in lines(path)]
 locked, sources = set(), {}
 for p in locks:
     if p["ships"] and p["lock"].endswith("Cargo.lock") and os.path.isfile(os.path.join(root, p["lock"])):
@@ -79,9 +86,9 @@ for p in locks:
                     url, _, commit = c["source"][4:].partition("#")
                     sources.setdefault(url.partition("?")[0], set()).add(commit)
 names = {name for name, _ in locked}
-for row in index:
+for row in index + own:
     kind = row[0]
-    if kind == "crate" and (row[1], row[2]) not in locked:
+    if kind == "crate" and (row[1], row[2]) not in locked and row not in own:
         failed.append(f"license texts: {row[1]} {row[2]} has a line and no lock of what ships holds it")
     if kind in ("source", "part"):
         url, commit = row[1:3] if kind == "source" else row[2:4]

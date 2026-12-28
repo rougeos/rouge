@@ -69,6 +69,36 @@ pub(crate) const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 #[derive(Clone, Copy)]
 struct LastFrame(Duration);
 
+fn last_frame(states: &SurfaceData) -> &Cell<Option<LastFrame>> {
+    states.data_map.insert_if_missing(|| Cell::new(None::<LastFrame>));
+    states.data_map.get().unwrap()
+}
+
+/// A surface that no screen shows: the callbacks it waits for go out, unless its last ones did less
+/// than `FRAME_THROTTLE` ago. Then, when they do.
+fn answer_unseen(states: &SurfaceData, time: Duration) -> Option<Duration> {
+    let mut attrs = states.cached_state.get::<SurfaceAttributes>();
+    let pending = &mut attrs.current().frame_callbacks;
+    if pending.is_empty() {
+        return None;
+    }
+    let last = last_frame(states);
+    let due = last.get().map_or(Duration::ZERO, |l| l.0 + FRAME_THROTTLE);
+    if time < due {
+        return Some(due);
+    }
+    for cb in pending.drain(..) {
+        cb.done(time.as_millis() as u32);
+    }
+    // All sent: nothing is owed until it asks again, and its commit is looked at.
+    last.set(Some(LastFrame(time)));
+    None
+}
+
+fn earlier(a: Option<Duration>, b: Option<Duration>) -> Option<Duration> {
+    a.into_iter().chain(b).min()
+}
+
 /// The screens whose last pass showed a surface through a material's blur alone
 /// (`seen_through`), a bit for each (`ScreenId::bit`): one screen's pass says nothing of another's.
 #[derive(Default)]
@@ -142,7 +172,7 @@ smithay::backend::renderer::element::render_elements! {
     Beside=Counted<Beside<AppSurface<R>>>,
     /// The black behind it.
     Black=Black,
-    /// A popup that has gone, as its picture (leaving.rs).
+    /// A popup or a window that has gone, as its picture (leaving.rs).
     Leaving=crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
@@ -151,8 +181,13 @@ pub type OutElem<R> = OutElems<R>;
 
 /// What a scene is built from (fields of `Comp`, borrowed apart from the
 /// backend that holds the renderer).
+#[derive(Clone)]
 pub struct SceneInput<'a> {
     pub space: &'a crate::placed::PlacedWindows,
+    /// The desktop whose windows are meant, if it is out of sight; none: the one in sight.
+    pub away: Option<crate::desktops::DesktopId>,
+    /// The desktops seen while the row moves (row.rs); none at rest.
+    pub cards: Vec<crate::row::CardAt>,
     /// Whose pass's windows are meant; none with one screen (screens.rs, `windows_shown`).
     pub of_screen: Option<ScreenId>,
     pub output: &'a Output,
@@ -194,15 +229,26 @@ pub struct SceneInput<'a> {
     /// The window the compositor's own grab moves or resizes (blur.rs, the
     /// move rule).
     pub grabbed: Option<&'a Window>,
+    /// While a row of desktops moves, what the pointer takes along (carried.rs): over it, and on none.
+    pub carried: Option<crate::carried::Carried>,
     /// The window with the keyboard's focus (its popups' included): its
     /// materials take part before others' (schedule.rs, `taking_part`).
     pub focused: Option<Window>,
     /// The popups that have gone and are still seen (leaving.rs).
     pub gone: &'a [crate::leaving::Gone],
+    /// The windows, the same.
+    pub gone_windows: &'a [crate::leaving::GoneWindow],
+    /// The windows on their way in (entering.rs).
+    pub entering: &'a crate::entering::Entering,
     /// The front window is fullscreen, or a dialog over one (mode.rs).
     pub front_full: bool,
     /// The lock's cover, while any of it is seen (lock.rs).
     pub cover: Option<crate::lock::CoverDraw<'a>>,
+    /// The surface of the program that draws the locked screen, over the cover
+    /// (lock_program.rs).
+    pub lock: Option<&'a LayerSurface>,
+    /// The black over it all while the screen is about to go dark (unused.rs).
+    pub dim: Option<crate::unused::Dim>,
     /// Looking at what this frame is made of (cost.rs): none, mostly.
     pub cost: Option<&'a std::cell::RefCell<crate::cost::Cost>>,
 }
@@ -213,7 +259,15 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    if let Some(cost) = s.cost.filter(|c| crate::cost::counts(c)) {
+    tag_for(s.cost, elems, kind);
+}
+
+fn tag_for<R>(cost: Option<&std::cell::RefCell<crate::cost::Cost>>, elems: &[OutElem<R>], kind: &str)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some(cost) = cost.filter(|c| crate::cost::counts(c)) {
         cost.borrow_mut().labels.extend(elems.iter().map(|e| (e.id().clone(), kind.to_string())));
     }
 }
@@ -221,8 +275,19 @@ where
 impl SceneInput<'_> {
     /// The windows of the pass, back to front.
     fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
-        self.space.elements().filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)))
+        self.space.of(self.away).filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)) && self.carried.as_ref().is_none_or(|c| c.has(w)))
     }
+}
+
+/// What a window is drawn with beside its own (`window_framed`).
+pub struct Around<'a> {
+    /// `SceneInput`'s.
+    pub material: bool,
+    pub tint: crate::fill::Tint,
+    pub is_grabbed: bool,
+    pub is_focused: bool,
+    pub gone: &'a [crate::leaving::Gone],
+    pub cost: Option<&'a std::cell::RefCell<crate::cost::Cost>>,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -233,9 +298,13 @@ macro_rules! scene_input {
         let screen = $screen;
         $c.painter_frame(screen);
         $c.screens[screen].redrawn.clear();
-        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale());
+        let is_calm = $c.lock_program.is_calm(&$c.screens[screen].output, $c.lock.stage());
+        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale(), is_calm);
+        $c.unused.prepare($c.reduced_motion);
         $crate::render::SceneInput {
             space: &$c.space,
+            away: None,
+            cards: $c.cards(screen),
             of_screen: $c.pass_of(screen),
             output: &$c.screens[screen].output,
             scale: $c.draw_scale(screen),
@@ -260,10 +329,15 @@ macro_rules! scene_input {
             material: $c.material_global.drawn || $c.material_global.off_for_failure,
             tint: $c.tint,
             grabbed: $c.grab_window.as_ref(),
+            carried: $c.carried_over(screen),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
+            gone_windows: &$c.leaving.windows,
+            entering: &$c.entering,
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
+            lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
+            dim: $c.unused.dim().cloned(),
             cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
         }
     }};
@@ -375,14 +449,16 @@ pub fn each_in_cursor_tree(surface: &WlSurface, mut f: impl FnMut(&WlSurface, &S
     );
 }
 
-pub fn scene<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
+pub fn scene<R>(r: &mut R, s: &SceneInput<'_>, cards: Vec<OutElem<R>>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = cursor(r, s, s.scale);
     tag(s, &out, "pointer");
-    out.extend(content(r, s, s.scale));
+    let content = content(r, s, s.scale, cards);
+    s.entering.after(out.len());
+    out.extend(content);
     out
 }
 
@@ -430,13 +506,18 @@ fn outer_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkC
 /// The shrink way's picture's filter set, drawn whole when it is not the
 /// one the picture was last drawn with (or that is not known).
 fn inner_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
+    picture_filter(r, s, s.scale, &mut cache.picture, &mut cache.filters.inner);
+}
+
+/// The same of any picture of ours, last drawn with `was`.
+fn picture_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, scale: f64, picture: &mut Picture, was: &mut Option<bool>) {
     // The client's cursor is drawn in the output's pass, never here.
-    let sh = sharp(s, s.scale, false, R::ONE_FILTER);
+    let sh = sharp(s, scale, false, R::ONE_FILTER);
     let ok = filters(r, sh);
-    if cache.filters.inner != Some(sh) {
-        cache.age = 0;
+    if *was != Some(sh) {
+        picture.age = 0;
     }
-    cache.filters.inner = ok.then_some(sh);
+    *was = ok.then_some(sh);
 }
 
 /// Whether a pass drawn at `scale` is enlarged sharp: a whole scale, and
@@ -519,19 +600,19 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: 
     whole
 }
 
-/// The shrink way's picture, kept between frames with its own damage
-/// tracker: a pass in which nothing changed draws nothing into it and
-/// leaves the element that shows it unchanged (its id and its commit), so
-/// that the output's pass is empty, as in the exact way. On OpenGL ES it is
-/// a texture; on pixman, pixels of our own (`PixmanPixels`) that an image is
-/// made over for each pass (no allocation a frame).
+/// A picture of ours that is drawn into and then shown, kept between frames
+/// with its own damage tracker: a pass in which nothing changed draws nothing
+/// into it and leaves the element that shows it unchanged (its id and its
+/// commit), so that the output's pass is empty, as in the exact way. On
+/// OpenGL ES it is a texture; on pixman, pixels of our own (`PixmanPixels`)
+/// that an image is made over for each pass (no allocation a frame).
 ///
 /// Smithay at our pin has no pixman picture that is both a target and a
 /// texture: its renderer binds an `Image` but takes a texture only by
 /// consuming one (`PixmanTexture::from`), and cannot bind a texture. So the
 /// pixman way keeps the pixels and makes two images over them in turn,
 /// which needs `unsafe` (`compose_pixman`).
-pub struct ShrinkCache {
+pub struct Picture {
     gles: Option<GlesTexture>,
     pixels: Option<PixmanPixels>,
     size: Size<i32, BufferCoords>,
@@ -540,6 +621,16 @@ pub struct ShrinkCache {
     age: usize,
     id: Id,
     bag: DamageBag<i32, BufferCoords>,
+}
+
+/// What is kept of a screen between its frames.
+#[derive(Default)]
+pub struct ShrinkCache {
+    /// The shrink way's picture (scale.rs).
+    picture: Picture,
+    /// The desktops' pictures while the row moves (row.rs), and the black behind them.
+    cards: Vec<crate::row::Card>,
+    black: Option<Id>,
     /// The enlarging filter of the last passes, and what redraws the whole
     /// output when it changes (`Filters`).
     filters: Filters,
@@ -552,6 +643,9 @@ pub struct ShrinkCache {
     /// The wallpaper's (wallpaper.rs), the same way.
     pub wall_gles: crate::wallpaper::Kept<GlesTexture>,
     pub wall_pixman: crate::wallpaper::Kept<PixmanTexture>,
+    /// The pictures of the windows entering (entering.rs), the same way.
+    entering_gles: crate::entering::Pictures<GlesTexture>,
+    entering_pixman: crate::entering::Pictures<PixmanTexture>,
 }
 
 /// The filter each pass was last drawn with (sharp or not; None: not
@@ -572,9 +666,9 @@ struct Filters {
     inner: Option<bool>,
 }
 
-impl Default for ShrinkCache {
+impl Default for Picture {
     fn default() -> Self {
-        ShrinkCache {
+        Picture {
             gles: None,
             pixels: None,
             size: Size::default(),
@@ -583,12 +677,6 @@ impl Default for ShrinkCache {
             age: 0,
             id: Id::new(),
             bag: DamageBag::default(),
-            filters: Filters::default(),
-            blur_gles: Default::default(),
-            blur_pixman: Default::default(),
-            seen_through: HashSet::new(),
-            wall_gles: Default::default(),
-            wall_pixman: Default::default(),
         }
     }
 }
@@ -631,17 +719,19 @@ impl ShrinkCache {
     /// The next pass draws the whole picture (a change of scale, the
     /// check's timing).
     pub fn reset(&mut self) {
-        self.age = 0;
+        self.picture.age = 0;
+        for c in &mut self.cards {
+            c.picture.age = 0;
+        }
     }
 
     fn clear(&mut self) {
-        self.gles = None;
-        self.pixels = None;
-        self.tracker = None;
-        self.size = Size::default();
+        self.picture = Picture::default();
         self.filters.inner = None;
     }
+}
 
+impl Picture {
     /// Ready for a picture of `size` composed at `scale`: true when its
     /// target is to be made again (and the picture is a new element).
     fn prepare(&mut self, size: Size<i32, BufferCoords>, scale: f64) -> bool {
@@ -668,10 +758,99 @@ impl ShrinkCache {
         }
     }
 
-    /// The element that shows the picture: the part the screen shows
-    /// (`plan.shown`), on exactly the screen's pixels, opaque.
-    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, plan: &crate::scale::ShrinkPlan) -> FullElement<T> {
-        FullElement::new(self.id.clone(), context, tex, Rectangle::from_size(plan.shown.into()), plan.screen.into(), self.bag.snapshot())
+    /// The element that shows the part `shown` of the picture on exactly the
+    /// pixels `at`; `strength` 1: opaque.
+    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>, strength: f32) -> FullElement<T> {
+        FullElement::seen(self.id.clone(), context, tex, shown, at, self.bag.snapshot(), strength)
+    }
+
+    /// `elems` drawn into the picture, of `size` at `scale`: its texture, and
+    /// what was seen of them. `step`: whose time it is on the card.
+    fn draw_gles(
+        &mut self,
+        r: &mut GlesRenderer,
+        elems: &[OutElem<GlesRenderer>],
+        size: Size<i32, BufferCoords>,
+        scale: f64,
+        step: crate::card_times::Step,
+    ) -> Result<(GlesTexture, RenderElementStates), String> {
+        if self.prepare(size, scale) || self.gles.is_none() {
+            self.gles = Some(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, size).map_err(|e| format!("{e:?}"))?);
+            self.age = 0;
+        }
+        let mut tex = self.gles.clone().ok_or("no picture")?;
+        let times = crate::card_times::of(r);
+        if let Some(t) = &times {
+            t.begin_on(r, step);
+        }
+        let drawn = (|| {
+            let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
+            let tracker = self.tracker.as_mut().ok_or("no tracker")?;
+            let res = tracker.render_output(r, &mut target, self.age, elems, BG).map_err(|e| format!("{e:?}"))?;
+            Ok::<_, String>((res.damage.cloned(), res.states))
+        })();
+        // Closed whether or not that worked.
+        if let Some(t) = &times {
+            if let Ok((damage, _)) = &drawn {
+                t.pixels(step, damage.iter().flatten().map(|d| d.size.w.max(0) as u64 * d.size.h.max(0) as u64).sum(), 0);
+            }
+            t.end_on(r, step);
+        }
+        let (damage, states) = drawn?;
+        self.drawn(damage);
+        Ok((tex, states))
+    }
+
+    /// The same on pixman.
+    ///
+    /// # Safety
+    ///
+    /// The caller drops the texture before it uses the picture again (another
+    /// `draw_pixman`, a move) or drops it.
+    unsafe fn draw_pixman(
+        &mut self,
+        r: &mut PixmanRenderer,
+        elems: &[OutElem<PixmanRenderer>],
+        size: Size<i32, BufferCoords>,
+        scale: f64,
+    ) -> Result<(PixmanTexture, RenderElementStates), String> {
+        if !(size.w > 0 && size.h > 0 && size.w as i64 * size.h as i64 <= crate::scale::SHRINK_MAX_PIXELS) {
+            return Err(format!("a picture of {}x{} pixels", size.w, size.h));
+        }
+        let (w, h) = (size.w as usize, size.h as usize);
+        if self.prepare(size, scale) || self.pixels.is_none() {
+            // The old pixels freed before the new are asked for.
+            self.pixels = None;
+            self.pixels = Some(PixmanPixels::new(w * h)?);
+            self.age = 0;
+        }
+        let bits = self.pixels.as_ref().ok_or("no picture")?.ptr.as_ptr();
+        let format = pixman::FormatCode::try_from(Fourcc::Abgr8888).map_err(|_| "pixman: no format".to_string())?;
+        // SAFETY:
+        // - `bits` is `w * h` pixels of 4 bytes (both sides more than 0 and
+        //   the product at most 64 << 20, looked at above), rows of `w * 4`
+        //   bytes, 4-aligned: an allocation of `PixmanPixels`, which the
+        //   picture owns through a raw pointer and frees only when it is
+        //   dropped (a new size or scale, the picture dropped). No Rust
+        //   reference to the pixels is formed, here or anywhere: the borrows
+        //   of `self` below (`drawn`, `element`) cover the pointer, not the
+        //   pixels.
+        // - The target image is dropped at the end of its block, before
+        //   the texture's image is made: the two are never alive together.
+        // - The texture outlives this function. This function's contract
+        //   (`# Safety`) has the caller drop it before the picture is used
+        //   again or dropped, so the pixels are neither freed nor drawn
+        //   into while it lives.
+        let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
+        let (damage, states) = {
+            let mut img = image()?;
+            let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
+            let tracker = self.tracker.as_mut().ok_or("no tracker")?;
+            let res = tracker.render_output(r, &mut target, self.age, elems, BG).map_err(|e| format!("{e:?}"))?;
+            (res.damage.cloned(), res.states)
+        };
+        self.drawn(damage);
+        Ok((PixmanTexture::from(image()?), states))
     }
 }
 
@@ -687,13 +866,22 @@ impl ShrinkCache {
 /// the pixels beside an edge).
 pub struct FullElement<T: Texture> {
     inner: TextureRenderElement<T>,
+    /// Where it is in the pass: at its origin, but for a desktop that moves (row.rs).
+    at: Point<i32, Physical>,
     screen: Size<i32, Physical>,
     shown: Rectangle<f64, BufferCoords>,
     damage: DamageSnapshot<i32, BufferCoords>,
+    /// 1: nothing is seen through it.
+    alpha: f32,
 }
 
 impl<T: Texture> FullElement<T> {
     pub fn new(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, screen: Size<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>) -> Self {
+        Self::seen(id, context, tex, shown, Rectangle::from_size(screen), damage, 1.0)
+    }
+
+    /// The same at another place, or with what is behind it seen through it.
+    fn seen(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>, alpha: f32) -> Self {
         let inner = TextureRenderElement::from_texture_with_damage(
             id,
             context,
@@ -701,14 +889,14 @@ impl<T: Texture> FullElement<T> {
             tex,
             1,
             Transform::Normal,
-            None,
+            Some(alpha),
             None,
             None,
             None,
             damage.clone(),
             Kind::Unspecified,
         );
-        FullElement { inner, screen, shown, damage }
+        FullElement { inner, at: at.loc, screen: at.size, shown, damage, alpha }
     }
 }
 
@@ -726,7 +914,7 @@ impl<T: Texture> Element for FullElement<T> {
     }
 
     fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {
-        Rectangle::from_size(self.screen)
+        Rectangle::new(self.at, self.screen)
     }
 
     fn damage_since(&self, _scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
@@ -735,17 +923,22 @@ impl<T: Texture> Element for FullElement<T> {
         let (rx, ry) = (self.screen.w as f64 / self.shown.size.w, self.screen.h as f64 / self.shown.size.h);
         d.iter()
             .filter_map(|r| {
-                let x0 = (r.loc.x as f64 * rx).floor() as i32 - 1;
-                let y0 = (r.loc.y as f64 * ry).floor() as i32 - 1;
-                let x1 = ((r.loc.x as f64 + r.size.w as f64) * rx).ceil() as i32 + 1;
-                let y1 = ((r.loc.y as f64 + r.size.h as f64) * ry).ceil() as i32 + 1;
+                let (x, y) = (r.loc.x as f64 - self.shown.loc.x, r.loc.y as f64 - self.shown.loc.y);
+                let x0 = (x * rx).floor() as i32 - 1;
+                let y0 = (y * ry).floor() as i32 - 1;
+                let x1 = ((x + r.size.w as f64) * rx).ceil() as i32 + 1;
+                let y1 = ((y + r.size.h as f64) * ry).ceil() as i32 + 1;
                 Rectangle::<i32, Physical>::new((x0, y0).into(), (x1 - x0, y1 - y0).into()).intersection(whole)
             })
             .collect()
     }
 
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        OpaqueRegions::from_slice(&[Rectangle::from_size(self.screen)])
+        if self.alpha < 1.0 { OpaqueRegions::default() } else { OpaqueRegions::from_slice(&[Rectangle::from_size(self.screen)]) }
+    }
+
+    fn alpha(&self) -> f32 {
+        self.alpha
     }
 
     fn kind(&self) -> Kind {
@@ -776,15 +969,16 @@ where
 /// of its size: it is drawn into them (a piece read one for one is cut to
 /// them by its source, decorations.rs). Its damage is its own when the
 /// sizes agree, else the whole of it when it has any; it claims no opaque
-/// region then.
+/// region then. `id`: its own, where others draw from the same buffer.
 pub struct Snapped<E> {
     inner: E,
     geo: Rectangle<i32, Physical>,
+    id: Option<Id>,
 }
 
 impl<E: Element> Element for Snapped<E> {
     fn id(&self) -> &Id {
-        self.inner.id()
+        self.id.as_ref().unwrap_or_else(|| self.inner.id())
     }
 
     fn current_commit(&self) -> CommitCounter {
@@ -1522,20 +1716,34 @@ where
     outer
 }
 
-/// The lock's cover over a pass, front to back (lock.rs): the padlock and the
-/// password's field on a plain color, in the output's own pixels.
+/// The lock's cover over a pass, front to back (lock.rs): what the program that
+/// draws the locked screen has there (lock_program.rs), and the padlock and the
+/// password's field on a plain color, in the output's own pixels. With the
+/// program's over a cover that is not whole, its padlock and field would be seen
+/// through that: they are left out.
 fn cover<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    // Over everything, the pointer too (unused.rs; never with a cover up).
+    if let (Some(d), Some(px)) = (&s.dim, pass_px(s)) {
+        let color = smithay::backend::renderer::Color32F::from([0.0, 0.0, 0.0, 1.0]) * d.strength;
+        out.push(OutElems::Solid(SolidColorRenderElement::new(d.id.clone(), Rectangle::from_size(px), d.commit, color, Kind::Unspecified)));
+    }
     let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
-    for (buf, at) in c.pictures(px) {
-        let points = at.size.to_f64().to_logical(s.output.current_scale().fractional_scale()).to_i32_ceil();
+    let scale = s.output.current_scale().fractional_scale();
+    if let Some(l) = s.lock {
+        let app = App::of(l.wl_surface());
+        let drawn = l.render_elements::<AppSurface<R>>(r, Point::default(), Scale::from(scale), c.strength);
+        out.extend(drawn.into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+    }
+    for (buf, at) in c.pictures(px).filter(|_| s.lock.is_none() || c.is_whole()) {
+        let points = at.size.to_f64().to_logical(scale).to_i32_ceil();
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         match MemoryRenderBufferRenderElement::from_buffer(r, at.loc.to_f64(), buf, Some(c.strength), Some(src), Some(points), Kind::Unspecified) {
-            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at })),
+            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at, id: None })),
             Err(e) => tracing::warn!("a picture on the lock's cover: {e:?}"),
         }
     }
@@ -1544,16 +1752,19 @@ where
     out
 }
 
-/// **A pass while the whole cover is up: the cover, and nothing else.** No
-/// window, layer, cursor or wallpaper is even looked at, so that none can be
-/// seen through it, or fail it. None: it is not up.
+/// **A pass while the whole cover is up: the cover, and nothing else** but the
+/// pointer where a program draws the locked screen. No window, layer, app's cursor
+/// or wallpaper is even looked at, so that none can be seen through it, or fail
+/// it. None: it is not up.
 fn covered<R>(r: &mut R, s: &SceneInput<'_>) -> Option<Composed<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     s.cover.as_ref().filter(|c| c.is_whole())?;
-    Some(Composed { elems: cover(r, s), inner: None, failed: None, whole: false })
+    let mut elems = cursor(r, s, s.output.current_scale().fractional_scale());
+    elems.extend(cover(r, s));
+    Some(Composed { elems, inner: None, failed: None, whole: false })
 }
 
 /// What the output shows: the desktop (`desktop_gles`), what is up of the
@@ -1561,6 +1772,8 @@ where
 pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     cache.seen_through.clear();
     if let Some(c) = covered(r, s) {
+        // (Nothing of a window is held on under it.)
+        cache.entering_gles.clear();
         return c;
     }
     let mut c = desktop_gles(r, s, cache, screen);
@@ -1577,6 +1790,8 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
 pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
     cache.seen_through.clear();
     if let Some(c) = covered(r, s) {
+        // (Nothing of a window is held on under it.)
+        cache.entering_pixman.clear();
         return c;
     }
     // SAFETY: the caller's, passed on.
@@ -1597,7 +1812,8 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
-            let mut elems = scene(r, s);
+            let cards = cards_gles(r, s, cache, s.scale, pass_px(s));
+            let mut elems = scene(r, s, cards.elems);
             if let Some(px) = pass_px(s) {
                 let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
                 tag(s, wall.as_slice(), "wallpaper");
@@ -1607,19 +1823,16 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems, inner: None, failed: None, whole };
+            let entering = pass_px(s).and_then(|px| crate::entering::gather_gles(r, &mut elems, s, s.scale, px, &mut cache.entering_gles));
+            return Composed { elems, inner: both(cards.states, entering), failed: None, whole };
         }
         Err(e) => return fallback_gles(r, s, cache, e, screen),
     };
     let inner_size: Size<i32, BufferCoords> = plan.picture.into();
     let made = (|| -> Result<(GlesTexture, RenderElementStates), String> {
-        if cache.prepare(inner_size, s.scale) || cache.gles.is_none() {
-            cache.gles = Some(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, inner_size).map_err(|e| format!("{e:?}"))?);
-            cache.age = 0;
-        }
-        let mut tex = cache.gles.clone().ok_or("no picture")?;
-        let mut inner = content(r, s, s.scale);
         let px = (inner_size.w, inner_size.h).into();
+        let cards = cards_gles(r, s, cache, s.scale, Some(px));
+        let mut inner = content(r, s, s.scale, cards.elems);
         let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
         tag(s, wall.as_slice(), "wallpaper");
         inner.extend(wall);
@@ -1627,41 +1840,37 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
-        let times = crate::card_times::of(r);
-        if let Some(t) = &times {
-            t.begin_on(r, crate::card_times::Step::Picture);
-        }
-        let (damage, states) = {
-            let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
-            let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
-            let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
-            (res.damage.cloned(), res.states)
-        };
-        if let Some(t) = &times {
-            let wrote = damage.iter().flatten().map(|d| d.size.w.max(0) as u64 * d.size.h.max(0) as u64).sum();
-            t.pixels(crate::card_times::Step::Picture, wrote, 0);
-        }
-        cache.drawn(damage);
+        let entering = crate::entering::gather_gles(r, &mut inner, s, s.scale, px, &mut cache.entering_gles);
+        let (tex, mut states) = cache.picture.draw_gles(r, &inner, inner_size, s.scale, crate::card_times::Step::Picture)?;
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
+        states.states.extend(both(cards.states, entering).into_iter().flat_map(|c| c.states));
         Ok((tex, states))
     })();
-    // Open only where the picture was being drawn, and closed whether or not that worked.
-    if let Some(t) = crate::card_times::of(r) {
-        t.end_on(r, crate::card_times::Step::Picture);
-    }
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
             tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            let picture = OutElems::Full(cache.picture.element(r.context_id(), tex, Rectangle::from_size(plan.shown.into()), Rectangle::from_size(plan.screen.into()), 1.0));
             tag(s, std::slice::from_ref(&picture), "shrunk picture");
             elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_gles(r, s, cache, e, screen),
+    }
+}
+
+/// What was seen in the pictures of a pass: the desktops' (row.rs) and those of the windows entering
+/// (entering.rs).
+fn both(cards: Option<RenderElementStates>, entering: Option<RenderElementStates>) -> Option<RenderElementStates> {
+    match (cards, entering) {
+        (Some(mut all), Some(more)) => {
+            all.states.extend(more.states);
+            Some(all)
+        }
+        (cards, entering) => cards.or(entering),
     }
 }
 
@@ -1672,24 +1881,37 @@ fn pass_px(s: &SceneInput<'_>) -> Option<Size<i32, Physical>> {
 
 /// `fallback` with the materials' pictures (OpenGL ES).
 fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<GlesRenderer> {
-    let mut c = fallback(r, s, cache, why, screen);
+    let outer = s.output.current_scale().fractional_scale();
+    let cards = cards_gles(r, s, cache, outer, pass_px(s));
+    let mut c = fallback(r, s, cache, why, screen, cards);
     if let Some(px) = pass_px(s) {
-        let outer = s.output.current_scale().fractional_scale();
         c.elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut c.elems, outer, px, &mut cache.blur_gles);
         // The prepass sets its own filters: the pass's again.
         outer_filter(r, s, cache, outer, true, false);
+        let entering = crate::entering::gather_gles(r, &mut c.elems, s, outer, px, &mut cache.entering_gles);
+        c.inner = both(c.inner, entering);
     }
     c
 }
 
 /// `fallback` with the materials' pictures (pixman).
-fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<PixmanRenderer> {
-    let mut c = fallback(r, s, cache, why, screen);
+///
+/// # Safety
+///
+/// As `desktop_pixman`.
+unsafe fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<PixmanRenderer> {
+    let outer = s.output.current_scale().fractional_scale();
+    // SAFETY: the caller's, passed on.
+    let cards = unsafe { cards_pixman(r, s, cache, outer, pass_px(s)) };
+    let mut c = fallback(r, s, cache, why, screen, cards);
     if let Some(px) = pass_px(s) {
-        let outer = s.output.current_scale().fractional_scale();
         c.elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::leaving::prepass_pixman(r, &mut c.elems);
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
+        outer_filter(r, s, cache, outer, true, false);
+        let entering = crate::entering::gather_pixman(r, &mut c.elems, s, outer, px, &mut cache.entering_pixman);
+        c.inner = both(c.inner, entering);
         outer_filter(r, s, cache, outer, true, false);
     }
     c
@@ -1699,8 +1921,8 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
 ///
 /// # Safety
 ///
-/// In the shrink way the returned elements hold a texture over `cache`'s
-/// pixels, which the texture does not keep alive. The caller drops the
+/// In the shrink way, and while the row moves, the returned elements hold
+/// textures over `cache`'s pixels, which these do not keep alive. The caller drops the
 /// returned `Composed`, and every element and texture taken from it,
 /// before it uses `cache` again (another compose, `reset`, a move) or
 /// drops it.
@@ -1709,68 +1931,49 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
-            let mut elems = scene(r, s);
+            // SAFETY: the caller's, passed on.
+            let cards = unsafe { cards_pixman(r, s, cache, s.scale, pass_px(s)) };
+            let mut elems = scene(r, s, cards.elems);
             if let Some(px) = pass_px(s) {
                 let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
                 tag(s, wall.as_slice(), "wallpaper");
                 elems.extend(wall);
+                crate::leaving::prepass_pixman(r, &mut elems);
                 let t = Instant::now();
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems, inner: None, failed: None, whole };
+            let entering = pass_px(s).and_then(|px| crate::entering::gather_pixman(r, &mut elems, s, s.scale, px, &mut cache.entering_pixman));
+            // (It may have set its own.)
+            outer_filter(r, s, cache, s.scale, true, screen);
+            return Composed { elems, inner: both(cards.states, entering), failed: None, whole };
         }
-        Err(e) => return fallback_pixman(r, s, cache, e, screen),
+        // SAFETY: the caller's, passed on.
+        Err(e) => return unsafe { fallback_pixman(r, s, cache, e, screen) },
     };
     let inner_size: Size<i32, BufferCoords> = plan.picture.into();
     let made = (|| -> Result<(PixmanTexture, RenderElementStates), String> {
-        let (w, h) = (inner_size.w as usize, inner_size.h as usize);
-        if cache.prepare(inner_size, s.scale) || cache.pixels.is_none() {
-            // The old pixels freed before the new are asked for.
-            cache.pixels = None;
-            cache.pixels = Some(PixmanPixels::new(w * h)?);
-            cache.age = 0;
-        }
-        let bits = cache.pixels.as_ref().ok_or("no picture")?.ptr.as_ptr();
-        let format = pixman::FormatCode::try_from(Fourcc::Abgr8888).map_err(|_| "pixman: no format".to_string())?;
-        // SAFETY:
-        // - `bits` is `w * h` pixels of 4 bytes (`scale::shrink_plan`, by
-        //   way of `shrink_sizes`, bounds both sides to 1..=16384 whatever
-        //   limit it is given, and the product to 64 << 20), rows of
-        //   `w * 4` bytes, 4-aligned: an allocation of `PixmanPixels`,
-        //   which the cache owns through a raw pointer and frees only when
-        //   it is dropped (a new size or scale, `clear`, the cache dropped).
-        //   No Rust reference to the pixels is formed, here or anywhere:
-        //   the borrows of `cache` below (`drawn`, `element`) cover the
-        //   pointer, not the pixels.
-        // - The target image is dropped at the end of its block, before
-        //   the texture's image is made: the two are never alive together.
-        // - The texture outlives this function. This function's contract
-        //   (`# Safety`) has the caller drop it before `cache` is used
-        //   again or dropped, so the pixels are neither freed nor drawn
-        //   into while it lives.
-        let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
-        let mut inner = content(r, s, s.scale);
-        let px = (w as i32, h as i32).into();
+        let px = (inner_size.w, inner_size.h).into();
+        // SAFETY: the caller's, passed on.
+        let cards = unsafe { cards_pixman(r, s, cache, s.scale, Some(px)) };
+        let mut inner = content(r, s, s.scale, cards.elems);
         let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
         tag(s, wall.as_slice(), "wallpaper");
         inner.extend(wall);
+        crate::leaving::prepass_pixman(r, &mut inner);
         let t = Instant::now();
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
-        let (damage, states) = {
-            let mut img = image()?;
-            let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
-            let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
-            let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
-            (res.damage.cloned(), res.states)
-        };
-        cache.drawn(damage);
+        let entering = crate::entering::gather_pixman(r, &mut inner, s, s.scale, px, &mut cache.entering_pixman);
+        inner_filter(r, s, cache);
+        // SAFETY: the same.
+        let (tex, mut states) = unsafe { cache.picture.draw_pixman(r, &inner, inner_size, s.scale) }?;
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
-        Ok((PixmanTexture::from(image()?), states))
+        states.states.extend(both(cards.states, entering).into_iter().flat_map(|c| c.states));
+        Ok((tex, states))
     })();
     match made {
         Ok((tex, states)) => {
@@ -1778,18 +1981,19 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
             let mut elems = cursor(r, s, outer);
             tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            let picture = OutElems::Full(cache.picture.element(r.context_id(), tex, Rectangle::from_size(plan.shown.into()), Rectangle::from_size(plan.screen.into()), 1.0));
             tag(s, std::slice::from_ref(&picture), "shrunk picture");
             elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
-        Err(e) => fallback_pixman(r, s, cache, e, screen),
+        // SAFETY: the same.
+        Err(e) => unsafe { fallback_pixman(r, s, cache, e, screen) },
     }
 }
 
 /// The shrink way's picture could not be made: this frame composed at the
 /// output's own scale, and the reason given back (the way becomes exact).
-fn fallback<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<R>
+fn fallback<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool, cards: Cards<R>) -> Composed<R>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1799,8 +2003,10 @@ where
     let whole = outer_filter(r, s, cache, outer, true, screen);
     let mut elems = cursor(r, s, outer);
     tag(s, &elems, "pointer");
-    elems.extend(content(r, s, outer));
-    Composed { elems, inner: None, failed: Some(why), whole }
+    let content = content(r, s, outer, cards.elems);
+    s.entering.after(elems.len());
+    elems.extend(content);
+    Composed { elems, inner: cards.states, failed: Some(why), whole }
 }
 
 /// None: not the shrink way. Else the output's own scale and the
@@ -1888,12 +2094,194 @@ where
 
 /// Everything but the pointer and the wallpaper, front to back, at a scale
 /// (the wallpaper is over a pass's pixels, so each compose puts it last).
-fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+///
+/// It is made of two halves, each part a function of its own: what belongs to
+/// the desktop (its round corners, its windows, the layers below them, and the
+/// wallpaper), and what stays where it is whatever desktop is in sight (what is
+/// dragged, the shell's pieces, the bar, what is beside the desktop's edge, the
+/// dock).
+fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64, cards: Vec<OutElem<R>>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    // (The desktops that move were walked before: nothing of theirs is an element of this pass.)
+    s.entering.begin();
+    over_everything(r, &mut out, s, scale);
+    // As Smithay's space draws it (space_render_elements), with frames:
+    // the layers above windows, the windows from the top, the layers below.
+    let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
+    let map = layer_map_for_output(s.output);
+    let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
+        map.layers().rev().partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
+    // The overlay above everything; the top layer above the windows, unless
+    // the front window is fullscreen (mode.rs): then below it. What lies
+    // beside the desktop's edge has its own place, whichever it asks for.
+    let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
+        upper.into_iter().filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface()))).partition(|l| l.layer() == Layer::Overlay);
+    layers(r, &mut out, s, &map, &overlay, scale);
+    if !cards.is_empty() {
+        let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
+        layers(r, &mut out, s, &map, &bar, scale);
+        // (On its way back.)
+        if let Some(e) = s.edge {
+            beside_the_edge(r, &mut out, s, e, &map, scale);
+        }
+        layers(r, &mut out, s, &map, &rest, scale);
+        if let Some(c) = &s.carried {
+            let its = SceneInput { carried: Some(crate::carried::Carried { is_it: true, ..c.clone() }), ..s.clone() };
+            windows(r, &mut out, &its, out_geo, scale);
+        }
+        out.extend(cards);
+        return out;
+    }
+    if !s.front_full {
+        // The desktop's corners (corners.rs) under the top layer's surfaces
+        // that reserve the top edge (the bar), above its others and the
+        // windows; none under a full-screen window.
+        let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
+        layers(r, &mut out, s, &map, &bar, scale);
+        menus_beside_the_edge(r, &mut out, s, &map, scale);
+        round_corners(r, &mut out, s, scale);
+        if let Some(e) = s.edge {
+            beside_the_edge(r, &mut out, s, e, &map, scale);
+        }
+        layers(r, &mut out, s, &map, &rest, scale);
+    }
+    windows(r, &mut out, s, out_geo, scale);
+    if s.front_full {
+        layers(r, &mut out, s, &map, &top, scale);
+    }
+    layers(r, &mut out, s, &map, &lower, scale);
+    out
+}
+
+/// What a pass shows of a row that moves (row.rs), front to back: its desktops'
+/// pictures, drawn now, each with its corners, over black. And what was seen
+/// in them. At rest nothing.
+struct Cards<R: Renderer> {
+    elems: Vec<OutElem<R>>,
+    states: Option<RenderElementStates>,
+}
+
+/// A desktop's own half of the scene, at its place at rest: its windows, and
+/// the layers below them.
+fn desktop_half<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let mut out = Vec::new();
+    let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
+    windows(r, &mut out, s, out_geo, scale);
+    let map = layer_map_for_output(s.output);
+    let lower: Vec<&LayerSurface> = map.layers().rev().filter(|l| matches!(l.layer(), Layer::Background | Layer::Bottom)).collect();
+    layers(r, &mut out, s, &map, &lower, scale);
+    out
+}
+
+impl<R> Cards<R>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    /// One more, at its place: its corners, over the part of its picture that
+    /// is under the bar.
+    #[allow(clippy::too_many_arguments)]
+    fn push(&mut self, r: &mut R, s: &SceneInput<'_>, card: &crate::row::CardAt, area: Rectangle<i32, Physical>, scale: f64, picture: &Picture, drawn: (R::TextureId, RenderElementStates)) {
+        let (tex, seen) = drawn;
+        let at = Rectangle::new((area.loc.x + (card.x * scale).round() as i32, area.loc.y).into(), area.size);
+        corner_pictures(r, &mut self.elems, s, s.corners.pieces(at, scale), scale, card.strength);
+        let shown = Rectangle::<f64, BufferCoords>::new((area.loc.x as f64, area.loc.y as f64).into(), (area.size.w as f64, area.size.h as f64).into());
+        self.elems.push(OutElems::Full(picture.element(r.context_id(), tex, shown, at, card.strength)));
+        // (A layer below the windows is in both: it is seen if either shows it.)
+        let all = self.states.get_or_insert_with(RenderElementStates::default);
+        for (id, state) in seen.states {
+            let had = all.states.entry(id).or_insert(state);
+            if state.visible_area > had.visible_area {
+                *had = state;
+            }
+        }
+    }
+
+    /// All of them, over black.
+    fn over_black(mut self, black: &mut Option<Id>, px: Size<i32, Physical>) -> Self {
+        let id = black.get_or_insert_with(Id::new).clone();
+        self.elems.push(OutElems::Solid(SolidColorRenderElement::new(id, Rectangle::from_size(px), CommitCounter::default(), [0.0, 0.0, 0.0, 1.0], Kind::Unspecified)));
+        self
+    }
+}
+
+/// The desktops of a row that moves, for a pass of `px` pixels at `scale`. One
+/// whose picture cannot be made: the pass is drawn as at rest.
+fn cards_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, px: Option<Size<i32, Physical>>) -> Cards<GlesRenderer> {
+    let mut out = Cards { elems: Vec::new(), states: None };
+    cache.cards.retain(|c| s.cards.iter().any(|at| at.desktop == c.desktop));
+    let (false, Some(px), Some(area)) = (s.cards.is_empty(), px, under_the_bar(s, scale)) else { return out };
+    for at in &s.cards {
+        let own = SceneInput { away: at.away, ..s.clone() };
+        let card = crate::row::card(&mut cache.cards, at.desktop, &cache.blur_gles, &cache.blur_pixman);
+        let mut elems = desktop_half(r, &own, scale);
+        elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::blur::prepass_gles(r, &mut elems, scale, px, &mut card.blur_gles);
+        picture_filter(r, &own, scale, &mut card.picture, &mut card.sharp);
+        match card.picture.draw_gles(r, &elems, (px.w, px.h).into(), scale, crate::card_times::Step::Card) {
+            Ok(drawn) => {
+                cache.seen_through.extend(seen_through(&elems, &drawn.1, px, scale));
+                crate::cost::pass(s.cost, r, "desktop's picture", &elems, px, scale, &drawn.1);
+                out.push(r, s, at, area, scale, &card.picture, drawn);
+            }
+            Err(e) => {
+                tracing::warn!("desktop {}: its picture could not be drawn ({e}): the row stands still", at.desktop.number());
+                return Cards { elems: Vec::new(), states: None };
+            }
+        }
+    }
+    out.over_black(&mut cache.black, px)
+}
+
+/// `cards_gles` for pixman.
+///
+/// # Safety
+///
+/// The elements hold textures over the pixels of `cache.cards`: the caller drops
+/// them before those are drawn again or dropped (`desktop_pixman`).
+unsafe fn cards_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, px: Option<Size<i32, Physical>>) -> Cards<PixmanRenderer> {
+    let mut out = Cards { elems: Vec::new(), states: None };
+    cache.cards.retain(|c| s.cards.iter().any(|at| at.desktop == c.desktop));
+    let (false, Some(px), Some(area)) = (s.cards.is_empty(), px, under_the_bar(s, scale)) else { return out };
+    for at in &s.cards {
+        let own = SceneInput { away: at.away, ..s.clone() };
+        // (One more in the list moves the others, but not their pixels.)
+        let card = crate::row::card(&mut cache.cards, at.desktop, &cache.blur_gles, &cache.blur_pixman);
+        let mut elems = desktop_half(r, &own, scale);
+        elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::blur::prepass_pixman(r, &mut elems, scale, px, &mut card.blur_pixman);
+        picture_filter(r, &own, scale, &mut card.picture, &mut card.sharp);
+        // SAFETY: each picture is drawn once here, and its texture goes into what is returned, whose
+        // caller drops it before the next time.
+        match unsafe { card.picture.draw_pixman(r, &elems, (px.w, px.h).into(), scale) } {
+            Ok(drawn) => {
+                cache.seen_through.extend(seen_through(&elems, &drawn.1, px, scale));
+                crate::cost::pass(s.cost, r, "desktop's picture", &elems, px, scale, &drawn.1);
+                out.push(r, s, at, area, scale, &card.picture, drawn);
+            }
+            Err(e) => {
+                tracing::warn!("desktop {}: its picture could not be drawn ({e}): the row stands still", at.desktop.number());
+                return Cards { elems: Vec::new(), states: None };
+            }
+        }
+    }
+    out.over_black(&mut cache.black, px)
+}
+
+/// What is dragged and the shell's pieces: over every layer and window.
+fn over_everything<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
     // What is dragged, over everything else (the pointer is drawn before it).
     // It takes no input: nothing looks for it under the pointer.
     if let Some((icon, at, k)) = drag_shown(s)
@@ -1906,7 +2294,7 @@ where
                 .into_iter()
                 .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, k)))),
         );
-        tag(s, &out, "drag picture");
+        tag(s, out, "drag picture");
     }
     let before = out.len();
     for (buf, (pw, ph), at) in s.pieces {
@@ -1919,18 +2307,15 @@ where
         }
     }
     tag(s, &out[before..], "shell piece");
-    // As Smithay's space draws it (space_render_elements), with frames:
-    // the layers above windows, the windows from the top, the layers below.
-    let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
-    let map = layer_map_for_output(s.output);
-    let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
-        map.layers().rev().partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
-    // The overlay above everything; the top layer above the windows, unless
-    // the front window is fullscreen (mode.rs): then below it. What lies
-    // beside the desktop's edge has its own place, whichever it asks for.
-    let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
-        upper.into_iter().filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface()))).partition(|l| l.layer() == Layer::Overlay);
-    let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
+}
+
+/// Layer surfaces of the output, front to back, each with its material.
+fn layers<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, map: &LayerMap, which: &[&LayerSurface], scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    for l in which {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             let app = App::of(l.wl_surface());
@@ -1946,51 +2331,70 @@ where
                 out.push(OutElems::Material(m));
             }
         }
-    };
-    for l in &overlay {
-        layer(r, &mut out, l);
     }
-    if !s.front_full {
-        // The desktop's corners (corners.rs) under the top layer's surfaces
-        // that reserve the top edge (the bar), above its others and the
-        // windows; none under a full-screen window.
-        let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
-        for l in bar {
-            layer(r, &mut out, l);
+}
+
+/// The menus of the surface beside the desktop's end edge, seen whole (edge.rs).
+fn menus_beside_the_edge<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, map: &LayerMap, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some((l, geo)) = s.edge.and_then(|e| e.shown()).and_then(|l| Some((l, map.layer_geometry(l)?))) {
+        let (before, app) = (out.len(), App::of(l.wl_surface()));
+        let corner: Point<i32, Physical> = geo.loc.to_physical_precise_round(scale);
+        for (popup, offset) in PopupManager::popups_for_surface(l.wl_surface()) {
+            let from: Point<i32, Physical> = (offset - popup.geometry().loc).to_f64().to_physical(scale).to_i32_round();
+            out.extend(
+                render_elements_from_surface_tree::<_, AppSurface<R>>(r, popup.wl_surface(), corner + from, scale, 1.0, Kind::Unspecified)
+                    .into_iter()
+                    .map(|e| OutElems::Surface(Counted::new(app, e))),
+            );
         }
-        // Its menus are seen whole.
-        if let Some((l, geo)) = s.edge.and_then(|e| e.shown()).and_then(|l| Some((l, map.layer_geometry(l)?))) {
-            let (before, app) = (out.len(), App::of(l.wl_surface()));
-            let corner: Point<i32, Physical> = geo.loc.to_physical_precise_round(scale);
-            for (popup, offset) in PopupManager::popups_for_surface(l.wl_surface()) {
-                let from: Point<i32, Physical> = (offset - popup.geometry().loc).to_f64().to_physical(scale).to_i32_round();
-                out.extend(
-                    render_elements_from_surface_tree::<_, AppSurface<R>>(r, popup.wl_surface(), corner + from, scale, 1.0, Kind::Unspecified)
-                        .into_iter()
-                        .map(|e| OutElems::Surface(Counted::new(app, e))),
-                );
-            }
-            tag(s, &out[before..], &format!("layer {}", l.namespace()));
-        }
-        let before = out.len();
-        for p in desktop_corners(s, scale) {
-            let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
-            // The whole picture as the source (its own pixels), drawn one for one on its square.
-            let src = Rectangle::from_size((p.at.size.w as f64, p.at.size.h as f64).into());
-            match MemoryRenderBufferRenderElement::from_buffer(r, p.at.loc.to_f64(), &p.buf, None, Some(src), Some(size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: p.at })),
-                Err(e) => tracing::warn!("desktop corner: {e:?}"),
-            }
-        }
-        tag(s, &out[before..], "desktop corner");
-        if let Some(e) = s.edge {
-            beside_the_edge(r, &mut out, s, e, &map, scale);
-        }
-        for l in rest {
-            layer(r, &mut out, l);
+        tag(s, &out[before..], &format!("layer {}", l.namespace()));
+    }
+}
+
+/// The desktop's round corners.
+fn round_corners<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    corner_pictures(r, out, s, desktop_corners(s, scale), scale, 1.0);
+}
+
+/// The pictures of a desktop's round corners.
+fn corner_pictures<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, pieces: Vec<crate::corners::Piece>, scale: f64, strength: f32)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let before = out.len();
+    for p in pieces {
+        let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
+        // The whole picture as the source (its own pixels), drawn one for one on its square.
+        let src = Rectangle::from_size((p.at.size.w as f64, p.at.size.h as f64).into());
+        match MemoryRenderBufferRenderElement::from_buffer(r, p.at.loc.to_f64(), &p.buf, Some(strength), Some(src), Some(size), Kind::Unspecified) {
+            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: p.at, id: None })),
+            Err(e) => tracing::warn!("desktop corner: {e:?}"),
         }
     }
+    tag(s, &out[before..], "desktop corner");
+}
+
+/// The windows of the pass, front to back, each with its frame and its popups.
+fn windows<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, out_geo: Rectangle<i32, Logical>, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
     for w in s.windows().rev() {
+        // What has gone from over it (leaving.rs).
+        if !s.gone_windows.is_empty() {
+            let id = crate::state::win_id(w);
+            crate::leaving::draw_windows(r, out, s.gone_windows, s.of_screen, scale, |over| over == Some(id));
+        }
         // Its grips' tint over it, when shown: placed from the output's
         // origin in the pass's pixels (grips_show.rs).
         let before = out.len();
@@ -1998,7 +2402,7 @@ where
             let size = Size::<i32, Logical>::from(((geo.size.w as f64 / scale).round() as i32, (geo.size.h as f64 / scale).round() as i32));
             let src = Rectangle::from_size((geo.size.w as f64, geo.size.h as f64).into());
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(src), Some(size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: *geo })),
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: *geo, id: None })),
                 Err(e) => tracing::warn!("grips' tint: {e:?}"),
             }
         }
@@ -2022,6 +2426,7 @@ where
         if !out_geo.overlaps(reach) && !leaves {
             continue;
         }
+        let own = out.len();
         // Its surfaces at its app's factor (app_scale.rs).
         let corner = crate::shape::sane_rect(w.geometry()).loc;
         let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w));
@@ -2044,18 +2449,17 @@ where
                 );
                 tag(s, &out[before..], "window");
             }
-            Some(f) => window_framed(r, &mut out, w, f, &at, scale, s),
+            Some(f) => {
+                let around = Around { material: s.material, tint: s.tint, is_grabbed: s.grabbed == Some(w), is_focused: s.focused.as_ref() == Some(w), gone: s.gone, cost: s.cost };
+                window_framed(r, out, w, f, &at, scale, &around);
+            }
         }
+        s.entering.has(crate::state::win_id(w), own, out.len());
     }
-    if s.front_full {
-        for l in &top {
-            layer(r, &mut out, l);
-        }
+    if !s.gone_windows.is_empty() {
+        let shown: Vec<u64> = s.windows().map(crate::state::win_id).collect();
+        crate::leaving::draw_windows(r, out, s.gone_windows, s.of_screen, scale, |over| over.is_none_or(|id| !shown.contains(&id)));
     }
-    for l in lower {
-        layer(r, &mut out, l);
-    }
-    out
 }
 
 /// The surface beside the desktop's end edge, over black: at one place, and as
@@ -2128,14 +2532,14 @@ pub fn popup_px(base: Point<i32, Physical>, from: Point<i32, Logical>, scale: f6
 /// its bar, a stuck window's spinner, its corners, a stuck window's dark layer, its surfaces cut to
 /// its body (or whole), its shadow.
 #[allow(clippy::too_many_arguments)]
-fn window_framed<R>(
+pub fn window_framed<R>(
     r: &mut R,
     out: &mut Vec<OutElem<R>>,
     w: &Window,
     f: &crate::frames::Frame,
     at: &Placed,
     scale: f64,
-    s: &SceneInput<'_>,
+    s: &Around<'_>,
 ) where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -2143,7 +2547,7 @@ fn window_framed<R>(
     let Some(tl) = w.toplevel() else { return };
     let surface = tl.wl_surface();
     let (material, tint) = (s.material, s.tint);
-    let (grabbed, focused) = (s.grabbed == Some(w), s.focused.as_ref() == Some(w));
+    let (grabbed, focused) = (s.is_grabbed, s.is_focused);
     // (Its popups' too: a popup is of its parent's client.)
     let app = App::of(surface);
     // The window's surfaces' origin on the output, in points, and in
@@ -2159,7 +2563,7 @@ fn window_framed<R>(
                 .into_iter()
                 .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
         );
-        tag(s, &out[before..], "popup");
+        tag_for(s.cost, &out[before..], "popup");
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
         let parts = crate::blur::parts_px(popup.wl_surface(), place, drawn);
@@ -2212,7 +2616,7 @@ fn window_framed<R>(
                 continue;
             }
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(*src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo, id: None })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
         }
@@ -2229,15 +2633,15 @@ fn window_framed<R>(
         let before = out.len();
         // By the pixel, not in points: its line beside the window's edge
         // stays sharp and on it at a fractional scale (T622).
-        for (buf, src, geo) in f.shadow.iter().flat_map(|s| s.place(placed(s.around))) {
+        for (buf, id, src, geo) in f.shadow.iter().flat_map(|s| s.place(placed(s.around))) {
             let size = geo.size.to_f64().to_logical(scale).to_i32_ceil();
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, Some(src), Some(size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo, id: Some(id) })),
                 Err(e) => tracing::warn!("shadow: {e:?}"),
             }
         }
         let n = out.len() - before;
-        tag(s, &out[before..], "shadow");
+        tag_for(s.cost, &out[before..], "shadow");
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;
         }
@@ -2247,7 +2651,7 @@ fn window_framed<R>(
     if let Some(s) = &f.spinner {
         memory(r, out, std::slice::from_ref(s));
     }
-    tag(s, &out[before..], "title bar");
+    tag_for(s.cost, &out[before..], "title bar");
     let tree = |r: &mut R| -> Vec<AppSurface<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, drawn, 1.0, Kind::Unspecified).into_iter().map(|e| AppSurface::new(e, at.k)).collect()
     };
@@ -2273,7 +2677,7 @@ fn window_framed<R>(
             let geo = placed(*at);
             let src = Rectangle::from_size((1.0, 1.0).into());
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, Some(crate::frames::STUCK_DIM), Some(src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
+                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo, id: None }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
         }
@@ -2312,17 +2716,17 @@ fn window_framed<R>(
                 out.push(OutElems::Rounded(Counted::new(app, Rounded { inner: e, clip, was, hidden, outside_only: false, at })));
             }
         }
-        tag(s, &out[before..], "window");
+        tag_for(s.cost, &out[before..], "window");
         shadow_behind(r, out, behind());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
-            out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
+            out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo, id: None }));
         }
         return;
     }
     if let Some((at, buf)) = &f.dim {
         let geo = placed(*at);
-        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
+        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo, id: None }));
     }
     // Cut to what the mode lets be seen.
     let before = out.len();
@@ -2330,11 +2734,11 @@ fn window_framed<R>(
         Some(rect) => out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(|e| OutElems::Crop(Counted::new(app, e)))),
         None => out.extend(tree(r).into_iter().map(|e| OutElems::Surface(Counted::new(app, e)))),
     }
-    tag(s, &out[before..], "window");
+    tag_for(s.cost, &out[before..], "window");
     shadow_behind(r, out, behind());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
-        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
+        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo, id: None }));
     }
 }
 
@@ -2479,6 +2883,8 @@ pub struct FrameLog {
     /// Copies into the stuck windows' shared spinner cell (frames.rs): at
     /// most one a frame.
     pub spinner_copies: u64,
+    /// Pictures of windows' shadows made for it (frames.rs, `Shadows`).
+    pub shadows_made: u64,
     /// Wake-ups for covered surfaces' overdue frame callbacks
     /// (`arm_overdue`).
     pub overdue_wakes: u64,
@@ -2523,7 +2929,7 @@ impl Comp {
     /// Where the pointer is drawn, if it is on the output. Nowhere while the
     /// screen is locked: the cover has nothing to point at.
     pub fn scene_pointer(&self, screen: ScreenId) -> Option<Point<f64, Logical>> {
-        if self.lock.is_shut() {
+        if self.lock.is_shut() && !self.lock_program_has_pointer(screen) {
             return None;
         }
         let pointer = self.seat.get_pointer().unwrap().current_location();
@@ -2646,6 +3052,9 @@ impl Comp {
         if self.screens[screen].is_dark {
             return;
         }
+        if self.lock.is_quiet() || self.unused.is_off() {
+            return self.answer_asleep(screen);
+        }
         // Passes that draw nothing (commits without damage) at most one a
         // refresh interval.
         let frame = self.frame_duration(screen);
@@ -2703,6 +3112,26 @@ impl Comp {
         }
     }
 
+    /// Nothing is drawn as the machine goes to sleep, or on dark screens: who asked for a frame
+    /// hears, at the pace of a window nobody sees, that it may draw.
+    fn answer_asleep(&mut self, screen: ScreenId) {
+        if self.screens[screen].asleep_timer {
+            return;
+        }
+        self.screens[screen].asleep_timer = self
+            .handle
+            .insert_source(Timer::from_duration(FRAME_THROTTLE), move |_, _, state| {
+                if state.screens.has(screen) {
+                    state.screens[screen].asleep_timer = false;
+                    if state.lock.is_quiet() || state.unused.is_off() {
+                        state.answer_frames(screen);
+                    }
+                }
+                TimeoutAction::Drop
+            })
+            .is_ok();
+    }
+
     /// A frame was drawn again at once without the one element whose draw
     /// failed (`draw_sparing`): counted, and said in the log at first and
     /// then at each power of two, since a client can cause it at will.
@@ -2731,7 +3160,7 @@ impl Comp {
     }
 
     pub fn has_window(&self) -> bool {
-        self.space.elements().next().is_some()
+        self.windows_in_sight().next().is_some()
     }
 
     /// Which output each surface is shown on, from this frame's states:
@@ -2767,7 +3196,7 @@ impl Comp {
         if let Some(i) = self.drag_icon() {
             with_surfaces_surface_tree(i, update);
         }
-        self.popups_shown(screen);
+        self.leaving_shown(screen);
     }
 
     /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
@@ -2814,25 +3243,40 @@ impl Comp {
     /// say that it shows one no more, and a surface still counted as its would hear of the others'
     /// frames only at the slow pace.
     pub fn forget_shown(&mut self, screen: ScreenId) {
+        let forget = self.forgets(screen);
+        for w in self.windows().chain(self.unmapped.iter()) {
+            w.with_surfaces(&forget);
+        }
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+            l.with_surfaces(&forget);
+        }
+        if let CursorImageStatus::Surface(s) = &self.cursor_status {
+            with_surfaces_surface_tree(s, &forget);
+        }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, &forget);
+        }
+    }
+
+    /// The same of a window that goes out of sight, for every screen (desktops.rs).
+    pub fn forget_window(&self, w: &Window) {
+        for screen in self.screens.ids() {
+            w.with_surfaces(self.forgets(screen));
+        }
+        if let Some(d) = w.user_data().get::<std::cell::RefCell<crate::state::WinData>>() {
+            d.borrow_mut().passes = Default::default();
+        }
+    }
+
+    /// `screen` does not show a surface any more.
+    fn forgets(&self, screen: ScreenId) -> impl Fn(&WlSurface, &SurfaceData) + use<> {
         let output = self.screens[screen].output.clone();
         let none = RenderElementStates::default();
-        let forget = |surface: &WlSurface, states: &SurfaceData| {
+        move |surface, states| {
             if let Some(s) = states.data_map.get::<SeenThrough>() {
                 s.0.set(s.0.get() & !screen.bit());
             }
             update_surface_primary_scanout_output(surface, &output, states, None, &none, smithay::backend::renderer::element::default_primary_scanout_output_compare);
-        };
-        for w in self.space.elements().chain(self.unmapped.iter()) {
-            w.with_surfaces(forget);
-        }
-        for l in layer_map_for_output(&self.screens[screen].output).layers() {
-            l.with_surfaces(forget);
-        }
-        if let CursorImageStatus::Surface(s) = &self.cursor_status {
-            with_surfaces_surface_tree(s, forget);
-        }
-        if let Some(i) = self.drag_icon() {
-            with_surfaces_surface_tree(i, forget);
         }
     }
 
@@ -2844,10 +3288,10 @@ impl Comp {
                 cb.done(time);
             }
         };
-        for w in self.space.elements() {
+        for w in self.windows() {
             w.with_surfaces(answer);
         }
-        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+        for l in layer_map_for_output(&self.screens[screen].output).layers().chain(self.lock_program.on(&self.screens[screen].output)) {
             l.with_surfaces(answer);
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
@@ -2920,6 +3364,7 @@ impl Comp {
         // (Its step before the callbacks: the app draws it in that frame.)
         self.glide_frame(screen);
         self.edge_frame(screen);
+        self.row_frame(screen);
         self.send_frame_callbacks(screen);
     }
 
@@ -2927,6 +3372,8 @@ impl Comp {
     pub fn after_frame(&mut self, screen: ScreenId, drawn: bool) {
         if !drawn {
             self.screens[screen].pace.drew_nothing();
+            self.lock.unchanged(screen);
+            self.unused_shown();
         } else {
             self.hold_speed();
         }
@@ -2935,15 +3382,15 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown(screen);
         self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
-        // The desktop's edge on its way (edge.rs), a popup that leaves
-        // (leaving.rs), the cover that comes or goes (lock.rs): the next frame,
+        // The desktop's edge on its way (edge.rs), a row of desktops (row.rs), what leaves and what
+        // enters (leaving.rs, entering.rs), the cover that comes or goes (lock.rs): the next frame,
         // at the next refresh (on the screen, once this one's page flip is done).
-        if self.edge.moves() && screen == self.main_screen() {
+        if self.edge.moves() && screen == self.main_screen() || self.screens[screen].row.goes() {
             self.schedule_redraw_on(screen.bit());
         }
-        if self.lock.moves() {
+        if self.lock.moves() || self.unused.moves() {
             self.schedule_redraw();
-        } else if self.leaving.runs() && self.windows_shown(screen).any(|w| w.toplevel().is_some_and(|t| self.leaving.places(t.wl_surface()).next().is_some())) {
+        } else if self.leaves_on(screen) || self.enters_on(screen) {
             self.schedule_redraw_on(screen.bit());
         }
         self.after_pass(screen, drawn);
@@ -2989,6 +3436,10 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut look);
         }
+        // (The locked screen's are owed theirs at every pass, as `send_frame_callbacks` has it.)
+        for l in self.lock_program.on(&output).filter(|_| !self.lock_program.is_hidden(self.lock.stage())) {
+            l.with_surfaces(|_, states| owed |= !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty());
+        }
         if owed && !(drawn && self.screens[screen].pace.flip_tells()) {
             let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[screen].pass_began.into());
             self.arm_overdue(screen, (self.start.elapsed() + self.frame_duration(screen)).saturating_sub(ago));
@@ -3018,6 +3469,11 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.send_frame(&output, time, None, told);
         }
+        // At every pass, also where the cover is seen instead: it is drawing what is to be seen.
+        let is_lock_hidden = self.lock_program.is_hidden(self.lock.stage());
+        for l in self.lock_program.on(&output).filter(|_| !is_lock_hidden) {
+            l.send_frame(&output, time, None, |_, _| Some(output.clone()));
+        }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             // A cursor surface we draw ours in place of (recognized: it is
             // never drawn itself, so it has no output) is sent its
@@ -3037,28 +3493,11 @@ impl Comp {
         // The covered ones.
         let mut next: Option<Duration> = None;
         let mut covered = |surface: &WlSurface, states: &SurfaceData| {
-            states.data_map.insert_if_missing(|| std::cell::Cell::new(None::<LastFrame>));
-            let last = states.data_map.get::<std::cell::Cell<Option<LastFrame>>>().unwrap();
             if frame_output(surface, states, screen, &output).is_some_and(|o| o == output) {
                 // Smithay sent them (or there were none): counted from now.
-                last.set(Some(LastFrame(time)));
-                return;
-            }
-            let mut attrs = states.cached_state.get::<SurfaceAttributes>();
-            let pending = &mut attrs.current().frame_callbacks;
-            if pending.is_empty() {
-                return;
-            }
-            let due = last.get().map_or(Duration::ZERO, |l| l.0 + FRAME_THROTTLE);
-            if time >= due {
-                for cb in pending.drain(..) {
-                    cb.done(time.as_millis() as u32);
-                }
-                // All sent: nothing is owed here until it asks again (its
-                // commit brings a frame pass, which counts from now).
-                last.set(Some(LastFrame(time)));
+                last_frame(states).set(Some(LastFrame(time)));
             } else {
-                next = Some(next.map_or(due, |n| n.min(due)));
+                next = earlier(next, answer_unseen(states, time));
             }
         };
         for w in self.windows_shown(screen) {
@@ -3070,6 +3509,52 @@ impl Comp {
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
             self.arm_overdue(screen, at);
+        }
+        if is_lock_hidden {
+            self.answer_lock_hidden(screen);
+        }
+    }
+
+    /// The same for the program that draws the locked screen, where nothing it draws now is to be
+    /// seen (lock_program.rs): once a second, asked with each commit of its and by the wake-up. No
+    /// pass is asked for.
+    pub fn answer_lock_hidden(&mut self, screen: ScreenId) {
+        let time = self.start.elapsed();
+        let mut next = None;
+        for l in self.lock_program.on(&self.screens[screen].output) {
+            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+        }
+        let _ = self.dh.flush_clients();
+        if let Some(at) = next {
+            self.arm_overdue(screen, at);
+        }
+    }
+
+    /// The windows of the desktops out of sight are in no screen's pass: the callbacks they wait for go
+    /// out here, once a second as a covered window's do. `only`: one that has just asked for some.
+    /// Asked with each commit there, as a window goes there, and by the wake-up this sets.
+    pub fn answer_away(&mut self, only: Option<&Window>) {
+        let time = self.start.elapsed();
+        let mut next = None;
+        for w in self.windows().filter(|w| only.is_none_or(|o| o == *w) && self.space.away(w).is_some()) {
+            w.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+        }
+        let _ = self.dh.flush_clients();
+        let Some(at) = next else { return };
+        if let Some((token, when)) = self.away_timer {
+            if when <= at {
+                return;
+            }
+            self.handle.remove(token);
+            self.away_timer = None;
+        }
+        match self.handle.insert_source(Timer::from_duration(at.saturating_sub(time)), |_, _, state| {
+            state.away_timer = None;
+            state.answer_away(None);
+            TimeoutAction::Drop
+        }) {
+            Ok(token) => self.away_timer = Some((token, at)),
+            Err(e) => tracing::warn!("frame callbacks: the wake-up for windows out of sight could not be set ({e}); tried again at their next commit"),
         }
     }
 
@@ -3115,6 +3600,9 @@ impl Comp {
         }
         for l in layer_map_for_output(&self.screens[screen].output).layers() {
             l.take_presentation_feedback(&mut fb, told, flags);
+        }
+        if let Some(l) = self.lock_program.shown(&self.screens[screen].output, self.lock.stage()) {
+            l.take_presentation_feedback(&mut fb, |_, _| Some(self.screens[screen].output.clone()), flags);
         }
         if let Some(i) = self.drag_icon() {
             take_presentation_feedback_surface_tree(i, &mut fb, surface_primary_scanout_output, flags);
@@ -3207,7 +3695,7 @@ mod tests {
         let geo = Rectangle::new((x, y).into(), (w, h).into());
         let inner = MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, None, None, Kind::Unspecified).unwrap();
         let clip = RoundClip { rect: geo, radius, corners: [true; 4], dim };
-        (clip, OutElems::RoundedLayer(Rounded { inner: Snapped { inner, geo }, clip, was: None, hidden: Vec::new(), outside_only: false, at: geo.loc }))
+        (clip, OutElems::RoundedLayer(Rounded { inner: Snapped { inner, geo, id: None }, clip, was: None, hidden: Vec::new(), outside_only: false, at: geo.loc }))
     }
 
     /// The largest difference (of 255) between the picture and the curve's

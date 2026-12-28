@@ -25,7 +25,7 @@ from driving import key, wait_for  # noqa: E402
 from reading import focused  # noqa: E402
 
 # Height of a one-line row and of a line of its text, by size (scale.ts).
-SIZES = {"small": (20, 15), "regular": (24, 16), "large": (28, 17)}
+SIZES = {"small": (20, 15), "regular": (24, 16), "large": (28, 16)}
 NEAR = 0.6
 
 

@@ -20,6 +20,8 @@ export interface CommandButtonProps {
   readonly size?: ControlSize;
   readonly icon?: IconData;
   readonly testID?: string;
+  /** The command destroys something: the click that brings the window forward does not run it. */
+  readonly isDestructive?: boolean;
   /** The label, when it says more than the command's title. */
   readonly children?: ReactNode;
 }
@@ -29,11 +31,11 @@ export interface CommandButtonProps {
 //
 
 export const CommandButton: FC<CommandButtonProps> = props => {
-  const { command, variant, size, icon, testID, children } = props;
+  const { command, variant, size, icon, testID, isDestructive, children } = props;
   const c = useCommand(command);
 
   return (
-    <Button variant={variant} size={size} icon={icon} label={c.title} shortcut={c.shortcut} isDisabled={!c.isEnabled} testID={testID} onPress={() => c.invoke()}>
+    <Button variant={variant} size={size} icon={icon} label={c.title} shortcut={c.shortcut} isDisabled={!c.isEnabled} testID={testID} isDestructive={isDestructive} onPress={() => c.invoke()}>
       {children ?? c.title}
     </Button>
   );

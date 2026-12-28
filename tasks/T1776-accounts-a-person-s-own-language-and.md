@@ -5,7 +5,8 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-27T01:20Z
+updated: 2026-12-27T16:15Z
+blocked: Only the sign-in screen's own keyboard is left (item 2). It can be seen once that screen has a field to type in, which is the desktop's next piece of it (T1276).
 parent: T863
 ---
 
@@ -19,10 +20,10 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
 
 ## Done when
 
-- [ ] In a session the person's own language and keyboard are in force, and the computer's where the account has none
+- [x] In a session the person's own language and keyboard are in force, and the computer's where the account has none
 - [ ] The sign-in screen uses the computer's
-- [ ] Kit has agreed how the desktop is told, and Apps what an app sees
-- [ ] An image test signs in a person whose keyboard and language differ from the computer's
+- [x] Kit has agreed how the desktop is told, and Apps what an app sees
+- [x] An image test signs in a person whose keyboard and language differ from the computer's
 
 ## Log
 
@@ -51,3 +52,15 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
 - 2026-12-27T00:27Z Main with the seventh joint branch taken in (d4a90c287) and pushed: one full run, 52031399629, and the root tests, 52031399469.
   - 265 unit tests of the service and 40 of the computer's answers pass on it. The image's desktop now reads a person's keyboard, so G25 can check it.
 - 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).
+- 2026-12-27T01:45Z Full run 52031399629 of d4a90c287: G25 passed whole, all 54 checks. Each person's language and keyboard reach their session, and the computer's where they have none.
+  - One test was red, HC7: the known refusal of an eighth account from the older T1557 that this branch carries. Its repair is in base/joint-8.
+- 2026-12-27T01:45Z checked: In a session the person's own language and keyboard are in force, and the computer's where the account has none
+- 2026-12-27T01:45Z checked: An image test signs in a person whose keyboard and language differ from the computer's
+- 2026-12-27T03:25Z blocked: The eighth joint branch on main; its full run is under way.
+- 2026-12-27T03:55Z unblocked
+- 2026-12-27T03:55Z On main with the eighth joint branch; the image test (G25) passes: a person's own language and keyboard reach their session, and the computer's where the account has none. Left: the sign-in screen's own keyboard seen on an image, and the apps coordinator's word on what an app sees.
+- 2026-12-27T03:57Z checked: Kit has agreed how the desktop is told, and Apps what an app sees
+- 2026-12-27T03:57Z Kit had agreed how the desktop is told; the apps coordinator agrees now with what an app sees: LANG from the session, the layout applied by the desktop, both falling back to the computer's settings, and no question per app.
+  - Left: the sign-in screen's own keyboard, seen on an image. The test does not check it, and the desktop's sign-in screen comes with its thirty-seventh build.
+- 2026-12-27T05:37Z blocked: The thirty-seventh desktop: with it the sign-in screen on an image is Kit's own, and its keyboard can be seen there (item 2). Everything else is on main.
+- 2026-12-27T16:15Z blocked: Only the sign-in screen's own keyboard is left (item 2). It can be seen once that screen has a field to type in, which is the desktop's next piece of it (T1276).

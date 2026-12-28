@@ -20,6 +20,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 4. Another package is imported by its name and `exports`, never by a relative path into it. [README](../README.md#where-things-go)
 5. Nothing a developer writes names the renderer or one of its types; props say what they mean. [spec 13](../../specs/13-app-framework.md#2-the-standing-rule)
 6. Every name a developer writes against is in American spelling. **(check)** [README](../README.md#decisions-that-bind-this-code)
+70. A check that needs our compositor, when it is written or changed, starts it with `tests/lib/compositor.py`'s `start`, not with a command line of its own. [README](../README.md#where-things-go)
 
 ## A component file
 
@@ -51,7 +52,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 26. An arranging element starts from `Row` or `Column`. [component-style](component-style.md#style)
 27. Inline `style` only for values computed at run time; no style piece exported. [component-style](component-style.md#style)
 28. Classes say start and end, never left and right. **(check, in the components)** [style README](../packages/style/README.md) and [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
-29. Every color, layer and duration is a token; fills, lines and text are black or white at an opacity, never a fixed gray. [design](../design/README.md#principles-we-can-infer)
+29. Every color, layer and duration is a token; fills, lines and text are black or white at an opacity, never a fixed gray. Words are never in the accent. **(check, for text: a named color, and not the accent)** [tokens](../design/tokens.md#text), [design](../design/README.md#principles-we-can-infer)
 30. Every rounded shape sets `corner-continuous`, true circles aside. **(check, in the components)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 31. Controls take their height, radius, text and padding from the one control scale. **(check, in the components)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 32. Letter spacing is never set and text is never upper-cased; figures are tabular only in columns of numbers. [tokens](../design/tokens.md#scale), [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
@@ -106,7 +107,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## For the apps
 
-66. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry in the same commit. [changes](changes.md)
+66. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry, a file of its own in `changes/`, in the same commit. [changes](changes.md)
 
 ## Shell pieces
 

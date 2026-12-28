@@ -6,11 +6,13 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-/// Each is a folder of data: its entries are in `applications` under it.
+/// Each is a folder of data: its entries are in `applications` under it. An id may have an entry in several:
+/// the image's counts first (who reads them puts it there), then an installed app's, then one of the
+/// person's own folder. Apps come from Software here, so the installed entry is the one a person means.
 pub struct AppFolders {
     /// The person's own.
     pub own: Option<PathBuf>,
-    /// All of them, `own` too, each once: the first to name an app names it.
+    /// All of them, each once, `own` last: the first to name an app names it.
     pub all: Vec<PathBuf>,
     /// Those of Flatpak's, whether or not the session's list has them.
     pub flatpaks: Vec<PathBuf>,
@@ -38,10 +40,12 @@ pub fn app_folders(variable: impl Fn(&str) -> Option<OsString>) -> AppFolders {
     let flatpaks: Vec<PathBuf> = persons.into_iter().chain([systems]).map(|p| p.join("exports/share")).collect();
 
     let mut all: Vec<PathBuf> = Vec::new();
-    for folder in own.iter().cloned().chain(std::env::split_paths(&dirs).filter(|p| p.is_absolute())).chain(flatpaks.iter().cloned()) {
-        if !all.contains(&folder) {
+    for folder in std::env::split_paths(&dirs).filter(|p| p.is_absolute()).chain(flatpaks.iter().cloned()) {
+        // The person's own may be in the session's list too, or be said with a slash at its end.
+        if !all.contains(&folder) && own.as_ref() != Some(&folder) {
             all.push(folder);
         }
     }
+    all.extend(own.clone());
     AppFolders { own, all, flatpaks }
 }

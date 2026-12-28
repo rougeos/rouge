@@ -11,7 +11,7 @@ pub struct Theme {
     /// Utility name -> its declarations, in order.
     pub utilities: HashMap<String, Vec<(String, String)>>,
     /// Tokens that are not colours and still differ in dark: custom properties in a
-    /// `@media (prefers-color-scheme: dark)` block (the theme's disabled fade).
+    /// `@media (prefers-color-scheme: dark)` block. The theme has none since T862; an app's own may.
     pub dark: HashMap<String, String>,
 }
 

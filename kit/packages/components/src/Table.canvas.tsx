@@ -265,7 +265,7 @@ interface PictureTableProps {
 
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

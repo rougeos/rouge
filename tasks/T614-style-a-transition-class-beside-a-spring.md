@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T09:53Z
+updated: 2026-12-27T02:08Z
 waiting: the owner
 preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
 ---
@@ -50,6 +50,17 @@ Lean: 1
   - the question is only how fast the black grows and goes back: 0.15 s as today, 0.3 s (our standard for a change of size, what I recommend) or 0.5 s
   - it plays by itself every 5 seconds; choose "When I press" to play it with Next Song instead
   - your turn: which of the three, or another time to try
+- 2026-12-27T01:52Z owner: Can you add a slider so that I can see a specific frame of the animation?
+- 2026-12-27T01:52Z agent, state: seen
+- 2026-12-27T01:53Z agent, state: working on it: a slider that holds all three at the same moment
+- 2026-12-27T01:56Z agent, state: the slider is made; checking that its frames match the real animation, a few minutes
+- 2026-12-27T02:00Z agent, state: growing matches the real animation; one move on the way back does not yet, fixing it
+- 2026-12-27T02:08Z agent, iteration 2: There is a slider now: move it, and all three stop at the same frame.
+  - Growing or Going back chooses the way; each step is one frame of a 120 Hz screen, and its time is beside it
+  - By itself or When I press plays it again
+  - I compared its frames with pictures of the real animation, both ways: they match
+  - a correction: I told you the now-playing panel beside the notch opens in the same time as 0.3 s. It is written to take 0.3 s, but a fault makes it take 0.15 s, so 0.15 s is what you saw and judged
+  - your turn, two answers: which speed for the black (I still recommend 0.3 s, our standard for a change of size)? And should the panel take 0.3 s like the black, or stay as you saw it? I would give both the same time; I can put the panel in this preview at both speeds if you want to see it first
 
 ## Done when
 
@@ -83,3 +94,20 @@ Lean: 1
   - 0.3 s: between the two; only its end was timed cleanly, 211 to 241 ms from 90% to rest, as a 0.3 s spring gives
   - "When I press" stops it changing by itself, and Next Song plays one change
   - the branch is for choosing only: the speed that is chosen replaces the $pace variants, then the checks and a run
+- 2026-12-27T01:53Z The owner, 2026-12-27, in the thread: "Can you add a slider so that I can see a specific frame of the animation?" Being added to the entry
+- 2026-12-27T01:56Z The slider is on the branch at 2ada0ce36: a step is a frame of a 120 Hz screen, up to 0.75 s, growing or going back, all three speeds at the same moment
+  - the renderer cannot stop a motion half-way, so each part is drawn where its own spring or curve puts it
+  - gh-52041089605 compares it with real frames caught mid-motion before it is posted
+- 2026-12-27T02:00Z The held frames against real ones (gh-52041089605)
+  - growing: every part within 0.02 points of the real motion
+  - going back: the artwork and the level beside the notch are already up in the bar where the held frame has them about 6 points lower; being measured (their move is a timed curve, the rest are springs)
+- 2026-12-27T02:05Z Found while checking the slider: the now-playing panel beside a notch opens in 0.15 s, not in the 0.3 s it is written to take (gh-52041511946: the curve is right, the fitted time 148 ms, both ways)
+  - its style (nowPlayingMover.tsx) has the time in one variant and the curve in another; each is worked out against the base alone, so the curve's carries the 0.15 s of the base's transition and overwrites the 0.3 s
+  - it was already so on 2026-12-21, when the owner judged that panel; the entry's switch for 0.2, 0.3 and 0.4 s has done nothing for the eased curves
+  - of 327 styles with variants read, this is the only one; the menu bar's own overlay is on a spring and is not touched
+  - the question of 2026-12-23 said the panel opens in the same time as 0.3 s: not true as it plays; corrected with the next iteration
+  - not repaired here: the owner judged what they saw; reported to the coordinator
+- 2026-12-27T02:08Z Iteration 2 posted: the slider, on the branch at a87b1ed99
+  - compared with the real motion in a headless canvas (gh-52041932799), both ways: sizes within 0.03 points, the title's fade the same, the artwork beside the notch within 0.01 points; seven real frames next to the held ones look the same
+  - not tried: dragging the slider by hand in the preview's window, which only the owner opens
+  - asked with it: whether the panel beside the notch takes 0.3 s or stays at 0.15 s, as it was judged (T1908 is the fault behind it)

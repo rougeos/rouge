@@ -5,7 +5,7 @@ status: in-progress
 owner: t1893-segmented
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T01:38Z
+updated: 2026-12-27T01:45Z
 waiting: the owner
 preview: canvas kit/t1893-segmented: Segmented control: the selection moves (compare)
 ---
@@ -47,3 +47,7 @@ It is a design round: a preview with choices comes first, and nothing changes in
   - B under Reduce Motion would show a wide pill for about 30 ms; a real B needs a spring per edge
   - for the library: an app's commit that changes an equal-width control's width glides pill and segments together
   - not tried by key: arrows with Space (the press was sent through the inspect interface)
+- 2026-12-27T01:45Z After iteration 1 (the coordinator asked):
+  - the pill's place read in 48 long jumps (A and B, both lengths, both ways, 4 runs each): it never goes back a step; the one odd frame in my strip was from separate presses with uneven picture delay, and one-run pictures go one way only
+  - pressed look and focus ring: today, A, B and C now match pixel for pixel with forced states; C had hidden the ring on the chosen segment, repaired
+  - focus on another segment moves no pill; arrow keys cannot be sent through the inspect interface on the Mac (no key operation), so arrows with Space were not tried as keys

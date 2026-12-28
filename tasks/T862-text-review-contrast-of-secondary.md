@@ -1,12 +1,11 @@
 ---
 id: T862
 title: Text — Review contrast of secondary information in app windows
-status: in-progress
+status: done
 owner: t454-spacing
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T01:38Z
-waiting: the owner
+updated: 2026-12-27T06:08Z
 parent: T854
 preview: canvas kit/t862-faint-text: Faint text: Preview, menus, disabled (compare); Faint text: two grays (compare); Faint text: actions, the launcher (compare)
 ---
@@ -66,7 +65,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Measure both themes including yellow on white, give Apps guidance and track any needed change to the shared controls.
+- [x] Measure both themes including yellow on white, give Apps guidance and track any needed change to the shared controls.
 
 ## Log
 
@@ -140,3 +139,20 @@ Lean: 1
   - Step 1 is committed there, not run yet: the color and the fade of what cannot be used, the same in light and dark. Rows of lists, tables and sidebars fade whole, so a disabled row's count or date is no longer stronger than its name.
   - The disabled shortcut of iteration 3 comes with it and needs no line of its own.
   - Next: the third gray and the placeholder's gray go.
+- 2026-12-27T01:45Z The five steps are on kit/t862-build (2336d38dc), one commit each, and the website's copy of the theme in a sixth. Its first full run is started (arm64 and macOS).
+  - Gone: the third gray, its solid twin, the placeholder's gray. New names: the disabled color, and the second gray for the see-through material.
+  - A check refuses a text color that the theme does not name, and the accent on words. It reads the library, the shells and the apps.
+  - On this Mac: types pass, and the components' 198 static tests. No picture of the library has been looked at yet.
+- 2026-12-27T02:30Z The build's run is green, and its pictures are compared with main's: nothing changed without a reason in this task. Reported to the coordinator as ready.
+  - Run 52039970132 on 2336d38dc against main's run 52032951670: 946 pictures, 324 equal, 622 changed, in 207 entries.
+  - 131 entries have only stronger words, 50 no changed word (placeholders, icons, disabled fades), 24 stronger and some fainter (mostly sidebars in an inactive window), 2 only fainter, both disabled.
+  - Contrast read from the pictures, light / dark: sidebar header and count 2.1 to 5.3 / 2.7 to 6.8; menu shortcut 2.1 to 5.3 / 2.7 to 8.5; toolbar subtitle 2.1 to 5.3 / 2.7 to 6.1; placeholder 4.4 to 5.3 / 4.5 to 6.1; a sidebar name in an inactive window 17.6 to 5.3 / 15.3 to 6.8.
+  - The faintest are disabled: a list row's detail (1.7 / 2.1) and the Light button (1.7 / 2.0).
+  - Not of this task: on a page with several password fields, all of them carry one accessible name, on main too. Told to the coordinator.
+  - Not checked: x86_64; most prototype pages were read by numbers only.
+- 2026-12-27T06:08Z checked: Measure both themes including yellow on white, give Apps guidance and track any needed change to the shared controls.
+- 2026-12-27T06:08Z done
+
+## Result
+
+D250 is on main with the thirty-sixth build: text has two strengths and one color for what cannot be used, each a named token, and no words in the accent. The guidance for the apps is in the design page. What the measurements left, white on the yellow accent in a list's unread count, is T1973.

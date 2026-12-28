@@ -1,16 +1,21 @@
-// What the desktop says by itself, and by which rules (T1781;
-// kit/docs/proposals/notifications-and-controls.md, sections 6 and 8), with no screen.
+// The desktop's notices, its own and the apps', and by which rules they come and go
+// (kit/docs/proposals/notifications-and-controls.md, sections 4, 6 and 8), with no screen.
 //
-// The four sources: an app's end by a fault, what the account service says to the session, the
-// disk's space and the battery. There is one notice of a kind at a time, for faults one an app.
+// Its own (T1781) have four sources: an app's end by a fault, what the account service says to the
+// session, the disk's space and the battery. There is one notice of a kind at a time, for faults one
+// an app.
 // - A thing that happens (an app's end) is a new notice; again, it replaces the one there is, and
 //   has a banner of its own only if that one was seen.
 // - A thing that lasts (little space, a low battery) is told once when it begins: its notice goes
 //   when its cause has gone, and one that the person cleared does not come back while it lasts.
 //   What was told is kept, so that a start of the program tells nothing twice. A source that
 //   cannot say changes nothing.
-import type { AppEnd, Battery, SessionNotices, StorageReport } from "@rouge-kit/system";
-import type { Row, Store } from "./store.ts";
+//
+// An app's (T1832) come from the portal's receiver (appNotices.ts), which has counted them, cut their
+// texts and asked whether the app may send any. One of an app that is not installed is not shown. One is
+// told from another by the app and the app's id for it: a second one of both takes the first one's place.
+import type { AppEnd, AppNoticeEntry, Battery, SessionNotices, StorageReport, StoredNotices } from "@rouge-kit/system";
+import type { Row, Store, Table } from "@rouge-kit/shell-db";
 
 //
 // Types.
@@ -18,13 +23,33 @@ import type { Row, Store } from "./store.ts";
 
 export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery";
 
-/** A row of the table `notices`. An app's notice (a later step) has no kind, and its words. */
+/** What the notices keep, in a file that no backup has (the desktop's database, @rouge-kit/shell-db).
+ *  A row of an app's notice has the app, the app's id for it, its title and its body; buttons and a
+ *  picture come later (T1599, step 4). The desktop's own keep their kind and their values, never their
+ *  words: the text is made as it is drawn, in the language of that moment. */
+export const NOTICE_TABLES: readonly Table[] = [
+  {
+    name: "notices",
+    columns: `id INTEGER PRIMARY KEY, kind TEXT, app TEXT NOT NULL, appKey TEXT NOT NULL, title TEXT, body TEXT,
+      actions TEXT, picture BLOB, data TEXT NOT NULL, posted INTEGER NOT NULL, isSeen INTEGER NOT NULL`,
+    file: "notices",
+  },
+  { name: "told", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "notices" },
+  { name: "settings", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "notices" },
+];
+
+/** A row of the table `notices`. */
 export type NoticeRow = Row & {
   readonly id: number;
+  /** An app's notice has none: only a kind makes one the desktop's own, and no app can give one. */
   readonly kind: NoticeKind | null;
-  /** The app it is about or from; empty for the desktop's own. */
+  /** The app it is about or from; empty for the others of the desktop's own. */
   readonly app: string;
+  /** An app's own id for its notice. */
   readonly appKey: string;
+  /** An app's words; the desktop's own have none (`data`). */
+  readonly title: string | null;
+  readonly body: string | null;
   /** The values its words are made of, as JSON (`NoticeData`). */
   readonly data: string;
   /** Milliseconds since the epoch. */
@@ -37,6 +62,8 @@ export interface NoticeData {
   readonly bytes?: number;
   /** Of the battery: its charge, 0 to 100. */
   readonly percent?: number;
+  /** Of an app's notice that is to be kept nowhere: it is a banner, gone with it, and in memory alone. */
+  readonly isPassing?: boolean;
 }
 
 export interface Notices {
@@ -46,6 +73,12 @@ export interface Notices {
   readonly session: (said: SessionNotices) => void;
   readonly storage: (report: StorageReport) => void;
   readonly battery: (battery: Battery) => void;
+  /** What the apps sent, the oldest first, or took back. `last`, where there is one, is kept in the same write. */
+  readonly fromApps: (entries: readonly AppNoticeEntry[], last: StoredNotices | undefined, isInstalled: (id: string) => boolean) => void;
+  /** The `last` that was kept, also by a run of the program before this one. */
+  readonly storedOfApps: () => StoredNotices | undefined;
+  /** Which apps are installed, by a list that is whole: the notices of an app that was removed go. */
+  readonly installed: (isInstalled: (id: string) => boolean) => void;
   readonly setLocked: (isLocked: boolean) => void;
   readonly setColumnOpen: (isOpen: boolean) => void;
   readonly setDoNotDisturb: (isOn: boolean) => void;
@@ -69,6 +102,7 @@ export const CRITICAL: ReadonlySet<NoticeKind | null> = new Set<NoticeKind>(["ch
 
 /** How long a notice is kept (the owner's question on T1599 is open: written here alone). */
 export const KEPT_MS = 7 * 24 * 60 * 60_000;
+/** Of the apps' notices. The desktop's own are not counted, and none of them goes for an app's. */
 export const KEPT_AN_APP = 50;
 export const KEPT_IN_ALL = 500;
 export const BANNERS_AT_ONCE = 3;
@@ -83,12 +117,19 @@ const SPACE_BACK = 1.1;
 // Reading.
 //
 
+type Grouped = Pick<NoticeRow, "id" | "app" | "posted"> & { readonly kind: string | null };
+
+/** Which group a notice is in: its app's, else its kind's. An app may have the name of a kind as its id. */
+export function groupKeyOf({ app, kind }: Pick<Grouped, "app" | "kind">): string {
+  return app === "" ? `kind ${kind}` : `app ${app}`;
+}
+
 /** The notices as the column lists them: by the app where there is one, else each kind alone, the
  *  newest first in a group, and the group with the newest first. */
-export function groupsOf<R extends Pick<NoticeRow, "id" | "kind" | "app" | "posted">>(rows: readonly R[]): R[][] {
+export function groupsOf<R extends Grouped>(rows: readonly R[]): R[][] {
   const groups = new Map<string, R[]>();
   for (const row of [...rows].sort((a, b) => b.posted - a.posted || b.id - a.id)) {
-    const key = row.app || `${row.kind}`;
+    const key = groupKeyOf(row);
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   return [...groups.values()];
@@ -115,12 +156,30 @@ export function createNotices(store: Store, now: () => number): Notices {
   let isColumnOpen = false;
 
   const rows = () => store.all<NoticeRow>("notices");
+  const isPassing = (row: NoticeRow | undefined) => row !== undefined && dataOf(row).isPassing === true;
+  // No id is used twice in one file: a notice that was removed may still be a banner's on its way out.
+  let lastId = Math.max(Number(store.get("told", "lastId")?.value ?? 0), ...rows().map(row => row.id));
   const find = (kind: NoticeKind, app: string) => rows().find(row => row.kind === kind && row.app === app);
   const doNotDisturb = () => store.get("settings", "doNotDisturb") !== undefined;
 
   const show = (next: readonly number[]) => {
     if (next.length !== banners.length || next.some((id, i) => id !== banners[i])) {
+      const gone = banners.filter(id => !next.includes(id));
       banners = next;
+      gone.filter(id => isPassing(store.get("notices", id))).forEach(id => store.remove("notices", id));
+    }
+  };
+  /** All that a call from outside changes is one change: one write to the file, and the screen is told once.
+   *  Where a part of it throws nothing of it is left, or a banner with no row would keep its place for good. */
+  const whole = <A extends readonly unknown[]>(run: (...args: A) => void) => (...args: A): void => {
+    const before = { banners, waiting };
+    try {
+      store.together(() => run(...args));
+    } catch (error) {
+      ({ banners, waiting } = before);
+      throw error;
+    }
+    if (banners !== before.banners) {
       listeners.forEach(listener => listener());
     }
   };
@@ -129,55 +188,101 @@ export function createNotices(store: Store, now: () => number): Notices {
     waiting = waiting.filter(id => !ids.includes(id));
     show(banners.filter(id => !ids.includes(id)));
   };
-  /** The notices past their age go; then, past the limits, the oldest. */
+  /** The notices past their age go; then, of the apps' past the limits, the oldest. */
   const prune = () => {
     const perApp = new Map<string, number>();
     let inAll = 0;
     clear(rows()
-      .sort((a, b) => b.posted - a.posted || b.id - a.id)
+      // A clock that was set back leaves notices from later than now: they are no newer than one of now.
+      .sort((a, b) => Math.min(b.posted, now()) - Math.min(a.posted, now()) || b.id - a.id)
+      .filter(row => !isPassing(row))
       .filter(row => {
-        const ofApp = (perApp.get(row.app) ?? 0) + 1;
-        perApp.set(row.app, ofApp);
-        inAll += 1;
         // Age takes only what was seen: a clock that is set right after a start in the past would
         // else make a new notice a week old, and gone before anyone saw it.
-        return (row.isSeen === 1 && row.posted <= now() - KEPT_MS) || ofApp > KEPT_AN_APP || inAll > KEPT_IN_ALL;
+        const isOld = row.isSeen === 1 && row.posted <= now() - KEPT_MS;
+        if (isOld || row.kind !== null) {
+          return isOld;
+        }
+        const ofApp = (perApp.get(row.app) ?? 0) + 1;
+        perApp.set(row.app, ofApp);
+        if (ofApp > KEPT_AN_APP) {
+          return true;
+        }
+        inAll += 1;
+        return inAll > KEPT_IN_ALL;
       })
       .map(row => row.id));
   };
 
   const banner = (row: NoticeRow) => {
-    if (isColumnOpen || (doNotDisturb() && !CRITICAL.has(row.kind))) {
-      return;
-    }
+    // The lock first: behind it an open column shows nobody anything.
     if (isLocked) {
       if (CRITICAL.has(row.kind)) {
         waiting = [row.id, ...waiting.filter(id => id !== row.id)];
       }
       return;
     }
-    const next = [row.id, ...banners.filter(id => id !== row.id)];
+    if (isColumnOpen || (doNotDisturb() && !CRITICAL.has(row.kind))) {
+      return;
+    }
+    const all = new Map(rows().map(r => [r.id, r]));
+    // An app has one banner: its newest takes the place of the one before.
+    const isOfTheSame = (other: NoticeRow | undefined) => row.kind === null && other?.kind === null && other.app === row.app;
+    const next = [row.id, ...banners.filter(id => id !== row.id && !isOfTheSame(all.get(id)))];
     if (next.length > BANNERS_AT_ONCE) {
       // The oldest goes to the column at once: one that may go there before one that waits.
-      const kinds = new Map(rows().map(r => [r.id, r.kind]));
-      const oldest = [...next].reverse().find(id => !CRITICAL.has(kinds.get(id) ?? null)) ?? next[next.length - 1];
+      const oldest = [...next].reverse().find(id => !CRITICAL.has(all.get(id)?.kind ?? null)) ?? next[next.length - 1];
       next.splice(next.indexOf(oldest!), 1);
     }
     show(next);
   };
 
+  const newId = () => {
+    lastId += 1;
+    store.put("told", { id: "lastId", value: `${lastId}` });
+    return lastId;
+  };
+
   const post = (kind: NoticeKind, app: string, data: NoticeData, isQuiet = false) => {
     const old = find(kind, app);
-    // No id is used twice in one file: a notice that was removed may still be a banner's on its way out.
-    const last = Math.max(Number(store.get("told", "lastId")?.value ?? 0), ...rows().map(row => row.id));
-    const id = old?.id ?? last + 1;
-    if (!old) {
-      store.put("told", { id: "lastId", value: `${id}` });
-    }
-    const row: NoticeRow = { id, kind, app, appKey: "", data: JSON.stringify(data), posted: now(), isSeen: 0 };
+    const row: NoticeRow = {
+      id: old?.id ?? newId(), kind, app, appKey: "", title: null, body: null, data: JSON.stringify(data), posted: now(), isSeen: 0,
+    };
     store.put("notices", row);
     prune();
     if (!isQuiet && (!old || old.isSeen === 1)) {
+      banner(row);
+    }
+  };
+
+  const fromApp = ({ app, id: appKey, notice }: AppNoticeEntry) => {
+    const old = rows().find(row => row.kind === null && row.app === app && row.appKey === appKey);
+    if (!notice) {
+      clear(old ? [old.id] : []);
+      return;
+    }
+    const { title, body, isQuiet, isTransient } = notice;
+    // A clock that was set back would keep one from the future at the top.
+    const said = { kind: null, app, appKey, title, body, data: "{}", posted: Math.min(notice.posted, now()) };
+    if (isTransient) {
+      const isInPlace = isPassing(old);
+      if (old && !isInPlace) {
+        clear([old.id]);
+      }
+      // Nothing says that it is new, for it is in no list.
+      const row: NoticeRow = { ...said, id: old && isInPlace ? old.id : newId(), data: JSON.stringify({ isPassing: true }), isSeen: 1 };
+      store.putInMemory("notices", row);
+      if (!isQuiet && !isInPlace) {
+        banner(row);
+      }
+      if (!banners.includes(row.id)) {
+        clear([row.id]);
+      }
+      return;
+    }
+    const row: NoticeRow = { ...said, id: old?.id ?? newId(), isSeen: 0 };
+    store.put("notices", row);
+    if (!isQuiet && !banners.includes(row.id) && (!old || old.isSeen === 1)) {
       banner(row);
     }
   };
@@ -207,10 +312,10 @@ export function createNotices(store: Store, now: () => number): Notices {
     }
   };
 
-  prune();
+  whole(prune)();
 
   return {
-    runs: (ends, isInstalled) => {
+    runs: whole((ends, isInstalled) => {
       if (!isInstalled) {
         return;
       }
@@ -223,8 +328,8 @@ export function createNotices(store: Store, now: () => number): Notices {
           post("appQuit", end.id, {});
         }
       }
-    },
-    session: said => {
+    }),
+    session: whole(said => {
       if (!said.lastChangesLost) {
         lasting("changesLost", false, {});
       } else if (store.get("told", "changesLost")?.value !== said.stamp) {
@@ -232,8 +337,8 @@ export function createNotices(store: Store, now: () => number): Notices {
         store.put("told", { id: "changesLost", value: said.stamp });
         post("changesLost", "", {});
       }
-    },
-    storage: ({ capacity, free, shared }) => {
+    }),
+    storage: whole(({ capacity, free, shared }) => {
       // A reading that is not whole says nothing either way.
       if (capacity.kind !== "whole" || free.kind !== "whole" || shared.kind !== "whole") {
         return;
@@ -251,8 +356,8 @@ export function createNotices(store: Store, now: () => number): Notices {
       lasting("spaceOut", isOut && (usable < 512 * MIB ? "urgent" : "on"), data, "urgent");
       // Coming back from almost none is no news.
       lasting("spaceLow", isLow && "on", data, undefined, wasOut);
-    },
-    battery: ({ isPresent, state, warning, percentage }) => {
+    }),
+    battery: whole(({ isPresent, state, warning, percentage }) => {
       // No battery, or on power.
       if (!isPresent || (state !== undefined && state !== "discharging" && state !== "empty")) {
         lasting("battery", false, {});
@@ -260,8 +365,20 @@ export function createNotices(store: Store, now: () => number): Notices {
         const isShort = warning === "critical" || warning === "action";
         lasting("battery", isShort && "on", percentage === undefined ? {} : { percent: Math.round(percentage) });
       }
+    }),
+    fromApps: whole((entries, last, isInstalled) => {
+      entries.filter(entry => isInstalled(entry.app)).forEach(fromApp);
+      prune();
+      if (last) {
+        store.put("told", { id: "appsStored", value: `${last.stored} ${last.run}` });
+      }
+    }),
+    storedOfApps: () => {
+      const [, stored, run] = /^(\d+) (.+)$/.exec(store.get<Row & { value: string }>("told", "appsStored")?.value ?? "") ?? [];
+      return stored && run ? { run, stored: Number(stored) } : undefined;
     },
-    setLocked: locked => {
+    installed: whole(isInstalled => clear(rows().filter(row => row.app !== "" && !isInstalled(row.app)).map(row => row.id))),
+    setLocked: whole(locked => {
       if (locked === isLocked) {
         return;
       }
@@ -270,11 +387,11 @@ export function createNotices(store: Store, now: () => number): Notices {
         waiting = banners.filter(id => CRITICAL.has(rows().find(row => row.id === id)?.kind ?? null));
         show([]);
       } else {
-        show(waiting.slice(0, BANNERS_AT_ONCE));
+        show(isColumnOpen ? [] : waiting.slice(0, BANNERS_AT_ONCE));
         waiting = [];
       }
-    },
-    setColumnOpen: isOpen => {
+    }),
+    setColumnOpen: whole(isOpen => {
       if (isOpen === isColumnOpen) {
         return;
       }
@@ -288,8 +405,8 @@ export function createNotices(store: Store, now: () => number): Notices {
         // What the column showed has been seen. Nothing is shown, or seen, behind a lock.
         rows().filter(row => row.isSeen === 0 && !isLocked).forEach(row => store.put("notices", { ...row, isSeen: 1 }));
       }
-    },
-    setDoNotDisturb: isOn => {
+    }),
+    setDoNotDisturb: whole(isOn => {
       if (isOn) {
         store.put("settings", { id: "doNotDisturb", value: "on" });
         const critical = new Set(rows().filter(row => CRITICAL.has(row.kind)).map(row => row.id));
@@ -297,10 +414,10 @@ export function createNotices(store: Store, now: () => number): Notices {
       } else {
         store.remove("settings", "doNotDisturb");
       }
-    },
+    }),
     isDoNotDisturb: doNotDisturb,
-    clear,
-    expire: id => show(banners.filter(other => other !== id)),
+    clear: whole(clear),
+    expire: whole(id => show(banners.filter(other => other !== id))),
     banners: () => banners,
     subscribe: listener => {
       listeners.add(listener);

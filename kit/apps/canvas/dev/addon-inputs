@@ -17,6 +17,17 @@ dev/focus-mac, sets it).
                                                does. --built-here passes over those main's workflow made
   addon-inputs key CHECKOUT [--commit C]       print the name of the module's inputs, as files or as
                                                commit C has them: the same inputs, the same name
+  addon-inputs why CHECKOUT [--built-here] MODULE...
+                                               print what keeps the nearest of these modules from
+                                               being taken: the files that differ
+
+A module that a branch's run of the workflow made has one line more, which the checkout that
+fetches it adds (dev/addon-prebuilt): the branch it is for. It is listed like a file, BRANCH below,
+so that it matches only a worktree with that branch checked out, and never the main checkout; and so
+that a script from before this line, which finds no such file, takes it for no checkout at all.
+
+Of the theme (kit/design/theme.css) a module holds only the values the core reads (THEME_READS),
+so only those count: a change of any other value leaves every module good.
 
 The files are listed relative to the checkout's top, so a stamp written by one checkout is read
 against another. Paths outside the checkout (the registry, the renderer's pinned git checkout) are
@@ -29,6 +40,7 @@ CRATES or FILES below lacks an entry.
 """
 import hashlib
 import os
+import re
 import subprocess
 import sys
 
@@ -46,6 +58,19 @@ IN_CRATE = ["Cargo.toml", "build.rs"]
 # Settings that change what Cargo makes of the same files. A build under one is never stamped.
 SETTINGS = ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_PROFILE_RELEASE_")
 ABSENT = "absent"
+# Not a file: the branch a branch's module is for (checkout_branch).
+BRANCH = ".preview-branch"
+THEME = "kit/design/theme.css"
+# The tokens kit/crates/core/src/theme.rs asks the theme for, which the module holds as they were
+# when it was built (a check compares the two). What one of them takes by var() is read too.
+THEME_READS = """
+    caret-extent caret-fade-in caret-fade-out caret-fade-steps caret-ink caret-off caret-on caret-radius caret-width
+    color-selection color-window-content color-window-rim corner-smoothing-bar-pill
+    scroll-bar-edge scroll-bar-fade-out scroll-bar-hold scroll-bar-hold-glide scroll-bar-hold-leave scroll-bar-inset
+    scroll-bar-min-length scroll-bar-page scroll-bar-page-glide scroll-bar-thumb scroll-bar-track-hover
+    scroll-bar-widen scroll-bar-width scroll-bar-width-hover
+    scroll-fade-length scroll-fade-min scroll-fade-reveal scroll-fade-share
+""".split()
 
 
 def features():
@@ -53,15 +78,42 @@ def features():
     return ",".join(sorted(set(os.environ.get("KIT_ADDON_FEATURES", "").replace(",", " ").split()))) or "default"
 
 
-def digest(path):
-    h = hashlib.sha256()
+def checkout_branch(top):
+    """The branch a linked worktree has checked out; ABSENT in the main checkout, or on no branch."""
+    def said(*args):
+        p = subprocess.run(["git", "-C", top, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        return p.stdout.splitlines() if p.returncode == 0 else []
+    folders = said("rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+    if len(folders) != 2 or folders[0] == folders[1]:
+        return ABSENT
+    return next(iter(said("symbolic-ref", "-q", "--short", "HEAD")), ABSENT)
+
+
+def theme_values(css):
+    """Every declaration in the theme's text of the tokens the module holds, and of those their
+    values take by var()."""
+    names, at, out = list(THEME_READS), 0, []
+    while at < len(names):
+        for value in re.findall(rf"--{re.escape(names[at])}:([^;]*);", css):
+            out.append(f"{names[at]}:{value.strip()}")
+            names += [n for n in re.findall(r"var\(\s*--([\w-]+)", value) if n not in names]
+        at += 1
+    return "\n".join(out)
+
+
+def hashed(rel, data):
+    """A listed file's hash: of its bytes; of the theme, of the values the module holds."""
+    if rel == THEME:
+        data = theme_values(data.decode("utf-8", "replace")).encode()
+    return hashlib.sha256(data).hexdigest()
+
+
+def digest(path, rel=None):
     try:
         with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
+            return hashed(rel, f.read())
     except (FileNotFoundError, NotADirectoryError):
         return ABSENT
-    return h.hexdigest()
 
 
 def depinfo_paths(path):
@@ -109,7 +161,7 @@ def stamp(top, depinfo, module):
     rels = read | set(FILES) | {f"kit/crates/{c}/{f}" for c in {crate_of(r) for r in read} - {None} for f in IN_CRATE}
     by = f"run {os.environ.get('GITHUB_RUN_ID')}" if os.environ.get("GITHUB_ACTIONS") == "true" else "here"
     lines = [f"module={digest(module)}", f"features={features()}", f"by={by}"]
-    lines += [f"{digest(os.path.join(top, r))}  {r}" for r in sorted(rels)]
+    lines += [f"{digest(os.path.join(top, r), r)}  {r}" for r in sorted(rels)]
     tmp = f"{out}.tmp.{os.getpid()}"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
@@ -140,6 +192,38 @@ def read_stamp(path):
     return facts, files
 
 
+def differing(top, files, known):
+    """The listed files that are not the same in `top`. `known` keeps its hashes."""
+    for rel, want in files.items():
+        if rel not in known:
+            known[rel] = checkout_branch(top) if rel == BRANCH else digest(os.path.join(top, rel), rel)
+        # A stamp from before T2014 holds the theme's hash as a whole: the same file is the same.
+        if known[rel] != want and not (rel == THEME and digest(os.path.join(top, rel)) == want):
+            yield rel
+
+
+def why(top, modules, built_here=False):
+    """What keeps the nearest of `modules` from being taken."""
+    known, nearest = {}, None
+    for module in modules:
+        read = read_stamp(module + ".inputs")
+        if read is None or (built_here and read[0].get("by") != "here"):
+            continue
+        facts, files = read
+        said = [f"{r} (a value the module holds)" if r == THEME else f"the branch it is for ({files[r]})" if r == BRANCH else r
+                for r in differing(top, files, known)]
+        if facts["features"] != features():
+            said.append(f"the Cargo features it was built with ({facts['features']}, asked: {features()})")
+        said = said or ["the module is not the one its stamp was written for"]
+        if nearest is None or len(said) < len(nearest[1]):
+            nearest = (module, said)
+    if nearest is None:
+        return "there is no kept module to compare with"
+    module, said = nearest
+    more = f" and {len(said) - 5} more" if len(said) > 5 else ""
+    return f"the nearest, {module}, differs in: {', '.join(said[:5])}{more}"
+
+
 def match(top, module, built_here=False, known=None):
     """`known` keeps the checkout's hashes from one module to the next."""
     known = {} if known is None else known
@@ -149,11 +233,8 @@ def match(top, module, built_here=False, known=None):
     facts, files = read
     if facts["features"] != features() or (built_here and facts.get("by") != "here"):
         return False
-    for rel, want in files.items():
-        if rel not in known:
-            known[rel] = digest(os.path.join(top, rel))
-        if known[rel] != want:
-            return False
+    if next(differing(top, files, known), None) is not None:
+        return False
     # A Rust file added to a crate is read by the build only if a module names it, and naming it
     # changes a listed file; so the listed files are enough. Last, the module itself: a pair that
     # was being replaced when it was read or cloned is not one.
@@ -173,12 +254,12 @@ def key(top, commit=None):
         for rel, _ in blobs:
             end = said.index(b"\n", at)
             size = int(said[at:end].split()[2])
-            entries.append((rel, hashlib.sha256(said[end + 1:end + 1 + size]).hexdigest()))
+            entries.append((rel, hashed(rel, said[end + 1:end + 1 + size])))
             at = end + 1 + size + 1
     else:
         # Tracked or new, but not what git ignores (a build's output).
         rels = {r for r in git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *paths).split("\0") if r and in_key(r)}
-        entries = [(r, d) for r in rels for d in [digest(os.path.join(top, r))] if d != ABSENT]
+        entries = [(r, d) for r in rels for d in [digest(os.path.join(top, r), r)] if d != ABSENT]
     if not entries:
         sys.exit("addon-inputs: none of the module's inputs is here")
     text = f"features={features()}\n" + "".join(f"{d}  {r}\n" for r, d in sorted(entries))
@@ -198,6 +279,8 @@ if __name__ == "__main__":
         if found is None:
             sys.exit(1)
         print(found)
+    elif len(a) >= 2 and a[0] == "why":
+        print(why(a[1], [m for m in a[2:] if m != "--built-here"], "--built-here" in a[2:]))
     elif len(a) in (2, 4) and a[0] == "key" and (len(a) == 2 or a[2] == "--commit"):
         print(key(a[1], a[3] if len(a) == 4 else None))
     else:

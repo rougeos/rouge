@@ -213,7 +213,6 @@ const StatusText = tiwi.text`
   truncate
   text-center
   text-secondary
-  inactive:text-tertiary
 `;
 
 const CrumbGroup = tiwi.view`
@@ -238,7 +237,6 @@ const Crumb = tiwi.view`
   corner-continuous
   text-secondary
   active:bg-fill-3
-  inactive:text-tertiary
 `;
 
 const CrumbText = tiwi.text`
@@ -248,7 +246,7 @@ const CrumbText = tiwi.text`
 
 const Chevron = tiwi.view`
   shrink-0
-  text-tertiary
+  text-secondary
 `;
 
 const SearchBox = tiwi.view`

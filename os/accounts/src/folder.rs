@@ -274,7 +274,7 @@ fn set_log_aside(user: &str, dev: &str, failed: &str, mark: &mut dyn FnMut(bool)
     let device = std::fs::File::open(dev).map_err(|e| io(dev, e))?;
     mark(true);
     let what = format!("(log_root {log_root}, generation {generation})");
-    eprintln!("{user:?}: the folder's log cannot be played back and is being set aside {what}: {failed}");
+    rouge_peer::log!("{user:?}: the folder's log cannot be played back and is being set aside {what}: {failed}");
     // btrfs-progs 7.3 flushes the device before and after it writes the first
     // superblock; an error after that is a warning only.
     let done = crate::util::run("btrfs", &["rescue", "zero-log", dev], &[], ZERO_LOG_WAIT)
@@ -286,7 +286,7 @@ fn set_log_aside(user: &str, dev: &str, failed: &str, mark: &mut dyn FnMut(bool)
         return Err(e);
     }
     device.sync_all().map_err(|e| io(dev, e))?;
-    eprintln!("{user:?}: the folder's log was set aside {what}: changes made in the last seconds may be missing");
+    rouge_peer::log!("{user:?}: the folder's log was set aside {what}: changes made in the last seconds may be missing");
     Ok(true)
 }
 
@@ -311,7 +311,7 @@ struct KernelLog(std::fs::File);
 impl KernelLog {
     fn open() -> Option<KernelLog> {
         let mut f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open("/dev/kmsg")
-            .map_err(|e| eprintln!("/dev/kmsg: {e}")).ok()?;
+            .map_err(|e| rouge_peer::log!("/dev/kmsg: {e}")).ok()?;
         f.seek(SeekFrom::End(0)).ok()?;
         Some(KernelLog(f))
     }
@@ -529,7 +529,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
     };
     while crate::space::strays(user) > 0 {
         if Instant::now() >= deadline {
-            return Err(format!("{OWN_STEP} (a btrfs program of the service, killed and not ended)"));
+            return Err(format!("{OWN_STEP} (a resize of the service's, told to stop and not ended)"));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -574,7 +574,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
         match r {
             Ok(Flush::Done) => flushed = true,
             Ok(Flush::NotRun(why)) => {
-                eprintln!("{user}: the flush before the unmount did not run: {why}");
+                rouge_peer::log!("{user}: the flush before the unmount did not run: {why}");
                 out.flushed = Some(false);
                 out.data_may_be_lost = true;
             }
@@ -583,13 +583,13 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                     let _ = std::fs::remove_file(closing_mark(user));
                     return Err(format!("{OWN_STEP} (its flush: {why})"));
                 };
-                eprintln!("{user}: the flush is still running at the ceiling ({why}), and the folder is held by {h}: the held path");
+                rouge_peer::log!("{user}: the flush is still running at the ceiling ({why}), and the folder is held by {h}: the held path");
                 own = Some(format!("the service's own flush of this folder, still running at the ceiling ({why})"));
                 out.flushed = Some(false);
                 out.data_may_be_lost = true;
             }
             Err(e) => {
-                eprintln!("{user}: the folder's last writes did not reach the disk: {e}");
+                rouge_peer::log!("{user}: the folder's last writes did not reach the disk: {e}");
                 out.flushed = Some(false);
                 out.data_may_be_lost = true;
                 out.flush_error = Some(e);
@@ -628,7 +628,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
         match sys::open_dir_read(at).and_then(|fd| sys::btrfs_shutdown(fd.as_raw_fd()).map_err(|e| io(&format!("shut down {at}"), e))) {
             Ok(()) => out.shut_down = true,
             Err(e) => {
-                eprintln!("{user}: the held file system was not shut down: {e}");
+                rouge_peer::log!("{user}: the held file system was not shut down: {e}");
                 out.not_shut_down = Some(e);
             }
         }
@@ -685,7 +685,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                 break;
             }
             Err(e) if t0.elapsed() < Duration::from_secs(3) => {
-                eprintln!("{user}: {e}; retrying");
+                rouge_peer::log!("{user}: {e}; retrying");
                 std::thread::sleep(Duration::from_millis(100));
             }
             Err(e) => {
@@ -694,7 +694,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                     (Some(o), h) => format!("{o}; {h}"),
                     (None, h) => h,
                 };
-                eprintln!("{user}: {e}: still held after 3 s (holders: {h}); shutting its file system down and retiring the mapping");
+                rouge_peer::log!("{user}: {e}: still held after 3 s (holders: {h}); shutting its file system down and retiring the mapping");
                 out.holders = Some(h);
                 // Results only get worse (review 5, F3): a flush that failed
                 // earlier in this close is not made good by a later one.
@@ -707,7 +707,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                         point = at;
                     }
                     Err(e) => {
-                        eprintln!("{user}: the held file system was not shut down: {e}");
+                        rouge_peer::log!("{user}: the held file system was not shut down: {e}");
                         out.not_shut_down = Some(e);
                         out.flushed = Some(false);
                         out.data_may_be_lost = true;
@@ -725,7 +725,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
                         umount_or_detach(&at, Duration::from_secs(5))?;
                         let _ = std::fs::remove_dir(&at);
                     } else {
-                        eprintln!("{user}: the service's own flush is still on {at}: left mounted");
+                        rouge_peer::log!("{user}: the service's own flush is still on {at}: left mounted");
                         out.left_mounted = Some(at);
                     }
                 }
@@ -754,7 +754,7 @@ fn mark_lost(user: &str) -> Res<()> {
 /// reply nobody received (review L-2).
 fn lost(user: &str, out: &Closed) {
     if out.data_may_be_lost {
-        eprintln!("{user}: DATA MAY BE LOST: the folder was closed without its last writes being committed ({out:?})");
+        rouge_peer::log!("{user}: DATA MAY BE LOST: the folder was closed without its last writes being committed ({out:?})");
         crate::util::log_line("ops.log", &serde_json::json!({"t": crate::util::now_ns().to_string(), "event": "data_may_be_lost",
             "user": user, "holders": out.holders, "not_shut_down": out.not_shut_down, "retired": out.retired}).to_string());
     }
@@ -987,7 +987,7 @@ fn worker<T: Send + 'static>(deadline: Instant, f: impl FnOnce() -> T + Send + '
     // of other folders never make a healthy close skip its flush.
     while LEFT.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < LEFT_MAX).then_some(n + 1)).is_err() {
         if Instant::now() >= deadline {
-            eprintln!("{LEFT_MAX} flush or mount threads are still blocked: no new one before the ceiling");
+            rouge_peer::log!("{LEFT_MAX} flush or mount threads are still blocked: no new one before the ceiling");
             return None;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -1011,7 +1011,7 @@ fn worker<T: Send + 'static>(deadline: Instant, f: impl FnOnce() -> T + Send + '
         Ok(_) => Some(Job { rx, st }),
         Err(e) => {
             LEFT.fetch_sub(1, Ordering::SeqCst);
-            eprintln!("no thread for the close: {e}");
+            rouge_peer::log!("no thread for the close: {e}");
             None
         }
     }
@@ -1049,7 +1049,7 @@ impl<T> Job<T> {
 /// write after it (spec 26 section 6.6).
 fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<(bool, Option<String>)> {
     if let Some(f) = shut_result(st) {
-        eprintln!("{user}: already shut down by an earlier close of this process (flushed: {f})");
+        rouge_peer::log!("{user}: already shut down by an earlier close of this process (flushed: {f})");
         return Ok((f, None));
     }
     private_stage().map_err(|e| format!("the stage is not private, so the held file system is not mounted there: {e}"))?;
@@ -1145,11 +1145,11 @@ fn flush_and_shut(user: &str, at: &str, deadline: Instant) -> Res<bool> {
         Some(job) => match job.wait(deadline) {
             Ok(Ok(())) => true,
             Ok(Err(e)) => {
-                eprintln!("syncfs {at}: {e}");
+                rouge_peer::log!("syncfs {at}: {e}");
                 false
             }
             Err(e) => {
-                eprintln!("syncfs {at}: {e}");
+                rouge_peer::log!("syncfs {at}: {e}");
                 false
             }
         },
@@ -1294,7 +1294,7 @@ pub fn write_folder_copy(top: &Path, rec: &Record) -> Res<()> {
             return Err(io("own rouge", std::io::Error::last_os_error()));
         }
     }
-    let data = serde_json::to_vec_pretty(&rec.to_json()).map_err(|e| e.to_string())?;
+    let data = serde_json::to_vec_pretty(&rec.folder_json()).map_err(|e| e.to_string())?;
     let (tmp, name) = (c(".record.json.tmp")?, c("record.json")?);
     // SAFETY: as above.
     unsafe { libc::unlinkat(df, tmp.as_ptr(), 0) };
@@ -1431,9 +1431,11 @@ impl Disk {
     }
 }
 
-/// The file system a new folder starts with, for an image of `size` bytes.
+/// The file system a new folder starts with, for an image of `size` bytes:
+/// the smallest, so that an account nobody has signed in to holds no more. It
+/// is given its share at its sign-ins.
 fn initial_fs(size: u64) -> u64 {
-    crate::space::INITIAL_FS.min(size.saturating_sub(HEADER_BYTES as u64) & !(crate::space::PIECE - 1))
+    crate::space::MIN_FS.min(size.saturating_sub(HEADER_BYTES as u64) & !(crate::space::PIECE - 1))
 }
 
 /// The file system `begin` set aside: the allocated run of the image from
@@ -1450,7 +1452,7 @@ fn made_fs(f: &std::fs::File) -> Res<u64> {
     };
     let end = holes.first().map(|h| h.0).unwrap_or(len);
     let fs = end.saturating_sub(start) & !(crate::space::PIECE - 1);
-    if fs < crate::space::MIN_FS.min(initial_fs(len)) {
+    if fs < initial_fs(len) {
         return Err(format!("only {} MiB of the new image is set aside", fs >> 20));
     }
     Ok(fs.min(initial_fs(len)))
@@ -1533,24 +1535,24 @@ impl Images for Disk {
         // The header region and the first file system, allocated in pieces
         // (D155, `space::STEP`): the file system is made at that size, so every
         // block it can use is set aside.
-        let mut fs = initial_fs(size);
+        let fs = initial_fs(size);
         // One hold of the space lock across the room made, the measure and
         // the allocation, so the space manager cannot hand the same free
         // space to an open folder in between (review 2, finding 5).
         // Bounded (review 5, F9): the administrators' lock is held.
         let _space = crate::space::lock_within(crate::space::FOLDER_WAIT).ok_or("Busy: the space of the partition is being rearranged; try again")?;
-        let given = crate::space::make_room_locked(HEADER_BYTES as u64 + fs);
+        let least = HEADER_BYTES as u64 + fs;
+        let given = crate::space::make_room_locked(least);
         if !given.is_empty() {
-            eprintln!("{user}: room made for a new folder: {given:?}");
+            rouge_peer::log!("{user}: room made for a new folder: {given:?}");
         }
-        // No more than the free space above the reserve, nor less than the
-        // smallest folder (that much may come out of the reserve, as for a
-        // sign-in; the folder grows at its first sign-in when there is room).
-        if let Ok((psize, pfree)) = crate::space::partition() {
-            let above = pfree.saturating_sub(crate::space::kept(psize) + HEADER_BYTES as u64);
-            fs = fs.min(above.max(crate::space::MIN_FS) & !(crate::space::PIECE - 1));
+        // It may come out of half the reserve, never out of a floor held for
+        // an update.
+        let (psize, pfree) = crate::space::partition()?;
+        if pfree.saturating_sub(crate::space::creation_floor(psize)) < least {
+            return Err(format!("NoDiskSpace: no room for a new folder (the partition has {} MiB free)", pfree >> 20));
         }
-        crate::space::allocate(&f, 0, HEADER_BYTES as u64 + fs).map_err(|e| format!("{n}: {e}"))?;
+        crate::space::allocate(&f, 0, least).map_err(|e| format!("{n}: {e}"))?;
         d.sync_all().map_err(|e| format!("fsync {}: {e}", self.home.display()))
     }
 
@@ -2708,7 +2710,7 @@ mod tests {
         no_key_left(&images, user);
         drop(uffd);
         let n = writer.join().unwrap();
-        eprintln!("the stuck write ended with {n} once released; the close took {took:?}");
+        rouge_peer::log!("the stuck write ended with {n} once released; the close took {took:?}");
         let t1 = Instant::now();
         while !mappings(&format!("home-{user}")).is_empty() && t1.elapsed() < Duration::from_secs(20) {
             std::thread::sleep(Duration::from_millis(200));

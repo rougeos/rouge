@@ -159,6 +159,19 @@ const one = await appsForKind("application/pdf");
 - **`name`** is the system's name for the kind in the session's language ("PDF document"), and `extensions` are the
   endings of such files. The web and mail have no name, and a kind may have none: show its endings then, or
   `fileKind`.
+- **`nameLanguage`** says which language that `name` is in, as a BCP 47 tag. It need not be the interface's, and one
+  list can hold two: a kind without a translation has its untranslated name. Compare and search each name by the
+  rules of its own language ("İzmir" matches "izmir" by Turkish rules only), and what the app translated itself by
+  the interface's. **It is missing where the system's file does not say,** as for the untranslated name (English by
+  habit): the app then compares that name in the interface's language.
+
+  ```ts
+  const locale = row.nameLanguage ?? languageTag(language);
+  const matches = row.name?.toLocaleLowerCase(locale).includes(query.toLocaleLowerCase(locale));
+  ```
+
+  The session's language does not change while a program runs, so there is nothing to follow: a new call gives the
+  same languages. The names of apps say no language.
 - **`fileKind`** is the system's own name for the kind. Asked with another one (`image/x-png`), the answer has that
   one (`image/png`), as Files does.
 - **`unknownKind`** is a kind that no file here can have. One that no app opens is another thing: it is answered
@@ -277,9 +290,16 @@ const stop = serveFileRequests({
 
 - **Many files on a slow disk can take up to 30 seconds.** Show that the dialog is at work, and keep Cancel
   working: call `releaseChoice`, and `pinChoice` answers `superseded`.
-- **On a USB stick or a network folder nothing may prove which file is which.** The choice then goes on: only a file
-  that is gone, or one that took a free name, is `changed` there. A row that `identifyEntries` could not prove on
-  another disk is `changed` if it can be proved now: ask again, and let the person look.
+- **Hold what the person selects, where you can** (`holdEntries` of [@rouge-kit/fs](../fs)): pass the hold of the
+  folder as `folderHeld` and of each item as `held`, beside the identities. A held item must then still be what has its
+  name, also on a FAT or an exFAT stick, where no identity says so: another file under the name is `changed`, for Open
+  and for Save over a file. Keep the holds until `pinChoice` has answered, and release them when the dialog closes: what
+  is held keeps its volume from being ejected. A hold let go of by then (`releaseHeld` at an eject) answers
+  `folderUnavailable`. **The dialog never refuses Replace on FAT or exFAT for lack of a hold:** an item without one
+  (`holdEntries` said `unavailable` or `failed`, or a new name) is compared by its identity alone, as below.
+- **On a USB stick or a network folder nothing may prove which file is which.** The choice then goes on: of what is
+  not held, only a file that is gone, or one that took a free name, is `changed` there. A row that `identifyEntries`
+  could not prove on another disk is `changed` if it can be proved now: ask again, and let the person look.
 - **`active` says which requests you have,** when the desktop asks. One that is not in it for 15 seconds is ended.
   If it throws, the log says so, and your requests stand as you last said.
   `isWaitingForPerson` is true from the dialog's first picture until it closes, `pinChoice` included. The person has

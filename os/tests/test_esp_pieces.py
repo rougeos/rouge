@@ -47,7 +47,7 @@ class Paths(unittest.TestCase):
     def test_bad(self):
         for p in ("boot.bin", "/m1n1/boot.bin", "m1n1//boot.bin", "m1n1/../boot.bin", "m1n1/.hidden", "../x/y",
                   "a/b/c/d/e", "EFI/BOOT/BOOTAA64.EFI", "efi/boot/x",
-                  "EFI/systemd/x", "EFI/Linux/bootc/x.efi", "efi/linux/x", "loader/entries/x.conf", "LOADER/x",
+                  "EFI/systemd/x", "EFI/Linux/bootc/x.efi", "efi/linux/x", "EFI/rouge/x.bin", "loader/entries/x.conf", "LOADER/x",
                   "m1n1/boot bin", "m1n1/bööt", "loader./x", "m1n1./boot.bin", "m1n1/boot.", "m1n1/", "", "m1n1\\x/y", None, 5, "a/" + "b" * 65):
             self.assertNotEqual(E.esp_path_errors(p), [], repr(p))
 
@@ -218,6 +218,11 @@ class NextEntry(unittest.TestCase):
         self.assertEqual(E.choose_next(self.ENTRIES, "", "bootc_rouge-0.1-0.conf", None)[0], V2)
         self.assertEqual(E.choose_next(self.ENTRIES, "", None, "bootc_rouge-0.1-0.conf")[0], V2)
         self.assertEqual(E.choose_next(self.ENTRIES, "", "bootc_rouge-0.1-1.conf", "bootc_rouge-0.1-0.conf")[0], V1)
+
+    def test_a_one_shot_for_the_screen_answers_what_follows_it(self):
+        screen = E.SCREEN_ENTRY
+        self.assertEqual(E.choose_next(self.ENTRIES, "", screen, None)[0], V1)
+        self.assertEqual(E.choose_next(self.ENTRIES, "", screen, "bootc_rouge-0.1-0.conf")[0], V2)
 
     def test_an_entry_without_tries_is_last_and_an_empty_one_is_none(self):
         entries = {"a+0-3.conf": (V1, "a"), "b.conf": (V2, "b")}

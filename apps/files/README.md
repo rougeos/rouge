@@ -23,17 +23,23 @@ From that root, with `DESTDIR` set to the staging root, run this offline.
   cd apps/files
   node ../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
   app=${DESTDIR:?}/usr/lib/rouge/apps/files
-  install -Dm644 package.json "$app/package.json"
-  install -Dm644 dist/app.mjs "$app/dist/app.mjs"
+  install -d "$app/dist/app.locales"
+  install -m 644 package.json "$app/package.json"
+  install -m 644 dist/app.mjs "$app/dist/app.mjs"
+  install -m 644 dist/app.locales/*.json "$app/dist/app.locales/"
   node -p 'require("./package.json").kit.id' > "$app/app-id"
 )
 ```
 
-The launcher reads `app-id` to provision this app’s own folders. These
-three files are the complete app directory. Files adds no external
-npm or Cargo packages. The bundle uses the workspace’s React, React
-Reconciler and Scheduler. Kit supplies their licenses, the shared fonts
-and the runtime. Keep [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
+The launcher reads `app-id` to provision this app’s own folders. Keep
+`app.locales` beside `app.mjs` so Kit can find the combined Files and Kit
+catalogs. Set `KIT_LANG=de` or `KIT_LANG=ko` to try the German or Korean
+draft. Files uses English by default.
+
+Files adds no external npm or Cargo packages. The bundle uses the
+workspace’s React, React Reconciler and Scheduler. Kit supplies their
+licenses, the shared fonts and the runtime. Keep
+[the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
 for bundled Kit icons at `/usr/share/licenses/rouge-kit/lucide/LICENSE`
 even when the play set is absent. Files is MIT-licensed and carries no
 other data files.
@@ -57,11 +63,18 @@ The desktop entry, user unit and manual start all read those defaults.
   JPEG, PNG, AVIF and SVG use the 16 point icon slot in List. The rows
   appear before decoding. Two background slots serve all listings.
   If the helper cannot read an image, the file icon stays in place.
-  The browser keeps these thumbnails in memory.
+  With a private folder from `appFolders().cache`, Files can reuse
+  thumbnails in `thumbnails.sqlite`. One file per account grows on demand
+  up to 100,000,000 bytes including indexes. The least recently used
+  pictures go first. All requested pixel sizes share the limit.
+  Only Home reuses entries across openings. Each other root needs a fresh
+  folder cache on every opening. Before displaying a hit Files rechecks
+  the open file and the current directory entry. If the cache folder is
+  unavailable, Files keeps thumbnails in memory alone.
 - The launcher must provide a private data folder (0700) for this app ID.
   Files opens `windows.sqlite` through Kit’s `LiveDb` in `appFolders().data`.
-  Kit manages the write-ahead log and its index. Keep all database access
-  in the app process on that interface. Opening and closing the file
+  Kit manages the write-ahead log and its index. Keep all access to
+  `windows.sqlite` on that interface. Opening and closing the file
   separately, even for a checksum, can release SQLite’s process locks.
   The installed database stays in
   `$HOME/apps/com.rougeos.Files/data`. Trial and development IDs each
@@ -204,9 +217,21 @@ unchanged can go undetected. The listing check alone cannot pin a file
 or reserve a destination.
 
 The [request adapter](src/fileRequests.ts) passes the exact folder and
-entry bytes and their identities to Kit’s `pinChoice`. Connect each
-dialog’s `presented` callback to its own visible window and call the
-adapter’s `confirm` directly from the user action. Kit checks whether
-that action can confirm the choice. Only the winning pinned choice goes
-back to Kit. The shipped browser does not yet present these dialogs or
-serve desktop requests.
+entry bytes and their identities to Kit’s `pinChoice`. When given a
+request server and an identity reader, [startFiles](src/startFiles.tsx)
+registers before the first render. Each [chooser](src/fileDialog.tsx)
+has its own non-restoring window. Simple Save and Browse share that
+window. Its first visible frame signals `presented`. Kit checks the
+input that confirms a choice. Cancel stays available immediately. Only
+the winning pinned choice goes back to Kit.
+
+The injected server supports single and multiple file Open, single Save
+and filters. Folder requests, multiple Save and explicit access choices
+are refused. The Linux entry point leaves registration off until Files
+can display the caller’s access choice and return the person’s answer.
+Without that support Kit can omit the prompt and use the requested
+default.
+
+From the repository root, run `node --test apps/files/test/fileDialog.test.mjs`
+to exercise the windows and their input handlers with a recording host,
+real directories and injected identity and pin results.

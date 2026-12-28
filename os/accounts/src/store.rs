@@ -53,6 +53,9 @@ pub mod crash {
         pub armed: bool,
         pub count: usize,
         pub kill_at: Option<usize>,
+        /// The process goes on from `kill_at`: that one point fails, as with a
+        /// passing I/O error.
+        pub passing: bool,
         pub dead: bool,
         /// Names changed (renamed into place or unlinked) whose directory
         /// has not been synced since: their durable content (None: absent).
@@ -81,7 +84,7 @@ pub mod crash {
             }
             s.count += 1;
             if s.kill_at == Some(s.count) {
-                s.dead = true;
+                s.dead = !s.passing;
                 return Err("CRASH".into());
             }
             Ok(())
@@ -371,7 +374,7 @@ impl Area {
     /// but what the screen says.
     pub fn read_note(&self, name: &str) -> Note {
         let v = read_json(&self.note_path(name)).unwrap_or_else(|e| {
-            eprintln!("{name}: the note: {e}");
+            rouge_peer::log!("{name}: the note: {e}");
             Some(Value::Null)
         });
         match v {
@@ -435,7 +438,7 @@ impl Area {
             match self.read_record(&name) {
                 Ok(Some(r)) => out.push(r),
                 Ok(None) => {}
-                Err(e) => eprintln!("record {name:?}: {e}"),
+                Err(e) => rouge_peer::log!("record {name:?}: {e}"),
             }
         }
         Ok(out)
@@ -456,6 +459,16 @@ impl Area {
     pub fn write_intent(&self, name: &str, i: &Intent) -> Res<()> {
         let data = serde_json::to_vec(&i.to_json()).map_err(|e| e.to_string())?;
         write_atomic(&self.intent_path(name), &data, 0o600)
+    }
+
+    /// The record of `name` as it will be once a change that was cut is finished
+    /// (`steps::recover`): None where the account is on its way out, or is none.
+    pub fn record_to_be(&self, name: &str) -> Res<Option<Record>> {
+        match self.read_intent(name)? {
+            Some(Intent::Wipe { .. }) => Ok(None),
+            Some(Intent::Update { record }) => Ok(Some(record)),
+            _ => self.read_record(name),
+        }
     }
 
     /// The intent goes only once the records are durable: a record renamed

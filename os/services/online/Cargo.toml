@@ -1,0 +1,22 @@
+[package]
+name = "rouge-online"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Whether the network that the computer is on wants a sign-in page first (os/services/online/README.md)"
+publish = false
+
+# A workspace and lock file of its own. No crate: it reads what strangers send.
+[workspace]
+
+[[bin]]
+name = "rouge-online"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+panic = "abort"

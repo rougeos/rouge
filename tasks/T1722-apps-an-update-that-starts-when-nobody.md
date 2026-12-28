@@ -1,11 +1,11 @@
 ---
 id: T1722
 title: Apps: an update that starts when nobody is there gets time before the computer sleeps
-status: in-progress
+status: done
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-27T00:21Z
+updated: 2026-12-27T02:44Z
 parent: T1642
 ---
 
@@ -19,9 +19,9 @@ To find out first: how long real updates take, and what a sleep in the middle do
 
 ## Done when
 
-- [ ] Measured: how often an update started at that moment is finished before the sleep, with three apps of different size
-- [ ] An update cut by a sleep goes on or starts again by itself after the wake
-- [ ] On the charger the sleep waits for a running update, with an end; on battery it does not
+- [x] Measured: how often an update started at that moment is finished before the sleep, with three apps of different size
+- [x] An update cut by a sleep goes on or starts again by itself after the wake
+- [x] On the charger the sleep waits for a running update, with an end; on battery it does not
 
 ## Log
 
@@ -35,3 +35,18 @@ To find out first: how long real updates take, and what a sleep in the middle do
 - 2026-12-26T21:21Z Pushed 4f4347874 to base/apps-origin; image and accounts run under way.
 - 2026-12-26T22:02Z Run of 4f4347874: F14 passed with the new hold check; the only failure is SV11 (known). Not tried: a real sleep, a real charger or battery, and how often an update finishes before sleep on a real computer.
 - 2026-12-27T00:21Z On `main` with the seventh joint branch, its full run green (52017867956). Left are the three measurements, on a computer that really sleeps.
+- 2026-12-27T02:11Z First trial on the test PC, on the ordinary line: three open apps in an older build (2, 65 and 133 MB), nobody at the computer. All three were updated before the computer went to sleep, and it slept as it should.
+  - A second trial runs on a line slowed to 4 Mbit/s.
+- 2026-12-27T02:44Z checked: Measured: how often an update started at that moment is finished before the sleep, with three apps of different size
+- 2026-12-27T02:44Z checked: An update cut by a sleep goes on or starts again by itself after the wake
+- 2026-12-27T02:44Z checked: On the charger the sleep waits for a running update, with an end; on battery it does not
+- 2026-12-27T02:44Z Tried on the test PC with three open apps of different size, four times.
+  - On its ordinary line all three were updated before the computer slept.
+  - On a slow line, with somebody there before: the sleep waited until the third update was done, then came two minutes later.
+  - On a slow line straight after a start, with nobody seen yet: the sleep does not wait, as designed. The download went on by itself after the wake, and all three were finished.
+  - On battery: by the unit tests only. The test PC has none.
+- 2026-12-27T02:44Z done
+
+## Result
+
+An update of open apps that starts when nobody is there gets its time: on the charger the computer sleeps after it, five minutes later at most. One that a sleep cuts goes on by itself after the wake. Tried on the test PC; the rule for battery is proven by unit tests, not on a laptop yet.

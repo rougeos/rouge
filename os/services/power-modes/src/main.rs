@@ -3,6 +3,15 @@
 //! machine, under the bus name and interface that programs know them by
 //! (os/docs/power-modes.md). Runs as root; what it can write is in its unit.
 
+/// `eprintln!` that drops a line it cannot write: whoever reads our log can be gone before us, and
+/// `eprintln!` panics then, which ends the program where it stands (task T1988).
+macro_rules! log {
+    ($($line:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($line)*);
+    }};
+}
+
 mod modes;
 mod questions;
 mod sys;
@@ -86,7 +95,7 @@ impl State {
         let battery = self.machine.on_battery();
         let written = self.machine.apply(self.mode, battery, all);
         if let Err(e) = &written {
-            eprintln!("rouge-power-modes: {e}");
+            log!("rouge-power-modes: {e}");
         }
         self.unsettled = written.is_err();
     }
@@ -97,7 +106,7 @@ impl State {
         if let Err(e) = std::fs::write(&new, self.mode.name())
             .and_then(|()| std::fs::rename(&new, &self.kept))
         {
-            eprintln!("rouge-power-modes: the mode is not kept: {e}");
+            log!("rouge-power-modes: the mode is not kept: {e}");
         }
     }
 
@@ -234,7 +243,7 @@ impl PowerProfiles {
             .filter(|m| state.machine.offered().contains(m))
             .ok_or_else(|| fdo::Error::Failed("Invalid profile name".into()))?;
         state.set(mode).map_err(|e| {
-            eprintln!("rouge-power-modes: {e}");
+            log!("rouge-power-modes: {e}");
             fdo::Error::Failed("The mode could not be set".into())
         })
     }
@@ -322,7 +331,7 @@ async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let runtime = std::env::var_os("RUNTIME_DIRECTORY").ok_or("no RUNTIME_DIRECTORY")?;
     let kept = PathBuf::from(runtime).join("mode");
     let Some(state) = State::start(Path::new("/sys"), kept) else {
-        eprintln!("rouge-power-modes: nothing to drive");
+        log!("rouge-power-modes: nothing to drive");
         return Ok(ExitCode::FAILURE);
     };
     let mut lap = Watched::new(state.machine.lap_file());
@@ -394,7 +403,7 @@ fn main() -> ExitCode {
     {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("rouge-power-modes: {e}");
+            log!("rouge-power-modes: {e}");
             return ExitCode::from(2);
         }
     };
@@ -403,7 +412,7 @@ fn main() -> ExitCode {
             // 1 is "nothing to drive", which the unit does not try again.
             Ok(code) => code,
             Err(e) => {
-                eprintln!("rouge-power-modes: {e}");
+                log!("rouge-power-modes: {e}");
                 ExitCode::from(2)
             }
         }

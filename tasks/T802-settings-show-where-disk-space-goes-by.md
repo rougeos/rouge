@@ -2,11 +2,11 @@
 id: T802
 title: Settings — Show where disk space goes by app, file and user
 status: in-progress
-owner: Files actions agent
+owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T00:45Z
-blocked: Waiting on the owner’s review of the Apps total and Files breakdown in iteration 3.
+updated: 2026-12-28T07:31Z
+blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
 preview: canvas kit/t802-storage-preview: Storage; Storage with account totals; Storage with missing figures
@@ -44,11 +44,18 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-26T12:19Z agent, iteration 3: Apps now includes programs, data and shared runtimes. Open an app to see its breakdown. Only the data counts against your account in this example.
   - Files shows space by folder. Choose Show All to see individual files and where they live. People stays as before. The sections now use Kit’s shared components.
   - Does the folder chart make it easier to decide where to look? The numbers are examples.
+- 2026-12-27T03:13Z owner: Could we try a single gauge that combines the space for apps, space by folder, and space from other users?
+- 2026-12-27T03:14Z agent, state: I’ll try one storage bar for Apps, your folders and other users, with free space alongside them. I’ll keep the breakdown below it and show what happens when some figures are missing.
+- 2026-12-27T03:19Z agent, iteration 4: One bar now shows Apps, each folder, Other People and System on the same 512 GB disk. The example separates 80 GB free in your account from 84 GB that other accounts can also use.
+  - Try “Storage with missing figures” to see what stays unclassified, or “Storage with account totals” to see the breakdown by person. Show All Files opens the individual files.
+  - Is it easier to see where the space goes with this single bar?
 
 ## Done when
 
 - [x] Try a capacity breakdown with figures that reconcile, largest apps and files first, per-user totals and a return path. Distinguish space used from space a person could free and show unknown or incomplete readings.
-- [ ] Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately. Connect authorized real sources and verify the installed screen and both architectures.
+- [ ] Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately.
+  - Connect authorized real sources and verify the installed screen and both architectures.
+  - With T2297, check an app whose only saved file is in its own Home. Count it once under the app and once in the same total after removing the program, now as retained data. Exclude it from personal folders and reclaimable cache.
 
 ## Log
 
@@ -158,3 +165,25 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-26T23:21Z In Kit run 52021633394 both Linux targets passed all 62 Settings tests. The Large Files report distinguishes partial, missing and known empty lists. T1822 still needs the landing check. The real scan and the design review are separate.
 - 2026-12-26T23:24Z T1838 confirmed that a repeat below the last visible file can still change coverage. Repeating the top seven removed all seven and promoted ranks 8 through 14. On an available reading, apply the display limit after the full report has checked IDs. The nested scan remains on hold.
 - 2026-12-27T00:45Z T1822 landed on main. Both Linux targets passed all 62 Settings checks. Repeated file identifiers now leave unrelated valid rows visible with a partial reading. T802 still needs the installed visit.
+- 2026-12-27T03:14Z started: Preparing one combined storage gauge and checking which numbers can be added without counting anything twice.
+- 2026-12-27T03:14Z The owner in T802, 27 December 2026
+  - “Could we try a single gauge that combines the space for apps, space by folder, and space from other users?”
+- 2026-12-27T03:16Z The preview now uses the current focused canvas (T1616, signed locally as 7f23f0d1c). Its source matches main.
+  - The new example will use the 512 GB disk. A separate measurement for programs and shared runtimes lets Apps include them once. Space free in this account stays distinct from possible shared growth.
+- 2026-12-27T03:18Z The draft shows one disk bar with Apps, each folder, Other People, System, shared space and free space in the account. The Files row opens individual files.
+  - The scoped type check passed. The missing-figures sample leaves 262 GB unclassified alongside 170 GB in measured folders and 80 GB free.
+- 2026-12-27T03:19Z Scoped types passed and all nine examples rendered offscreen in both themes with the matching local module. The legend wraps from three columns at 620 points to two at 470.
+  - The full disk shows 86 GB Apps, 170 GB across four folders, 60 GB for others, 32 GB System including the reserve, 84 GB shared and 80 GB free in the account. Per-app estimates stay outside the gauge.
+  - Sent the pictures and changes to Apps for review. This uses generated figures only.
+- 2026-12-27T03:19Z Apps independently checked the types and reviewed the light and dark pictures. Signed the seven-file design locally as c1a3417e9 on kit/t802-storage-preview. The worktree is clean and the three preview titles are unchanged.
+  - The coordinator has the design for the next owner review. Real disk measurements and installation checks remain open.
+- 2026-12-27T03:19Z unblocked: Reviewing the single disk gauge requested after iteration 3.
+- 2026-12-27T03:19Z I verified the signature on c1a3417e9 and reviewed the seven files. A separate type check and 18 offscreen pictures of the nine examples agreed with the design branch.
+  - The example counts app data once, alongside programs and shared runtimes. Real per-app estimates can overlap. The live gauge will need disjoint measurements before assigning the same space to Apps.
+- 2026-12-27T03:19Z blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
+- 2026-12-28T05:26Z The owner chose a Home for each app in T1910 (D448). Check how the storage report accounts for its contents while installed and after removal. Keep the single gauge under review.
+- 2026-12-28T05:32Z reworded item 2 of 'Done when'; it was: Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately. Connect authorized real sources and verify the installed screen and both architectures.
+- 2026-12-28T05:32Z The Settings calculation uses one private data reading per app ID. It checks the breakdown against that account’s app data total. A complete list of installed programs is needed to label kept data after removal.
+  - The installed T1129 check covered account totals. It did not measure an app’s Home. Include that folder inside the existing data reading when the live per-app source is connected. The single gauge stays in review.
+- 2026-12-28T07:31Z For T2297, compare an App Home with only empty mount points to one with a saved document. The three mount points alone do not count as documents. Include any files moved aside in app data.
+  - Check the same reading after Remove App Only. A link must not count its target again. The live per-app measurement is still pending.

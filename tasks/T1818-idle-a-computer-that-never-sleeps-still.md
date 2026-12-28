@@ -1,11 +1,11 @@
 ---
 id: T1818
 title: Idle: a computer that never sleeps still knows when nobody is there
-status: in-progress
+status: done
 owner: t090-sleep
 area: os
 created: 2026-12-26
-updated: 2026-12-27T01:20Z
+updated: 2026-12-27T03:55Z
 parent: T090
 ---
 
@@ -39,3 +39,10 @@ Found on 2026-12-26 on the test PC, while Apps' check of that update ran (T1787)
 - 2026-12-26T23:44Z Run read: both image jobs and G23 passed on 627cb0d9d. Accepted. It lands with the eighth joint branch, after that branch's full run.
 - 2026-12-27T00:26Z On the test PC both sleeps came: the ordinary one, and the one after a wake that nobody followed. The repair for a computer that never sleeps is in the eighth joint branch.
 - 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).
+- 2026-12-27T03:05Z blocked: the eighth joint branch on main: its second full run is under way
+- 2026-12-27T03:55Z unblocked
+- 2026-12-27T03:55Z done
+
+## Result
+
+On main with the eighth joint branch; the image test for idle sleep (G23) passes there. A computer set never to sleep still says when nobody is there.

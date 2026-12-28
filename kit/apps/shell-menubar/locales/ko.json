@@ -1,0 +1,311 @@
+{
+  "language": "ko",
+  "messages": {
+    "7rM91dac": {
+      "source": "Battery {$level}%, charging",
+      "where": [
+        "src/batteryStatus.tsx:22"
+      ],
+      "state": "draft",
+      "translation": "배터리 {$level}%, 충전 중"
+    },
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/batteryStatus.tsx:23"
+      ],
+      "state": "draft",
+      "translation": "배터리 {$level}%"
+    },
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
+      "where": [
+        "src/batteryStatus.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "배터리 {$level}%, 전원 연결됨"
+    },
+    "O_44acap": {
+      "source": "{$date}  {$time}",
+      "where": [
+        "src/clock.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "{$date}  {$time}"
+    },
+    "YtWZv3Sq": {
+      "source": "Do Not Disturb is on",
+      "where": [
+        "src/clock.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "방해 금지 모드 켜짐"
+    },
+    "1dPuqti2": {
+      "source": "Controls and Notifications",
+      "where": [
+        "src/clock.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "제어 및 알림"
+    },
+    "FmVxc3hk": {
+      "source": "{$words}, new notifications",
+      "where": [
+        "src/clock.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "{$words}, 새 알림"
+    },
+    "tTyiKHRC": {
+      "source": "Desktops",
+      "where": [
+        "src/desktopDots.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "데스크탑"
+    },
+    "SCW6HAK_": {
+      "source": "Desktop {$number}",
+      "where": [
+        "src/desktopDots.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "데스크탑 {$number}"
+    },
+    "FvwIfE9k": {
+      "source": "Now Playing: {$title}",
+      "where": [
+        "src/nowPlayingItem.tsx:189"
+      ],
+      "state": "draft",
+      "translation": "지금 재생 중: {$title}"
+    },
+    "sByrEMuB": {
+      "source": "Paused: {$title}",
+      "where": [
+        "src/nowPlayingItem.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "일시 정지됨: {$title}"
+    },
+    "Gu5uIcWB": {
+      "source": "Now Playing: {$title}, {$artist}",
+      "where": [
+        "src/nowPlayingItem.tsx:192"
+      ],
+      "state": "draft",
+      "translation": "지금 재생 중: {$title}, {$artist}"
+    },
+    "Tc7bn52J": {
+      "source": "Paused: {$title}, {$artist}",
+      "where": [
+        "src/nowPlayingItem.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "일시 정지됨: {$title}, {$artist}"
+    },
+    "pipqSeXx": {
+      "source": "Now Playing",
+      "where": [
+        "src/nowPlayingPanel.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "지금 재생 중"
+    },
+    "DHhJ7smD": {
+      "source": "Previous",
+      "where": [
+        "src/nowPlayingPanel.tsx:101"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "이전"
+    },
+    "IgrLD_jF": {
+      "source": "Pause",
+      "where": [
+        "src/nowPlayingPanel.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "일시 정지"
+    },
+    "T91vKp9a": {
+      "source": "Play",
+      "where": [
+        "src/nowPlayingPanel.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "재생"
+    },
+    "hXzOVomn": {
+      "source": "Next",
+      "where": [
+        "src/nowPlayingPanel.tsx:123"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "다음"
+    },
+    "r6Rj5KMQ": {
+      "source": "Position, {$time} of {$total}",
+      "where": [
+        "src/nowPlayingPosition.tsx:179"
+      ],
+      "state": "draft",
+      "translation": "재생 위치, {$total} 중 {$time}"
+    },
+    "p_78dYRA": {
+      "source": "Position",
+      "where": [
+        "src/nowPlayingPosition.tsx:189"
+      ],
+      "state": "draft",
+      "translation": "재생 위치"
+    },
+    "mIEQ-ji1": {
+      "source": "Volume, muted",
+      "where": [
+        "src/overlayContent.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "음량, 음소거됨"
+    },
+    "q6SvszMX": {
+      "source": "Volume, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "음량, {$percent}%"
+    },
+    "GbS-k3GI": {
+      "source": "Brightness, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "밝기, {$percent}%"
+    },
+    "_S-zNpkV": {
+      "source": "Keyboard light, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:162"
+      ],
+      "state": "draft",
+      "translation": "키보드 조명, {$percent}%"
+    },
+    "rq_V3c57": {
+      "source": "Caps Lock on",
+      "where": [
+        "src/overlayContent.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Caps Lock 켜짐"
+    },
+    "Ef97VJK8": {
+      "source": "Caps Lock off",
+      "where": [
+        "src/overlayContent.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Caps Lock 꺼짐"
+    },
+    "BIH8X5Vt": {
+      "source": "Caps Lock On",
+      "where": [
+        "src/overlayContent.tsx:182"
+      ],
+      "state": "draft",
+      "translation": "Caps Lock 켜짐"
+    },
+    "801z_1cg": {
+      "source": "Caps Lock Off",
+      "where": [
+        "src/overlayContent.tsx:182"
+      ],
+      "state": "draft",
+      "translation": "Caps Lock 꺼짐"
+    },
+    "oull3baR": {
+      "source": "System menu",
+      "where": [
+        "src/systemMenu.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "시스템 메뉴"
+    },
+    "H09FjAtE": {
+      "source": "Menu bar",
+      "where": [
+        "src/topBar.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "메뉴 막대"
+    },
+    "uAQUqIoZ": {
+      "source": "Status",
+      "where": [
+        "src/topBar.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "상태"
+    },
+    "v05deFvr": {
+      "source": "Network: connected by cable",
+      "where": [
+        "src/wifiStatus.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "네트워크: 케이블로 연결됨"
+    },
+    "sOfJHcSj": {
+      "source": "Wi-Fi off",
+      "where": [
+        "src/wifiStatus.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 꺼짐"
+    },
+    "8iyPGIh2": {
+      "source": "Wi-Fi, not connected",
+      "where": [
+        "src/wifiStatus.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi, 연결 안 됨"
+    },
+    "bJdN6Lfs": {
+      "source": "Wi-Fi, connecting to {$name}",
+      "where": [
+        "src/wifiStatus.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi, {$name}에 연결 중"
+    },
+    "EpsxGw6j": {
+      "source": "Wi-Fi {$name}, no internet connection",
+      "where": [
+        "src/wifiStatus.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}, 인터넷 연결 없음"
+    },
+    "LumNVG5h": {
+      "source": "Wi-Fi {$name}, sign in required",
+      "where": [
+        "src/wifiStatus.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}, 로그인 필요"
+    },
+    "GDOlnowZ": {
+      "source": "Wi-Fi {$name}",
+      "where": [
+        "src/wifiStatus.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}"
+    }
+  }
+}

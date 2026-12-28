@@ -5,8 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T10:49Z
-blocked: waiting for the owner's answer
+updated: 2026-12-27T14:06Z
 waiting: the owner
 preview: canvas kit/t828-dark-bar: Title bar: a dark app under the desktop's own bar (compare)
 ---
@@ -37,6 +36,10 @@ I would take 1: it is exactly what our windows have.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T01:50Z option 3: Not yet: I say what to change
+
 ## Thread
 
 - 2026-12-26T09:33Z owner: Yes, we need dark bar + line all around. Also, let's make sure these are the exact same values that we've standardized for our own 1st party windows. Also, there a problem with the border and the rounded corners, this is also something that was already solved in the standard window. These should use the same controls as much as possible. I don't want 2 different versions. The other 1st party window that we've agreed on is the source of truth.
@@ -48,6 +51,19 @@ Lean: 1
   - Its color becomes our windows' color, and the line under it goes. The wallpaper's tint comes with it, not shown here.
   - The switch at the top of the page has the two bars our own windows have: with a toolbar (1), and with only a title (2).
   - Your turn: which of the two?
+- 2026-12-27T01:50Z owner: That's good in terms of styling, but I think we need a shorter version of the title bar when it's a 3rd party app window. Like what macOS does.
+- 2026-12-27T01:51Z agent, state: working on it: a shorter bar for other apps' windows, made from the same window
+- 2026-12-27T01:53Z agent, iteration 2: Another app's window now has a shorter bar than our own, with its title centered. It is still the same window as ours: same edge, corners, shadow, color and controls.
+  - The switch at the top has three heights: 28 (1), 32 (2), and 38 (3), the size our windows have when they hold only a title. Ours, with a toolbar, is 44.
+  - The controls keep their size. They move closer to the corner as the bar gets shorter, always as far from the side as from the top.
+  - My lean is 28. It is the height the desktop's bar has today, so those apps lose none of their room.
+  - Your turn: which height?
+- 2026-12-27T14:05Z owner: What does macOS do?
+- 2026-12-27T14:05Z agent, state: looking up what macOS does
+- 2026-12-27T14:06Z agent: macOS has two heights: 32 for a window with only a title, and 52 for one with a toolbar. In both, the first button sits as far from the side as from the top. We measured this on macOS 27.
+  - That is choice 2 on the page: a bar of 32, with the buttons in the same place as on macOS. Our own windows with a toolbar are 44.
+  - I leaned toward 28 only because the desktop's bar has that height today. Since you want it like macOS, I now suggest 32. It takes 4 points of height from those apps compared with today.
+  - Your turn: shall I build 32?
 
 ## Done when
 
@@ -121,3 +137,19 @@ Lean: 1
 - 2026-12-26T10:49Z The other 23 steps with framed windows, materials and scales pass on both renderers (2,079 checks, gh-51933814746).
   - Four faults put in on purpose were each caught by the new step (gh-51936180399): the window's own content in the bar's blur, a bar served before the apps, one color with and without a blur, square corners.
   - Everything that is the same for both heights is built. Waiting for the owner's choice of the bar's height, then: height, buttons and title from the window frame's own parts, the numbers' test, and the whole workflows once.
+- 2026-12-27T01:50Z answered: option 3 (Not yet: I say what to change)
+- 2026-12-27T01:51Z The owner in the thread, 2026-12-27, on iteration 1: "That's good in terms of styling, but I think we need a shorter version of the title bar when it's a 3rd party app window. Like what macOS does."
+  - Settled: the styling (dark bar, line all round, corners, shadow, controls as our own window's).
+  - Changed: the bar of another app's window is shorter than our own. The height is shown next, as iteration 2.
+- 2026-12-27T01:53Z Iteration 2 is on the page (kit/t828-dark-bar, 7454135e4): another app's bar at 28, 32 or 38 high, the title centered. Our own stays 44 with a toolbar.
+  - One component still: the window frame's title-only bar takes a height, 38 unless told otherwise, and the controls stay on the corner's diagonal.
+  - The twelve pictures of the standard windows (light and dark, at scale 2) are the same to the pixel before and after.
+  - Waiting for the owner: which height. My lean is 28, the height the desktop's bar has now.
+  - After it: buttons and title from the frame's own parts, the numbers' test against the compositor's, the bar with no painter, then the whole workflows once.
+- 2026-12-27T01:54Z From the coordinator: once the height is chosen, the window frame gets a named variant for the desktop's bar in place of the number (titleBarHeight), so that an app cannot pick any height it likes.
+- 2026-12-27T10:42Z The standard opening and closing of windows (T1116) is on main since 0a5fd4155, so this piece lands second. Taking the title bar's ground and the line around the window into the moving picture is now part of it.
+  - The built part, kit/t828-one-window (45018b742), no longer merges with main without conflicts: 17 files, among them render.rs, frames.rs, blur.rs and the desktop's own check.
+  - It is merged once, together with the bar's height, when the owner has chosen it. Until then main would only move on again.
+- 2026-12-27T14:06Z The owner, in the thread, 2026-12-27T14:05Z: "What does macOS do?"
+  - Answered from our own measurements (kit/design/tokens.md, macOS 27.0.1): 32 for a title alone, the close button's center 16 from the top and the side; 52 with a toolbar.
+  - The suggestion is now 32 instead of 28. The height is still the owner's to choose.

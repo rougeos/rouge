@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:10Z
+updated: 2026-12-27T03:10Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
@@ -39,6 +39,19 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 √
   - New Note is an icon and the save warning is gone. The search field only shows where it will be: searching is the app's part. The look of the sidebar's rows is worked on in its own task, T1593.
   - Tested on Linux with a real keyboard and pointer: lists, tasks, undo, cut, copy and paste. On the Mac I have checked pictures only, so tell me if something feels wrong as you type.
   - your turn: do the lists feel right? Is a round bullet right for a dash? And is the caret alone enough to show that you are in the note? I recommend yes for both: a bullet is what other notes apps draw, and a page has no edge to put a ring around.
+- 2026-12-27T02:07Z owner: Yeah that's much better. For numbered lists: allow them to start at other numbers than 1.
+- 2026-12-27T02:07Z agent, state: seen
+- 2026-12-27T02:08Z agent, state: Read. A numbered list will start at any number you type: working on it
+- 2026-12-27T02:18Z agent, state: needs a rebuild: numbered lists that start at any number are written and being tested. Open Preview will not start until iteration 3 is posted; a preview that is already open keeps working
+- 2026-12-27T02:53Z agent, state: rebuilding now, about 7 minutes: iteration 3 follows when it is there
+- 2026-12-27T03:01Z agent, iteration 3: A numbered list now starts at the number you type. Type "5. " at the start of a line and the next item is 6.
+  - If you delete the first item, the next one takes its number. When two numbered lists meet, the lower one goes on from the upper one.
+  - This works for any number up to 999. "2024. " stays text, so a line can begin with a year. "24. December" does become a list item, and one undo gives you the text back.
+  - You can see it in the note "Repair caf√©": after the heading "Once they are open", the list goes on at 4.
+  - A dash is still drawn as a round bullet, and the caret alone still shows the focus. You did not ask to change either, so I am keeping both.
+  - Tested on Linux with a real keyboard. On the Mac I have checked pictures only, so tell me if something feels wrong as you type.
+  - This is a new build: close the preview and open it again.
+  - your turn: is the editor right now, or is there something else to change before I finish it?
 
 ## Done when
 
@@ -234,3 +247,32 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 √
 - 2026-12-26T12:10Z readDocument is checked: the core and the TypeScript side read all the shared cases alike (hosted job gh-51945546565, 13 core tests, 2 of the function's, lints clean).
   - Branch head `d8a2607a8`. Apps and the kit coordinator are told how to use it.
   - Still waiting for the owner's answer to iteration 2.
+- 2026-12-27T02:08Z Owner, in the thread (2026-12-27T02:07Z), on iteration 2: "Yeah that's much better. For numbered lists: allow them to start at other numbers than 1."
+  - Next: iteration 3, where the number typed is the number the list starts at. It needs a change in the renderer's editor, which counts every list from 1 today.
+- 2026-12-27T02:18Z A numbered list starts at the number typed (`13e45ce1a`), with one more patch for the renderer, `list-numbers.patch`, under `proposed/`.
+  - Up to 999: a line that opens with a year stays text. One undo gives the typed characters back, as for every list.
+  - The next item takes the number when the first one is deleted. Two lists that meet go on from the upper one (the coordinator's pick).
+  - A pasted list keeps its numbers, and `readDocument` gives each item's number.
+  - A trial with the patch runs on a hosted job: gh-52043362416. Until the patch is pinned the branch does not compile without it, and Open Preview does not start; the thread says so.
+- 2026-12-27T02:30Z The trial with the patch passes on Linux (hosted job gh-52043592015): the core's tests and 116 checks with real keys, the new number cases among them. Pictures looked at, up to 999.
+  - Not checked yet: the lints with the patch.
+  - The patch is with the coordinator, for the renderer's fork. Then: the pin, main merged in, one compile on the Mac, and iteration 3.
+- 2026-12-27T02:41Z The renderer's fork has the four commits on main's next pin, and the branch pins them (`74800a0f`) with main merged in: `f98021ff1`.
+  - The full hosted check of the merged branch runs: gh-52045783097 (core, module, lists, pictures, lints).
+  - The compile on the Mac waits for two things: that check, and memory. The Mac's memory pressure is at level 2, and the coordinator's condition is 1. The build tool expects about 7 minutes.
+  - For the landing: the license index under `os/` names the renderer's commit, so it moves with main's pin.
+- 2026-12-27T03:01Z Iteration 3 is posted: a numbered list starts at the number typed. Branch head `139f83403`, on the renderer's `74800a0f`.
+  - Checked on Linux, on the pin: 116 checks with real keys, the core's tests, the lints (hosted job gh-52045783097).
+  - On the Mac: the module compiled once (444 s) and four entries drawn off screen, two looked at. Nobody has typed in it on macOS.
+  - Left until the owner says the design is right: the Tab checks, the components' README, the entry in changes.md, the ci.md rows, one full run on both architectures.
+  - Waiting: the owner.
+- 2026-12-27T03:07Z plainDocument({ title, text }): a title and a text of an app's own become a document's string (98d674a59), as Apps asked and the coordinator agreed.
+  - Each line stays text: one that looks like an item gets the backslash that the editor writes, and readDocument gives the same two strings back.
+  - Checked: Apps' cases (a dash, a number with a dot, checkbox marks, backslashes, an empty title, empty lines at the end) and all 111,111 short lines of a mark's characters, as a title and as a text. 199 component tests and the type check pass.
+  - A line break in a title becomes a space, since a title is one line.
+  - The core's test of the same cases runs in gh-52048451605. What the owner opens is unchanged.
+- 2026-12-27T03:09Z The core writes the same strings as plainDocument: 16 document tests and their lints pass on Linux (gh-52048451605). Told Apps and the coordinator.
+  - Waiting: the owner's answer to iteration 3; Apps' word on the string's syntax.
+- 2026-12-27T03:10Z Apps agree with the string's syntax and with plainDocument and readDocument, for their trial in Notes.
+  - They convert only the old plain strings, keep the editor's output as it is, and guard a title with a line break on their side.
+  - Waiting: the owner's answer to iteration 3.

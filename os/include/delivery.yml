@@ -4,5 +4,9 @@ variables:
   # The stock Freedesktop Platform's branch, freedesktop-sdk's own.
   (@): freedesktop-sdk.bst:include/repo_branches.yml
   platform-branch: '%{freedesktop-sdk-flatpak-branch}'
+  # The glibc of that branch's Platform (freedesktop-sdk 26.08's), which an
+  # app's own program may not need more than (files/delivery/check-helper).
+  # Read it again when the branch moves.
+  platform-glibc: '2.44'
   # The extension's name.
   framework-id: com.rougeos.Platform.Kit

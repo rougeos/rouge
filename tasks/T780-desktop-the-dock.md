@@ -5,9 +5,11 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T10:20Z
+updated: 2026-12-28T06:47Z
+blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t780-dock: Dock: choose; Dock: what an icon can say
+preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card; Dock: the folder card, scrolled down and empty; Dock: over every wallpaper; Dock: what an icon can say
+priority: high
 ---
 
 ## Goal
@@ -24,6 +26,27 @@ What already leans on it:
 - Any window can be moved from it (D202).
 
 The canvas has a prototype of it, whose sizes, colors and behavior were its agent's choices and not the owner's.
+
+## Choice
+
+Is the folder card in the dock right now?
+
+You asked for the two-line title from Files, and for the title and the button closer to the edge. Both are in.
+
+- The title is the one of a Files window, with the number of items under it. The button is the one of a toolbar.
+- Both stand 10 points from the edge, where it was 16. A switch shows 12 and 14 too. I would take 10: there the button follows the corner of the card best.
+- One thing I changed without being asked: the card holds everything in the folder now, and you scroll. Before, it stopped at the newest 12.
+
+Open Preview, page "Dock: choose": press Downloads in the dock. Two more pages show the card with many items, with few, with a long name, scrolled and empty.
+
+The icons for Settings and for folders are questions of their own in your inbox.
+
+1. Yes, build the dock like this
+2. Yes, but with 12 points
+3. Yes, but with 14 points
+4. Not yet, see my note
+
+Lean: 1
 
 ## Thread
 
@@ -65,6 +88,36 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - The two blue folder icons are stand-ins.
   - Your turn: is the dock right now, and is the folder?
 - 2026-12-26T10:20Z agent, state: iteration 2 is up
+- 2026-12-27T01:57Z owner: Much better. For the folder as grid one, let's try rounding the panel as much as our windows. The padding inside is still a little all over the place, but we're closer to the right design.
+  - I don't like the folder icon itself. Get the Astra agent that worked on app icons to work on a folder icon to use in dock and in Files app (with special versions for documents, downloads, projects).
+  - The list view is good: using a standard menu is the right call.
+  - Bigger docker is better. Let's add the video app because I was a little worried that its purple wouldn't stand out enough on some background.
+- 2026-12-27T01:57Z agent, state: seen
+- 2026-12-27T01:58Z agent, state: Working on it: the panel's corners and the room inside it, and the video app in the dock. The folder icon goes to the coordinator, who can call the Astra agent.
+- 2026-12-27T02:06Z agent, iteration 3: The open folder has a window's corners now, and one measure inside.
+  - Room inside: 16 from the edge to the title, the button and the names, and 16 between one row and the next.
+  - Files stand on one line, whatever their shape, so the room above each name is always the same.
+  - A download shows its bar in the second line of its name, so it takes no more room than the others.
+  - Files without a picture use the drawings from your round on Files' views.
+  - Videos is in the dock. Its purple stands out about as well as the blue of Files, on all six wallpapers, light and dark.
+  - In dark, two other icons come close to the dock's own color: Browser and Terminal. "Dock: over every wallpaper" is new and shows it. I would give those icons a thin lighter edge in dark. They can also stay as they are.
+  - The new folder icon is being drawn by the icons agent with Astra, in T1907: a plain folder, Documents, Downloads and Projects. The two in the dock are still my stand-ins.
+  - To try: "Dock: choose", then press Downloads in the dock.
+  - Your turn: is the room inside the folder right now? And do Browser and Terminal get a lighter edge in dark, or stay as they are?
+- 2026-12-28T06:18Z owner: We're getting to something pretty good.
+  - The folder cards are almost there. First line with the title and button still need a bit of work. Maybe re-use the title from the Files app with two lines for title/subtitle, and have the button and title closer to the edge?
+  - Settings icon is the only one that lacks contrast a little, get the coordinator to have the icons agent to give me more options.
+  - How are we doing on our new folder icon that I requested a while back?
+- 2026-12-28T06:23Z agent, state: Working on it: the folder card's first line, with the title of a Files window and less room to the edges.
+- 2026-12-28T06:40Z agent, iteration 4: The folder card has the title of a Files window now, with the number of items under it, and the title and the button are closer to the edge.
+  - Both stand 10 from the edge; it was 16. I also tried 12 and 14, and they are on a switch, so you can compare. 10 is my pick: the button follows the card's corner best there.
+  - The card now holds everything in the folder, and you scroll. Before, it stopped at the newest 12. A fourth line shows, fading, so you can see that there is more. This makes the card a little taller.
+  - Dock: choose has the card where it opens: press Downloads in the dock.
+  - Dock: the folder card has it with many items, with one line, and with a long name, over a light and a dark wallpaper. Another page has it scrolled down, and empty.
+  - The number of items is what Files says too. Files shows no size there, so neither does the card.
+  - I looked at all of this in pictures, and tried opening and scrolling with a pointer on a test machine. I have not seen the preview's own window.
+  - The Settings icon and the new folder icon are with the agent who draws the icons. The folder icon is waiting for your choice in its own task, T1907.
+  - Your turn: is the card's first line right, and is 10 the distance?
 
 ## Done when
 
@@ -136,3 +189,52 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - Arrow keys in the open folder. Today each item is a stop of Tab.
   - The state of an app (opening, slow, not answering, quit) said to assistive technology as a description, since the name no longer says it.
   - After the owner has answered here and on T777: the tile (icon, name, a picture's corner) stated once in the library, for this folder and Files' grid.
+- 2026-12-27T01:58Z The owner answered iteration 2 (2026-12-27T01:57Z), in their words: "Much better. For the folder as grid one, let's try rounding the panel as much as our windows. The padding inside is still a little all over the place, but we're closer to the right design."
+  - "I don't like the folder icon itself. Get the Astra agent that worked on app icons to work on a folder icon to use in dock and in Files app (with special versions for documents, downloads, projects)."
+  - "The list view is good: using a standard menu is the right call."
+  - "Bigger docker is better. Let's add the video app because I was a little worried that its purple wouldn't stand out enough on some background."
+  - Settled: a folder as a list is a standard menu; the bigger size (48 pt tiles).
+  - Next, in this round: the grid panel's corners as a window's, one measure for the room inside it, and Videos in the dock over the backgrounds.
+  - The folder icon is a piece of work of its own, for another agent: passed on to the coordinator.
+- 2026-12-27T02:02Z The third look is drawn (184994595 on kit/t780-dock), and with the coordinator before it is posted.
+  - The folder's grid: a window's corners; 16 from the edge to the title, the button and the names, and from row to row; pictures stand on one line; a download's bar is in the second line of its name; the kinds of file are T1128's drawings at 64.
+  - Videos is in the dock. A new entry, "Dock: over every wallpaper", shows the dock's apps on all six, light and dark.
+  - The purple's contrast with the dock's material is 2.2 at its worst, light and dark; Files' blue is at 2.0 to 2.4. In dark, Browser, Terminal and Agents are at 1.0 on most wallpapers: only their rim and symbol carry them.
+  - For the real build: the framework has no accessibility role for a progress bar.
+  - Types clean, all entries drawn off screen. Under way: the hosted trial with the pointer (gh-52041695030).
+- 2026-12-27T02:05Z preview: canvas kit/t780-dock: Dock: choose; Dock: over every wallpaper; Dock: what an icon can say
+- 2026-12-27T02:06Z Posted as iteration 3, after the coordinator's yes. The hosted trial with the pointer (gh-52041695030, at 184994595): 21 checks, all as meant; I looked at its pictures of the open folder, light and dark, and of the dock that hides staying while a folder is open.
+  - One of its checks says less than its name: "stays with a folder open" reads only that the folder is open, not where the dock is. The picture shows the dock in place.
+  - The posting tool asked for one canvas fix of main's (T1616), which is on the branch now. After it: types clean, all 11 entries drawn off screen; the trial was not run again.
+  - The folder icon is T1907 now, with the icons agent and Astra. They have what the dock needs from it.
+  - Not seen: motion at full speed, and the canvas window itself.
+  - Waiting for the owner: the room inside the folder, and a lighter edge on Browser and Terminal in dark.
+- 2026-12-27T02:28Z From the icons agent (T1907): four folders are drawn, in three ideas, and wait for the coordinator's look. They come into the dock when the agent says so.
+  - Their folder ends higher than my stand-in, so the bar of a download moves with them: from 0.74 of the tile down to 0.84, which is 5 points at 48 and 4 at 40. In the third idea that room is about half as high, and the bar would have to be thinner.
+- 2026-12-28T06:04Z priority: high
+- 2026-12-28T06:23Z The owner's answer to iteration 3 (2026-12-28T06:18Z), in their words:
+  - "We're getting to something pretty good."
+  - "The folder cards are almost there. First line with the title and button still need a bit of work. Maybe re-use the title from the Files app with two lines for title/subtitle, and have the button and title closer to the edge?"
+  - "Settings icon is the only one that lacks contrast a little, get the coordinator to have the icons agent to give me more options."
+  - "How are we doing on our new folder icon that I requested a while back?"
+  - Settings' icon and the folder icon are with the icons agent, by the coordinator. Iteration 4 is the card's first line, in all the states of the card.
+- 2026-12-28T06:27Z Iteration 4 is written (572443add), with main merged in.
+  - The folder card's first line is a Files window's own, from the library: the title with the count under it, and a toolbar's button, 28 high.
+  - The title and the button stand 12 from the edges to start with; 10 and 14 are on a switch.
+  - The card now holds everything in the folder and scrolls; it showed the newest 12 before. The fourth line shows half, so that it is seen that there is more.
+  - A new page, "Dock: the folder card", has every state over a light and a dark wallpaper: many items, scrolled, one line with a download, a long name, empty.
+  - Pictures and the pointer trial: gh-52239477714.
+- 2026-12-28T06:29Z The first job (gh-52239477714) drew nothing: the build refuses a call inside a message, and types do not see that. Fixed in 6b48a7183.
+  - Found by reading in the same step: the card's width was fixed outside its border, one point off center at scale 2. It is inside now.
+  - Sent again as gh-52239812702, which compiles first and stops at the first error.
+- 2026-12-28T06:35Z Looked at every picture of gh-52239812702 (6b48a7183); the pointer trial passed whole.
+  - Good: the title beside a Files window reads as the same thing, and the dock, the list and the icons are as before the merge.
+  - My pick for the distance is 10. At 8 the title comes into the corner's curve; at 12 and 14 the button looks rounder than the corner around it.
+  - Repaired after looking: the fourth line showed only a sliver, scrolled items ran up to the first line with no room, and the states page was cut off after two of its states. It is two pages now.
+- 2026-12-28T06:40Z preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card; Dock: the folder card, scrolled down and empty; Dock: over every wallpaper; Dock: what an icon can say
+- 2026-12-28T06:40Z Iteration 4 posted, from a56602752. Pictures and pointer trial: gh-52240703160, 21 pages drawn, the trial passed whole.
+  - Measured in the trial: title 10 from the side, button 10 from the side and from the top, the middle of the title on the middle of the button.
+  - Every picture of the card looked at, light and dark, over the light and the dark wallpaper, and the two other distances.
+  - Main's native module fits the branch, so Open Preview compiles nothing.
+  - Not looked at: the preview's own window.
+- 2026-12-28T06:47Z asked: Is the folder card in the dock right now? You asked for the two-line title from Files, and for the title and the button closer to the edge. Both are in. - The title is the one of a Files window, with the number of items under it. The button is the one of a toolbar. - Both stand 10 points from the edge, where it was 16. A switch shows 12 and 14 too. I would take 10: there the button follows the corner of the card best. - One thing I changed without being asked: the card holds everything in the folder now, and you scroll. Before, it stopped at the newest 12. Open Preview, page "Dock: choose": press Downloads in the dock. Two more pages show the card with many items, with few, with a long name, scrolled and empty. The icons for Settings and for folders are questions of their own in your inbox. (1: Yes, build the dock like this; 2: Yes, but with 12 points; 3: Yes, but with 14 points; 4: Not yet, see my note)

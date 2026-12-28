@@ -1,12 +1,17 @@
 # Copy and paste in a dev environment (T1031, T1008)
 
-**Status: a proposal. Nothing of it is built, and the owner has not chosen.**
+**Status: decided on 2026-12-27 ([D435](../../../decisions/D435-an-environments-programs-never-read-the-clipboard.md)),
+but for one point at the end. Nothing of it is built.** It comes with the environments and with Terminal (T826).
 
 The owner, 2026-12-26, answering T1008: "We WILL NOT allow programs outside of a sandbox. […] We will allow terminals to
 run command line tools in dev environments. Think about how these dev environments, and the programs within them, should
 get clipboard access."
 
 So the way built for T1008, for programs in no sandbox, is not used. This page is about programs in an environment only.
+
+The owner, 2026-12-27, on whether a program there may read what was last copied when the person did not paste it: "Never.
+[…] Wait... it's fine if it doesn't work for scripts, for graphical apps should still work like other apps, where they
+can paste after user interaction."
 
 **(M)** measured by us; **(S)** read in the maker's own text or code; **(W)** reported on the web, not checked; **(A)**
 assumed.
@@ -19,38 +24,43 @@ assumed.
   and tmux use it by themselves **(M)**.
 - **The tools that scripts call,** such as `wl-copy` and `pbcopy`, are there in every environment, as small programs of
   ours that use the same line.
-- **Copying needs no question. Reading does:** may a program read what was last copied when the person did not paste it?
-  That is the owner's to say, at the end.
+- **A program may copy. It never reads what was copied by asking for it.** The person pastes. There is no question to
+  answer and no switch in Settings.
+- **An app with a window pastes like every app:** right after a key or a click in it (D247).
 
 ## What a person sees
 
 | In the environment | Copies | Pastes |
 | --- | --- | --- |
-| The person, with the mouse and the keys | as in every app | as in every app, never asked |
-| Neovim, tmux | yes, if recent; see below **(M)** | after a yes |
-| A script that calls `wl-copy`, `wl-paste`, `xclip`, `xsel`, `pbcopy` or `pbpaste` | yes **(M)** | after a yes **(M)** |
-| A program on a server, over SSH from the environment | yes, if it uses the sequence | after the same yes |
-| A program with no terminal: a service, a job left behind | no: it fails at once and says why **(M)** | the same |
+| The person, with the mouse and the keys | as in every app | as in every app |
+| Neovim, tmux | yes, if recent; see below **(M)** | what the person pastes. Its own copies: see "Still open" |
+| A script that calls `wl-copy`, `xclip`, `xsel` or `pbcopy` | yes **(M)** | |
+| A script that calls `wl-paste`, `xclip -o`, `xsel -o` or `pbpaste` | | no: it ends at once and says why |
+| A program on a server, over SSH from the environment | yes, if it uses the sequence | no |
+| A program with no terminal: a service, a job left behind | no: it fails at once and says why **(M)** | no |
+| An app linked to the environment, such as an editor with a window | as in every app | right after a press in it (D247) |
+| Later (D409): a window that a program in the environment opens | as in every app | the same |
 | An agent's environment | its own clipboard, never the person's (spec 05) | the same |
 
+An editor's own paste key, such as Neovim's `"+p`, does not bring what was copied in another app. The person presses the
+desktop's paste keys instead.
+
 **Older editors.** Neovim 0.13 needs nothing set up. Debian 13's (0.10) copies by itself only over SSH, and Ubuntu
-24.04's (0.9) only inside tmux. In the tmux of both, Neovim pastes what was last copied in tmux, not on the desktop
-**(M)**. A setting of the editor mends 0.10 **(S)**. The image of a first environment should hold recent ones.
+24.04's (0.9) only inside tmux. A setting of the editor mends 0.10 **(S)**. The image of a first environment should hold
+recent ones.
 
 ## The rules in Terminal
 
 1. **A copy is taken from the session that has the keyboard.** From any other, Terminal shows "work wants to copy 3
    lines" in that session, with a Copy button.
-2. **A program is given what was copied only after a yes, and only right after the person pressed a key in that
-   session.** Terminal is ours, so this holds there whatever is answered for other apps (T781).
-3. **What a password manager marked as a password is never given to a program that asks.** The person can still paste it.
-4. **A no is answered at once, with nothing.** When the terminal is silent, Neovim stands still for 10 seconds. With an
-   empty answer it goes on at once **(M)**.
-5. **Text first.** Command-line agents read a copied picture with `wl-paste` or `xclip` **(W)**. A newer sequence of
-   kitty's carries pictures too **(S)**, and Terminal and our tools can add it later.
+2. **A program that asks for what was copied gets an empty answer, at once.** Never silence: when nothing answers, Neovim
+   stands still for 10 seconds. With an empty answer it goes on at once **(M)**.
+3. **The person's own paste always works,** also for what a password manager marked as a password.
+4. **Text first.** A newer sequence of kitty's also carries pictures that a program copies **(S)**, and Terminal and our
+   tools can add it later. Command-line agents read a copied picture with `wl-paste` or `xclip` **(W)**, and get nothing.
+   How a person gives them a picture is part of Terminal's design.
 
-When Terminal shows environments on other computers (D420), the same rules hold. The yes is kept for each environment on
-each computer.
+When Terminal shows environments on other computers (D420), the same rules hold.
 
 ## The tools
 
@@ -67,8 +77,11 @@ the distribution's own `wl-copy` installed.
 - They use the terminal they were started in. To copy, they can also use that of the program that started them, such as
   an editor.
 - Inside tmux they use tmux's own commands. The plain sequence is lost there, while the tool reports success.
-- With no terminal, or no answer, they end with a message, after 2 seconds at most. So does a command run by `su -`, and
-  `sudo` inside tmux, from where tmux cannot be reached. Nothing hangs.
+- With no terminal they end at once with a message. So does a command run by `su -`, and `sudo` inside tmux, from where
+  tmux cannot be reached. Nothing hangs.
+- **The half that reads never asks.** `wl-paste`, `xclip -o`, `xsel -o` and `pbpaste` end at once, in tmux too, with a
+  failure and a message: "Programs here cannot read what was copied. Paste it yourself." The stand-in that was tried
+  still asked the terminal.
 
 The real tools also fail at once when there is no desktop to connect to **(M)**, so a distribution's own `wl-copy` does no
 harm.
@@ -77,12 +90,12 @@ harm.
 
 An editor linked to an environment is an app like any other, and its own copy and paste stay as they are. In its terminal
 its own rules hold, not ours: VS Code lets a program copy, and read without asking; Zed lets it copy only **(S)**. What
-VS Code can hand on is limited only by what VS Code is given itself, and that is T781's question.
+VS Code can hand on is limited by what the desktop gives VS Code: only right after a press in it (D247).
 
-## What to know before choosing
+## What to know
 
-- **A yes is for the whole environment.** Programs in one environment are not walled off from each other. A yes given for
-  Neovim also holds for a package that was installed there, and for a server reached from it.
+- **Why never:** programs in one environment are not walled off from each other. A yes given for Neovim would also hold
+  for a package that was installed there, and for a server reached from it.
 - **Windows from an environment come later** (D409), with a connection of their own. The tools must keep to the terminal
   then: ChromeOS gives its Linux such a connection, and there the real `wl-copy` is reported to hang **(W)**.
 - **Not tried:** a Terminal of ours, which does not exist yet (a stand-in took its place), an editor's own window, and
@@ -93,27 +106,39 @@ VS Code can hand on is limited only by what VS Code is given itself, and that is
 - **The desktop's clipboard protocol, given to environments by name.** Every program in one could then read each copy, at
   any time, with no press and no window.
 - **Only the person's own copy and paste.** Safest, but `"+y` in an editor and every script that copies would fail.
+- **A question for each environment, or a yes without asking.** The page recommended the question. The owner chose never.
 
-## For the owner
+## Still open: an editor that puts back its own copy
 
-May a program in a dev environment read what you last copied, when you have not pasted it yourself?
+An editor can be set to send its every copy to the desktop, and to ask for it again when it pastes. With an empty answer
+it then cannot put back what it copied itself a moment ago. Tried with Neovim 0.13 and a stand-in for Terminal **(M)**:
 
-Your own copy and paste in Terminal always work. As proposed, programs there may also copy without asking. This is only
-about a program that reads by itself, such as an editor with a paste key of its own, or a script.
+| Neovim | The keys | With an empty answer | With the session's own copy |
+| --- | --- | --- | --- |
+| as it comes | `dd`, `p`: move a line | right | right |
+| as it comes | `"+yy`, `"+p`: copy a line to the desktop, put it back | nothing is put | right |
+| `clipboard=unnamedplus`, with OSC 52 chosen by hand | `dd`, `p` | **the line is gone;** undo brings it back | right |
+| the same | `yy`, `p` | nothing is put | right |
+| `clipboard=unnamedplus` alone | `dd`, `p` | right, and nothing reaches the desktop | right |
 
-What you copied may be a password or a private message, from any app. A yes for your editor is also a yes for every
-package installed in that environment. Whatever you choose, it works only in the session you are typing in, right after
-you press a key, and never for what a password manager marked as a password.
+Inside tmux each of these that was tried is right with an empty answer, as tmux gives back its own last copy.
 
-1. **Ask me once for each environment, and keep the answer** (recommended): "Let programs in work read what you copy?" It
-   can be changed in Settings. The cost is one question.
-2. **Never.** Nothing to answer, but such an editor's own paste key and such scripts get nothing.
-3. **Always, without asking.** Everything works at once, and any package there can read what you copied while you type.
+The rule is the empty answer (D435). Another one is proposed here, and is not decided: it is put to the owner with
+Terminal's design.
 
-iTerm2 and Ghostty ask, Windows Terminal does not allow it, and VS Code allows it without asking **(S)**.
+**Proposed:** Terminal keeps, for each session, the last text that a program in that session copied, and answers with that
+and nothing else.
+
+- It is never what the person copied, nor what came from another app or another session. The answer is the same whether or
+  not something else was copied since, so it does not tell that either.
+- The text is forgotten when the session ends.
+- What it gives away: after `ssh` in the same session, a program on that server can read what an editor at home copied
+  last there. Terminal cannot see where the one ends and the other begins.
+
+Without it, the rule stays as simple as it is, and people with that setting have to change it.
 
 ## The order of work
 
 1. The tools, with the environments themselves (T826).
-2. The rules, with Terminal. The question to the person comes with them.
+2. The rules, with Terminal.
 3. Pictures.

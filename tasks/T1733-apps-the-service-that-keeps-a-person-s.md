@@ -5,9 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:29Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T01:45Z
+blocked: The service is on main with the fifteenth joint branch. The question itself stays switched off until its look is settled (T1734) and the owner has answered T2079.
 parent: T277
 ---
 
@@ -52,9 +51,48 @@ Nothing waits for this today: notifications come first, and they need none of th
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T13:34Z wrote: a. I don't understand your question. My initial flow was clear: first dialog asks for everything declared in the flatpak manifest that the app requests. That includes mic cam. If not allowed then, they can ask once for that specific permission later on. b. Yes, when nobody confirmed who published. Our own registry flatport will sign apps. c. Yes for recommendation. d. No.
+
+## Thread
+
+- 2026-12-27T13:42Z agent: Your answer is recorded as D443, and your flow stands: the first dialog asks for everything the app declares, microphone and camera included. What was refused can be asked for once more.
+  - What I failed to say clearly: today's packages have no word for "microphone". They only say "sound", and a game says the same as a chat app. So this is how I carry your rule out:
+  - Apps in our own registry have to say that they record or film. They ask in the first dialog.
+  - For well-known apps from elsewhere, such as chat and meeting apps, we keep a list. They ask in the first dialog too.
+  - An app that neither says it nor is on the list gets no microphone, and may ask once when it first wants it.
+  - If you see it differently, say so here. Nothing of the dialog is built yet.
+- 2026-12-27T13:45Z owner: How do you propose extending the flatpak format so that we can separate mic?
+- 2026-12-27T13:45Z owner: Are there proposals already in the spec?
+- 2026-12-27T13:46Z agent: We don't change the format. A Flatpak package may already carry groups of its own words, and Flatpak skips the ones it does not know. So we add a group of ours, and the package still installs everywhere else.
+  - What an app's maker writes, with the option that Flatpak's build tool has for this today:
+  - `--socket=pulseaudio` as now: the app wants sound.
+  - `--metadata=X-Rouge Permissions=microphone=To record voice messages`: it also records, and why.
+  - `--metadata=X-Rouge Permissions=camera=For video calls`: the same for the camera.
+  - The text after the word is the reason the first dialog shows (D204). It can be given in several languages.
+  - The words only decide what is asked. What keeps the microphone apart is the sound server:
+  - On our system "sound" then means playing only.
+  - An app gets the microphone from the sound server after the person's yes, and not before. It does not matter what the package says or leaves out, so an app cannot get around it by staying silent.
+  - An app from Flathub that says nothing plays sound as before. If it is on our list, the first dialog asks for its microphone. If not, it may ask once when it first records.
+  - For our registry, we refuse a package that records and does not say so. The check is a run of the app, since nothing in the package shows it.
+  - Flatpak's makers plan a microphone permission of their own, but it does not exist yet. When it comes, we read their word too, and ours goes away over time.
+  - The sound server's part is designed and not built. It comes after the first dialog.
+- 2026-12-27T13:46Z agent: In Flatpak's own project: ideas, but nothing agreed and nothing built. I looked at their pages today.
+  - An "Audio portal" is discussed since October 2023: an app would ask for "microphone" and "speakers" one by one while it runs. The last comment, from February 2026, asks "did this get anywhere?" and has no answer. (github.com/flatpak/xdg-desktop-portal/discussions/1142)
+  - A request for "sound, but only playing" is open since January 2025. One comment there suggests permissions named output and input. A maintainer answers that Flatpak cannot do it before the sound server can. (github.com/flatpak/flatpak/issues/6082)
+  - A first attempt in code, from 2021, was closed without being taken.
+  - So there is no word of theirs that we could use today. The sound server is what everybody waits for, and that is the part we do ourselves: we own both sides on our system.
+  - In our own spec: that the microphone must be separate (D143), and that an app may give its reason (D204). The spec names three ways to separate it. The design for this task picks one of them, the rule in the sound server. The words in the package, as I wrote them above, are in that design and not yet in the spec. They go in with the next step, after Kit and Apps have read them.
+  - If Flatpak agrees on words later, we read theirs beside ours. If you like, we can also offer them our way once it runs here. That is your call, and not needed for us.
+- 2026-12-27T13:49Z owner: Ok. Present me a new task with the choice of approach then.
+- 2026-12-27T13:54Z agent: The choice is in your inbox: T2079. One correction to what I wrote above: Flathub's own check refuses extra sections in a package today. So our words work for apps in our registry, and apps from Flathub come from the list.
+- 2026-12-27T13:57Z agent: Nothing more to answer here. The first piece is being built; the microphone's words follow your answer in T2079.
+- 2026-12-27T13:57Z owner: Good!
+
 ## Done when
 
-- [ ] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
+- [x] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
 - [ ] The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
 - [ ] The service writes the answers; Flatpak and the portals keep to them; tried in a VM with three real apps
 - [ ] Read by both outside readers before it merges
@@ -111,3 +149,103 @@ Lean: 1
   - What a person's answers are kept for holds when an app is removed, comes anew or goes by the command line; the system's own apps keep theirs. Memory is a third of before. Tests AN1 to AN8, 47 checks, pass on arm64.
   - It is built in the image for the first time now, together with the sleep guard (T090), on base/joint-5.
 - 2026-12-26T22:29Z The first piece is on main: the service that keeps each person's answers. Its tests AN1 to AN8 pass in the full run. The next piece is the start of an app that waits for its answer; what the dialog asks is with the owner.
+- 2026-12-27T13:34Z answered: a. I don't understand your question. My initial flow was clear: first dialog asks for everything declared in the flatpak manifest that the app requests. That includes mic cam. If not allowed then, they can ask once for that specific permission later on. b. Yes, when nobody confirmed who published. Our own registry flatport will sign apps. c. Yes for recommendation. d. No.
+- 2026-12-27T13:42Z checked: A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
+- 2026-12-27T13:42Z The owner's answer of 13:34Z is recorded as D443.
+  - The first dialog asks for everything the package declares, the microphone and the camera included. A package says it in a word of ours; for well-known apps that do not say it, the system carries a list.
+  - The dialog warns when nobody has confirmed the publisher. Switches start on for a confirmed one, except the microphone, the camera and the location. An app that asks for nothing opens without a dialog.
+  - Next: the start of an app that waits for its answer (the second step).
+- 2026-12-27T13:43Z Begun on D443: the design is brought in line with it, then a first list of apps that record or film, then a draft of what the dialog is given and gives back. No code before Kit has read the draft.
+- 2026-12-27T13:54Z The design follows D443 now, and the draft for the dialog (T1734) is with the coordinator, who brings it to Kit. No code yet.
+  - A first list of apps that record or film: 35 of the 200 most used on Flathub, judged from what each app is. A line can only add a question, and its switch starts off.
+  - Counted with it: 141 of the 200 would show a dialog with switches, 10 one that only tells a risk, 49 none. One switch in the middle, five at most.
+  - A start waits only for a question that is on the screen in front of the person. At sign-in, for an agent, behind the lock or with no desktop it goes on or ends within 10 seconds.
+  - Next, once Kit has read the draft: the change to Flatpak.
+- 2026-12-27T13:55Z The second step is begun on a branch of its own: Flatpak asks for the person's answers at each start and waits when a question is open, up to the point where the question would be shown. Only files and notifications for now.
+- 2026-12-27T13:57Z The design follows D443 and is accepted. Flatpak's half and the holding of a start are begun, for the person's folder and notifications.
+  - The desktop has the draft of the dialog's words, with four questions.
+  - How a package says microphone and camera waits for T2079.
+- 2026-12-27T14:01Z Three choices before the code, so that this can land before the desktop's dialog is there.
+  - The question is switched on by lines in the image's ceiling: `ask files` and `ask notifications`. Without them Flatpak does exactly what it does today. With them and no dialog, no newly installed app would start.
+  - Flatpak reads from the app's metadata which of the two it asks for, and says so when it asks to start. So there is one place that decides it.
+  - An answer is tied to one install of the app (its folder's number and birth). So an app that was removed and installed again, by whatever program, never gets an old yes.
+- 2026-12-27T14:26Z First dialog, OS side (branch base/first-dialog, nothing pushed yet).
+  - rouge-answers keeps which install and build an answer is about, and rouge-apps tells who an app is from: their tests pass (120 in rouge-apps; one of 26 in rouge-answers had a wrong number in the test, corrected).
+  - rouge-permissions is written with its tests, not compiled yet. The ceiling lint knows the ask lines and refuses a product ceiling without them, shown red.
+  - Next: compile and test the service, then our Flatpak with it in a machine.
+- 2026-12-27T14:36Z The TEST image will confirm the tests' own apps itself, in a file that no product image may have. So only tests about the question, or whose app asks for files or notifications, save an answer.
+  - rouge-permissions passes its 19 tests, rouge-apps its 120.
+  - Waiting for the shared build lock for the machine's trial of our Flatpak; writing the pages meanwhile.
+- 2026-12-27T14:59Z First run of our Flatpak, rouge-answers, rouge-permissions and rouge-apps together, in the local machine: 44 of 48 checks of the new part RP pass.
+  - Two of the other four were the test's own (the way it links rouge-apps on the build machine, a service file that Flatpak rewrites).
+  - One was real, from today's change to the variable: a copy that a running app makes of itself after an update did not start. The portal now says so with an option of its own; the variable has only the value 1.
+  - The fourth check (permissions of an app the person said no to, by rouge-apps) waits for the corrected build.
+- 2026-12-27T15:03Z Correction to the entry before: the part has 44 checks and 40 passed, not 44 of 48.
+- 2026-12-27T15:13Z The whole of it ran in the local machine: all 45 checks of part RP hold, with our Flatpak (patch 0014), rouge-permissions, rouge-answers and rouge-apps.
+  - A real fault found and put right: after an update, an app that was still open lost its person's answers for the copies it makes of itself, since Flatpak moves the open build to another folder.
+  - The call that an ordinary start pays is 0.7 ms in the middle of 40.
+  - Pushed base/first-dialog (switch off) for a full run, run 52128027634. A second pass in the machine then showed a race in the test itself (it counted the questions too early); put right, and it goes up as one more push, which starts the run anew.
+- 2026-12-27T15:18Z Pushed again with the test corrected: full run 52128884611 on base/first-dialog (c8afb361e, switch off). Part RP also holds in the local machine with its processors kept busy. The machine is off. Next: the commit with the switch on, base/first-dialog-on, prepared here and pushed only when this run is green.
+- 2026-12-27T15:27Z Red in run 52128884611: lint (sources), because settings-notices.toml named neither the LICENSE nor the Cargo.lock of os/services/permissions.
+  - The two entries are in the work folder; every one-line check of that job was run there and passes, but the seal test, which needs a Linux machine.
+  - Added as asked: what --running-copy means, in os/docs/flatpak-ceiling.md, and a check in RP6 that an app's own words in the portal's call bring it nothing.
+  - Prepared, not pushed: base/first-dialog-on, one commit, the TEST image's ceiling with the two ask lines. It is being tried in the local machine.
+- 2026-12-27T15:35Z Part RP with the new check passes in the local machine: 46 of 46. The TEST image's new ceiling was tried there too, with the tests' own helper: an app that asks for files does not start before a yes (194), has them after it, and an app that asks nothing starts at once.
+  - Two signed commits, not pushed: the notices and the check on base/first-dialog, the switch on base/first-dialog-on.
+  - Waiting for run 52128884611 (its image is built, its tests started at 15:33 UTC), then for the twelfth joint branch on main.
+- 2026-12-27T15:43Z Both outside readings of the first dialog's branch are started (the change to Flatpak, the new program, the two older services' differences, the tests).
+- 2026-12-27T15:52Z Run 52128884611 is still going; two test jobs are red so far, both read.
+  - RP4: the check of an app that a system's service starts. The service had no home, and on the image Flatpak ends there before it looks at the app. A fault of the test. The service has a home now, and the check reaches the refusal it is about (no scope for its app). Mended in a commit, 46 of 46 in the local machine, not pushed.
+  - NW4 (the computer's networks, T898): right after Leave ends a join, NetworkManager is already joining the network that is kept, and the test wants to see no join. This branch changes nothing there; the evidence is in the run's report.
+- 2026-12-27T15:55Z Two more red jobs of run 52128884611 are read, both faults of tests that this branch's change left behind. I had not run these two parts before the push.
+  - AN1 to AN5: the test took an app's answer for one word only, and there are two words now. 38 of 38 checks in the local machine after the change (all but the power cut). The slow sign-out in it is the test's own held folder, which a green run leaves out.
+  - F14: the script that kills rouge-apps six times put its question without the new field, and got no answer. It answers now, in the local machine.
+- 2026-12-27T15:56Z Both outside readers have read the first dialog's branch, and every point is checked in the source.
+  - Sixteen repairs, most of them small: the order and the time of waiting questions, calls that are tried again, one text of the question.
+  - They are with its agent; then main is merged in and one full run follows.
+- 2026-12-27T15:58Z Both outside readings are in and judged. Working on the review points: repaired on the branch, each with a test, before the next push.
+- 2026-12-27T16:01Z The 10.3 s sign-out in RT-AN is no service's: AN5 signs a person out while its own program (a sleep) holds their folder, to see both openings at once. The first sign-out of the same start, with nothing held, took 0.35 s. In a green run the power cut that follows takes that start's journal with it, so the slow one is never counted; here the part ended before the cut.
+- 2026-12-27T16:08Z Run 52128884611 is read to its end: products, aarch64 and all updates groups are green. Red were five jobs, each explained:
+  - lint (sources), accounts short-1 (F14), short-3 (RP4), short-9 (AN): the branch's own tests and notices, repaired in three local commits.
+  - integrity network-calls (NW4): NetworkManager was already joining the network again; nothing of this branch.
+  - The review points are repaired in the sources, each with a test; the builds wait for a slot of the shared lock.
+- 2026-12-27T16:51Z Review points repaired; main is merged in (0013 before 0014), and base/first-dialog is pushed at abbbbd989 for its full run.
+  - In the local machine: part RP 56 of 56 checks, part AN 38 of 38 (without the power cut). Unit tests: rouge-permissions 23, rouge-answers 26, rouge-apps 124.
+  - Each repair was taken out once, and a test failed for each.
+  - The log lines of rouge-answers and rouge-permissions go through rouge_peer::log! (T1988).
+  - RT-AN on run 52128884611: main's green run 52119376345 has the same sign-out of 10.3 s, on purpose held by the test's own program. It is left out there only since the power cut follows.
+- 2026-12-27T17:06Z accounts-root 52140463431 is red in one test, and not by this branch: space::root::a_request_does_not_wait_for_a_resize_that_nobody_waits_for (space.rs:5984).
+  - Main's own run 52137629692 at fc0859799 and base/module-ancestor fail in the same line; base/joint-13 passes it.
+  - os/accounts and os/peer are main's here, without a change.
+  - The full run 52140463555 goes on; lint (sources) is green.
+- 2026-12-27T17:11Z Second look by two outside readers, at the changed parts only: small review points, no third round.
+  - The repairs and the merge of main go up in one push after the thirteenth has landed.
+- 2026-12-27T17:16Z Eight small review points repaired, each with a unit test that fails without its repair (rouge-permissions: 29 tests). Committed on the branch, not pushed: the full run 52140463555 still goes.
+  - rouge-answers follows in a commit of its own: only what was said about an install counts for it. 26 tests.
+  - The last push comes with main, once the thirteenth joint branch has landed.
+- 2026-12-27T18:02Z Full run 52140463555 of base/first-dialog (abbbbd989), read to its end: all green but G7 in integrity play, which is the crash of Tasks at its start (T1887) and not of this branch. All accounts groups are green, part RP on the image too.
+  - Since then on the branch, not pushed: eight review points, rouge-answers' rule for an answer that names no install, and Access.first_start in rouge-apps. In the local machine part RP holds 57 of 57 checks.
+  - Waiting for the thirteenth joint branch on main. Then the merge and the last push.
+- 2026-12-27T18:21Z Two small pieces for the last push, while it waits for the thirteenth joint branch.
+  - Access says which words an app declares (asks, asks_missing): the reading of Flatpak's patch, not a second one. 128 unit tests with the real library.
+  - rouge-answers tells that a person's answers have changed: a file for each person in /run/rouge/answers, with the number alone. 30 unit tests; the new checks of part AN (AN9) are next, in the local machine.
+- 2026-12-27T18:35Z Both pieces are on base/first-dialog, not pushed yet: 9aa0702bb (Access says which words an app declares) and ada3b3a59 (a file in /run says that a person's answers have changed).
+  - Part RP 58 of 58, part AN without the power cut 44 of 44, in the local machine with the real programs.
+  - Unit tests: rouge-apps 128 and 3, rouge-answers 30, the account service 314 (79 need root and run in the cloud).
+  - Two things outside the service itself: the folder is the base's (rouge/answers-rights.bst), and the account service takes a person's file away at the sign-out and with the account.
+  - Waiting for the thirteenth joint branch on main: then the merge and the one push.
+- 2026-12-27T18:47Z Main with the thirteenth joint branch is merged into base/first-dialog, and the branch is pushed once: head 83422926c. The full run is 52154778128, the account service's own 52154777946.
+  - Before the push: log-lines, service-check, own-elements, notices and the other source checks pass; the unit tests of all four programs pass on the merged tree.
+- 2026-12-27T20:14Z Run 52154778128 is still going; accounts-root 52154777946 is green. One red so far, F14, two checks, both from my change.
+  - The test asks rouge-apps-rules itself, and that program's own reply has another form since Access says which words an app declares. The program answered as it should each time; the test compared the old form.
+  - Repaired in the test alone and tried in the local machine with the real programs. The commit is local; it is not pushed while the run goes on.
+- 2026-12-27T20:22Z The full run 52154778128 (head 83422926c) has ended: everything green but F14, the two checks told before.
+  - The repair of the test is pushed as aa8235baa, without a new full run. The group short-1, which holds F14, runs again on the same images: 52166164376.
+  - Kit, the apps and the desktop read none of the reply that changed its form: it is between two units of the service.
+- 2026-12-27T20:42Z base/first-dialog is ready to merge at aa8235baa.
+  - F14 passes with all 80 checks in run 52166164376, on the images of the full run 52154778128; everything else in that run is green, and so is accounts-root 52154777946.
+  - The coordinator merges it with kit/t2156-apps-access into the fifteenth joint branch, whose full run holds F14 again.
+  - base/first-dialog-on, the switch in the TEST image, stays local until the desktop's dialog.
+- 2026-12-27T22:26Z The first half is in the fifteenth joint branch, switched off. Nothing to do here until that branch is on main; the second half waits for the look with the owner and for T2079.
+- 2026-12-28T00:06Z blocked: The service is accepted and lands with the fifteenth joint branch (its full run is going). The question itself stays switched off until its look is settled (T1734).
+- 2026-12-28T01:45Z blocked: The service is on main with the fifteenth joint branch. The question itself stays switched off until its look is settled (T1734) and the owner has answered T2079.

@@ -303,7 +303,8 @@ impl Comp {
 
     fn seen_with(&self, one_more: Option<&WlSurface>) -> Seen {
         let mut says: HashMap<ClientId, Vec<String>> = HashMap::new();
-        for s in self.space.elements().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()).chain(one_more) {
+        // (On every desktop: an app is open wherever its windows are.)
+        for s in self.windows().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()).chain(one_more) {
             if let Some(c) = s.client() {
                 says.entry(c.id()).or_default().push(app_id_of(s));
             }
@@ -356,6 +357,11 @@ impl Comp {
         Seen { of, rows, waiting: last, focus }
     }
 
+    /// Who each connected program with a window is (switcher.rs).
+    pub fn apps_who(&self) -> HashMap<ClientId, Which> {
+        self.seen().of
+    }
+
     /// Who a window's program is. What the window says itself counts before it is
     /// shown, too.
     pub fn which_of(&self, window: &WlSurface) -> Option<Which> {
@@ -377,9 +383,9 @@ impl Comp {
     /// For the state line of the piece that shows the apps.
     pub fn apps_told(&self) -> Told {
         let seen = self.seen();
-        // The uppermost window of each program by itself.
+        // The uppermost window of each program by itself, one in sight before any other.
         let mut top: HashMap<u64, &WlSurface> = HashMap::new();
-        for s in self.space.elements().rev().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()) {
+        for s in self.windows().rev().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()) {
             if let Some(Which::Program(n)) = s.client().and_then(|c| seen.of.get(&c.id())) {
                 top.entry(*n).or_insert(s);
             }
@@ -421,7 +427,7 @@ impl Comp {
         let asked: Vec<ClientId> = seen.listed().filter(|(w, _)| only.as_ref().is_none_or(|o| *w == o)).flat_map(|(_, r)| r.ask.clone()).collect();
         // Through a bind that it made a window with, if it has a window.
         let of_window = |t: &ToplevelSurface| Some((t.wl_surface().client()?.id(), t.client()));
-        let mut binds: HashMap<ClientId, ShellClient> = self.space.elements().filter_map(|w| of_window(w.toplevel()?)).collect();
+        let mut binds: HashMap<ClientId, ShellClient> = self.windows().filter_map(|w| of_window(w.toplevel()?)).collect();
         for client in asked {
             let shell = match binds.remove(&client) {
                 Some(shell) => Some(Rc::new(shell)),
@@ -572,7 +578,7 @@ impl Comp {
 
     /// A window took the token of that launch.
     pub fn launch_taken(&mut self, number: u64, surface: &WlSurface) {
-        let is_shown = self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface));
+        let is_shown = self.windows().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface));
         let Some(n) = self.launch_of(number) else { return };
         if is_shown {
             self.launch_ends(n);

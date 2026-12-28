@@ -1,0 +1,47 @@
+---
+id: T2294
+title: Development image: two offline root keys issue the key in GitHub, all made afresh
+status: in-progress
+owner: dev-keys
+area: os
+created: 2026-12-28
+updated: 2026-12-28T06:32Z
+parent: T1546
+---
+
+## Goal
+
+The development image (`rouge-dev`) is signed the way people's images will be (D440): two offline root keys that exist nowhere but with the owner, and one signing key in GitHub that a root has issued.
+
+The lead coordinator passed on the owner's yes on 2026-12-28: the same model as for production, with roots of the development image's own (D107), and the first key made afresh. No image has to accept both the old and the new keys, because the test PC is the only computer that runs this image.
+
+Two things change:
+
+- What the firmware trusts: the test keys that seal the image and sign its start file.
+- What an update must be signed by (D429): today two keys listed in the image. D440 left open whether an offline key can issue this one too.
+
+The owner runs one script once, in a terminal without an agent. Agents write it and try it with throwaway keys, and never see a private half.
+
+## Done when
+
+- [x] A page says how each of the two signatures is issued by an offline root, how a signing key is replaced and an old one refused, and what the test PC needs to move; read by the coordinator
+- [ ] One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
+- [ ] A branch's rehearsal seals, signs and reads back an image with keys of the new layout, and an image signed by a key that no root issued is refused
+- [ ] The owner has run the script, the first image signed by the new key is published and runs on the test PC, and the old keys are gone from GitHub and from disk
+
+## Log
+
+- 2026-12-28T04:38Z Placed after the seventeenth joint branch, with the image names (T2074) if they are answered by then: both change the same files. Stage 1 is a page and a script, with throwaway keys only.
+- 2026-12-28T04:39Z started
+- 2026-12-28T04:39Z Stage 1 started: reading what is bound to today's keys and what the pinned signing tools support; worktree base/dev-keys from main.
+- 2026-12-28T04:48Z The page is with the coordinator (build/t2294/page.md). Nothing on the test PC is bound to today's signing keys, so no account or data is lost. The pinned skopeo can check a signature by a certificate from our own root; tried with throwaway keys. Signing needs cosign.
+- 2026-12-28T04:50Z The page is read and accepted by the coordinator: an offline root can issue the image's signature as well as the one for start-up, with the programs our image has. Nothing on the test PC is bound to the old keys but the policy of the version it runs.
+- 2026-12-28T04:50Z checked: A page says how each of the two signatures is issued by an offline root, how a signing key is replaced and an old one refused, and what the test PC needs to move; read by the coordinator
+- 2026-12-28T04:50Z started
+- 2026-12-28T05:04Z base/dev-keys pushed (no run): the owner's script and its one-screen page, signing without cosign, and the workflow, policy and test changes. The certificates on the branch are stand-ins until the owner runs the script.
+- 2026-12-28T05:36Z Both faults of the script repaired, with a rehearsal for each (a refused first and second secret; a second run over a finished set).
+  - Read by two outside harnesses; what was repaired is in the branch, the rest is with the coordinator.
+  - Split: base/dev-keys-script (the script and its page, pushed) and base/dev-keys (the move, on top of it).
+- 2026-12-28T06:32Z The script for the owner is read whole, and its rehearsal ran through on the Mac with throwaway keys.
+  - Images get roots of their own, which the computer's start-up never trusts: a key that signs images cannot start a computer.
+  - It lands with the seventeenth joint branch. Until then the owner has nothing to do.

@@ -3,7 +3,7 @@
 // over content, the desktop's menu bar and dock over windows and a wallpaper with detail.
 //
 // Every surface is in the material (`bg-material` over `backdrop-material`, design/tokens.md;
-// the owner's choice in T061's design round, 2026-12-22): white at 80% (#1e1e1e at 76% in dark)
+// the owner's choice in T061 and T1604): #f2f2f2 at 84% (#1b1b1b at 85% in dark)
 // over a 30 pt blur with the backdrop's saturation raised 2.4 times.
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
@@ -206,7 +206,7 @@ const SidebarPane = tiwi.view`
 const SidebarHeading = tiwi.text`
   text-xs
   font-semibold
-  text-tertiary
+  text-secondary
   px-2
   pb-1
 `;

@@ -1,12 +1,11 @@
 ---
 id: T1859
 title: Services: an answer that came before the call was written is lost
-status: in-progress
+status: done
 owner: t1744-answers
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T01:31Z
-blocked: Read and accepted at c978fc325; joins the thirty-fifth build. The last item waits for OS to run the rebuilt trial file on a built system.
+updated: 2026-12-27T02:03Z
 parent: T1744
 ---
 
@@ -27,7 +26,7 @@ The rule: a write that fails is no end. What is there to read is read first and 
 - [x] A service that answers and closes without reading: its answer is what the caller gets, in every one of 400 calls, on both processor types; seen red with the old client
 - [x] A call of which nothing was taken and which got no answer ends as not sent, never as not known
 - [x] A call that was taken whole and whose connection closed without an answer still ends as not known
-- [ ] The trial of T1744 on a built system passes whole
+- [x] The trial of T1744 on a built system passes whole
 
 ## Log
 
@@ -42,3 +41,12 @@ The rule: a write that fails is no end. What is there to read is read first and 
 - 2026-12-27T00:21Z checked: A call that was taken whole and whose connection closed without an answer still ends as not known
 - 2026-12-27T00:21Z blocked: Read and accepted at c978fc325; joins the thirty-fifth build. The last item waits for OS to run the rebuilt trial file on a built system.
 - 2026-12-27T01:31Z On main (bdbc2b254). The last item waits for the base's rerun of the trial on a built system.
+- 2026-12-27T02:03Z checked: The trial of T1744 on a built system passes whole
+- 2026-12-27T02:03Z done
+
+## Result
+
+The client of our services gives the caller the answer that came, also when the service closes without reading.
+
+- On main since the thirty-fifth build (bdbc2b254).
+- The trial of T1744 passes whole on a built system: six of six, on the test PC, 2026-12-27.

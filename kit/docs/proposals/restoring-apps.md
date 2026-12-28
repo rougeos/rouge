@@ -35,6 +35,10 @@ How claims are marked: **(R)** read in our code or our documents; **(S)** read i
 
 What was in a window is the app's own, in its database.
 
+**Only a window that a person has seen comes back** (T2165): at least 50 by 50 points of it, once, on a screen and
+not behind another window or the lock. One that came back and was not looked at since comes back again, until it is
+looked at or closed; so a window that an app puts in its place, under its name and large enough, counts for it.
+
 - **One small file in the person's own folder,** in the state folder. The compositor alone writes it. The folder is
   locked until sign-in **(R)**, so the sign-in screen knows nothing of it.
 - **It holds app ids, session ids, names and numbers.** Never a title or a path.
@@ -63,12 +67,13 @@ What was in a window is the app's own, in its database.
   The program starts them and reports what became of each. When the program dies, its next one is told the same
   again. A second start does no harm: an app is one unit, and the start itself carries nothing.
 - **What is set aside is offered as "Open the apps you had",** until the person takes the offer or dismisses it, and
-  for 7 days at most. Then its pictures go too. Opening other apps meanwhile changes nothing in it.
+  for 7 days at most. Its pictures are gone by then, so what comes back that way has the frame alone. Opening other
+  apps meanwhile changes nothing in it.
 
 ### When the session ends
 
-The compositor is told before the first app is. It then notes what is open, stops a restore that is under way, takes
-the last pictures, writes, and answers, all within 1 s.
+The compositor is told before the first app is. It then notes what is open, stops a restore that is under way, writes,
+and answers, all within 1 s. At a restart and a shutdown it takes the windows' pictures in that time too.
 
 | The end | Who tells it |
 | --- | --- |
@@ -204,26 +209,30 @@ The owner, 2026-12-24: "Picture of the window, grayed out + a spinner. Like on m
 | --- | --- |
 | its window has its first frame | in that very frame the picture is gone and its place is the window's, presses too. A fade may be drawn over that (T1116), but it is only seen |
 | the app has answered `restore`, and did not draw this window | it goes |
-| 10 s after its app's start | the frame alone, behind every open window, with "Photos is taking long to open" |
+| 10 s after its app's start | the frame alone, behind every open window, with "Photos is taking long to open". If the app has brought back another window by then, it goes instead |
 | 60 s after its app's start | it goes, and the icon says the rest |
 | the app ends, or cannot be started | it goes, and the icon says why |
 
-The times run from the start and nothing makes them longer. Drawing any window ends no other window's picture.
+The times run from the start and nothing makes them longer. Drawing any window ends no other window's picture before
+the 10 s are over.
 
-**When it is taken:**
+**A window that its app names and never asks for again,** as Firefox's private one ("The window's name", below), is
+what this rule is for, since no app tells us which windows it gives up. Only what is seen goes then. The entry stays
+for its 60 s, so a window that comes later is still at its place and in its order, and raises nothing. An app that is
+slow with one of its windows loses a frame by it, and no more.
 
-- **As the session ends:** one of every window that changed since its last. One that is not done in time keeps its
-  older picture.
-- **For a crash or a power cut:** a window that changed is pictured again once it has rested for 5 s, at most every
-  5 minutes. One that never rests is pictured then as it is; a new one after a minute.
-- **So a picture is about 5 minutes old, as a rule.** That is what we aim at and no promise: a capture can be late.
-- A window that did not change is not pictured again, and an idle machine does nothing.
-- **One capture is under way at a time,** and each window has at most one that waits: a newer one takes its place.
-  The copy is made with a frame, and packed and written elsewhere at the lowest priority.
+**When it is taken: only as the computer shuts down or restarts** (the owner, 2026-12-27: "let's only store the pictures
+on actual shutdown, and clear them on start").
 
-**What it costs to keep one fresh.** Measured on a hosted arm64 runner, with 14 of our own designs drawn at a sharp
-display's size (zstd, level 1; gh-51472651873). They are designs of the desktop and not real windows, most of them
-2976 by 1956 pixels, the size of a large one:
+- **Then one of every window that comes back,** the front one first. What is not done within the end's 1 s has the
+  frame alone. A window that still waits from the last start has its picture written again.
+- **After a sign-out, a crash or a power cut there is none,** and every window comes back behind the frame alone.
+- **A shutdown that is called off** deletes them at once.
+- So nothing is captured while the person works.
+
+**What one costs.** Measured on a hosted arm64 runner, with 14 of our own designs drawn at a sharp display's size
+(zstd, level 1; gh-51472651873). They are designs of the desktop and not real windows, most of them 2976 by 1956
+pixels, the size of a large one:
 
 | Kept at | In memory | On the disk | To pack | To unpack |
 | --- | --- | --- | --- | --- |
@@ -231,35 +240,39 @@ display's size (zstd, level 1; gh-51472651873). They are designs of the desktop 
 | half | 6 MB | 0.1 to 0.3 MB | 2 to 4 ms | 1 to 2 ms |
 
 - **Half it is.** It lies under gray, and twenty windows then take 120 MB for the moments after sign-in.
-- **A window that changes all day** is pictured 96 times in 8 hours: about 30 MB written and half a second of one
-  processor, by calculation.
+- **Twenty windows at the end** take 40 to 80 ms to pack and 2 to 6 MB to write, by calculation.
 - **Photographs hardly pack.** A window full of them can take 4 MB at half size, by estimate.
-- Not measured: the copy out of the graphics card, and what it takes from a frame. It is measured before anything
-  else of this step, and the 5 minutes follow from it.
+- Not measured: the copy out of the graphics card, for all windows at once. It is measured before anything else of
+  this step, since it has to fit into that second.
 
 **Where it is, and for how long:**
 
-- **In a folder beside the record,** in the person's own folder. Only the person can read it.
+- **In the person's cache folder,** `~/config/cache/rouge-compositor/`, and not beside the record. Only the person's own
+  programs of the system can read it: no app is given that folder today **(R)**.
+- **So it is in no snapshot and in no backup.** That folder is a btrfs subvolume of its own. A snapshot of the folder
+  around it shows an empty one there, and the backup reads snapshots (specs 09, section 5.4, and 20). The account
+  service makes it **(R)**, `os/accounts/src/session.rs`.
 - **Its file is named by a number of ours,** used once and written in the window's entry. Nothing of an app's is in
   the name. An entry with no picture, or with one that is missing, has the frame alone.
-- **One thread does all of the files' work, in order.** It hands each picture back, and the compositor takes it only
-  if that entry still wants that very one. A close, a password field, "hidden from captures" and the setting turned
-  off make it unwanted; then it is deleted, also when it was being written at that moment.
-- **It is deleted** when its window is back or closed, when its entry ends, and when the setting is turned off. With
-  the setting off, or without the tick in the box, there are none.
-- **At sign-in,** after the first picture, every file that no entry names is deleted.
+- **At the next sign-in the pictures are read, and the folder is emptied,** before the first app is started. That holds
+  with the setting off and with Shift too, and for a file that could not be read. From then on a picture is in memory
+  only.
+- **When no sign-in comes** (the computer is started and turned off again), they wait for the next one. They lie in
+  the person's folder, which is encrypted and locked until then. Such a start neither reads nor adds any.
+- **When a window never comes back,** its picture goes from memory with its entry, by the table above.
+- **When the desktop ends in the middle of a restore,** they are gone, and the next start has the frame alone.
+- With the setting off, or without the tick in the box, none is taken.
+- What is deleted can stay on the disk's cells until they are written again. It is encrypted there as before.
 
 **What is never pictured:**
 
 - The lock screen, and anything else of the desktop's own. Menus, and dialogs.
 - A window that does not come back (below).
-- **A window that is hidden from captures** ([hidden-from-captures.md](hidden-from-captures.md), T1139). An older
-  picture is deleted as the mark is set. A password field of ours is covered in every picture.
-- An app that shows secrets as plain text, a terminal above all, has to choose: with the mark, its windows come back
-  as gray frames.
-- **Of an app that cannot say it,** which is every app of another maker today: with the owner ("Open"). A browser's
-  private window looks to us exactly like any other (measured, T1139). The frame alone is what is built until the
-  answer.
+- **A window that is hidden from captures** ([hidden-from-captures.md](hidden-from-captures.md), T1139). A password
+  field of ours is covered in every picture, the field alone and not its window.
+- **Of browsers and password managers,** which have the frame alone (the owner, 2026-12-27). How the desktop knows
+  them is on that page. All other apps are pictured, terminals and messengers with them.
+- **Of an app that the desktop cannot place by its sandbox,** or whose kind it has not been told yet.
 
 ## What an app of ours writes
 
@@ -351,7 +364,7 @@ framework, by its text of December 2026 **(S)**:
 - Our framework keeps the session's id in a file in the app's `data` folder (D513), `.window-session`. An app without
   that folder is placed as new. It asks no other desktop for a session until that was tried there.
 - KWin 6.7 and Mutter 51 are listed with it. GTK has it from 4.24 and Qt from 6.10, neither switched on for every
-  app; Chromium has it behind a flag; Firefox not yet **(W)**. Our apps get it on those desktops too.
+  app **(W)**. Our apps get it on those desktops too.
 
 | What an app does | What it gets |
 | --- | --- |
@@ -369,6 +382,10 @@ framework, by its text of December 2026 **(S)**:
 | gives a reason ("launch", "recover", "session restore") | nothing. What comes back is in our record, not in the app's word |
 | sends a name longer than our limit | no error, and nothing is remembered |
 
+- **Firefox 162 uses it as it comes,** tried on our compositor on 2026-12-27: it names each window, and after a new start
+  it asks for each by its name. **It names a private window too, and never brings it back.** So a frame stands in
+  that window's place, for 10 s if another of its windows is back by then, and else for up to 60 s. Chromium 159 knows
+  only the protocol's earlier form, behind a flag **(R)**, so it does not use ours.
 - **The size comes after the first, empty commit.** The window is made, named and committed with nothing in it. Then
   it is told its size, and draws. "Restored" may not come, so nobody may wait for it.
 - **The renderer sends that commit as it makes the window, and an app's first window is made before its code has
@@ -402,14 +419,14 @@ numbers are proposed.
 | Pictures on the disk | 16, and 50 MB | 200 MB |
 | Pictures unpacked at sign-in | 16 | 256 MB, from the front; the rest have the frame alone |
 | One picture | half of its display's pixels each way | |
-| Captures | one that waits for each window, and 20 in 5 minutes, the session's end aside | one under way |
+| Captures | one of each window, at the end | one under way |
 
 - **They hold for what is unpacked.** The picture's size stands at the head of the file and is checked first; the
   unpacking stops at that size.
 - **An app that fills its share loses its own oldest.** When all together are full, the app that was used longest ago
   loses all its places. So an app cannot see from its own that others have opened windows. Entries never go this way:
   a window that waits while its place goes is where it was, at the size that its app gives it.
-- **Past 200 MB of pictures,** the app with the most loses its oldest. No app is told whether it has a picture.
+- **Past 200 MB of pictures,** no more are written: the front windows have theirs. No app is told whether it has one.
 
 What the rules do not cover, known and left so:
 
@@ -592,6 +609,8 @@ The offer, the setting and the box are not built. The desktop's program starts w
 - An app that makes hundreds of names, windows and sessions; names that hold a path; a picture file with a false size.
 - A picture closed before its app starts, while it starts, and as its window comes. A password field that appears
   while a capture is being packed: nothing of it stays on the disk.
+- The pictures' folder after each end and each start: full only between a shutdown and the next sign-in, and empty
+  after a sign-out, a crash, a shutdown that is called off, a start with Shift and one with the setting off.
 - A file opened with an app before its turn, from Files and from the dock.
 - A display taken away between a window's size and its first frame.
 - The time to the desktop's first picture with no record and with a full one: at most 100 ms apart.
@@ -611,6 +630,9 @@ The offer, the setting and the box are not built. The desktop's program starts w
 4. **What is seen while an app comes back?** The picture of each window. The recommendation was nothing in its place
    at first, and the picture later, with T112. The owner chose the picture from the start.
 
+2026-12-27, on the pictures (T1139): "Ok for all but browsers and password managers, and let's only store the pictures on
+actual shutdown, and clear them on start."
+
 ## Open
 
 With the owner:
@@ -618,6 +640,4 @@ With the owner:
 - **Whether an app of another maker is told which of its own windows were open** (T426, step 3). Such apps are started
   again (D242). Our protocol to ask is offered to no app in a sandbox for now, and none speaks it today, so nobody
   loses anything by it. What an app gets that is not ours is the owner's ruling, one thing at a time (D184).
-- **Which windows of other makers' apps are pictured** (T1139). Such an app cannot say that a window is private. Both
-  outside readers advise the frame alone for those apps.
 - Whether a window that was closed comes back to its place (T423).

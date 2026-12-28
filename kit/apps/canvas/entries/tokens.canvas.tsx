@@ -41,10 +41,9 @@ type SwatchColor =
 type InkTone =
   | "primary"
   | "secondary"
-  | "tertiary"
+  | "disabled"
   | "primary-solid"
-  | "secondary-solid"
-  | "tertiary-solid";
+  | "secondary-solid";
 
 type SpaceWidth =
   | "0.5"
@@ -163,7 +162,7 @@ const Name = tiwi.text`
 
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const RowBox = tiwi.view`
@@ -201,7 +200,7 @@ const InkRow = tiwi.view`
 
 const InkName = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   w-36
 `;
 
@@ -212,10 +211,9 @@ const InkText = tiwi.text`
     tone: {
       "primary": "text-primary",
       "secondary": "text-secondary",
-      "tertiary": "text-tertiary",
+      "disabled": "text-disabled",
       "primary-solid": "text-primary-solid",
       "secondary-solid": "text-secondary-solid",
-      "tertiary-solid": "text-tertiary-solid",
     },
   }}
 `;
@@ -280,7 +278,7 @@ const CodeBlock = tiwi.view`
 
 const Caption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Display = tiwi.text`
@@ -313,7 +311,7 @@ const Spaces = tiwi.view`
 
 const SpacesNote = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   mt-2
 `;
 
@@ -491,7 +489,7 @@ export const Colours = entry("Colors", () => (
       <Swatch name="surface-2" note="fields, dialogs" color="surface-2" />
       <Swatch name="surface-3" note="wells" color="surface-3" />
       <Swatch name="window-content" note="a window's content" color="window-content" />
-      <Swatch name="material" note="menus, bars, 80% (dark 76%)" color="material" />
+      <Swatch name="material" note="menus, bars, 84% (dark 85%)" color="material" />
     </Row>
     <Row title="Fills: rest, hover, pressed, pressed-selected">
       <Swatch name="fill-1" color="fill-1" />
@@ -533,13 +531,12 @@ export const TextLadder = entry("Text colors", () => (
       <LadderTitle $tone="translucent">Translucent, over any surface</LadderTitle>
       <Ink name="primary" tone="primary" />
       <Ink name="secondary" tone="secondary" />
-      <Ink name="tertiary" tone="tertiary" />
+      <Ink name="disabled" tone="disabled" />
     </Ladder>
     <Ladder $surface="solid">
       <LadderTitle $tone="solid">Solid twins, on opaque surfaces</LadderTitle>
       <Ink name="primary-solid" tone="primary-solid" isSolid />
       <Ink name="secondary-solid" tone="secondary-solid" isSolid />
-      <Ink name="tertiary-solid" tone="tertiary-solid" isSolid />
     </Ladder>
   </Ladders>
 ), { group: "Foundations/Color", background: "sunken" });

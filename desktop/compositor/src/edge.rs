@@ -33,7 +33,7 @@
 //! `end` is the right side today, whatever the language. A language that is written from the right will
 //! want the left one; nothing is built for it.
 
-use std::{collections::VecDeque, num::NonZeroU32, time::Duration};
+use std::{collections::VecDeque, num::NonZeroU32};
 
 use smithay::{
     backend::renderer::{
@@ -50,13 +50,11 @@ use smithay::{
     },
 };
 
-use crate::{corners::reserves_top, launcher::takes_the_keyboard, screens::ScreenId, state::Comp};
+use crate::{corners::reserves_top, launcher::takes_the_keyboard, screens::ScreenId, spring::Spring, state::Comp};
 
 /// How long the movement takes, as the standard set counts it: at rest after half as long again.
 const IN: f64 = 0.4;
 const BACK: f64 = 0.3;
-/// Nearer than this to its place, in points, and that slow, the edge is there.
-const NEAR: f64 = 0.25;
 /// How many places of the edge the black remembers, to say what changed since: a buffer's age and
 /// a pass or two that drew nothing.
 const WERE: usize = 8;
@@ -108,6 +106,8 @@ pub enum Why {
     Lock,
     /// A window is over the whole screen.
     FullScreen,
+    /// Another desktop is shown.
+    Desktop,
     /// The surface went or cannot be shown, or its piece is not heard any more.
     Surface,
     /// The main screen went.
@@ -120,6 +120,7 @@ impl Why {
         match self {
             Why::Asked => "asked",
             Why::Press => "press",
+            Why::Desktop => "desktop",
             Why::Keyboard => "keyboard",
             Why::Lock => "lock",
             Why::FullScreen => "fullScreen",
@@ -131,32 +132,6 @@ impl Why {
     /// There is nothing left to move over.
     fn is_at_once(self) -> bool {
         matches!(self, Why::Lock | Why::FullScreen | Why::Screen)
-    }
-}
-
-/// The edge on its way: a spring that only just does not swing.
-#[derive(Clone, Copy, Debug)]
-struct Way {
-    /// How far from its place it is, in points, and how fast it goes, in points a second.
-    left: f64,
-    speed: f64,
-    /// 2π over the movement's time.
-    rate: f64,
-    /// The refresh these are of, in microseconds. None: it has not begun.
-    since: Option<u64>,
-}
-
-impl Way {
-    /// The same way, `t` later.
-    fn after(self, t: Duration) -> Way {
-        let t = t.as_secs_f64();
-        let push = self.speed + self.rate * self.left;
-        let fades = (-self.rate * t).exp();
-        Way { left: (self.left + push * t) * fades, speed: (self.speed - self.rate * push * t) * fades, ..self }
-    }
-
-    fn is_over(&self) -> bool {
-        self.left.abs().max(self.speed.abs() / self.rate) < NEAR
     }
 }
 
@@ -174,7 +149,7 @@ pub struct Edge {
     why: Option<Why>,
     /// Where the edge is now, in points from the screen's end, and its way on.
     at: f64,
-    way: Option<Way>,
+    way: Option<Spring>,
     /// The black's name in the scene; how often the edge moved, and where it was before each of
     /// the last times, the latest first.
     id: Id,
@@ -615,15 +590,13 @@ impl Comp {
             e.stands(to);
         } else {
             let time = if e.end > 0 { IN } else { BACK };
-            let (speed, since) = e.way.map_or((0.0, None), |w| (w.speed, w.since));
-            e.way = Some(Way { left: e.at - to, speed, rate: std::f64::consts::TAU / time, since });
+            e.way = Some(Spring::new(e.at - to, time, e.way));
         }
         self.pointer_recheck = true;
         self.schedule_redraw_on(self.main_screen().bit());
     }
 
-    /// A frame of `screen` begins: the edge's next step. From rest, it has moved for one refresh by
-    /// its first frame.
+    /// A frame of `screen` begins: the edge's next step.
     pub fn edge_frame(&mut self, screen: ScreenId) {
         if screen != self.main_screen() {
             return;
@@ -633,17 +606,8 @@ impl Comp {
             self.edge_back(Why::FullScreen);
         }
         let Some(way) = self.edge.way else { return };
-        let now = self.refresh_us(screen);
-        let since = way.since.unwrap_or_else(|| now.saturating_sub(self.frame_duration(screen).as_micros() as u64));
-        let way = way.after(Duration::from_micros(now.saturating_sub(since)));
-        let to = f64::from(self.edge.end);
-        if way.is_over() {
-            self.edge.way = None;
-            self.edge.stands(to);
-        } else {
-            self.edge.way = Some(Way { since: Some(now.max(since)), ..way });
-            self.edge.stands(to + way.left);
-        }
+        self.edge.way = way.step(self.refresh_us(screen), self.frame_duration(screen));
+        self.edge.stands(f64::from(self.edge.end) + self.edge.way.map_or(0.0, |w| w.left));
         // What is under a pointer that stands still may be another now.
         self.pointer_recheck = true;
     }
@@ -729,54 +693,6 @@ impl Comp {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const REFRESH: Duration = Duration::from_micros(16_667);
-
-    fn way(from: f64, to: f64, time: f64) -> Way {
-        Way { left: from - to, speed: 0.0, rate: std::f64::consts::TAU / time, since: None }
-    }
-
-    #[test]
-    fn the_edge_goes_evenly_and_ends_in_time() {
-        for (from, to, time) in [(0.0, 392.0, IN), (392.0, 0.0, BACK), (0.0, 1.0, IN)] {
-            let (mut w, mut at, mut steps) = (way(from, to, time), from, 0);
-            while !w.is_over() {
-                w = w.after(REFRESH);
-                let now = to + w.left;
-                // On, and never past its place.
-                assert!((now - at) * (to - from) > 0.0 && (to - now) * (to - from) >= 0.0, "{at} {now}");
-                (at, steps) = (now, steps + 1);
-            }
-            assert!(f64::from(steps) * REFRESH.as_secs_f64() < 1.7 * time, "{steps} steps");
-        }
-        // Nine tenths of the way at 0.62 of its time (kit/docs/motion.md).
-        let left = way(0.0, 100.0, IN).after(Duration::from_secs_f64(0.62 * IN)).left;
-        assert!((-11.0..-9.0).contains(&left), "{left}");
-    }
-
-    #[test]
-    fn the_steps_may_be_of_any_length() {
-        let whole = way(0.0, 392.0, IN).after(REFRESH * 9);
-        let steps = (0..9).fold(way(0.0, 392.0, IN), |w, _| w.after(REFRESH));
-        assert!((whole.left - steps.left).abs() < 1e-6 && (whole.speed - steps.speed).abs() < 1e-6);
-    }
-
-    #[test]
-    fn turned_round_it_keeps_its_place_and_its_speed() {
-        let going = way(0.0, 392.0, IN).after(REFRESH * 6);
-        let at = 392.0 + going.left;
-        let back = Way { left: at, rate: std::f64::consts::TAU / BACK, ..going };
-        // No jump: the next step is as long as the last, but for what the spring took.
-        let before = 392.0 + way(0.0, 392.0, IN).after(REFRESH * 5).left;
-        let next = back.after(REFRESH).left;
-        assert!(next > at && next - at < at - before, "{before} {at} {next}");
-        // And it ends where it goes, from one side.
-        let mut w = back;
-        while !w.is_over() {
-            w = w.after(REFRESH);
-            assert!(w.left > -NEAR);
-        }
-    }
 
     fn moved(ats: &[f64]) -> Black {
         let mut e = Edge::default();

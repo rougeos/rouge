@@ -20,10 +20,14 @@ import { loadHost, log } from "./platform.ts";
  *  drew is there, 3 seconds at most. A running app is given one too, when the person takes up the
  *  offer to open what they had.
  *
+ *  `isByPress`, of an `activate`: a person asked for this (it came with a press's activation token).
+ *  False for a start that the system made by itself (at sign-in, after a crash), and where there
+ *  are no such tokens.
+ *
  *  A path is a string. One that is not UTF-8, which Linux allows, is a `Buffer` of its exact bytes:
  *  `node:fs` opens it as it is, and never make text of it to open. */
 export type Launch =
-  | { readonly kind: "activate" }
+  | { readonly kind: "activate"; readonly isByPress: boolean }
   | { readonly kind: "restore"; readonly windows: readonly string[] }
   | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }
   | { readonly kind: "link"; readonly uri: string }
@@ -90,11 +94,13 @@ const MAX_WAITING = 64;
 /** A launch as the backend sends it: a path that is not UTF-8 as its bytes in hexadecimal
  *  (kit_core::launch::Launch). */
 export type SentLaunch =
-  | Exclude<Launch, { readonly kind: "open" }>
+  | Exclude<Launch, { readonly kind: "open" | "activate" }>
+  | { readonly kind: "activate"; readonly isByPress?: boolean }
   | { readonly kind: "open"; readonly paths: readonly (string | { readonly bytes: string })[] };
 
 /** `sent` as the app is given it. */
 export function readLaunch(sent: SentLaunch): Launch {
+  if (sent.kind === "activate") return { kind: "activate", isByPress: sent.isByPress === true };
   if (sent.kind !== "open") return sent;
   return { kind: "open", paths: sent.paths.map(path => (typeof path === "string" ? path : Buffer.from(path.bytes, "hex"))) };
 }

@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T19:52Z
+updated: 2026-12-28T06:43Z
 blocked: Its next stage, the App Store as a sandboxed app, needs T527 on main.
 ---
 
@@ -195,3 +195,23 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Not removed: the worktree apps-own-source, though all of it is on main. tools/folders keeps every folder whose name begins with apps-, as the apps coordinator's.
   - Whoever runs the service's own tests on that machine again needs the three packages back. Stage C waits for T527.
 - 2026-12-24T19:52Z blocked: Its next stage, the App Store as a sandboxed app, needs T527 on main.
+- 2026-12-27T08:07Z Needs of stage C, found by Apps (T2004): a sandboxed Software cannot call the service at all today, not even List, and has no way to pictures.
+  - The catalogue's path alone gives it none, and the icons of the image's own apps are in a part that apps' packages do not have.
+  - Lean, to be designed with Apps: the service hands out an app's picture by its id, for apps of a source and of the image alike, so that Software reads no folder of the computer.
+- 2026-12-27T08:08Z What Apps needs from the hand-out of pictures and texts (their message of 2026-12-27), for the design of stage C:
+  - The catalogue's text as well as its 64 and 128 pictures.
+  - An id alone is not enough: a row carries the source's name and mark, the catalogue's mark, and the app's id, architecture and branch, and its picture comes from the same state of the catalogue as its text.
+  - For an installed app, the same place and build as List gives.
+  - Missing, removed or replaced answers "unavailable", also when the answer comes late. How it is carried is open.
+- 2026-12-28T06:39Z Stage C is begun on paper: a page for the OS coordinator and Apps, no code (untracked: build/t516/stage-c-page.md).
+  - Proposed: Software gets the catalogue's text and all pictures from the service, in two new calls that only read, and no folder of the computer.
+  - It is known by its id, which T527 keeps for the image's own app.
+  - Open: how Software and our other apps are updated between OS releases, since T527 starts them from the image alone.
+- 2026-12-28T06:41Z The page for the store as a sandboxed app is accepted by the coordinator and with Apps now. Nothing is built before Apps has answered and T527 is on main.
+  - It begins with the calls that only read. The catalogue's text and the pictures come from the service, and the store reads no folder of the computer.
+  - The store comes with the system's image first. Its updates between two releases are T2312.
+- 2026-12-28T06:43Z Apps has agreed to the read-only half: the catalogue's text and the pictures from the service.
+  - The store's app id is settled: `com.rougeos.Store`, shown as "Software".
+  - A picture that is missing is simply unavailable; a catalogue replaced meanwhile is told once for the whole answer.
+  - Pictures are passed on as they are and drawn in the store's own sandbox.
+  - Building waits for T527 on main.

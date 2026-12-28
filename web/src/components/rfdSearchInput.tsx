@@ -45,7 +45,7 @@ const StyledInput = tiwi(BaseInput)`
   py-2
   text-sm
   text-primary
-  placeholder:text-placeholder
+  placeholder:text-secondary
   transition-colors
   hover:border-line-2
   sm:min-h-10

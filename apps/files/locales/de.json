@@ -1,0 +1,699 @@
+{
+  "language": "de",
+  "messages": {
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/commands.ts:11",
+        "src/fileDialog.tsx:357",
+        "src/fileDialogWindow.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "Öffnen"
+    },
+    "7PTKnzYg": {
+      "source": "Enclosing Folder",
+      "where": [
+        "src/commands.ts:12"
+      ],
+      "state": "draft",
+      "translation": "Übergeordneter Ordner"
+    },
+    "o1Gk17Oj": {
+      "source": "File",
+      "context": "menu title",
+      "note": "Title of the menu containing Close Window.",
+      "where": [
+        "src/commands.ts:29"
+      ],
+      "state": "draft",
+      "translation": "Datei"
+    },
+    "i0qMbrOo": {
+      "source": "Home",
+      "where": [
+        "src/fileDialog.tsx:145",
+        "src/files.tsx:71",
+        "src/files.tsx:77",
+        "src/saveActions.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "Persönlicher Ordner"
+    },
+    "E_muDO-t": {
+      "source": "Documents",
+      "where": [
+        "src/fileDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "Dokumente"
+    },
+    "fK7YOwEi": {
+      "source": "Downloads",
+      "where": [
+        "src/fileDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "Downloads"
+    },
+    "-0B-ueUD": {
+      "source": "Projects",
+      "where": [
+        "src/fileDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "Projekte"
+    },
+    "hxFuirtG": {
+      "source": "{$home} / {$destination}",
+      "where": [
+        "src/fileDialog.tsx:157",
+        "src/fileDialog.tsx:171"
+      ],
+      "state": "draft",
+      "translation": "{$home} / {$destination}"
+    },
+    "ndvY0CRX": {
+      "source": "{$label} ({$location})",
+      "where": [
+        "src/fileDialog.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "{$label} ({$location})"
+    },
+    "X9kySAGk": {
+      "source": "Favorites",
+      "where": [
+        "src/fileDialog.tsx:166",
+        "src/files.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Favoriten"
+    },
+    "xrF3d7f_": {
+      "source": "Choose a valid file name.",
+      "where": [
+        "src/fileDialog.tsx:183"
+      ],
+      "state": "draft",
+      "translation": "Gültigen Dateinamen wählen."
+    },
+    "fp3RpvTg": {
+      "source": "Choose a name that isn’t already in use.",
+      "where": [
+        "src/fileDialog.tsx:184"
+      ],
+      "state": "draft",
+      "translation": "Einen freien Namen wählen."
+    },
+    "RLe7VkF6": {
+      "source": "Checking…",
+      "where": [
+        "src/fileDialog.tsx:186"
+      ],
+      "state": "draft",
+      "translation": "Prüfen …"
+    },
+    "rVY1Q_6m": {
+      "source": "The selection changed. Check it again.",
+      "where": [
+        "src/fileDialog.tsx:187"
+      ],
+      "state": "draft",
+      "translation": "Geänderte Auswahl erneut prüfen."
+    },
+    "5yjq-nR1": {
+      "source": "Choose a different file.",
+      "where": [
+        "src/fileDialog.tsx:188"
+      ],
+      "state": "draft",
+      "translation": "Andere Datei wählen."
+    },
+    "LmsvZL-n": {
+      "source": "Can’t open this folder",
+      "where": [
+        "src/fileDialog.tsx:189",
+        "src/fileDialog.tsx:329",
+        "src/files.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "Dieser Ordner kann nicht geöffnet werden"
+    },
+    "ee6Z8Kcz": {
+      "source": "The disk didn’t respond. Try again.",
+      "where": [
+        "src/fileDialog.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "Laufwerk antwortet nicht. Erneut versuchen."
+    },
+    "oCVNyYaI": {
+      "source": "Check the destination again.",
+      "where": [
+        "src/fileDialog.tsx:191"
+      ],
+      "state": "draft",
+      "translation": "Ziel erneut prüfen."
+    },
+    "D8gbKpYf": {
+      "source": "Choose at most {$limit} files.",
+      "where": [
+        "src/fileDialog.tsx:192"
+      ],
+      "state": "draft",
+      "translation": "Höchstens {$limit} Dateien wählen."
+    },
+    "U0JEdGer": {
+      "source": "Select the files again.",
+      "where": [
+        "src/fileDialog.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "Dateien erneut wählen."
+    },
+    "0gIqZwj-": {
+      "source": "File Type",
+      "where": [
+        "src/fileDialog.tsx:248"
+      ],
+      "state": "draft",
+      "translation": "Dateityp"
+    },
+    "kXd_Nha0": {
+      "source": "All Files",
+      "where": [
+        "src/fileDialog.tsx:252"
+      ],
+      "state": "draft",
+      "translation": "Alle Dateien"
+    },
+    "N4OXxEV3": {
+      "source": "Open Folder",
+      "where": [
+        "src/fileDialog.tsx:270",
+        "src/fileDialog.tsx:357"
+      ],
+      "state": "draft",
+      "translation": "Ordner öffnen"
+    },
+    "5k0NLbvZ": {
+      "source": "Review",
+      "where": [
+        "src/fileDialog.tsx:270"
+      ],
+      "state": "draft",
+      "translation": "Prüfen"
+    },
+    "tfDRzkOf": {
+      "source": "Save",
+      "where": [
+        "src/fileDialog.tsx:270",
+        "src/fileDialogWindow.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "Sichern"
+    },
+    "xVhL_N_u": {
+      "source": "Places",
+      "where": [
+        "src/fileDialog.tsx:311",
+        "src/files.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "Orte"
+    },
+    "4zLtBzbQ": {
+      "source": "Opening folder…",
+      "where": [
+        "src/fileDialog.tsx:329",
+        "src/files.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "Ordner wird geöffnet …"
+    },
+    "Aovm5Q_4": {
+      "source": "Filtering…",
+      "where": [
+        "src/fileDialog.tsx:330"
+      ],
+      "state": "draft",
+      "translation": "Filtern …"
+    },
+    "4TVVsSme": {
+      "source": "No matches",
+      "where": [
+        "src/fileDialog.tsx:330",
+        "src/files.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "Keine Treffer"
+    },
+    "TIDZXOLg": {
+      "source": "This folder is empty",
+      "where": [
+        "src/fileDialog.tsx:330",
+        "src/files.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "Dieser Ordner ist leer"
+    },
+    "HjG62joB": {
+      "source": {
+        "match": [
+          "selectedCount"
+        ],
+        "one": "{$selectedCount} item selected",
+        "other": "{$selectedCount} items selected"
+      },
+      "where": [
+        "src/fileDialog.tsx:352",
+        "src/files.tsx:94"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "selectedCount"
+        ],
+        "one": "{$selectedCount} Objekt ausgewählt",
+        "other": "{$selectedCount} Objekte ausgewählt"
+      }
+    },
+    "f3sj6m6V": {
+      "source": "Choose a file",
+      "where": [
+        "src/fileDialog.tsx:353"
+      ],
+      "state": "draft",
+      "translation": "Datei auswählen"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/fileDialog.tsx:354",
+        "src/saveActions.tsx:167"
+      ],
+      "state": "draft",
+      "translation": "Abbrechen"
+    },
+    "fsKpF-Qu": {
+      "source": "Replace File?",
+      "where": [
+        "src/fileDialog.tsx:369"
+      ],
+      "state": "draft",
+      "translation": "Datei ersetzen?"
+    },
+    "yQLMlJRl": {
+      "source": "“{$fileName}” already exists in {$fullPath}. Replacing it will erase its current contents.",
+      "where": [
+        "src/fileDialog.tsx:370"
+      ],
+      "state": "draft",
+      "translation": "„{$fileName}“ ist in „{$fullPath}“ bereits vorhanden. Beim Ersetzen geht der bisherige Inhalt verloren."
+    },
+    "fqSfXY2t": {
+      "source": "Replace",
+      "where": [
+        "src/fileDialog.tsx:371"
+      ],
+      "state": "draft",
+      "translation": "Ersetzen"
+    },
+    "MhEDzZlQ": {
+      "source": "Save from {$name}",
+      "where": [
+        "src/fileDialogWindow.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "Aus „{$name}“ sichern"
+    },
+    "vqiIhfbI": {
+      "source": "Open in {$name}",
+      "where": [
+        "src/fileDialogWindow.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "In „{$name}“ öffnen"
+    },
+    "598XO1hq": {
+      "source": "Opening…",
+      "where": [
+        "src/files.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "Wird geöffnet …"
+    },
+    "jqzUyMi-": {
+      "source": "Unavailable",
+      "where": [
+        "src/files.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Nicht verfügbar"
+    },
+    "lX1IJYBd": {
+      "source": "Sorting by size…",
+      "where": [
+        "src/files.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "Nach Größe sortieren …"
+    },
+    "q72xV-AB": {
+      "source": "Sorting by date…",
+      "where": [
+        "src/files.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "Nach Datum sortieren …"
+    },
+    "YMwvW5zo": {
+      "source": "Sort stopped. Showing name order.",
+      "where": [
+        "src/files.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "Sortierung gestoppt. Nach Namen sortiert."
+    },
+    "wbQ98Lys": {
+      "source": "Some details unavailable",
+      "where": [
+        "src/files.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "Einige Angaben fehlen"
+    },
+    "TQ-bAXky": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} item",
+        "other": "{$count} items"
+      },
+      "where": [
+        "src/files.tsx:95"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} Objekt",
+        "other": "{$count} Objekte"
+      }
+    },
+    "6YtxFjtz": {
+      "source": "Name",
+      "where": [
+        "src/filesTable.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "Name"
+    },
+    "tgWuMBYi": {
+      "source": "Modified",
+      "where": [
+        "src/filesTable.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "Geändert"
+    },
+    "YIDRsnGW": {
+      "source": "…",
+      "where": [
+        "src/filesTable.tsx:55",
+        "src/filesTable.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "…"
+    },
+    "Ef7StMIK": {
+      "source": "Unknown",
+      "where": [
+        "src/filesTable.tsx:56",
+        "src/filesTable.tsx:58",
+        "src/filesTable.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "Unbekannt"
+    },
+    "Cj2Gtdnw": {
+      "source": "Size",
+      "where": [
+        "src/filesTable.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Größe"
+    },
+    "h47p9LbO": {
+      "source": "—",
+      "where": [
+        "src/filesTable.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "—"
+    },
+    "KSCnVQSs": {
+      "source": "Kind",
+      "where": [
+        "src/filesTable.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Art"
+    },
+    "kNqMMdfv": {
+      "source": "Folder",
+      "where": [
+        "src/filesTable.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Ordner"
+    },
+    "KLXi-rZH": {
+      "source": "Symbolic link",
+      "where": [
+        "src/filesTable.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "Symbolischer Link"
+    },
+    "CcK-Ft_X": {
+      "source": "PDF",
+      "where": [
+        "src/filesTable.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "PDF"
+    },
+    "jumlv71V": {
+      "source": "JPEG",
+      "where": [
+        "src/filesTable.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "JPEG"
+    },
+    "QYvhhqD7": {
+      "source": "ZIP",
+      "where": [
+        "src/filesTable.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "ZIP"
+    },
+    "u6Hp4NSJ": {
+      "source": "Markdown",
+      "where": [
+        "src/filesTable.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "Markdown"
+    },
+    "xeiujyTX": {
+      "source": "Text",
+      "where": [
+        "src/filesTable.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "Text"
+    },
+    "fUbSaQKD": {
+      "source": "GPX",
+      "where": [
+        "src/filesTable.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "GPX"
+    },
+    "6N5Lt-yR": {
+      "source": "CSV",
+      "where": [
+        "src/filesTable.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "CSV"
+    },
+    "xuQc2MMB": {
+      "source": "PNG",
+      "where": [
+        "src/filesTable.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "PNG"
+    },
+    "p8IXMDOL": {
+      "source": "AVIF",
+      "where": [
+        "src/filesTable.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "AVIF"
+    },
+    "JpWn8Ifs": {
+      "source": "SVG",
+      "where": [
+        "src/filesTable.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "SVG"
+    },
+    "MK0iF4-g": {
+      "source": "WebP",
+      "where": [
+        "src/filesTable.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "WebP"
+    },
+    "wRkP2dgp": {
+      "source": "GIF",
+      "where": [
+        "src/filesTable.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "GIF"
+    },
+    "pfV8qlzg": {
+      "source": "File",
+      "context": "file kind",
+      "note": "Regular file in the Kind column.",
+      "where": [
+        "src/filesTable.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "Datei"
+    },
+    "_IX_7x3-": {
+      "source": "Other",
+      "where": [
+        "src/filesTable.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "Andere"
+    },
+    "UxKoFfFM": {
+      "source": "Navigation",
+      "where": [
+        "src/filesToolbar.tsx:50"
+      ],
+      "state": "draft",
+      "translation": "Navigation"
+    },
+    "osj-gbrr": {
+      "source": "Show Simple Dialog",
+      "where": [
+        "src/filesToolbar.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Einfachen Dialog anzeigen"
+    },
+    "9WM4vBdW": {
+      "source": "Save As",
+      "where": [
+        "src/saveActions.tsx:130",
+        "src/saveActions.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "Sichern als"
+    },
+    "YvwwqCOX": {
+      "source": "Where",
+      "where": [
+        "src/saveActions.tsx:150",
+        "src/saveActions.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "Ort"
+    },
+    "_cV6MfWV": {
+      "source": "Browse…",
+      "where": [
+        "src/saveActions.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Suchen …"
+    },
+    "eymLqdQU": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Copying {$count} item",
+        "other": "Copying {$count} items"
+      },
+      "where": [
+        "src/transferQueue.ts:347"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} Objekt wird kopiert",
+        "other": "{$count} Objekte werden kopiert"
+      }
+    },
+    "ks91fkxG": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Moving {$count} item",
+        "other": "Moving {$count} items"
+      },
+      "where": [
+        "src/transferQueue.ts:348"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} Objekt wird bewegt",
+        "other": "{$count} Objekte werden bewegt"
+      }
+    },
+    "YWVJYS3U": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Transferring {$count} item",
+        "other": "Transferring {$count} items"
+      },
+      "where": [
+        "src/transferQueue.ts:349"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} Objekt wird übertragen",
+        "other": "{$count} Objekte werden übertragen"
+      }
+    }
+  }
+}

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T01:20Z
+updated: 2026-12-27T06:25Z
 parent: T1717
 ---
 
@@ -19,8 +19,8 @@ That thread carries the sound of Bluetooth devices. Our own image test asks for 
 
 ## Done when
 
-- [ ] It is known why the request gets lost, from the source and from a trial that shows it
-- [ ] Repaired in the smallest way, and 60 quick restarts on the test PC leave no thread without priority
+- [x] It is known why the request gets lost, from the source and from a trial that shows it
+- [x] Repaired in the smallest way, and 60 quick restarts on the test PC leave no thread without priority
 - [ ] If the fault is another project's, its row is in os/docs/upstream.md
 
 ## Log
@@ -41,3 +41,8 @@ That thread carries the sound of Bluetooth devices. Our own image test asks for 
   - Checked in a container; not in an image.
 - 2026-12-26T23:08Z The repair is read: WirePlumber gets the setting that the sound server has, and the image test reads in WirePlumber's own log that both of its parts have it. It goes in with the next joint branch, then 60 restarts on the test PC.
 - 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).
+- 2026-12-27T03:55Z checked: It is known why the request gets lost, from the source and from a trial that shows it
+- 2026-12-27T03:55Z On main with the eighth joint branch: WirePlumber asks the priority service itself, as the sound server does, and the image test holds it over repeated restarts. Left: 60 restarts on the test PC, with the next image.
+- 2026-12-27T06:25Z checked: Repaired in the smallest way, and 60 quick restarts on the test PC leave no thread without priority
+- 2026-12-27T06:25Z On the test PC with main's image 1.20261227.6353: 60 quick restarts of the sound servers, none left a sound thread without its priority, and the priority service was not restarted once.
+  - Open: item 3, the row in the list of patches for other projects.

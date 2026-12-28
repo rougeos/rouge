@@ -1,21 +1,17 @@
 //! The connection to the session's bus. Two things are done where a message is read, and not after:
 //!
-//! - **It is measured before it is kept.** The bus library holds up to 128 MB for one message. Here a
-//!   body past `LONGEST` is read past, and the library gets the message without it. So its sender is
-//!   refused like any other whose arguments do not fit.
-//! - **What a module waits for goes to it in one queue**, in the order the bus has it (the file
-//!   dialogs, and what keeps the screen on): the front end's calls, answers, and who holds which name.
-//!   So a `Close` right behind its request, or a name that changes hands before an answer, is never
-//!   seen the other way around. Nobody else's message is in it (each has its `Gate`), so nobody else
-//!   can fill it: then nothing more would be read.
-use std::fmt::Display;
+//! - **It is measured before it is kept.** The bus library holds up to 128 MB for one message. Here the
+//!   body of one past `LONGEST` is read past, and the library gets the message without it. So its sender
+//!   is refused like any other whose arguments do not fit.
+//! - **The program may take it** (`Takes`), in the order the bus has it. What it does not take is the
+//!   library's.
+use std::fmt::{Debug, Display};
 use std::io;
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::sync::mpsc;
 use zbus::{Connection, Message};
 use zbus::address::Address;
 use zbus::address::transport::{Transport, UnixSocket};
@@ -24,10 +20,8 @@ use zbus::connection::socket::{ReadHalf, Socket, Split};
 use zbus::export::async_trait::async_trait;
 use zbus::fdo::ConnectionCredentials;
 
-use crate::{awake, dialogs};
-
-/// The longest arguments that are kept. Files takes 512 KB, and asking it adds some words to an app's
-/// own: less than this leaves for them.
+/// The longest message that is kept, its header and its arguments together. Files takes 512 KB, and
+/// asking it adds some words to an app's own: less than this leaves for them.
 const LONGEST: usize = 511 * 1024;
 /// How much of a message that is not kept is read at a time.
 const PASSED: usize = 64 * 1024;
@@ -40,20 +34,20 @@ const UNTIL_SENT: Duration = Duration::from_secs(10);
 /// The bus's own name, as the sender of what it says itself.
 pub const BUS: &str = "org.freedesktop.DBus";
 
-/// Where the messages go that a module waits for: what its gate admits, to its queue.
-#[derive(Debug, Clone)]
-pub struct Ways {
-    pub dialogs: (dialogs::Gate, mpsc::Sender<dialogs::Event>),
-    pub awake: (awake::Gate, mpsc::Sender<awake::Event>),
+/// The program's own look at each message, before the bus library's.
+#[async_trait]
+pub trait Takes: Debug + Send + Sync + 'static {
+    /// Whether the program took it. While this waits, nothing more is read from the bus.
+    async fn take(&mut self, message: &Message) -> bool;
 }
 
 /// A connection still to be built.
-pub async fn connect(ways: Ways) -> Result<Builder<'static>, Box<dyn std::error::Error>> {
+pub async fn connect(takes: impl Takes) -> Result<Builder<'static>, Box<dyn std::error::Error>> {
     let address = Address::session()?;
     let Transport::Unix(unix) = address.transport() else { return Err(not_ours(&address)) };
     let UnixSocket::File(path) = unix.path() else { return Err(not_ours(&address)) };
     let (read, write) = UnixStream::connect(path).await?.into_split();
-    let read = Read { messages: Measured { socket: read, early: Vec::new(), early_files: Vec::new(), left: 0, passed: 0 }, ways };
+    let read = Read { messages: Measured { socket: read, early: Vec::new(), early_files: Vec::new(), left: 0, passed: 0 }, takes };
     Ok(Builder::socket(Halves(read, write)))
 }
 
@@ -61,45 +55,34 @@ fn not_ours(address: &impl Display) -> Box<dyn std::error::Error> {
     format!("the session's bus is not a socket with a path: {address}").into()
 }
 
-struct Halves(Read, OwnedWriteHalf);
+struct Halves<T>(Read<T>, OwnedWriteHalf);
 
-impl Socket for Halves {
-    type ReadHalf = Read;
+impl<T: Takes> Socket for Halves<T> {
+    type ReadHalf = Read<T>;
     type WriteHalf = OwnedWriteHalf;
 
-    fn split(self) -> Split<Read, OwnedWriteHalf> {
+    fn split(self) -> Split<Read<T>, OwnedWriteHalf> {
         Split::new(self.0, self.1)
     }
 }
 
 /// What the bus library reads from.
 #[derive(Debug)]
-struct Read {
+struct Read<T> {
     messages: Measured,
-    ways: Ways,
+    takes: T,
 }
 
 #[async_trait]
-impl ReadHalf for Read {
+impl<T: Takes> ReadHalf for Read<T> {
     /// Called for whole messages, once the greeting is over.
     async fn receive_message(&mut self, number: u64, early: &mut Vec<u8>, early_files: &mut Vec<OwnedFd>) -> zbus::Result<Message> {
         self.messages.early.append(early);
         self.messages.early_files.append(early_files);
         loop {
             let message = self.messages.receive_message(number, &mut Vec::new(), &mut Vec::new()).await?;
-            let Ways { dialogs: (dialogs, to_dialogs), awake: (awake, to_awake) } = &self.ways;
-            // Both are asked: a request's path, its `Close`, and another front end are for both.
-            let for_awake = awake.admit(&message, dialogs.front_end().as_deref());
-            let for_dialogs = dialogs.admit(&message);
-            if for_awake.is_none() && for_dialogs.is_none() {
+            if !self.takes.take(&message).await {
                 return Ok(message);
-            }
-            // When one of them is gone the program is ending.
-            if let Some(event) = for_awake {
-                let _ = to_awake.send(event).await;
-            }
-            if let Some(event) = for_dialogs {
-                let _ = to_dialogs.send(event).await;
             }
         }
     }
@@ -185,7 +168,7 @@ impl Measured {
                 self.passed = size.header.saturating_add(size.body);
                 continue;
             }
-            if size.body > LONGEST {
+            if size.header.saturating_add(size.body) > LONGEST {
                 if let Some(body) = buffer.get_mut(4..8) {
                     body.fill(0);
                 }
@@ -275,7 +258,8 @@ mod tests {
 
     #[test]
     fn a_body_that_is_too_long_is_not_kept() {
-        let longest = LONGEST.checked_sub(5).expect("room"); // its length, and the zero at its end
+        // Without the header (their names are of one length), the text's own length, and the zero at its end.
+        let longest = LONGEST - Size::of(call("Longest", "").first_chunk().expect("a start")).header - 5;
         let sent = [call("Short", "a"), call("Longest", &"b".repeat(longest)), call("TooLong", &"c".repeat(longest + 1)), call("Huge", &"d".repeat(3_000_000)), call("After", "e")].concat();
         for early in [0, 7, 40, 700_000] {
             let got = received(&sent, early);

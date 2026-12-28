@@ -27,7 +27,7 @@ interface QuickLookContentProps {
   readonly item: QuickLookItem;
   readonly testID: string | undefined;
   readonly onStep: (by: -1 | 1) => void;
-  readonly onOpen: () => void;
+  readonly onOpen: (() => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -71,7 +71,7 @@ const Name = tiwi.text`
   ms-1.5
   text-sm
   font-semibold
-  truncate
+  truncate-fade
   min-w-0
   flex-1
 `;
@@ -93,7 +93,7 @@ const Stage = tiwi.view`
   gap-3
   w-full
   h-[325px]
-  text-tertiary
+  text-secondary
 `;
 
 const Picture = tiwi(Image)`
@@ -102,7 +102,7 @@ const Picture = tiwi(Image)`
 `;
 
 const Reason = tiwi.text`
-  text-sm
+  text-xs
   text-secondary
 `;
 
@@ -144,7 +144,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
           : undefined}
         <HeaderButton label={t`Previous`} icon={chevronLeft} testID={testID && `${testID}-previous`} onPress={() => onStep(-1)} />
         <HeaderButton label={t`Next`} icon={chevronRight} testID={testID && `${testID}-next`} onPress={() => onStep(1)} />
-        <HeaderButton label={t`Open`} icon={externalLink} testID={testID && `${testID}-open`} onPress={onOpen} />
+        {onOpen ? <HeaderButton label={t`Open`} icon={externalLink} testID={testID && `${testID}-open`} onPress={onOpen} /> : undefined}
       </Header>
       <Stage>
         {failure || (!picture && !thumbnail) ? <Icon icon={kind.startsWith("image/") ? image : fileText} size={64} stroke={1} /> : undefined}

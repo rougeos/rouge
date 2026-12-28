@@ -373,6 +373,10 @@ pub struct Motion {
     pub bounce: f32,
     #[serde(rename = "e", default)]
     pub bezier: Option<[f32; 4]>,
+    /// The purpose is travel (`motion-move`): with Reduce Motion, a change of the element's place
+    /// fades in there (`motion::Plan::travels`). The times alone cannot tell it from a resize.
+    #[serde(default)]
+    pub travel: bool,
 }
 
 /// A tween: a duration in seconds and a CSS cubic Bézier's control points `[x1, y1, x2, y2]`.
@@ -536,12 +540,17 @@ fn one() -> f64 {
 pub enum LoopKind {
     /// One full turn per period.
     Spin,
+    /// A turn per period; where motion is reduced, a slow fade in place instead, since a mark
+    /// of ongoing work reads as stalled when it holds still.
+    Turn,
     /// Opacity down to half and back.
     Pulse,
     /// Scale up by a quarter and back.
     Ping,
     /// Up by a quarter of the element's height and back.
     Bounce,
+    /// Unseen for 50 ms, then seen, once, whatever the period says; also where motion is reduced.
+    Blink,
     /// Back and forth by `to`.
     #[serde(other)]
     Slide,

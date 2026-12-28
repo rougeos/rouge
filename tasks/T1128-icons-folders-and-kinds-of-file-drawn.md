@@ -5,9 +5,8 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-24
-updated: 2026-12-26T11:49Z
-blocked: the owner's choice among the four folders (iteration in this task's thread)
-waiting: the owner
+updated: 2026-12-28T02:39Z
+blocked: Waits for the owner's look at the folder icons (T1907); the kinds of file follow in the same style.
 parent: T775
 preview: canvas kit/t1128-folders: Folder icon: four options
 ---
@@ -25,6 +24,14 @@ One set for the whole desktop: Files, its dialogs, Quick Look and the dock's fol
 
 Apps puts them in Files' real views and judges them there (T1126). The round with the owner stays in T775's thread.
 
+## Choice
+
+Which of the four folder drawings? Withdrawn as it is asked: the owner answered it on the dock's task (T780), so it is written down here and closed.
+
+## Answer
+
+- 2026-12-27T02:13Z wrote: Said by the owner on T780, 2026-12-27, and copied here by the coordinator: "I don't like the folder icon itself. Get the Astra agent that worked on app icons to work on a folder icon to use in dock and in Files app (with special versions for documents, downloads, projects)." None of the four, then: the folder comes with T1907.
+
 ## Thread
 
 - 2026-12-26T11:49Z agent, iteration 1: Four options for the folder, beside the documents you have already seen (Open Preview).
@@ -34,6 +41,7 @@ Apps puts them in Files' real views and judges them there (T1126). The round wit
   - 3 and 4 need our icons to hold more than one color, which is a small addition
   - I would take 4: it has the most detail, and it keeps its parts when selected
   - your turn: which one, or what to change
+- 2026-12-27T02:03Z agent: No need to choose here any more: the folder now comes with T1907, in the style of our app icons, and the kinds of file stay as they are. Thank you!
 
 ## Done when
 
@@ -112,3 +120,12 @@ Apps puts them in Files' real views and judges them there (T1126). The round wit
   - 3 and 4 are the same drawing at 16
   - changed since the coordinator's look: the back of a selected 3 or 4 is a deep shade of the accent instead of the ink on the accent, which would be white on blue
 - 2026-12-26T11:49Z blocked: the owner's choice among the four folders (iteration in this task's thread)
+- 2026-12-27T02:03Z unblocked
+- 2026-12-27T02:13Z asked: Which of the four folder drawings? Withdrawn as it is asked: the owner answered it on the dock's task (T780), so it is written down here and closed.
+- 2026-12-27T02:13Z answered: Said by the owner on T780, 2026-12-27, and copied here by the coordinator: "I don't like the folder icon itself. Get the Astra agent that worked on app icons to work on a folder icon to use in dock and in Files app (with special versions for documents, downloads, projects)." None of the four, then: the folder comes with T1907.
+- 2026-12-27T03:30Z The owner chose a folder for the meantime, in T775's thread (2026-12-27T03:30Z), in their words:
+  - "The 1 line folder is the best for now. We have another agent working on a richer icon."
+  - so Files shows option 1, Line, until T1907's folder is chosen and in
+  - its drawings at 16, 64 and 96 are on kit/t1128-folders, unchanged
+  - the other remark of that message, the pill around a name in the icon view, is for Files' own agent
+- 2026-12-28T02:39Z blocked: Waits for the owner's look at the folder icons (T1907); the kinds of file follow in the same style.
