@@ -13,6 +13,9 @@
   state, and its action turns it with the menu open.
 - `menu-switch.note`: the row right under it begins where its label does, not after the icons.
 - `menu-switch.held`: a disabled one takes no press.
+- `menu-switch.warning`: a disabled line that warns (`isWarning`) is drawn stronger than a disabled one.
+- `menu-switch.detail`: a row's `detail` is drawn, and is what describes the row to an assistive client.
+- `menu-switch.checked-submenu`: a checked row that opens a submenu has both the check and the chevron.
 
 Linux, in the headless session: python3 menu_switch.py. Exit status: the number of failures."""
 import os, subprocess, sys, time
@@ -20,10 +23,11 @@ import os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, find, centre, pointer  # noqa: E402
+from kitapp import App, find, centre, pointer, results_folder, screenshot  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
+from png import read  # noqa: E402
 from reading import bounds, out, node, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "menuSwitch.mjs")
@@ -205,8 +209,40 @@ def look_checks():
         a.stop()
 
 
+def ink(rows, box):
+    """How far the strongest pixel in `box` is from its corner's, which is the menu's surface."""
+    x, y, w, h = [int(v) for v in box]
+    base = rows[y][x]
+    return max(sum(abs(p - q) for p, q in zip(pixel, base)) for row in rows[y:y + h] for pixel in row[x:x + w])
+
+
+def detail_checks():
+    assistive(True)
+    try:
+        a = started({"MENU_DETAIL": "1"})
+        try:
+            client = Client(a.p.pid)
+            click(a, "menu")
+            time.sleep(1.0)
+            a.inspect.idle(5)
+            path = os.path.join(results_folder(), "menu-detail.png")
+            screenshot(a, path)
+            rows = read(path)[2]
+            warns, fades = [ink(rows, bounds(a, f"menu-menu-{v}-label")) for v in ("warns", "fades")]
+            check("menu-switch.warning", warns > fades * 1.3, [warns, fades])
+            row = client.find("Charged")
+            said_of_it = row and client.call(row["path"], "org.freedesktop.DBus.Properties.Get", "org.a11y.atspi.Accessible", "Description")
+            check("menu-switch.detail", "70%" in str(said_of_it) and "70%" in str(node(a, "menu-menu-charged")), [said_of_it])
+            check("menu-switch.checked-submenu", bool(find(a.tree(), "menu-menu-kept-on")) and bool(find(a.tree(), "menu-menu-kept-end")),
+                  [bool(find(a.tree(), "menu-menu-kept-on")), bool(find(a.tree(), "menu-menu-kept-end"))])
+        finally:
+            a.stop()
+    finally:
+        assistive(False)
+
+
 def main():
-    for part in (pointer_checks, released_off_checks, key_checks, reader_checks, look_checks):
+    for part in (pointer_checks, released_off_checks, key_checks, reader_checks, look_checks, detail_checks):
         try:
             part()
         except Exception as e:  # a check that cannot run is a failure, and the others still run
