@@ -84,6 +84,19 @@ if (process.argv[2] === "area") {
       endProgram(told.programs[0].program);
     }
   });
+} else if (process.argv[2] === "windows") {
+  globalThis.__kitShellFeed = 3;
+  const { bringWindow, watchWindows } = await import("../src/index.ts");
+  // Before any line: nothing is said.
+  bringWindow(1);
+  watchWindows((windows) => {
+    process.stdout.write(`SAW ${JSON.stringify(windows ?? null)}\n`);
+    if (windows?.length === 2) {
+      // No number of a window's: the compositor would hear nothing more.
+      [Number.NaN, Infinity, 1.5, -1, 2 ** 60].forEach(bringWindow);
+      bringWindow(windows[1].window);
+    }
+  });
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
   const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
@@ -102,11 +115,15 @@ if (process.argv[2] === "area") {
   });
   say("at first", now ?? null);
 } else {
+  /** All that the last program logged. */
+  let logged = "";
   /** What the program saw of `writes`, each written on its own, and what it said back. */
   const seen = async (writes, program = "program") => {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), program], { stdio: ["ignore", "pipe", "inherit", "pipe"], timeout: 20_000 });
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), program], { stdio: ["ignore", "pipe", "pipe", "pipe"], timeout: 20_000 });
     const closed = once(child, "close");
     let out = "";
+    logged = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (logged += chunk));
     let back = "";
     child.stdout.setEncoding("utf8").on("data", (chunk) => (out += chunk));
     child.stdio[3].setEncoding("utf8").on("data", (chunk) => (back += chunk));
@@ -116,8 +133,9 @@ if (process.argv[2] === "area") {
       await new Promise((done) => setTimeout(done, 20));
     }
     child.stdio[3].end();
-    assert.deepEqual(await closed, [0, null], "the program ends by itself once the feed does");
+    assert.deepEqual(await closed, [0, null], `the program ends by itself once the feed does: ${logged}`);
     const saw = out.split("\n").filter((l) => l.startsWith("SAW ")).map((l) => JSON.parse(l.slice(4)));
+    logged += out.split("\n").filter((l) => !l.startsWith("SAW ")).join("\n");
     return { saw, back };
   };
 
@@ -231,6 +249,36 @@ if (process.argv[2] === "area") {
       undefined,
     ].map((told) => (told === undefined ? null : { apps: [told[0]], programs: told[1], focus: told[2] })));
     assert.equal(back, '{"apps":"ask"}\n{"apps":"ask","id":"com.example.Notes"}\n{"apps":"end","program":7}\n');
+  });
+
+  test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {
+    const mail = { window: 4, id: "com.example.Mail", title: "A private title" };
+    const loose = { window: 9, program: 3, title: "Another private title", front: true };
+    const lines = [
+      { feed: 1 },
+      { focus: null, windows: [] },
+      { focus: null, windows: [loose, mail, null, { window: 5, title: "Of nobody" }, { id: "com.example.Mail" }] },
+      // Only something else changed: nothing is said.
+      { focus: null, capsLock: true, windows: [loose, mail, null, { window: 5, title: "Of nobody" }, { id: "com.example.Mail" }] },
+      // The screen is locked, and open again.
+      { focus: null },
+      { focus: null, windows: [mail] },
+    ].map((l) => `${JSON.stringify(l)}\n`);
+    // A line cut short, as by a fault: it is said that there was one, and nothing of what was in it.
+    const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(300_000)], "windows");
+    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false }];
+    assert.deepEqual(saw, [[], told, null, [told[1]], null]);
+    assert.equal(back, '{"bring":4}\n');
+    assert.match(logged, /not JSON.*\n[^]*no line end/);
+    assert.doesNotMatch(logged, /private/);
+  });
+
+  test("64 windows of 64 programs, with the longest titles, are one line that is read (T2390)", async () => {
+    const each = (of) => Array.from({ length: 64 }, (_, i) => of(i));
+    const windows = each((i) => ({ window: i, program: i, title: "\u{1d54f}".repeat(128) }));
+    const programs = each((i) => ({ program: i, app_id: "a".repeat(255), title: "\u{1d54f}".repeat(512), windows: 1, answers: true }));
+    const { saw } = await seen([`{"feed":1}\n${JSON.stringify({ focus: null, apps: [], programs, windows })}\n`], "windows");
+    assert.equal(saw[0]?.length, 64);
   });
 
   test("a feed of another version is not read", async () => {

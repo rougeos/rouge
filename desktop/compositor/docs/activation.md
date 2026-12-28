@@ -225,10 +225,11 @@ Whoever got the press.
 
 ### What our own side does
 
-- **The renderer has one call added by a patch of ours** (`kit/patches/rune`), for a press or key in an ordinary
-  window. The rest it had **(R)**: it names the last press or release of an ordinary window, and the last
-  press or key of a layer surface. It has a call that gives a layer surface a token for a program it starts, and
-  one that activates a window with a token handed to it. At its first window it reads `XDG_ACTIVATION_TOKEN` and
+- **The renderer has one call added by a patch of ours** (`kit/patches/rune`), which asks for a token with the last
+  press, key or release that the app was sent, whichever of its surfaces had it: a window, a layer surface, a menu
+  out of either. A piece of the shell asks with it too (T2200): the renderer's own call for a layer surface **(R)**
+  names the last press on that surface alone, so an app started from a bar's menu stayed behind. The rest it had: a
+  call that activates a window with a token handed to it. At its first window it reads `XDG_ACTIVATION_TOKEN` and
   removes it from the environment, as the protocol asks, so that what it starts does not inherit it.
 - **The framework hands on the token a launch brings** (`show` in `launches.rs`), with the window it brings
   forward or opens within 10 s. The token of the start itself is one of these: it is taken out of the process's

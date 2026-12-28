@@ -31,7 +31,7 @@ export type {
 export { permissionQuestions } from "./permissionQuestions.ts";
 export type { AskedPermission, PermissionEnd, PermissionQuestion, PermissionQuestions, PermissionSaid } from "./permissionQuestions.ts";
 export { accountsService } from "./accountsService.ts";
-export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService } from "./accountsService.ts";
+export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService, RecoveryKeyOffer } from "./accountsService.ts";
 export { answers, answersService } from "./answersService.ts";
 export type { AnswersList } from "./answersList.ts";
 export type {

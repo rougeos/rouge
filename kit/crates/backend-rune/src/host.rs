@@ -291,6 +291,8 @@ pub struct Host {
     pub(crate) built: Cell<u64>,
     /// What it keeps for Reduce Motion (motion_reduced.rs).
     pub(crate) motion: crate::motion_reduced::State,
+    /// What lands in a frame that moves (at_once.rs).
+    pub(crate) at_once: crate::at_once::State,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
     /// The display server's own word on whether the window is the active one, once it has given
@@ -464,7 +466,8 @@ impl Host {
         }
         // Rune animates a commit only when input in the window caused it, or when asked; a batch from
         // the interface is neither, so it says. What then moves is each element's own choice
-        // (motion.rs). Unmarked batches stay instant, as Rune treats them.
+        // (motion.rs). Unmarked batches stay instant, as Rune treats them; what they changed in a frame
+        // that another one marks is told so by itself (at_once.rs).
         if share.is_animated {
             tx.animated();
             self.motion.was_asked.set(true);
@@ -591,6 +594,8 @@ impl Host {
         let n = b.ops.len() as u64;
         self.program.hear(&b);
         let had_nodes = !self.tree().nodes.is_empty();
+        let is_animated = b.is_moving();
+        self.program.tree.borrow_mut().animate(b.animate);
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
         // are deleted from the tree by it.
@@ -608,7 +613,7 @@ impl Host {
             }
         }
         let touched = self.program.tree.borrow_mut().take_touched();
-        let left = Left { effects, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
+        let left = Left { effects, touched, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
         let is_drawn_again = if let Some(moves) = moves {
             crate::windows::after_batch(self, left, moves);
             self.take_share(tx)
@@ -734,6 +739,7 @@ impl Host {
             let mut edit = TextEdit::new(&i.value);
             edit.set_single_line(!i.multiline);
             edit.set_secure(i.secure);
+            edit.set_revealed(i.revealed);
             self.editors.insert(id, edit);
         }
         if self.editors.contains_key(&id) {
@@ -856,6 +862,7 @@ impl Host {
             Effect::InputConfigured(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.set_secure(i.secure);
+                    e.set_revealed(i.revealed);
                     e.set_single_line(!i.multiline);
                 }
             }

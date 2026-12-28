@@ -1,5 +1,19 @@
-import type { AppSource } from "@rouge-kit/system";
+import type { AppSource, CatalogueOf } from "@rouge-kit/system";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
+
+// FlatPort's hardware result describes a past test. Even a matching
+// version and architecture cannot identify the current build (T851).
+export interface FlatPortValidation {
+  readonly wayland: "native" | "xwayland-required";
+  readonly sandbox: "strict" | "disclosed";
+  readonly disclosures: readonly string[];
+  readonly tested?: {
+    readonly tier: "gold" | "silver" | "compatible";
+    readonly version: string;
+    readonly architectures: readonly ("x86_64" | "aarch64")[];
+    readonly date: string;
+  };
+}
 
 /** One record per Flatpak bundle. A component's desktop ID cannot identify a build. */
 export interface CatalogEntry {
@@ -10,6 +24,12 @@ export interface CatalogEntry {
   readonly categoryLabel?: string;
   readonly summary?: string;
   readonly description?: string;
+  /** The reader attaches the marks from Text, never from the component. */
+  readonly flatport?: {
+    readonly catalog: CatalogueOf;
+    readonly bundle: string;
+    readonly details: FlatPortValidation;
+  };
   /** AppStream icon declarations. An omitted scale means one. */
   readonly artwork?: readonly {
     readonly type: string;
@@ -25,7 +45,8 @@ interface Icon {
   readonly name: string;
 }
 
-export interface Listing extends Omit<CatalogEntry, "artwork"> {
+export interface Listing extends Omit<CatalogEntry, "artwork" | "flatport"> {
+  readonly flatport?: FlatPortValidation;
   /** The catalog and bundle primary key when read from the search index. */
   readonly indexKey?: string;
   /** Uncontested scale-one leaves in the source's icon folders. The files may be missing. */
@@ -46,11 +67,22 @@ export function catalogMarks(source: AppSource) {
   return { source: sourceMark.value, catalog: mark.value };
 }
 
+// List contains only image sources. T1600 checks FlatPort's address and
+// keys on Refresh. Text checks the catalog's recorded supplier (T516).
+// A title, an installed origin or a name in AppStream proves none of this.
+export function isFlatPort(source: AppSource) {
+  return source.name === "flatport" && source.isOurs === false;
+}
+
 // The same source name can later lead to a different address, even
 // for an offer with the same app ID, branch and commit.
 export function catalogSelection(row: Listing) {
   const marks = catalogMarks(row.origin);
   return marks && { id: row.id, offer: { source: row.source }, sourceMark: marks.source };
+}
+
+export function isCachedIconName(name: unknown): name is string {
+  return typeof name === "string" && /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,250}\.png$/.test(name);
 }
 
 // Take the cached name directly from the declaration. Keep claims
@@ -60,7 +92,7 @@ function declaredIcons(entry: CatalogEntry, owners: Map<string, string | undefin
   const icons = new Map<string, Icon>();
   for (const { type, name, width, height, scale = 1 } of entry.artwork) {
     if (type !== "cached" || scale !== 1 || (width !== 64 && width !== 128) || height !== width ||
-        typeof name !== "string" || !/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,250}\.png$/.test(name)) continue;
+        !isCachedIconName(name)) continue;
     const path = `${width}/${name}`;
     owners.set(path, owners.has(path) && owners.get(path) !== entry.bundle ? undefined : entry.bundle);
     icons.set(path, { size: width, name });
@@ -73,7 +105,9 @@ function declaredIcons(entry: CatalogEntry, owners: Map<string, string | undefin
 export function resolveListings(source: AppSource, architecture: string, entries: readonly CatalogEntry[]) {
   const apps = new Map<string, Map<string, Listing | undefined>>();
   const owners = new Map<string, string | undefined>();
-  if (catalogMarks(source)) {
+  const marks = catalogMarks(source);
+  if (marks) {
+    const acceptsTests = isFlatPort(source) && (architecture === "x86_64" || architecture === "aarch64");
     for (const entry of entries) {
       const [kind, id, arch, branch, extra] = entry.bundle.split("/");
       if (kind !== "app" || !id || !arch || arch !== architecture || !branch || extra !== undefined || /\s/.test(entry.bundle)) {
@@ -85,10 +119,15 @@ export function resolveListings(source: AppSource, architecture: string, entries
         apps.set(id, branches);
       }
       const artwork = declaredIcons(entry, owners);
+      const record = entry.flatport;
+      const flatport = acceptsTests && record?.catalog?.source === source.name &&
+        record.catalog.sourceMark === marks.source && record.catalog.catalogueMark === marks.catalog &&
+        record.bundle === entry.bundle ? record.details : undefined;
       const previous = branches.get(branch);
       if (!branches.has(branch)) {
         const { bundle, name, publisher, categoryLabel, summary, description } = entry;
-        branches.set(branch, { bundle, name, publisher, categoryLabel, summary, description, artwork, origin: source, source: source.name, id, branch });
+        branches.set(branch, { bundle, name, publisher, categoryLabel, summary, description,
+          artwork, flatport, origin: source, source: source.name, id, branch });
       } else if (previous && (previous.name !== entry.name || previous.summary !== entry.summary ||
           previous.publisher !== entry.publisher || previous.categoryLabel !== entry.categoryLabel ||
           previous.description !== entry.description || previous.artwork.length !== artwork.length ||
@@ -96,6 +135,10 @@ export function resolveListings(source: AppSource, architecture: string, entries
         // Trial rule: conflicting copies supply no details. Keep the branch
         // present so search cannot silently promote a different build.
         branches.set(branch, undefined);
+      } else if (previous?.flatport && JSON.stringify(previous.flatport) !== JSON.stringify(flatport)) {
+        // A disagreement about the test alone cannot change the offer or
+        // its place in search. No later copy can restore the disputed test.
+        branches.set(branch, { ...previous, flatport: undefined });
       }
     }
   }
@@ -124,11 +167,17 @@ export function resolveListings(source: AppSource, architecture: string, entries
 
 export function prepareListings(source: AppSource, architecture: string, entries: readonly CatalogEntry[]) {
   const { apps, rows } = resolveListings(source, architecture, entries);
+  const isCurrent = (store: StoreInventoryController) => !store.isStale &&
+    store.inventory?.sources.includes(source) &&
+    !store.inventory.sources.some(other => other !== source && other.name === source.name);
   return {
     rowsFor(store: StoreInventoryController): readonly Listing[] {
-      return !store.isStale && store.inventory?.sources.includes(source) ? rows : [];
+      return isCurrent(store) ? rows : [];
     },
     offeredFor(store: StoreInventoryController): Listing | undefined {
+      if (!isCurrent(store)) {
+        return undefined;
+      }
       const offer = listedOffer(store, source);
       return offer && apps.get(offer.id)?.get(offer.branch);
     },

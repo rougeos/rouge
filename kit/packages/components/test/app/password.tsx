@@ -61,6 +61,7 @@ const said = (password: Password) => `${password.isEmpty ? "empty" : "filled"}${
 const App: FC = () => {
   const [isOpen, setIsOpen] = useState(true);
   const [isDisabled, setIsDisabled] = useState(false);
+  const [isRevealed, setIsRevealed] = useState(false);
   const [plain, setPlain] = useState("");
   const [heard, setHeard] = useState<readonly string[]>([]);
   const [expired, setExpired] = useState<readonly string[]>([]);
@@ -79,11 +80,11 @@ const App: FC = () => {
           <Field testID="plain" role="textbox" aria-label="Plain" spelling="off" value={plain} keys={["Escape"]} onChangeText={setPlain} />
           <Field testID="asks" role="textbox" aria-label="Asks" spelling="off" keys={KEYS} onKeyDown={hearAt("asks")} />
           <Field
-            testID="first" role="textbox" aria-label="First" password={first} disabled={isDisabled}
+            testID="first" role="textbox" aria-label="First" password={first} revealed={isRevealed} disabled={isDisabled}
             keys={KEYS} onKeyDown={hearAt("first")}
             onChangeText={text => hear("text", text)} onSubmit={text => hear("submit", text)}
           />
-          <PasswordInput testID="second" label="Second" password={second} onSubmit={() => hear("second", "submit")} />
+          <PasswordInput testID="second" label="Second" password={second} isRevealed={isRevealed} onSubmit={() => hear("second", "submit")} />
           <Field testID="third" role="textbox" aria-label="Third" password={third} disabled={isDisabled} onSubmit={text => hear("third", `submit(${text})`)} />
         </>
       ) : undefined}
@@ -91,12 +92,15 @@ const App: FC = () => {
         <Button testID="do-close" onPress={() => setIsOpen(false)}>Close</Button>
         <Button testID="do-disable" onPress={() => setIsDisabled(before => !before)}>Disable</Button>
         <Button testID="do-clear" onPress={() => [first, second, third].forEach(password => password.clear())}>Clear</Button>
+        <Button testID="do-reveal" onPress={() => setIsRevealed(before => !before)}>Reveal</Button>
         <Button testID="do-focus" onPress={() => first.focus()}>Focus</Button>
         <Button testID="do-forget" onPress={() => setHeard([])}>Forget</Button>
+        <Button testID="do-fill-hangul" onPress={() => setPlain("비밀번호열쇠")}>Hangul</Button>
         <Button testID="do-fill-1023" onPress={() => setPlain("k".repeat(1023))}>1,023</Button>
         <Button testID="do-fill-1025" onPress={() => setPlain("k".repeat(1025))}>1,025</Button>
       </Row>
       <Out id="open" value={isOpen ? "yes" : "no"} />
+      <Out id="revealed" value={isRevealed ? "yes" : "no"} />
       <Out id="disabled" value={isDisabled ? "yes" : "no"} />
       <Out id="first" value={said(first)} />
       <Out id="second" value={said(second)} />
