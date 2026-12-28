@@ -154,6 +154,10 @@ fn each_windows_commands_are_kept_whole_for_the_inspect_interface() {
     // Two windows publish in one batch: each has its own, until it is gone.
     apply(&mut t, r#"[["c",1,"window",{}],["a",0,1,0],["c",2,"window",{}],["a",0,2,0],["cm",{"menus":["one"]},1],["cm",{"menus":["two"]},2]]"#);
     assert_eq!((t.commands_in(1), t.commands_in(2)), (&json!({"menus": ["one"]}), &json!({"menus": ["two"]})));
+    // One that has none any more says so.
+    apply(&mut t, r#"[["cm",null,2]]"#);
+    assert_eq!((t.commands_in(2), t.commands_kept(2).as_deref()), (&json!({"commands": []}), Some(&json!({"commands": []}))));
+    apply(&mut t, r#"[["cm",{"menus":["two"]},2]]"#);
     // One that was taken out has its own for as long as it stays on the screen.
     apply(&mut t, r#"[["d",0,1]]"#);
     assert_eq!(t.commands_in(1), &json!({"menus": ["one"]}));

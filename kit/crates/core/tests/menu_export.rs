@@ -67,6 +67,7 @@ fn a_shortcut_is_in_the_interface_s_words() {
         ("Mod+N", vec!["Super N"], vec!["Control N"]),
         ("Ctrl+Alt+Shift+Up", vec!["Control Alt Shift Up"], vec!["Control Alt Shift Up"]),
         ("Ctrl+Mod+F", vec!["Control Super F"], vec!["Control F"]),
+        ("Mod+Shift+Ctrl+F", vec!["Super Shift Control F"], vec!["Control Shift F"]),
         ("Mod+K Mod+S", vec!["Super K", "Super S"], vec!["Control K", "Control S"]),
         ("Mod++", vec!["Super plus"], vec!["Control plus"]),
         ("Mod+-", vec!["Super minus"], vec!["Control minus"]),
@@ -88,17 +89,16 @@ fn what_is_no_item_is_left_out() {
 }
 
 #[test]
-fn only_what_somebody_looks_at_is_told() {
+fn what_an_item_says_is_told_of_the_menu_it_is_in() {
     let old = Item::read(&menus("File", json!({}), json!({ "isChecked": true })));
     let new = Item::read(&menus("Fichier", json!({ "isEnabled": false }), json!({ "shortcut": "Mod+L" })));
-    let told = |open: &[i32]| Changed::between(&old, &new, &|id| open.contains(&id));
-    let title = || (7, says([("label", text("Fichier"))]), vec![]);
-    assert_eq!(told(&[]), Changed::default());
-    assert_eq!(told(&[BAR]), Changed { says: vec![title()], items: vec![] });
-    assert_eq!(told(&[BAR, 7]).says, [title(), (8, says([("enabled", Said::Is(false))]), vec![])]);
+    let told = |menu: i32| Changed::between(old.find(menu).unwrap(), new.find(menu).unwrap());
+    let says_now = |item: (i32, Says, Vec<&'static str>)| Changed { is_another_list: false, says: vec![item] };
+    assert_eq!(told(BAR), says_now((7, says([("label", text("Fichier"))]), vec![])));
+    assert_eq!(told(7), says_now((8, says([("enabled", Said::Is(false))]), vec![])));
+    assert_eq!(told(10), Changed::default());
     let large = (13, says([("shortcut", Said::Strokes(vec![vec!["Super".into(), "L".into()]]))]), vec!["toggle-state", "toggle-type"]);
-    assert_eq!(told(&[12]).says, [large]);
-    assert_eq!(Changed::between(&new, &new, &|_| true), Changed::default());
+    assert_eq!(told(12), says_now(large));
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn a_menu_with_other_items_is_read_anew() {
         json!([command(2, "Two", json!({})), command(3, "Three", json!({})), command(4, "Four", json!({}))]),
     ] {
         let new = list(items);
-        assert_eq!(Changed::between(&old, &new, &|_| true), Changed { says: vec![], items: vec![1] });
-        assert_eq!(Changed::between(&old, &new, &|id| id == BAR), Changed::default());
+        assert_eq!(Changed::between(old.find(1).unwrap(), new.find(1).unwrap()), Changed { is_another_list: true, says: vec![] });
+        assert_eq!(Changed::between(&old, &new), Changed::default());
     }
 }

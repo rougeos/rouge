@@ -5,10 +5,11 @@
 //   [{"key":"a","isBold":false,"canErase":true}]     {"ran":["a bold"]}
 //
 // One with `hasMenus: false` has none, and one with `hasCommands: false` says nothing of commands at all. Of two with
-// the same `id` the later is shown in the first one's window.
+// the same `id` the later is shown in the first one's window. One with `isShown: false` is closed for now, and one with
+// `isLoose` is in no `<Window>`. `count`: a menu with that many items more.
 import { rmSync } from "node:fs";
 import { createServer } from "node:net";
-import { useEffect, useState, type FC } from "react";
+import { Fragment, useEffect, useState, type FC } from "react";
 import { command, CommandWindow, defineShortcuts, item, separator, submenu, useCommandHandler, useCommandRegistry, type MenuBarMenu } from "@rouge-kit/commands";
 import { WindowFrame } from "@rouge-kit/components";
 import { instantly, render, Window } from "@rouge-kit/react";
@@ -25,6 +26,9 @@ interface Said {
   readonly canErase?: boolean;
   readonly hasMenus?: boolean;
   readonly hasCommands?: boolean;
+  readonly isShown?: boolean;
+  readonly isLoose?: boolean;
+  readonly count?: number;
 }
 
 const SOCK = process.env.MENUS_SOCK ?? "";
@@ -77,7 +81,9 @@ const Shown: FC<{ readonly said: Said }> = props => {
 
 const Content: FC<{ readonly said: Said }> = props => {
   const { said } = props;
-  const registry = useCommandRegistry(KEYMAP, said.hasMenus === false ? [] : MENUS);
+  const { hasMenus = true, count = 0 } = said;
+  const many = { title: "Many", items: Array.from({ length: count }, () => item(Erase)) };
+  const registry = useCommandRegistry(KEYMAP, [...(hasMenus ? MENUS : []), ...(count ? [many] : [])]);
   return (
     <CommandWindow registry={registry}>
       <Handlers said={said} />
@@ -91,12 +97,15 @@ const App: FC = () => {
   useEffect(() => {
     fromSocket.set = setWindows;
   }, []);
-  return windows.map((said) => (
-    <Window key={said.key} id={said.id ?? said.key} title={`Window ${said.key}`} minSize={MIN} initialSize={SIZE}
-      onClose={() => setWindows((now) => now.filter((other) => other.key !== said.key))}>
-      {said.hasCommands === false ? <Shown said={said} /> : <Content said={said} />}
-    </Window>
-  ));
+  return windows.map((said) => {
+    const content = said.hasCommands === false ? <Shown said={said} /> : <Content said={said} />;
+    return said.isLoose ? <Fragment key={said.key}>{content}</Fragment> : (
+      <Window key={said.key} id={said.id ?? said.key} title={`Window ${said.key}`} minSize={MIN} initialSize={SIZE} isShown={said.isShown}
+        onClose={() => setWindows((now) => now.filter((other) => other.key !== said.key))}>
+        {content}
+      </Window>
+    );
+  });
 };
 
 rmSync(SOCK, { force: true });

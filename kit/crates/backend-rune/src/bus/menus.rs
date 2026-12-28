@@ -9,16 +9,18 @@
 //! - **Only the desktop is answered:** the present owner of [`DESKTOP`], a name that no app in a sandbox can
 //!   have, followed on this same connection. Of a call of anybody else nothing is read. (The bus library answers
 //!   `Introspect` and `Ping` itself: they say how many windows have menus, and no word of them.)
-//! - **What changes is sent to that owner**, and to nobody else: a signal to everyone would show the
-//!   titles to whoever listens. Only of the bar's own titles and of the menus that the desktop has open.
-//! - **A press runs the item once**, as its key would, by its number (`Event::MenuItem`). Whether it can run then
-//!   is the app's to say.
+//! - **What changes is sent to that name**, and to nobody else: a signal to everyone would show the
+//!   titles to whoever listens. Only of the bar's own titles and of the menus that the desktop has open, and only
+//!   what is new since it read them: a menu that changes between its reading and its opening is told as it opens.
+//! - **A press runs the item once**, as its key would, by its number (`Event::MenuItem`), in the root that published
+//!   it. Whether it can run then is the app's to say.
 //!
 //! All of it is on a thread of its own, so that a bus that is slow holds up no window. It has the last
 //! menus that each window published, and none before them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use kit_core::NodeId;
 use kit_core::menu_export::{BAR, Changed, Item, Said, Says};
 
 use super::*;
@@ -30,10 +32,16 @@ const INTERFACE: &str = "com.canonical.dbusmenu";
 /// The longest call that is read: the names of a few properties.
 const CALL_MAX: usize = 4096;
 
+/// A window's menus, and the root that it drew as it published them.
+pub(crate) struct Published {
+    pub root: Option<NodeId>,
+    pub menus: Arc<serde_json::Value>,
+}
+
 /// What the drawing thread leaves for the bus's: by the number of a window its menus as it published them last,
-/// none once it is gone.
+/// none once it is gone. Nothing once the bus's thread has ended.
 struct Left {
-    windows: Mutex<BTreeMap<u32, Option<Arc<serde_json::Value>>>>,
+    windows: Mutex<Option<BTreeMap<u32, Option<Published>>>>,
     wakeup: Wakeup,
 }
 
@@ -41,8 +49,8 @@ struct Left {
 static LEFT: OnceLock<Option<Arc<Left>>> = OnceLock::new();
 
 /// What a window's menus are now. The first time, `menu_address::is_there` hears where they are.
-pub(crate) fn publish(window: u32, menus: Arc<serde_json::Value>) {
-    leave(LEFT.get_or_init(start), window, Some(menus));
+pub(crate) fn publish(window: u32, published: Published) {
+    leave(LEFT.get_or_init(start), window, Some(published));
 }
 
 /// The window is gone, and its object with it.
@@ -52,20 +60,23 @@ pub(crate) fn gone(window: u32) {
     }
 }
 
-fn leave(left: &Option<Arc<Left>>, window: u32, menus: Option<Arc<serde_json::Value>>) {
-    if let Some(left) = left {
-        held(&left.windows).insert(window, menus);
+fn leave(left: &Option<Arc<Left>>, window: u32, published: Option<Published>) {
+    if let Some(left) = left
+        && let Some(windows) = held(&left.windows).as_mut()
+    {
+        windows.insert(window, published);
         left.wakeup.wake();
     }
 }
 
 fn start() -> Option<Arc<Left>> {
-    let left = Arc::new(Left { windows: Mutex::default(), wakeup: Wakeup::new().ok()? });
+    let left = Arc::new(Left { windows: Mutex::new(Some(BTreeMap::new())), wakeup: Wakeup::new().ok()? });
     let ours = Arc::clone(&left);
     let serve = move || {
         if let Err(e) = serve(&ours) {
             eprintln!("kit: the desktop shows no menus of this app from here on ({})", launch::printable(&e.to_string()));
         }
+        *held(&ours.windows) = None;
     };
     std::thread::Builder::new().name("kit-menus".into()).spawn(serve).ok()?;
     Some(left)
@@ -79,14 +90,16 @@ fn serve(left: &Left) -> rune_dbus::Result<()> {
     let exported = Arc::new(Exported { desktop, windows: Mutex::default() });
     loop {
         exported.read_owner(&conn);
-        for (window, menus) in std::mem::take(&mut *held(&left.windows)) {
+        // (Let go of before anything is sent: the drawing thread waits for no bus.)
+        let published = held(&left.windows).as_mut().map(std::mem::take).unwrap_or_default();
+        for (window, published) in published {
             let path = format!("/com/rougeos/Menus/{window}");
-            let Some(menus) = menus else {
+            let Some(published) = published else {
                 held(&exported.windows).remove(&window);
                 conn.remove_interface(&path, INTERFACE);
                 continue;
             };
-            if exported.publish(&conn, &path, window, Item::read(&menus))? {
+            if exported.publish(&conn, &path, window, &published) {
                 conn.serve_at(&path, Menus { exported: Arc::clone(&exported), window });
                 menu_address::is_there(window, conn.unique_name().unwrap_or_default().to_string(), path);
             }
@@ -105,11 +118,46 @@ fn serve(left: &Left) -> rune_dbus::Result<()> {
 
 /// The menus of a window, as the desktop is told them.
 struct Window {
-    menus: Item,
-    /// The menus that the desktop has open.
-    open: BTreeSet<i32>,
+    root: Option<NodeId>,
+    menus: Arc<Item>,
     /// Counts the changes of any menu.
     revision: u32,
+    /// The menus that the desktop has open.
+    open: BTreeSet<i32>,
+    /// Of each menu that the desktop has read, all menus as they were when it did, or was last told of a change.
+    read: BTreeMap<i32, Arc<Item>>,
+}
+
+impl Window {
+    /// What is new in a menu to the desktop, which has read it.
+    fn changed(&self, id: i32) -> Option<Changed> {
+        let changed = Changed::between(self.read.get(&id)?.find(id)?, self.menus.find(id)?);
+        (changed != Changed::default()).then_some(changed)
+    }
+
+    /// Tells the desktop what is new in a menu. What could not be sent stays new.
+    fn tell(&mut self, conn: &Connection, path: &str, id: i32) {
+        let Some(changed) = self.changed(id) else { return };
+        // (To the name, not to whoever had it when that was last heard: the bus knows who has it as it passes this on.)
+        let is_sent = if changed.is_another_list {
+            conn.emit_signal(Some(DESKTOP), path, INTERFACE, "LayoutUpdated", &(self.revision, id))
+        } else {
+            let gone: Vec<(i32, &Vec<&str>)> = changed.says.iter().filter(|(_, _, gone)| !gone.is_empty()).map(|(id, _, gone)| (*id, gone)).collect();
+            let says: Vec<(i32, VarDict)> = changed.says.iter().filter(|(_, says, _)| !says.is_empty()).map(|(id, says, _)| (*id, table(says, &[]))).collect();
+            conn.emit_signal(Some(DESKTOP), path, INTERFACE, "ItemsPropertiesUpdated", &(says, gone))
+        };
+        if is_sent.is_ok() {
+            self.read.insert(id, Arc::clone(&self.menus));
+        }
+    }
+
+    /// The desktop is given the items of a menu, and of those in it to this depth.
+    fn is_read(&mut self, menu: &Item, depth: u32) {
+        if depth > 0 && !menu.is_command() {
+            self.read.insert(menu.id, Arc::clone(&self.menus));
+            menu.items.iter().for_each(|item| self.is_read(item, depth - 1));
+        }
+    }
 }
 
 struct Exported {
@@ -118,37 +166,34 @@ struct Exported {
 }
 
 impl Exported {
-    /// Hears who the desktop is. Another one has no menu open.
+    /// Hears who the desktop is. Another one has read nothing and has no menu open.
     fn read_owner(&self, conn: &Connection) {
         if self.desktop.read(conn) {
-            held(&self.windows).values_mut().for_each(|window| window.open.clear());
+            held(&self.windows).values_mut().for_each(|window| {
+                window.open.clear();
+                window.read.clear();
+            });
         }
     }
 
     /// A window's menus now: tells the desktop what is new of what it looks at. Whether they are its first.
-    fn publish(&self, conn: &Connection, path: &str, window: u32, menus: Item) -> rune_dbus::Result<bool> {
+    fn publish(&self, conn: &Connection, path: &str, window: u32, published: &Published) -> bool {
+        let menus = Arc::new(Item::read(&published.menus));
         let mut windows = held(&self.windows);
         let Some(window) = windows.get_mut(&window) else {
-            windows.insert(window, Window { menus, open: BTreeSet::new(), revision: 1 });
-            return Ok(true);
+            windows.insert(window, Window { root: published.root, menus, revision: 1, open: BTreeSet::new(), read: BTreeMap::new() });
+            return true;
         };
-        let changed = Changed::between(&window.menus, &menus, &|id| id == BAR || window.open.contains(&id));
+        window.root = published.root;
         window.revision = window.revision.wrapping_add(u32::from(window.menus != menus));
-        window.menus = menus;
-        window.open.retain(|id| window.menus.find(*id).is_some());
-        let revision = window.revision;
-        drop(windows);
-        let desktop = self.desktop.now();
-        let Some(desktop) = desktop.as_deref() else { return Ok(false) };
-        if !changed.says.is_empty() {
-            let gone: Vec<(i32, &Vec<&str>)> = changed.says.iter().filter(|(_, _, gone)| !gone.is_empty()).map(|(id, _, gone)| (*id, gone)).collect();
-            let says: Vec<(i32, VarDict)> = changed.says.iter().filter(|(_, says, _)| !says.is_empty()).map(|(id, says, _)| (*id, table(says, &[]))).collect();
-            conn.emit_signal(Some(desktop), path, INTERFACE, "ItemsPropertiesUpdated", &(says, gone))?;
+        window.menus = Arc::clone(&menus);
+        window.open.retain(|id| menus.find(*id).is_some());
+        window.read.retain(|id, _| menus.find(*id).is_some());
+        window.tell(conn, path, BAR);
+        for id in window.open.clone() {
+            window.tell(conn, path, id);
         }
-        for menu in changed.items {
-            conn.emit_signal(Some(desktop), path, INTERFACE, "LayoutUpdated", &(revision, menu))?;
-        }
-        Ok(false)
+        false
     }
 }
 
@@ -175,27 +220,40 @@ impl Interface for Menus {
         let mut windows = held(&self.exported.windows);
         let Some(window) = windows.get_mut(&self.window) else { return Err(MethodError::failed("the window is gone")) };
         let no_item = || MethodError::invalid_args("no such item");
+        // (Asked before anything is done: a call that is answered with an error has done nothing.)
+        let is_whole = |args: &Decoder<'_>| if args.remaining() == 0 { Ok(()) } else { Err(MethodError::invalid_args("more than it takes")) };
         match member {
             "GetLayout" => {
                 let (id, depth, names) = (i32::decode(args)?, i32::decode(args)?, Vec::<String>::decode(args)?);
-                let item = window.menus.find(id).ok_or_else(no_item)?;
+                is_whole(args)?;
+                let menus = Arc::clone(&window.menus);
+                let item = menus.find(id).ok_or_else(no_item)?;
                 // (Less than none is all of them.)
-                let items = items(item, u32::try_from(depth).unwrap_or(u32::MAX), &names);
-                Ok(EncodedBody::encode(&(window.revision, (item.id, table(&item.says, &names), items)))?)
+                let depth = u32::try_from(depth).unwrap_or(u32::MAX);
+                let layout = EncodedBody::encode(&(window.revision, (item.id, table(&item.says, &names), items(item, depth, &names))))?;
+                window.is_read(item, depth);
+                Ok(layout)
             }
-            // They are always as they would be shown.
-            "AboutToShow" => window.menus.find(i32::decode(args)?).ok_or_else(no_item).and_then(|_| Ok(EncodedBody::encode(&(false,))?)),
+            // Whether it is another menu than the one the desktop has read.
+            "AboutToShow" => {
+                let id = i32::decode(args)?;
+                is_whole(args)?;
+                window.menus.find(id).ok_or_else(no_item)?;
+                Ok(EncodedBody::encode(&(window.changed(id).is_some(),))?)
+            }
             "Event" => {
                 let (id, event, _, _) = (i32::decode(args)?, String::decode(args)?, Value::decode(args)?, u32::decode(args)?);
+                is_whole(args)?;
                 let item = window.menus.find(id).ok_or_else(no_item)?;
                 match event.as_str() {
                     "opened" => {
                         window.open.insert(id);
+                        window.tell(ctx.conn, ctx.path, id);
                     }
                     "closed" => {
                         window.open.remove(&id);
                     }
-                    "clicked" if item.is_command() => menu_address::pressed(self.window, id.unsigned_abs()),
+                    "clicked" if item.is_command() => menu_address::pressed(self.window, window.root, id.unsigned_abs()),
                     _ => {}
                 }
                 Ok(EncodedBody::empty())

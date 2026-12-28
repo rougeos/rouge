@@ -30,7 +30,7 @@ pub(crate) const MANAGER: &str = "org_kde_kwin_appmenu_manager";
 struct Of {
     /// What it draws, and its menus as last published; none where nothing was.
     node: Cell<Option<NodeId>>,
-    menus: RefCell<Arc<Value>>,
+    menus: RefCell<Option<Arc<Value>>>,
     /// The bus does not have those yet.
     is_due: Cell<bool>,
     /// It has drawn a frame.
@@ -49,21 +49,18 @@ fn of(slot: Slot) -> std::rc::Rc<Of> {
     WINDOWS.with(|all| all.of(slot))
 }
 
-/// After a batch, once each window has what it draws: the menus of those whose roots are `published`, or
-/// that draw another root now.
-pub(crate) fn after_batch(h: &Host, published: &[NodeId]) {
+/// After a batch, once each window has what it draws: the menus of those that draw another root now, or whose
+/// menus were published again or are gone. Also of one that is closed, as it may open again without a batch.
+pub(crate) fn after_batch(h: &Host) {
     if !crate::shape::takes_menus() {
         return;
     }
-    for slot in windows::open() {
+    for slot in windows::all() {
         let (node, ours) = (windows::node_of(slot), of(slot));
-        let is_another = ours.node.replace(node) != node;
-        if !is_another && published.is_empty() {
-            continue;
-        }
         let menus = h.tree().commands_kept(node.unwrap_or(ROOT));
-        if is_another || menus.as_ref().is_some_and(|(root, _)| published.contains(root)) {
-            ours.menus.replace(menus.map(|(_, menus)| menus).unwrap_or_default());
+        let is_another_root = ours.node.replace(node) != node;
+        let before = ours.menus.replace(menus.clone());
+        if is_another_root || before.as_ref().map(Arc::as_ptr) != menus.as_ref().map(Arc::as_ptr) {
             ours.is_due.set(true);
             publish(slot, &ours);
         }
@@ -85,7 +82,7 @@ fn publish(slot: Slot, ours: &Of) {
         return;
     }
     ours.is_due.set(false);
-    let menus = ours.menus.borrow().clone();
+    let menus = ours.menus.borrow().clone().unwrap_or_default();
     // An app that has no menus is not on the bus for them.
     if ours.number.get().is_none() && menus["menus"].as_array().is_none_or(Vec::is_empty) {
         return;
@@ -93,7 +90,7 @@ fn publish(slot: Slot, ours: &Of) {
     static NUMBERS: AtomicU32 = AtomicU32::new(1);
     let number = ours.number.get().unwrap_or_else(|| NUMBERS.fetch_add(1, Ordering::Relaxed));
     ours.number.set(Some(number));
-    menus::publish(number, menus);
+    menus::publish(number, menus::Published { root: ours.node.get(), menus });
 }
 
 /// The object of a window is on the bus (on the bus's thread): the compositor is told where.
@@ -101,10 +98,19 @@ pub(crate) fn is_there(number: u32, name: String, path: String) {
     with(number, move |slot, ours| *ours.told.borrow_mut() = windows::native(slot).and_then(|window| wl::tell(&window, &name, &path)));
 }
 
-/// The desktop has pressed an item of a window's menus (on the bus's thread). After whatever the window was
-/// told before: the keyboard comes back to it first.
-pub(crate) fn pressed(number: u32, item: u32) {
-    with(number, move |slot, _| crate::emit(Event::MenuItem { number: item, root: windows::node_of(slot) }));
+/// The desktop has pressed an item of a window's menus, published as it drew `root` (on the bus's thread). After
+/// whatever the window was told before: the keyboard comes back to it first.
+pub(crate) fn pressed(number: u32, root: Option<NodeId>, item: u32) {
+    with(number, move |slot, _| {
+        if let Some(press) = press(item, root, windows::node_of(slot)) {
+            crate::emit(press);
+        }
+    });
+}
+
+/// Nothing where the window draws another root by now: its items are not that one's.
+fn press(item: u32, root: Option<NodeId>, drawn: Option<NodeId>) -> Option<Event> {
+    (root == drawn).then_some(Event::MenuItem { number: item, root })
 }
 
 /// On the drawing thread, with the window that has this number; not once it is released.
@@ -140,6 +146,20 @@ pub(crate) fn forget(slot: Slot) {
     WINDOWS.with(|all| all.forget(slot));
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_is_pressed_only_in_the_root_that_published_it() {
+        assert_eq!(press(12, Some(7), Some(7)), Some(Event::MenuItem { number: 12, root: Some(7) }));
+        assert_eq!(press(12, None, None), Some(Event::MenuItem { number: 12, root: None }));
+        for (root, drawn) in [(Some(7), Some(8)), (Some(7), None), (None, Some(7))] {
+            assert_eq!(press(12, root, drawn), None);
+        }
+    }
+}
+
 mod wl {
     use std::cell::RefCell;
     use std::mem::ManuallyDrop;
@@ -169,7 +189,8 @@ mod wl {
     /// The XML as an input of this file, so a change to it rebuilds the crate.
     const _PROTOCOL: &[u8] = include_bytes!("../../../../desktop/compositor/protocols/kde-appmenu.xml");
 
-    /// The manager, on the connection of the app's windows.
+    /// The manager, on the connection of the app's windows. (They have one between them, which the renderer's event loop
+    /// makes and keeps for as long as it runs.)
     struct Link {
         conn: Connection,
         queue: EventQueue<Objects>,

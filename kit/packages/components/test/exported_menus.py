@@ -15,11 +15,17 @@ programs of the check's stand for the desktop (the one that has its name) and fo
 - `.press`: an item that the desktop presses runs once, in its own window. `.press-elsewhere`: the item of another
   window, a gray one and a menu run nothing.
 - `.closed-menu`: what changes in a menu that is not open is not told. `.open-menu`: in an open one it is, to
-  the desktop and to nobody else. `.closed-again`: and no more once it is closed. `.next-desktop`: another
-  desktop has none open.
+  the desktop's name and to nobody else. `.closed-again`: and no more once it is closed. `.opened-late`: what changed
+  after a menu was read and before it is open is told as it opens. `.next-desktop`: another desktop has none open.
+- `.not-whole`: a call with more in it than it takes is answered with an error, and does nothing.
+- `.sandboxed`: a program behind the proxy that a sandbox has, which knows the connection and the path, gets nothing,
+  not even which objects there are. UNJUDGED without `xdg-dbus-proxy`.
 - `.gone`: a window that closes takes its address back before its surface goes, and its object with it.
 - `.another-in-it`: what is shown next, in another window (one without menus) or in the same (one without commands), is
-  not shown with the menus of what was there before.
+  not shown with the menus of what was there before. Nor is a window whose commands go while it stays.
+- `.shown-again`: a window that is closed for a while comes back with an address of its own and the menus of now.
+- `.loose`: what is in no `<Window>` has its menus on the bus too, and none once its commands go.
+- `.hangs`: while the bus takes nothing, the app draws and answers. What changed meanwhile is told afterwards.
 - `.at-rest`: the thread that answers does not wake while nobody asks.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
@@ -29,7 +35,7 @@ missing one is a FAIL. Linux:
     python3 packages/components/test/exported_menus.py     # after building test/app/exportedMenus.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, json, os, subprocess, sys, tempfile, threading, time
+import contextlib, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
 
 from gi.repository import Gio, GLib
 
@@ -51,6 +57,8 @@ INVALID = "org.freedesktop.DBus.Error.InvalidArgs"
 GONE = "org.freedesktop.DBus.Error.UnknownObject"
 # How long something that must not come is waited for.
 QUIET_S = 0.4
+# The items of a menu whose changes are more than a socket holds.
+MANY = 12000
 
 
 def judge(name, ok, seen, app=None):
@@ -111,12 +119,12 @@ class Menus:
 
 @contextlib.contextmanager
 def session_bus(work):
-    """A bus for as long as the block runs: its address."""
+    """A bus for as long as the block runs: its address, and its process."""
     address = f"unix:path={os.path.join(work, 'session.bus')}"
     bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1", "--address=" + address], stdout=subprocess.PIPE, text=True)
     try:
         bus.stdout.readline()
-        yield address
+        yield address, bus.pid
     finally:
         bus.terminate()
         bus.wait(10)
@@ -132,9 +140,15 @@ class Program:
     def __init__(self, address):
         flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
         self.bus = Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
-        self.signals = []
+        self.signals, self.sent_to = [], set()
+        self.bus.add_filter(self.passes)
         self.bus.signal_subscribe(None, MENU, None, None, None, Gio.DBusSignalFlags.NONE,
                                   lambda _bus, _from, path, _of, member, args: self.signals.append((member, path, args.unpack())))
+
+    def passes(self, _bus, message, is_incoming):
+        if is_incoming and message.get_interface() == MENU:
+            self.sent_to.add(message.get_destination())
+        return message
 
     def call(self, to, path, interface, member, args=None):
         try:
@@ -266,12 +280,30 @@ def exported(work, env, address):
         wait_for(lambda: desk.signals[since:], 5, 0.02)
         time.sleep(QUIET_S)
         want = [("ItemsPropertiesUpdated", shown[a][1], ([(text[0][0], {"toggle-state": 1})], []))]
-        judge("open-menu", desk.signals[since:] == want and other.signals[theirs:] == [], {"told": desk.signals[since:], "others": other.signals[theirs:]}, app)
+        is_told = desk.signals[since:] == want and other.signals[theirs:] == [] and desk.sent_to == {DESKTOP}
+        judge("open-menu", is_told, {"told": desk.signals[since:], "sent to": sorted(map(str, desk.sent_to)), "others": other.signals[theirs:]}, app)
         of[a].event(texts[a][0], "closed")
         since = len(desk.signals)
         app.set({"key": "a", "canErase": True}, {"key": "b"}, rest)
         time.sleep(QUIET_S)
         judge("closed-again", desk.signals[since:] == [], {"told": desk.signals[since:]}, app)
+        before = of[a].about(texts[a][0])
+        of[a].event(texts[a][0], "opened")
+        wait_for(lambda: desk.signals[since:], 5, 0.02)
+        time.sleep(QUIET_S)
+        seen = {"new before": before, "told": desk.signals[since:], "new after": of[a].about(texts[a][0])}
+        want = [("ItemsPropertiesUpdated", shown[a][1], ([(text[0][0], {"toggle-state": 0})], []))]
+        judge("opened-late", seen == {"new before": (True,), "told": want, "new after": (False,)}, seen, app)
+        of[a].event(texts[a][0], "closed")
+
+        # More than a call takes.
+        more = GLib.Variant("i", 0)
+        calls = [("GetLayout", GLib.Variant("(iiasi)", (0, 1, [], 0))), ("AboutToShow", GLib.Variant("(ii)", (0, 0))),
+                 ("Event", GLib.Variant("(isvui)", (one[a], "clicked", more, 0, 0)))]
+        said = [refusal(lambda c=c: desk.call(*shown[a], MENU, *c)) for c in calls]
+        time.sleep(QUIET_S)
+        judge("not-whole", said == [INVALID] * 3 and app.ran() == ["b one"], {"said": said, "ran": app.ran()}, app)
+        sandboxed(work, address, shown[a], other, app)
 
         # Another desktop.
         of[a].event(texts[a][0], "opened")
@@ -302,6 +334,28 @@ def exported(work, env, address):
         app.a.stop()
 
 
+def sandboxed(work, address, at, direct, app):
+    """A program that may talk to other makers' programs, through the proxy that Flatpak gives it."""
+    if not (binary := shutil.which("xdg-dbus-proxy")):
+        print("UNJUDGED exported.sandboxed: SKIPPED, no xdg-dbus-proxy", flush=True)
+        return
+    path = os.path.join(work, "proxy.bus")
+    proxy = subprocess.Popen([binary, address, path, "--filter", "--talk=org.example.*"])
+    try:
+        wait_for(lambda: os.path.exists(path), 5, 0.02)
+        inside = Program("unix:path=" + path)
+        introspect = lambda who: who.call(*at, "org.freedesktop.DBus.Introspectable", "Introspect")
+        ran = app.ran()
+        got = [refusal(lambda: introspect(inside)), refusal(lambda: Of(inside, at).layout(0, -1)), refusal(lambda: Of(inside, at).event(1, "clicked")),
+               refusal(lambda: inside.take(DESKTOP) or "not the desktop")]
+        seen = {"inside": got, "its bus": refusal(lambda: inside.ask("GetId")), "outside": MENU in introspect(direct)[0], "ran": app.ran()}
+        judge("sandboxed", None not in got and seen["its bus"] is None and seen["outside"] and seen["ran"] == ran, seen, app)
+        inside.close()
+    finally:
+        proxy.terminate()
+        proxy.wait(10)
+
+
 def another_in_it(work, env, address):
     app = Menus(work, "another", env, {"key": "a"})
     try:
@@ -311,7 +365,7 @@ def another_in_it(work, env, address):
         titles = lambda at: list(Of(desk, at).titles())
         before = titles(told[0]) if told else None
         after = {}
-        for of in ({"key": "b", "id": "a", "hasCommands": False}, {"key": "c", "hasMenus": False}):
+        for of in ({"key": "b", "id": "a", "hasCommands": False}, {"key": "c", "hasMenus": False}, {"key": "a", "hasCommands": False}):
             app.set({"key": "a"})
             time.sleep(QUIET_S)
             since = len(app.addresses())
@@ -324,8 +378,86 @@ def another_in_it(work, env, address):
                 except Refused as e:
                     there += [] if str(e) == GONE else [str(e)]
             after["windows made for " + of["key"]] = len(app.addresses()) - since
-        want = {"b": [], "windows made for b": 0, "c": [], "windows made for c": 1}
+        want = {"b": [], "windows made for b": 0, "c": [], "windows made for c": 1, "a": [], "windows made for a": 0}
         judge("another-in-it", before == ["Text", "Edit"] and after == want, {"before": before, "after": after}, app)
+        desk.close()
+    finally:
+        app.a.stop()
+
+
+def shown_again(work, env, address):
+    app = Menus(work, "again", env, {"key": "a"}, {"key": "b"})
+    try:
+        told = lambda: [t for w in app.addresses() for t in w["told"]]
+        wait_for(lambda: len(told()) >= 2, 10, 0.02)
+        desk = Program(address)
+        desk.take(DESKTOP)
+        seen = {}
+        for key, other in (("a", "b"), ("b", "a")):
+            ticks = seen[key] = []
+            # The same menus, and then others since it was closed.
+            for is_bold in (False, True):
+                before = told()
+                app.set({"key": key, "isShown": False}, {"key": other})
+                time.sleep(QUIET_S)
+                if is_bold:
+                    app.set({"key": key, "isShown": False, "isBold": True}, {"key": other})
+                    time.sleep(QUIET_S)
+                app.set({"key": key, "isBold": is_bold}, {"key": other})
+                for at in wait_for(lambda: [t for t in told() if t not in before], 5, 0.02) or []:
+                    of = Of(desk, at)
+                    ticks.append(of.layout(of.titles()["Text"], 1)[2][0][1]["toggle-state"])
+            app.set({"key": key}, {"key": other})
+        judge("shown-again", seen == {"a": [0, 1], "b": [0, 1]}, seen, app)
+        desk.close()
+    finally:
+        app.a.stop()
+
+
+def loose(work, env, address):
+    app = Menus(work, "loose", env, {"key": "a", "isLoose": True})
+    try:
+        told = wait_for(lambda: [t for w in app.addresses() for t in w["told"]], 10, 0.02)
+        desk = Program(address)
+        desk.take(DESKTOP)
+        titles = lambda: list(Of(desk, told[0]).titles()) if told else None
+        before = titles()
+        app.set({"key": "a", "isLoose": True, "hasCommands": False})
+        time.sleep(QUIET_S)
+        seen = [before, titles()]
+        judge("loose", seen == [["Text", "Edit"], []], {"told": told, "before and after": seen}, app)
+        desk.close()
+    finally:
+        app.a.stop()
+
+
+def hangs(work, env, address, pid):
+    of_many = lambda can_erase: {"key": "a", "count": MANY, "canErase": can_erase}
+    app = Menus(work, "hangs", env, of_many(True))
+    try:
+        told = wait_for(lambda: [t for w in app.addresses() for t in w["told"]], 10, 0.02)
+        desk = Program(address)
+        desk.take(DESKTOP)
+        of = Of(desk, told[0])
+        many = of.titles()["Many"]
+        count = len(of.layout(many, 1)[2])
+        of.event(many, "opened")
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            app.set(of_many(False))
+            time.sleep(QUIET_S)
+            app.set(of_many(True))
+            time.sleep(0.1)
+            start = time.monotonic()
+            app.a.tree()
+            took = time.monotonic() - start
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        wait_for(lambda: len(desk.signals) >= 2, 10, 0.02)
+        time.sleep(QUIET_S)
+        sizes = [(member, [len(part) for part in body]) for member, _, body in desk.signals]
+        want = [("ItemsPropertiesUpdated", [MANY, 0]), ("ItemsPropertiesUpdated", [0, MANY])]
+        judge("hangs", count == MANY and took < 1 and sizes == want, {"items": count, "answered after": round(took, 2), "told": sizes}, app)
         desk.close()
     finally:
         app.a.stop()
@@ -352,13 +484,16 @@ def main():
     # What comes from the bus is heard on a thread of its own.
     threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
     os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="em-", dir=os.path.join(KIT, "build")) as work, session_bus(work) as address:
+    with tempfile.TemporaryDirectory(prefix="em-", dir=os.path.join(KIT, "build")) as work, session_bus(work) as (address, pid):
         comp, log, log_path, rt, _ = shape.start(1, work, "exported")
         try:
             env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": "exported", "DBUS_SESSION_BUS_ADDRESS": address}
             exported(work, env, address)
             another_in_it(work, env, address)
+            shown_again(work, env, address)
+            loose(work, env, address)
             without(work, env)
+            hangs(work, env, address, pid)
         finally:
             shape.stop(comp, log, log_path, "exported.log")
     return len(failures)

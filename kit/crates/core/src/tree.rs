@@ -207,8 +207,6 @@ pub struct Tree {
     /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
     /// with no node; `Op::Commands`, `docs/commands.md`).
     commands: HashMap<NodeId, Arc<Value>>,
-    /// The roots that have published them since they were last taken ([`Tree::take_published`]).
-    published: Vec<NodeId>,
 }
 
 /// How a node changed: by a batch that moves, or by one that lands at once ([`crate::motion`]). The last
@@ -405,9 +403,7 @@ impl Tree {
             self.row_keys.borrow_mut().remove(&id);
             self.lists.remove(&id);
             self.arrangements.remove(&id);
-            if self.commands.remove(&id).is_some() {
-                self.published.retain(|root| *root != id);
-            }
+            self.commands.remove(&id);
             for c in n.children {
                 self.delete(c, root, gone)
             }
@@ -710,11 +706,10 @@ impl Tree {
                 Ok(false)
             }
             Op::Commands { root, doc } => {
-                if root == ROOT || self.nodes.contains_key(&root) {
+                if doc.is_null() {
+                    self.commands.remove(&root);
+                } else if root == ROOT || self.nodes.contains_key(&root) {
                     self.commands.insert(root, Arc::new(doc));
-                    if !self.published.contains(&root) {
-                        self.published.push(root);
-                    }
                 }
                 Ok(false)
             }
@@ -861,14 +856,9 @@ impl Tree {
         self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).map_or(&Value::Null, |doc| &**doc)
     }
 
-    /// The same, to keep, and the root that published them; none before there are any.
-    pub fn commands_kept(&self, root: NodeId) -> Option<(NodeId, Arc<Value>)> {
-        [root, ROOT].into_iter().find_map(|root| Some((root, self.commands.get(&root)?.clone())))
-    }
-
-    /// The roots that have published commands since the last call.
-    pub fn take_published(&mut self) -> Vec<NodeId> {
-        std::mem::take(&mut self.published)
+    /// The same, to keep: another one each time they are published. None where there are none.
+    pub fn commands_kept(&self, root: NodeId) -> Option<Arc<Value>> {
+        [root, ROOT].iter().find_map(|root| self.commands.get(root).cloned())
     }
 
     /// Whether `root` has something to draw: the node of a window, or of a surface, is nothing alone.

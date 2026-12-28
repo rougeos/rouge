@@ -69,8 +69,10 @@ arrive first. Agents get nothing by any of this (T747).
 **Our apps answer the desktop alone.** Every call of the menu interface is refused, with nothing of it read, unless the
 sender is the present owner of `com.rougeos.Menus`, which the app follows. The object has no properties.
 What the bus library answers to anyone (`Introspect`, `Ping`) says how many windows have menus, and no word of them. Signals
-are **addressed to that owner**, never broadcast: a broadcast `ItemsPropertiesUpdated` carries titles to any
-listener. A sandboxed app cannot own that name. A program outside a sandbox can, so the desktop takes it at the
+are **addressed to that name**, never broadcast: a broadcast `ItemsPropertiesUpdated` carries titles to any
+listener. They say what is new of the bar's titles and of the menus that the desktop has open; what changed in a menu after it was
+read is said as it opens, and `AboutToShow` answers whether there is something. A press counts only in the window's content that
+published the item. A sandboxed app cannot own that name. A program outside a sandbox can, so the desktop takes it at the
 start of the session and allows no replacement.
 
 **What Flatpak's bus filter does** (OS, from the source we ship; the test on an image is T2367):

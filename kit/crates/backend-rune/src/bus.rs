@@ -652,10 +652,6 @@ impl Owner {
     fn is(&self, unique: &str) -> bool {
         held(&self.owner).as_deref() == Some(unique)
     }
-
-    fn now(&self) -> Option<String> {
-        held(&self.owner).clone()
-    }
 }
 
 /// The gate, under its lock (`Shared::gate`). `R`: a reply, or its stand-in in the tests.
