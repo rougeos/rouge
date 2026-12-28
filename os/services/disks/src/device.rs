@@ -174,6 +174,13 @@ impl Device {
         stat.split_ascii_whitespace().nth(6).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0).saturating_mul(512)
     }
 
+    /// The third and the seventh: sectors read and written.
+    pub fn moved(&self, device: &str) -> Option<u64> {
+        let stat = self.read(device, "stat")?;
+        let number = |n| stat.split_ascii_whitespace().nth(n)?.parse::<u64>().ok();
+        Some(number(2)?.wrapping_add(number(6)?))
+    }
+
     /// The second: the writes that the disk has been given and has not answered.
     pub fn is_writing(&self, device: &str) -> bool {
         let inflight = self.read(device, "inflight").unwrap_or_default();

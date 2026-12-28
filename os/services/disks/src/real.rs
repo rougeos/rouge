@@ -97,6 +97,10 @@ impl Base for Real {
         self.device.written(&disk.device)
     }
 
+    fn moved(&self, disk: &Disk) -> Option<u64> {
+        self.device.moved(&disk.device)
+    }
+
     fn is_writing(&self, disk: &Disk) -> bool {
         self.device.is_writing(&disk.device)
     }

@@ -62,6 +62,21 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - An app that has the file open keeps the volume busy. The document portal is then the one that holds it, so ask the portal which app it is.
 - When the app has let go, the portal still holds the file. `rouge-portal` sees to that at `closing`; nobody else need do anything.
 
+## A volume that nobody uses
+
+A volume can be closed when nobody uses it, so that its disk is `safe` without an eject. It is opened again at its next use, in half a second or less with most sticks (measured in a virtual machine: 0.35 to 0.8 s).
+
+**It is not to be used yet.** It waits until everything that reads a document by its name again holds it open: `rouge-portal` for the apps that were given a file, and Preview.
+
+- Say `rests: true` in `Open` only if you follow `rest` in the file. One caller that does not say it keeps the volume open for all.
+- `rest: soon` is on the volume for about a second. Close the folder that you only show. Keep what the person works with: a document, a copy.
+- `rest` is gone and the volume is `open`: something held it. Take the folder up again; `opening` and `folder` are the same.
+- `rest: closed`: show the volume as before, and `Open` it when the person uses it. Do not open it only to show it, or it never rests.
+- `taking_out` alone says whether the disk can be taken out. With `rest: closed` it can be `not_known`.
+- A program that has a document open and no handle on it loses it. So hold a handle for as long as the document is open (`O_PATH` is enough).
+
+`MayRest` is for the desktop alone: `rouge-portal` calls it. Without it nothing rests.
+
 ## What a person sees change
 
 - **A disk is in the file once what is on it is known.** That takes a moment after it was put in. A disc is there when its drive has read it, which can take longer. So `not_readable` can be said as soon as it is there: no screen has to wait first, to see whether it stays so. The one exception is a disk whose partitions take longer than five seconds to be found.

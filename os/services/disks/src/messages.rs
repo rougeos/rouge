@@ -201,7 +201,7 @@ pub struct Vanished {
 /// gives, and nothing else gets this far.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Wish {
-    Open { volume: String },
+    Open { volume: String, rests: bool },
     MayRest { volume: String, written: u64 },
     Eject { attachment: String },
 }
@@ -275,7 +275,7 @@ pub fn parse(message: &[u8]) -> Result<Wish, Reply> {
     }
     let method = call.method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.'));
     let wish = match (method, call.parameters) {
-        (Some("Open"), Some(Parameters { volume: Some(volume), attachment: None, rests: _, written: None })) if is_name(&volume) => Wish::Open { volume },
+        (Some("Open"), Some(Parameters { volume: Some(volume), attachment: None, rests, written: None })) if is_name(&volume) => Wish::Open { volume, rests: rests == Some(true) },
         (Some("MayRest"), Some(Parameters { volume: Some(volume), attachment: None, rests: None, written: Some(written) })) if is_name(&volume) => Wish::MayRest { volume, written },
         (Some("Eject"), Some(Parameters { attachment: Some(attachment), volume: None, rests: None, written: None })) if is_name(&attachment) => Wish::Eject { attachment },
         _ => return Err(Reply::BadRequest),
@@ -303,8 +303,8 @@ mod tests {
         let mut left = examples();
         let mut take = |name: &str| left.remove(name).unwrap_or_else(|| panic!("no example {name}"));
 
-        assert_eq!(parse(take("open")["request"].to_string().as_bytes()), Ok(Wish::Open { volume: "3f9a1c2b-41-p1".into() }));
-        assert_eq!(parse(take("open-rests")["request"].to_string().as_bytes()), Ok(Wish::Open { volume: "3f9a1c2b-41-p1".into() }));
+        assert_eq!(parse(take("open")["request"].to_string().as_bytes()), Ok(Wish::Open { volume: "3f9a1c2b-41-p1".into(), rests: false }));
+        assert_eq!(parse(take("open-rests")["request"].to_string().as_bytes()), Ok(Wish::Open { volume: "3f9a1c2b-41-p1".into(), rests: true }));
         assert_eq!(parse(take("may-rest")["request"].to_string().as_bytes()), Ok(Wish::MayRest { volume: "3f9a1c2b-41-p1".into(), written: 812404000 }));
         assert_eq!(parse(take("eject")["request"].to_string().as_bytes()), Ok(Wish::Eject { attachment: "3f9a1c2b-41".into() }));
 

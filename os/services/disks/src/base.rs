@@ -3,7 +3,7 @@
 //! (disks.rs) know only this; real.rs is the computer, and the tests have one
 //! of their own.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
@@ -176,6 +176,10 @@ impl Errors {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Records {
     of: BTreeMap<u64, Errors>,
+    /// Those that were closed to rest, and not everything is known to be on them.
+    /// Nobody was told, so the next opening is no new account: an eject has to say it.
+    #[serde(default)]
+    untold: BTreeSet<u64>,
     /// Below this number, a disk that is not in here may have been.
     lost_below: u64,
 }
@@ -185,7 +189,7 @@ impl Records {
 
     /// Of no disk, of those that are still to come neither.
     pub fn not_known() -> Records {
-        Records { of: BTreeMap::new(), lost_below: u64::MAX }
+        Records { lost_below: u64::MAX, ..Records::default() }
     }
 
     pub fn get(&self, seq: u64) -> Option<Errors> {
@@ -199,7 +203,20 @@ impl Records {
         };
         while self.of.len() > Records::MOST {
             let oldest = self.of.pop_first().map_or(0, |(seq, _)| seq);
+            self.untold.remove(&oldest);
             self.lost_below = self.lost_below.max(oldest + 1);
+        }
+    }
+
+    pub fn is_untold(&self, seq: u64) -> bool {
+        self.untold.contains(&seq)
+    }
+
+    pub fn set_untold(&mut self, seq: u64, is_untold: bool) {
+        if is_untold {
+            self.untold.insert(seq);
+        } else {
+            self.untold.remove(&seq);
         }
     }
 }
@@ -247,6 +264,9 @@ pub trait Base: 'static {
     fn errors(&self, disk: &Disk) -> Errors;
     /// Bytes written to it since it was plugged in.
     fn written(&self, disk: &Disk) -> u64;
+    /// A number that changes with everything that is read from it or written to it.
+    /// None: it cannot be read.
+    fn moved(&self, disk: &Disk) -> Option<u64>;
     /// Whether something is being written to it at this moment.
     fn is_writing(&self, disk: &Disk) -> bool;
     /// Whether the volume at this folder can only be read now. None: there is

@@ -4,7 +4,7 @@
 
 use crate::base::{Content, People, Person};
 use crate::disks::Disk;
-use crate::messages::{self, Ejected, Kind, Label, Name, State, Vanished, VolumeState};
+use crate::messages::{self, Ejected, Kind, Label, Name, Rest, State, Vanished, VolumeState};
 
 /// The entries that each of the two lists keeps.
 const KEPT_MAX: usize = 20;
@@ -112,7 +112,11 @@ impl File {
                 opening: open.map(|o| o.number),
                 folder: open.map(|o| o.folder.clone()),
                 read_only: open.and_then(|o| o.read_only(v)),
-                rest: None,
+                rest: match state {
+                    VolumeState::Open => open.filter(|o| o.is_resting_soon()).map(|_| Rest::Soon),
+                    VolumeState::Closed => d.rested.get(&v.place).filter(|who| **who == me.name).map(|_| Rest::Closed),
+                    _ => None,
+                },
             }
         };
         let disks: Vec<messages::Disk> = shown

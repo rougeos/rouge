@@ -65,6 +65,17 @@ Whether a disk can be taken out as it is, without an eject, is in every file tha
 - `safe` otherwise, if nothing was open for writing since it was plugged in or since the last `done`. That all its volumes are closed is not enough.
 - `not_known` in every other case: after an eject that ended `failed`, and after an opening that failed when the volume may have been open. What was open for writing is kept for the service's next process, with the errors above. So is that an eject has begun, until one has ended `done`, also where nothing was open for writing. So a new start does not turn `not_known` into `safe`, and somebody who signs in later, whose file has no word of that eject, reads the same.
 
+A rest closes a volume that nobody uses, so that its disk is `safe` without an eject. It is only for an opening whose every caller agreed (`rests`):
+
+1. Once a second the service reads the kernel's count of what was read from the disk and written to it. After five seconds without a change the file says `soon` for the volume.
+2. The person's desktop answers with `MayRest`, once it holds what has to stay open. The number in the call has to be of a file that says this `soon`. Without the call nothing is closed. So a desktop that is stopped, stuck or older keeps the volume open.
+3. A second after `soon`, if still nothing has moved, udisks is asked once to close it. The kernel refuses that while anything holds the volume, whatever anybody has said. Then the volume stays as it is, with the same `opening` and folder, and the next try comes later each time, up to five minutes.
+4. When nothing on the disk is open any more, steps 3 and 4 of an eject follow. Only if they end well is the disk `safe`. It stays switched on.
+
+Nobody hears how a rest has ended. So when something may have been lost in one, that stays with the disk, over each opening after it and for the next process too, until an eject has ended `failed` for it. An opening that an earlier process of the service has made does not rest: who had agreed is not known.
+
+A file that an app was given is not open all the time, and the kernel knows nothing of it then. That is why step 2 needs the desktop's word and not only the kernel's (step 3).
+
 A volume can be mounted a second time where this service does not see it, such as inside an environment with mounts of its own. udisks closes the volume then, and the file system lives on and may be written to. The kernel does not give the disk to the service alone while it does (step 3 above). So the eject ends `failed`, and the disk is `not_known` until the last of those mounts is gone and an eject has ended `done`. Tried with FAT, exFAT, NTFS, ext4 and Btrfs.
 
 btrfs can be one file system on several disks, and the kernel writes to all of them, while an opening and an eject are of one. So a volume of that kind is not offered: it is `not_readable` on each external disk while another disk with a part of it is there, an internal one too. With only one of them there, it does not open (`failed`).
@@ -78,6 +89,7 @@ A sign-out closes the person's disks in the same way, tries every 3 s until they
 - **Who gets what.**
   - `Open`: a person's program outside a sandbox, while that person is at the screen and it is not locked. Not on a disk that somebody else has open.
   - `Eject`: the same, with a locked screen too. Somebody behind may eject a disk that they have open.
+  - `MayRest`: the same as `Eject`, for a disk that nobody else has open. Any unsandboxed program of the person can say it in the desktop's place. What it can bring about is that a volume closes which nothing holds at that moment, and an eject does that too. An app that was given a file and has it not open would lose it.
   - Everyone else is refused, root included: it can ask udisks. Whoever is not at the screen hears `behind` before anything that would tell whether a disk is there.
   - The desktop cannot be told from that person's other unsandboxed programs ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)). Each of them can eject the person's disks.
 - **Who can read the files.** That one person, by an access list on the folder, and root. The person at the screen sees every external disk: names, labels, sizes, and the account name of somebody else who has it open. Somebody behind sees only the disks that they have open. The numbers in a file say that something was counted, not what.
