@@ -12,7 +12,7 @@ use zbus::Connection;
 use zbus::export::serde::de::{self, Deserializer, SeqAccess, Visitor};
 use zbus::message::Body;
 use zbus::zvariant::as_value::Deserialize;
-use zbus::zvariant::{Signature, Type};
+use zbus::zvariant::{ObjectPath, Signature, Type};
 
 use crate::artwork::base64;
 use crate::player::clean;
@@ -83,6 +83,12 @@ pub async fn read(conn: &Connection, name: &str, path: &str) -> Answer {
         Ok(Err(answer)) => answer,
         Err(_) => Answer::Silent,
     }
+}
+
+/// Where the icon at `path` has its menu, on the same connection. None for one that has none.
+pub async fn menu(conn: &Connection, name: &str, path: &str) -> Result<Option<String>, Answer> {
+    let said = Icon { conn, name, path }.property("Menu", WORDS).await?;
+    Ok(said.and_then(|body| Some(body.deserialize::<Deserialize<'_, ObjectPath<'_>>>().ok()?.0.to_string())))
 }
 
 struct Icon<'a> {

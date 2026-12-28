@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value as Json;
 use zbus::Connection;
+use zbus::message::Message;
 use zbus::zvariant::{OwnedValue, StructureBuilder, Value};
 
 #[derive(Default)]
@@ -59,6 +60,27 @@ impl Menu {
             }
         }
         Ok(())
+    }
+
+    /// Answers a call that is for it: for a program that answers those of its connection itself.
+    pub async fn answer(&self, conn: &Connection, call: &Message) -> zbus::Result<()> {
+        let (header, body) = (call.header(), call.body());
+        match header.member().map(|member| member.as_str()) {
+            Some("GetLayout") => {
+                let (parent, depth, names) = body.deserialize()?;
+                match self.get_layout(parent, depth, names).await {
+                    Ok(layout) => conn.reply(&header, &layout).await,
+                    Err(_) => conn.reply_error(&header, "org.freedesktop.DBus.Error.InvalidArgs", &"no such item").await,
+                }
+            }
+            Some("AboutToShow") => conn.reply(&header, &self.about_to_show(body.deserialize()?).await).await,
+            Some("Event") => {
+                let (id, what, data, time): (i32, &str, Value<'_>, u32) = body.deserialize()?;
+                self.event(id, what, data, time);
+                Ok(())
+            }
+            _ => conn.reply_error(&header, "org.freedesktop.DBus.Error.UnknownMethod", &"not here").await,
+        }
     }
 
     async fn wait(&self) {

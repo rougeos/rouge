@@ -58,6 +58,9 @@ pub enum Ask {
     Close(i32),
     /// The whole menu, by this number: the answer has it.
     All(u64),
+    /// These menus in it came empty: the app is told that each opens, once for as long as the [`Menu`] is kept, and
+    /// the reader reads anew after it. It alone tells what is in the menu.
+    Fill(Vec<i32>),
 }
 
 /// A menu that is wanted open, and the how manieth it is: opened again it is another one.
@@ -94,6 +97,10 @@ pub struct Menu {
     begins: Begins,
     is_open: Arc<AtomicBool>,
     all: Option<Task>,
+    changed: Arc<Notify>,
+    filled: BTreeSet<i32>,
+    fill: Option<Task>,
+    reader: JoinHandle<()>,
 }
 
 impl Menu {
@@ -101,7 +108,7 @@ impl Menu {
     pub fn read(conn: Connection, address: Address, begins: Begins, of: Json, tell: Tell) -> Menu {
         let app = App { conn, address };
         let (wants, wanted) = watch::channel(Wants::default());
-        let is_open = Arc::new(AtomicBool::new(false));
+        let (is_open, changed) = (Arc::new(AtomicBool::new(false)), Arc::new(Notify::new()));
         let reader = Reader {
             app: app.clone(),
             begins,
@@ -113,8 +120,13 @@ impl Menu {
             read_at: Instant::now(),
             seen: Vec::new(),
         };
-        tokio::spawn(reader.run());
-        Menu { app, of, tell, wants, begins, is_open, all: None }
+        let reader = tokio::spawn(reader.run(changed.clone()));
+        Menu { app, of, tell, wants, begins, is_open, all: None, changed, filled: BTreeSet::new(), fill: None, reader }
+    }
+
+    /// What is open is closed in the app, and the task ends with that.
+    pub fn end(self) -> Task {
+        Task(self.reader)
     }
 
     pub fn ask(&mut self, ask: Ask) {
@@ -139,6 +151,26 @@ impl Menu {
                 self.all = Some(Task(tokio::spawn(async move {
                     let items = app.all().await;
                     tell(&line(&of, json!({ "all": n }), items));
+                })));
+            }
+            // (One after the other, as they were asked for.)
+            Ask::Fill(mut ids) => {
+                ids.retain(|id| self.filled.len() < FILLED && self.filled.insert(*id));
+                if ids.is_empty() {
+                    return;
+                }
+                let (app, changed, before) = (self.app.clone(), self.changed.clone(), self.fill.take());
+                self.fill = Some(Task(tokio::spawn(async move {
+                    if let Some(mut before) = before {
+                        _ = (&mut before.0).await;
+                    }
+                    let until = Instant::now() + ALL;
+                    for id in ids {
+                        if app.about_to_show(id, until).await.is_err() {
+                            break;
+                        }
+                    }
+                    changed.notify_one();
                 })));
             }
         }
@@ -268,8 +300,7 @@ enum Next {
 // `opened` and `closed` are sent to their end, whatever the person does meanwhile: what is noted of a menu is what was
 // given to the connection. So they are in no `unless`.
 impl Reader {
-    async fn run(mut self) {
-        let changed = Arc::new(Notify::new());
+    async fn run(mut self, changed: Arc<Notify>) {
         tokio::spawn(listen(self.app.clone(), changed.clone(), self.wants.clone()));
         // (Heard before it is read, so that no change is missed.)
         or(over(self.wants.clone()), async { _ = timeout(ANSWER, changed.notified()).await }).await;
@@ -498,16 +529,19 @@ async fn listen(app: App, changed: Arc<Notify>, wants: watch::Receiver<Wants>) {
                 or(hear(heard, &changed), over(wants.clone())).await;
                 Duration::from_secs(1)
             }
-            Err(_) => match pauses.next() {
-                Some(pause) => *pause,
-                None => return,
-            },
+            // (Tried for as long as the menu is there: nothing else says that it changed.)
+            Err(_) => after(&mut pauses),
         };
         or(sleep(pause), over(wants.clone())).await;
         if is_over(&wants) {
             return;
         }
     }
+}
+
+/// The next pause, and the last one again and again.
+fn after(pauses: &mut std::slice::Iter<'_, Duration>) -> Duration {
+    *pauses.next().unwrap_or(&PAUSES[PAUSES.len() - 1])
 }
 
 /// Until the app says too much.
@@ -522,5 +556,17 @@ async fn hear(mut signals: MessageStream, changed: &Notify) {
             return;
         }
         changed.notify_one();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_that_cannot_be_heard_is_tried_for_as_long_as_it_is_open() {
+        let mut pauses = PAUSES.iter();
+        let seconds: Vec<u64> = (0..7).map(|_| after(&mut pauses).as_secs()).collect();
+        assert_eq!(seconds, [1, 2, 4, 8, 8, 8, 8]);
     }
 }

@@ -14,7 +14,8 @@ when they are whole, with 32 icons whose apps do not answer;
 what is shown of it (title, state, picture) and what is not; when it goes; what an app is told of the
 others; an app that never answers, one that falls silent, one that speaks without end, one that
 registers and lets go without end, one that registers from hundreds of connections at once; what must
-not lose an icon; the limits of icons, texts, calls and pictures, with the helper's memory at its peak;
+not lose an icon; an app's own menu, read while it is open, pressed once, and what an app that does not answer or
+says too much can do with it; the limits of icons, texts, calls and pictures, with the helper's memory at its peak;
 the helper at rest; and a bus that follows no more icons.
 """
 import base64, json, os, re, select, signal, socket, struct, subprocess, sys, tempfile, threading, time
@@ -228,6 +229,7 @@ class Helper(Lines):
         self.log_from = os.fstat(log.fileno()).st_size
         super().__init__([os.path.join(target, "kit-system-fake-helper"), "statusIcons"], its, stderr=log)
         self.lines, self.icons = [], None
+        self.menus, self.answers, self.writes = [], {}, 0
         report(json.loads(self.next()) == {"protocol": 1, "family": "statusIcons"}, "first-line")
 
     def read(self, timeout):
@@ -235,6 +237,12 @@ class Helper(Lines):
         if line is None:
             return None
         got = json.loads(line)
+        if "write" in got:
+            self.answers[got["write"]] = got["result"]
+            return self.icons
+        if got["source"] == "statusIcons.menu":
+            self.menus.append((time.monotonic(), got["value"], len(line.encode())))
+            return self.icons
         assert got["source"] == "statusIcons.items", got
         self.lines.append((time.monotonic(), line))
         self.icons = got["value"]["icons"] if got["state"] == "value" else got["state"]
@@ -249,6 +257,31 @@ class Helper(Lines):
             if left <= 0 or self.read(left) is None:
                 return None
         return time.monotonic() - begun
+
+    def comes(self, is_right, timeout=3.0):
+        """The same of what `is_right` looks at itself."""
+        begun = time.monotonic()
+        while not is_right():
+            left = begun + timeout - time.monotonic()
+            if left <= 0:
+                return None
+            self.read(left)
+        return time.monotonic() - begun
+
+    def send(self, **value):
+        """A write to the menu, whose number in `answers` it returns."""
+        self.writes += 1
+        self.begin({"write": "statusIcons.menu", "id": self.writes, "value": value})
+        return self.writes
+
+    def write(self, **value):
+        """The same, and what is answered."""
+        sent = self.send(**value)
+        self.comes(lambda: sent in self.answers)
+        return self.answers.get(sent)
+
+    def menu(self):
+        return self.menus[-1][1] if self.menus else None
 
     def end(self):
         self.proc.stdin.close()
@@ -748,6 +781,206 @@ try:
     helper.until(shows(chat, "Chat"), 5)
     heard = chat.do(ask=LIST)
     report(heard == [f'told ["{chat.names[0]}/a"]'] and chat.heard == [], "no-signal-tells-of-the-others", (heard, chat.heard))
+
+    # The app's own menu.
+    def is_at(opening, state, *titles):
+        """Whether the menu is told so, with these rows."""
+        def is_right():
+            menu = helper.menu() or {}
+            return menu.get("opening") == opening and menu["state"] == state and [row.get("title") for row in menu["items"]] == list(titles)
+        return is_right
+
+    def said_by(app, last, timeout=3.0):
+        """What it prints up to this line; with None, until it prints no more."""
+        said = []
+        while last not in said and (line := app.next(timeout)) is not None:
+            said.append(line)
+        return said
+
+    def menu_of(app, path="/a"):
+        return next(icon["id"] for icon in of(helper.icons, app) if icon["title"] == path)
+
+    ROWS = [{"id": 1, "label": "Show"}, {"id": 2, "label": "Away", "toggle-type": "checkmark", "toggle-state": 1},
+            {"id": 3, "type": "separator"}, {"id": 4, "label": "Not now", "enabled": False},
+            {"id": 5, "label": "More", "children": [{"id": 6, "label": "Inner"}]}]
+    TITLES = ["Show", "Away", None, "Not now", "More"]
+    talk, mute = App("Talk"), App("Mute")
+    for app in (talk, mute):
+        app.icon(Title="/a", Status="Active", Menu={"path": "/menu"})
+        app.do(menuAt="/menu", menu=ROWS)
+        app.do(register="/a")
+    assert helper.until(lambda icons: shows(talk, "/a")(icons) and shows(mute, "/a")(icons), 5) is not None
+    silent = talk.next(1)
+    # (The next connection on this bus is the one that the menus are read on, and nobody else's.)
+    before = int(App("Before").names[0][3:])
+    result = helper.write(opening=1, open=menu_of(talk))
+    took = helper.comes(is_at(1, "ready", *TITLES))
+    said = said_by(talk, "GetLayout 0 5")
+    after = int(App("After").names[0][3:])
+    report(silent is None and result == "done" and took is not None and said == ["AboutToShow 0", "Event 0 opened", "GetLayout 0 5"], "a-menu-is-asked-for-as-it-opens-and-not-before", (silent, result, took, said))
+    report(helper.menu() is not None and [row for row in helper.menu()["items"] if row["id"] in (2, 4, 5)] == [
+        {"id": 2, "title": "Away", "mark": "checkmark", "isMarked": True}, {"id": 4, "title": "Not now", "isDisabled": True},
+        {"id": 5, "title": "More", "isMenu": True, "items": [{"id": 6, "title": "Inner"}]}], "with-what-each-row-is", helper.menu())
+    said = calm.do(register="/a", at=f":1.{before + 1}")
+    report(after == before + 2 and said == ["silent"], "nobody-is-answered-where-menus-are-read", (before, after, said))
+    talk.do(menuAt="/menu", menu=ROWS[:2], isSaid=True)
+    took = helper.comes(is_at(1, "ready", "Show", "Away"))
+    talk.do(menuAt="/menu", menu=ROWS, isSaid=True)
+    again = helper.comes(is_at(1, "ready", *TITLES))
+    report(took is not None and again is not None, "a-change-is-told", (took, again))
+
+    # A press.
+    said_by(talk, None, 0.5)
+    tried = {"another opening": helper.write(opening=2, press=1), "cannot be chosen": helper.write(opening=1, press=4), "a line": helper.write(opening=1, press=3),
+             "a menu": helper.write(opening=1, press=5), "never told": helper.write(opening=1, press=77)}
+    result = [helper.write(opening=1, press=6), helper.write(opening=1, press=6), helper.write(opening=1, press=1), helper.write(opening=1, close=True)]
+    said = [line for line in said_by(talk, "Event 0 closed") if line.startswith("Event")]
+    report(set(tried.values()) == {"refused"}, "only-a-row-that-was-shown-is-pressed", tried)
+    report(result == ["done", "refused", "refused", "done"] and said == ["Event 6 clicked", "Event 0 closed"], "a-press-goes-once-and-before-the-close", (result, said))
+    result = helper.write(opening=1, press=1)
+    report(result == "refused" and helper.menu() is None and talk.next(1) is None, "nothing-is-left-of-a-closed-one", (result, helper.menu()))
+
+    # None, and none any more.
+    bare = App("Bare")
+    bare.icon("/a", Title="/a")
+    bare.icon("/b", Title="/b", Menu="/menu")
+    bare.icon("/c", Title="/c", Menu={"path": "/nowhere"})
+    for path in ("/a", "/b", "/c"):
+        bare.do(register=path)
+    helper.until(shows(bare, "/a", "/b", "/c"), 5)
+    got = {}
+    for opening, path in ((2, "/a"), (3, "/b"), (4, "/c")):
+        helper.write(opening=opening, open=menu_of(bare, path))
+        got[path] = helper.comes(is_at(opening, "none"))
+    got["no such icon"] = helper.write(opening=5, open=99_999) == "refused" or None
+    report(None not in got.values(), "one-that-has-no-menu-says-so", got)
+    helper.write(opening=6, open=menu_of(talk))
+    ready = helper.comes(is_at(6, "ready", *TITLES))
+    said_by(talk, None, 0.5)
+    talk.begin({"register": "/a"})
+    anew = helper.comes(is_at(6, "none"))
+    said = said_by(talk, None, 1)
+    helper.write(opening=7, open=menu_of(bare, "/a"))
+    helper.write(opening=8, open=menu_of(talk))
+    ready = ready is not None and helper.comes(is_at(8, "ready", *TITLES)) is not None
+    talk.do(icon="/a", says=None)
+    talk.do(signal="NewTitle", icon="/a")
+    gone = helper.comes(is_at(8, "none"), 6)
+    report(ready and anew is not None and "Event 0 closed" in said and gone is not None, "it-ends-as-the-icon-is-another-or-gone", (ready, anew, said, gone))
+    helper.write(opening=8, close=True)
+    bare.quit()
+
+    # An app that does not answer.
+    mute.do(menuAt="/menu", slow=60_000)
+    helper.write(opening=9, open=menu_of(mute))
+    calm.icon(Title="Meanwhile")
+    calm.do(signal="NewTitle", icon="/a")
+    took = helper.until(shows(calm, "Meanwhile"))
+    quiet = helper.comes(is_at(9, "silent"))
+    refused = helper.write(opening=9, press=1)
+    report(took is not None and took < 0.6 and quiet is not None and refused == "refused", "one-that-does-not-answer-holds-up-nobody", (took, quiet, refused))
+    mute.do(menuAt="/menu", slow=0)
+    helper.write(opening=9, close=True)
+    os.kill(mute.proc.pid, signal.SIGSTOP)
+    talk.icon(Title="/a", Status="Active", Menu={"path": "/menu"})
+    talk.do(register="/a")
+    helper.until(shows(talk, "/a"), 5)
+    helper.write(opening=10, open=menu_of(mute))
+    helper.write(opening=11, open=menu_of(talk))
+    took = helper.comes(is_at(11, "ready", *TITLES))
+    os.kill(mute.proc.pid, signal.SIGCONT)
+    helper.quiet(1.5)
+    late = [menu["opening"] for _, menu, _ in helper.menus if menu and menu["opening"] == 10]
+    report(took is not None and took < 0.6 and late == [], "nor-the-menu-that-is-opened-after-it", (took, late))
+    helper.write(opening=11, close=True)
+
+    # Opened again at once.
+    said_by(talk, None, 0.5)
+    before = int(App("Before").names[0][3:])
+    for opening in range(31, 36):
+        helper.send(opening=opening, open=menu_of(talk))
+        helper.comes(is_at(opening, "ready", *TITLES))
+        helper.send(opening=opening, close=True)
+    said = [line for line in said_by(talk, None, 1) if line.startswith("Event")]
+    report(said == ["Event 0 opened", "Event 0 closed"] * 5, "an-app-hears-that-its-menu-is-closed-before-it-opens-again", said)
+    after = int(App("After").names[0][3:])
+    said = calm.do(register="/a", at=f":1.{before + 5}")
+    report(after == before + 6 and said and said[0].startswith("refused"), "each-opening-is-read-on-a-connection-that-ends-with-it", (before, after, said))
+    helper.write(opening=36, open=menu_of(talk))
+    helper.comes(is_at(36, "ready", *TITLES))
+    pressed = helper.send(opening=36, press=1)
+    helper.send(opening=37, open=menu_of(mute))
+    took = helper.comes(is_at(37, "ready", *TITLES))
+    helper.comes(lambda: pressed in helper.answers)
+    said = [line for line in said_by(talk, None, 1) if line.startswith("Event")]
+    report(took is not None and took < 0.4 and helper.answers.get(pressed) == "done" and said == ["Event 0 opened", "Event 1 clicked", "Event 0 closed"],
+           "a-press-holds-up-no-other-menu", (took, helper.answers.get(pressed), said))
+    refused = helper.write(opening=38, open=99_999)
+    report(refused == "refused" and helper.menu() is None, "nothing-of-one-is-left-as-another-is-opened", (refused, helper.menu()))
+
+    # One that says much.
+    said_by(talk, None, 0.5)
+    lazy = [{"id": 1, "label": "More", "isLazy": True, "children": [{"id": 2, "label": "Inner"}]}]
+    talk.do(menuAt="/menu", menu=lazy)
+    helper.write(opening=12, open=menu_of(talk))
+    took = helper.comes(lambda: is_at(12, "ready", "More")() and helper.menu()["items"][0].get("items") == [{"id": 2, "title": "Inner"}])
+    said = []
+    for n in range(3):
+        # (Another each time: what is as it was is not told again.)
+        said += talk.do(menuAt="/menu", menu=[{**lazy[0], "label": f"More {n}"}], isSaid=True)
+        helper.quiet(0.5)
+    said += said_by(talk, None, 1)
+    report(took is not None and said.count("AboutToShow 1") == 1 and is_at(12, "ready", "More 2")(), "a-menu-that-comes-empty-is-asked-for-once-an-opening", (took, said))
+    helper.write(opening=12, close=True)
+    # While one in it is being filled, the menu becomes another, and is refused once.
+    talk.do(menuAt="/menu", menu=lazy, slow=400)
+    said_by(talk, None, 0.5)
+    helper.write(opening=39, open=menu_of(talk))
+    older = helper.comes(is_at(39, "ready", "More"))
+    asked = "AboutToShow 1" in said_by(talk, "AboutToShow 1")
+    talk.do(menuAt="/menu", menu=[{"id": 7, "label": "Newer"}], slow=0, isSaid=True)
+    newer = helper.comes(is_at(39, "ready", "Newer"))
+    talk.do(menuAt="/menu", fails=1)
+    helper.quiet(2.5)
+    report(older is not None and asked and newer is not None and is_at(39, "ready", "Newer")(), "a-late-answer-does-not-bring-back-an-older-menu", (older, asked, newer, helper.menu()))
+    talk.do(menuAt="/menu", fails=0)
+    helper.write(opening=39, close=True)
+
+    def longest_of(opening, letters):
+        """Of a menu with too many rows of so many letters, each of four bytes: how many of its rows are told, how
+        many in each of the menus in it, and the line's bytes."""
+        many = [{"id": 100 * m, "label": "\U0001f600" * letters} for m in range(1, 90)]
+        for menu in many[:5]:
+            menu["children"] = [{"id": menu["id"] + n, "label": "\U0001f600" * letters} for n in range(1, 90)]
+        talk.do(menuAt="/menu", menu=many)
+        helper.write(opening=opening, open=menu_of(talk))
+        helper.comes(lambda: (helper.menu() or {}).get("opening") == opening and helper.menu()["items"] != [])
+        rows = helper.menu()["items"]
+        return len(rows), [len(row.get("items") or []) for row in rows[:5]], helper.menus[-1][2]
+    got = longest_of(40, 40)
+    report(got[:2] == (60, [60, 60, 60, 60, 0]) and got[2] < 1 << 16, "the-longest-is-cut", got)
+    # (Longer than is told of a title.)
+    got = longest_of(13, 300)
+    report(got[0] == 60 and 0 < got[1][0] < 5 and got[1][1:] == [0] * 4 and 60_000 < got[2] < (1 << 16) + 200, "and-the-line-is-never-longer-than-64-kb", got)
+    before = len(helper.menus)
+    for n in range(40):
+        talk.do(menuAt="/menu", menu=[{"id": 1, "label": f"Row {n}"}], isSaid=True)
+        helper.quiet(0.05)
+    took = helper.comes(is_at(13, "ready", "Row 39"))
+    count, lasted = len(helper.menus) - before, helper.menus[-1][0] - helper.menus[before][0]
+    report(took is not None and count <= lasted * 4 + 2, "one-that-changes-all-the-time-is-told-four-times-a-second", (count, round(lasted, 1)))
+    helper.write(opening=13, close=True)
+    at = []
+    for opening in range(14, 24):
+        helper.write(opening=opening, open=menu_of(talk))
+        helper.comes(is_at(opening, "ready", "Row 39"))
+        at.append(helper.menus[-1][0])
+        helper.write(opening=opening, close=True)
+    gaps = [round(b - a, 3) for a, b in zip(at, at[1:])]
+    report(min(gaps) > 0.09, "and-no-more-than-ten-times-however-often-it-is-opened", gaps)
+    talk.quit()
+    mute.quit()
+    helper.quiet(1)
 
     # At rest.
     helper.quiet(3)
