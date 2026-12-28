@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Quentin Calvez <quentin.calvez@quentez.com>
+Date: Mon, 28 Dec 2026 14:45:45 -0800
+Subject: [PATCH] text: a clamp with a kept tail breaks its earlier lines at
+ words
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+El::max_lines(n) with elide_middle_with(MiddleTruncate::tail(k)) took the longest head that fits
+in n lines. A line may break after an ellipsis, and at a space in the kept tail, so that head could
+leave part of the last line on the line before it: "Rental agree… / d copy.pdf".
+
+A head that ends in the last line of the whole text is now laid out first with no break after that
+line's start, and taken where that start stays: the lines before the last are those of the whole
+text, and the cut is on the last, "Rental / a…d copy.pdf". It replaces the second start of the
+search, which looked from the same place but kept any head that fit. Where not even one grapheme of
+the last line fits with the tail, or the tail starts before that line, the longest head stays.
+
+Cost: as before, at most one more layout for a text cut this way, and a search from there.
+---
+ .../2026-12-28-clamp-tail-breaks-at-words.md  |  1 +
+ .../src/runtime/commit/text_layout/elision.rs |  6 ++++
+ .../commit/text_layout/elision/fitting.rs     | 29 ++++++++++++++-----
+ 3 files changed, 28 insertions(+), 8 deletions(-)
+ create mode 100644 changelog/unreleased/2026-12-28-clamp-tail-breaks-at-words.md
+
+diff --git a/changelog/unreleased/2026-12-28-clamp-tail-breaks-at-words.md b/changelog/unreleased/2026-12-28-clamp-tail-breaks-at-words.md
+new file mode 100644
+index 00000000..8c7b98c2
+--- /dev/null
++++ b/changelog/unreleased/2026-12-28-clamp-tail-breaks-at-words.md
+@@ -0,0 +1 @@
++- **A clamp with a kept tail breaks its earlier lines at words (`rune-runtime`).** With `El::max_lines(n)` and `elide_middle_with(MiddleTruncate::tail(k))`, the lines before the last are now those of the whole text, and the cut is on the last ("Rental / a…d copy.pdf", not "Rental agree… / d copy.pdf"). Where not even one grapheme of the last line fits with the tail, or the tail starts before it, the longest head stays. Goldens with such a clamp move.
+diff --git a/crates/rune-runtime/src/runtime/commit/text_layout/elision.rs b/crates/rune-runtime/src/runtime/commit/text_layout/elision.rs
+index d6335cb9..c73ebd46 100644
+--- a/crates/rune-runtime/src/runtime/commit/text_layout/elision.rs
++++ b/crates/rune-runtime/src/runtime/commit/text_layout/elision.rs
+@@ -471,6 +471,8 @@ struct CutScratch {
+     inline_boxes: Vec<crate::text::InlineBoxRun>,
+     #[doc(hidden)] pub no_wrap_ranges: Vec<(u32, u32)>,
+     span_styles: Vec<crate::text::SpanStyle>,
++    /// A content byte from which the drawn text takes no break, up to its end.
++    keep_from: Option<usize>,
+ }
+ 
+ impl CutScratch {
+@@ -483,6 +485,7 @@ impl CutScratch {
+             inline_boxes: Vec::new(),
+             no_wrap_ranges: Vec::new(),
+             span_styles: Vec::new(),
++            keep_from: None,
+         }
+     }
+ 
+@@ -514,6 +517,9 @@ impl CutScratch {
+         self.text.push_str(&content[..e.head]);
+         self.text.push_str(ellipsis);
+         self.text.push_str(&content[e.tail..]);
++        if let Some(from) = self.keep_from {
++            self.no_wrap_ranges.push((from as u32, self.text.len() as u32));
++        }
+         if spec.cold.live.is_some() {
+             text.layout_cut_live_rich(input, &self.text, &self.spans, &self.pills, &self.span_boxes, &self.inline_boxes, &self.no_wrap_ranges, &self.span_styles, scale, max_w, align)
+         } else {
+diff --git a/crates/rune-runtime/src/runtime/commit/text_layout/elision/fitting.rs b/crates/rune-runtime/src/runtime/commit/text_layout/elision/fitting.rs
+index b5ac6626..2c55b204 100644
+--- a/crates/rune-runtime/src/runtime/commit/text_layout/elision/fitting.rs
++++ b/crates/rune-runtime/src/runtime/commit/text_layout/elision/fitting.rs
+@@ -293,6 +293,7 @@ fn clamp_middle_tail(
+     ellipsis: &str,
+     tail_b: usize,
+     mt: Option<&crate::text::MiddleTruncateOptions>,
++    keep_from: &std::cell::Cell<Option<usize>>,
+     make: &mut MakeLayout<'_>,
+ ) -> Option<(Rc<BrokenParagraph>, Elision)> {
+     let ellipsis_len = ellipsis.len();
+@@ -356,20 +357,28 @@ fn clamp_middle_tail(
+             }
+         }
+     }
+-    // Fitting is not monotone in the head: one that ends with a line's last word can fail, the
+-    // ellipsis and the tail joined to that word, where one that goes on past the break fits. So the
+-    // search also starts one grapheme into the last line of the whole text.
++    // The lines before the last are those of the whole text, broken at its words, and the cut is on
++    // the last. The longest head of all is not that: a line may break after an ellipsis, or at a
++    // space in the kept tail, so such a head can leave part of the last line on the line before. So
++    // a head that ends in the last line is laid out first with no break after that line's start,
++    // and taken where that start stays. Where not even one grapheme of that line fits with the
++    // tail, or the tail starts before it, the longest head stays.
+     if lines > 1
+         && let Some(last) = full.lines().nth(lines - 1)
+     {
+         let start = last.text_range().start;
++        let fits_last = |l: &BrokenParagraph| {
++            fits(l) && l.lines().nth(lines - 1).is_some_and(|line| line.text_range().start == start)
++        };
+         let k_l = bounds.partition_point(|&b| b <= start);
+-        if k_l > lo && k_l <= hi_max {
++        if k_l <= hi_max {
++            keep_from.set(Some(start));
+             let e = cut(k_l);
+             let l = make(text, e);
+-            if fits(&l) {
+-                (lo, best) = search_elision(text, k_l, hi_max, Some((k_l, l, e)), &cut, make, &fits);
++            if fits_last(&l) {
++                (lo, best) = search_elision(text, k_l, hi_max, Some((k_l, l, e)), &cut, make, &fits_last);
+             }
++            keep_from.set(None);
+         }
+     }
+     let (l, e) = finish_elision(text, lo, best, &cut, make);
+@@ -653,7 +662,11 @@ fn clamp_middle_even(
+     let pills = spec.cold.pills.as_slice();
+     let mut scratch = CutScratch::new(spec, probe_end, ellipsis_len);
+     let input = spec.as_text_input_for(content, scale, false);
+-    let mut make = |text: &mut TextSystem, e: Elision| scratch.layout(text, spec, &input, e, ellipsis, scale, Some(max_w), align);
++    let keep_from = std::cell::Cell::new(None);
++    let mut make = |text: &mut TextSystem, e: Elision| {
++        scratch.keep_from = keep_from.get();
++        scratch.layout(text, spec, &input, e, ellipsis, scale, Some(max_w), align)
++    };
+     let (layout, e) = if end_mode {
+         clamp_end(text, content, pills, full, probe_end, lines, max_w, ellipsis_len, &mut make)?
+     } else if spec.elide() == crate::el::Elide::Head {
+@@ -664,7 +677,7 @@ fn clamp_middle_even(
+                 clamp_end(text, content, pills, full, probe_end, lines, max_w, ellipsis_len, &mut make)?
+             }
+             bounded::ClampTail::At(tail_b) => {
+-                clamp_middle_tail(text, spec, content, pills, full, probe_end, scale, lines, max_w, &input, ellipsis, tail_b, mt.as_ref(), &mut make)?
++                clamp_middle_tail(text, spec, content, pills, full, probe_end, scale, lines, max_w, &input, ellipsis, tail_b, mt.as_ref(), &keep_from, &mut make)?
+             }
+             bounded::ClampTail::None => {
+                 let (l, e) = clamp_middle_even(text, spec, content, pills, scale, lines, max_w, ellipsis, &mut make);

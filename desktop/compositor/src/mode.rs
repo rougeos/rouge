@@ -328,11 +328,12 @@ fn owed(tl: &ToplevelSurface, f: impl FnOnce(&std::cell::Cell<bool>) -> bool) ->
 /// whoever causes it (a request, the mode, a resize, the focus, the
 /// decoration): sent now (`changed_only`: only if its pending state
 /// changed, as `send_pending_configure`), or, while `OUTSTANDING_MAX` are
-/// outstanding, held: one owed configure, not a queue, sent at the next
-/// acknowledgement with the state as it is then. The compositor's own
-/// record (mode, place, drawing) never waits on this.
+/// outstanding or its app is paused (paused.rs), held: one owed configure,
+/// not a queue, sent at the next acknowledgement, or as the app goes on,
+/// with the state as it is then. The compositor's own record (mode, place,
+/// drawing) never waits on this.
 pub fn configure(tl: &ToplevelSurface, changed_only: bool) -> Option<smithay::utils::Serial> {
-    if outstanding(tl) >= OUTSTANDING_MAX {
+    if crate::paused::is_paused(tl.wl_surface()) || outstanding(tl) >= OUTSTANDING_MAX {
         if !changed_only || tl.has_pending_changes() {
             owed(tl, |o| {
                 o.set(true);
@@ -344,8 +345,8 @@ pub fn configure(tl: &ToplevelSurface, changed_only: bool) -> Option<smithay::ut
     if changed_only { tl.send_pending_configure() } else { Some(tl.send_configure()) }
 }
 
-/// A toplevel acknowledged a configure: one held back goes now.
-pub fn configure_acked(tl: &ToplevelSurface) {
+/// A toplevel acknowledged a configure, or its app goes on: one held back goes now.
+pub fn owed_goes(tl: &ToplevelSurface) {
     if owed(tl, |o| o.replace(false)) {
         configure(tl, false);
     }

@@ -13,6 +13,8 @@ import { tiwi } from "@rouge-kit/style";
 
 interface ResultRowProps {
   readonly label: Text;
+  /** What a screen reader says after the label. */
+  readonly description?: Text;
   readonly size: "regular" | "compact";
   readonly isSelected: boolean;
   readonly isDisabled?: boolean;
@@ -52,13 +54,14 @@ const Layout = tiwi(Row)`
 //
 
 export const ResultRow: FC<ResultRowProps> = props => {
-  const { label, size, isSelected, isDisabled, children, rowRef, testID, onPress } = props;
+  const { label, description, size, isSelected, isDisabled, children, rowRef, testID, onPress } = props;
 
   return (
     <Layout
       ref={rowRef}
       role="option"
       aria-label={label}
+      aria-description={description}
       aria-selected={isSelected}
       disabled={isDisabled}
       focusable={false}

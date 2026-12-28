@@ -1,5 +1,6 @@
 // Under the bar: the question before a restart or a shutdown that was started here, that it is being done, and why
-// it came to nothing (T2219). It names no app and nobody, as anyone can read it.
+// it came to nothing, or a network that could not be joined (T2219). It names no app, no network and nobody, as
+// anyone can read it.
 import type { FC } from "react";
 import { Button, Column, PressableContext, Row, Text } from "@rouge-kit/components";
 import { t, type Text as Label } from "@rouge-kit/intl";
@@ -34,6 +35,7 @@ interface LockLeaveProps {
   /** The bar's distance from the display's edges. */
   readonly inset: number;
   readonly leave: Leave | undefined;
+  readonly hasJoinFailed: boolean;
 }
 
 //
@@ -76,17 +78,22 @@ const Buttons = tiwi(Row)`
 //
 
 export const LockLeave: FC<LockLeaveProps> = props => {
-  const { inset, leave } = props;
+  const { inset, leave, hasJoinFailed } = props;
   const isAsking = leave?.is === "asks";
   const { choice, answer } = useLeaveKeys(isAsking);
 
+  const top = inset + UNDER_BAR;
+  // `abs`: start, top, end, bottom.
   if (leave === undefined || (leave.is === "goes" && leave.what === "sleep")) {
-    return undefined;
+    return hasJoinFailed ? (
+      <Card takesPointer role="alert" testID="lock-join" style={{ abs: [null, top, inset, null] }}>
+        <Sentence>{t`The network could not be joined.`}</Sentence>
+      </Card>
+    ) : undefined;
   }
   const isRestart = leave.what === "restart";
-  // `abs`: start, top, end, bottom.
   return (
-    <Card takesPointer role={isAsking ? "dialog" : "alert"} aria-label={isAsking ? (isRestart ? t`Restart?` : t`Shut Down?`) : undefined} testID="lock-leave" style={{ abs: [null, inset + UNDER_BAR, inset, null] }}>
+    <Card takesPointer role={isAsking ? "dialog" : "alert"} aria-label={isAsking ? (isRestart ? t`Restart?` : t`Shut Down?`) : undefined} testID="lock-leave" style={{ abs: [null, top, inset, null] }}>
       {isAsking ? (
         <>
           <Title>{isRestart ? t`Restart?` : t`Shut Down?`}</Title>

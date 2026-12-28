@@ -36,6 +36,8 @@ export interface DockWindow {
   readonly name: string;
   /** Its app's. */
   readonly icon: AppIconFile | undefined;
+  /** The size of the small picture that the compositor has of it, in pixels; none where it has none. */
+  readonly picture: readonly [number, number] | undefined;
 }
 
 //
@@ -89,8 +91,8 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
 /** The minimized windows, for the row's end: the one that came last is last, and none changes its place
  *  while it is there. (None is used meanwhile, so their order by use stands.) */
 export function minimizedWindows(installed: AppNames, windows: readonly ToldWindow[]): DockWindow[] {
-  return windows.filter(({ isMinimized }) => isMinimized).reverse().map(({ window, title, app }) => {
+  return windows.filter(({ isMinimized }) => isMinimized).reverse().map(({ window, title, app, picture }) => {
     const id = "id" in app ? app.id : undefined;
-    return { window, name: title.trim() || (id && installed.names.get(id)) || id || t.string`Window`, icon: id === undefined ? undefined : installed.icons.get(id) };
+    return { window, name: title.trim() || (id && installed.names.get(id)) || id || t.string`Window`, icon: id === undefined ? undefined : installed.icons.get(id), picture };
   });
 }

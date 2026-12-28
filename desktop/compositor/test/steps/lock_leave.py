@@ -180,6 +180,8 @@ def step(hc, renderer, target, work):
         # Sleep needs no question.
         starts("sleep")
         say(is_("sleep", **{"is": "goes"}) and orders() == ["sleep"], f"Sleep is the desktop's program's at once: {d.told().get('leave')}, {orders()}")
+        left_s = [l.get("by", 0) for l in heard() if "leave" in l][-1] / 1000 - time.clock_gettime(time.CLOCK_MONOTONIC)
+        say(2 < left_s <= 5, f"which is told by when it has to begin, 5 s from the press at most: {left_s:.2f} s")
         press()
         n_sleep = number()
         desk_says({"end": "begins", "n": n_sleep})

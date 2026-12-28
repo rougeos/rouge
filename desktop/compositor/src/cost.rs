@@ -136,6 +136,7 @@ where
         OutElems::Material(_) => "material",
         OutElems::Fill(_) => "fill",
         OutElems::Leaving(_) => "what comes or goes",
+        OutElems::WindowPicture(_) => "a minimized window's picture",
         OutElems::Solid(_) | OutElems::SnappedSolid(_) => "color",
         OutElems::Full(_) => "whole picture",
         OutElems::Black(_) => "black beside the desktop",

@@ -135,12 +135,17 @@ class Receiver:
 class Notices:
     """The desktop with its services' stand-ins, and what makes each thing happen."""
 
-    def __init__(self):
+    def __init__(self, is_read=False):
+        """`is_read`: a screen reader is there before the desktop is."""
         self.stand = tempfile.mkdtemp(prefix="t1781-", dir="/tmp")
         for name in ("units", "space", "notices"):
             os.mkdir(os.path.join(self.stand, name))
         self.buses = []
         session, system = self.bus("session"), self.bus("system")
+        self.session = session
+        if is_read:
+            subprocess.run(["gdbus", "call", "--address", session, "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method",
+                            "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>"], capture_output=True, text=True, check=True, timeout=10)
         self.fakes = {
             "units": self.fake("kit-system-fake-units", session, "fake-units: ready"),
             "power": self.fake("kit-system-fake-power", system, "fake-power: ready"),
@@ -171,8 +176,10 @@ class Notices:
 
     def bus(self, name):
         address = f"unix:path={os.path.join(self.stand, name)}"
+        # What a bus starts has its files and its settings here: an accessibility bus of its own would else take
+        # the place of the test session's, and take the file with it as it ends.
         daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={address}"],
-                                capture_output=True, text=True, check=True)
+                                env=dict(os.environ, XDG_RUNTIME_DIR=self.stand, GSETTINGS_BACKEND="memory"), capture_output=True, text=True, check=True)
         self.buses.append(int(daemon.stdout.split()[0]))
         return address
 
@@ -548,6 +555,22 @@ def checks_of_apps(n):
     check("notices.one-with-the-same-id-changes-in-its-place", bool(changed) and len(n.banners()) == 3 and n.kept().get(f"{MAIL} 1") == "Four new messages", {"banners": n.banners()})
     r.put(CHAT, "3")
     check("notices.one-taken-back-goes", bool(wait_for(lambda: len(n.banners()) == 2 and f"{CHAT} 3" not in n.kept(), 5)), {"banners": n.banners()})
+    # The key that goes to what waits (T2431): to the newest, and none leaves while they have the keyboard.
+    cards = [b["id"] for b in n.banners()]
+    at = lambda: next((c["id"] for c in n.nodes(r"banner-app-\d+-open") if "focused" in (c.get("states") or [])), None)
+    d.to_what_waits()
+    reached = wait_for(at, 3)
+    time.sleep(8)
+    check("notices.the-key-goes-to-the-newest-and-none-leaves", len(cards) == 2 and reached == f"{cards[0]}-open" and [b["id"] for b in n.banners()] == cards,
+          {"cards": cards, "reached": reached, "after 8 s": n.banners()})
+    d.key(DELETE)
+    on = wait_for(lambda: [b["id"] for b in n.banners()] == cards[1:] and at() == f"{cards[-1]}-open", 3)
+    controls = bool(n.nodes(r"banner-app-\d+-close"))
+    d.to_what_waits()
+    back = wait_for(lambda: d.focused() == had, 3)
+    bare = wait_for(lambda: not n.nodes(r"banner-app-\d+-close"), 3)
+    check("notices.closed-with-a-key-the-next-has-the-focus", bool(on), {"banners": n.banners(), "focused": at()})
+    check("notices.the-key-again-gives-the-keyboard-back", bool(back and bare) and controls and len(n.banners()) == 1, {"focused": d.focused(), "was": had, "controls": [controls, not bare], "banners": n.banners()})
     left = wait_for(lambda: not n.banners() and not n.has_surface(), 12, 0.2)
     check("notices.an-apps-banner-leaves-after-its-time", bool(left) and len(n.kept()) == 3, {"banners": n.banners(), "kept": n.kept()})
 
@@ -624,17 +647,12 @@ def checks_of_apps(n):
     check("notices.no-words-of-an-apps-in-the-log", not any(word in d.text() for word in words), {"log": len(d.text())})
 
 
-def assistive(is_on):
-    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
-
-
 def heard():
     """What a screen reader is told of an app's notices."""
-    assistive(True)
-    n = Notices()
+    n = Notices(is_read=True)
     try:
         up = bool(wait_for(lambda: n.d.node("menu-bar-clock"), 30))
-        reader, told = Client(n.d.pid()), []
+        reader, told = Client(n.d.pid(), session=n.session), []
         for id, title, body in (("1", "Mia", "Lunch?"), ("2", "Ben", "Are you there?")):
             with reader.events() as e:
                 n.receiver.send(CHAT, id, title, body)
@@ -648,7 +666,6 @@ def heard():
         check("notices.heard.run", False, {"error": repr(e)})
     finally:
         n.stop()
-        assistive(False)
 
 
 def main():

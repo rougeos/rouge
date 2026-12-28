@@ -174,6 +174,8 @@ smithay::backend::renderer::element::render_elements! {
     Black=Black,
     /// A popup or a window that has gone, as its picture (leaving.rs).
     Leaving=crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// A minimized window's small picture in the dock (pictures.rs).
+    WindowPicture=Rounded<crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>>,
 }
 
 /// The scene's elements for a renderer.
@@ -222,6 +224,10 @@ pub struct SceneInput<'a> {
     pub edge: Option<&'a crate::edge::Edge>,
     /// Where the dock is while it hides (hiding.rs).
     pub hiding: &'a crate::hiding::Hiding,
+    /// The question about the paused apps, if it is seen, and the scrim under it (paused.rs).
+    pub paused: &'a crate::paused::Paused,
+    /// The small pictures of the minimized windows (pictures.rs).
+    pub pictures: &'a crate::pictures::WindowPictures,
     /// The grips' tints, when shown (grips_show.rs).
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
@@ -249,6 +255,8 @@ pub struct SceneInput<'a> {
     /// The surface of the program that draws the locked screen, over the cover
     /// (lock_program.rs).
     pub lock: Option<&'a LayerSurface>,
+    /// How the desktop is seen behind it, on the lock's move (lock_move.rs).
+    pub moved: Option<crate::lock_move::Moved>,
     /// The black over it all while the screen is about to go dark (unused.rs).
     pub dim: Option<crate::unused::Dim>,
     /// The early start's picture, while it stands in the place of everything (early.rs).
@@ -303,7 +311,8 @@ macro_rules! scene_input {
         $c.painter_frame(screen);
         $c.screens[screen].redrawn.clear();
         let is_calm = $c.lock_program.is_calm(&$c.screens[screen].output, $c.lock.stage());
-        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale(), is_calm);
+        let is_bare = $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()).is_none();
+        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale(), is_bare, is_calm);
         $c.unused.prepare($c.reduced_motion);
         $crate::render::SceneInput {
             space: &$c.space,
@@ -328,6 +337,8 @@ macro_rules! scene_input {
             corners_top: $c.corners_top(screen),
             edge: Some(&$c.edge).filter(|e| e.is_drawn() && screen == $c.main_screen()),
             hiding: &$c.hiding,
+            paused: &$c.paused,
+            pictures: &$c.window_pictures,
             grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
@@ -342,6 +353,7 @@ macro_rules! scene_input {
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
+            moved: $c.lock.moved(),
             dim: $c.unused.dim().cloned(),
             early: $c.early.as_ref(),
             cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
@@ -649,9 +661,22 @@ pub struct ShrinkCache {
     /// The wallpaper's gradient (wallpaper.rs), the same way.
     pub wall_gles: crate::wallpaper::Kept<GlesTexture>,
     pub wall_pixman: crate::wallpaper::Kept<PixmanTexture>,
+    /// The lock's move (lock_move.rs), while it goes on.
+    moving: Moving,
     /// The pictures of the windows entering (entering.rs), the same way.
     entering_gles: crate::entering::Pictures<GlesTexture>,
     entering_pixman: crate::entering::Pictures<PixmanTexture>,
+}
+
+/// What is kept for a move of the lock, and is let go with it (`ShrinkCache::lets_go`). The desktop's
+/// picture is the shrink way's (`ShrinkCache::picture`), also on a screen that is not drawn that way.
+#[derive(Default)]
+struct Moving {
+    soft: crate::blur::Soft,
+    /// The black around the desktop.
+    ground: Option<Id>,
+    /// No picture could be had: for the rest of this move the desktop fades as it is.
+    is_left_out: bool,
 }
 
 /// The filter each pass was last drawn with (sharp or not; None: not
@@ -734,6 +759,20 @@ impl ShrinkCache {
     fn clear(&mut self) {
         self.picture = Picture::default();
         self.filters.inner = None;
+    }
+
+    /// The desktop's picture, and those of its blur.
+    pub fn move_pictures(&self) -> usize {
+        usize::from(self.picture.gles.is_some()) + self.moving.soft.pictures()
+    }
+
+    /// The lock's move is over (`Comp::lock_move_lets_go`). `is_drawn_from`: the screen is drawn from
+    /// the desktop's picture without one too, and it is not locked.
+    pub fn lets_go(&mut self, is_drawn_from: bool) {
+        self.moving = Moving::default();
+        if !is_drawn_from && self.picture.tracker.is_some() {
+            self.clear();
+        }
     }
 }
 
@@ -1106,6 +1145,23 @@ pub struct Rounded<E> {
     at: Point<i32, Physical>,
 }
 
+/// The dark layer over what is cut by `clip`, as strong as its `dim`: `black` over `geo`, but for the
+/// squares at the corners, where what is cut is drawn as dark itself.
+pub fn dark_layer<R>(r: &mut R, black: &MemoryRenderBuffer, size: Size<i32, Logical>, geo: Rectangle<i32, Physical>, clip: RoundClip, was: Option<RoundClip>) -> Option<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let src = Rectangle::from_size((1.0, 1.0).into());
+    match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), black, Some(clip.dim), Some(src), Some(size), Kind::Unspecified) {
+        Ok(inner) => Some(OutElems::RoundedLayer(Rounded { inner: Snapped { inner, geo, id: None }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
+        Err(e) => {
+            tracing::warn!("a dark layer: {e:?}");
+            None
+        }
+    }
+}
+
 /// The most rectangles of a window's own opaque surfaces kept to hide what
 /// is under them in its corners (`window_framed`).
 const HIDDEN_MAX: usize = 32;
@@ -1119,6 +1175,11 @@ fn relative(rects: impl IntoIterator<Item = Rectangle<i32, Physical>>, at: Point
 }
 
 impl<E> Rounded<E> {
+    /// One that is whole of its own, with nothing in front of it that belongs to it.
+    pub fn new(inner: E, clip: RoundClip) -> Rounded<E> {
+        Rounded { inner, clip, was: None, hidden: Vec::new(), outside_only: false, at: clip.rect.loc }
+    }
+
     pub fn corner_squares(&self) -> Vec<Rectangle<i32, Physical>> {
         self.clip.squares()
     }
@@ -1753,8 +1814,11 @@ where
             Err(e) => tracing::warn!("a picture on the lock's cover: {e:?}"),
         }
     }
-    let color = smithay::backend::renderer::Color32F::from(crate::lock::COLOR) * c.strength;
-    out.push(OutElems::Solid(SolidColorRenderElement::new(c.id.clone(), Rectangle::from_size(px), c.commit, color, Kind::Unspecified)));
+    let (strength, id) = c.color(s.lock.is_some_and(|l| crate::lock_program::is_opaque(s.output, l)));
+    if strength > 0.0 {
+        let color = smithay::backend::renderer::Color32F::from(crate::lock::COLOR) * strength;
+        out.push(OutElems::Solid(SolidColorRenderElement::new(id.clone(), Rectangle::from_size(px), c.commit, color, Kind::Unspecified)));
+    }
     out
 }
 
@@ -1771,6 +1835,21 @@ where
     let mut elems = cursor(r, s, s.output.current_scale().fractional_scale());
     elems.extend(cover(r, s));
     Some(Composed { elems, inner: None, failed: None, whole: false })
+}
+
+/// What is over the desktop, front to back, and the desktop's own scene: on a move of the lock the pointer
+/// is over that, as it is on the locked screen, and does not go with the desktop.
+fn over_desktop<'a, R>(r: &mut R, s: &'a SceneInput<'a>) -> (Vec<OutElem<R>>, std::borrow::Cow<'a, SceneInput<'a>>)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if s.cover.is_none() && s.moved.is_none() {
+        return (cover(r, s), std::borrow::Cow::Borrowed(s));
+    }
+    let mut over = cursor(r, s, s.output.current_scale().fractional_scale());
+    over.extend(cover(r, s));
+    (over, std::borrow::Cow::Owned(SceneInput { pointer: None, ..s.clone() }))
 }
 
 /// The early start's picture on black, and nothing else (early.rs); for the first commit of a
@@ -1808,8 +1887,9 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         cache.entering_gles.clear();
         return c;
     }
-    let mut c = desktop_gles(r, s, cache, screen);
-    c.elems.splice(0..0, cover(r, s));
+    let (over, s) = over_desktop(r, s);
+    let mut c = desktop_gles(r, &s, cache, screen);
+    c.elems.splice(0..0, over);
     c
 }
 
@@ -1822,13 +1902,14 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
 pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
     cache.seen_through.clear();
     if let Some(c) = held(r, s).or_else(|| covered(r, s)) {
-        // (Nothing of a window is held on under it.)
+        // (As above.)
         cache.entering_pixman.clear();
         return c;
     }
+    let (over, s) = over_desktop(r, s);
     // SAFETY: the caller's, passed on.
-    let mut c = unsafe { desktop_pixman(r, s, cache, screen) };
-    c.elems.splice(0..0, cover(r, s));
+    let mut c = unsafe { desktop_pixman(r, &s, cache, screen) };
+    c.elems.splice(0..0, over);
     c
 }
 
@@ -1840,9 +1921,14 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
 /// `Composed::whole` (else a picture or the check's timing, drawn whole
 /// anyway).
 fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
-    let (outer, plan) = match shrink_sizes(s) {
-        Ok(Some(v)) => v,
-        Ok(None) => {
+    let moved = s.moved.filter(|_| !cache.moving.is_left_out);
+    let sizes = shrink_sizes(s);
+    // The lock's move needs the desktop as one picture, whichever way it is drawn.
+    let for_move = pass_px(s).filter(|_| moved.is_some() && matches!(sizes, Ok(None)));
+    let (outer, plan) = match (sizes, for_move) {
+        (Ok(Some(v)), _) => v,
+        (Ok(None), Some(px)) => (s.scale, crate::scale::ShrinkPlan::same((px.w, px.h))),
+        (Ok(None), None) => {
             cache.clear();
             let cards = cards_gles(r, s, cache, s.scale, pass_px(s));
             let mut elems = scene(r, s, cards.elems);
@@ -1858,10 +1944,13 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
             let entering = pass_px(s).and_then(|px| crate::entering::gather_gles(r, &mut elems, s, s.scale, px, &mut cache.entering_gles));
             return Composed { elems, inner: both(cards.states, entering), failed: None, whole };
         }
-        Err(e) => return fallback_gles(r, s, cache, e, screen),
+        (Err(e), _) => return fallback_gles(r, s, cache, e, screen),
     };
     let inner_size: Size<i32, BufferCoords> = plan.picture.into();
     let made = (|| -> Result<(GlesTexture, RenderElementStates), String> {
+        if for_move.is_some() && moved.is_some_and(|m| m.is_refused) {
+            return Err("refused by the check".to_string());
+        }
         let px = (inner_size.w, inner_size.h).into();
         let cards = cards_gles(r, s, cache, s.scale, Some(px));
         let mut inner = content(r, s, s.scale, cards.elems);
@@ -1881,6 +1970,15 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
     })();
     match made {
         Ok((tex, states)) => {
+            if let Some(m) = moved {
+                // (Enlarged smoothly, and all of it new in each frame of the move, and in the first
+                // after it: no filter of another frame is left anywhere.)
+                filters(r, false);
+                match moving_gles(r, cache, &tex, m, &plan, s.scale) {
+                    Ok(elems) => return Composed { elems, inner: Some(states), failed: None, whole: false },
+                    Err(e) => cache.moving.fails(&e),
+                }
+            }
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
             tag(s, &elems, "pointer");
@@ -1890,8 +1988,57 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
             elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
+        // (That way is not at fault.)
+        Err(e) if for_move.is_some() => {
+            cache.moving.fails(&e);
+            desktop_gles(r, s, cache, screen)
+        }
         Err(e) => fallback_gles(r, s, cache, e, screen),
     }
+}
+
+impl Moving {
+    /// Once a move: it is not tried again in each of its frames.
+    fn fails(&mut self, why: &str) {
+        tracing::warn!("the lock's move: no picture of the desktop ({why}); it fades");
+        *self = Moving { is_left_out: true, ..Moving::default() };
+    }
+}
+
+/// The desktop on the lock's move, front to back: its picture (`tex`, `plan`'s, composed at `scale`) as
+/// large as the look says, about the middle of the screen, and blurred, over black.
+fn moving_gles(r: &mut GlesRenderer, cache: &mut ShrinkCache, tex: &GlesTexture, moved: crate::lock_move::Moved, plan: &crate::scale::ShrinkPlan, scale: f64) -> Result<Vec<OutElem<GlesRenderer>>, String> {
+    if moved.is_refused {
+        return Err("refused by the check".to_string());
+    }
+    let (look, screen) = (moved.look, Size::<i32, Physical>::from(plan.screen));
+    let by = (f64::from(screen.w) / plan.shown.0, f64::from(screen.h) / plan.shown.1);
+    // Where a picture lies that begins `before` pixels of the desktop's before that, with texels of `one`.
+    let place = |size: Size<i32, BufferCoords>, before: i32, one: f64| {
+        let axis = |long: i32, by: f64, texels: i32| {
+            let middle = f64::from(long) / 2.0;
+            (middle - (middle + f64::from(before) * by) * look.size, f64::from(texels) * one * by * look.size)
+        };
+        let ((x, w), (y, h)) = (axis(screen.w, by.0, size.w), axis(screen.h, by.1, size.h));
+        crate::lock_move::placed(size, Rectangle::new((x, y).into(), (w, h).into()), screen)
+    };
+    let mut out = Vec::new();
+    let sigma = look.blur * scale;
+    let soft = (sigma > 0.0).then(|| cache.moving.soft.make(r, tex, cache.picture.bag.current_commit(), sigma, crate::lock_move::BLUR * scale)).transpose()?;
+    let share = soft.as_ref().map_or(0.0, |s| s.share);
+    if share < 1.0
+        && let Some((shown, at)) = place(tex.size(), 0, 1.0)
+    {
+        out.push(OutElems::Full(cache.picture.element(r.context_id(), tex.clone(), shown, at, 1.0 - share as f32)));
+    }
+    if let Some(s) = soft
+        && let Some((shown, at)) = place(s.tex.size(), s.reach, 2.0)
+    {
+        out.push(OutElems::Full(FullElement::seen(s.id, r.context_id(), s.tex, shown, at, s.damage, 1.0)));
+    }
+    let ground = cache.moving.ground.get_or_insert_with(Id::new).clone();
+    out.push(OutElems::Solid(SolidColorRenderElement::new(ground, Rectangle::from_size(screen), CommitCounter::default(), [0.0, 0.0, 0.0, 1.0], Kind::Unspecified)));
+    Ok(out)
 }
 
 /// What was seen in the pictures of a pass: the desktops' (row.rs) and those of the windows entering
@@ -2168,7 +2315,18 @@ where
     // beside the desktop's edge has its own place, whichever it asks for.
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
         upper.into_iter().filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface()))).partition(|l| l.layer() == Layer::Overlay);
-    layers(r, &mut out, s, &map, &overlay, scale);
+    // Under the question about the paused apps, which is over all others, the color that says so. On
+    // every screen.
+    let mut overlay = overlay.as_slice();
+    if let (Some(question), Some(px)) = (s.paused.question(), pass_size(s.output, scale, s.max_side)) {
+        if let Some((l, rest)) = overlay.split_first().filter(|(l, _)| l.wl_surface() == question) {
+            layers(r, &mut out, s, &map, &[*l], scale);
+            overlay = rest;
+        }
+        let scrim = SolidColorRenderElement::new(s.paused.scrim.clone(), Rectangle::from_size(px), CommitCounter::default(), crate::paused::SCRIM, Kind::Unspecified);
+        out.push(OutElems::Solid(scrim));
+    }
+    layers(r, &mut out, s, &map, overlay, scale);
     if !cards.is_empty() {
         let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
         layers(r, &mut out, s, &map, &bar, scale);
@@ -2371,6 +2529,12 @@ where
             let app = App::of(l.wl_surface());
             let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            // Behind its popups.
+            let pictures = s.pictures.elements(r, l.wl_surface(), geo.size, loc, scale);
+            if !pictures.is_empty() {
+                let own = before + crate::pictures::own_from(&out[before..], l.wl_surface());
+                out.splice(own..own, pictures);
+            }
             tag(s, &out[before..], &format!("layer {}", l.namespace()));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
@@ -2753,12 +2917,7 @@ pub fn window_framed<R>(
             None => clip.rect,
         };
         if let Some((at, buf)) = &f.dim_round {
-            let geo = placed(*at);
-            let src = Rectangle::from_size((1.0, 1.0).into());
-            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, Some(crate::frames::STUCK_DIM), Some(src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo, id: None }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
-                Err(e) => tracing::warn!("frame: {e:?}"),
-            }
+            out.extend(dark_layer(r, buf, at.size, placed(*at), clip, was));
         }
         if !cut.is_empty() {
             // Front to back: each surface is hidden, in the squares, where

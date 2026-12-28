@@ -10,6 +10,7 @@ import { LauncherPanel } from "./launcherPanel.tsx";
 import { LauncherPlate } from "./launcherPlate.tsx";
 import { LauncherResults } from "./launcherResults.tsx";
 import { answerTo } from "./sums.ts";
+import { useAppCommands } from "./useAppCommands.ts";
 import { useIconsAhead } from "./useIconsAhead.ts";
 import { useLauncherApps, type LauncherApp } from "./useLauncherApps.ts";
 
@@ -37,6 +38,7 @@ const MANY: readonly LauncherApp[] = [
 
 const fakesOf = (apps: readonly LauncherApp[] | undefined, failed?: LauncherApp): readonly Fake[] => [
   fake(useLauncherApps, () => ({ apps, failed, start: () => {} })),
+  fake(useAppCommands, () => ({ front: undefined, desktopCommands: [], run: () => {} })),
   fake(useIconsAhead, () => {}),
 ];
 

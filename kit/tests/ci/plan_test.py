@@ -68,7 +68,7 @@ def braces(words):
 
 def programs(text, folder):
     """The system helper's programs that a text names in a folder."""
-    return {os.path.basename(p) for p in braces(re.findall(rf"{folder}/(kit-system[\w{{}},-]*)", text))}
+    return {os.path.basename(p) for p in braces(re.findall(rf"{folder}/((?:kit-system|rouge-menus)[\w{{}},-]*)", text))}
 
 
 def without_player(text):
