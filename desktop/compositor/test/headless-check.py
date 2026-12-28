@@ -10438,7 +10438,7 @@ def grip_band(renderer, target, work):
     drags: the press resizes where the shape says, inside the window too, and
     the client gets no press nor release; past the band inside, the client's.
     The app's side: a leave as the pointer enters the band from inside.
-    Our controls keep their presses: a frame's close button under the
+    Our controls keep their presses: a frame's close button beside the
     corner's diagonal, a shaped window's lights, and the framework's toolbar
     end control (its place read from the framework's sources). A window in
     front wins over the inside band of one behind; a maximized window has
@@ -10498,7 +10498,7 @@ def grip_band(renderer, target, work):
                 buttons, hit first, are no grip): the misses, listed."""
                 miss = []
                 for x, y in points:
-                    on_button = framed and any(8 + 20 * k <= x - rect[0] < 22 + 20 * k and 7 <= y - rect[1] < 21 for k in range(3))
+                    on_button = framed and any(9 + 20 * k <= x - rect[0] < 23 + 20 * k and 9 <= y - rect[1] < 23 for k in range(3))
                     want = 0 if on_button else grip_edges(g, rect, r, x, y)
                     got = motion(x, y)
                     if got.get("edges") != want or (want and got.get("cursor") != edges_cursor(want)) or (not want and str(got.get("cursor")).endswith("-resize")):
@@ -10593,16 +10593,16 @@ def grip_band(renderer, target, work):
                       f"{at}: {kind}, the pointer from the content into the band 1 point inside the left edge: a leave ({l1 - l0}), the client has it not "
                       f"({got.get('client')}), {got.get('cursor')}; a press, drag and release there: {e2 - e1} button events to the client, the window {r2} to {r5} (T448)")
                 if kind == "framed":
-                    # The close button, where the corner's diagonal reaches
-                    # under it, keeps its press: the window is asked to close.
+                    # The close button, at its point nearest the corner: clear of
+                    # the corner's diagonal, and a press there asks to close.
                     x0, y0, w, h = outline(i)
-                    bx, by = x0 + 8.5, y0 + 7.5
+                    bx, by = x0 + 9.5, y0 + 9.5
                     under = grip_edges(g, (x0, y0, w, h), r, bx, by)
                     c0 = closes(pr)
                     ask(ctl, {"cmd": "test_click", "x": bx, "y": by})
                     ok = wait_for(lambda: closes(pr) == c0 + 1, 3)
-                    check(under != 0 and ok,
-                          f"{at}: the frame's close button at {bx - x0},{by - y0}, in the corner's diagonal ({under}): its press closes ({c0} close requests, then {closes(pr)}) (T448)")
+                    check(under == 0 and ok,
+                          f"{at}: the frame's close button at {bx - x0},{by - y0}, clear of the corner's diagonal ({under}): its press closes ({c0} close requests, then {closes(pr)}) (T448)")
                 pr.close()
                 probes.remove(pr)
 
@@ -16444,8 +16444,11 @@ BAR_OPAQUE, BAR_OPAQUE_DARK = (0xe5,) * 3, (0x18,) * 3
 
 
 def beside_title(x0, x1, scale):
-    """The columns of a bar from pixel x0 up to x1 that are not its title's room."""
-    return [x for x in range(x0, x1) if x < x0 + math.floor(TITLE_FROM * scale) or x >= x1 - math.floor(TITLE_TO * scale)]
+    """The columns of a bar from pixel x0 up to x1 that are not its title's room, whose edges are
+    placed by the frame's one rule: from the window's origin, rounded half up (frames.rs, `edge`)."""
+    width = round((x1 - x0) / scale)
+    start, end = (x0 + math.floor(v * scale + 0.5) for v in (TITLE_FROM, width - TITLE_TO))
+    return [x for x in range(x0, x1) if not start <= x < end]
 
 
 def over(tint, c):
