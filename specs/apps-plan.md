@@ -17,6 +17,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 Bring Settings to the test PC (T498, T2387). Open Power and Sound from the launcher, check the readings against the desktop controls and confirm that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
+Review the Keyboard page with Kit (T1922), including how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
+
 For Settings accounts, let the signed-in person change their own password (T2446, T498). Kit keeps the text of all three fields private (T1825). Check the available actions on each account with Kit (T2406, T2424). Adding a person, getting a new recovery key and turning on advanced protection wait for the system to show and confirm a key in T1984.
 
 For Files New Window (T1709), select a different file in each of two overlapping windows. Compare the selections and which window is in front before sign-out and after sign-in. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
@@ -42,6 +44,8 @@ For a new install, follow the system’s source order ([D459](../decisions/D459-
 Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Use the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305) to check removal advice. Measure how quickly Files clears “Safe to unplug” when another app opens a drive. Check the status on returning to a session and help the person close the apps still using the drive (T2031, T2032, T111).
 
 Keep automatic closing off until Kit holds each volume before delivering files and all 50 handoffs in the [joint trial](16-files-app.md#external-disks) pass again (T2031, T2305, T2325). Check Open With, a selection split between apps, dragging to an app and the file dialog. Retry only files known to have missed delivery because the volume closed.
+
+Before enabling Save on external disks, test [replacement on a full NTFS drive](16-files-app.md#external-disks) in both Save layouts (T2031, T659, T2468, T2479). Check the original bytes after refusal and after a second writer fills the drive between confirmation and saving.
 
 Use Kit’s shared field error (T1900) for refused names in New Folder and both Save layouts (T2419). Check that the field regains focus without moving the buttons. Keep disk and service failures visible when focus moves.
 

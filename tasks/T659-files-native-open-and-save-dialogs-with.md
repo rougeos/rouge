@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T11:25Z
-blocked: Waiting for review of access iteration 8, Kit’s T2324 fix for taller Quick Look footers and an installed caller trial. Sandboxed callers still need T1701 and T935.
+updated: 2026-12-28T21:11Z
+blocked: Waiting for review of access iteration 8 and an installed caller trial with a taller footer on the image after 18. Sandboxed callers also need T1701 and T935. The production listener stays off.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -398,3 +398,12 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-28T11:25Z Compared Kit 54 run 52261210386 with the Save merge run 52263335227 using the job lists. All 48 job names and outcomes matched, with 38 passes and ten skips in each. Both ran at the requested main commits.
   - Kit’s later fix for the taller footer (T2324) passed branch run 52268379625 at c57a4932d. Kit reports 48 checks for panel placement, including the wrapped notice. The run excluded x86_64 and did not check the installed Save dialog.
   - The fix is still outside main. Check the real caller after it lands. Access iteration 8 stays on kit/t659-save-layout at 474a3ccb8. The Files entry point still leaves the production dialog listener off.
+- 2026-12-28T12:50Z Kit’s taller footer fix T2324 is on main at ba357ca5f. The Quick Look component and dialog test match the checked branch at c57a4932d. Files puts the panel inside Body beside the file list, above the Save controls.
+  - The installed caller still needs a trial with a wrapped notice. Access iteration 8 stays separate and the production listener stays off.
+- 2026-12-28T12:50Z blocked: Waiting for review of access iteration 8 and an installed caller trial with a taller footer on the image after 18. Sandboxed callers also need T1701 and T935. The production listener stays off.
+- 2026-12-28T17:50Z Verified that Kit 63 looks for bundled apps in the image first, as the base does (T2404). The image test in T515 checks the app’s name and permission list. The Save dialog asks whether the app can write to a specific folder.
+  - Asked OS and Kit to try that same folder query on the test app in the next image run before deciding whether T2410 needs a repair. The result is pending.
+- 2026-12-28T17:51Z OS agreed to include the Save dialog’s exact folder query in the T515 image trial, from the test account without selecting an installation. The result for T2410 is expected around 20:30 UTC.
+- 2026-12-28T21:11Z T2410 reported that the installed sample returned hidden for Home and a subfolder on x86_64 in 52366986088. A writable folder, arm64 and the dialog itself remain untested.
+  - Kit accepted the T2468 request to distinguish a refused NTFS name, a full volume and an unknown space reading on the held folder. Neither PinResult nor the Save status on main has those cases yet. Check both Save layouts with T2031. A failed check must keep the draft and return no choice.
+  - Leave access iteration 8 separate and the production listener off.

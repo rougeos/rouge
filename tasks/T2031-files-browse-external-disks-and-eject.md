@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T20:56Z
+updated: 2026-12-28T21:12Z
 blocked: Waiting for the sidebar review in T2032 and the shared disk interface and removal status in T2305. Files and the chooser still need an installed test with disposable drives under T2035.
 parent: T117
 ---
@@ -25,6 +25,7 @@ Start with a focused design round and the interface with the system. Check the i
 - [x] Agree with OS and Kit how Files learns about permitted disks and volumes, requests access and ejects a device. Respect the existing limits on opening paths from other apps.
 - [ ] Review the sidebar and the connected, read-only, busy, removed and ejected states with the owner. Distinguish multiple volumes and disks with the same name.
 - [ ] Browse and use the same authorized volume from Files and the native chooser. Check write refusal, saved state, recent folders, previews, open documents and cancellation during removal.
+  - On disposable NTFS media, try Replace with no room, an unavailable space reading and a name Windows refuses (T2468, T2479). Verify that each refusal keeps the old bytes and the draft and gives the caller no new access. Check a fresh confirmation after freeing space.
 - [ ] Exercise a busy disk, interrupted copy, surprise unplug and reconnect with disposable media. A failed move keeps the original. A successful eject requires confirmation for the entire disk.
 - [ ] Verify both architectures and inspect the installed result on main.
 
@@ -275,3 +276,8 @@ Start with a focused design round and the interface with the system. Check the i
   - T2467 will open a Windows volume read-only during hibernation or Fast Startup. Kit currently maps unfamiliar read-only reasons to other. Check the specific reason with Kit when OS publishes it and distinguish it from an unclean shutdown.
 - 2026-12-28T20:56Z Reviewed T2467 at 18c45b201d and the Kit 66 reader and test at fb8824ebfc. The open folder and disk list share the same read-only reason. The Files spec now proposes separate messages for hibernated and notClean. Older readers still show a generic read-only volume.
   - On image 23 check copying out, refused writes on both NTFS volumes of one drive, and reopening with a cleared hibernation file. Keep the current sidebar preview unchanged during review. No installed test has run yet.
+- 2026-12-28T21:11Z OS T2479 saw the old file disappear in 3 to 14 of 200 replacements on a completely full NTFS volume. A run with 4 KB free lost none. That observation cannot guarantee that a later save will fit.
+  - Files uses Kit’s no-replace operation for Rename, Move and Copy. Save As confirms the destination and the requesting app writes later. I found no calls to g_file_replace or g_file_replace_contents in Apps or Kit.
+  - The lead coordinator revised T2459 after the driver lost a file on refusal. The driver option stays off. Kit T2468 checks new names and available space on the chosen folder before returning an existing file for replacement.
+- 2026-12-28T21:11Z reworded item 3 of 'Done when'; it was: Browse and use the same authorized volume from Files and the native chooser. Check write refusal, saved state, recent folders, previews, open documents and cancellation during removal.
+- 2026-12-28T21:12Z T2468 is assigned in Kit. The held-folder checks for NTFS are pending. The current chooser still cannot report these refusals. Test writing after handoff separately because the space reading cannot reserve room.

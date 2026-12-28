@@ -372,6 +372,8 @@ Send one request at a time with the account, its displayed revision and the desi
 
 **Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.
 
+**Low-space warnings (T1781, T2479, T802).** The desktop already warns when usable space runs low and again when the disk is almost full. Both warnings should open Storage in Settings. The installed app and the shared list of Settings links still lack that destination. Check that the warning and the page agree on what the person can use, excluding space reserved for recovery.
+
 OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
 
 **Proposed accounting (T803, T831).** Show the program’s estimated installed size separately from the space the account uses for its data. The system image and the account can each carry a copy. Identify a copy by its location and full Flatpak reference, and show which one starts. Count the data shared by all copies of an app once, by app ID.

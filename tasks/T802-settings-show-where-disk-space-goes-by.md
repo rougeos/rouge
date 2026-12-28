@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T07:31Z
+updated: 2026-12-28T21:11Z
 blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
@@ -56,6 +56,7 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - [ ] Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately.
   - Connect authorized real sources and verify the installed screen and both architectures.
   - With T2297, check an app whose only saved file is in its own Home. Count it once under the app and once in the same total after removing the program, now as retained data. Exclude it from personal folders and reclaimable cache.
+  - Open Storage from each low-space warning with Kit T1781 and OS T2479. Check a cold launch and an existing Settings window.
 
 ## Log
 
@@ -187,3 +188,9 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - The installed T1129 check covered account totals. It did not measure an app’s Home. Include that folder inside the existing data reading when the live per-app source is connected. The single gauge stays in review.
 - 2026-12-28T07:31Z For T2297, compare an App Home with only empty mount points to one with a saved document. The three mount points alone do not count as documents. Include any files moved aside in app data.
   - Check the same reading after Remove App Only. A link must not count its target again. The live per-app measurement is still pending.
+- 2026-12-28T21:11Z T2479 needs the low-space warnings in T1781 to open Storage. The two warnings already read capacity, free and shared from storage.report. The installed Settings window opens Power and Sound. Kit’s Settings links do not accept Storage yet.
+  - Keep usable space now separate from possible growth. Check that space OS holds back for recovery is excluded from what the person can use. The existing gauge preview is unchanged.
+- 2026-12-28T21:11Z reworded item 2 of 'Done when'; it was:
+  - Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately.
+  - Connect authorized real sources and verify the installed screen and both architectures.
+  - With T2297, check an app whose only saved file is in its own Home. Count it once under the app and once in the same total after removing the program, now as retained data. Exclude it from personal folders and reclaimable cache.
