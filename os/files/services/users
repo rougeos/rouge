@@ -42,6 +42,10 @@ rouge-now-playing        person   services/now-playing/now-playing.bst
 rouge-x11                person   services/x11/x11.bst
 rouge-secrets            person   services/secrets/secrets.bst
 
+# The users of programs that are not ours (OTHERS in service-check): the
+# element is the one of the base that gives the program's unit that user.
+rouge-wifi               860     rouge/network.bst
+
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover
 # rouge-machine-area's units). `service-check users ROOT` fails an image

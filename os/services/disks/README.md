@@ -23,6 +23,14 @@ What Files and the desktop speak to about the disks that a person plugs in (task
 
 At every message of udisks or of the sign-in service, everything is read again. So nothing rests on having heard each message, or on their order. What is open is what the kernel says is mounted, so a service that starts again finds what the one before it left.
 
+A disk is there a moment before what is on it is known. The kernel has it before its partitions, and gives a card or a disc in a drive that stays a new number before anybody has looked at it. udisks tells of nothing to be read then, or of what was there before. Which of them it means can be told: at each event, systemd's rules give a disk and each partition a link with the number that the disk had (`/dev/disk/by-diskseq/…`), and udisks hands the links on. A disk is shown once udisks has it and every partition that the kernel has found, all with the disk's present number.
+
+- If a partition or a number is missing, it is waited for. After five seconds the disk is shown as it is known then.
+- If a number is another one, what udisks says is of the disk before. That is never shown, however long a drive takes to read its next disc. The kernel sends an event with each new number, which ends it.
+- A disk that is shown already, with nothing open, stays as it was meanwhile. One with something open is always shown as it is.
+
+What a reader of the file may rely on: `not_readable` is not a state that passes in a moment. It can be shown at once, as a volume's name can, without a wait of the reader's own. The one exception is a disk whose partitions take longer than those five seconds to be found.
+
 One thing cannot be read again: how many errors a disk had counted before a volume of it was opened to be written to. The service keeps these numbers for its next process, in `/run/rouge/disks/errors.json`, which nobody else can read. It writes them before it asks udisks to open anything, and they stay for a disk that is off the list for a while. If the next process finds a file that it cannot read, it does not know what any disk had counted, and an eject ends `failed`, never `done`, until a volume of that disk is opened anew. The file keeps 256 disks; of one that is older than those, the same holds.
 
 An opening:
@@ -31,19 +39,21 @@ An opening:
 2. udisks looks at the volume again. That gives its folder a name that was never there before.
 3. udisks opens it for the person. If the folder's number is not newer than step 2, or cannot be compared, the volume is closed again and the call fails. The same is done when udisks' answer does not come. Should the closing fail too, the file says `failed` for that volume and gives no folder, though it is still mounted; an eject closes it.
 
-Until an opening has succeeded, what was known of the disk's errors before it stays, and one that fails or cannot be followed to its end is no new account.
+Until an opening has succeeded, what was known of the disk's errors before it stays, and one that fails or cannot be followed to its end is no new account. One that was open for a moment, or may have been, and was closed again counts as written to.
 
 An eject:
 
 1. The file says `closing`.
 2. udisks closes each volume. Whoever holds one has a second to let go. A write under way is never cut off (udisks' `force` is never used). Only a volume that is held is `busy`; one that does not close for another reason makes the end `failed`.
-3. The service opens the disk for itself alone, which the kernel refuses while anything uses it, and has it write out what it holds. It keeps the disk so until step 4 is decided. The kernel says once only that it could not write something, so the service remembers that. The kernel can still be writing a volume that is off its list already, after this service was started again. That is waited for until nothing was seen being written for a second. A longer gap in the writing makes the end `failed`, never `done`.
-4. The disk's own count of errors is compared with the one from before the first volume was opened that can be written to. If it is not the same, or could not be read at either time, or the system has stopped the writing to a volume meanwhile, the end is `failed`, and stays so at each further eject until a volume is opened anew. The kernel counts more than lost writing here, such as a question that the device does not know. So this can say `failed` though nothing is lost, and never the other way round. Where nothing was open that can be written to, such as an optical disc, the count is not looked at.
+3. The service opens the disk for itself alone, which the kernel refuses while anything uses it, and has it write out what it holds. It keeps the disk so until step 4 is decided. The kernel says once only that it could not write something, so the service remembers that. It keeps "not known" before it asks, so that a process that ends right there leaves no false `done` to the next one. The kernel can still be writing a volume that is off its list already, after this service was started again. That is waited for until nothing was seen being written for a second. A longer gap in the writing makes the end `failed`, never `done`.
+4. The disk's own count of errors is compared with the one from before the first volume was opened that can be written to. If it is not the same, or could not be read at either time, or the system has stopped the writing to a volume meanwhile, the end is `failed`, and stays so at each further eject until a volume is opened anew. After a `done`, what the disk counts is not looked at until then. The kernel counts more than lost writing here, such as a question that the device does not know. So this can say `failed` though nothing is lost, and never the other way round. Where nothing was open that can be written to, such as an optical disc, the count is not looked at.
 5. The disk is switched off, or the tray is opened. A card, and a disk that shares its plug with another one, stays on.
 
 udisks answers `ok` to a closing and to a switching off also when data was lost (seen, G29). So `done` rests on steps 3 and 4 and on nothing that udisks said.
 
 After a sleep, an eject can say `failed` though nothing is lost: a good disk can count an error for it (seen once in two sleeps, on a real computer), and that cannot be told from a write that was lost while the kernel wrote out what it held. So it is never left out. Where a higher count is the only ground and the computer has slept since the opening, the file says so with `after_sleep`, and opening and ejecting the disk again settles it. That the computer slept is the login service's word, as for `during_sleep`; the kernel's clocks do not tell it on every computer.
+
+Of a disk that goes without a `done`, `vanished` says whether something was still to be written. That a volume was closed says nothing here either. So it is `no` only if nothing was open for writing since the last `done`; the service keeps that for its next process too. The kernel takes a disk's partitions away a moment before the disk. An open volume that is off the list while its disk is still there therefore stays open for two seconds, and is taken for closed after them. An eject finds out by itself.
 
 A sign-out closes the person's disks in the same way, tries every 3 s until they are closed or the person is back, and leaves them on. When the computer is switched off, systemd closes them, and the service only says so.
 

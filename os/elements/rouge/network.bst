@@ -27,6 +27,9 @@ config:
   - install -Dm644 50-rouge-network.conf "%{install-root}%{indep-libdir}/systemd/system/NetworkManager.service.d/50-rouge-network.conf"
   - install -Dm644 50-rouge-clock.conf "%{install-root}%{indep-libdir}/systemd/timesyncd.conf.d/50-rouge-clock.conf"
   - install -Dm755 50-rouge-clock "%{install-root}%{indep-libdir}/NetworkManager/dispatcher.d/50-rouge-clock"
+  # The Wi-Fi helper under its own user (T2201).
+  - install -Dm644 50-rouge-wifi.conf "%{install-root}%{indep-libdir}/systemd/system/wpa_supplicant.service.d/50-rouge-wifi.conf"
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/sysusers.d" sysusers/rouge-wifi.conf
   # Only the system changes the networks until the service is there (T898):
   # one rule of polkit's and one file of the bus's, for NetworkManager and
   # wpa_supplicant.

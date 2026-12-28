@@ -26,7 +26,11 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
 
 RUN = "/run/g29"
 ME = f"{RUN}/external-disks-guest.py"
@@ -330,6 +334,22 @@ def ready(serial, parts=1):
 
 def seq(d):
     return read(f"/sys/block/{d}/diskseq", "none")
+
+
+def own_number(name, d):
+    """The number with which udisks tells of a disk and of each of its partitions: it
+    comes as one of the links that systemd's rules give a device at each event."""
+    table, own, mine = f"{UD}/block_devices/{d}", seq(d), {}
+
+    def known():
+        mine.clear()
+        for p, o in sorted(objects().items()):
+            if p == table or o.get("org.freedesktop.UDisks2.Partition", {}).get("Table") == table:
+                links = [re.search(r"^/dev/disk/by-diskseq/(\d+)(-part\d+)?$", x) for x in o[BLOCK].get("Symlinks", [])]
+                mine[os.path.basename(p)] = [m[1] for m in links if m]
+        return mine and all(n == [own] for n in mine.values())
+    wait(known, 5)
+    say(f"{name}-number", "the disk's number, as udisks has it", ", ".join("its own" if n == [own] else f"{x} {n} and not {own}" for x, n in mine.items()))
 
 
 def mount_of(dev):
@@ -741,6 +761,7 @@ def two():
     """Two volumes on one disk: who sees it, and who opens them."""
     d, a = plugged("TWO01", 2)
     say("two-file", "ann's file", shown(of(ANN, "disks", a)))
+    own_number("two", d)
     say("two-file-behind", "bob's file", f"{len(state(BOB)['disks'])} disks")
     call("two-behind-open", BOB, "Open", volume=f"{a}-p1")
     call("two-behind-eject", BOB, "Eject", attachment=a)
@@ -874,6 +895,7 @@ def disc():
         say("broken disc", "the drive with the disc; ann's file", f"{d}; {json.dumps(state(ANN)['disks'])}")
         return
     say("disc-file", "ann's file", shown(of(ANN, "disks", a)))
+    own_number("disc", d)
     count = lambda: read(f"/sys/block/{d}/device/ioerr_cnt")
     before = count()
     p = open_it("disc-open", ANN, a, 0)
@@ -882,6 +904,70 @@ def disc():
     eject("disc-eject", ANN, d, a)
     wait(lambda: of(ANN, "disks", a) is None, 10)
     say("disc-after", "ann's file", shown(of(ANN, "disks", a)))
+    # The tray is open now. The disc is put in, and the drive plugged in with it, again
+    # and again. A drive that comes has a new number at once, before anybody has read the
+    # disc: at no moment may the file say that it cannot be read.
+    with open(f"{RUN}/disc-events", "w") as f:
+        events = subprocess.Popen(["udevadm", "monitor", "--kernel", "--udev", "--property", "--subsystem-match=block"], stdout=f)
+    seen = []
+    for _ in range(3):
+        seen.append(watched(lambda: tray(d, False))[1])
+        tray(d, True)
+        is_there = lambda: "optical" in [x["kind"] for x in state(ANN)["disks"]]
+        if wait(lambda: not is_there(), 10) is None:
+            say("broken tray", "ann's file, with the tray open", json.dumps(state(ANN)["disks"]))
+    tray(d, False)
+    for _ in range(5):
+        d, file = watched(lambda: plugged_again(d))
+        seen.append(file)
+    events.terminate()
+    events.wait()
+    say("disc-first", "ann's file, each time from the first moment on", " | ".join(seen))
+    say("disc-events", "the kernel's events and udev's", " / ".join(disc_events(read(f"{RUN}/disc-events"))))
+
+
+def tray(d, is_open):
+    if is_open:
+        # As the service does it. When the drive is asked directly, this one still has
+        # its disc for whoever looks next.
+        drive = objects().get(f"{UD}/block_devices/{d}", {}).get(BLOCK, {}).get("Drive", "/")
+        end, text, _ = ask_udisks(drive, "Eject", {})
+        if end != "ok":
+            say("broken tray", "udisks: Eject", f"{end}: {text}")
+        return
+
+    def close():
+        fd = os.open(f"/dev/{d}", os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            fcntl.ioctl(fd, 0x5319)  # CDROMCLOSETRAY
+            return True
+        except OSError:
+            return False  # somebody else has it open too
+        finally:
+            os.close(fd)
+    if wait(close, 10) is None:
+        say("broken tray", "the tray", "not closed")
+
+
+def plugged_again(d):
+    """The drive's driver lets go of it and takes it up again."""
+    port = re.search(r".*/\d+-[\d.]+:[\d.]+(?=/)", os.path.realpath(f"/sys/block/{d}"))[0]
+    driver = os.path.realpath(f"{port}/driver")
+    for what in ("unbind", "bind"):
+        with open(f"{driver}/{what}", "w") as f:
+            f.write(os.path.basename(port))
+        wait(lambda: bool(glob.glob(f"{port}/host*/target*/*/block/*")) == (what == "bind"), 20)
+    return os.path.basename((glob.glob(f"{port}/host*/target*/*/block/*") or ["none"])[0])
+
+
+def disc_events(text):
+    """One line an event: who, when, what, the disk's number, and what is known of the disc."""
+    for event in text.split("\n\n"):
+        head = re.search(r"^(KERNEL|UDEV) *\[([\d.]+)\] (\w+)", event, re.M)
+        has = dict(line.split("=", 1) for line in event.splitlines() if "=" in line)
+        if head and has.get("DEVNAME", "").startswith("/dev/sr"):
+            known = [k for k in ("DISK_MEDIA_CHANGE", "DISK_EJECT_REQUEST", "ID_CDROM_MEDIA", "ID_CDROM_MEDIA_TRACK_COUNT_DATA", "ID_FS_TYPE") if k in has]
+            yield f"{head[1][0]} {head[2]} {has['DEVNAME'][5:]} {head[3]} {has.get('DISKSEQ')} {'+'.join(known)}"
 
 
 def bad():
@@ -1082,32 +1168,79 @@ def card_away():
     reader(False)
 
 
+def watched(do, a=None):
+    """What DO gives back, and all that ann's file says meanwhile of the disk that
+    it brings (or of A, which is there): from the first moment on until nothing
+    new has come for two seconds, each reading that is not as the one before."""
+    others = {x["attachment"] for x in (state(ANN) or {}).get("disks", [])} - {a}
+    seen, last, stop = [], [0.0], threading.Event()
+
+    def watch():
+        while not stop.is_set():
+            for x in (state(ANN) or {}).get("disks", []):
+                if x["attachment"] not in others and shown(x) not in seen[-1:]:
+                    seen.append(shown(x))
+                    last[0] = time.monotonic()
+            time.sleep(0.002)
+
+    watcher = threading.Thread(target=watch)
+    watcher.start()
+    try:
+        got = do()
+        wait(lambda: seen and time.monotonic() - last[0] > 2, 20)
+    finally:
+        stop.set()
+        watcher.join()
+    return got, ", then ".join(seen) or "nothing"
+
+
+def parts_again(d):
+    """The kernel forgets a disk's partitions and finds them anew."""
+    def ask():
+        with open(f"/dev/{d}", "rb") as f:
+            try:
+                fcntl.ioctl(f, 0x125F)  # BLKRRPART
+                return True
+            except OSError:
+                return False  # something looks at one of them
+    return "done" if wait(ask, 10) is not None else "refused"
+
+
 def card():
     """A card put in after the service has started, without its driver loaded at
-    that start and with it: a reader that is empty loads none."""
+    that start and with it: a reader that is empty loads none. A card is there
+    before its partitions are, and at no moment may the file say that it cannot be
+    read, unless that stays so."""
     def starts(mask):
         sh(f"systemctl {'mask' if mask else 'unmask'} --runtime modprobe@mmc_block.service; systemctl stop rouge-disks.service; modprobe -r mmc_block")
         loaded = lambda: "loaded" if re.search(r"\d+ mmc$", read("/proc/devices"), re.M) else "not loaded"
         before = loaded()
         sh("systemctl start rouge-disks.service")
         after = loaded()
-        d = reader(True)
-        a = f"{boot()}-{seq(d)}"
-        # The card is on the list a moment before what is on it.
-        wait(lambda: any(v["volume"] == f"{a}-p1" for v in (of(ANN, "disks", a) or {"volumes": []})["volumes"]), 15)
-        return f"{before}, {after}", d, a
+        d, file = watched(lambda: reader(True))
+        return f"{before}, {after}", d, f"{boot()}-{seq(d)}", file
 
-    driver, d, a = starts(True)
+    driver, d, a, file = starts(True)
     say("card-without-driver", "the driver, before the service's start and after it", driver)
-    say("card-without-file", "ann's file", shown(of(ANN, "disks", a)))
+    say("card-without-file", "ann's file, from the first moment on", file)
     open_it("card-without", ANN, a)
     reader(False)
-    driver, d, a = starts(False)
+    driver, d, a, file = starts(False)
     say("card-with-driver", "the same", driver)
-    say("card-file", "ann's file", shown(of(ANN, "disks", a)))
+    say("card-file", "ann's file, from the first moment on", file)
+    end, file = watched(lambda: parts_again(d), a)
+    say("card-again", "its partitions are looked for once more", end)
+    say("card-again-file", "ann's file meanwhile", file)
+    own_number("card", d)
     p = open_it("card-open", ANN, a)
     say("card-reads", "ann: reads and writes there", person(ANN, "sh", f"cat {p}/who.txt && echo x > {p}/new.txt && echo wrote")[1])
     eject("card-eject", ANN, d, a)
+    sh(f"dd if=/dev/zero of=/dev/{d} bs=1M count=8 conv=fsync")
+    reader(False)
+    wait(lambda: of(ANN, "disks", a) is None, 10)
+    d, file = watched(lambda: reader(True))
+    say("card-blank-file", "ann's file, of a card with nothing on it", file)
+    a = f"{boot()}-{seq(d)}"
     reader(False)
     wait(lambda: of(ANN, "disks", a) is None, 10)
 
@@ -1256,6 +1389,7 @@ def role_sh(cmd):
 
 
 if __name__ == "__main__":
+    guest_lib.test_machine_only()
     what, args = sys.argv[1], sys.argv[2:]
     name = what.replace("-", "_")
     (globals().get(f"role_{name}") or globals()[name])(*args)

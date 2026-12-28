@@ -5,10 +5,11 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T05:15Z
+updated: 2026-12-28T06:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
+priority: high
 ---
 
 ## Goal
@@ -307,3 +308,5 @@ Lean: 1
   - The image is the sixteenth's (run 52221675647, aarch64) on a local machine, the client is main's daccc5323, the native module is of run 52211272587.
   - The file that the trial wrote was whole on the exFAT stick after the eject.
   - It stays a check by hand: it needs a bundle and a module that the repository does not hold. How it is run is in os/docs/external-disks.md, on base/disks-gone.
+- 2026-12-28T06:04Z priority: high
+- 2026-12-28T06:04Z On main with the sixteenth joint branch: a disk appears once its partitions are known, and a disk that is pulled out while open is told as such.

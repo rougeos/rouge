@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T05:07Z
-blocked: Waiting for the sidebar review (T2032), mount choice (T2036), access rules and installed disk client trial (T2034). The native chooser is still in review (T659).
+updated: 2026-12-28T06:06Z
+blocked: Waiting for sidebar review (T2032), mount choice (T2036), access rules (T2034) and chooser review (T659). Installed browsing needs an image with the Files reader from desktop 50.
 parent: T117
 ---
 
@@ -194,3 +194,7 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T05:07Z Full Kit run 52225469368 passed on main at c71f13aaa. All 38 jobs that ran passed, including both Linux architectures and both macOS jobs. Ten jobs were skipped. The run took 29m21s from push to verdict.
   - The arm64 behaviour-2 job and its summary failed in 52222436996. Both passed here with the same window_parent.py. The x86_64 job passed in both runs.
   - This verifies the reader change in CI. The installed Files and chooser checks with disposable media are still open.
+- 2026-12-28T06:06Z The T2034 service changes landed in 8277486f4. On that base, show an unreadable volume when reported. The service waits up to five seconds for partitions and can still revise a slow disk. A disc may take longer.
+  - OS ran the Kit client from daccc5323 against the real service on arm64 image 52221675647. State, Open, busy and Eject passed on virtual FAT and exFAT drives. The file written to exFAT survived eject.
+  - The image pins desktop 47. Desktop 49 has the client and desktop 50 at fe2995bd9 includes the Files reader from c71f13aaa. The trial bypassed Files and the chooser. Both architectures and physical media still need installed app checks.
+- 2026-12-28T06:06Z blocked: Waiting for sidebar review (T2032), mount choice (T2036), access rules (T2034) and chooser review (T659). Installed browsing needs an image with the Files reader from desktop 50.

@@ -16,15 +16,17 @@ Mei is signed in. Tom wants to use the computer.
 - **He types his password and his desktop comes,** as at any sign-in. Mei's stays as she left it, locked, behind his.
 - **To go back it is the same.** Mei presses her picture and types her password. Her windows are where they were.
 - **There is no other way** from one person to another, and it always takes the password of the one who comes.
-- **Mei's downloads, builds, backups and agents go on behind.** Her camera and her microphone stop. Whether her music
-  stops is question 1.
+- **Mei's downloads, builds, backups and agents go on behind.** Her camera, her microphone and
+  her sound stop (D265).
 - **Neither learns what the other has open.** Tom sees that Mei is signed in, and nothing of what she does.
 - **Restarting the computer while Mei is signed in asks for an administrator,** as decided (D422).
 - **An app of Mei's could draw a false locked screen.** Tom makes sure with one key, Control-Command-Q, before he types.
 - **There is no fixed number of people.** When memory is too short for one more desktop, the screen says so before Tom
   types anything.
 
-**Two questions are the owner's** (section 14): the sound of a desktop behind, and who may sign another person out.
+**The owner has answered the two questions** of section 14 as they were picked (2026-12-28,
+[D265](../../../../decisions/D265-the-sound-of-a-desktop-behind-stops.md)): the sound of a desktop behind stops, and an
+administrator may sign another person out.
 
 ## 2. Marks and words
 
@@ -184,7 +186,7 @@ hardware, with piece 7.
 | Keyboard, pointer, touch | In front | The login service mutes them (D) | It lost them at the lock |
 | Arrangement and scale of the screens | Each person's own | Each compositor sets its own when it comes to the front | No change until the return |
 | Camera, microphone | In front | The person's own sound server lets go of every device. A sandboxed app gets them only from that server (D190, T1740) [OS] | The same as when a camera is unplugged |
-| Speakers | In front (question 1) | The same: 0.05 s after the change its server lets go, and after 0.11 s the other's has them (M, T1940) | Its sound goes nowhere, and a player goes on into silence (M, T1940). If the sound is to stop, the desktop's own program pauses the players it knows as it goes behind, as the media key does. It starts none again |
+| Speakers | In front (D265) | The same: 0.05 s after the change its server lets go, and after 0.11 s the other's has them (M, T1940) | Its sound goes nowhere, and a player goes on into silence (M, T1940). So the desktop's own program pauses the players it knows as it goes behind, as the media key does. It starts none again |
 | Bluetooth headphones | In front | The sound server's manager gives them up when its session is not in front (D) [OS] | As the speakers |
 | Brightness, Bluetooth keyboards and mice, printers, Wi-Fi | The computer's | Nothing | Nothing |
 | A USB stick | Whoever opened it. A new one goes to whoever is in front | Nothing. The other can neither open nor eject it without an administrator's password (M, T1940) | It keeps its files open |
@@ -203,7 +205,7 @@ locks and stays in front keeps what it was using, so a call goes on.
 
 | | Behind | On a Mac, from Apple's public pages, which are old and say little |
 | --- | --- | --- |
-| Music, a film | **Question 1** | Apple leaves it to each app to stop its sound (D). A writer on Macs says that none is heard (D, 2023) |
+| Music, a film | Its sound stops (D265) | Apple leaves it to each app to stop its sound (D). A writer on Macs says that none is heard (D, 2023) |
 | A call | The hard case, below | Not known |
 | Downloads, backups, updates of apps, a build in a dev environment | Go on | "Processes in a switched-out login session continue running as before" (D) |
 | An agent at work, on its hidden desktop too | Goes on: "As long as the user is logged in, they can act" (D437) | Nothing like it |
@@ -212,7 +214,7 @@ locks and stays in front keeps what it was using, so a call goes on.
 
 **A call that goes on while somebody else sits there.** Mei is in a call, and Tom picks himself. Her camera and her
 microphone stop until she is back at her desktop: they would show and record Tom, who has agreed to nothing. The call
-stays connected, and the others in it see and hear nothing of her. Question 1 is whether Tom would hear them. Nobody is
+stays connected, and the others in it see and hear nothing of her. Tom does not hear them (D265). Nobody is
 warned: Tom is told nothing of a call.
 
 **The person in front should not feel what goes on behind.** [OS]
@@ -319,7 +321,7 @@ For room, the system also has to push the memory of a paused app into the compre
 **What a program of one person can read about the other's** is the base system's to list, and to check on an image with
 two people signed in, before several people are offered. [OS]
 
-## 11. Signing another person out: the facts for question 2
+## 11. Signing another person out
 
 - **It is needed** when a desktop hangs, when somebody has left for a week, and when memory is short. So its room is in
   what is kept free (section 9). Without it only a restart helps, which an administrator can do already (D422).
@@ -350,10 +352,10 @@ that takes is not known. The check has to be seen failing first.
 | 4 | [OS] | One place that changes who is in front, and the greeter over somebody else's locked session: the numbers, the three words, the way back, the order at a sleep, "not enough memory" | Two picks at once: the second is told "One moment…"; the service killed, and a sleep, at each step: a screen that takes a password is in front after; Tom's compositor stopped: Mei is back within 4 s; one that sets up its screens for 8 s is not sent back | Image |
 | 5 | Ours | The compositor's half of 4: asks after a press, learns the three words, takes no key on a screen that nobody picked. The covers' way to another person. The lock key, as section 3 has it | Against a stand-in for the service: no press, no request; a late "right" opens nothing; "open" counts once, behind, and not after "lock" or a sleep; with no lock program somebody else signs in; a full-screen window is gone after the lock key, with each layout, with a service and without | Hosted |
 | 6 | Ours | The lock program's half: the others' pictures, the change of color, a new picture before a change, the words | Pictures against the approved ones; with the clock an hour further on while it was behind, its first picture has the right time | Hosted |
-| 7 | [OS] | Devices follow the front, the camera and the microphone only once opened. The sound as question 1 is answered | An app with camera, microphone and sound open, and one that opens them behind: each is without them; with the locked screen in front still | Image, then a laptop |
+| 7 | [OS] | Devices follow the front, the camera and the microphone only once opened. The sound of the one behind stops (D265) | An app with camera, microphone and sound open, and one that opens them behind: each is without them; with the locked screen in front still | Image, then a laptop |
 | 8 | Both | Memory: the order of section 7, the other's one line, the room that is kept free | Two people, memory filled from behind, then from in front: no name of an app in the other's dialog, each comes back with their password, and an administrator signs the other out | Image |
 | 9 | Both | The change on real screens: two arrangements, own wallpapers, a crash behind | The lab's capture over 200 changes: no console, no black, nothing of a desktop; times, limits and memory measured | Real machines |
-| 10 | Both | Signing another person out, as question 2 is answered. "Time is up" | Whoever may not do it is refused, in words; the person finds the line; no way asks for it on the other's locked screen | Image |
+| 10 | Both | An administrator signs another person out (D265). "Time is up" | Whoever may not do it is refused, in words; the person finds the line; no way asks for it on the other's locked screen | Image |
 
 - **A rule: in an image for people the others' pictures stay switched off until 7 and 8 are in.** The test images have
   them from 6 on, and 9 can start then.
@@ -384,7 +386,9 @@ The last three when "open" is on `main` on both sides, the others once this page
 | 3, At a sign-in, 4 | "The helper brings the session to the front by its id." | "The account service says 'open' to it and brings it to the front.", with the limits of section 3 here |
 | 4, Every event; After a crash | "So a session that starts behind the sign-in screen does not lose its permission to open by it."; "**The first start of a session may open, once.**", with the two points after it | Go. "**A session opens once at the word 'open'**", as section 3 here has it |
 
-## 14. Questions for the owner
+## 14. Questions for the owner, answered
+
+Both as picked, on 2026-12-28 ([D265](../../../../decisions/D265-the-sound-of-a-desktop-behind-stops.md)): "it stops, and an administrator".
 
 **1. When somebody else comes to the front, does the sound of the desktop behind stop?**
 
