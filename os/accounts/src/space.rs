@@ -3177,6 +3177,23 @@ fn check_rule(user: &str, image: &File, size: u64) -> Res<()> {
     Ok(())
 }
 
+/// The close of a sign-in that failed. Where the folder was already mounted,
+/// it may have grown: it is watched and then signed out, so that the room is
+/// given back by the one path that does that, with all its checks (T178).
+/// `image`: the loop device's file, of which an open file of its own is made.
+pub fn close_failed_sign_in(user: &str, image: &File) -> Res<crate::folder::Closed> {
+    let at = [crate::folder::stage_of(user), format!("{}/user", crate::folder::home_of(user))];
+    if let Some(at) = at.iter().find(|p| crate::mounts::is_mounted(p)) {
+        match File::open(at).map_err(|e| format!("{at}: {e}")).and_then(|dir| Ok((reopen(image)?, dir))) {
+            Ok((image, dir)) => register(user, image, dir),
+            Err(e) => rouge_peer::log!("{user:?}: after a failed sign-in, nothing will be given back: {e}"),
+        }
+    }
+    // While everyone is being signed out, no time is spent on it.
+    let budget = if signing_all_out() { Duration::ZERO } else { settings().shrink_budget };
+    sign_out(user, budget, || Ok(())).1
+}
+
 /// A sign-out, from the folder's last moment as watched to its close (spec
 /// 26 sections 6.6 and 10, "The cut"), in this order and on this thread:
 /// 1. the folder is forgotten (the state mutex only), which sets its
@@ -4685,7 +4702,7 @@ mod root {
             Ok(plan)
         })();
         if r.is_err() {
-            let _ = folder::close(user);
+            let _ = close_failed_sign_in(user, dev.image());
         }
         r
     }
@@ -6362,6 +6379,38 @@ mod root {
         rule_holds("ma");
         unfill();
         sign_out("ma");
+    }
+
+    // Task T178: and one that fails after its folder was mounted and grown.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_sign_in_that_fails_on_a_mounted_folder_gives_its_room_back() {
+        let base = setup("t178-late", "8G");
+        let _torn = Torn(base.clone());
+        let vk = create("fb", 6 << 30);
+        sign_in("fb", &vk).unwrap();
+        sign_out("fb");
+        let file = disk().image("fb").unwrap();
+        let held = allocated_bytes(&file);
+        sh("udevadm settle -t 10");
+        let dev = disk().device("fb").unwrap();
+        dev.activate_with_key(&folder::new_dm_name("fb").unwrap(), &vk).unwrap();
+        let fl = folder_lock("fb");
+        {
+            let _held = fl.lock().unwrap();
+            let node = crate::dm::node(&folder::dm_name("fb").unwrap()).unwrap();
+            let plan = before_mount("fb", dev.image(), &node).unwrap();
+            let top = folder::mount_top("fb").unwrap();
+            assert!(after_mount("fb", &plan, dev.image(), &top.to_string_lossy()).unwrap() > plan.found + (1 << 30));
+        }
+        close_failed_sign_in("fb", dev.image()).unwrap();
+        let now = allocated_bytes(&file);
+        rouge_peer::log!("MEASURE failed after the growth: {} -> {} MiB set aside", held >> 20, now >> 20);
+        assert!(now <= held + 2 * STEP, "{} MiB stayed set aside, {} MiB before", now >> 20, held >> 20);
+        assert!(!is_registered("fb") && !folder::is_open("fb").unwrap());
+        sign_in("fb", &vk).unwrap();
+        rule_holds("fb");
+        sign_out("fb");
     }
 
     /// A growth that a request stops while its room is being set aside grows
