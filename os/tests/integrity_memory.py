@@ -451,6 +451,57 @@ def t_delivery():
                 record(tid, *crits[tid], False, "not reached")
 
 
+def t_web_delivery():
+    """DL6 (task T1662; os/docs/web-engine-delivery.md): the web engine as an extension of its own, from the same
+    signed source as t_delivery's. The machine's side is os/tests/web-delivery-guest.py, on the disk with both
+    repositories. The engine's files are not our build: for tests only."""
+    import random
+    crit = ("An app with a web view brings the web engine as an extension of its own, and no other app does",
+            "Publishing the engine is refused without the flag for tests, as it holds a ready-made Chromium, and an app "
+            "with a web view is refused when no repository holds its engine; published with the flag. Installing the "
+            "TEST app without a web view brings no engine; installing the one with a web view brings it, in the branch "
+            "of the interface's number, and from inside that app the engine's program is where the framework looks, "
+            "with the lock file that keeps an open app its old files")
+    user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
+    v = vm(overlay("DL6"), "DL6", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on"])
+    guest = "python3 -I /run/apprepo/web-delivery-guest.py"
+    checks, evidence = {}, []
+
+    def phase(cmd, timeout):
+        v.run(f"{guest} {cmd} > /run/dl.out 2>&1", timeout=timeout)
+        _, out = v.run("tail -n 1 /run/dl.out | fold -w 2000", timeout=60)
+        try:
+            r = json.loads("".join(out.splitlines()))
+        except ValueError:
+            _, out = v.run("tail -c 3000 /run/dl.out")
+            r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
+        checks.update(r["checks"])
+        evidence.append(r["evidence"])
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/apprepo && mount LABEL=apprepo /run/apprepo", check=True)
+        phase("setup /run/apprepo/repo /run/apprepo/app-publish", 900)
+        for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 4G"),
+                           ("and signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
+                           ("and has a session", f"rouge-session start {user}")):
+            rc, _ = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)
+            checks[title] = rc == 0
+            if rc:
+                evidence.append(f"--- {title}: rc {rc}\n" + v.run("tail -5 /run/dl.cmd")[1])
+        phase(f"install {user}", 1800)
+        v.poweroff()
+    except Exception:
+        checks["ran to its end"] = False
+        evidence.append(traceback.format_exc())
+    finally:
+        with contextlib.suppress(Exception):
+            v.stop()
+        record("DL6", *crit, bool(checks) and all(checks.values()),
+               "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + "\n".join(evidence))
+
+
 # F1 (task T373): the image's font preferences (rouge/fonts.bst,
 # os/files/fonts/52-rouge-fonts.conf), read through fc-match in the booted
 # TEST image. Each case is a pattern and the family the file means it to

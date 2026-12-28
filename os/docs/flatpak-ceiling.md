@@ -131,9 +131,11 @@ How each is applied:
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
 - `filesystem`, never given: `xdg-run/app` and every folder under it. Each
   app has a folder there that only its own copies share, and a copy knows
-  another by it (T661), so no app gets another's. A line that names one is
-  refused in a ceiling and in a grant file ("leads to the folders other
-  apps keep under xdg-run/app"), and so are the paths that lead there:
+  another by it (T661), so no app gets another's. Nor are the two that
+  Flatpak keeps beside it: `xdg-run/.flatpak`, its record of what runs, and
+  `xdg-run/.dbus-proxy`, its bus proxies' sockets. A line that names one is
+  refused in a ceiling and in a grant file ("leads to a folder of xdg-run
+  that no app is given"), and so are the paths that lead there:
   `xdg-run` alone, `/run`, `/run/user` and `/var/run` with all below them.
   `OPEN-ANY` does not give them either. A single folder or socket of
   `xdg-run` (`xdg-run/pipewire-0`) and a service's folder
@@ -162,12 +164,30 @@ How each is applied:
   is above or under, a name some other program answers on this OS: the
   portals (`org.freedesktop.portal.`, `org.freedesktop.impl.portal.`),
   `org.freedesktop.Flatpak`, `org.freedesktop.DBus`,
-  `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`, and
-  every name the ceiling lists as `see`, `talk`, `portal` or
-  `portal-service`. Such an app does not own its id unless an `own` line
-  of the ceiling or of its grant file covers it; it keeps its own MPRIS
-  name. None of the 4,224 apps of Flathub's metadata read for the audit
-  has such an id.
+  `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`,
+  three of the sound system's (`org.pulseaudio.Server`,
+  `org.pipewire.Telephony`, `org.freedesktop.ReserveDevice1.`), two that
+  the desktop will answer (`org.freedesktop.secrets`, the password store,
+  and `org.freedesktop.Notifications`), every name the ceiling lists as
+  `see`, `talk`, `portal` or `portal-service`, and (patch 0007) every
+  name with a service file in the image's `/usr/share/dbus-1/services`.
+  Such an app owns neither its id nor `org.mpris.MediaPlayer2.<id>`
+  unless an `own` line of the ceiling or of its grant file covers it. None
+  of the 4,224 apps of Flathub's metadata read for the audit has such an id.
+  - An app whose grant file cannot be read owns neither of the two until
+    the file is repaired, and with a ceiling that is missing or cannot be
+    read no app does: which names they protect is not known then.
+  - The image's lint checks that each file in
+    `/usr/share/dbus-1/services` has the name it declares. Test G3
+    (`os/tests/bus-names-guest.py`) lists the names that programs of the
+    image own in a real session and fails on one that an app could have
+    by its id: add that name to `ceiling_reserved_names` in patch 0003.
+- Which D-Bus service files an app exports (patch 0007) follows the names
+  that it may own here, by the ceiling, its grant file, the rule above and
+  the two below. This is settled when a build of the app is put in place: a
+  grant given or withdrawn later counts from the app's next build, or
+  from `flatpak install --reinstall` (tried; `flatpak update` with
+  nothing new, `flatpak repair` and a start change nothing).
 - Media players ([D408](../../decisions/D408-player-names-an-app-declares.md)):
   the line `own org.mpris.MediaPlayer2.*` lets an app own the player
   names its package declares outside its id, as 126 apps on Flathub do:
@@ -194,7 +214,9 @@ How each is applied:
   under, one of the names in "The app's own names" above, nor when it is
   the id of another installed app, lies under one, or is a family that
   covers one (the apps installed for this person, for the system and in
-  the image; when they cannot be listed, no second name is given).
+  the image; when they cannot be listed, no second name is given), nor
+  when it is a name kept for the image's own apps (patch 0007) and the app
+  is none of them.
   Nobody is given `org.freedesktop.secrets`, a sound card
   (`org.freedesktop.ReserveDevice1` and below), a family that covers
   one of those, all of KDE's names at once (`org.kde.*`) or every media
@@ -239,10 +261,12 @@ desktop's"), and the line makes the file unreadable.
 Two kinds of block, marked by comment lines that Flatpak skips, are for
 the lint: lines between `#open` and `#end` were asked again and are not
 ruled; lines between `#yes` and `#end` are what the person is to be asked
-about, given to every app while no dialog can ask. Both are allowed on the TEST image and refused on a product image.
-They are marks for the lint, nothing more: to Flatpak they are comments,
-and every line in a block is in force like any other (on the TEST image,
-41 lines).
+about, given to every app while no dialog can ask. Both are allowed on the
+TEST image and refused on a product image. They are marks for the lint,
+nothing more: to Flatpak they are comments, and every line in a block is in
+force like any other. The TEST image has a `#yes` block and, since
+[D451](../../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md),
+no `#open` block.
 
 **A product image must ask.** Its ceiling has the lines `ask files` and
 `ask notifications`, or the lint refuses it: without them our Flatpak asks
@@ -268,10 +292,13 @@ socket is never given.
   network monitor, the Secret portal (D196: a secret of the app's own,
   `os/services/secrets/`), and two style files to read (below). In a `#yes`
   block, because no dialog can say yes yet: the user's folder and
-  notifications. In an `#open` block, asked
-  again: a short list of session bus names (the app menu registrar,
-  StatusNotifierWatcher, the screensaver's inhibit, FileManager1) and the other desktop-portal interfaces (Settings
-  and Trash among them). Everything else is refused: the whole
+  notifications. By D451, the owner's full list: three session bus names
+  (the app menu registrar, StatusNotifierWatcher, FileManager1) and the
+  desktop portal's other interfaces (Settings and Trash among them), all
+  but the game mode's. Not given: the older name for keeping the screen on,
+  `org.freedesktop.ScreenSaver` (an app asks the portal's `Inhibit`
+  instead; integrity G18), and `org.freedesktop.portal.GameMode` (ours
+  starts by itself). Everything else is refused: the whole
   session and system buses, host commands (`org.freedesktop.Flatpak`),
   other programs' names and portal names, the raw PipeWire socket, the
   ssh and GnuPG agents, the shared keyring, X11, `ipc`, 32-bit code,
@@ -308,9 +335,41 @@ socket is never given.
   does this for apps with the whole home only. An app without `~/user`,
   or with only a folder below it, is told nothing, and what it saves to
   its own idea of Downloads is lost when it ends. F26.
-- **Product image**: no ceiling file, so no app is granted anything,
-  and every start prints the "Nothing is granted" line. This changes
-  when D184's rulings give a product list.
+- **Product image**: no ceiling file yet, so no app is granted anything,
+  and every start prints the "Nothing is granted" line. Its list is
+  written (below) and goes in when what it needs is there.
+
+## The product's list
+
+`os/files/flatpak-ceiling/ceiling` holds it, written from the owner's
+rulings, which its comments name. No element installs it. `os/tools/check-sources`
+runs the lint over it as a product's (no `#open` or `#yes` line, both `ask`
+lines), and holds it to the TEST list (`flatpak-ceiling-lint compare`): the
+same lines, but for what the TEST list marks and the two `ask` lines. So a
+line that a ruling adds to one is added to the other.
+
+It goes into a product image only when all of this is true:
+
+- **Somebody can ask.** The image has `rouge-answers` and
+  `rouge-permissions`, and the first dialog is switched on (T1733, T1734).
+  With the `ask` lines and nobody to ask, an app that was never asked about
+  does not start.
+- **The microphone is shut until a yes** (T2299). `socket pulseaudio` gives
+  the sound server's socket, through which an app records as well as plays,
+  and D190 gives recording only on a yes. The rule that does this is the
+  sound server's; no line here does.
+
+What is not there yet costs a feature and opens nothing: no program of ours
+answers the three bus names (T2300, T2301, T2302), several portals have no
+backend (the front end does not offer them until a program answers), and the
+trash portal refuses the person's folder (T783).
+
+Left out, as no ruling gives them or what they wait for is not built: X11
+(one server for each app, D196), an input device after a yes (D190, Q175),
+smart cards (D196), printing, Bluetooth, raw USB, virtual machines, 32-bit
+code.
+
+## What the lint checks
 
 `os/tools/flatpak-ceiling-lint` reads an image's ceiling with the same
 rules (`self-test` runs its cases). In the lint job of `base.yml` it
@@ -464,6 +523,11 @@ downloaded and nothing is written but Flatpak's own cache.
   devices and gets `dri` has `devices=all;` there, and a folder asked for
   writing and given read-only is listed. Environment variables and
   persistent folders are no permissions and are not listed.
+- **The app's own names** are in neither list. An app owns its id, its
+  player's name and the names under them without an entry, and many
+  declare them all the same (Firefox its `org.mozilla.firefox.*`). Only
+  an app whose id is another program's name (above) does not own them:
+  there, what it declares of them is refused.
 - **For an app with no grant**, the answer is what it gets before the
   person has answered anything. It is not the list of what they will be
   asked, nor of what they may give then.
@@ -472,6 +536,10 @@ downloaded and nothing is written but Flatpak's own cache.
   command fails with the reason and prints nothing on standard output. A
   ceiling that cannot be read gives nothing, as at a start, with the line
   above on standard error.
+- **A caller names the installation**, with `--user` or `--system`. When
+  two installations have a source of that name and neither is named, the
+  command asks which: the question goes to standard output, and with
+  nobody to answer it fails.
 - **An installed app** is answered for the source's newest commit: what its
   update would get. Flatpak does not know the image's own apps.
 
