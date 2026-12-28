@@ -13,7 +13,7 @@ with our own compositor, of 2026-12-28 ("Other makers' apps").
 | --- | --- |
 | The framework, in the app | exports the window's published menus on the bus and names them to the compositor |
 | The compositor | takes `org_kde_kwin_appmenu_manager`, says on the shell's feed whose window is in front, gives the keyboard back |
-| `rouge-menus`, new | a small Rust program, a child of the shell on a pipe (as `kit-system` is). Owns `com.canonical.AppMenu.Registrar`, checks, reads and cleans menus, sends presses |
+| `rouge-menus`, new | a small Rust program, a child of the shell on a pipe (as `kit-system` is). Owns `com.rougeos.Menus` and `com.canonical.AppMenu.Registrar`, checks, reads and cleans menus, sends presses |
 | The shell | the bar and the launcher draw what `rouge-menus` hands them |
 
 `rouge-menus` is the only thing that talks to apps' menus. The compositor never waits on the bus, and the shell's
@@ -67,7 +67,7 @@ arrive first. Agents get nothing by any of this (T747).
 ## Who may ask an app
 
 **Our apps answer the desktop alone.** Every call of the menu interface is refused, with nothing of it read, unless the
-sender is the present owner of `com.canonical.AppMenu.Registrar`, which the app follows. The object has no properties.
+sender is the present owner of `com.rougeos.Menus`, which the app follows. The object has no properties.
 What the bus library answers to anyone (`Introspect`, `Ping`) says how many windows have menus, and no word of them. Signals
 are **addressed to that owner**, never broadcast: a broadcast `ItemsPropertiesUpdated` carries titles to any
 listener. A sandboxed app cannot own that name. A program outside a sandbox can, so the desktop takes it at the
@@ -86,13 +86,16 @@ start of the session and allows no replacement.
 
 **What it does not stop:** a program outside any sandbox can watch the bus, or hold the desktop's name when the
 desktop does not. Such a program is the person (D183), and only the system's own run (D413). A dev environment has
-no session bus (specs/04).
+no session bus (specs/04). It can also fill the bus itself, until nothing on it is answered; nothing here is made against that.
 
 **Qt and others do not check who calls.** Their menu sits on their main connection, so their only guard is the
 filter: another sandboxed app given a talk permission for that app's name could read and press it (accepted: "Settled", 1).
 
-The desktop's own connection owns the registrar name **and nothing else**: every app may talk to that name, and
-talking to a name reaches all that its connection has.
+**The desktop has two connections.** One has `com.rougeos.Menus`: it reads and presses, and refuses every call. The other has the
+registrar's name **and nothing else**: every app may talk to that name, and talking to a name reaches all that its connection has. They
+are two because a socket is read in order: on one, an app that calls the registrar without end would hold up the answers of the menu in front.
+Measured with one app in a sandbox that does so: the menu in front and other programs stay quick, and a program started meanwhile may get its menu late.
+Our apps' menus need only the first, so the launcher can show them while Qt and Electron keep theirs in their windows.
 
 ## Whose menu it is
 
@@ -118,8 +121,8 @@ is no menu gets an error from the app's own object, and nobody else's.
 `rouge-menus` owns the name before any app starts or is restored: Qt publishes nothing without it (measured).
 
 - `GetMenus` and `GetMenuForWindow` are refused to everyone but the desktop itself.
-- `RegisterWindow` and `UnregisterWindow` act only on the caller's own entries. No signal is sent. The calls of a connection
-  count in their order, and each is answered once it is certain that it counts.
+- `RegisterWindow` and `UnregisterWindow` act only on the caller's own entries. No signal is sent. One message is taken at a time, in
+  the bus's order, and done to its end: whose it is, what it asks, its answer. The bus's word that a connection has gone comes in the same order.
 - **What a program can take up is counted by the program:** by the app for one in a sandbox, else by the process,
   whatever its connections. So an app in a sandbox keeps nobody out; a program outside of one could start more
   processes, and is the person (D183). One that finds no room gets an error and can come again.
@@ -241,4 +244,5 @@ By the coordinator of the framework, 2026-12-28:
    and Electron before steps 6 and 7 go on, since an app has already taken the menu out of those windows.
 5. The owner's: may installed apps show their menus in the bar and the launcher (D184)? If not, their sandbox must not
    see the registrar's name either, or Qt and Electron would take the menu out of their window with nowhere to show it.
-   If so, each sandbox needs that name: our apps to see who owns it, Qt 5 and Electron to talk to it (T2367).
+   If so, each sandbox needs a right: our apps to see who has `com.rougeos.Menus`, Qt 5 and Electron to talk to the
+   registrar's name (T2367).

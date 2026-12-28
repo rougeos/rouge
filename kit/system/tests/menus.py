@@ -8,9 +8,13 @@ case, and exits non-zero on any FAIL.
 """
 import json, os, queue, signal, subprocess, sys, tempfile, threading, time
 
+from gi.repository import Gio, GLib
+
 target = sys.argv[1]
 failed = 0
 REGISTRAR = "com.canonical.AppMenu.Registrar"
+READER = "com.rougeos.Menus"
+DENIED = "org.freedesktop.DBus.Error.AccessDenied"
 
 
 def report(ok, name, detail=""):
@@ -80,6 +84,11 @@ class Bus:
             f.write(f"<busconfig><type>session</type><listen>{self.address}</listen><policy context='default'>"
                     "<allow send_destination='*' eavesdrop='true'/><allow eavesdrop='true'/><allow own='*'/></policy>"
                     + "".join(f"<limit name='{name}'>{n}</limit>" for name, n in (self.LIMITS | limits).items()) + "</busconfig>")
+
+
+def connection(on):
+    """One of this program's own."""
+    return Gio.DBusConnection.new_for_address_sync(on.address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
 
 
 class App(Lines):
@@ -543,6 +552,69 @@ def what_one_app_may_take(desk, a, b, boxed):
     late.end(), after.end()
 
 
+def one_at_a_time(desk, a, b, boxed):
+    """What a caller has to do to have another refused, or something kept that is no more. `b` is one program."""
+    desk.rest(1.3)
+    before = dict(desk.table)
+    # Connections that register and go at once.
+    c = App([item(1, "First")])
+    c.tell({"register": [1, "/menu/1"]})
+    c.tell({"comeAndGo": 50})
+    is_so = desk.keeps(before | {c.name: {1: "/menu/1"}}, 10)
+    desk.rest(1.3)
+    report(is_so and desk.table == before | {c.name: {1: "/menu/1"}}, "gone-before-its-answer", [n for n in desk.table if n not in before])
+    # One of its two connections goes: which menu is its window's is known again.
+    got = desk.front(91, is_process(c))
+    c.tell({"register": [1, "/menu/2"], "connections": 1})
+    several = desk.top(91)
+    c.tell({"drop": 0})
+    back = desk.top(91)
+    report([titles(got), state_of(several), titles(back)] == [["First"], "none", ["First"]], "one-of-two-that-goes", f"{got}, {several}, {back}")
+    # A connection that has as many as it may gives one back, all in one go.
+    said = c.tell({"burst": [[window, "/menu/1"] for window in range(32)] + [[3], [40, "/menu/1"], [41, "/menu/1"]], "isNew": True})
+    report(said == ["done"] * 34 + ["refused"], "given-back-in-its-turn", said)
+    # Each call is answered.
+    said = c.tell({"burst": [[1, "/menu/1"], [2, "/" + "x" * 300]], "times": 150})
+    report(said == ["done", "refused"] * 150, "each-is-answered", {word: said.count(word) for word in set(said)})
+    # Beside a program that has some calls waiting, the menu in front is read and another's call is answered in time.
+    late = App([item(1, "Late")])
+    c.say({"burst": [[1, "/menu/1"]], "times": 100})
+    at = time.monotonic()
+    late.say({"register": [1, "/menu/1"]})
+    got = desk.front(92, is_process(a), a.name)
+    said, took = late.told(), time.monotonic() - at
+    report(titles(got) == TOP and said == ["done"] and took < 2, "answered-in-time", f"{got}, {said} after {took:.2f} s")
+    c.told(), late.end(), c.end()
+    # Files that come with a call, which nobody asked for.
+    files = lambda: len(os.listdir(f"/proc/{desk.proc.pid}/fd"))
+    at_rest, most = files(), 0
+    senders = [connection(bus) for _ in range(40)]
+    with open(os.devnull) as null:
+        sent = Gio.UnixFDList()
+        for _ in range(16):
+            sent.append(null.fileno())
+    for window in range(30):
+        for sender in senders:
+            call = Gio.DBusMessage.new_method_call(REGISTRAR, "/com/canonical/AppMenu/Registrar", REGISTRAR, "RegisterWindow")
+            call.set_body(GLib.Variant("(uo)", (window, "/menu/1")))
+            call.set_unix_fd_list(sent)
+            call.set_flags(Gio.DBusMessageFlags.NO_REPLY_EXPECTED)
+            sender.send_message(call, Gio.DBusSendMessageFlags.NONE)
+        most = max(most, files())
+    until = time.monotonic() + 3
+    while time.monotonic() < until:
+        most = max(most, files())
+    good = boxed.tell({"register": [4, "/menu/2"]})
+    report(most <= at_rest + 100 and good == ["done"], "files-with-a-call", f"{at_rest} at rest, {most} at most, another {good}")
+    [sender.close_sync(None) for sender in senders]
+    desk.rest(1.3)
+
+
+def the_readers_name(desk, b):
+    got = b.tell({"calls": READER}), b.tell({"take": READER})
+    report(got == ([DENIED] * 3, ["refused"]), "the-reader-answers-nobody", got)
+
+
 try:
     bus = Bus("bus")
     desk = Program()
@@ -550,6 +622,7 @@ try:
     a, b = App(MENU), App([item(1, "Other", [item(5, "Delete everything")])])
     boxed, twin, bare = App(MENU), App([item(1, "Twin")]), App([item(1, "Bare")])
     put_in(77, boxed), put_in(78, twin), put_in(79, bare, facts=False)
+    the_readers_name(desk, b)
     whose_menu(desk, a, b, boxed, twin, bare)
     a_press(desk, a)
     an_open_menu(desk, a, b, twin)
@@ -570,6 +643,7 @@ try:
            "a-flood-of-registrations", f"{len(told)} lines in {took:.2f} s, at the end {desk.table}")
     b.tell({"unregister": 1})
     what_one_app_may_take(desk, a, b, boxed)
+    one_at_a_time(desk, a, b, boxed)
     b.end()
     is_so = desk.keeps({a.name: {1: "/menu/1"}, boxed.name: {1: "/menu/1", 4: "/menu/2"}})
     report(is_so, "gone-with-its-app", desk.table)
@@ -654,7 +728,40 @@ try:
     c.tell({"menu": [item(1, "Heard")], "isSaid": True})
     heard = other.top(1)
     report((titles(got), unheard, titles(then), titles(heard)) == (TOP, [], ["Unheard"], ["Heard"]), "a-subscription-that-is-late", f"{got}, {unheard}, {then}, {heard}")
-    c.tell({"take": REGISTRAR})
+    # A question that the bus does not answer deletes nothing that the shell kept: of the many asked, one is out when
+    # the bus stops. The registrar's name is taken once all of it is in.
+    end = other.end()
+    other, watch = Program(narrow), connection(narrow)
+    kept = [connection(narrow) for _ in range(600)]
+    for name in [c.name, ":1.99999"] + [one.get_unique_name() for one in kept]:
+        other.say({"registered": {"name": name, "menus": [{"window": 1, "path": "/menu/1"}]}})
+    names = lambda: len(watch.call_sync("org.freedesktop.DBus", "/", "org.freedesktop.DBus", "ListNames", None, None, 0, -1, None).unpack()[0])
+    before = names()
+    other.say({"own": True})
+    while names() == before:
+        pass
+    time.sleep(0.02)
+    os.kill(narrow.pid, signal.SIGSTOP)
+    early = other.rest(1.3)
+    os.kill(narrow.pid, signal.SIGCONT)
+    since, lines, owned = time.monotonic(), early, 0
+    while (line := other.line(2.5)) is not None:
+        lines.append(line)
+        if line == {"registrar": "owned"}:
+            owned = time.monotonic() - since
+    got = other.front(2, is_process(c))
+    gone = [l["registered"]["name"] for l in lines if "registered" in l and not l["registered"]["menus"]]
+    # (It is asked again a second later, and before that nobody can register.)
+    report(end == 0 and owned > 0.8 and titles(got) == ["Heard"] and gone == [":1.99999"] and len(other.table) == 9,
+           "kept-while-the-bus-says-nothing", f"the name {owned:.1f} s after, {len(other.table)} registered, said to be gone {gone}, {got}")
+    [one.close_sync(None) for one in kept]
+    # Both names are another program's.
+    other.end()
+    c.tell({"take": READER}), c.tell({"take": REGISTRAR})
+    other = Program(narrow)
+    with open(log) as f:
+        said = f.read().splitlines()[-1]
+    report(READER in said, "anothers-reader", said)
     other.say({"own": True})
     got = other.until(lambda l: "registrar" in l)
     report(got == {"registrar": "taken"}, "anothers-registrar", got)

@@ -16,8 +16,10 @@
 //! - `{"register":[1,"/menu/1"]}` and `{"unregister":1}`: to the registrar; prints `done` or `refused`.
 //!   `"connections":N` beside it: from N connections more; `"on":3`: from the fourth of those.
 //! - `{"drop":3}`: that connection ends.
-//! - `{"burst":[[1,"/menu/1"],[1],…]}`: registers and unregisters, all sent before the first answer is read;
-//!   then prints an answer for each.
+//! - `{"burst":[[1,"/menu/1"],[1],…]}`: registers and unregisters, all sent before the first answer is read, `"times":N` over;
+//!   then prints an answer for each, `lost` for one that did not come in 5 s. `"isNew":true`: on a connection made for it.
+//! - `{"comeAndGo":N}`: so many connections, one after the other, each of which registers two windows and goes without an answer.
+//! - `{"calls":"a.b"}`: three methods of that name; prints for each `told`, or the error's name.
 //! - `{"registers":N}`: registers its window 1 N times, at one path and the other, and waits for no answer; `isPaced` as above.
 //! - `{"ask":"GetMenus"}` or `"GetMenuForWindow"`: prints `told` or `refused`.
 use std::collections::{HashMap, HashSet};
@@ -142,10 +144,11 @@ async fn register(conn: &Connection, of: &Json) {
 }
 
 /// Each in one go, on a connection whose answers are read once all are sent.
-async fn burst(conn: &Connection, all: &[Json]) -> zbus::Result<()> {
+async fn burst(conn: &Connection, all: &[Json], times: usize) -> zbus::Result<()> {
     let mut answers = zbus::MessageStream::from(conn);
+    let mut said = HashMap::new();
     let mut sent = Vec::new();
-    for of in all {
+    for of in all.iter().cycle().take(all.len() * times) {
         let window = of[0].as_u64().unwrap() as u32;
         let call = |method: &'static str| zbus::Message::method_call(REGISTRAR_PATH, method)?.destination(REGISTRAR)?.interface(REGISTRAR);
         let call = match of[1].as_str() {
@@ -155,14 +158,15 @@ async fn burst(conn: &Connection, all: &[Json]) -> zbus::Result<()> {
         conn.send(&call).await?;
         sent.push(call.primary_header().serial_num());
     }
-    let mut said = HashMap::new();
-    while sent.iter().any(|serial| !said.contains_key(serial)) {
-        let answer = answers.next().await.unwrap()?;
-        if let Some(to) = answer.header().reply_serial() {
-            said.insert(to, answer.message_type() == zbus::message::Type::MethodReturn);
+    while said.len() < sent.len()
+        && let Ok(answer) = tokio::time::timeout(std::time::Duration::from_secs(5), answers.next()).await
+    {
+        let answer = answer.unwrap()?;
+        if let Some(to) = answer.header().reply_serial().filter(|to| sent.contains(to)) {
+            said.insert(to, if answer.message_type() == zbus::message::Type::MethodReturn { "done" } else { "refused" });
         }
     }
-    sent.iter().for_each(|serial| println!("{}", if said[serial] { "done" } else { "refused" }));
+    sent.iter().for_each(|serial| println!("{}", said.get(serial).unwrap_or(&"lost")));
     Ok(())
 }
 
@@ -231,7 +235,29 @@ async fn run() -> zbus::Result<()> {
             more[on as usize].take().unwrap().close().await?;
         }
         if let Some(all) = line["burst"].as_array() {
-            burst(&conn, all).await?;
+            let new = if line["isNew"] == true { Some(Connection::session().await?) } else { None };
+            burst(new.as_ref().unwrap_or(&conn), all, line["times"].as_u64().unwrap_or(1) as usize).await?;
+            more.extend(new.map(Some));
+        }
+        for _ in 0..line["comeAndGo"].as_u64().unwrap_or(0) {
+            let one = Connection::session().await?;
+            for window in [1u32, 2] {
+                let call = zbus::Message::method_call(REGISTRAR_PATH, "RegisterWindow")?.destination(REGISTRAR)?.interface(REGISTRAR)?;
+                one.send(&call.with_flags(zbus::message::Flags::NoReplyExpected)?.build(&(window, ObjectPath::try_from("/menu/1")?))?).await?;
+            }
+            one.close().await?;
+        }
+        if let Some(name) = line["calls"].as_str() {
+            for (path, interface, method) in
+                [("/", "org.freedesktop.DBus.Peer", "Ping"), ("/", "org.freedesktop.DBus.Introspectable", "Introspect"), (REGISTRAR_PATH, REGISTRAR, "GetMenus")]
+            {
+                let call = conn.call_method(Some(name), path, Some(interface), method, &());
+                match tokio::time::timeout(std::time::Duration::from_secs(2), call).await {
+                    Ok(Ok(_)) => println!("told"),
+                    Ok(Err(zbus::Error::MethodError(error, ..))) => println!("{error}"),
+                    _ => println!("no answer"),
+                }
+            }
         }
         for i in 0..line["registers"].as_u64().unwrap_or(0) {
             let path = ObjectPath::try_from(if i % 2 == 0 { "/menu/1" } else { "/menu/2" }).unwrap();
