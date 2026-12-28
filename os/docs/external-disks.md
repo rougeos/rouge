@@ -94,7 +94,7 @@ A volume can be closed when nobody uses it, so that its disk is `safe` without a
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
 - **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
 - **After a sleep** it depends on the port. Where it kept its power, the disk is the same one and stays open. Where it lost it, an open disk is gone and comes back as a new attachment, and `vanished` says `during_sleep`. Seen so far: the first on one real computer, with a virtual USB drive (`s2idle`); the second in a virtual machine. Not tried: a laptop, or a real stick on a port that loses its power.
-- **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`.
+- **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`. If the one before it ended in the middle of an opening or an eject, or after an eject that has not ended `done`, the next eject of that disk can say `failed` once though nothing is missing: one `failed` too many is better than one too few.
 
 ## What is not there
 

@@ -19,7 +19,7 @@ use std::rc::Weak;
 use tokio::task::LocalSet;
 
 use super::*;
-use crate::base::{Errors, Person, Still, Volume};
+use crate::base::{Person, Still, Volume};
 use crate::messages::{Kind, Rest, Safety, State};
 
 const ANN: u32 = 1000;
@@ -78,10 +78,10 @@ type Step = (What, When);
 const WHATS: [What; 14] = [Opens, OpensOther, Ejects, Rests, Waits, Loses, Stops, Closes, Changes, Misses, Dark, SignsOut, ShutsDown, Ends];
 const WHENS: [When; 7] = [Quiet, BeforeOpen, AfterOpen, BeforeLook, BeforeClose, AfterClose, AtFlush];
 
-/// How often each can be in one order. What comes twice shows nothing new so soon.
+/// How often each can be in one order. The others show nothing new so soon.
 fn most(what: What) -> usize {
     match what {
-        Opens | Ejects => 2,
+        Opens | Ejects | Loses => 2,
         _ => 1,
     }
 }
@@ -511,9 +511,9 @@ impl Base for Computer {
         Ok(())
     }
 
-    fn errors(&self, _: &base::Disk) -> Errors {
+    fn errors(&self, _: &base::Disk) -> Count {
         let world = self.world();
-        if world.setting.counts { Errors::Counted(world.errors, 0) } else { Errors::NotCounted }
+        if world.setting.counts { Count::Errors(world.errors, 0) } else { Count::Nothing }
     }
 
     fn written(&self, _: &base::Disk) -> Option<u64> {
@@ -799,7 +799,6 @@ fn all(length: usize, whats: &[What], settings: &[Setting], (part, parts): (usiz
 }
 
 #[test]
-#[ignore = "the records of the disks do not hold it yet"]
 fn no_order_hides_a_loss() {
     let told = |name| std::env::var(name).unwrap_or_default();
     let of = told("ORDERS_OF");

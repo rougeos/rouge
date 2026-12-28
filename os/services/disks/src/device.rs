@@ -8,7 +8,8 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
-use crate::base::{Errors, NotOut, Still};
+use crate::base::{NotOut, Still};
+use crate::records::Count;
 
 /// `BLKGETDISKSEQ` of linux/fs.h.
 const GET_SEQ: u32 = 0x8008_1280;
@@ -148,15 +149,15 @@ impl Device {
     }
 
     /// A write that is not answered in time is in the second number alone.
-    pub fn errors(&self, device: &str) -> Errors {
+    pub fn errors(&self, device: &str) -> Count {
         // The only kind that has no such files.
         if device.starts_with("mmcblk") {
-            return Errors::NotCounted;
+            return Count::Nothing;
         }
         let number = |file| u64::from_str_radix(self.read(device, file)?.strip_prefix("0x")?, 16).ok();
         match (number("device/ioerr_cnt"), number("device/iotmo_cnt")) {
-            (Some(refused), Some(late)) => Errors::Counted(refused, late),
-            _ => Errors::NotKnown,
+            (Some(refused), Some(late)) => Count::Errors(refused, late),
+            _ => Count::Unread,
         }
     }
 
@@ -176,8 +177,8 @@ impl Device {
         let (before, errors, after) = (ended()?, self.errors(device), ended()?);
         // A kernel that calls it anything else is not one that is known here.
         let has_no_memory = self.read(device, "queue/write_cache")? == "write through";
-        let is_counted = matches!(errors, Errors::Counted(..)) && self.is_counting(device);
-        (is_counted && has_no_memory && before == after).then_some(Still { errors, ended: after })
+        let is_counted = matches!(errors, Count::Errors(..)) && self.is_counting(device);
+        (is_counted && has_no_memory && before == after).then_some(Still { count: errors, ended: after })
     }
 
     /// Whether the kernel counts what is read and written. A partition's folder is in that
@@ -295,7 +296,7 @@ mod tests {
             fs::write(root.join("devices/sdd/queue/iostats"), iostats).unwrap();
             assert_eq!((device.moved("sdd"), device.moved("sdd1")), (whole, part), "nothing moves where nothing is counted: {iostats}");
         }
-        assert_eq!(device.errors("sdb"), Errors::Counted(31, 2));
+        assert_eq!(device.errors("sdb"), Count::Errors(31, 2));
         // One that cannot be read is not one that is not counted.
         for file in ["device/ioerr_cnt", "device/iotmo_cnt"] {
             for text in [Some("31\n"), Some(""), None] {
@@ -303,11 +304,11 @@ mod tests {
                     Some(text) => fs::write(sdb.join(file), text).unwrap(),
                     None => fs::remove_file(sdb.join(file)).unwrap(),
                 }
-                assert_eq!(device.errors("sdb"), Errors::NotKnown, "{file}: {text:?}");
+                assert_eq!(device.errors("sdb"), Count::Unread, "{file}: {text:?}");
             }
             fs::write(sdb.join(file), "0x0\n").unwrap();
         }
-        assert_eq!((device.errors("sdb"), device.errors("mmcblk0")), (Errors::Counted(0, 0), Errors::NotCounted));
+        assert_eq!((device.errors("sdb"), device.errors("mmcblk0")), (Count::Errors(0, 0), Count::Nothing));
         // With nothing under way, in the order of the kernel: the ninth.
         let stat = |under_way| format!(" 10 0 80 5 20 3 160 9 {under_way} 5 5 7 0 56 1 4 2\n");
         let still = |stat: &str, iostats: &str, write_cache: &str| {
@@ -317,7 +318,7 @@ mod tests {
             }
             device.still("sdb")
         };
-        assert_eq!(still(&stat(0), "1\n", "write through\n"), Some(Still { errors: Errors::Counted(0, 0), ended: [20, 7, 4] }));
+        assert_eq!(still(&stat(0), "1\n", "write through\n"), Some(Still { count: Count::Errors(0, 0), ended: [20, 7, 4] }));
         for memory in ["write back\n", "\n", "none\n"] {
             assert_eq!(still(&stat(0), "1\n", memory), None, "it has a memory of its own, or may have one: {memory}");
         }
