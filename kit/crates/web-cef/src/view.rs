@@ -74,7 +74,7 @@ impl CefView {
 
     /// Whether there is a page now.
     pub fn open(self: &Arc<Self>, o: &ViewOptions) -> bool {
-        let info = WindowInfo { windowless_rendering_enabled: 1, shared_texture_enabled: 1, runtime_style: RuntimeStyle::ALLOY, ..Default::default() };
+        let info = WindowInfo { windowless_rendering_enabled: 1, shared_texture_enabled: i32::from(std::env::var_os("KIT_WEB_NO_SHARED").is_none()), runtime_style: RuntimeStyle::ALLOY, ..Default::default() };
         let settings = BrowserSettings {
             windowless_frame_rate: if o.frame_rate == 0 { 60 } else { o.frame_rate as i32 },
             background_color: if o.transparent { 0 } else { 0xFFFF_FFFF },

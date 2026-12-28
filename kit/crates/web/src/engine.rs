@@ -148,6 +148,8 @@ struct Shared {
     /// setting one later on.
     variables: Vec<(&'static str, OsString)>,
     shows_errors: bool,
+    /// A trial's word (`KIT_WEB_TRIAL`), empty without one.
+    trial: String,
     /// The system's folder for files of the moment.
     moment: PathBuf,
     state: Mutex<State>,
@@ -321,7 +323,7 @@ impl Engine {
     pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some_and(|v| v == "1");
-        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new() }))
+        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, trial: std::env::var("KIT_WEB_TRIAL").unwrap_or_default(), moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new() }))
     }
 
     /// Opens a page that draws into `host`.
@@ -873,8 +875,9 @@ impl Shared {
                 return;
             }
         };
+        let variables = self.as_the_app_draws(&is_at_work);
         line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new });
-        let how = How { program: &self.program, variables: &self.variables, shows_errors: self.shows_errors };
+        let how = How { program: &self.program, variables: &variables, shows_errors: self.shows_errors };
         // The program's end is held until the reason is told: the thread that reads takes its closing for the end.
         let Ok(program) = Program::start(&how, &line.way, &theirs, Instant::now() + START) else {
             line.end(End::Broken("its program does not start"));
@@ -915,6 +918,45 @@ impl Shared {
         if went {
             eprintln!("kit: {}", engine_ended(status, ran));
         }
+    }
+
+    /// What the program is started with: a page is drawn without shared textures where the computer draws in
+    /// software. A trial's word changes that: `as-is` (shared textures, after the same wait), `disable-gpu`
+    /// (the engine's own switch, shared textures as before), `today` (no wait, nothing changed).
+    #[cfg(target_os = "linux")]
+    fn as_the_app_draws(&self, is_at_work: &dyn Fn() -> bool) -> Vec<(&'static str, OsString)> {
+        use kit_core::surface::{Painter, painter};
+        let mut variables = self.variables.clone();
+        let trial = self.trial.as_str();
+        if trial == "today" {
+            return variables;
+        }
+        // The app's first window says what draws it a moment after the app's first page may ask.
+        let from = Instant::now();
+        while painter() == Painter::NotYet && from.elapsed() < Duration::from_secs(3) && is_at_work() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let draws = painter();
+        let is_without = draws == Painter::Software && trial != "as-is" && trial != "disable-gpu";
+        if is_without {
+            variables.push(("KIT_WEB_NO_SHARED", "1".into()));
+        }
+        if trial == "disable-gpu" {
+            let mut flags = variables.iter().find(|(n, _)| *n == "KIT_WEB_FLAGS").map(|(_, v)| v.clone()).unwrap_or_default();
+            flags.push(" --disable-gpu");
+            variables.retain(|(n, _)| *n != "KIT_WEB_FLAGS");
+            variables.push(("KIT_WEB_FLAGS", flags));
+        }
+        if !trial.is_empty() {
+            let said = if is_without { "without" } else { "with" };
+            eprintln!("kit: web trial {trial}: the app draws: {draws:?}; pages {said} shared textures; waited {} ms", from.elapsed().as_millis());
+        }
+        variables
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn as_the_app_draws(&self, _: &dyn Fn() -> bool) -> Vec<(&'static str, OsString)> {
+        self.variables.clone()
     }
 
     /// The engine does not answer. In one go for it and its pages: an answer that came between the two would
