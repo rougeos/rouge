@@ -1,9 +1,10 @@
-"""What nobody can see does not keep the screen on (T868, awake.rs): a window that is minimized, one behind the
-locked screen, one of a session behind another person's, and one that has no lit screen to be on. The screen's
+"""What nobody can see does not keep the screen on (T868, awake.rs): a window that is covered whole, one that is
+minimized, one behind the locked screen, one of a session behind another person's, and one that has no lit screen
+to be on. The screen's
 time starts again as the window goes, and the login service, which lets the machine sleep, hears that nobody
 is there.
 
-A window that is covered whole, or that its app hides, is in `kept_awake` and `nobody_there`. There is one
+A window that its app hides is in `kept_awake` and `nobody_there`. There is one
 compositor here, and `test_lock` sends it behind another session."""
 import json
 import os
@@ -11,7 +12,7 @@ import socket
 import threading
 import time
 
-SECONDS = (26, 6)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (31, 6)  # pixman and gles on a hosted runner, as the check prints them
 FILM, DOCK = "org.example.Film", "org.rouge.Shell.dock"
 TIME_MS = 500  # without input, until the bar is told that nobody is there
 
@@ -149,6 +150,8 @@ def step(hc, renderer, target, work):
             case(f"{who} behind the locked screen", lambda: do("lock"), lambda: do("unlock"))
             if renderer == "gles":
                 continue
+            case(f"{who} and is covered whole", lambda: bar(f"layer cover overlay {hc.SIZE[0]} {hc.SIZE[1]} 202020 anchor=tblr"),
+                 lambda: bar("layer-destroy cover"))
             case(f"{who} behind a lock that no screen shows yet", fails, takes)
             case(f"{who} in a session behind another", lambda: do("test_lock", event="away"), lambda: do("test_lock", event="front"))
             case(f"{who} with the last screen gone", lambda: do("test_screen_remove", output="HEADLESS-1"),
