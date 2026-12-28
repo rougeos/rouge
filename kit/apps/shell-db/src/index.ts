@@ -21,6 +21,8 @@ export type { Row, Store, Table } from "./store.ts";
 const FILES: Readonly<Record<string, FileSpec>> = {
   // What the notices say: in no backup and no history.
   notices: { path: "config/cache/desktop/notices.db", version: 1 },
+  // What the person arranged: backed up, with its history.
+  desktop: { path: "config/desktop/desktop.db", version: 1 },
 };
 
 //

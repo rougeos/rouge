@@ -9,9 +9,12 @@ export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export { AppIcon, type AppIconProps } from "./appIcon.tsx";
-export { readAppIconsAhead } from "./app-icons.ts";
+export { decodeAppIcon, readAppIconsAhead } from "./app-icons.ts";
 export { useAppIcon, type AppIconController } from "./useAppIcon.ts";
 export { useAppIcons, type AppIconsController } from "./useAppIcons.ts";
+export { FolderIcon, type FolderIconProps } from "./folderIcon.tsx";
+export type { FolderKind } from "./folder-drawing.ts";
+export { drawnIcons, type DrawnIcon } from "./drawn-icons.ts";
 export { Spinner, type SpinnerSize, type SpinnerTone } from "./spinner.tsx";
 export { Pressable, type PressableProps } from "./pressable.tsx";
 export { Draggable, type DraggableProps } from "./draggable.tsx";
@@ -66,6 +69,7 @@ export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarTit
 export { SearchField, type SearchFieldProps } from "./searchField.tsx";
 export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./sidebar.tsx";
 export { Table, type TableProps, type TableColumn, type TableEdit, type TableSort, type SortDirection } from "./table.tsx";
+export { IconGrid, type IconGridProps, type IconGridSize } from "./iconGrid.tsx";
 export { List, type ListProps, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 // An app's own list (one the library's List cannot draw yet) draws its selection as the library's do.
