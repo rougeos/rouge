@@ -26398,18 +26398,29 @@ def screen_held(renderer, target, work):
         def add():
             return told_to(c.ctl, {"cmd": "test_screen_add", "width": SIZE[0], "height": SIZE[1]})["output"]
 
-        second = add()
-        both = screens()
-        # The window is dragged to the second screen.
-        at = next(w for w in ask(c.ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+        second = both = there = None
         button = lambda x, y, state: told_to(c.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
-        button(at["x"] + 40, at["y"] + 30, "press")
-        c.win("serial")
-        c.win("move")
-        move(SIZE[0] + 300)
-        button(SIZE[0] + 300, 300, "release")
-        assert wait_for(lambda: any(x >= SIZE[0] for x, _, _ in places().values()), 5), f"no window on the second screen: {places()}"
-        there = places()
+
+        def two_screens():
+            """A second screen, with the window dragged to it. (A screen added again
+            has a name of its own, and the window is not put back.)"""
+            nonlocal second, both, there
+            if c.stage() != "open":
+                told_to(c.ctl, {"cmd": "unlock"})
+                assert stage_is(c.ctl, "open")
+            second = add()
+            both = screens()
+            move()
+            at = next(w for w in ask(c.ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+            button(at["x"] + 40, at["y"] + 30, "press")
+            c.win("serial")
+            c.win("move")
+            move(SIZE[0] + 300)
+            button(SIZE[0] + 300, 300, "release")
+            assert wait_for(lambda: any(x >= SIZE[0] for x, _, _ in places().values()), 5), f"no window on the second screen: {places()}"
+            there = places()
+
+        two_screens()
         leaves = lambda: told_to(c.ctl, {"cmd": "test_screen_leaves", "output": second})["held"]
         back = lambda: told_to(c.ctl, {"cmd": "test_screen_back", "output": second})["held"]
         as_before = lambda: (screens(), places()) == (both, there)
@@ -26443,8 +26454,7 @@ def screen_held(renderer, target, work):
         took = time.monotonic() - t0
         say(kept and went and 1.6 <= took <= 4.5, f"not back in time, it goes as an unplugged one: {took}, {screens()}, {places()}")
 
-        second = add()
-        assert wait_for(as_before, 5), f"not as before: {screens()}, {places()}"
+        two_screens()
         dark()
         leaves()
         move()
@@ -26454,8 +26464,7 @@ def screen_held(renderer, target, work):
         took = time.monotonic() - t0
         say(went and took < 1.2, f"the lock that opens ends the wait: {took}")
 
-        second = add()
-        assert wait_for(as_before, 5), f"not as before: {screens()}, {places()}"
+        two_screens()
         move()
         time.sleep(3)
         held = leaves()
