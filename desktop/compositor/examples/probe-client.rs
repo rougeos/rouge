@@ -402,6 +402,8 @@ static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::ne
 
 #[path = "probe/card.rs"]
 mod card;
+#[path = "probe/text.rs"]
+mod text;
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod shape_proto {
@@ -748,6 +750,8 @@ struct State {
     /// 64 kept.
     order: Vec<&'static str>,
     activated: bool,
+    /// What its text inputs, its keyboard and its pointer were told, as it came (`t told`, `t heard`).
+    heard: Vec<text::Heard>,
     /// What the sessions and the windows in them were told (`s ...`).
     sessions_told: Vec<String>,
     /// Each notice (`idle-ask`): when it was asked for, and what it was told.
@@ -1542,6 +1546,7 @@ fn main() {
     // Windows by name, and windows' handles (`d ...`).
     let mut dialogs = Dialogs::default();
     let mut sessions = Sessions::default();
+    let mut texts = text::Texts::default();
     // The card, once opened for drawing (`card`).
     let mut card: Option<card::Card> = None;
     // Drags started (`drag`): their sources and devices, kept alive.
@@ -1658,6 +1663,7 @@ fn main() {
             }
             ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
             ["s", rest @ ..] => sessions.command(&mut cx, rest),
+            ["t", rest @ ..] => texts.command(&mut cx, win.as_ref(), rest),
             ["drag-left"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("left {}", cx.state.drag_left)
@@ -5022,9 +5028,11 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.locked = 0;
             }
             wl_keyboard::Event::Key { serial, state, key, .. } => {
-                let sign = if state == WEnum::Value(wl_keyboard::KeyState::Pressed) { '+' } else { '-' };
+                let is_press = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
+                let sign = if is_press { '+' } else { '-' };
                 st.keylog.push(format!("{key}{sign}{}", st.mods_held));
-                if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
+                st.heard.push(text::Heard::Other(format!("{sign}{key}")));
+                if is_press {
                     if let Some(x) = &st.xkb {
                         st.typed.extend(x.key_get_utf8((key + 8).into()).chars().filter(|c| !c.is_control() && *c != ' '));
                     }
@@ -5042,6 +5050,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 // An array of u32 evdev codes, in the host's byte order.
                 st.enter_held = keys.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 st.note("kenter");
+                st.heard.push(text::Heard::Other("here".into()));
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
                 st.kb_events.push((true, st.kb_on.clone()));
             }
@@ -5049,6 +5058,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.kb_events.push((false, Some(wayland_client::Proxy::id(&surface))));
                 st.kb_on = None;
                 st.note("kleave");
+                st.heard.push(text::Heard::Other("gone".into()));
             }
             wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
                 st.mods_held = mods_depressed;
@@ -5079,6 +5089,7 @@ impl Dispatch<WlPointer, ()> for State {
             }
             wl_pointer::Event::Button { serial, time, button, state } => {
                 let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
+                st.heard.push(text::Heard::Other(if pressed { "press" } else { "release" }.into()));
                 st.log("button", time, serde_json::json!({"button": button, "state": if pressed { "press" } else { "release" }}));
                 st.buttons += 1;
                 if pressed {
