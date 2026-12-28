@@ -1,0 +1,189 @@
+// The same six apps in every place of the desktop that shows an app's icon (T2330): the launcher, the
+// dock, the row of apps, the banners, the question at a first start, a table's rows and Software. Each is the
+// place's own component over a fake of what it reads; nothing here draws an icon. The canvas shows the
+// entry in light and in dark.
+import type { FC } from "react";
+import { AppTile } from "../../../../apps/app-store/src/appTile.tsx";
+import { entry } from "@rouge-kit/canvas";
+import { Column, Row, Table, type TableColumn } from "@rouge-kit/components";
+import { approvedIcon, approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
+import { fake, Fakes } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { DockBar } from "../../shell-dock/src/dockBar.tsx";
+import { surfaceHeight } from "../../shell-dock/src/dockGeometry.ts";
+import type { DockApp } from "../../shell-dock/src/dockRow.ts";
+import { useDockApps } from "../../shell-dock/src/useDockApps.ts";
+import { LauncherPanel } from "../../shell-launcher/src/launcherPanel.tsx";
+import { useIconsAhead } from "../../shell-launcher/src/useIconsAhead.ts";
+import { useLauncherApps } from "../../shell-launcher/src/useLauncherApps.ts";
+import { NoticeBanner } from "../../shell-notices/src/noticeBanner.tsx";
+import { noticeView } from "../../shell-notices/src/noticeView.ts";
+import { QuestionCard } from "../../shell-questions/src/questionCard.tsx";
+import { useQuestionIcon } from "../../shell-questions/src/useQuestionIcon.ts";
+import { SwitcherRow } from "../../shell-switcher/src/switcherRow.tsx";
+
+//
+// Types.
+//
+
+interface AppRow {
+  readonly name: ApprovedApp;
+  readonly memory: string;
+}
+
+//
+// Constants.
+//
+
+const APPS: readonly ApprovedApp[] = ["Files", "Browser", "Mail", "Notes", "Music", "Terminal"];
+const MEMORY = ["182 MB", "640 MB", "214 MB", "96 MB", "128 MB", "54 MB"];
+const idOf = (name: string) => `com.rougeos.${name}`;
+const NAMES: ReadonlyMap<string, string> = new Map(APPS.map(name => [idOf(name), name]));
+const ICONS = new Map(APPS.map(name => [idOf(name), approvedIconFile(name)]));
+const NOW = new Date(2026, 0, 15, 12, 0).getTime();
+
+const DOCK_APPS: readonly DockApp[] = APPS.map(name => ({
+  id: idOf(name), name, icon: approvedIconFile(name), condition: "running", isKept: true, isInFront: false, state: undefined, windows: [],
+}));
+const BANNERS = APPS.map((name, i) => noticeView({
+  id: i + 1, kind: null, app: idOf(name), appKey: "", title: name, body: "A notice of this app.", data: "{}",
+  posted: new Date(2026, 0, 15, 9, 30).getTime(), isSeen: 0,
+}, NAMES, ICONS, NOW));
+const ROWS: readonly AppRow[] = APPS.map((name, i) => ({ name, memory: MEMORY[i]! }));
+const COLUMNS: TableColumn<AppRow>[] = [
+  { id: "name", title: "Name", value: row => row.name, app: row => ({ icon: approvedIconFile(row.name) }) },
+  { id: "memory", title: "Memory", value: row => row.memory, width: 90, isNumeric: true },
+];
+
+const nothing = () => {};
+
+const FAKES = [
+  ...approvedIconFakes(),
+  fake(useLauncherApps, () => ({ apps: APPS.map(name => ({ id: idOf(name), name, icon: approvedIconFile(name) })), failed: undefined, start: nothing })),
+  fake(useIconsAhead, nothing),
+  fake(useDockApps, () => ({ apps: DOCK_APPS, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
+  fake(useQuestionIcon, id => ({ icon: ICONS.get(id) })),
+];
+
+//
+// Style.
+//
+
+const Sheet = tiwi(Column)`
+  gap-6
+  p-6
+  bg-surface-2
+`;
+
+const Across = tiwi(Row)`
+  items-start
+  gap-6
+`;
+
+const Place = tiwi(Column)`
+  items-start
+  gap-2
+`;
+
+const Name = tiwi.text`
+  text-sm
+  font-semibold
+  text-secondary
+`;
+
+const Dock = tiwi.view`
+  relative
+  overflow-hidden
+`;
+
+const Grid = tiwi(Row)`
+  flex-wrap
+  items-start
+  gap-4
+  w-[1184px]
+`;
+
+const Store = tiwi(Row)`
+  flex-wrap
+  gap-2
+  w-[760px]
+`;
+
+const Rows = tiwi.view`
+  flex
+  flex-col
+  w-[360px]
+  h-[190px]
+  bg-surface-1
+`;
+
+//
+// Component.
+//
+
+const Places: FC = () => (
+  <Fakes fakes={FAKES}>
+    <Sheet>
+      <Across>
+        <Place>
+          <Name>Launcher</Name>
+          <LauncherPanel testID="launcher" onClose={nothing} />
+        </Place>
+        <Column className="gap-6">
+          <Place>
+            <Name>Row of apps</Name>
+            <SwitcherRow items={APPS.map(name => ({ key: name, name, icon: approvedIconFile(name), isStuck: false, isAsking: false }))} selected={1} width={760} testID="switcher" onPick={nothing} />
+          </Place>
+          <Place>
+            <Name>Dock</Name>
+            <Dock role="none" style={{ w: 760, h: surfaceHeight("regular") }}>
+              <DockBar size="regular" testID="dock" />
+            </Dock>
+          </Place>
+          <Place>
+            <Name>Software</Name>
+            <Store role="none">
+              {APPS.map(name => (
+                <AppTile key={name} app={{ id: idOf(name), name, summary: "An app of this system", category: 0, icon: approvedIcon(name) }} onPress={nothing} />
+              ))}
+            </Store>
+          </Place>
+          <Place>
+            <Name>A table's rows</Name>
+            <Rows role="none">
+              <Table className="grow" testID="rows" label="Apps" rows={ROWS} rowKey={row => row.name} columns={COLUMNS} />
+            </Rows>
+          </Place>
+        </Column>
+        <Place>
+          <Name>Banners</Name>
+          {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
+        </Place>
+      </Across>
+      <Place>
+        <Name>The question at a first start</Name>
+        <Grid>
+          {APPS.map(name => (
+            <QuestionCard
+              key={name}
+              view={{
+                question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
+                isAsked: false, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
+              }}
+              onChange={nothing}
+              onAnswer={nothing}
+              onRefuse={nothing}
+              onClose={nothing}
+            />
+          ))}
+        </Grid>
+      </Place>
+    </Sheet>
+  </Fakes>
+);
+
+//
+// Entries.
+//
+
+export const SixApps = entry("Six apps in every place", () => <Places />, { group: "Desktop/App icons", size: "content" });
