@@ -173,15 +173,22 @@ mod tests {
     #[test]
     fn what_is_asked_for_is_read_as_it_was_sent() {
         let path = || Value::from(ObjectPath::try_from("/track/1").unwrap());
-        let sent = |values: &[(&'static str, fn() -> Value<'static>)]| values.iter().map(|(name, value)| (*name, value())).collect::<HashMap<_, _>>();
-        let own: [(&'static str, fn() -> Value<'static>); 6] =
-            [("PlaybackStatus", || "Playing".into()), ("Rate", || 1.5f64.into()), ("Position", || (-7i64).into()), ("CanPlay", || true.into()), ("CanSeek", || 9u8.into()), ("CanPause", || Value::Value(Box::new(3u16.into())))];
-        let mut all = sent(&own);
+        let own = || {
+            [
+                ("PlaybackStatus", Value::from("Playing")),
+                ("Rate", 1.5f64.into()),
+                ("Position", (-7i64).into()),
+                ("CanPlay", true.into()),
+                ("CanSeek", 9u8.into()),
+                ("CanPause", Value::Value(Box::new(3u16.into()))),
+            ]
+        };
+        let mut all = HashMap::from(own());
         all.insert("Metadata", HashMap::from([("mpris:trackid", path()), ("xesam:artist", vec!["One", "Two"].into()), ("mpris:length", 5u32.into())]).into());
         let Properties(read) = body(&all).deserialize().unwrap();
         assert_eq!(read.len(), 7);
-        for (name, value) in own {
-            assert_eq!(*read[name], value(), "{name}");
+        for (name, value) in own() {
+            assert_eq!(*read[name], value, "{name}");
         }
         let metadata = Metadata::try_from(read["Metadata"].try_clone().unwrap()).unwrap();
         assert_eq!((metadata.len(), &*metadata["mpris:trackid"], &*metadata["mpris:length"]), (3, &path(), &Value::from(5u32)));
