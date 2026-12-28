@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:46Z
+updated: 2026-12-28T13:59Z
 parent: T2034
 ---
 
@@ -156,3 +156,4 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-28T13:38Z Both outside readings are done. The part that forgives errors gets smaller, and one place alone writes the records.
   - It comes with the nineteenth image or the one after.
 - 2026-12-28T13:46Z Review points are being repaired. First two unit tests for two old, rare faults, to see them fail; then the smaller form of the code.
+- 2026-12-28T13:59Z Both tests fail on the present code, as they should. The smaller form is written; its tests run next.

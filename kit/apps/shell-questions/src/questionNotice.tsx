@@ -1,8 +1,7 @@
 // One thing the app wants now, which nobody asked for by opening it: a notice with two buttons and no
 // switch. It never takes the keyboard by itself.
 import type { FC } from "react";
-import { AppIcon, Button, Column, Icon, Row } from "@rouge-kit/components";
-import { appWindow } from "@rouge-kit/icons";
+import { AppIcon, Button, Column, Row } from "@rouge-kit/components";
 import { Tr, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { apps, useSystemValue } from "@rouge-kit/system";
@@ -39,15 +38,6 @@ const Card = tiwi(Row)`
   border-line-2
   shadow-dialog
   text-primary
-`;
-
-const Picture = tiwi.view`
-  flex
-  items-center
-  justify-center
-  shrink-0
-  size-8
-  text-secondary
 `;
 
 const Words = tiwi(Column)`
@@ -100,8 +90,7 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
 
   return (
     <Card role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
-      <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={32}
-        standIn={<Picture role="none"><Icon icon={appWindow} size={24} stroke={1.5} /></Picture>} />
+      <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={32} />
       <Words role="none">
         <Title>{title}</Title>
         {reason !== undefined ? <Reason><Tr>“{reason}”</Tr></Reason> : undefined}

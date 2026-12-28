@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-28T13:50Z
+updated: 2026-12-28T14:04Z
 parent: T1558
 ---
 
@@ -148,3 +148,5 @@ Lean: 1
   - A file that a repair leaves behind after a second power cut is now taken away by the next run. Its unit checks fail with the repair taken out.
   - The trial has become harder: beside a cut before each step, it also tries a disk that kept only some of the last writes.
   - The local work is being split into commits. Source checks: 34 passed, 3 need Linux.
+- 2026-12-28T14:04Z The question that decided over every installation is answered: a disk that the real bootc 1.17.6 made from our sealed image has the boot loader and the boot image in its store under the digest that the engine computes, byte for byte the same. One changed bit is refused.
+  - The trial's own script had two faults (none in the engine) and is in the line again.

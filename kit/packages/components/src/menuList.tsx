@@ -75,6 +75,7 @@ import { check, chevronRight } from "@rouge-kit/icons";
 import { native, SurfaceContext, useIsCommandLogo, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { AppIcon } from "./appIcon.tsx";
 import { Icon, IconContext } from "./icon.tsx";
 import { headingsOf, isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
@@ -339,7 +340,7 @@ export const MenuList: FC<MenuListProps> = props => {
   for (const e of entries) {
     if (!isMenuItem(e)) isUnderSwitch = false;
     else if (isSwitch(e)) isUnderSwitch = true;
-    else if (isUnderSwitch && !e.icon) notes.add(e.value);
+    else if (isUnderSwitch && !e.icon && !e.app) notes.add(e.value);
   }
   const own = useRef<any>(null);
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
@@ -349,7 +350,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const openSubNow = useRef(sub);
   const showSub = (next: typeof sub) => { openSubNow.current = next; setSub(next); };
   const typed = useRef({ text: "", at: 0 });
-  const hasIcons = items.some((i) => i.icon);
+  const hasIcons = items.some((i) => i.icon || i.app);
   const isPreview = useInPreview();
   const lk = useAnchorKey(testID);
   const subSurface = useRef<any>(null);
@@ -646,7 +647,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 style={{ ...text, h: m.height, pl: m.pad, pr: m.pad, radius: m.radius }}
               >
                 {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} style={{ radius: m.radius }} /> : undefined}
-                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
+                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
                 <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{e.label}</Label>
                 <Spacer />
                 {e.detail ? <Detail style={labelStyle(m)}>{e.detail}</Detail> : undefined}

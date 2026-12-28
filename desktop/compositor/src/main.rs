@@ -7,6 +7,7 @@
 // lints, still says what nothing at all reaches.
 #![cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
 
+mod accents;
 mod accounts_line;
 mod activation;
 mod app_scale;
@@ -15,6 +16,7 @@ mod awake;
 mod away;
 mod backend;
 mod behind;
+mod between;
 mod check;
 mod closing;
 mod clients;
@@ -50,6 +52,7 @@ mod held_screens;
 mod idle;
 mod launched;
 mod launcher;
+mod letters;
 mod menu_key;
 mod light;
 mod layout;
@@ -100,7 +103,10 @@ mod state;
 mod swipe;
 mod switcher;
 mod switcher_row;
+mod text_input;
+mod typing;
 mod test_hooks;
+mod small_method;
 mod toolkit;
 mod touchpad;
 mod translate;
@@ -438,13 +444,22 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             }
         }
     }
-    let socket = match &args.socket {
-        Some(n) => ListeningSocket::bind(n),
-        None => ListeningSocket::bind_auto("wayland", 1..33),
-    }
-    .map_err(|e| format!("Wayland socket: {e}"))?;
-    let socket_name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
-    clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
+    // Read once: whose screen this is.
+    let is_greeter = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    let socket_name = if is_greeter {
+        // The sign-in screen serves the program that draws it, which has a connection from its
+        // start, and nobody else. So there is no socket: this is a name for toolkits that look for one.
+        args.socket.clone().unwrap_or_else(|| "wayland-1".into())
+    } else {
+        let socket = match &args.socket {
+            Some(n) => ListeningSocket::bind(n),
+            None => ListeningSocket::bind_auto("wayland", 1..33),
+        }
+        .map_err(|e| format!("Wayland socket: {e}"))?;
+        let name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
+        clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
+        name
+    };
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
             // SAFETY: the display is not dropped while the loop runs.
@@ -488,6 +503,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         tracing::info!("no piece of the shell draws the locked screen: the cover is what is seen");
     }
     state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
+    if is_greeter {
+        state.shell.retain(|p| p.lock);
+    }
     // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
     state.entering.is_on = !args.headless || test_hooks::is_one(Hook::Entering);
     // Test input for the check: headless only, never on the screen.
@@ -582,9 +600,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         state.lock.typed_life = std::time::Duration::from_millis(ms);
     }
-    // Read once: whose screen this is.
-    state.lock.is_greeter = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    state.lock.is_greeter = is_greeter;
+    state.typing.accents = password.sequences().map(|s| accents::Accents::new(&s)).unwrap_or_default();
     state.password = password;
+    state.between_start();
     // Headless there is nobody to ask, but for the check's own stand-in.
     let service = match args.headless {
         false if state.lock.is_greeter => Some(greet::SOCKET.into()),
@@ -648,6 +667,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Err(e) = layout::start(&mut state, test_hooks::var_os(Hook::KeyboardFolder)) {
             tracing::warn!("the computer's keyboard layout is not followed: {e}");
         }
+        if is_greeter {
+            return None; // it has nothing to keep
+        }
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
     });
     // The key the person has chosen for shortcuts (shortcut_key.rs).
@@ -679,8 +701,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // manager's environment, then READY=1. READY=1 waits for the shell's
     // processes (their exclusive zones), at most to a bound (T351).
     if is_session {
-        session::export_environment(&socket_name, session.as_deref())?;
-        shell::wait_ready(&mut state, format!("listening on {socket_name}"), start);
+        let status = if is_greeter {
+            "the sign-in screen".into()
+        } else {
+            session::export_environment(&socket_name, session.as_deref())?;
+            format!("listening on {socket_name}")
+        };
+        shell::wait_ready(&mut state, status, start);
     }
     let screen = state.main_screen();
     state.screens[screen].frames.ready_ms = Some(state.ms_since_start());
@@ -708,10 +735,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                state.typing_goes_on();
                 state.activation_follow();
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.between_turn();
                 state.switcher_row_turn();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();

@@ -5,7 +5,7 @@ status: in-progress
 owner: t-settings-image
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:50Z
+updated: 2026-12-28T13:58Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ Unlike Files, Settings does not run without a window and does not start at sign-
 - 2026-12-28T13:45Z started
 - 2026-12-28T13:45Z Base system's half is written on base/settings-image (not pushed): element, list lines, G7 step, os/docs/apps.md. Source checks pass. No build yet: the element needs Settings' first window from Apps (T498).
 - 2026-12-28T13:50Z The image side is written and read by the coordinator: the element, its place in the test image and a step of G7 that opens Settings from the launcher and by its name. Nothing is built yet: it waits for the app itself on main (T498). Apps has the exact list of what the element needs.
+- 2026-12-28T13:58Z Element's steps run outside BuildStream against Settings' first window (1696c366f): declaration, offline build, session files, their checks and the install all pass. Ready for the nineteenth image with the pin; not built as an element yet.

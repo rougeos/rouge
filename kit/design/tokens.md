@@ -71,6 +71,8 @@ Text is translucent by default (`text-primary`, `-secondary`, `-disabled`) and t
 | `secondary` | black 58% | white 58% |
 | `secondary-material` | black 58% | white 68% |
 | `disabled` | black 36% | white 36% |
+| `empty` | black 75% | white 75% |
+| `empty-icon` | black 65% | white 65% |
 | `primary-solid` | `#1a1a1a` | `#e7e7e7` |
 | `secondary-solid` | `#6b6b6b` | `#9b9b9b` |
 
@@ -80,6 +82,7 @@ What each name is for (the owner, 2026-12-27, T862: "These colors need to be sta
 - `text-secondary`: the one gray. What supports it (a detail, a date, a count, a section's title, a menu's shortcut, a placeholder, an empty list's words) and an icon at rest; not an icon button's, which is primary (T180).
 - `text-secondary-material`: the same gray on the see-through material, where the other falls to 3.8 to 1 in dark over a white window and this one keeps 4.5. The library's components take it by themselves, in a menu and on a window's bar and sidebar. Write it only for words of your own that stand on `bg-material`.
 - `text-disabled`: words alone that cannot be used. A control or a row has `isDisabled`, which fades it whole: it is not given this color by hand.
+- `text-empty`, `text-empty-icon`: the words and the icon of a pane with nothing in it. `EmptyState` draws them; nothing else takes them (T951).
 - `text-primary-solid`, `text-secondary-solid`: the first two on an opaque surface, where the translucent ones would let it show through.
 
 Words are never in the accent (the owner, 2026-12-26: "I don't think we should use the accent as text for now. Let's go with black/white."): an action's words are primary, and a count on the accent is `on-accent`. Icons, marks and fills keep it. `packages/components/test/text-colors.test.mjs` refuses a text color that has no name here, and the accent on words.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-28T13:48Z
+updated: 2026-12-28T14:09Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -102,3 +102,7 @@ What is missing:
   - The source check passes on them: 34 passed, 3 need Linux.
   - Nothing of them is compiled yet: the full suite and 30 take-backs are in line on the build machine.
   - G27's part has a stand-in for both desktops. It does not show the locked screen, the time to a real first frame, or where the keys go, and says so.
+- 2026-12-28T14:09Z The branch compiles. Its full test run is not green: it was stopped at its limit of 4 minutes, where it usually takes one.
+  - 360 tests passed, 2 failed, 1 had not ended, 83 need root. All 45 tests of the change and of its connection passed.
+  - The two that failed are in the disk encryption part, which this work does not change. Why they failed is not known yet.
+  - No take-back has run: they wait for a green run.

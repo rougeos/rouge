@@ -1296,7 +1296,13 @@ def t_play():
             "and sign-out exit 0. Before that sign-out Files is closed, the tests' Flatpak app started and in sight, then Files opened and pressed; after it the person "
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
-            "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). "
+            "Then Settings (T2387), typed in the launcher and later called by its name on the session bus, opens one window "
+            "with the keyboard each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
+            "owning its name; it asks for this machine's power readings (kit-system power among the unit's processes) and "
+            "Control with W leaves neither window nor process. G7-settings.png is kept, to be looked at: the machine has no "
+            "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
+            "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
             "of the shell, ours' child; on the control socket it runs and has drawn, and is seen on no screen while the "
             "screen is open; after `lock` it is seen on the one screen (G7-locked.png); ended, the screen stays locked "
@@ -3442,6 +3448,80 @@ def t_play():
         checks["the GTK window stands alone for its picture (G7-emoji-gtk.png)"] = (
             ok_g and [is_gtk(w) for w in ws if w.get("mapped")] == [True])
         ev.append(f"--- the tests' app ended (rc {rc_k}) {o_k}; windows for the GTK picture: {json.dumps(ws)[:2000]} {error}")
+
+        # T2387: Settings, an app of the image that lives only while it has a window: opened by
+        # its name in the launcher and by its name on the session's bus, each time in its own
+        # unit, and gone with that window. Its picture is for a person to look at: nothing here
+        # reads the words on it. On a machine with no battery the page says "No battery detected".
+        t_set = time.time()
+        set_id, set_unit = "com.rougeos.Settings", "app-com.rougeos.Settings.service"
+
+        def set_state():
+            _, o = v.run(
+                f"{mgr} systemctl --user show -p ActiveState -p Slice -p MainPID {set_unit}; "
+                f"echo owner=$({mgr} busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus "
+                f"GetConnectionUnixProcessID s {set_id} 2>&1 | cut -c1-200); "
+                f"g=$({mgr} systemctl --user show -P ControlGroup {set_unit}); "
+                "[ -n \"$g\" ] && for p in $(cat /sys/fs/cgroup$g/cgroup.procs 2>/dev/null); do "
+                "echo proc=$(tr '\\0' ' ' < /proc/$p/cmdline | cut -c1-200); done", timeout=60)
+            st = dict(re.findall(r"^(\w+)=(.*)$", o, re.M))
+            st["procs"] = re.findall(r"^proc=(.*)$", o, re.M)
+            ok, ws, _ = windows_checked()
+            st["windows_ok"] = ok
+            st["windows"] = [w for w in ws if w.get("app_id") == set_id and w.get("mapped")]
+            return st
+
+        def set_until(ok, seconds):
+            end = time.time() + seconds
+            while True:
+                st = set_state()
+                if ok(st) or time.time() >= end:
+                    return st
+                time.sleep(1)
+
+        def set_open(st):
+            main = st.get("MainPID", "0")
+            return (len(st["windows"]) == 1 and st["windows"][0].get("focused") and st.get("ActiveState") == "active"
+                    and st.get("Slice") == "app.slice" and main != "0" and st.get("owner") == f"u {main}")
+
+        def set_gone(st):
+            return st["windows_ok"] and not st["windows"] and st.get("ActiveState") == "inactive" and not st["procs"]
+
+        def set_keys(*keys):
+            qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}] for k, down in keys])
+
+        def set_close():
+            set_keys(("ctrl", True), ("w", True), ("w", False), ("ctrl", False))
+            return set_until(set_gone, 30)
+
+        set_keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+        time.sleep(1)
+        set_keys(*[(k, down) for k in "settings" for down in (True, False)])
+        time.sleep(1)
+        set_keys(("ret", True), ("ret", False))
+        st = set_until(set_open, 60)
+        checks["Settings, typed in the launcher, opens one window with the keyboard, in its unit in app.slice"] = set_open(st)
+        ev.append(f"--- Settings from the launcher: {json.dumps(st)[:2000]}")
+        if not st["windows"]:
+            # A panel that found nothing is still up.
+            set_keys(("esc", True), ("esc", False))
+        was_open = set_open(st)
+        # For its first readings to arrive.
+        time.sleep(4)
+        st = set_state()
+        screendump(qsock, "G7-settings")
+        checks["Settings asks this machine for its power readings (kit-system power in its unit)"] = any(
+            re.search(r"(^|/)kit-system power\b", p) for p in st["procs"])
+        ev.append(f"--- Settings' processes: {st['procs']}")
+        st = set_close()
+        checks["Settings ends with its last window"] = was_open and set_gone(st)
+        ev.append(f"--- Settings after Control and W: {json.dumps(st)[:2000]}")
+        rc_s, o_s = rcrun(f"{mgr} busctl --user --timeout=30 call {set_id} /com/rougeos/Settings "
+                          f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
+        st = set_until(set_open, 30)
+        checks["Settings opens by its name on the session's bus, and ends with that window too"] = (
+            rc_s == 0 and set_open(st) and set_gone(set_close()))
+        ev.append(f"--- Settings by the bus (rc {rc_s}) {o_s}: {json.dumps(st)[:2000]}\n--- Settings took {round(time.time() - t_set)} s")
 
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended

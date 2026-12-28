@@ -5,7 +5,7 @@ status: in-progress
 owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:55Z
+updated: 2026-12-28T14:06Z
 parent: T1813
 ---
 
@@ -113,3 +113,5 @@ Lean: 1
 - 2026-12-28T13:55Z The first compile of the whole stage found one error, in a test's own code, and it is mended.
   - The second compile, with the quick tests in the same turn, waits in the shared light queue since 13:52Z with eight jobs before it.
   - Meanwhile: the source checks on this tree, 36 passed, 0 failed, 3 not run here (they need Linux). All 35 deliberate faults still fit the code. No unit test of this stage has passed yet.
+- 2026-12-28T14:06Z The whole stage compiles, and the quick groups of unit tests pass: 170 passed, 0 failed (2 need root and run in the hosted job). It is committed on base/account-reset, local.
+  - The searches over every crash point, the rest of the crate's tests and the build with the deliberate faults are queued in the shared light lock.

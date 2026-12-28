@@ -46,6 +46,10 @@ zxdg_exporter_v2                        | all      | D246              | always 
 zwp_idle_inhibit_manager_v1             | all      | D241              | always   | 1
 rouge_popup_exit_manager_v1             | all      | D244              | always   | 2
 
+# Offered only once a person has added a typing method (none can be added yet),
+# and only to a program whose toolkit was tried with it.
+zwp_text_input_manager_v3               | all      | D469              | optional | 2
+
 zxdg_importer_v2                        | programs | not ruled (T664)  | always   | 1
 # The protocol's own rule: an app in a sandbox makes no sandbox. Without this
 # one Flatpak gives an app the ordinary socket and says nothing.

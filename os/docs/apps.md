@@ -1,6 +1,6 @@
 # An app of ours in the image
 
-How an app built on our framework gets into the image as a plain program, not a Flatpak (D203): its element, the three files the session starts it through, the list of system apps, the start at sign-in, and the checks. Files (`com.rougeos.Files`, `apps/files`) is the first, task T519. Settings comes next and follows this page.
+How an app built on our framework gets into the image as a plain program, not a Flatpak (D203): its element, the three files the session starts it through, the list of system apps, the start at sign-in, and the checks. Files (`com.rougeos.Files`, `apps/files`) is the first, task T519; Settings (T2387) is the second.
 
 Today the framework, and so every app on it, is in the TEST/dev image only (`os/files/product-absent`). An app's element goes into `os/elements/oci/test/stack.bst`; it moves to the product's stack with the framework.
 
@@ -17,7 +17,7 @@ Today the framework, and so every app on it, is in the TEST/dev image only (`os/
 
 Copy `os/elements/apps/files.bst`. What it does, in order:
 
-1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now nine elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `lock`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
+1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now ten elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `lock`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
 2. **The workspace.** `os/files/kit-launcher/node-modules.mjs` links the workspace's own packages (the root `package.json`'s `workspaces`, `apps/*` among them) and the build tools' npm packages (`kit/tools/*.bst`). There is no network in the sandbox and nothing comes from npm at build time. Every folder under `apps/` needs a `package.json`; kit's unit job runs the same resolver on every commit (`kit/tests/ci/image-resolver.sh`), so a tree it refuses is red there first.
 3. **The declaration.** The app's `package.json` `kit` section is read and checked for what the element relies on: the id, a window, and `runsWithoutWindow` for an app that stays with no window.
 4. **The build**, as the app's README says it: `kit-react build` from the app's folder, with `ESBUILD_BINARY_PATH` pointing at `kit/tools/esbuild.bst`'s binary.
@@ -53,6 +53,16 @@ An app that the owner has said starts at sign-in with no window (Files: D225, po
 The unit itself says `After=` and `PartOf=graphical-session.target`, as spec 34 (section 3) asks of the desktop's own units: the framework's command writes both lines for an app that runs without a window (T574), and the element checks them. So the app starts once the compositor is ready, with `WAYLAND_DISPLAY` in the user manager's environment, and stops with the target: at the session's end, and while the compositor restarts. G8 kills the compositor four times and sees it (`os/tests/follows-session-guest.py`, T1032).
 
 The same unit serves a launch through the bus and a restart after a crash. Nothing is written per person.
+
+## An app with no background life
+
+Settings (`com.rougeos.Settings`, `apps/settings`, T2387) ends with its last window. Its element is Files' with less in it:
+
+- `kit.runsWithoutWindow` is refused, and the unit's `ExecStart` must not have `--windowless`. The framework's command then writes no `After=`, `PartOf=` or `Restart=`;
+- no link in `graphical-session.target.wants`, and no line in the list of system apps;
+- it opens no kind of file (no `kit.opens`), so its entry is not `DBusActivatable`. `kit.links`, its own `rouge-settings:` links, needs nothing from the element.
+
+In the check (integrity G7) it is opened by its name in the launcher and on the session bus, and Control with W must leave neither window nor process.
 
 ## Its temporary folder
 
@@ -93,7 +103,7 @@ Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` vers
 
 Flatpak gives each start a socket of its own through the compositor's security context (`wp_security_context_manager_v1`), so the compositor knows which app is asking and offers it only its part of what it has (the desktop's [design](../../desktop/compositor/docs/proposals/security-context.md); the table is `desktop/compositor/src/globals.rs`). The portal's sub-sandboxes get the same. A compositor without the protocol would get the ordinary socket from Flatpak, and nothing would say so.
 
-The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
+The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. The one for text input is offered only once a person has added a typing method ([D469](../../decisions/D469-programs-may-take-text-from-a-typing-method.md)). Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
 
 Two checks hold it:
 
