@@ -36,6 +36,8 @@ interface DockFolderPanelProps {
   readonly folder: PinnedFolder;
   /** The key of the element it opens above; drawn in its place in the page without one. */
   readonly anchor: string | undefined;
+  /** With fewer than four items: only as wide as they are. Else always four wide. */
+  readonly isAsWideAsItems?: boolean;
   /** The dock's own paint. */
   readonly material: Record<string, unknown>;
   /** Previews only: scrolled to its last line. */
@@ -63,16 +65,23 @@ const Surface = tiwi.view`
   exit-standard
 `;
 
-// As wide as four tiles and the card's own 8 on each side. The title starts where the names do; the
+// As wide as its tiles, four at most and two at least, and the card's own 8 on each side. The title starts where the names do; the
 // button stands 10 from the card's top, from its end and from the list. The title is 1 higher and 1 lower than the
 // button, as in a window's bar.
 const Header = tiwi(Row)`
   shrink-0
-  w-[464px]
   h-12
   pl-4
   pr-2.5
   py-2.5
+
+  ${{
+    columns: {
+      two: "w-[240px]",
+      three: "w-[352px]",
+      four: "w-[464px]",
+    },
+  }}
 `;
 
 // It ends in the card's own lower corners, so that its scroll bar keeps clear of them by itself. At its
@@ -152,7 +161,7 @@ const EmptyText = tiwi.text`
 //
 
 export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
-  const { folder, anchor, material, isAtEnd, testID, onClose } = props;
+  const { folder, anchor, isAsWideAsItems, material, isAtEnd, testID, onClose } = props;
   const { name, download, items } = folder;
   const isPreview = useInPreview();
 
@@ -175,6 +184,8 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
   }
   const lines = Array.from({ length: Math.ceil(tiles.length / COLUMNS) }, (_, i) => tiles.slice(i * COLUMNS, (i + 1) * COLUMNS));
 
+  const columns = !isAsWideAsItems || tiles.length >= COLUMNS ? "four" : tiles.length === 3 ? "three" : "two";
+
   return (
     <Surface
       role="dialog"
@@ -185,7 +196,7 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
       onDismiss={anchor && !isPreview ? onClose : undefined}
     >
       <OnMaterial.Provider value>
-        <Header>
+        <Header $columns={columns}>
           <Toolbar label={name}>
             <ToolbarTitle title={name} subtitle={itemCount(folder)} testID={`${testID}-title`} />
             <ToolbarSpace />
