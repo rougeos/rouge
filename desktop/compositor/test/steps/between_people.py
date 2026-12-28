@@ -11,7 +11,7 @@ import signal
 import socket
 import time
 
-SECONDS = (90, 0)
+SECONDS = (53, 0)
 LIMIT_S = 1.5  # in the place of every limit
 LEFT, RIGHT = 105, 106
 
@@ -209,13 +209,16 @@ def person(hc, renderer, target, rt, say):
         types()
         say(ok and hc.stage_is(c.ctl, "locked") and shows((2, None)), f"locked by the person: keys count at once: {c.seen()}")
 
-        # A word that is not read yet as the password goes out.
+        # A word that is not read yet as the password goes out. (The key's connection has had
+        # an answer before: a new one is accepted first, and the word would be read by then.)
         clear()
         c.type(right)
         came = a.came
-        c.comp.send_signal(signal.SIGSTOP)
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.connect(c.ctl)
+            s.sendall(b'{"cmd": "lock_state"}\n')
+            assert s.makefile("rb").readline(), "no answer"
+            c.comp.send_signal(signal.SIGSTOP)
             s.sendall(json.dumps({"cmd": "test_key", "code": hc.ENTER}).encode() + b"\n")
             a.say(say="get_ready", change=12)
             n = len(a.words)
@@ -260,7 +263,7 @@ def program(hc, renderer, target, rt, say):
         d.answers()
         say(hc.wait_for(lambda: l.words(n) == [("drawn", 1)], 1, 0.02), f"it has drawn, and `drawn` is said: {l.words(n)}")
         front()
-        ok = hc.wait_for(lambda: l.words(n)[-1] == ("shown", 1), 2, 0.01)
+        ok = hc.wait_for(lambda: l.words(n)[-1:] == [("shown", 1)], 2, 0.01)
         say(ok and is_blue(), f"the first frame has its picture: {l.words(n)}, {hc.pixel(c.look(), 40, 40)}")
         say(until(lambda t: t["field"]), f"and it is told that there is a field: {d.told()}")
 
@@ -271,7 +274,7 @@ def program(hc, renderer, target, rt, say):
         ok = hc.wait_for(lambda: l.words(n) == [("drawn", 2)], LIMIT_S + 2, 0.02)
         took = time.monotonic() - since
         front()
-        hc.wait_for(lambda: l.words(n)[-1] == ("shown", 2), 2, 0.01)
+        hc.wait_for(lambda: l.words(n)[-1:] == [("shown", 2)], 2, 0.01)
         rows = c.look()
         say(ok and took >= LIMIT_S and hc.padlock_seen(rows) and hc.beside_cover(rows) is None, f"it does not draw: `drawn` once its time is over ({took:.1f} s), and the cover comes to the front: {l.words(n)}")
         ok = until(lambda t: t["field"] is False)
@@ -450,8 +453,7 @@ def request(hc, renderer, target, rt, say):
         hc.press(c.ctl, hc.ESCAPE)
         c.type(right)
         hc.press(c.ctl, hc.ENTER)
-        assert hc.stage_is(c.ctl, "open"), f"the password does not open it: {c.stage()}"
-        say(tom not in c.logged(), "with the log at its loudest the name is not in it")
+        say(hc.stage_is(c.ctl, "open") and tom not in c.logged(), f"the password opens it, and with the log at its loudest the name is not in it: {c.stage()}")
 
 
 def alone(hc, rows):
