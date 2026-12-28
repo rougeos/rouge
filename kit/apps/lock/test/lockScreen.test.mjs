@@ -415,3 +415,11 @@ test("a network that is being joined is said by the sign, and one that was not i
   s.now({ join: "failed", leave: { what: "restart", is: "asks", hasClosed: false } });
   assert.deepEqual([s.host("lock-join"), s.words().includes("Open apps will be closed.")], [undefined, true]);
 });
+
+test("the figures of the time roll where the screen has moves, and change at once where it has none", t => {
+  const figures = hasMoves => screen(t, { state: { hasMoves } }).host("lock-time-number").children;
+  const still = figures(false);
+  assert.equal(still.length, 1);
+  assert.match(still[0], /^\d{1,2}:\d\d$/);
+  assert.ok(figures(true).every(cell => typeof cell !== "string"), "cells that roll, one for each digit");
+});
