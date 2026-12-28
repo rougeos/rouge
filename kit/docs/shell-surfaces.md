@@ -501,7 +501,15 @@ starts. A state has four words more there: everybody with an account, who is cho
 sign-in and why the last one came to nothing (`signIn` in `lockLine.ts`). A press on a person's picture
 says `{"choose": …}`, and the compositor decides. It runs there as a user that is nobody's, so what it
 draws has to do without the session bus, the accounts' list of a person, and anything in a home folder:
-the people come from the compositor alone, and a person's color from their sign-in name.
+the people come from the compositor alone, and a person's color from their sign-in name. The accounts'
+list is not even asked for there. Two people whose names read the same have their sign-in names beside
+them. Of the display only the pictures of people hear the pointer, and the button for Return while it can
+be pressed.
+
+A state that is not whole (a word missing or unknown where only some are possible, somebody chosen who is
+not in the list, one sign-in name twice, a line without the people once there were some) is left out: it is
+not drawn and not answered, so the compositor shows its cover. Of several states that come together only
+the newest is read.
 
 **Another person can be asked for from one's own locked screen** (T2316; `between` in `lockLine.ts`),
 where the account service offers it: a button beside the bar says `{"choose": null}`. While the change

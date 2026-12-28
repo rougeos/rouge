@@ -1,6 +1,24 @@
 {
   "language": "fr",
   "messages": {
+    "26QYbduO": {
+      "source": "{$name} ({$user})",
+      "note": "Two people have the same name: their sign-in name follows it",
+      "where": [
+        "src/calledName.ts:7"
+      ],
+      "state": "draft",
+      "translation": "{$name} ({$user})"
+    },
+    "Fvgo3ZZS": {
+      "source": "({$user})",
+      "note": "Two people have the same name: their sign-in name stands after it",
+      "where": [
+        "src/calledName.ts:11"
+      ],
+      "state": "draft",
+      "translation": "({$user})"
+    },
     "-6Au6Kbx": {
       "source": {
         "match": [
@@ -10,7 +28,7 @@
         "other": "Too many attempts. Try again in {$seconds} seconds."
       },
       "where": [
-        "src/lockPassword.tsx:23"
+        "src/lockPassword.tsx:24"
       ],
       "state": "draft",
       "translation": {
@@ -31,7 +49,7 @@
         "other": "Too many attempts. Try again in {$minutes} minutes."
       },
       "where": [
-        "src/lockPassword.tsx:29"
+        "src/lockPassword.tsx:30"
       ],
       "state": "draft",
       "translation": {
@@ -52,7 +70,7 @@
         "other": "Too many attempts. Try again in {$hours} hours."
       },
       "where": [
-        "src/lockPassword.tsx:32"
+        "src/lockPassword.tsx:33"
       ],
       "state": "draft",
       "translation": {
@@ -76,7 +94,7 @@
         "other other": "Too many attempts. Try again in {$hours} hours {$minutes} minutes."
       },
       "where": [
-        "src/lockPassword.tsx:33"
+        "src/lockPassword.tsx:34"
       ],
       "state": "draft",
       "translation": {
@@ -95,10 +113,18 @@
         "other other": "Trop d’essais. Réessayez dans {$hours} heures et {$minutes} minutes."
       }
     },
+    "ZT0hPz5Y": {
+      "source": "The password cannot be checked now.",
+      "where": [
+        "src/lockPassword.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Vérification impossible pour le moment."
+    },
     "HSOo7vSn": {
       "source": "{$name}’s desktop does not answer.",
       "where": [
-        "src/lockPassword.tsx:43"
+        "src/lockPassword.tsx:45"
       ],
       "state": "draft",
       "translation": "Le bureau de {$name} ne répond pas."
@@ -106,15 +132,23 @@
     "gspNGf6N": {
       "source": "The sign-in screen does not answer.",
       "where": [
-        "src/lockPassword.tsx:43"
+        "src/lockPassword.tsx:45"
       ],
       "state": "draft",
       "translation": "L’écran de connexion ne répond pas."
     },
+    "52fokL0o": {
+      "source": "There is not enough memory to open the desktop.",
+      "where": [
+        "src/lockPassword.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Mémoire insuffisante pour ouvrir le bureau."
+    },
     "1-nV0gvL": {
       "source": "There is not enough memory to open another desktop.",
       "where": [
-        "src/lockPassword.tsx:44"
+        "src/lockPassword.tsx:47"
       ],
       "state": "draft",
       "translation": "Mémoire insuffisante pour ouvrir un autre bureau."
@@ -122,7 +156,7 @@
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",
       "where": [
-        "src/lockPassword.tsx:45"
+        "src/lockPassword.tsx:48"
       ],
       "state": "draft",
       "translation": "Espace insuffisant pour ouvrir ce compte."
@@ -130,7 +164,7 @@
     "x7d_RaIV": {
       "source": "This account cannot be opened ({$why}).",
       "where": [
-        "src/lockPassword.tsx:49"
+        "src/lockPassword.tsx:52"
       ],
       "state": "draft",
       "translation": "Impossible d’ouvrir ce compte ({$why})."
@@ -138,23 +172,23 @@
     "ahxZPaXV": {
       "source": "The desktop did not start.",
       "where": [
-        "src/lockPassword.tsx:50"
+        "src/lockPassword.tsx:53"
       ],
       "state": "draft",
       "translation": "Le bureau n’a pas démarré."
     },
-    "ZT0hPz5Y": {
-      "source": "The password cannot be checked now.",
+    "mVmvIafM": {
+      "source": "Signing in did not work.",
       "where": [
-        "src/lockPassword.tsx:51"
+        "src/lockPassword.tsx:54"
       ],
       "state": "draft",
-      "translation": "Vérification impossible pour le moment."
+      "translation": "L’ouverture de session a échoué."
     },
     "m_AbJBkx": {
       "source": "Cannot change now.",
       "where": [
-        "src/lockPassword.tsx:51"
+        "src/lockPassword.tsx:54"
       ],
       "state": "draft",
       "translation": "Changement impossible pour le moment."
@@ -162,7 +196,7 @@
     "tFI3Lphi": {
       "source": "Signing out…",
       "where": [
-        "src/lockPassword.tsx:57"
+        "src/lockPassword.tsx:60"
       ],
       "state": "draft",
       "translation": "Fermeture de session…"
@@ -170,7 +204,7 @@
     "7ZDgr9U3": {
       "source": "Not everything was saved at the last sign-out.",
       "where": [
-        "src/lockPassword.tsx:58"
+        "src/lockPassword.tsx:61"
       ],
       "state": "draft",
       "translation": "Tout n’a pas été enregistré à la dernière fermeture."
@@ -178,7 +212,7 @@
     "q2v4sGiH": {
       "source": "Signed in",
       "where": [
-        "src/lockPassword.tsx:59"
+        "src/lockPassword.tsx:62"
       ],
       "state": "draft",
       "translation": "Session ouverte"
@@ -186,7 +220,7 @@
     "mRv0caRZ": {
       "source": "Signing in…",
       "where": [
-        "src/lockPassword.tsx:101"
+        "src/lockPassword.tsx:113"
       ],
       "state": "draft",
       "translation": "Ouverture de session…"
@@ -194,7 +228,7 @@
     "J-8Selsv": {
       "source": "Still checking. This takes longer than usual.",
       "where": [
-        "src/lockPassword.tsx:102"
+        "src/lockPassword.tsx:114"
       ],
       "state": "draft",
       "translation": "Vérification en cours, plus longue que d’habitude."
@@ -202,7 +236,7 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/lockPassword.tsx:102"
+        "src/lockPassword.tsx:114"
       ],
       "state": "draft",
       "translation": "Vérification…"
@@ -210,15 +244,23 @@
     "WjpNYxlG": {
       "source": "One moment…",
       "where": [
-        "src/lockPassword.tsx:103"
+        "src/lockPassword.tsx:115"
       ],
       "state": "draft",
       "translation": "Un instant…"
     },
+    "7QjEsVrl": {
+      "source": "Too many attempts. Try again later.",
+      "where": [
+        "src/lockPassword.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "Trop d’essais. Réessayez plus tard."
+    },
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/lockPassword.tsx:105"
+        "src/lockPassword.tsx:119"
       ],
       "state": "draft",
       "translation": "Verr. Maj est activé"
@@ -226,7 +268,7 @@
     "cJRvVHHV": {
       "source": "Incorrect password. Try again.",
       "where": [
-        "src/lockPassword.tsx:107"
+        "src/lockPassword.tsx:120"
       ],
       "state": "draft",
       "translation": "Mot de passe incorrect. Réessayez."
@@ -234,7 +276,7 @@
     "yaKYxzT9": {
       "source": "Still signing out. Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:108"
+        "src/lockPassword.tsx:121"
       ],
       "state": "draft",
       "translation": "Fermeture en cours. Réessayez dans un instant."
@@ -242,31 +284,39 @@
     "u62wQ4gZ": {
       "source": "Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:110"
+        "src/lockPassword.tsx:123"
       ],
       "state": "draft",
       "translation": "Réessayez dans un instant."
     },
-    "ja7jOIL2": {
-      "source": "Still checking. Try again in a moment.",
+    "Fk8kqqt0": {
+      "source": "Another check is going on. Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:110"
+        "src/lockPassword.tsx:123"
       ],
       "state": "draft",
-      "translation": "Vérification en cours. Réessayez dans un instant."
+      "translation": "Autre vérification en cours. Réessayez dans un instant."
     },
     "8rslA8Ol": {
       "source": "Click or press Escape to enter your password.",
       "where": [
-        "src/lockPassword.tsx:111"
+        "src/lockPassword.tsx:124"
       ],
       "state": "draft",
       "translation": "Cliquez ou appuyez sur Échap pour le mot de passe."
     },
+    "bvvLORw0": {
+      "source": "Continue as {$name}",
+      "where": [
+        "src/lockPassword.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "Continuer en tant que {$name}"
+    },
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/lockPassword.tsx:127"
+        "src/lockPassword.tsx:144"
       ],
       "state": "draft",
       "translation": "Mot de passe de {$name}"
@@ -274,7 +324,7 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/lockPassword.tsx:128"
+        "src/lockPassword.tsx:145"
       ],
       "state": "draft",
       "translation": "Mot de passe"
@@ -282,7 +332,7 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:129",
+        "src/lockPassword.tsx:146",
         "src/lockScreen.tsx:67"
       ],
       "state": "draft",
@@ -392,21 +442,21 @@
       "state": "draft",
       "translation": "{$weekday} {$day}"
     },
-    "1wdjme1f": {
-      "source": "People",
-      "where": [
-        "src/signInPeople.tsx:42"
-      ],
-      "state": "draft",
-      "translation": "Personnes"
-    },
     "KM8RflEI": {
       "source": "{$name}, signed in",
       "where": [
-        "src/signInPeople.tsx:43"
+        "src/signInPeople.tsx:41"
       ],
       "state": "draft",
       "translation": "{$name}, session ouverte"
+    },
+    "1wdjme1f": {
+      "source": "People",
+      "where": [
+        "src/signInPeople.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "Personnes"
     },
     "YY34cunh": {
       "source": {
@@ -417,7 +467,7 @@
         "other": "{$count} more people"
       },
       "where": [
-        "src/signInPeople.tsx:46"
+        "src/signInPeople.tsx:53"
       ],
       "state": "draft",
       "translation": {

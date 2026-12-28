@@ -56,17 +56,22 @@ export const BarPeople: FC<BarPeopleProps> = props => {
   const { users, chosen, onChoose } = props;
   const isFrosted = useContext(Frost);
   const indexOf = (id: string) => users.findIndex(u => u.id === id);
+  const entryOf = (id: string) => {
+    const { name, color, isSignedIn } = users[indexOf(id)]!;
+    return { name, color, label: strings.userLabel(name, isSignedIn) };
+  };
 
   return (
     <LockPeople
       label={strings.people}
-      people={users.map(u => ({ id: u.id, name: u.name, color: u.color, label: strings.userLabel(u.name, u.isSignedIn) }))}
+      people={users.map(u => u.id)}
+      entryOf={entryOf}
       chosen={users[chosen]?.id}
       more={rest => (
         <Menu
           label={strings.otherPeople}
           align="end"
-          entries={rest.map(p => ({ value: String(indexOf(p.id)), label: p.label }))}
+          entries={rest.map(id => ({ value: String(indexOf(id)), label: entryOf(id).label }))}
           testID="lock-others-more"
           trigger={<More $frosted={isFrosted} label={strings.morePeople(rest.length)}><MoreText role="none">{`+${rest.length}`}</MoreText></More>}
           onAction={v => onChoose(Number(v))}

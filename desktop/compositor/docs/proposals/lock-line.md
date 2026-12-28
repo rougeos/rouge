@@ -54,7 +54,7 @@ At the sign-in screen, and only there, a state has four more (T2326):
 | Word | Meaning |
 | --- | --- |
 | `people` | Everyone with an account, in the list's order: `user` (the sign-in name), `name` (the full name, or null), `state` as the account service says it (`active`: signed in; `closing`: just being signed out), `unsaved` (the last sign-out could not save everything) |
-| `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field. There is none either while everyone is `closing` |
+| `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field. There is none either while everyone is `closing`, but for a sign-in that runs |
 | `step` | Of a sign-in that runs, once the service has said it: `checking`, `starting` (the password was right, the desktop starts), `showing`. Else null |
 | `why` | Of a sign-in too. Beside `cannot` and `wait`, where there is a reason: the service's (`memory`, `space`, `closing`, `image`, `repair`, `account`, `error`, `request`), or `desktop` for one that did not start. Else null |
 
@@ -81,7 +81,9 @@ needs a second one, and at worst one Return is lost to a menu that nobody sees.
 | `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
 
-A press is good for 1 s, counted again from its release, and until the next key. It is over at a sleep and as another
+A press is one of the first button. It is good for 1 s, counted again from its release, and until the next key, and for
+`submit` only while Return does what it did as it was pressed: the same person is chosen, and there is a field as there
+was. It is over at a sleep and as another
 session comes to the front, and so is a menu (`closed`). While no key counts, a press only brings the field, where
 nobody picked this screen, and nothing that needs a press counts. None of these words counts
 while the cover is seen instead of the program, and a press on it is over as the cover comes: a button
@@ -122,6 +124,8 @@ As the page's table has it, with these numbers:
 - **It hangs:** the cover once a state has not been drawn 1 s after it was told, ended after 5 s.
   Answers to older states do not make it younger. Nobody looks while the screen is open or another
   session is in front, and it is asked for an answer with the next state.
+- **It is behind with a choice:** at the sign-in screen, where another person is chosen and a character is typed before it
+  has drawn who, the cover at once, until it has. So a password is never typed under the name of another.
 - **It has just started:** 30 s instead of 5 s until its first answer. The cover is there meanwhile.
 - **It does not read:** a line that its socket does not take whole ends it.
 - **Escape three times** within 2 s shows the cover until the next lock.

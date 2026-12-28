@@ -18,9 +18,16 @@ export interface AvatarMeasure {
 // Constants.
 //
 
-/** The first letter of the first two names, whole also where it takes two units of the text. */
+const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const lettersOf = (text: string): string[] => Array.from(letters.segment(text), s => s.segment);
+
+/** The first letter of the first two names, each what a person sees as one. It is a capital where that is one letter too. */
 const initialsOf = (name: string): string =>
-  name.split(" ").filter(w => w.length > 0).map(w => [...w][0]!).slice(0, 2).join("").toUpperCase();
+  name.split(/\s+/).filter(w => w !== "").slice(0, 2).map(w => {
+    const first = lettersOf(w)[0]!;
+    const capital = first.toUpperCase();
+    return lettersOf(capital).length === 1 ? capital : first;
+  }).join("");
 
 /** `color`, `#rrggbb`, 30% toward black: the foot of the disc. */
 const foot = (color: string): string =>
