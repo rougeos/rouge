@@ -123,33 +123,42 @@ def forget():
             busctl("call", "org.bluez", path.rsplit("/", 1)[0], "org.bluez.Adapter1", "RemoveDevice", "o", path)
 
 
-def prepare(mgmt):
-    """hci1 is Low Energy or classic by the case; hci2 is an old classic device."""
-    ok = []
-    adapter(2, "Powered", "b", "false")
-    time.sleep(1)
-    ok.append(mgmt(2, 0x000b, 0))  # Set Secure Simple Pairing off
-    adapter(2, "Powered", "b", "true")
-    time.sleep(1)
-    return ok
+def fresh():
+    """Three new controllers and a new bluetoothd for each case: what one case
+    changes in a controller, a later one must not meet."""
+    def sh(*args):
+        return subprocess.run(list(args), capture_output=True, text=True, timeout=60).returncode
+
+    sh("systemctl", "stop", "rouge-test-btvirt.service")
+    sh("systemctl", "reset-failed", "rouge-test-btvirt.service", "bluetooth.service")
+    sh("systemctl", "restart", "bluetooth.service")
+    sh("systemd-run", "--quiet", "--collect", "--unit=rouge-test-btvirt", "/usr/libexec/rouge-test/btvirt", "-l3")
+    if not wait(45, lambda: all(adapter(n, "Powered") == "true" for n in range(3))):
+        raise OSError("no three controllers")
+    for n in range(3):
+        adapter(n, "Alias", "s", f"device-{n}")
 
 
-def bearer(mgmt, which):
-    """hci1: Low Energy alone and advertising, or as it was."""
-    adapter(1, "Powered", "b", "false")
+def settings(mgmt, other, which):
+    """The other controller: Low Energy alone and advertising (hci1), or
+    classic as it starts (hci1), or classic of the old kind, without Secure
+    Simple Pairing (hci2)."""
+    if which == "bredr" and other == 1:
+        return []
+    adapter(other, "Powered", "b", "false")
     time.sleep(1)
-    said = [mgmt(1, 0x002a, 0 if which == "le" else 1)]  # Set BR/EDR
-    adapter(1, "Powered", "b", "true")
+    said = [mgmt(other, 0x002a, 0) if which == "le" else mgmt(other, 0x000b, 0)]  # BR/EDR off, or SSP off
+    adapter(other, "Powered", "b", "true")
     time.sleep(1)
-    said.append(mgmt(1, 0x0007, 1))  # Set Connectable
-    said.append(mgmt(1, 0x0029, 1 if which == "le" else 0))  # Set Advertising
+    if which == "le":
+        said += [mgmt(other, 0x0007, 1), mgmt(other, 0x0029, 1)]  # connectable, advertising
     return said
 
 
 def case(mgmt, name, other, which, capability, does):
     out = {"asked": [], "end": None}
-    if other == 1:
-        out["set"] = bearer(mgmt, which)
+    fresh()
+    out["set"] = settings(mgmt, other, which)
     adapter(0, "Pairable", "b", "true")
     adapter(other, "Pairable", "b", "true")
     if which == "bredr":
@@ -203,7 +212,6 @@ def case(mgmt, name, other, which, capability, does):
         near.stop()
         far.stop()
         forget()
-        time.sleep(3)
     return out
 
 
@@ -217,9 +225,6 @@ def number_of(near, far):
 
 def main():
     mgmt = Management()
-    for n in range(3):
-        adapter(n, "Alias", "s", f"device-{n}")
-    old = prepare(mgmt)
     results = {}
     for name, other, which, capability, does in CASES:
         try:
@@ -231,7 +236,7 @@ def main():
         if said and r.get("end") != "paired":
             print(f"  computer: {said['computer']!r}\n  device: {said['device']!r}", flush=True)
         results[name] = r
-    print(json.dumps({"old_device_set": old, "cases": results}))
+    print(json.dumps({"cases": results}))
 
 
 main()
