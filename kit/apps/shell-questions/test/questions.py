@@ -28,7 +28,7 @@ from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 
-WIDTH, HEIGHT, BAR = 1200, 800, 28
+WIDTH, HEIGHT = 1200, 800
 ENTER, ESC = 28, 1
 MAIL = "org.example.Mail"
 NAME = "com.rougeos.Permissions"
@@ -128,12 +128,18 @@ class Questions:
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": x, "y": y})
 
     def press(self, id):
-        """A real press in the middle of the card's element `id`: the card's surface is in the middle
-        of what the bar leaves of the screen."""
-        surface, node = self.surface(), self.d.node(id)
-        width, height = surface["bounds"][2:]
-        x, y, w, h = node["bounds"]
-        self.click(round((WIDTH - width) / 2 + x + w / 2), round(BAR + (HEIGHT - BAR - height) / 2 + y + h / 2))
+        """A real press in the middle of the card's element `id`. The card's surface is the whole
+        screen (`in_the_middle` says so), so an element's place in it is its place on the screen."""
+        x, y, w, h = self.d.node(id)["bounds"]
+        self.click(round(x + w / 2), round(y + h / 2))
+
+    def in_the_middle(self):
+        surface, card = self.surface(), self.d.node("question")
+        if not surface or not card:
+            return False, {"surface": surface, "card": card}
+        x, y, w, h = card["bounds"]
+        seen = {"surface": surface["bounds"], "card": card["bounds"]}
+        return surface["bounds"] == [0, 0, WIDTH, HEIGHT] and abs(x + w / 2 - WIDTH / 2) <= 1 and abs(y + h / 2 - HEIGHT / 2) <= 1, seen
 
     def states(self, id):
         return (self.d.node(id) or {}).get("states") or []
@@ -184,12 +190,14 @@ def switched_on():
         token = q.token()
         q.service.ask(question("1", token))
         came, shown = q.comes(), q.shown("1")
+        middle = q.in_the_middle()
         q.press("question-answer")
         early = time.monotonic()
         time.sleep(0.8)
         at_shown = q.service.of("Shown", "1")[0][1] if shown else 0
         check("questions.a-press-at-once-does-nothing", came and shown and early - at_shown < 0.4 and not q.service.of("Answer", "1") and q.surface() is not None,
               {"came": came, "shown": shown, "ms_after_shown": round((early - at_shown) * 1000), "calls": [c[:2] for c in q.service.calls]})
+        check("questions.in-the-middle-of-the-screen", *middle)
         check("questions.asked-takes-the-keyboard", q.focused() == [], {"focused": q.focused(), "was": mine})
         q.press("question-notifications-switch")
         on = bool(wait_for(lambda: "checked" in q.states("question-notifications-switch"), 3))
@@ -216,6 +224,14 @@ def switched_on():
         came, shown = q.comes(), q.shown("2")
         time.sleep(0.8)
         check("questions.unasked-leaves-the-keyboard", came and shown and bool(had) and q.focused() == had, {"came": came, "shown": shown, "had": had, "focused": q.focused()})
+        # A press beside the card goes to what is under it: the bar's clock opens the column.
+        x, y, w, h = q.d.node("menu-bar-clock")["bounds"]
+        q.click(round(x + w / 2), round(y + h / 2))
+        opened = bool(wait_for(lambda: q.d.node("control-center"), 5, 0.05))
+        check("questions.a-press-beside-the-card-goes-under-it", opened and q.surface() is not None and not q.service.of("Answer", "2"), {"column": opened})
+        time.sleep(0.6)
+        q.d.key(ESC)
+        wait_for(lambda: q.d.node("control-center") is None, 5, 0.05)
         q.service.ask(None)
         check("questions.goes-when-taken-back", q.goes() and not q.service.of("Answer", "2") and not q.service.of("Close", "2"), {"calls": [c[:2] for c in q.service.calls]})
 
@@ -226,7 +242,7 @@ def switched_on():
         q.d.key(ENTER)
         time.sleep(0.5)
         check("questions.return-is-no-answer-with-a-risk", came and shown and not q.service.of("Answer", "3") and q.surface() is not None,
-              {"came": came, "calls": [c[:2] for c in q.service.calls], "warning": q.d.node("question-warning") is not None})
+              {"came": came, "calls": [c[:2] for c in q.service.calls]})
         q.d.key(ESC)
         check("questions.escape-closes", q.goes() and len(q.service.of("Close", "3")) == 1 and not q.service.of("Answer", "3"), {"calls": [c[:2] for c in q.service.calls]})
 

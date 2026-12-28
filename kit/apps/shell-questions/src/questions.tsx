@@ -5,9 +5,22 @@
 // NOT FINAL: the look is with the owner. This is the plainest form of one of the two drawn
 // (kit/apps/prototypes/permissions on its design branch), there so that the rules can be checked.
 import { useEffect, type FC } from "react";
+import { Column } from "@rouge-kit/components";
 import { ShellSurface, surfacesHanded } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { QuestionCard } from "./questionCard.tsx";
 import { useQuestion } from "./useQuestion.ts";
+
+//
+// Style.
+//
+
+// The surface is the whole screen, and takes the pointer only on the card.
+const Middle = tiwi(Column)`
+  size-full
+  items-center
+  justify-center
+`;
 
 //
 // Component.
@@ -28,7 +41,9 @@ export const Questions: FC = () => {
 
   return view ? (
     <ShellSurface name="question" level="aboveAll" keyboard={view.isAsked ? "whileShown" : "onPress"} pointer="regions" testID="question-surface">
-      <QuestionCard key={view.question.number} view={view} onChange={change} onAnswer={answer} onRefuse={refuse} onClose={close} />
+      <Middle role="none">
+        <QuestionCard key={view.question.number} view={view} onChange={change} onAnswer={answer} onRefuse={refuse} onClose={close} />
+      </Middle>
     </ShellSurface>
   ) : null;
 };
