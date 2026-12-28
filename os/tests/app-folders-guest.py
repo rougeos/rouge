@@ -585,7 +585,7 @@ process.exit(0);
 # A program the person chose for folders, whose default on the system is Files:
 # what it was started with, and what a sandboxed app that it starts is told.
 HANDLER = """#!/bin/bash
-flatpak run --command=bash com.rougeos.test.Wayland -c 'echo "$HOST_XDG_DATA_HOME $HOST_XDG_CACHE_HOME"' > "$0.sandboxed" 2>&1
+flatpak run --command=bash org.rouge.Test.Wayland -c 'echo "$HOST_XDG_DATA_HOME $HOST_XDG_CACHE_HOME"' > "$0.sandboxed" 2>&1
 printf 'given=%s\\0' "$1" > "$0.part"; /usr/bin/env -0 >> "$0.part"; mv "$0.part" "$0.said"
 """
 

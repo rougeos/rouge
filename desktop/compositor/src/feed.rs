@@ -83,6 +83,10 @@
 //!   press went to that piece, once for each press (`feed_is_pressed`). One that is
 //!   refused changes nothing, and has its line in the log. While the screen is
 //!   locked `"capsLock"` (below) stays as it was: that key types too.
+//! - **The closing before an end** (closing.rs, T933): a piece whose file says
+//!   `ends = yes` can say `{"end":"begins"}`, with a press as the lock's order,
+//!   and `{"end":"back"}`. While the order stands its state line carries
+//!   `"ending":{"left":[…]}`, what is still open of what was asked to close.
 //! - **The system keys** (T555): a piece whose file also says
 //!   `keys = system` (pieces.rs) is told of the keys the compositor keeps
 //!   for the system (state.rs, `key_input`): volume up, down and mute, the
@@ -360,6 +364,8 @@ struct Conn {
     restores: bool,
     /// Its file says `may_lock = yes`.
     may_lock: bool,
+    /// Its file says `ends = yes`.
+    ends: bool,
     /// Its file gives a `launcher`.
     launcher: bool,
     /// Its file gives a `switcher`.
@@ -380,13 +386,37 @@ struct Conn {
 
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
 /// keys), what keeps the screen on, how the launcher's panel stands, which apps
-/// come back, whether the screen can be locked, where the desktop's area ends, and
-/// how each app is.
-type Kind = (bool, bool, bool, bool, bool, bool, bool, bool, bool);
+/// come back, whether the screen can be locked, where the desktop's area ends,
+/// how each app is, what an end waits for, the row of the open apps, and the system's
+/// question. Read by name: a field added does not move another's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Kind {
+    keys: bool,
+    awake: bool,
+    launcher: bool,
+    restores: bool,
+    may_lock: bool,
+    area: bool,
+    apps: bool,
+    ends: bool,
+    switcher: bool,
+    questions: bool,
+}
 
 impl Conn {
     fn kind(&self) -> Kind {
-        (self.keys, self.awake, self.launcher, self.restores, self.may_lock, self.area, self.apps, self.switcher, self.questions)
+        Kind {
+            keys: self.keys,
+            awake: self.awake,
+            launcher: self.launcher,
+            restores: self.restores,
+            may_lock: self.may_lock,
+            area: self.area,
+            apps: self.apps,
+            ends: self.ends,
+            switcher: self.switcher,
+            questions: self.questions,
+        }
     }
 
     /// What the piece said, a turn's at most. Err: it is not heard any more,
@@ -404,6 +434,7 @@ impl Conn {
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::Lock(_) => self.may_lock,
+                    Said::End(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) => self.area,
                     Said::Question(_) => self.questions,
                 };
@@ -606,6 +637,8 @@ enum Said {
     Restore(restore::Say),
     /// Of the piece that may lock the screen (lock.rs).
     Lock(Order),
+    /// Of the piece that may order the closing before an end (closing.rs).
+    End(EndOrder),
     /// Of the piece that may move the edge of the desktop's area (edge.rs).
     Area(edge::Say),
     Motion(MotionIs),
@@ -627,6 +660,22 @@ struct MotionIs {
 enum Motion {
     Reduced,
     Full,
+}
+
+/// `{"end":"begins"}`, `{"end":"later"}`, `{"end":"back"}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EndOrder {
+    end: End,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum End {
+    Begins,
+    /// The press is taken now, for a `begins` that comes later with none.
+    Later,
+    Back,
 }
 
 /// `{"lock":"now"}`.
@@ -768,14 +817,26 @@ impl Comp {
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
         let p = &self.shell[i];
-        let (keys, awake, launcher, restores, may_lock, area, apps, switcher, questions) = (p.keys, p.awake, p.launcher.is_some(), p.restores, p.may_lock, p.area.is_some(), p.apps, p.switcher.is_some(), p.questions.is_some());
+        let kind = Kind {
+            keys: p.keys,
+            awake: p.awake,
+            launcher: p.launcher.is_some(),
+            restores: p.restores,
+            may_lock: p.may_lock,
+            area: p.area.is_some(),
+            apps: p.apps,
+            ends: p.may_end,
+            switcher: p.switcher.is_some(),
+            questions: p.questions.is_some(),
+        };
+        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions } = kind;
         if apps {
             self.launches_look();
         }
-        let queue = Queue::new(self.feed_line((keys, awake, launcher, restores, may_lock, area, apps, switcher, questions)));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let queue = Queue::new(self.feed_line(kind));
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        if awake || launcher || restores || may_lock || area || apps || switcher || questions {
+        if awake || launcher || restores || may_lock || area || apps || ends || switcher || questions {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -805,8 +866,10 @@ impl Comp {
     /// heard further.
     fn feed_hear(&mut self, i: usize) -> bool {
         let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.is_heard) else { return false };
+        let generation = c.generation;
         let why = match c.hear() {
             Ok(said) => {
+                let mut ends = Vec::new();
                 let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
                 for s in said {
                     match s {
@@ -820,6 +883,7 @@ impl Comp {
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
                         Said::Lock(_) => locks = true,
+                        Said::End(o) => ends.push(o.end),
                         Said::Area(s) => self.edge_said(s),
                         Said::Desktop(s) => self.desktop_said(s),
                         Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
@@ -834,6 +898,13 @@ impl Comp {
                 }
                 if locks {
                     self.feed_lock(i);
+                }
+                for e in ends {
+                    match e {
+                        End::Begins => self.end_begins(i, generation),
+                        End::Later => self.end_later(i, generation),
+                        End::Back => self.end_back(),
+                    }
                 }
                 return true;
             }
@@ -961,6 +1032,8 @@ impl Comp {
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
                 Said::Lock(_) => locks = true,
+                // (Its feed goes: an order of its ends with it, closing.rs.)
+                Said::End(_) => {}
             }
         }
         if c.awake {
@@ -1081,6 +1154,28 @@ impl Comp {
             // next event.)
             self.loop_signal.wakeup();
         }
+    }
+
+    /// What an end waits for has changed, or its order is over (closing.rs).
+    pub fn feed_end(&mut self) {
+        if self.feed.conns.values().any(|c| c.ends) {
+            self.feed_update();
+        }
+    }
+
+    /// A line to piece `i`: its order of an end was not taken.
+    pub fn feed_end_refused(&mut self, i: usize) {
+        let Some(c) = self.feed.conns.get_mut(&i) else { return };
+        c.queue.push_event(serde_json::json!({"end": "refused"}).to_string());
+        if c.watch.is_none() {
+            self.feed_flush(i);
+        }
+    }
+
+    /// Whether the feed `generation` of piece `i` is still there, and its piece's end
+    /// of it open.
+    pub fn feed_stands(&self, i: usize, generation: u64) -> bool {
+        self.feed.conns.get(&i).is_some_and(|c| c.generation == generation && !hung_up(&c.stream))
     }
 
     /// Whether the screen can be locked may have changed (check.rs).
@@ -1290,7 +1385,7 @@ impl Comp {
         // What the windows say may be another since.
         self.feed.attention = self.asking();
         let kinds: HashSet<Kind> = self.feed.conns.values().map(Conn::kind).collect();
-        if kinds.iter().any(|k| k.6) {
+        if kinds.iter().any(|k| k.apps) {
             self.launches_look();
         }
         let lines: HashMap<Kind, String> = kinds.into_iter().map(|k| (k, self.feed_line(k))).collect();
@@ -1308,7 +1403,8 @@ impl Comp {
     }
 
     /// The state line of a piece of that kind.
-    fn feed_line(&self, (keys, awake, launcher, restores, may_lock, area, apps, switcher, questions): Kind) -> String {
+    fn feed_line(&self, kind: Kind) -> String {
+        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions } = kind;
         let mut v = match self.feed_focused() {
             Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
@@ -1346,6 +1442,12 @@ impl Comp {
         }
         if may_lock {
             v["canLock"] = self.can_lock().into();
+        }
+        if ends {
+            v["canEnd"] = true.into();
+        }
+        if ends && let Some(closing) = &self.closing {
+            v["ending"] = serde_json::json!({"left": closing.left});
         }
         if area {
             v["area"] = self.edge.told();
@@ -1492,7 +1594,7 @@ mod tests {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }

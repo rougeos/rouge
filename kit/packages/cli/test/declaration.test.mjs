@@ -71,6 +71,9 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp(locks, readDeclaration).locksScreen, true);
   assert.throws(() => withApp({ ...locks, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...locks, locksScreen: "yes" }, readDeclaration), /locksScreen must/);
+  const ends = { hasWindow: false, readsShellFeed: true, ordersSessionEnd: true };
+  assert.equal(withApp(ends, readDeclaration).ordersSessionEnd, true);
+  assert.throws(() => withApp({ ...ends, readsShellFeed: false }, readDeclaration), /ordersSessionEnd is said/);
   assert.equal(withApp({ id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, readsAppStates: true }, readDeclaration).readsAppStates, true);
   assert.throws(() => withApp({ hasWindow: false, readsAppStates: true }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, readsAppStates: 1 }, readDeclaration), /readsAppStates must/);

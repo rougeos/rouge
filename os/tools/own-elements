@@ -177,7 +177,12 @@ if [ "${1:-}" = check ]; then
   # delivery/repo.bst are in it.
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
     -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
-    -e '^delivery/files-trial\.bst$')
+    -e '^delivery/files-trial\.bst$'
+    # The web engine for tests (T1662): built by web-engine.yml alone, from
+    # sources it downloads, and too large to keep. Not our build of Chromium,
+    # so it is not compared either.
+    -e '^delivery/cef-ready-made\.bst$' -e '^delivery/web-engine\.bst$' -e '^delivery/web-test-app\.bst$'
+    -e '^delivery/web-test-repo\.bst$')
   # Not cached: what composes an image.
   uncached=(-e '^oci/')
   # Not compared: what an image is made from (its files are compared in the
@@ -288,6 +293,9 @@ cache_elements() {
   # The play set (task T299): TEST/dev image only, small too.
   echo kit/play.bst
   echo kit/painter.bst
+  # The program that draws the locked screen (task T2296), small as the
+  # painter.
+  echo kit/lock.bst
   # The framework's helper for system values (task T571): TEST/dev image
   # only; a small Rust build (58 crates), so in this entry.
   echo kit/system.bst

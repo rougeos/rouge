@@ -240,6 +240,8 @@ pub struct ShellProc {
     /// The namespace of the layer surface of its that has the system menu
     /// (`menu` in its piece file): menu_key.rs, T2200.
     pub menu: Option<String>,
+    /// It may order an end's closing on its feed (`ends = yes`): closing.rs.
+    pub may_end: bool,
     /// It draws the locked screen (`lock = yes` in its piece file, which one
     /// piece has): lock_program.rs, T2218.
     pub lock: bool,
@@ -256,7 +258,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, area: d.area, questions: d.questions, menu: d.menu, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, area: d.area, questions: d.questions, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -300,6 +302,7 @@ impl ShellProc {
             area: None,
             questions: None,
             menu: None,
+            may_end: false,
             lock: false,
             drew: None,
         }
@@ -332,7 +335,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.launcher.is_some() || p.switcher.is_some() || p.area.is_some() || p.questions.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.area.is_some() || p.questions.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -437,7 +440,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
     };
     let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
-    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, ..ClientState::default() })) {
+    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, takes_text: state.typing.is_offered(), ..ClientState::default() })) {
         Ok(client) => state.shell[i].client = Some(client.id()),
         Err(e) => {
             state.handle.remove(watch);

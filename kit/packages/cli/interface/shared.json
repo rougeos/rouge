@@ -22,6 +22,7 @@
     "opens",
     "opensReadOnly",
     "opensWithin",
+    "ordersSessionEnd",
     "permissions",
     "questionSurface",
     "readsAppStates",

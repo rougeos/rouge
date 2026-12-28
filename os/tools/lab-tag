@@ -15,7 +15,8 @@ that this run of main pushed and tested, or say why not (task T214).
                                       ghcr.io/rougeos/rouge-dev:latest (D189)
   os/tools/lab-tag --profile apple move|check SHA DIGEST [VERSION]
                                       the same for the Mac's development image,
-                                      ghcr.io/rougeos/rouge-dev:apple (T1877)
+                                      ghcr.io/rougeos/rouge-apple-dev:latest
+                                      (T1877, D449)
   LAB_TAG_REF=localhost:5000/NAME os/tools/lab-tag [--profile P] rehearse SHA DIGEST
                                       the decision and the copy against a
                                       registry on this machine (only), with
@@ -49,8 +50,9 @@ pushed as rouge-dev:SHA. It needs every job above and base.yml's jobs
 dev-x86_64 and dev-aarch64 (dev.yml: both installer disks, the arm64 start
 and its Release file); the move copies the whole index. The rule is the same.
 
-The apple profile (task T1877): the tag `apple` of the same package, one
-aarch64 image, its commit's tag SHA-apple and its version tag apple-VERSION.
+The apple profile (task T1877): the tag `latest` of a name of its own,
+ghcr.io/rougeos/rouge-apple-dev (D449), one aarch64 image, with its commit's
+tag SHA and its version tag VERSION.
 base.yml's Mac jobs only run by hand, and take long enough that main moves
 under them, so a run started by hand at any commit of main may move it; that
 it never goes backwards is the graph's rule above.
@@ -92,11 +94,10 @@ LAB_REQUIRED = ("image-x86_64", "image-products-x86_64", "image-aarch64", "lint-
 
 
 class Profile:
-    def __init__(self, ref, tag, required, copy_all, commit_suffix="", version_prefix="", any_commit=False):
+    def __init__(self, ref, tag, required, copy_all, any_commit=False):
+        # any_commit: a run by hand need not be at main's head.
         self.ref, self.tag, self.required, self.copy_all = ref, tag, required, copy_all
-        # What a commit's tag is after its 40 digits, and what stands before a
-        # version tag; any_commit: a run by hand need not be at main's head.
-        self.commit_suffix, self.version_prefix, self.any_commit = commit_suffix, version_prefix, any_commit
+        self.any_commit = any_commit
 
 
 # base.yml's jobs that the Mac's image must have passed, and only those: its
@@ -112,7 +113,7 @@ APPLE_REQUIRED = ("lint-sources", "variant-aarch64", "variant-dev", "dev-sign")
 PROFILES = {
     "lab": Profile("ghcr.io/rougeos/rouge-lab", "lab", LAB_REQUIRED, False),
     "dev": Profile("ghcr.io/rougeos/rouge-dev", "latest", LAB_REQUIRED + ("dev-x86_64", "dev-aarch64"), True),
-    "apple": Profile("ghcr.io/rougeos/rouge-dev", "apple", APPLE_REQUIRED, False, "-apple", "apple-", True),
+    "apple": Profile("ghcr.io/rougeos/rouge-apple-dev", "latest", APPLE_REQUIRED, False, True),
 }
 PROFILE = PROFILES["lab"]
 REF = PROFILE.ref
@@ -254,10 +255,9 @@ def manifest_digest(tag):
     raise Unknown(f"reading {REF}:{tag}: {err.strip()[-300:]}")
 
 
-def commit_of(tag, suffix):
-    """The commit a tag names when it is that commit's: 40 digits and SUFFIX."""
-    c = tag[:40]
-    return c if tag == c + suffix and len(c) == 40 and all(ch in "0123456789abcdef" for ch in c) else None
+def commit_of(tag):
+    """The commit a tag names when it is that commit's: its 40 digits."""
+    return tag if len(tag) == 40 and all(ch in "0123456789abcdef" for ch in tag) else None
 
 
 def commit_tags():
@@ -266,7 +266,7 @@ def commit_tags():
         raise Unknown(f"listing the tags of {REF}: {r.stderr.strip()[-300:]}")
     import json
     tags = json.loads(r.stdout)["Tags"]
-    return [(commit_of(t, PROFILE.commit_suffix), t) for t in tags if commit_of(t, PROFILE.commit_suffix)]
+    return [(commit_of(t), t) for t in tags if commit_of(t)]
 
 
 def git_is_ancestor(a, b):
@@ -504,11 +504,10 @@ def self_test():
                   + (f": missing {', '.join(missing)}" if missing else "" if m else ": its needs not found"))
     # The Mac's image (T1877).
     ok_apple = {j: "success" for j in apple.required}
-    for name, got, want in (("apple's image", apple.ref, dev.ref), ("apple's tag", apple.tag, "apple"),
-                            ("apple's commit tag", commit_of("a" * 40 + "-apple", apple.commit_suffix), "a" * 40),
-                            ("apple's: a generic commit tag is not one", commit_of("a" * 40, apple.commit_suffix), None),
-                            ("dev's: apple's commit tag is not one", commit_of("a" * 40 + "-apple", dev.commit_suffix), None),
-                            ("apple's version tag", apple.version_prefix + "1.20261227.1", "apple-1.20261227.1")):
+    for name, got, want in (("apple's image", apple.ref, "ghcr.io/rougeos/rouge-apple-dev"),
+                            ("apple's tag", apple.tag, "latest"),
+                            ("a commit tag", commit_of("a" * 40), "a" * 40),
+                            ("a tag with more than the commit is not one", commit_of("a" * 40 + "-apple"), None)):
         fails += got != want
         print(f"{'ok  ' if got == want else 'FAIL'} profile: {name} is {got} (want {want})")
     expect("apple: a run by hand of an older commit of main goes", decide_run(event="workflow_dispatch",
@@ -602,8 +601,8 @@ def main():
         return 2
     import json
     tag = TAG if name == "lab" else f"{name} tag ({TAG})"
-    print(f"this run: {REF}:{sha}{PROFILE.commit_suffix} @ {digest or '(no digest)'}")
-    version_tag = PROFILE.version_prefix + version
+    print(f"this run: {REF}:{sha} @ {digest or '(no digest)'}")
+    version_tag = version
     try:
         if mode == "rehearse":
             # This checkout's head stands for main's, and this machine's

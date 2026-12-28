@@ -727,7 +727,8 @@ test("keepFor: lets go at an eject and takes the volume again after a busy one",
   const asked = fake.calls.length;
   assert.equal((await disks.eject(attachment)).kind, "done");
   await until(() => state().disks.length === 0, "the disk gone");
-  assert.equal(holding(folder), 0);
+  // The folder is closed on a thread of its own, a moment after it is let go.
+  await until(() => holding(folder) === 0, "let go at the eject that ends well");
   assert.equal(fake.calls.length, asked + 1, "something was asked after the eject");
 });
 

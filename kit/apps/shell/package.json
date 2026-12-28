@@ -14,6 +14,7 @@
     "takesSystemKeys": true,
     "readsAppStates": true,
     "locksScreen": true,
+    "ordersSessionEnd": true,
     "restoresApps": true,
     "showsAwakeApps": true,
     "launcherSurface": "launcher",

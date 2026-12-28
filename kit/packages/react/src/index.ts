@@ -1,4 +1,4 @@
-export { render, native, request, stats, notifyOnNextCommit, presentedIn, surfacesHanded, HostNode, addKeyListener, addNavigateListener, addWindowSignalListener, bringForward, passKey, instantly, recordInputs } from "./reconciler.ts";
+export { render, native, request, stats, notifyOnNextCommit, presentedIn, surfacesHanded, HostNode, addKeyListener, addNavigateListener, addMenuItemListener, addWindowSignalListener, bringForward, passKey, instantly, recordInputs } from "./reconciler.ts";
 export type { InputTiming } from "./reconciler.ts";
 export type { KeyPress, NavigateTo, WindowSignal } from "./reconciler.ts";
 export type { SystemMenu, SystemMenuEntry } from "./reconciler.ts";

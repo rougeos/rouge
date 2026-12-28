@@ -152,7 +152,10 @@ class Dock(Desktop):
 
     def place(self, id):
         """The middle of an item, on the screen."""
-        x, y, w, h = self.node(f"dock-{id}")["bounds"]
+        # An answer that did not come is asked for again; an answer without the item is a fault.
+        node = find(wait_for(self.tree, 5, 0.02) or {}, f"dock-{id}")
+        assert node, f"{id} is not in the dock: {self.row()}"
+        x, y, w, h = node["bounds"]
         surface = self.usable() + OVER
         return x + w / 2, SCREEN[1] - surface + y + h / 2
 
@@ -202,7 +205,13 @@ class Dock(Desktop):
         """Opens an app's menu: it, and its items from the top."""
         self.press(id, RIGHT)
         menu = f"dock-{id}-place-menu"
-        top = wait_for(lambda: self.node(menu), 5, 0.02) or {}
+        def shown():
+            tree = self.tree()
+            return tree if find(tree, menu) else None
+        tree = wait_for(shown, 5, 0.005) or {}
+        # In the menu's first frame: a moment later the pointer has left the icon by itself.
+        self.is_named_with_menu = find(tree, f"dock-{id}-name-tip") is not None
+        top = find(tree, menu) or {}
         rows = [row for row in (find(top, f"{menu}-{value}") for value in ("open", "dismiss", "quit", "keep")) if row]
         return top, sorted(rows, key=lambda row: row["bounds"][1])
 
@@ -350,13 +359,14 @@ def as_it_ships():
         wait_for(lambda: d.node(f"dock-{FILES}-name-tip"), 1, 0.01)
         top, rows = d.menu(FILES)
         labels = [r.get("label") for r in rows]
+        at_once = d.is_named_with_menu
         # Nor does the name come back as the pointer does, from the next icon.
         d.over(*d.place(MAIL))
         time.sleep(0.2)
         d.over(x, y)
         time.sleep(0.5)
         named = d.node(f"dock-{FILES}-name-tip") is not None
-        check("dock.the-menu", labels == ["Open", "Keep in Dock"] and not named, {"rows": labels, "name_shown": named, "bounds": top.get("bounds")})
+        check("dock.the-menu", labels == ["Open", "Keep in Dock"] and not at_once and not named, {"rows": labels, "name_shown_with_it": at_once, "name_shown": named, "bounds": top.get("bounds")})
         kept = d.pick(rows, "Keep in Dock")
         went = wait_for(lambda: d.row() == [id for id in [*KEPT, OTHER] if id != FILES], 5)
         check("dock.kept-no-more", kept and bool(went), {"picked": kept, "row": d.row()})

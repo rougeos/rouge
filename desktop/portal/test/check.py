@@ -225,9 +225,10 @@ def until(is_true, within=SOON):
 
 def has_ended(pid):
     """Asked in one step: a process may go between a first question and a second. One that is dead
-    and not yet waited for has ended too."""
+    and not yet waited for has ended too (Z), and one that is just being taken away (X)."""
     try:
-        return "State:\tZ" in Path(f"/proc/{pid}/status").read_text()
+        status = Path(f"/proc/{pid}/status").read_text()
+        return "State:\tZ" in status or "State:\tX" in status
     except GONE:
         return True
 
