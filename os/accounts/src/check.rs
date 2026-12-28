@@ -3,6 +3,10 @@
 //! rouge-signin) asks whether a password is right for that session's account.
 //! Nothing is opened, mounted, repaired or written by it.
 //!
+//! The socket is opened to our own sessions alone: root's and the group
+//! rouge-lock's, which has no member; the unit of a person's session
+//! (rouge-session@.service) holds it.
+//!
 //! On the connection, any number of times: one line `{"op":"check","length":N}`,
 //! then the N bytes of the password; one line of answer. The bytes go into one
 //! locked block that is zeroed after every request. The one exception is the
@@ -32,6 +36,8 @@ use std::time::{Duration, Instant};
 pub const SOCKET: &str = "/run/rouge/accounts-check";
 /// The PAM service whose sessions are answered (own/rouge-signin).
 const PAM_SERVICE: &str = "rouge-signin";
+/// The group that may connect (own/rouge-lock.conf).
+const GROUP: &std::ffi::CStr = c"rouge-lock";
 /// Connections an account holds at once: one for each of its sessions.
 const PER_ACCOUNT: usize = 4;
 /// Threads that serve connections at once, on the whole computer. A thread
@@ -273,29 +279,57 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
     }
 }
 
+/// Who may connect to a socket, by its file's owner and mode.
+pub(crate) enum Open {
+    All,
+    /// This user.
+    User(u32),
+    /// The members of this group, and root.
+    Group(u32),
+}
+
 /// The socket, in place only once those it is for may connect to it: who is
-/// answered is decided for each connection. `owner`: its one user, where it is
-/// not everyone's.
-pub(crate) fn listen(path: &str, owner: Option<u32>) -> io::Result<UnixListener> {
+/// answered is decided for each connection.
+pub(crate) fn listen(path: &str, open: Open) -> io::Result<UnixListener> {
     let new = format!("{path}.new");
     let _ = std::fs::remove_file(&new);
     let listener = UnixListener::bind(&new)?;
-    let mode = if let Some(uid) = owner {
-        std::os::unix::fs::chown(&new, Some(uid), None)?;
-        0o600
-    } else {
-        0o666
+    let mode = match open {
+        Open::All => 0o666,
+        Open::User(uid) => {
+            std::os::unix::fs::chown(&new, Some(uid), None)?;
+            0o600
+        }
+        Open::Group(gid) => {
+            std::os::unix::fs::chown(&new, None, Some(gid))?;
+            0o660
+        }
     };
     std::fs::set_permissions(&new, std::fs::Permissions::from_mode(mode))?;
     std::fs::rename(&new, path)?;
     Ok(listener)
 }
 
+/// The number of the group `name`, as the system knows it.
+fn gid_of(name: &std::ffi::CStr) -> Option<u32> {
+    let mut entry = std::mem::MaybeUninit::<libc::group>::uninit();
+    let mut found = std::ptr::null_mut();
+    // The entry's texts: a group of the image's own, with no member.
+    let mut texts = [0u8; 4096];
+    // SAFETY: a name with its end; a place for the entry and one, with its
+    // size, for its texts, all of them this call's own.
+    let r = unsafe { libc::getgrnam_r(name.as_ptr(), entry.as_mut_ptr(), texts.as_mut_ptr().cast(), texts.len(), &mut found) };
+    // SAFETY: not null: `entry`, filled in.
+    (r == 0 && !found.is_null()).then(|| unsafe { (*found).gr_gid })
+}
+
 /// Make the socket and answer on it, on threads of its own. `account`: the
 /// name of the account with this user ID; `check`: its password check.
 pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
              check: fn(&str, &UnixStream, &[u8]) -> Answer) -> io::Result<()> {
-    let listener = listen(SOCKET, None)?;
+    // Without the group there is no socket: never one that is open to all.
+    let gid = gid_of(GROUP).ok_or_else(|| io::Error::other("no group rouge-lock"))?;
+    let listener = listen(SOCKET, Open::Group(gid))?;
     std::thread::Builder::new().name("check".into()).spawn(move || {
         let admit = |peer: &Real| caller(peer, &account);
         accept(&listener, "password check", 1, &admit, Arc::new(move |name: String, stream, leader: OwnedFd| {
@@ -473,10 +507,16 @@ mod tests {
         let path = std::env::temp_dir().join(format!("check-{}", std::process::id()));
         let path = path.to_str().unwrap();
         std::fs::write(path, "left from before").unwrap();
-        let _l = listen(path, None).unwrap();
+        let _l = listen(path, Open::All).unwrap();
         assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o666);
         assert!(!std::path::Path::new(&format!("{path}.new")).exists());
         UnixStream::connect(path).unwrap();
+        // For a group: the test's own, since it may give a file to no other.
+        // SAFETY: no arguments.
+        let gid = unsafe { libc::getgid() };
+        let _l = listen(path, Open::Group(gid)).unwrap();
+        let m = std::fs::metadata(path).unwrap();
+        assert_eq!((m.permissions().mode() & 0o777, std::os::unix::fs::MetadataExt::gid(&m)), (0o660, gid));
         std::fs::remove_file(path).unwrap();
     }
 
@@ -628,7 +668,7 @@ mod tests {
     #[test]
     fn a_refused_connection_is_closed_without_a_word() {
         let path = std::env::temp_dir().join(format!("check-refused-{}", std::process::id()));
-        let listener = listen(path.to_str().unwrap(), None).unwrap();
+        let listener = listen(path.to_str().unwrap(), Open::All).unwrap();
         std::thread::spawn(move || {
             accept::<()>(&listener, "test", 1, &|_| None, Arc::new(|(), _, _| unreachable!()));
         });

@@ -681,7 +681,7 @@ fn serve_one(s: &mut UnixStream, account: Option<&str>, is_administrator: impl F
 
 /// Make the socket and answer on it, on threads of its own.
 pub fn start() -> io::Result<()> {
-    let listener = check::listen(SOCKET, None)?;
+    let listener = check::listen(SOCKET, check::Open::All)?;
     std::thread::Builder::new().name("ask".into()).spawn(move || loop {
         let refusal = Said::Refused("not_allowed").message().into_bytes();
         let e = rouge_peer::serve(&listener, &Slots::new(PER_PERSON, TOTAL), refusal, |mut s, caller| {

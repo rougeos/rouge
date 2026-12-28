@@ -4372,6 +4372,8 @@ class Leader:
         with closed_folder_allowed(user):
             self.p = subprocess.Popen(["systemd-run", "-q", "--pipe", "--wait", "--collect", f"--unit={self.unit}",
                                        f"--property=User={user}", f"--property=PAMName={pam}", "--setenv=XDG_SESSION_CLASS=user",
+                                       # As rouge-session@.service has it: the check's socket.
+                                       "--property=SupplementaryGroups=rouge-lock",
                                        "--setenv=XDG_SESSION_TYPE=tty", "python3", f"{AG}/leader.py", "lead"],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             # PAM has had its say once the login service shows the session.
@@ -4570,7 +4572,11 @@ def lk2(say):
             except ValueError:
                 refused[who] = {"answer": "no result", "stderr": r.stderr.decode(errors="replace")[-300:]}
         for who, r in refused.items():
-            say(who, r, r.get("answer") == "closed")
+            # A program of the person's that is in no session of ours cannot
+            # connect at all; the others are closed without a word.
+            shut = who in ("a program of the person's in their service manager", "a system unit of the person's",
+                           "a sandbox in a unit named as a Flatpak app's")
+            say(who, r, r == {"answer": "no connection", "errno": errno.EACCES} if shut else r.get("answer") == "closed")
         theirs = other.do("check", pw)
         say("another account's leader, with this password", theirs, answered(theirs, "wrong"))
         own = other.do("check", pw2)
@@ -4598,7 +4604,10 @@ def lk3(say):
     pw = "lk3-pass"
     lock_account("lk3", pw)
     lead = Leader("lk3")
-    mine = ["systemd-run", "-q", "--user", "-M", "lk3@", "--pipe", "--wait", "--collect", "python3", f"{AG}/leader.py"]
+    # Programs of the person's that may connect and lead no session: what the
+    # service then does with them.
+    mine = ["systemd-run", "-q", "--pipe", "--wait", "--collect", "-p", "User=lk3", "-p", "SupplementaryGroups=rouge-lock",
+            "python3", f"{AG}/leader.py"]
     try:
         first = lead.do("check", pw)
         say("before", first, answered(first, "right"))

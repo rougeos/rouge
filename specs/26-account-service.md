@@ -949,7 +949,7 @@ Example: a parent adds Marie. With 2 the key is on the parent's screen, and whoe
 
 **Decided on 2026-12-24 by the OS coordinator, and built for the lock screen: the password check (task T1305).** It is separate from the socket for a person's programs, above.
 
-- **The socket** is `/run/rouge/accounts-check`. It is open to every program, and beside the service's folder, which stays root's alone.
+- **The socket** is `/run/rouge/accounts-check`, beside the service's folder, which stays root's alone. It is opened to our own sessions alone: root's and the group `rouge-lock`'s, mode 0660. The group has no member; `rouge-session@.service` gives it to the session (`SupplementaryGroups=`).
 - **Who is answered:** only the process that leads a login session opened by the PAM service `rouge-signin`, and only about that session's account. The service finds it from the descriptor that the kernel gives for the connecting process, and asks the login service for the session, which must be `active` or `online`: one that is closing is refused. One connection a session, four an account. Everyone else is closed before anything is read. A connection ends when the session's leader does.
 - **An admitted connection is told so**, once and before anything is read: the line `{"answer":"ready"}`, when its place is taken and the locked memory for a password is there, so that a password can be asked. A connect succeeds while the caller is still in the queue, so a caller asks only once it has this line. A refused one is closed without a word.
 - **The compositor connects when the session starts and keeps the connection, so it knows before it locks that the check exists.**

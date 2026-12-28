@@ -145,8 +145,8 @@ def t_setup():
                "print('answered', s.recv(100))")
         for who in ("rouge-setup", "rouge-greeter"):
             out = says(v, f'setpriv --reuid=$(id -u {who}) --regid=$(id -g {who}) --clear-groups python3 -I -c "{ask}" 2>&1 | tail -1')
-            checks[f"the lock screen's check closes on {who} with no word"] = \
-                out == "answered b''" and v.run("test -S /run/rouge/accounts-check")[0] == 0
+            checks[f"the lock screen's check is not open to {who}"] = \
+                out == "PermissionError: [Errno 13] Permission denied" and v.run("test -S /run/rouge/accounts-check")[0] == 0
             ev.append(f"--- the check asked by {who}: {out}")
         limits = says(v, f"grep 'Max core file size' /proc/{program}/limits")
         env = says(v, f"tr '\\0' '\\n' < /proc/{program}/environ | cut -d= -f1")
@@ -1056,6 +1056,20 @@ except (ValueError, KeyError, TypeError):
             and f.get("manager_session") == sid)
         checks["ours on the session's seat"] = (f.get("comp_session") == sid and int(f.get("comp_drm") or 0) >= 1
                                                 and int(f.get("comp_input") or 0) >= 1 and f.get("seatd") != "active")
+        # The password check's socket is opened to our own sessions alone: the
+        # compositor holds its group and is answered; a program of the person's
+        # in their service manager cannot connect.
+        sock = "/run/rouge/accounts-check"
+        connect = f"import socket; socket.socket(socket.AF_UNIX).connect('{sock}'); print('connected')"
+        _, out, c = facts(
+            f"echo socket=$(stat -c %a:%U:%G {sock}); "
+            f"echo held=$(grep '^Groups:' /proc/{f.get('comp_pid') or 0}/status | grep -cw \"$(getent group rouge-lock | cut -d: -f3)\"); "
+            f"echo answered=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'the password can be checked'); "
+            f"echo theirs=$({mgr} systemd-run --user --pipe --wait --collect -q python3 -I -c \"{connect}\" 2>&1 | tail -n 1)")
+        checks["the password check's socket is opened to our own sessions alone"] = (
+            c.get("socket") == "660:root:rouge-lock" and c.get("held") == "1" and int(c.get("answered") or 0) >= 1
+            and c.get("theirs") == "PermissionError: [Errno 13] Permission denied")
+        ev.append(f"--- the password check's socket\n{out}")
         checks["session target and socket"] = (f.get("target") == "active" and f.get("compositor") == "active"
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
