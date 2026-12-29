@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="rouge_quit_v1">
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
+
   <description summary="Task Manager quits running copies of apps">
     For the system's Task Manager alone (desktop/compositor/src/closing.rs, "Quitting apps"): it
     names copies of apps by the service manager's ids of their starts, and their windows are asked

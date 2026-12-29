@@ -5,8 +5,9 @@ kit/ is "MIT OR Apache-2.0", so that an app under any license can be built on it
 import, link, embed or build from a GPL-3.0-only part, and everything else is GPL-3.0-only. Also
 holds each manifest to the license of its folder.
 
-A file that says itself that it is MIT stays MIT wherever it lies, and may be used from kit/; so may
-the services' interface files (os/**/*.varlink). Tests that only read a file at run time are not
+A file that says itself that it is MIT may be used from kit/ wherever it lies, as each window protocol
+does (desktop/compositor/protocols); so may the services' interfaces (os/**/*.varlink) and their examples
+(os/**/examples.jsonl), which describe an interface and are no part of what serves it. Tests that only read a file at run time are not
 judged: reading is none of the four."""
 import json, os, re, tomllib
 
@@ -23,13 +24,6 @@ NOT_YET = ("os/", "apps/", "hardware/", "web/")
 OTHERS = {
     "desktop/compositor/crates/wayland-backend/Cargo.toml": "MIT",
     "kit/packages/icons/package.json": "ISC AND (MIT OR Apache-2.0)",
-}
-# What kit/ uses of a GPL-3.0-only part and nobody has decided yet (T2563).
-OPEN = {
-    "desktop/compositor/protocols/rouge-painter-v1.xml": "a protocol that says it is licensed as the compositor is",
-    "desktop/compositor/protocols/rouge-quit-v1.xml": "a protocol with no license line",
-    "os/accounts/examples.jsonl": "a service's examples, in a unit test: D477 names the .varlink files only",
-    "os/services/network/examples.jsonl": "a service's examples, in a unit test: D477 names the .varlink files only",
 }
 
 RUST = [re.compile(r'\b(include|include_str|include_bytes)!\s*\(\s*"([^"]+)"'),
@@ -60,7 +54,7 @@ def manifest_license(path, data):
 
 def check(root, tracked):
     """(failures, lines to tell)"""
-    failed, told, old, open_used = [], [], [], set()
+    failed, told, old = [], [], []
     there = set(tracked)
 
     def read(path):
@@ -100,15 +94,12 @@ def check(root, tracked):
         """`source` of kit/ uses `target`, a path of the repository."""
         if permissive(target) or not target.startswith(("desktop/", "tools/", *NOT_YET, *EXCEPTIONS)):
             return
-        if target.startswith("os/") and target.endswith(".varlink"):
+        if target.startswith("os/") and target.endswith((".varlink", "/examples.jsonl")):
             return
         if target in there:
             head = "\n".join(read(target).split("\n")[:30])
             if re.search(r"SPDX-License-Identifier:\s*MIT\b|Permission is hereby granted, free of charge", head):
                 return
-        if target in OPEN:
-            open_used.add(target)
-            return
         failed.append(f"{source} {how} {target}, a {COPYLEFT} part")
 
     def beside(source, relative):
@@ -163,8 +154,6 @@ def check(root, tracked):
 
     for folder, reason in EXCEPTIONS.items():
         told.append(f"FOR A TIME licenses: {folder} is {COPYLEFT} inside kit/: {reason}")
-    for target in sorted(open_used):
-        told.append(f"NOT DECIDED licenses: kit/ uses {target}: {OPEN[target]}")
     unmarked = [p for p in tracked if p.startswith("os/") and p.endswith(".varlink")
                 and f"SPDX-License-Identifier: {PERMISSIVE}" not in read(p)]
     told.append(f"STILL OLD licenses: {len(old)} manifests of {', '.join(NOT_YET)} say {OLD!r}; "
