@@ -699,6 +699,8 @@ export interface AppearanceSettings {
   readonly accentColor: string | undefined;
   readonly contrast: "high" | "normal" | undefined;
   readonly isMotionReduced: boolean | undefined;
+  /** Our colors in the apps built on libadwaita. Those that run keep what they have. */
+  readonly isColoringOtherApps: boolean | undefined;
 }
 
 /** A write changes one setting; undefined puts it back to the default. */
@@ -706,7 +708,8 @@ export type AppearanceWrite =
   | { readonly colorScheme: AppearanceSettings["colorScheme"] }
   | { readonly accentColor: AppearanceSettings["accentColor"] }
   | { readonly contrast: AppearanceSettings["contrast"] }
-  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] };
+  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] }
+  | { readonly isColoringOtherApps: AppearanceSettings["isColoringOtherApps"] };
 
 function readAppearance(json: unknown): AppearanceSettings {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
@@ -715,6 +718,7 @@ function readAppearance(json: unknown): AppearanceSettings {
     accentColor: typeof o.accentColor === "string" ? o.accentColor : undefined,
     contrast: o.contrast === "high" || o.contrast === "normal" ? o.contrast : undefined,
     isMotionReduced: typeof o.isMotionReduced === "boolean" ? o.isMotionReduced : undefined,
+    isColoringOtherApps: typeof o.isColoringOtherApps === "boolean" ? o.isColoringOtherApps : undefined,
   };
 }
 
