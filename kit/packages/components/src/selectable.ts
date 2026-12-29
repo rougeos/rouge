@@ -4,9 +4,9 @@
 // that runs on a press or a key, never per row while scrolling.
 //
 // A choice that grows or shrinks is said to a screen reader on Linux (T2623): Orca keeps its place on a row
-// that stays chosen and says nothing, and hears "selected" only after a Space that it saw, which our compositor
-// shows it none of. VoiceOver says it itself. A plain arrow or press that goes to another row is left to the
-// reader, which says that row.
+// that stays chosen and says nothing, also when it gets the keys (heard with 50.3, T2635): nothing of Shift
+// with an arrow, Shift or Command with a press, or Select All. VoiceOver says it itself. A plain arrow or press
+// that goes to another row is left to the reader, which says that row.
 import { plural, t } from "@rouge-kit/intl";
 import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
