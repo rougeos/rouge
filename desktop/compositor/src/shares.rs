@@ -29,7 +29,11 @@ use std::{
 
 use smithay::{
     backend::renderer::utils::with_renderer_surface_state,
-    reexports::wayland_server::{Client, Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
+    reexports::wayland_server::{
+        Client, Resource,
+        backend::{ClientId, ObjectId},
+        protocol::wl_surface::WlSurface,
+    },
     wayland::{
         compositor::with_states,
         shm::with_buffer_contents,
@@ -240,7 +244,7 @@ impl Comp {
         let Some(peer) = peer_of(client) else { return };
         if peer.share.is_due() {
             let peer = peer.clone();
-            self.look_at(&peer);
+            self.look_at(&peer, self.connections_of(&peer));
         }
     }
 
@@ -250,9 +254,16 @@ impl Comp {
             return;
         }
         self.shares_looked = Instant::now();
-        for peer in self.peers.all() {
-            self.look_at(&peer);
-        }
+        self.look_at_everyone();
+    }
+
+    fn look_at_everyone(&mut self) -> Vec<Arc<Peer>> {
+        let everyone = self.everyone();
+        let look = |(peer, connections)| {
+            self.look_at(&peer, connections);
+            peer
+        };
+        everyone.into_iter().map(look).collect()
     }
 
     /// The last guard, also at the end of a turn: each app within its limits, they may still be too much
@@ -275,7 +286,7 @@ impl Comp {
             peers.iter().for_each(|p| p.share.before.store(p.share.weight(), Relaxed));
             return;
         }
-        peers.iter().for_each(|p| self.look_at(p));
+        let peers = self.look_at_everyone();
         let weights: Vec<(u64, u64)> = peers.iter().map(|p| (p.share.weight(), p.share.before.load(Relaxed))).collect();
         if let Some(i) = pushed(most, &weights) {
             self.end_app(&peers[i], &format!("the desktop has {} MB, about {} MB of it for this", has >> 20, weights[i].0 >> 20));
@@ -286,9 +297,9 @@ impl Comp {
         }
     }
 
-    fn look_at(&mut self, peer: &Arc<Peer>) {
+    fn look_at(&mut self, peer: &Arc<Peer>, connections: Vec<ClientId>) {
         let mut has = Has::default();
-        for id in self.connections_of(peer) {
+        for id in connections {
             let _ = self.dh.backend_handle().with_all_objects_for(id, |o| has.add(o.interface().name));
         }
         peer.share.seen(has);
@@ -374,8 +385,7 @@ impl Comp {
 
     /// For the check, and for what real apps have: each app's numbers.
     pub fn shares_report(&mut self) -> serde_json::Value {
-        let peers = self.peers.all();
-        peers.iter().for_each(|p| self.look_at(p));
+        let peers = self.look_at_everyone();
         let of = |p: &Arc<Peer>| {
             let s = &p.share;
             let [objects, surfaces, windows] = [0, 1, 2].map(|i| s.most[i].load(Relaxed));

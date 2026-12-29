@@ -480,6 +480,21 @@ impl Comp {
         ids
     }
 
+    /// Everyone there is, each with its connections: one pass over these for all.
+    pub fn everyone(&self) -> Vec<(Arc<Peer>, Vec<ClientId>)> {
+        let handle = self.dh.backend_handle();
+        let mut ids = Vec::new();
+        handle.with_all_clients(|id| ids.push(id));
+        let mut of: HashMap<u64, Vec<ClientId>> = HashMap::new();
+        for id in ids {
+            let data = handle.get_client_data(id.clone()).ok();
+            if let Some(peer) = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()?.peer.as_ref()) {
+                of.entry(peer.number).or_default().push(id);
+            }
+        }
+        self.peers.all().into_iter().map(|p| (of.remove(&p.number).unwrap_or_default(), p)).map(|(ids, p)| (p, ids)).collect()
+    }
+
     /// Whether programs went: looked at after each turn of theirs.
     pub fn clients_left(&mut self) {
         // What one of them was holding goes with it, though nothing is drawn (ready.rs).
