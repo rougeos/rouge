@@ -194,6 +194,8 @@ def walk():
         wait_for(lambda: d.node(f"dock-{FOLDER}-place-menu"), 5, 0.02)
         d.app.act(f"dock-{FOLDER}-place-menu-list", surface="dock")
         wait_for(lambda: d.node(f"dock-{FOLDER}-place-menu") is None, 5, 0.02)
+        # (The view is kept after the menu has closed: judged once it has had time to be, not at once.)
+        time.sleep(1.5)
         stays = d.is_on(FOLDER)
         d.key(ENTER)
         listed = bool(wait_for(lambda: d.node(f"dock-{FOLDER}-menu"), 5, 0.02))

@@ -163,6 +163,15 @@ export const DockItem: FC<DockItemProps> = props => {
   const [menuRequest, setMenuRequest] = useState(0);
   const [contentsRequest, setContentsRequest] = useState(0);
 
+  // A folder shown as a list has a menu for its press, and what is pressed is then another element: the keyboard
+  // goes to that one, also when the view is kept only after the menu that chose it has closed.
+  const hasContents = contents !== undefined;
+  useLayoutEffect(() => {
+    if (isKeyed && !isMenuOpen && stop.node) {
+      native.focus(stop.node);
+    }
+  }, [hasContents]);
+
   const openMenu = (isShown: boolean) => {
     setIsMenuOpen(isShown);
     if (isShown) {
