@@ -3,6 +3,8 @@ test/app/surfaceMaterial.tsx under our compositor, at scale 1 and 2. A plate mar
 with corners of 20, over a background that is red at the start and blue at the end, read back from the
 compositor's picture of the screen and from what the program told it (the inspect interface's `window`):
 
+- `between`: half a point off the whole points, at scale 1, 1.5 and 2, its background is still the
+  compositor's to paint, and takes the wallpaper's tint (T2551);
 - `told`: the plate's rectangle with its own corners, and its background, which the compositor paints;
 - `never-opaque-first`: as the surface comes, no picture shows the opaque form before the blur;
 - `blurred`: red shows at the plate's start and blue at its end, with no edge where they meet;
@@ -113,6 +115,24 @@ def run(scale, work):
             check(f"{tag}.background", False, {"seen": seen(), "log": text()[-1500:]})
             return
 
+        # Between whole points (T2551): told rounded, painted by the compositor, and tinted.
+        say(isWhole=True, isBetween=True)
+        t = comes([[LEFT, TOP + 1, WIDE, HIGH, CORNER]], TINT)
+        untinted = rests()
+        ask(ctl, {"cmd": "set_tint", "color": "#00a000"})
+        tinted = wait_for(lambda: (lambda c: c if apart(c[2], untinted[2]) > 3 else None)(seen()), 5, 0.05) or seen()
+        check(f"{tag}.between", t.get("rects") == [[LEFT, TOP + 1, WIDE, HIGH, CORNER]] and t.get("fill") == TINT and apart(tinted[2], untinted[2]) > 3,
+              {"told": t, "untinted": untinted[2], "tinted": tinted[2]})
+        png = os.environ.get("BETWEEN_PICTURE")
+        if png:
+            with open(f"{png}-{scale}.png", "wb") as f:
+                f.write(ask(ctl, {"cmd": "picture"})["png"])
+        ask(ctl, {"cmd": "set_tint", "color": None})
+        say(isShown=False)
+        wait_for(lambda: not told() and near(seen()[0], RED), 5, 0.03)
+        if scale == 1.5:
+            return  # the rest is judged in whole pixels
+
         # It comes: every picture from then on.
         say()
         middles, end = [], time.monotonic() + 3
@@ -217,7 +237,7 @@ def main():
         return len(failures)
     # A short path: the sockets are in it.
     work = tempfile.mkdtemp(prefix="kit-sm-", dir="/tmp")
-    for scale in (1, 2):
+    for scale in (1, 1.5, 2):
         run(scale, work)
     shutil.rmtree(work, ignore_errors=True)
     print(f"{len(failures)} failures", flush=True)
