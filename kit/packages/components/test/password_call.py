@@ -189,6 +189,8 @@ def expected(answer):
     if "field" in said:
         others = {"account": "id", "name": "signInName", "app_data_changes": "hasAppDataChanges"}
         end["field"] = others.get(said["field"]) or by_our_names(said["field"])
+    if "account" in said:
+        end["accountId"] = said["account"]
     return end | ({"seconds": said["seconds"]} if "seconds" in said else {})
 
 
