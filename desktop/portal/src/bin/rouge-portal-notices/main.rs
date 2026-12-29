@@ -22,7 +22,7 @@ use std::task::Poll;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rouge_bus as bus;
-use rouge_portal::{alive::alive, app::is_app_id, wire};
+use rouge_portal::{alive::alive, app::is_app_id};
 use serde::Serialize;
 use tokio::sync::{mpsc, oneshot};
 use zbus::fdo::RequestNameFlags;

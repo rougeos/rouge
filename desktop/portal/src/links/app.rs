@@ -130,13 +130,12 @@ where
     K: Card + Sync,
     S: Store + Sync,
 {
-    let (press, is_browser) = tokio::join!(timeout(PRESS_WITHIN, computer.press(browser)), timeout(BROWSER_WITHIN, computer.is_browser(browser)));
-    let token = match press {
+    let token = match timeout(PRESS_WITHIN, computer.press(browser)).await {
         Ok(Ok(Some(token))) => token,
         Ok(Ok(None)) => return Err(NO_PRESS),
         _ => return Err("the compositor does not say whether the person pressed anything"),
     };
-    if is_browser != Ok(true) {
+    if timeout(BROWSER_WITHIN, computer.is_browser(browser)).await != Ok(true) {
         return Err("the app that asks is not the person's web browser");
     }
     let apps = declaring(computer, scheme).await?;
