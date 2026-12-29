@@ -1,11 +1,8 @@
 """What an app may have here at once (T109, shares.rs; README, "What an app may have"): a program that makes
 without end is ended at the limit, what it had goes, and every other app goes on. Its requests are written here
 by hand, as no library of a real app would send them."""
-import array
 import multiprocessing
 import os
-import socket
-import struct
 import time
 
 SECONDS = (20, 24)  # pixman and gles on a hosted runner, as the check prints them
@@ -14,151 +11,17 @@ SURFACES, WINDOWS, OBJECTS, WAITS, RECTS = 8192, 2048, 65536, 4096, 4096
 PICTURES_MB = 64
 
 
-def words(*values):
-    return struct.pack(f"<{len(values)}I", *[v & 0xFFFFFFFF for v in values])
-
-
-def text(s):
-    b = s.encode() + b"\0"
-    return words(len(b)) + b + b"\0" * (-len(b) % 4)
-
-
-def request(on, what, body=b""):
-    return words(on, (8 + len(body)) << 16 | what) + body
-
-
-class Ended(Exception):
-    """The compositor ended the connection: why, as it told."""
-
-
-class Wire:
-    """A connection whose requests are written by hand."""
-
-    def __init__(self, path):
-        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.s.connect(path)
-        self.last, self.got, self.events, self.out = 1, b"", [], b""
-        registry = self.new()
-        self.ask(1, 1, words(registry))
-        self.answered()
-        self.globals, self.registry = {}, registry
-        for on, what, body in self.events:
-            if (on, what) == (registry, 0):
-                name, n = struct.unpack_from("<II", body)
-                self.globals[body[8:8 + n - 1].decode()] = (name, struct.unpack_from("<I", body, 8 + (n + 3 & ~3))[0])
-        self.compositor, self.shm = self.bind("wl_compositor", 4), self.bind("wl_shm", 1)
-        self.shell, self.subs = self.bind("xdg_wm_base", 1), self.bind("wl_subcompositor", 1)
-
-    def new(self):
-        self.last += 1
-        return self.last
-
-    def ask(self, on, what, body=b"", files=()):
-        self.out += request(on, what, body)
-        if files:
-            self.flush(files)
-        elif len(self.out) > 1 << 16:
-            self.flush()
-
-    def flush(self, files=()):
-        out, self.out = self.out, b""
-        try:
-            if files:
-                self.s.sendmsg([out], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", files))])
-            else:
-                self.s.sendall(out)
-        except OSError:
-            self.read(2)
-            raise Ended("no word")
-
-    def read(self, within):
-        """What it was sent. Raises `Ended` at an error's event or the end."""
-        self.s.settimeout(within)
-        try:
-            more = self.s.recv(1 << 16)
-        except TimeoutError:
-            return
-        except OSError:
-            raise Ended("no word") from None
-        finally:
-            self.s.settimeout(None)
-        if not more:
-            raise Ended("no word")
-        self.got += more
-        while len(self.got) >= 8:
-            on, rest = struct.unpack_from("<II", self.got)
-            if len(self.got) < rest >> 16:
-                break
-            self.events.append((on, rest & 0xFFFF, self.got[8:rest >> 16]))
-            self.got = self.got[rest >> 16:]
-            if self.events[-1][:2] == (1, 0):
-                raise Ended(self.events[-1][2][12:].split(b"\0")[0].decode())
-
-    def answered(self, within=60):
-        """All that was asked is done."""
-        done, end = self.new(), time.monotonic() + within
-        self.ask(1, 0, words(done))
-        self.flush()
-        while not any(e[0] == done for e in self.events):
-            if time.monotonic() > end:
-                raise TimeoutError
-            self.read(1)
-
-    def bind(self, name, version):
-        new, (number, _) = self.new(), self.globals[name]
-        self.ask(self.registry, 0, words(number) + text(name) + words(version, new))
-        return new
-
-    def surface(self):
-        new = self.new()
-        self.ask(self.compositor, 0, words(new))
-        return new
-
-    def buffer(self, width, height):
-        pool, new, size = self.new(), self.new(), width * height * 4
-        file = os.memfd_create("picture", os.MFD_CLOEXEC)
-        os.ftruncate(file, size)
-        self.ask(self.shm, 0, words(pool, size), [file])
-        os.close(file)
-        self.ask(pool, 0, words(new, 0, width, height, width * 4, 1))
-        self.ask(pool, 1)
-        return new
-
-    def shows(self, surface, buffer):
-        self.ask(surface, 1, words(buffer, 0, 0))
-        self.ask(surface, 2, words(0, 0, 0x7FFFFFFF, 0x7FFFFFFF))
-        self.ask(surface, 6)
-
-    def window(self, buffer=None):
-        surface, x = self.surface(), self.new()
-        self.ask(self.shell, 2, words(x, surface))
-        self.ask(x, 1, words(self.new()))
-        self.ask(surface, 6)
-        if buffer:
-            self.answered()
-            serial = next(body for on, what, body in self.events if (on, what) == (x, 0))
-            self.ask(x, 4, serial)
-            self.shows(surface, buffer)
-        return surface
-
-    def part(self, of):
-        """A subsurface, whose commits wait for its parent's."""
-        surface = self.surface()
-        self.ask(self.subs, 1, words(self.new(), surface, of))
-        return surface
-
-
-def ending(path, does):
+def ending(hc, path, does):
     """Another program does that, over and over: how it ended, None if it did not, and how many times it did."""
     ours, its = multiprocessing.get_context("fork").Pipe()
 
     def program():
         n = 0
         try:
-            for n, _ in enumerate(does(path), 1):
+            for n, _ in enumerate(does(hc, path), 1):
                 pass
             its.send((None, n))
-        except Ended as e:
+        except hc.WireEnded as e:
             its.send((str(e), n))
         # (It stays until it is asked to go: what it has stays with it.)
         its.recv()
@@ -171,8 +34,8 @@ def ending(path, does):
 
 
 def surfaces(n):
-    def does(path):
-        w = Wire(path)
+    def does(hc, path):
+        w = hc.HandWritten(path)
         for _ in range(n):
             yield w.surface()
         w.answered()
@@ -180,8 +43,8 @@ def surfaces(n):
 
 
 def surfaces_over(connections, each):
-    def does(path):
-        all = [Wire(path) for _ in range(connections)]
+    def does(hc, path):
+        all = [hc.HandWritten(path) for _ in range(connections)]
         for _ in range(each):
             yield [w.surface() for w in all]
         for w in all:
@@ -190,8 +53,8 @@ def surfaces_over(connections, each):
 
 
 def windows(n):
-    def does(path):
-        w = Wire(path)
+    def does(hc, path):
+        w = hc.HandWritten(path)
         for i in range(n):
             yield w.window()
             if i % 100 == 0:
@@ -202,18 +65,18 @@ def windows(n):
 
 
 def callbacks(n):
-    def does(path):
-        w = Wire(path)
+    def does(hc, path):
+        w = hc.HandWritten(path)
         surface = w.surface()
         for _ in range(n):
-            yield w.ask(surface, 3, words(w.new()))
+            yield w.ask(surface, 3, hc.wire_words(w.new()))
         w.answered()
     return does
 
 
 def commits_that_wait(n):
-    def does(path):
-        w = Wire(path)
+    def does(hc, path):
+        w = hc.HandWritten(path)
         part = w.part(w.surface())
         for _ in range(n):
             yield w.ask(part, 6)
@@ -222,31 +85,31 @@ def commits_that_wait(n):
 
 
 def damage(n):
-    def does(path):
-        w = Wire(path)
+    def does(hc, path):
+        w = hc.HandWritten(path)
         surface = w.surface()
         for i in range(n):
-            yield w.ask(surface, 2, words(i % 500, i % 300, 1, 1))
+            yield w.ask(surface, 2, hc.wire_words(i % 500, i % 300, 1, 1))
         w.answered()
     return does
 
 
 def rectangles(regions, each):
-    def does(path):
-        w = Wire(path)
+    def does(hc, path):
+        w = hc.HandWritten(path)
         for _ in range(regions):
             region = w.new()
-            w.ask(w.compositor, 1, words(region))
+            w.ask(w.compositor, 1, hc.wire_words(region))
             for i in range(each):
-                yield w.ask(region, 1, words(i % 500, i % 300, 1, 1))
+                yield w.ask(region, 1, hc.wire_words(i % 500, i % 300, 1, 1))
         w.answered()
     return does
 
 
 def pictures(n):
     """Parts of one window that all show one picture of 4 MB."""
-    def does(path):
-        w = Wire(path)
+    def does(hc, path):
+        w = hc.HandWritten(path)
         picture = w.buffer(1024, 1024)
         window = w.window(picture)
         for _ in range(n - 1):
@@ -281,7 +144,7 @@ def step(hc, renderer, target, work):
 
         def past(what, does, limit, why, grows):
             before, told, t = memory("VmRSS:"), len(lines(": disconnected")), time.monotonic()
-            how, n, goes = ending(path, does)
+            how, n, goes = ending(hc, path, does)
             took, grew = time.monotonic() - t, memory() - before
             goes()
             hc.wait_for(lambda: len(its_own()) == 1)
@@ -294,7 +157,7 @@ def step(hc, renderer, target, work):
 
         def within(what, does, grows=60):
             before = memory("VmRSS:")
-            how, n, goes = ending(path, does)
+            how, n, goes = ending(hc, path, does)
             grew = memory() - before
             say(how is None and n > 0, f"{what}: it goes on: {how!r} after {n}")
             say(grew < grows, f"{what}: the compositor grew by {grew} MB, less than {grows}")

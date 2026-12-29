@@ -141,7 +141,10 @@ mod waiting_key;
 mod wallpaper;
 mod word_list;
 
-use std::{path::PathBuf, time::Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     output::Mode,
@@ -281,6 +284,9 @@ fn parse_args() -> Args {
     }
     a
 }
+
+/// How long the apps' requests are read in one turn of the loop: a frame has 16 ms, or 6.
+const CLIENTS_TURN: Duration = Duration::from_millis(4);
 
 /// The libraries' modules that handle keys (`log_to`).
 const KEY_MODULES: [&str; 3] = ["smithay::input::keyboard", "smithay::wayland::seat::keyboard", "xkbcommon"];
@@ -498,9 +504,20 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     };
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
-            // SAFETY: the display is not dropped while the loop runs.
-            if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
-                tracing::warn!("dispatching clients: {e}");
+            // Each app has its turn (T109; crates/wayland-backend): one is read, then the next. What is
+            // left after `CLIENTS_TURN` waits until input, drawing and all else had theirs.
+            let until = Instant::now() + CLIENTS_TURN;
+            loop {
+                // SAFETY: the display is not dropped while the loop runs.
+                match unsafe { display.get_mut().dispatch_clients(state) } {
+                    Ok(0) => break,
+                    Ok(_) if Instant::now() < until => {}
+                    Ok(_) => break,
+                    Err(e) => {
+                        tracing::warn!("dispatching clients: {e}");
+                        break;
+                    }
+                }
             }
             state.clients_left();
             state.look_at_all();

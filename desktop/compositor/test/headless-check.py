@@ -20,7 +20,7 @@ no line in common (T2268):
         hc.check(ok, f"{renderer}: what is so")
 
 `hc` is this check: what a step needs of it (`hc.check`, `hc.start`, `hc.stop`, `hc.ask`,
-`hc.wait_for`, `hc.Probe`, `hc.ShellProbe`) is reached through it. The file imports what else it
+`hc.wait_for`, `hc.Probe`, `hc.ShellProbe`, `hc.HandWritten`) is reached through it. The file imports what else it
 uses and may have helpers of its own. It does not import another step: a helper that two need is
 moved here. The files run after the steps written here, in name order, and `--only NAME` and
 `--shard` find them as any other.
@@ -32,6 +32,7 @@ Usage (from desktop/compositor, after `cargo build --profile checked --features 
 Exits 0 when every step passes and at least one check was made; prints PASS or FAIL lines as it goes.
 """
 import argparse
+import array
 import contextlib
 import ctypes
 import difflib
@@ -2370,6 +2371,140 @@ def unreadable(renderer, target, work):
               f"the compositor lives on {alive} (T588 unreadable)")
     finally:
         stop(comp, log)
+
+
+def wire_words(*values):
+    return struct.pack(f"<{len(values)}I", *[v & 0xFFFFFFFF for v in values])
+
+
+def wire_text(s):
+    b = s.encode() + b"\0"
+    return wire_words(len(b)) + b + b"\0" * (-len(b) % 4)
+
+
+def wire_request(on, what, body=b""):
+    return wire_words(on, (8 + len(body)) << 16 | what) + body
+
+
+class WireEnded(Exception):
+    """The compositor ended the connection: why, as it told."""
+
+
+class HandWritten:
+    """A connection whose requests are written by hand, for what no library of a real app would send."""
+
+    def __init__(self, path):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.connect(path)
+        self.last, self.got, self.events, self.out = 1, b"", [], b""
+        registry = self.new()
+        self.ask(1, 1, wire_words(registry))
+        self.answered()
+        self.globals, self.registry = {}, registry
+        for on, what, body in self.events:
+            if (on, what) == (registry, 0):
+                name, n = struct.unpack_from("<II", body)
+                self.globals[body[8:8 + n - 1].decode()] = (name, struct.unpack_from("<I", body, 8 + (n + 3 & ~3))[0])
+        self.compositor, self.shm = self.bind("wl_compositor", 4), self.bind("wl_shm", 1)
+        self.shell, self.subs = self.bind("xdg_wm_base", 1), self.bind("wl_subcompositor", 1)
+
+    def new(self):
+        self.last += 1
+        return self.last
+
+    def ask(self, on, what, body=b"", files=()):
+        self.out += wire_request(on, what, body)
+        if files:
+            self.flush(files)
+        elif len(self.out) > 1 << 16:
+            self.flush()
+
+    def flush(self, files=()):
+        out, self.out = self.out, b""
+        try:
+            if files:
+                self.s.sendmsg([out], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", files))])
+            else:
+                self.s.sendall(out)
+        except OSError:
+            self.read(2)
+            raise WireEnded("no word")
+
+    def read(self, within):
+        """What it was sent. Raises `WireEnded` at an error's event or the end."""
+        self.s.settimeout(within)
+        try:
+            more = self.s.recv(1 << 16)
+        except TimeoutError:
+            return
+        except OSError:
+            raise WireEnded("no word") from None
+        finally:
+            self.s.settimeout(None)
+        if not more:
+            raise WireEnded("no word")
+        self.got += more
+        while len(self.got) >= 8:
+            on, rest = struct.unpack_from("<II", self.got)
+            if len(self.got) < rest >> 16:
+                break
+            self.events.append((on, rest & 0xFFFF, self.got[8:rest >> 16]))
+            self.got = self.got[rest >> 16:]
+            if self.events[-1][:2] == (1, 0):
+                raise WireEnded(self.events[-1][2][12:].split(b"\0")[0].decode())
+
+    def answered(self, within=60):
+        """All that was asked is done."""
+        done, end = self.new(), time.monotonic() + within
+        self.ask(1, 0, wire_words(done))
+        self.flush()
+        while not any(e[0] == done for e in self.events):
+            if time.monotonic() > end:
+                raise TimeoutError
+            self.read(1)
+
+    def bind(self, name, version):
+        new, (number, _) = self.new(), self.globals[name]
+        self.ask(self.registry, 0, wire_words(number) + wire_text(name) + wire_words(version, new))
+        return new
+
+    def surface(self):
+        new = self.new()
+        self.ask(self.compositor, 0, wire_words(new))
+        return new
+
+    def buffer(self, width, height):
+        pool, new, size = self.new(), self.new(), width * height * 4
+        file = os.memfd_create("picture", os.MFD_CLOEXEC)
+        os.ftruncate(file, size)
+        self.ask(self.shm, 0, wire_words(pool, size), [file])
+        os.close(file)
+        self.ask(pool, 0, wire_words(new, 0, width, height, width * 4, 1))
+        self.ask(pool, 1)
+        return new
+
+    def shows(self, surface, buffer):
+        self.ask(surface, 1, wire_words(buffer, 0, 0))
+        self.ask(surface, 2, wire_words(0, 0, 0x7FFFFFFF, 0x7FFFFFFF))
+        self.ask(surface, 6)
+
+    def window(self, buffer=None):
+        surface, x = self.surface(), self.new()
+        self.ask(self.shell, 2, wire_words(x, surface))
+        self.ask(x, 1, wire_words(self.new()))
+        self.ask(surface, 6)
+        if buffer:
+            self.answered()
+            serial = next(body for on, what, body in self.events if (on, what) == (x, 0))
+            self.ask(x, 4, serial)
+            self.shows(surface, buffer)
+        return surface
+
+    def part(self, of):
+        """A subsurface, whose commits wait for its parent's."""
+        surface = self.surface()
+        self.ask(self.subs, 1, wire_words(self.new(), surface, of))
+        return surface
 
 
 class ShellProbe:
