@@ -1022,14 +1022,18 @@ except (ValueError, KeyError, TypeError):
               "starts no server of its own")
     ev47, checks47 = [], {}
     title48 = "The screen reader speaks a window through the speech service, again after the speech service or the reader was restarted, and the reader ends whole when killed"
-    crit48 = ("os/tests/reader-guest.py, as root in the person's session (task T2423). The reader's unit is started: its "
-              "main process is Orca, in session.slice, and its unit file and drop-ins are under /usr. A GTK 3 window of the test is opened; "
+    crit48 = ("os/tests/reader-guest.py, as root in the person's session (task T2423). Another program calls itself orca, and the "
+              "manager's environment names another speech socket. The reader's unit is started: it has a "
+              "network of its own, and its "
+              "main process is Orca, in session.slice, and its unit file and drop-ins are under /usr. Its own code, with "
+              "its unit's settings, says that letters are echoed and modifier and action keys are not. A GTK 3 window of the test is opened; "
               "speech-dispatcher's log (turned on by a drop-in of the test, on the speech service alone) holds the window's "
               "title, a button's name, a check box's name and state, and the new state once it is changed. The speech "
               "service is killed: another one is started and is given words again. The reader's unit is restarted "
               "while it runs: one reader is left, and it speaks. Its main process is "
               "killed: within two seconds nothing of the unit is left and nothing starts it again (the compositor alone "
-              "does, T2603); a new start speaks again. No key is pressed. The time to ready and the memory of both are recorded, not judged")
+              "does, T2603); a new start speaks again. A client of the server as the image has it is refused the log of "
+              "everything spoken. No key is pressed. The time to ready and the memory of both are recorded, not judged")
     ev48, checks48 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
@@ -2015,7 +2019,7 @@ except (ValueError, KeyError, TypeError):
     record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
     ok47 = verdict(checks47, lost and len(checks47) < 12) if lost else all(checks47.values()) and len(checks47) == 12
     record("G47", title47, crit47, ok47, f"checks: {checks47}\n" + "\n".join(ev47))
-    ok48 = verdict(checks48, lost and len(checks48) < 12) if lost else all(checks48.values()) and len(checks48) == 12
+    ok48 = verdict(checks48, lost and len(checks48) < 15) if lost else all(checks48.values()) and len(checks48) == 15
     record("G48", title48, crit48, ok48, f"checks: {checks48}\n" + "\n".join(ev48))
     ok24 = verdict(checks24, lost and len(checks24) < 19) if lost else all(checks24.values()) and len(checks24) == 19
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))

@@ -22,7 +22,8 @@ WorkingDirectory=/
 Environment=XDG_CONFIG_HOME=/dev/null/none XDG_DATA_HOME=/dev/null/none
 Environment=ESPEAK_DATA_PATH=/usr/share
 Environment=PULSE_CLIENTCONFIG=/usr/share/rouge/reader/pulse-client.conf PULSE_SERVER=unix:%t/pulse/native
-UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT GCONV_PATH LOCPATH SPEECHD_PLUGIN_DIR SPEECHD_SOCK_FD LTDL_LIBRARY_PATH
+Environment=XDG_DATA_DIRS=/usr/share XDG_CONFIG_DIRS=/etc/xdg
+UnsetEnvironment=GIO_MODULE_DIR GIO_EXTRA_MODULES LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT GCONV_PATH LOCPATH SPEECHD_PLUGIN_DIR SPEECHD_SOCK_FD LTDL_LIBRARY_PATH
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict

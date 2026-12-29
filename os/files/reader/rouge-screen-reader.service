@@ -27,11 +27,20 @@ SendSIGKILL=yes
 StateDirectory=rouge-screen-reader
 StateDirectoryMode=0700
 CacheDirectory=rouge-screen-reader
+CacheDirectoryMode=0700
 Environment=GSETTINGS_BACKEND=keyfile GDK_BACKEND=wayland
 Environment=XDG_CONFIG_HOME=%S/rouge-screen-reader XDG_DATA_HOME=%S/rouge-screen-reader/data XDG_CACHE_HOME=%C/rouge-screen-reader
+# Where it speaks and reads, whatever the manager's environment says: the voice's
+# socket and no server of its own (SPEECHD_CMD), the session's bus, the image's
+# data and settings folders.
+Environment=SPEECHD_ADDRESS=unix_socket:%t/speech-dispatcher/speechd.sock SPEECHD_CMD=/usr/bin/false
+Environment=XDG_RUNTIME_DIR=%t DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+Environment=XDG_DATA_DIRS=/usr/share XDG_CONFIG_DIRS=/etc/xdg
 # DISPLAY: with it, Orca changes an X server's keys with a program that the
 # image does not have. The others load code into a GTK program.
 UnsetEnvironment=DISPLAY LD_PRELOAD LD_LIBRARY_PATH GTK_MODULES GTK_PATH GIO_EXTRA_MODULES GI_TYPELIB_PATH
+UnsetEnvironment=AT_SPI_BUS_ADDRESS LD_AUDIT GCONV_PATH LOCPATH GTK3_MODULES GTK_IM_MODULE_FILE GTK_EXE_PREFIX GTK_DATA_PREFIX
+UnsetEnvironment=GIO_MODULE_DIR GDK_PIXBUF_MODULE_FILE GSETTINGS_SCHEMA_DIR LIBGL_DRIVERS_PATH GBM_BACKENDS_PATH
 UMask=0077
 NoNewPrivileges=yes
 # The user manager runs these in a user namespace of their own.
@@ -57,3 +66,6 @@ SystemCallErrorNumber=EPERM
 # It holds what is on the screen: no core file.
 LimitCORE=0
 TasksMax=64
+# About 65 MB is what it takes; one that grows without end is ended, not the session.
+MemoryMax=512M
+MemorySwapMax=0

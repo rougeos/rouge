@@ -10,6 +10,10 @@ under the same licence. Its text is in COPYING, as the project ships it.
         owner decides.
   0003  no percentage after a slider's own value text. Not reported; the owner
         decides.
+  0004  no look for another reader by its name: a unit starts it. Not reported;
+        the owner decides.
+  0005  modifier and action keys are not echoed by default. Ours, not for the
+        project.
 
 They are applied when the image is built (os/elements/reader/orca.bst), so the source of the reader
 in the image is that version of Orca with these files.

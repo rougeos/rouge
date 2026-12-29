@@ -34,6 +34,8 @@ The compositor alone starts it and starts it again (five times in 60 s at most, 
 
 It has no network, a read-only system and home, a `/tmp` of its own and no new privileges, as our other user units. Its settings are a key file in its state folder (`~/config/xdg/state/rouge-screen-reader`), since the image has no dconf; its config, data and cache folders point there too. It leaves `DISPLAY` out, because with it Orca changes an X server's keys with a program the image does not have. It runs Python with `-I`.
 
+Whatever the manager's environment says, the unit names the voice's socket, the session's bus and the image's data and settings folders, forbids a speech server of its own (`SPEECHD_CMD`) and drops the variables that load code. It has 512 MB at most. The voice logs to the journal, and refuses a client's `SET ... DEBUG ON`. By default modifier and action keys are not echoed (letters are); the person's own setting of Orca's stays.
+
 The first patch takes away three ways in: the remote control over the session bus (`org.gnome.Orca1.Service`), `orca-customizations.py`, and the person's own extensions.
 
 `MemoryDenyWriteExecute=` is set; the reader starts and speaks with it.
