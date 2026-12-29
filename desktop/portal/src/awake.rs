@@ -12,7 +12,7 @@
 //!   it out.
 //! - **What is open outlasts this program** (`kept`): started again, it goes on with it.
 //! - **Everything is in one place**, changed by one task, in the order the bus has it.
-mod compositor;
+pub(crate) mod compositor;
 mod kept;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
