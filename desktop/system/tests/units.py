@@ -146,7 +146,8 @@ def is_running(pid):
 
 def bus_goes_unread(name, has_manager):
     """The manager comes or goes, and the bus goes before the helper has read either: it is held still
-    meanwhile, so that it asks who the manager is of a bus that has gone."""
+    meanwhile. One that comes is then asked about on a bus that has gone, every time. One that goes may
+    instead be where it first reads that the bus has ended."""
     other = f"unix:path={os.path.join(state, name)}"
     daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={other}"],
                             capture_output=True, text=True, check=True)
