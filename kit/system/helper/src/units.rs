@@ -72,6 +72,8 @@ const FAULTS: [i32; 9] = [4, 5, 6, 7, 8, 11, 24, 25, 31];
 const ASKED: [i32; 5] = [1, 2, 9, 13, 15];
 
 type Properties = HashMap<String, OwnedValue>;
+/// A process's control group, by its number (`Outside`).
+type GroupOf = fn(i32) -> Option<String>;
 
 enum Event {
     /// A line of the app's; none once it has closed the input.
@@ -98,14 +100,14 @@ enum Over {
     Failed(Failure),
 }
 
-pub async fn run() {
+pub async fn run(group_of: GroupOf) {
     let (tx, mut input) = channel(MAX_WAITING);
     input::spawn(move |line| tx.blocking_send(line).is_ok(), || {});
     let mut said = Said::default();
     let mut tries = Tries::new("units");
     loop {
         let failure = match connect().await {
-            Ok((conn, mut owners)) => match on_bus(&conn, &mut owners, &mut input, &mut said, &mut tries).await {
+            Ok((conn, mut owners)) => match on_bus(&conn, &mut owners, &mut input, &mut said, &mut tries, group_of).await {
                 Some(failure) => failure,
                 None => return,
             },
@@ -119,6 +121,7 @@ pub async fn run() {
 /// Follows the manager on this bus, and the next one that takes its name, until the bus ends.
 async fn on_bus(
     conn: &Connection, owners: &mut MessageStream, input: &mut Receiver<Vec<u8>>, said: &mut Said, tries: &mut Tries,
+    group_of: GroupOf,
 ) -> Option<Failure> {
     loop {
         let manager = match bus::step("ask for the service manager", manager_now(conn)).await {
@@ -126,7 +129,7 @@ async fn on_bus(
             Err(failure) => return Some(failure),
         };
         match manager {
-            Some(manager) => match follow(conn, &manager, owners, input, said, tries).await {
+            Some(manager) => match follow(conn, &manager, owners, input, said, tries, group_of).await {
                 // Its words are of units that the next one may not have.
                 Over::ManagerGone => said.state("unknown"),
                 Over::BusEnded => return None,
@@ -180,6 +183,7 @@ async fn manager_now(conn: &Connection) -> zbus::Result<Option<String>> {
 /// Follows the units of the manager on the connection `manager`.
 async fn follow(
     conn: &Connection, manager: &str, owners: &mut MessageStream, input: &mut Receiver<Vec<u8>>, said: &mut Said, tries: &mut Tries,
+    group_of: GroupOf,
 ) -> Over {
     let signals = async {
         let rule = MatchRule::builder().msg_type(MessageType::Signal).sender(manager)?.path_namespace(ROOT)?.build();
@@ -192,7 +196,7 @@ async fn follow(
     let (tx, mut events) = channel(MAX_WAITING);
     let subscribed = Arc::new(OnceCell::new());
     // It wants the list, as after a reload.
-    let mut model = Model::default();
+    let mut model = Model { group_of: Some(group_of), ..Model::default() };
     model.reloading(false);
     // The number of the list asked for last, who reads it, and how long to wait before the next.
     let (mut asked, mut listing, mut pause) = (0, None::<JoinHandle<()>>, Duration::ZERO);
@@ -517,6 +521,8 @@ struct Run {
     since: u64,
     /// The main process of a service; 0 for a scope, or where there is none.
     pid: u32,
+    /// Of a service: the Flatpak app whose sandbox its main process was seen in.
+    sandbox: Option<String>,
 }
 
 struct End {
@@ -524,6 +530,7 @@ struct End {
     start: String,
     is_fault: bool,
     status: i32,
+    sandbox: Option<String>,
 }
 
 /// What is kept of a unit beside its run.
@@ -552,6 +559,7 @@ struct List {
 
 #[derive(Default)]
 struct Model {
+    group_of: Option<GroupOf>,
     units: HashMap<String, Unit>,
     /// In the order they were seen.
     runs: Vec<Run>,
@@ -728,17 +736,21 @@ impl Model {
                 }
                 None => {
                     self.ends.retain(|end| end.app != app);
-                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid });
+                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid, sandbox: None });
+                    self.find_sandboxes();
                 }
             }
             return;
         }
         let Some(unit) = self.units.get_mut(path) else { return };
-        let is_asked = match at {
-            Some(at) => self.runs.remove(at).is_asked,
+        let (is_asked, sandbox) = match at {
+            Some(at) => {
+                let run = self.runs.remove(at);
+                (run.is_asked, run.sandbox)
+            }
             // One that failed before it was up was never a run. Until then its state is the last
             // start's, with the job of the next.
-            None if is_failed(properties) && !has_job && unit.ended.as_ref() != Some(&start) => false,
+            None if is_failed(properties) && !has_job && unit.ended.as_ref() != Some(&start) => (false, None),
             None => return,
         };
         unit.ended = Some(start.clone());
@@ -747,10 +759,22 @@ impl Model {
             return;
         }
         if let Some((is_fault, status)) = how(&unit.result, unit.code, unit.status).filter(|_| !is_asked && path.ends_with("_2eservice")) {
-            self.ends.push_back(End { app, start, is_fault, status });
+            self.ends.push_back(End { app, start, is_fault, status, sandbox });
             if self.ends.len() > MAX_ENDS {
                 self.ends.pop_front();
             }
+        }
+    }
+
+    /// Which starts run a Flatpak's sandbox (T2545). A start's unit is named after the desktop entry,
+    /// and what it runs shows its windows under the sandbox's id, which may be another. `flatpak run`
+    /// moves itself into a scope of its own before it starts the sandbox, and stays the unit's main
+    /// process: so it is there as the scope's unit appears, which is when a run is new.
+    fn find_sandboxes(&mut self) {
+        let Some(group_of) = self.group_of else { return };
+        for run in self.runs.iter_mut().filter(|run| run.sandbox.is_none() && run.path.ends_with("_2eservice")) {
+            let pid = self.units.get(&run.path).map_or(0, |unit| unit.pid);
+            run.sandbox = i32::try_from(pid).ok().filter(|pid| *pid > 0).and_then(group_of).and_then(|group| sandbox_of(&group));
         }
     }
 
@@ -765,6 +789,9 @@ impl Model {
             if let Some(unit) = unit_of_path(&run.path) {
                 row["unit"] = unit.into();
             }
+            if let Some(sandbox) = &run.sandbox {
+                row["sandbox"] = sandbox.as_str().into();
+            }
             if run.since != 0 {
                 row["since"] = (run.since / 1000).into();
             }
@@ -774,7 +801,11 @@ impl Model {
             row
         });
         let ends = self.ends.iter().map(|end| {
-            json!({ "id": end.app, "start": end.start, "how": if end.is_fault { "fault" } else { "exited" }, "status": end.status })
+            let mut row = json!({ "id": end.app, "start": end.start, "how": if end.is_fault { "fault" } else { "exited" }, "status": end.status });
+            if let Some(sandbox) = &end.sandbox {
+                row["sandbox"] = sandbox.as_str().into();
+            }
+            row
         });
         json!({ "runs": runs.collect::<Vec<_>>(), "ends": ends.collect::<Vec<_>>() })
     }
@@ -795,6 +826,12 @@ fn how(result: &str, code: i32, status: i32) -> Option<(bool, i32)> {
         // The others (a limit of the manager's own, a program that is not there) end no better.
         _ => Some((false, status)),
     }
+}
+
+/// The app of the Flatpak scope that a control group is, by its last name.
+fn sandbox_of(group: &str) -> Option<String> {
+    let unit = group.rsplit('/').next()?;
+    app_of(unit).filter(|_| unit.starts_with("app-flatpak-") && unit.ends_with(".scope"))
 }
 
 /// Where a start is, unless it is over. One that waits to be started again is.
@@ -1141,6 +1178,26 @@ mod tests {
         assert_eq!(m.ends().len(), 1);
         m.starts(PHOTOS);
         assert!(m.ends().is_empty(), "until the next start");
+    }
+
+    /// A start as the desktop makes it for a Flatpak: the unit is named after the entry, and `flatpak
+    /// run`, its main process, is in the sandbox's scope when that unit appears (T2545).
+    #[test]
+    fn a_start_names_the_sandbox_that_its_main_process_is_in_until_its_end() {
+        const CALC: &str = "app-org.example.Office.calc@1.service";
+        const SCOPE: &str = "app-flatpak-org.example.Office-7.scope";
+        let group_of: GroupOf = |pid| (pid == 42).then(|| format!("/user.slice/app.slice/{SCOPE}"));
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), ..Model::default() }, count: 0 };
+        let pid = Properties::from([("MainPID".into(), owned(Value::from(42u32)))]);
+        m.model.changed(&path(CALC), place(), SERVICE, &pid);
+        let start = m.starts(CALC);
+        assert_eq!(m.model.value()["runs"][0].get("sandbox"), None, "not before the scope is there");
+        m.says(SCOPE, ("success", 0, 0), ("active", "running", 100, 0));
+        let value = m.model.value();
+        assert_eq!(value["runs"][0]["sandbox"], "org.example.Office");
+        assert_eq!(value["runs"][1].get("sandbox"), None, "a scope has none: its id is the sandbox's");
+        m.says(CALC, ("success", 1, 0), ("inactive", "dead", start, 0));
+        assert_eq!(m.model.value()["ends"][0]["sandbox"], "org.example.Office");
     }
 
     #[test]
