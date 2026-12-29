@@ -922,10 +922,10 @@ impl Backend for RuneBackend {
                 launches::give_token(req, can_open_nothing);
                 json!(true)
             }
-            Request::QuitCopies { req, copies } => {
+            Request::QuitCopies { req, copies, within } => {
                 let tell = move |(said, copy)| emit(Event::QuitCopies { req, said, copy });
-                if !quit::ask(copies, tell) {
-                    tell((QuitWord::Refused, None));
+                if !quit::ask(copies, std::time::Duration::from_millis(within), tell) {
+                    tell((QuitWord::Done, None));
                 }
                 json!(true)
             }

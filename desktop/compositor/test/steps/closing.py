@@ -1,11 +1,12 @@
 """Asking windows to close (closing.rs): before an end (T933), and those of apps that are to quit (T111)."""
+import importlib.util
 import json
 import os
 import socket
 import time
 
 DOCK = "org.rouge.Shell.dock"
-SECONDS = (29, 29)  # pixman and gles on a hosted runner
+SECONDS = (75, 75)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
 
@@ -169,11 +170,17 @@ def copies(hc, renderer, target, work):
     listener.bind(path)
     listener.listen(4)
     with open(os.path.join(folder, "desk.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {path}\nfeed = yes\n")
-    MANAGER, NOTES = "com.rougeos.TaskManager", "org.example.Notes"
-    for app in (MANAGER, NOTES):
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\n")
+    MANAGER, NOTES, PAINT = "com.rougeos.TaskManager", "org.example.Notes", "org.example.Paint"
+    for app in (MANAGER, NOTES, PAINT):
         open(os.path.join(entries, f"{app}.desktop"), "w").close()
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-copies-{renderer}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
+    # The base's memory guard, stood in for as paused.py does: it says which unit is paused.
+    spec = importlib.util.spec_from_file_location("paused_step", os.path.join(os.path.dirname(__file__), "paused.py"))
+    paused = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(paused)
+    guard = paused.Guard(os.path.join(rt, "memory"))
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-copies-{renderer}", {
+        "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "150", "ROUGE_COMPOSITOR_TEST_MEMORY": guard.path}, ("--shell-folders", folder))
     probes, desk = [], None
     say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T1151)")
     closes = lambda *of: [int(p("pings").split()[3]) for p in of]
@@ -181,7 +188,7 @@ def copies(hc, renderer, target, work):
 
     def unit(name, n):
         """Who connects from now on is in this unit, which is its `n`th start of all."""
-        group = f"/app.slice/{name}"
+        group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/{name}"
         os.makedirs(cgroups + group, exist_ok=True)
         os.setxattr(cgroups + group, "user.invocation_id", start_of(n).encode())
         hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group, "cgroups": cgroups})
@@ -224,6 +231,8 @@ def copies(hc, renderer, target, work):
 
     try:
         desk = hc.ShellProbe(listener)
+        guard.watched()
+        desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
         one, two = copy(1), copy(2)
         # Task Manager's window is the last, so on top, and of a width that no other has.
         manager = program(f"app-{MANAGER}.service", 1000, "228844")
@@ -287,15 +296,42 @@ def copies(hc, renderer, target, work):
         time.sleep(0.5)
         say(closes(two) == [2], f"the dialog gone, its window is asked: {closes(two)}")
 
-        # A new order takes the place of the last, whatever each names: the dialog gone, the copy of
-        # the last one is not watched any more, and is told so.
+        # Two orders of one window, the dock's and Task Manager's, and its program paused as memory runs
+        # out: the first to give the window up must not take back what the other has sent it.
+        paint = program(f"app-{PAINT}@6.service", 6, "887722")
+        guard.tell((6, f"app-{PAINT}@6.service", PAINT, 100 << 20))
+        time.sleep(1)
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": 10, "y": 10, "state": state})
+        time.sleep(0.2)
+        desk("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": [PAINT]}) + "\n").encode().hex())
+        time.sleep(10)
+        press_on(500)
+        said = order(manager, 6)
+        held = closes(paint)
+        time.sleep(22)  # (30 s after the dock's order, and not after Task Manager's.)
+        guard.tell()
+        time.sleep(1)
+        say(said == "asked0" and held == [0] and closes(paint) == [1], f"what another order holds is still asked as its program goes on: {said!r}, {held}, {closes(paint)}")
+        paint.close()
+
+        # An order for another copy stands beside the last, whose question is still brought forward; one
+        # that names the same start takes its place.
         four = copy(4)
         press_on(500)
         order(manager, 2)
         press_on(500)
         said = order(manager, 4)
         say(said == "asked0" and closes(four) == [1], f"the next order: {said!r}, {closes(four)}")
-        say(manager("q told 1") == "asked0 done", f"the order before it is over: {manager('q told 1')!r}")
+        say(manager("q told 1") == "asked0", f"the order of another copy leaves it: {manager('q told 1')!r}")
+        two("d open dlg 120 80 cc2222 over=main")
+        time.sleep(1)
+        focused = [w["width"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        say(focused == [120], f"the first one's question is still brought forward: {focused}")
+        two("d close dlg")
+        press_on(500)
+        order(manager, 4)
+        say(manager("q told 1").startswith("asked0") and manager("q told 1").endswith("done"), f"the same start takes its place: {manager('q told 1')!r}")
         four.close()
 
         # The lock takes a standing order back, and nothing is taken behind it.

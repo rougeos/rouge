@@ -624,6 +624,8 @@ pub enum QuitWord {
     Refused,
     /// A window that was asked stays.
     Kept,
+    /// The order is over: nothing more is said of it. A copy that had no answer is not asked.
+    Done,
 }
 
 /// What the core reports back to the interface.
@@ -1139,9 +1141,10 @@ pub enum Request {
     HeldWindows { req: u64 },
     /// For the system's Task Manager, at the person's press: the windows of these copies are asked to
     /// close (T1151), each copy the service manager's ids of its live units' starts:
-    /// `{"op":"quitCopies","req":1,"copies":[["…","…"],["…"]]}`. Answered by [`Event::QuitCopies`]
-    /// with the same number. The desktop takes it from no other app.
-    QuitCopies { req: u64, copies: Vec<Vec<String>> },
+    /// `{"op":"quitCopies","req":1,"copies":[["…","…"],["…"]],"within":3000}`. Answered by [`Event::QuitCopies`]
+    /// with the same number. `within`: how many milliseconds there are for the desktop to take it.
+    /// The desktop takes it from no other app.
+    QuitCopies { req: u64, copies: Vec<Vec<String>>, within: u64 },
     /// Whether the text under `at` (window points), inside the node `id`, is drawn cut (one line or
     /// a clamp that does not hold it all): `{"op":"cutText","req":1,"id":7,"at":[120,48]}`. Read
     /// from the last frame, so it is for a pointer at rest, not for every move. Answered by one
@@ -1232,6 +1235,7 @@ impl Request {
                     .get("copies")
                     .and_then(|copies| Vec::<Vec<String>>::deserialize(copies).ok())
                     .ok_or("quitCopies: `copies` must be a list of lists of texts")?,
+                within: v.get("within").and_then(Value::as_u64).ok_or("quitCopies: `within` must be a number")?,
             },
             "unfinished" => {
                 let text = |field: &str| v.get(field).and_then(Value::as_str).map(str::to_string);

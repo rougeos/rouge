@@ -69,7 +69,9 @@ impl Dispatch2<RougeQuitOrderV1, Comp> for Named {
         match req {
             order::Request::Add { copy, start } => {
                 if let Some(starts) = named.as_mut().filter(|s| s.len() < STARTS && copy < COPIES) {
-                    starts.push((copy, start));
+                    // What is no start's id names nothing; its copy is answered all the same.
+                    let is_start = start.len() == 32 && start.bytes().all(|b| b.is_ascii_hexdigit());
+                    starts.push((copy, if is_start { start } else { String::new() }));
                 }
             }
             order::Request::Commit => {

@@ -135,6 +135,15 @@ export interface CopiesPlaces {
   readonly dataFolders: readonly string[];
 }
 
+/** Drops what is kept of units and starts that are not among `runs`, so that nothing of what ended
+ *  stays for as long as the app runs. */
+export function forget(runs: readonly StartedRun[], lives: Map<string, unknown>, joined: Joined): void {
+  const units = new Set(runs.map((run) => run.unit));
+  const starts = new Set(runs.map((run) => run.start));
+  for (const unit of lives.keys()) if (!units.has(unit)) lives.delete(unit);
+  for (const start of joined.keys()) if (!starts.has(start)) joined.delete(start);
+}
+
 /** Calls `onValue` with the copies, about once a second; `onNoService` where the units cannot be read.
  *  `watchRuns` tells the starts, at once and at each change, and returns the way to stop. */
 export function observeCopies(
@@ -156,6 +165,7 @@ export function observeCopies(
   };
   const stopRuns = watchRuns((next) => {
     runs = next;
+    if (next !== undefined) forget(next, lives, joined);
     for (const run of next ?? []) {
       if (run.unit !== undefined && lives.get(run.unit)?.start !== run.start) lives.set(run.unit, { start: run.start, readings: 0, use: undefined });
     }

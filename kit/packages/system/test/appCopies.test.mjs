@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { observeCopies, readSeen } from "../src/appCopies.ts";
+import { forget, observeCopies, readSeen } from "../src/appCopies.ts";
 import { appStartsKeeper } from "../src/appStarts.ts";
 
 const top = realpathSync(mkdtempSync(join(tmpdir(), "kit-app-copies-test-")));
@@ -229,4 +229,11 @@ test("the desktop keeps the name a start had when it saw it, and no other", asyn
   assert.equal(readSeen(it.places.seenFile).get("seen")?.name, "Maps");
   again.runs([]);
   assert.equal(readFileSync(it.places.seenFile, "utf8"), "{}");
+});
+
+test("nothing is kept of units and starts that have ended", () => {
+  const lives = new Map([["a.service", {}], ["b.service", {}]]);
+  const joined = new Map([["scope-a", {}], ["scope-b", {}]]);
+  forget([{ id: "a", start: "scope-a", unit: "a.service" }], lives, joined);
+  assert.deepEqual([[...lives.keys()], [...joined.keys()]], [["a.service"], ["scope-a"]]);
 });

@@ -57,7 +57,8 @@
 //! one launch, named by the starts of its units: a window is asked where the unit that its
 //! program connected from has one of those starts, read again at the order. Never by the
 //! app, so no other copy of it, nor a later one. Each copy has its own answer on the
-//! order's object, and Task Manager has one order: a new one takes its place.
+//! order's object. As for a piece, a new order takes the place of those of its program that
+//! name one of the same starts, and stands beside the others.
 
 use std::{collections::HashSet, sync::atomic::Ordering, time::Duration};
 
@@ -97,7 +98,7 @@ pub struct Closing {
 #[derive(Debug)]
 pub struct Quitting {
     from: From,
-    /// The apps that a piece named.
+    /// The apps that a piece named, or the starts that Task Manager did.
     ids: Vec<String>,
     asked: Asked,
     /// Those that were asked and whose question was then brought forward: what the person does with them,
@@ -171,7 +172,10 @@ impl Comp {
         if !of_program.any(|c| self.activation.presses.take(&c)) || self.closing.is_some() || self.lock.is_shut() {
             return quit_orders::tell(&order, Word::Refused);
         }
-        self.quit_back(|q| matches!(&q.from, From::Copies { program, .. } if *program == peer.number));
+        // The press may have been on a menu's row, and a dialog comes forward at once.
+        self.menu_goes();
+        let ids: Vec<String> = starts.iter().map(|(_, start)| start.clone()).filter(|start| !start.is_empty()).collect();
+        self.quit_back(|q| matches!(&q.from, From::Copies { program, .. } if *program == peer.number) && q.ids.iter().any(|id| ids.contains(id)));
         let handle = self.dh.backend_handle();
         let mut copies: Vec<(u32, Window)> = Vec::new();
         for w in self.windows().filter(|w| w.alive()) {
@@ -191,7 +195,7 @@ impl Comp {
             quit_orders::tell(&order, if has_window { Word::Asked(copy) } else { Word::NoWindow(copy) });
         }
         let of: Vec<Window> = copies.iter().map(|(_, w)| w.clone()).collect();
-        self.quit_order(From::Copies { order, program: peer.number, copies }, &[], of);
+        self.quit_order(From::Copies { order, program: peer.number, copies }, &ids, of);
     }
 
     fn quit_order(&mut self, from: From, ids: &[String], of: Vec<Window>) {
@@ -259,6 +263,8 @@ impl Comp {
             let has_dialog = |w: &&Window| open.iter().any(|d| parent_of(d).as_ref() == Some(*w));
             let sent: Vec<Window> = others().flat_map(|q| q.asked.windows.iter().filter(|(_, is_asked)| *is_asked).map(|(w, _)| w).chain(q.answering.iter().filter(has_dialog))).cloned().collect();
             let brought: Vec<Window> = others().flat_map(|q| &q.asked.shown).cloned().collect();
+            // (What another order holds is that one's to take back.)
+            let held: Vec<Window> = others().flat_map(|q| q.asked.windows.iter().map(|(w, _)| w).chain(&q.answering)).cloned().collect();
             let order = &mut orders[k];
             for (w, is_asked) in &mut order.asked.windows {
                 *is_asked |= sent.contains(w);
@@ -280,7 +286,7 @@ impl Comp {
                 }
                 !has_question
             });
-            self.quit_stays(order, &open, now);
+            self.quit_stays(order, &held, &open, now);
         }
         orders.retain(|q| {
             let stands = !q.asked.windows.is_empty() || !q.answering.is_empty();
@@ -293,7 +299,7 @@ impl Comp {
     }
 
     /// Gives up the windows of `order` that stand with no dialog for too long, and tells its piece.
-    fn quit_stays(&mut self, order: &mut Quitting, open: &[Window], now: Duration) {
+    fn quit_stays(&mut self, order: &mut Quitting, held: &[Window], open: &[Window], now: Duration) {
         order.answering.retain(|w| open.contains(w));
         let has_dialog = |w: &Window| parent_of(w).is_some() || open.iter().any(|d| parent_of(d).as_ref() == Some(w));
         let asked = order.asked.windows.iter().filter(|(_, is_asked)| *is_asked).map(|(w, _)| (w, NO_DIALOG));
@@ -321,7 +327,7 @@ impl Comp {
         // (The person may be answering inside it: it is not minimized under their hands later.)
         order.asked.minimized.retain(|w| !kept.contains(w));
         // (One whose app is paused has not read its word to close: it is not to close later.)
-        self.close_taken_back(&kept.iter().map(|w| (w.clone(), true)).collect::<Vec<_>>());
+        self.close_taken_back(&kept.iter().filter(|w| !held.contains(w)).map(|w| (w.clone(), true)).collect::<Vec<_>>());
         let who = self.apps_who();
         let mut ids: Vec<&String> = kept
             .iter()

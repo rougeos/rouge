@@ -311,8 +311,8 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"heldWindows","req":4}"#).unwrap(), Request::HeldWindows { req: 4 });
     assert!(Request::decode(r#"{"op":"heldWindows"}"#).is_err());
     let copies = vec![vec!["ab".to_string(), "cd".into()], vec![]];
-    assert_eq!(Request::decode(r#"{"op":"quitCopies","req":6,"copies":[["ab","cd"],[]]}"#).unwrap(), Request::QuitCopies { req: 6, copies });
-    for bad in [r#"{"op":"quitCopies","req":6}"#, r#"{"op":"quitCopies","req":6,"copies":["ab"]}"#, r#"{"op":"quitCopies","req":6,"copies":[["ab",1]]}"#] {
+    assert_eq!(Request::decode(r#"{"op":"quitCopies","req":6,"copies":[["ab","cd"],[]],"within":9}"#).unwrap(), Request::QuitCopies { req: 6, copies, within: 9 });
+    for bad in [r#"{"op":"quitCopies","req":6,"within":9}"#, r#"{"op":"quitCopies","req":6,"copies":["ab"],"within":9}"#, r#"{"op":"quitCopies","req":6,"copies":[["ab",1]],"within":9}"#, r#"{"op":"quitCopies","req":6,"copies":[]}"#] {
         assert!(Request::decode(bad).is_err(), "{bad}");
     }
     assert_eq!(

@@ -31,12 +31,14 @@
     <request name="commit">
       <description summary="the order">
         Takes the person's press. Answered by refused, or by asked or no_window for each copy that
-        was named. Once: later ones are nothing. A program has one order: this takes the place of
-        its last.
+        was named. Once: later ones are nothing. This takes the place of those orders of the same
+        program that name one of the same starts, and stands beside its others.
       </description>
     </request>
     <event name="asked">
-      <description summary="a window of the copy is being asked to close"/>
+      <description summary="a window of the copy is being asked to close">
+        Asked now, or as soon as the question it has open is answered.
+      </description>
       <arg name="copy" type="uint"/>
     </event>
     <event name="no_window">

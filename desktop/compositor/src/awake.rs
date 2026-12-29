@@ -254,10 +254,12 @@ pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
     app_of_group(group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
 }
 
-/// The service manager's id of the start of the unit whose control group `group` is, 32 hex digits:
-/// what it writes on the group's folder. None where it wrote none.
+/// The service manager's id of the start of the unit that the control group `group` is, or is in, 32
+/// hex digits: what it writes on the unit's folder. None where it wrote none.
 pub fn start_of(group: &str, places: &Places) -> Option<String> {
-    let path = places.cgroups.join(group.trim_start_matches('/'));
+    // A program may run in a group below its unit, which has no id of its own.
+    let folder = crate::paused::unit_of(group).map_or(group, |unit| &group[..unit.as_ptr() as usize - group.as_ptr() as usize + unit.len()]);
+    let path = places.cgroups.join(folder.trim_start_matches('/'));
     let path = std::ffi::CString::new(path.into_os_string().into_vec()).ok()?;
     let mut id = [0u8; 33];
     // SAFETY: two C strings and a buffer of the length given.
@@ -650,6 +652,14 @@ mod tests {
             write(bad);
             assert_eq!(read(), None, "{bad}");
         }
+        // A group below a unit has the unit's start.
+        let unit = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-a@2.service";
+        std::fs::create_dir_all(root.join(&unit[1..]).join("below")).unwrap();
+        let folder = std::ffi::CString::new(root.join(&unit[1..]).into_os_string().into_vec()).unwrap();
+        let id = "fedcba9876543210fedcba9876543210";
+        // SAFETY: two C strings and a buffer of the length given.
+        assert_eq!(unsafe { libc::setxattr(folder.as_ptr(), c"user.invocation_id".as_ptr(), id.as_ptr().cast(), id.len(), 0) }, 0);
+        assert_eq!(start_of(&format!("{unit}/below"), &places).as_deref(), Some(id));
         std::fs::remove_dir_all(root).unwrap();
     }
 
