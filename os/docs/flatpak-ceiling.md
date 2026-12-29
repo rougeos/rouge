@@ -47,7 +47,11 @@ granted, this included, and a product image has none yet. A grant only raises
 the limit: the override for every app resets the folders an app asks for, so
 the image also gives Software the socket in an override of its own
 (`/usr/share/rouge/flatpak/overrides/com.rougeos.Store`), which also takes
-away the person's folder: Software gets the socket and no file of theirs. What a
+away the person's folder: Software gets the socket and no file of theirs. The
+TEST image brings a second one, from `test/flatpak-ceiling.bst`, as the decoder is
+in that image only: the video player's (`com.rougeos.Videos`,
+`os/files/test-flatpak/media-grant`, T2628), the decoder's socket to read, with an
+override of its own that gives that and takes nothing away. What a
 person allowed is asked of `rouge-answers` at each start, never read from a
 file. Without an answer within 5 seconds nothing is added.
 
@@ -139,11 +143,12 @@ How each is applied:
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
 - `filesystem`, under `xdg-run`: only the names of a short list, each with
   what is under it (T2403). The list is compiled into Flatpak, and today
-  has one name:
+  has two names:
 
   | Name | What is there |
   | --- | --- |
   | `rouge-apps` | the sockets of the [apps service](apps-service.md), which looks at who calls and refuses an app that is not to use it |
+  | `rouge-media` | the socket of the [video and AAC decoder](../services/media/README.md), which looks at who calls and gives each app a share of its own |
 
   Everything else there is given to no app: the sockets of other programs,
   the sound system's among them; `xdg-run/app`, where each app has a folder

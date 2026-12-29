@@ -30,6 +30,7 @@ APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
 KEPT_CHECKS = 16  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
+MEDIA_GRANT = os.path.join(HERE, "media-grant-guest.py")
 APPS_CHECKS = 87  # so that one that is not reached fails
 SOFTWARE_CHECKS = 12
 
@@ -733,6 +734,27 @@ def judge_bus_limits(said, page):
         "the bus goes on for others": (m.get("other_answers") is True and m.get("new_answers") is True
                                        and m.get("pid") not in (None, "0", "") and m.get("pid") == m.get("pid_after")),
     }
+
+
+def f36_media(b):
+    """F36 (T2628): the video player's way to the system's decoder, and nobody
+    else's (os/tests/media-grant-guest.py)."""
+    b.push(MEDIA_GRANT, "/run/ag/media.py")
+    b.push(APPS_SOFTWARE, "/run/ag/software.py")
+    rc, out = b.run("python3 /run/ag/media.py u1 2>/run/ag/media.err", timeout=1200)
+    try:
+        rows = last_json(out)["media"]
+    except (ValueError, KeyError):
+        _, err = b.run("tail -c 3000 /run/ag/media.err", timeout=60)
+        rows = {"harness error": [False, out[-2000:] + "\n" + err]}
+    record("F36", "The video player reaches the system's decoder, and no other app does",
+           "with a stand-in for com.rougeos.Videos among the image's own apps: the image's grant and override give it "
+           "the decoder's socket to read; a stream it opens is answered, by a decoder that starts at that connection; "
+           "asking for the whole folder too, it cannot write, replace or remove anything there; another app that asks "
+           "for the socket in its metadata, by flatpak run or by the person's override gets nothing; a line of the "
+           "ceiling with a name that only begins like the listed one is refused",
+           len(rows) == 7 and all(ok for ok, _ in rows.values()),
+           ", ".join(f"{k}: {ok}" for k, (ok, _) in rows.items()) + "\n" + json.dumps(rows, indent=1)[:9000])
 
 
 def part_fp():
@@ -1497,6 +1519,7 @@ def part_fp():
            not bad and not unjudged and len(s["checks"]) == APPS_CHECKS,
            f"{len(s['checks'])} checks; failed: {bad}" + (f"; not judged, this machine has no default route: {unjudged}" if unjudged else "") + f"\n{s['evidence']}")
     f30_kept(b)
+    f36_media(b)
     f23_secrets(b)
     b.crashscan("0")
     b.poweroff()

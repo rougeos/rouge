@@ -106,6 +106,9 @@ rouge/translate-32.bst  # the translator for 32-bit programs (T2408), a trial: T
 /usr/share/rouge/dev
 /usr/share/rouge/shell.d/dev-strip.shell
 /usr/share/rouge/flatpak/confirmed
+/usr/share/rouge/flatpak/grants/com.rougeos.Videos
+/usr/share/rouge/flatpak/overrides/com.rougeos.Videos
+/usr/lib/tmpfiles.d/rouge-flatpak-media.conf
 /usr/lib/bootc/kargs.d/*rouge-test*
 /usr/lib/modules/*mac80211_hwsim.ko*
 /usr/lib/rouge/keys/TEST-*

@@ -30,7 +30,7 @@ Check the caller (`rouge-peer`), have the libraries loaded, open the files of th
 
 ## Threats
 
-- **Who reaches the socket:** the person's own programs, and a sandboxed app that asks for it.
+- **Who reaches the socket:** the person's own programs, and of the sandboxed apps the video player alone (`com.rougeos.Videos`; `os/docs/flatpak-ceiling.md`).
 - **What it can do that the caller cannot:** nothing is meant to; it is given no file of the person's, only the connection, the journal and its own memory.
 - **What it reads that the caller controls:** every byte: the call, the codec data, the packets. A hostile stream meets FFmpeg's decoders.
 - **When it cannot tell** who calls: the connection is closed.
