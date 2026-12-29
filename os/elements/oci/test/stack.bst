@@ -145,6 +145,8 @@ depends:
 # service, rouge-signin.
 - test/session.bst
 - test/setup-standin.bst
+# The stick's screens until Kit's program is there (T2512).
+- test/installer-screen-standin.bst
 
 (?):
 # Nvidia's driver, as in rouge-nvidia, for the lab's machine (spec 28

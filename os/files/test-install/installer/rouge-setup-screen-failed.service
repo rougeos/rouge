@@ -1,0 +1,23 @@
+# The installer's screen cannot be shown (task T2512): say on terminal 1 what
+# that means for the computer. Started by rouge-setup-screen.service when that
+# gives up, never else. As the screens' user, whom alone the installer answers.
+[Unit]
+Description=The installer's screen cannot be shown
+ConditionKernelCommandLine=rouge.installer=1
+
+[Service]
+# It stays for as long as an installation runs.
+Type=exec
+User=rouge-setup
+# The screen's last lines in the journal, shown on a TEST image only.
+SupplementaryGroups=systemd-journal
+TTYPath=/dev/tty1
+StandardInput=null
+StandardOutput=tty
+StandardError=journal
+ExecStart=/usr/libexec/rouge/installer/rouge-setup-screen-failed
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

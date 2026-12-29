@@ -219,9 +219,17 @@ Started with `rouge.installer=1 systemd.unit=rouge-stick.target noresume systemd
 
 - Only what `/usr/lib/rouge/installer/may-run` names is started: no console sign-in, no SSH, no account service, no machine area, no updater, no network. A generator masks every other unit file of the image, under its name and every alias, so that nothing starts it: not a target, a udev rule, another unit or the message bus.
 - udevd and the kernel do not put RAID, LVM or other sets of disks together, so that a stranger's disks are looked at and never started.
-- The screens are not built yet. A line on the first terminal says so.
+- The screen on the first terminal is our compositor with one program, `/usr/libexec/rouge-installer/program`, as `rouge-setup` with `ROUGE_SETUP=stick`, nobody signed in (`rouge-setup-screen.service`, T2512). Kit's pages are not in the image yet: the TEST image has a stand-in that fills the screen with one colour and writes to the journal what `Watch` and `Probe` answer (`os/files/test-installer-screen-standin`). See "The stick's screen" below.
 - Stopping the service stops an installation between two of its steps: it unmounts, the disk stays unfinished and the run is told as failed. From the last steps on (the disk whole but for its last write) the stop waits.
 - The service `rouge-installer` answers `com.rougeos.Installer` (`/usr/share/rouge/installer/`) on `/run/rouge-installer/installer`, to the screens' user `rouge-setup` alone: `Probe`, `Plan`, `Start`, `Watch`, `Restart`. Nothing that crosses it is a path, an image name, a key or an option. The system it installs is the stick's own, or the one for Nvidia cards that the stick holds beside it (below).
+
+### The stick's screen
+
+- **Its session** is of the class `user-light`: it has the seat and its devices, and no user service manager, which would start units of its own beside the list. The compositor is told the class `greeter`, by which it knows a session of nobody.
+- **The program ends:** the compositor starts it again. It asks `Watch` first and joins what runs; it never sends `Start` again.
+- **The compositor ends:** the unit starts it again. An installation that runs goes on: it is the service's.
+- **The screen cannot be shown** (no picture within 60 s, or the compositor keeps ending, 5 times in 600 s): `rouge-setup-screen-failed.service` says on terminal 1 that nothing was changed, or that an installation runs and, when it has ended, how it ended. It asks the installer's service and says nothing that the service did not. A TEST image shows the screen's last journal lines below.
+- **Not covered:** a program that shows a picture and then ends again and again. The compositor starts it again for good, and no text is written.
 
 **The mode fails closed.** `rouge-stick-generator` (a few lines of shell, which look at the command line and do nothing else on every other start) first writes a `rouge-stick.target` that only says the stick cannot start and switches the computer off, makes `emergency.target` and `rescue.target` lead to the same, and masks every shell and sign-in. Its Python half (`rouge-stick-mask`) masks the rest and, as its last act, removes that target. If it fails in any way, the closed one stays.
 

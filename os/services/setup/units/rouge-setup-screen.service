@@ -1,18 +1,52 @@
-# The stick's first screen. A placeholder: the screens are stage 4 (task
-# T1561 builds the mode and the service they stand on).
+# The installer's screen on the stick (task T2512; os/docs/install.md): the
+# compositor with one program on terminal 1, with nobody signed in, as the
+# setup of a new computer (rouge-setup-first.service). Kit's program draws the
+# pages; until it is in the image, the TEST image has a stand-in.
 [Unit]
-Description=Installer's screen (placeholder)
+Description=Installer's screen
 ConditionKernelCommandLine=rouge.installer=1
+Wants=rouge-installer.socket
+After=rouge-installer.socket systemd-logind.service
+# As the setup's unit: the screen ends itself after 60 s without a frame, and 5
+# such ends fit in 600 s. Then a text says why.
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=rouge-setup-screen-failed.service
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
 User=rouge-setup
-Environment=ROUGE_SETUP=stick
+PAMName=rouge-setup
 TTYPath=/dev/tty1
 StandardInput=null
-StandardOutput=tty
+StandardOutput=journal
 StandardError=journal
-ExecStart=/usr/bin/echo "The installer's screens are not built yet."
+SyslogIdentifier=rouge-setup-screen
+RuntimeDirectory=rouge-installer-screen
+RuntimeDirectoryMode=0700
+# user-light: a session with the seat and its devices, and no user service
+# manager, which would start units of its own beside the stick's list
+# (os/files/test-install/installer/may-run).
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user-light XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge XDG_SEAT=seat0 XDG_VTNR=1
+Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
+Environment=ROUGE_SETUP=stick
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+# A person's recovery key passes through the program's memory: no dump.
+LimitCORE=0
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM
+
+Type=notify
+NotifyAccess=main
+# HOME and the class are given here: PAM sets the user record's home and the
+# session's class over Environment=. The compositor takes a session of nobody
+# by the class greeter.
+ExecStart=/usr/bin/env HOME=/run/rouge-installer-screen XDG_SESSION_CLASS=greeter /usr/libexec/rouge-compositor --start open --no-shell-folders --cursor-theme /usr/share/icons/rouge --shell /usr/libexec/rouge-installer/program
+Restart=always
+RestartSec=200ms
+RestartSteps=5
+RestartMaxDelaySec=10
+TimeoutStartSec=20
+TimeoutStartFailureMode=kill
+TimeoutStopSec=5
