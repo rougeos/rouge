@@ -603,13 +603,13 @@
       "state": "draft",
       "translation": "内存不足，无法打开桌面。"
     },
-    "1-nV0gvL": {
-      "source": "There is not enough memory to open another desktop.",
+    "EwtZxfLv": {
+      "source": "There is not enough memory until someone signs out or closes apps.",
       "where": [
         "src/lockPassword.tsx:35"
       ],
       "state": "draft",
-      "translation": "内存不足，无法打开另一个桌面。"
+      "translation": "内存不足，需要有人退出登录或关闭一些 App。"
     },
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",

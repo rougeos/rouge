@@ -603,13 +603,13 @@
       "state": "draft",
       "translation": "데스크탑을 열기에 메모리가 부족합니다."
     },
-    "1-nV0gvL": {
-      "source": "There is not enough memory to open another desktop.",
+    "EwtZxfLv": {
+      "source": "There is not enough memory until someone signs out or closes apps.",
       "where": [
         "src/lockPassword.tsx:35"
       ],
       "state": "draft",
-      "translation": "다른 데스크탑을 열기에 메모리가 부족합니다."
+      "translation": "누군가 로그아웃하거나 앱을 닫을 때까지 메모리가 부족합니다."
     },
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",

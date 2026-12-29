@@ -538,7 +538,7 @@ def run(work):
             ({"answer": "wrong", "seconds": 0, "password_set": was_set}, "Your password was changed by Eve Quillfeather."),
             ({"answer": "wrong", "seconds": 0}, "Incorrect password. Try again."), ({"answer": "busy"}, "Another check is going on. Try again in a moment."),
             (refused("closing"), "Still signing out. Try again in a moment."),
-            (refused("memory"), "There is not enough memory to open another desktop."), (refused("space"), "There is not enough room to open this account."),
+            (refused("memory"), "There is not enough memory until someone signs out or closes apps."), (refused("space"), "There is not enough room to open this account."),
             *((refused(why), DAMAGED(why)) for why in ("image", "repair", "account")), ({"answer": "failed", "at": "frame"}, "The desktop did not start."),
             *((refused(why), GENERAL) for why in ("error", "request", "moon")),
         ]
@@ -563,6 +563,20 @@ def run(work):
         check("sign-in.says-what-memory-is-short-for", *alone)
         typed("c")
         keys(ESCAPE)
+
+        # A folder that is open with no desktop to bring forward, and a state that this program does not know (T2507).
+        accounts.people = [someone(ANN, "open"), someone(MEI, "moon"), EVERYONE[2]]
+        asked = says(field="Password for Annwyl Ordinary", line="", row=["Annwyl Ordinary", "Meifang Ordinary", TOM])
+        n = len(accounts.tries)
+        keys(ENTER)
+        time.sleep(0.4)
+        did = len(accounts.tries) - n
+        who = [user for user, _ in tries("c", {"answer": "wrong", "seconds": 0})]
+        check("sign-in.an-open-folder-needs-the-password", asked[0] and did == 0 and who == [ANN], {**asked[1], "Return alone": did, "with the password": len(who)})
+        typed("c")
+        keys(ESCAPE)
+        accounts.people = [EVERYONE[0]]
+        says(line="", row=[])
         with_field = heard("Annwyl Ordinary")
         accounts.people = [dict(EVERYONE[0], state="closing")]
         no_field = says(field=None, line="Signing out…")[0] and heard("Annwyl Ordinary")

@@ -609,13 +609,13 @@
       "state": "draft",
       "translation": "Mémoire insuffisante pour ouvrir le bureau."
     },
-    "1-nV0gvL": {
-      "source": "There is not enough memory to open another desktop.",
+    "EwtZxfLv": {
+      "source": "There is not enough memory until someone signs out or closes apps.",
       "where": [
         "src/lockPassword.tsx:35"
       ],
       "state": "draft",
-      "translation": "Mémoire insuffisante pour ouvrir un autre bureau."
+      "translation": "Mémoire insuffisante tant que personne ne ferme sa session ou des apps."
     },
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",

@@ -259,6 +259,11 @@ if (process.argv[2] === "program") {
     assert.deepEqual(saw.map(({ signIn: s }) => [s.hasField, s.canContinue]), [[false, false], [false, true], [false, false], [true, false], [true, false]]);
   });
 
+  test("any state but active is one with a password, also one that is not known (T2507)", async () => {
+    const { saw } = await greeter(...["active", "inactive", "open", "moon", "Active", ""].map(state => ({ field: false, others: true, change: false, people: [{ ...ANN, state }] })));
+    assert.deepEqual(saw.map(({ signIn: s }) => [s.people[0].isSignedIn, s.people[0].isSigningOut, s.canContinue]), [[true, false, true], ...Array(5).fill([false, false, false])]);
+  });
+
   test("a name is one line that can be seen, and two people who read the same are told apart", async () => {
     const names = {
       a: "Ann\n\tExample\u2028", b: "\u202Eelpmaxe\u2069 nnA\u200F", c: "", d: " \u200B\u2066\u3164", e: "Alex Smith", f: "alex\u00A0\u200DＳmith ", g: "Alex Smithe", h: null, i: "H",

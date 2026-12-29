@@ -31,8 +31,8 @@ function cannotMessage({ signIn, between }: LockState, name: string): Text {
     case undefined: return t`The password cannot be checked now.`;
     // Asked for from one's own locked screen, it is the sign-in screen that did not come.
     case "silent": return signIn ? t`${name}’s desktop does not answer.` : t`The sign-in screen does not answer.`;
-    // On one's own locked screen one desktop is open.
-    case "memory": return signIn?.people.every(p => !p.isSignedIn) ? t`There is not enough memory to open the desktop.` : t`There is not enough memory to open another desktop.`;
+    // Beside a desktop that is open, as one's own is on a locked screen, somebody can make room. No name, and no app's.
+    case "memory": return signIn?.people.every(p => !p.isSignedIn) ? t`There is not enough memory to open the desktop.` : t`There is not enough memory until someone signs out or closes apps.`;
     case "space": return t`There is not enough room to open this account.`;
     // The word is the short code for whoever helps.
     case "image":

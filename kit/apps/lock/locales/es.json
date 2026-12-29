@@ -609,13 +609,13 @@
       "state": "draft",
       "translation": "No hay memoria suficiente para abrir el escritorio."
     },
-    "1-nV0gvL": {
-      "source": "There is not enough memory to open another desktop.",
+    "EwtZxfLv": {
+      "source": "There is not enough memory until someone signs out or closes apps.",
       "where": [
         "src/lockPassword.tsx:35"
       ],
       "state": "draft",
-      "translation": "No hay memoria suficiente para abrir otro escritorio."
+      "translation": "No hay memoria suficiente hasta que alguien cierre la sesión o algunas apps."
     },
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",

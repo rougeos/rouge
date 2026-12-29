@@ -606,13 +606,13 @@
       "state": "draft",
       "translation": "Zu wenig Speicher, um den Schreibtisch zu öffnen."
     },
-    "1-nV0gvL": {
-      "source": "There is not enough memory to open another desktop.",
+    "EwtZxfLv": {
+      "source": "There is not enough memory until someone signs out or closes apps.",
       "where": [
         "src/lockPassword.tsx:35"
       ],
       "state": "draft",
-      "translation": "Zu wenig Speicher für einen weiteren Schreibtisch."
+      "translation": "Zu wenig Speicher, bis sich jemand abmeldet oder Apps schließt."
     },
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",

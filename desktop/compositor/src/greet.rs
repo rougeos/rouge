@@ -214,7 +214,8 @@ impl Greet {
         self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.state == "closing")
     }
 
-    /// Whether the chosen person is signed in. (Not while this screen signs them in.)
+    /// Whether the chosen person is signed in, with a desktop that can be brought forward. (Not while this screen
+    /// signs them in.) That word alone says so: with any other, one that is not known too, the password is asked for.
     fn is_in(&self) -> bool {
         !self.runs() && self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.state == "active")
     }
@@ -679,6 +680,18 @@ mod tests {
         g.list_is(l);
         assert!(!g.is_in());
         assert!(g.choose(Way::Before) && g.is_in());
+    }
+
+    #[test]
+    fn any_state_but_active_is_one_with_a_password() {
+        // `open`: their folder is open, and there is no desktop to bring forward (T2507). The rest no service says.
+        for state in ["inactive", "open", "moon", "Active", "active ", ""] {
+            let mut l = list(&["ann"], None);
+            l.accounts[0].state = state.into();
+            let mut g = Greet::default();
+            g.list_is(l);
+            assert_eq!((g.is_in(), g.has_field(), g.is_closing()), (false, true, false), "{state:?}");
+        }
     }
 
     #[test]

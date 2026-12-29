@@ -15,7 +15,8 @@
 //! - **Every start is a locked one**, after a crash too, with nothing written
 //!   down about it. It opens once as it comes to the front after a sign-in, by
 //!   the account service's word (between.rs, `is_told_open`), or at the first time by the
-//!   permission that a service leaves which does not know that word (`Permit`).
+//!   permission that a service leaves which does not say that word (`Permit`: it
+//!   stays until no image has the change between people switched off, T2507).
 //! - **Who had the keyboard** is kept as it is while a layer surface holds it
 //!   exclusively (`Comp::focus_return`), and has it again as the lock opens.
 //!
