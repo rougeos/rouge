@@ -10,6 +10,11 @@ org.rouge.Test.Bits32, which carries 32-bit programs and asks for nothing.
     t32.py USER DEVICE      a trial: DEVICE holds a tar of 32-bit programs and
                             of a newer translator, made by
                             os/translate-32/tests/sandbox.sh
+    t32.py USER window DEVICE
+                    the trial's window: starts USER's desktop and, in it, the
+                    32-bit program with a window, and returns while it shows
+    t32.py USER window-end
+                    reads what that program wrote, and ends it and the switch
 
 Prints one JSON object on its last line.
 """
@@ -66,7 +71,7 @@ def inside(name, *args):
     return f"timeout -k 5 {SECONDS} flatpak run --cwd=/tmp --command=/app/bin/{name} {APP} {' '.join(args)}"
 
 
-def install(user, programs):
+def install(user, programs, context=""):
     """Makes the repository and the app with these files (path under the
     app's /app: source), and installs it for the person."""
     rc, out = sh(f"bash {HERE}/flatpak-repo.sh {WORK}/repo-dir")
@@ -81,7 +86,7 @@ def install(user, programs):
     arch = sh("flatpak --default-arch")[1]
     with open(f"{app}/metadata", "w") as f:
         f.write(f"[Application]\nname={APP}\nruntime=org.rouge.Test.Platform/{arch}/1\n"
-                f"sdk=org.rouge.Test.Platform/{arch}/1\ncommand=true\n")
+                f"sdk=org.rouge.Test.Platform/{arch}/1\ncommand=true\n{context}")
     gpg = f"--gpg-homedir={WORK}/repo-dir/gnupg"
     rc, out = sh(f"key=$(GNUPGHOME={WORK}/repo-dir/gnupg gpg --batch --with-colons --list-secret-keys | "
                  f"awk -F: '/^fpr:/ {{ print $10; exit }}'); flatpak build-export --gpg-sign=$key {gpg} "
@@ -188,6 +193,46 @@ def trial(user, device, out):
     out["off-after"] = run(user, inside(names[0]))
 
 
+def window(user, device, out):
+    """A 32-bit program with a window, in the person's desktop."""
+    tar = f"{WORK}/window-tar"
+    os.makedirs(tar, exist_ok=True)
+    rc, said = sh(f"tar -C {tar} -xf {shlex.quote(device)} && chmod -R a+rX {WORK}")
+    if rc:
+        raise RuntimeError(f"the tar: {said}")
+    files = {f"lib/i386-linux-gnu/{n}": f"{tar}/window/lib/{n}" for n in os.listdir(f"{tar}/window/lib")}
+    files["bin/window"] = f"{tar}/window/window"
+    out["libraries"] = sorted(os.listdir(f"{tar}/window/lib"))
+    # The one thing the app asks for.
+    install(user, files, "\n[Context]\nsockets=wayland;\n")
+    out["asks"] = run(user, f"flatpak info --user --show-permissions {APP}")
+    sh(f"mount --bind {tar}/translator {TRANSLATOR}")
+    out["desktop"] = list(sh(f"rouge-session start {user}"))
+    out["installed-at"] = int(time.time())
+    command = f"flatpak run --env=SECONDS_SHOWN=600 --command=/app/bin/window {APP}"
+    out["off"] = run(user, f"timeout -k 5 {SECONDS} {command}")
+    out["start"] = switch(True)
+    out["launch"] = run(user, f"systemd-run --user --unit=t32-window -p StandardOutput=file:%h/window.txt "
+                              f"-p StandardError=file:%h/window.txt {command}")
+    for _ in range(60):
+        out["said"] = run(user, "cat ~/window.txt")
+        if "drawn" in out["said"] or "exit 0" not in out["said"]:
+            break
+        time.sleep(1)
+    # The frame is told before the pointer and the panels around it have settled.
+    time.sleep(5)
+    out["programs"] = sh(f"ps -u {user} -o pid=,args= | grep -i '[b]in/window'")[1]
+
+
+def window_end(user, out):
+    out["said"] = run(user, "cat ~/window.txt")
+    out["state"] = run(user, "systemctl --user is-active t32-window")
+    run(user, "systemctl --user stop t32-window")
+    out["stop"] = switch(False)
+    out["journal"] = journal(int(time.time()) - 900)
+    sh(f"umount {TRANSLATOR}")
+
+
 def main():
     user, out = sys.argv[1], {}
     os.makedirs(WORK, exist_ok=True)
@@ -195,14 +240,20 @@ def main():
     try:
         # The person's service manager, through which each command of theirs runs.
         out["manager"] = fg.manager(user)["state"]
-        if len(sys.argv) > 2:
+        if sys.argv[2:3] == ["window"]:
+            window(user, sys.argv[3], out)
+        elif sys.argv[2:3] == ["window-end"]:
+            window_end(user, out)
+        elif len(sys.argv) > 2:
             trial(user, sys.argv[2], out)
         else:
             row(user, out)
     except Exception as e:  # noqa: BLE001 - reported to the host
         out["harness_error"] = f"{type(e).__name__}: {e}"
     finally:
-        sh(f"systemctl stop {UNIT}")
+        # The window stays for its picture.
+        if sys.argv[2:3] != ["window"]:
+            sh(f"systemctl stop {UNIT}")
     print(json.dumps(out))
 
 

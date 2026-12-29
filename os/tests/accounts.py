@@ -2017,8 +2017,12 @@ def part_t32():
         disk = os.path.join(A.work, "trial.raw")
         shutil.copyfile(trial, disk)
         os.truncate(disk, (os.path.getsize(disk) + 1048575) // 1048576 * 1048576)
+        # A screen and a way to take its picture, for the trial's window; a socket path has a length limit.
+        qsock = os.path.join(tempfile.mkdtemp(prefix="t32-"), "qmp.sock")
+        atexit.register(shutil.rmtree, os.path.dirname(qsock), True)
         b.extra_args = ["-drive", f"file={disk},format=raw,if=none,id=t32,readonly=on",
-                        "-device", "virtio-blk-pci,drive=t32,serial=t32"]
+                        "-device", "virtio-blk-pci,drive=t32,serial=t32", "-vga", "none",
+                        "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
     b.boot()
     for name, dst in (("flatpak-guest.py", "fg.py"), ("flatpak-repo.sh", "flatpak-repo.sh"),
                       ("translate-32-guest.py", "g40.py"), ("translate-32-sandbox-guest.py", "t32.py")):
@@ -2042,6 +2046,18 @@ def part_t32():
             r = {"harness_error": out[-4000:]}
         record("TS2", "The trial: the translator's test programs in the sandbox", "recorded, not judged",
                "error" if "harness_error" in r else "recorded", json.dumps(r, indent=1))
+        r = {}
+        for step, args in (("shown", "window /dev/disk/by-id/virtio-t32"), ("end", "window-end")):
+            _, out = b.run(f"python3 -I -B /run/ag/t32.py u1 {args} 2>/run/ag/t32.err", timeout=900)
+            try:
+                r[step] = last_json(out)
+            except ValueError:
+                r[step] = {"harness_error": out[-4000:]}
+            if step == "shown":
+                picture = os.path.join(os.path.abspath(A.out), "t32-window.png")
+                qmp(qsock, "screendump", {"filename": picture, "format": "png"})
+        record("TS3", "The trial: a 32-bit program with a window in the sandbox", "recorded, not judged",
+               "error" if any("harness_error" in v for v in r.values()) else "recorded", json.dumps(r, indent=1))
     b.poweroff()
 
 
