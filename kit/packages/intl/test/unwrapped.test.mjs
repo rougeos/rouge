@@ -12,7 +12,7 @@ test("the level is decided by where the file is", () => {
   assert.equal(unwrappedLevel(LIB), "error");
   assert.equal(unwrappedLevel(APP), "warning");
   assert.equal(unwrappedLevel("/kit/packages/components/src/Button.canvas.tsx"), undefined);
-  assert.equal(unwrappedLevel("/kit/apps/tasks/src/tasks.canvas.tsx"), undefined);
+  assert.equal(unwrappedLevel("/tools/tasks/src/tasks.canvas.tsx"), undefined);
   assert.equal(unwrappedLevel("/kit/packages/components/test/app/demo.tsx"), undefined);
   assert.equal(unwrappedLevel("/kit/apps/canvas/entries/lab.tsx"), undefined);
 });

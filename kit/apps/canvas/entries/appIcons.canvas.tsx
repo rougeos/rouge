@@ -10,20 +10,20 @@ import { Column, Row, Table, type TableColumn } from "@rouge-kit/components";
 import { approvedIcon, approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
 import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { DockBar } from "../../shell-dock/src/dockBar.tsx";
-import { surfaceHeight } from "../../shell-dock/src/dockGeometry.ts";
-import type { DockApp } from "../../shell-dock/src/dockRow.ts";
-import { useDockApps } from "../../shell-dock/src/useDockApps.ts";
-import { useDockFolders } from "../../shell-dock/src/useDockFolders.ts";
-import { LauncherPanel } from "../../shell-launcher/src/launcherPanel.tsx";
-import { useAppCommands } from "../../shell-launcher/src/useAppCommands.ts";
-import { useIconsAhead } from "../../shell-launcher/src/useIconsAhead.ts";
-import { useLauncherApps } from "../../shell-launcher/src/useLauncherApps.ts";
-import { NoticeBanner } from "../../shell-notices/src/noticeBanner.tsx";
-import { noticeView } from "../../shell-notices/src/noticeView.ts";
-import { QuestionCard } from "../../shell-questions/src/questionCard.tsx";
-import { useQuestionIcon } from "../../shell-questions/src/useQuestionIcon.ts";
-import { SwitcherRow } from "../../shell-switcher/src/switcherRow.tsx";
+import { DockBar } from "../../../../desktop/apps/shell-dock/src/dockBar.tsx";
+import { surfaceHeight } from "../../../../desktop/apps/shell-dock/src/dockGeometry.ts";
+import type { DockApp } from "../../../../desktop/apps/shell-dock/src/dockRow.ts";
+import { useDockApps } from "../../../../desktop/apps/shell-dock/src/useDockApps.ts";
+import { useDockFolders } from "../../../../desktop/apps/shell-dock/src/useDockFolders.ts";
+import { LauncherPanel } from "../../../../desktop/apps/shell-launcher/src/launcherPanel.tsx";
+import { useAppCommands } from "../../../../desktop/apps/shell-launcher/src/useAppCommands.ts";
+import { useIconsAhead } from "../../../../desktop/apps/shell-launcher/src/useIconsAhead.ts";
+import { useLauncherApps } from "../../../../desktop/apps/shell-launcher/src/useLauncherApps.ts";
+import { NoticeBanner } from "../../../../desktop/apps/shell-notices/src/noticeBanner.tsx";
+import { noticeView } from "../../../../desktop/apps/shell-notices/src/noticeView.ts";
+import { QuestionCard } from "../../../../desktop/apps/shell-questions/src/questionCard.tsx";
+import { useQuestionIcon } from "../../../../desktop/apps/shell-questions/src/useQuestionIcon.ts";
+import { SwitcherRow } from "../../../../desktop/apps/shell-switcher/src/switcherRow.tsx";
 
 //
 // Types.

@@ -9,8 +9,8 @@ use crate::numbers as n;
 use crate::requests::time::{read_long_time, read_time};
 use crate::requests::{halves, wide, Args};
 use crate::signals::{
-    change_action, change_mask, info_for_program, info_from_program, set_alternate_stack, stack_for_program,
-    Action, LAST,
+    change_action, change_mask, info_for_program, info_from_program, kept_set, set_alternate_stack,
+    stack_for_program, take_kept, Action, LAST,
 };
 use crate::{ask, own};
 
@@ -98,19 +98,32 @@ pub fn set_oldest_mask(thread: &'static Thread, [mask, ..]: Args) -> Answer {
     change_mask(thread, SET, Some(mask as u64)).map(|before| before as u32 as i64)
 }
 
-pub fn old_pending(_: &'static Thread, [to, ..]: Args) -> Answer {
+pub fn old_pending(thread: &'static Thread, [to, ..]: Args) -> Answer {
     let mut set = 0u64;
     own!(n::RT_SIGPENDING, &mut set, SET_SIZE)?;
+    set |= kept_set(thread);
     guest::write(to, &(set as u32)).map(|_| 0)
 }
 
-/// The set is the third value; the first two mean nothing.
-pub fn old_wait(thread: &'static Thread, [_, _, mask, ..]: Args) -> Answer {
-    ask!(thread, n::RT_SIGSUSPEND, &(mask as u64), SET_SIZE)
+/// Those that the translator keeps itself are pending too.
+pub fn pending(thread: &'static Thread, [to, size, ..]: Args) -> Answer {
+    if size > SET_SIZE {
+        return Err(EINVAL);
+    }
+    let mut set = 0u64;
+    own!(n::RT_SIGPENDING, &mut set, SET_SIZE)?;
+    set |= kept_set(thread);
+    guest::write_bytes(to, &set.to_le_bytes()[..size as usize]).map(|_| 0)
 }
 
 fn wait_for(thread: &Thread, set: u32, info: u32, limit: Option<Timespec64>, size: u32) -> Answer {
     has_right_size(size)?;
+    if kept_set(thread) != 0 {
+        if let Some(kept) = take_kept(thread, guest::read::<U64>(set)?.get()) {
+            guest::write_if(info, &info_for_program(&kept))?;
+            return Ok(kept.signal as i64);
+        }
+    }
     let mut found = SignalInfo64::zero();
     let signal = ask!(thread, n::RT_SIGTIMEDWAIT, set, &mut found, limit.as_ref(), size)?;
     guest::write_if(info, &info_for_program(&found))?;

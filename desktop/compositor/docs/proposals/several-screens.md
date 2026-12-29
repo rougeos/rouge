@@ -194,6 +194,23 @@ Q166's measurement, and what cannot be avoided goes on T121's list.
 **The bound proposed for step 2:** a window that animates on the first screen misses no more than
 one refresh when a second screen comes or goes, and never shows black.
 
+**Held by the check** (T121, D171; `test/screens-check.py`, about 55 s of its step). On a virtual
+card a second monitor comes and goes three times while the first shows a picture that changes at
+every refresh. By the kernel's record the first screen's CRTC is never switched off or on, so no mode
+is set there, and it misses at most one refresh each time. With the switch off, as in the image
+today, the second monitor is not lit and the card is not touched.
+
+**What the virtual card cannot show**, to be measured on real hardware:
+
+- a link that retrains, or a probe of a monitor that takes long and holds the card meanwhile;
+- clocks or memory bandwidth that screens share, where lighting one may force a mode set on another,
+  or be refused (the refusals are only planted);
+- what a real driver does of its own on a hotplug, or in the check of our commit that names the new
+  screen alone; Nvidia's driver among them;
+- a dock or a DisplayPort hub (several monitors on one link), and a monitor whose modes or EDID
+  change while it stays connected;
+- a black frame or a flicker that the monitor shows while the kernel's record is whole.
+
 **Events.** The kernel's notice only says "something changed". We read the connectors again, compare,
 and act on the difference. While one change is under way the next waits, and only the latest state
 counts, so a loose cable cannot pile up work.

@@ -9,26 +9,46 @@ use super::thread::{Thread, NO_VECTORS};
 pub const CODE_SEGMENT: u16 = 0x23;
 pub const DATA_SEGMENT: u16 = 0x2b;
 
-/// What a segment register is loaded with: the flat segment, or none.
-fn number_and_base(base: Option<u32>) -> (u32, u64) {
-    base.map_or((0, 0), |base| (DATA_SEGMENT as u32, base as u64))
-}
-
-/// A segment register loaded with a number loses its base, so the base is written after it.
-pub fn set_gs(base: Option<u32>) {
-    let (number, base) = number_and_base(base);
+/// A segment register loaded with a number gets that segment's base, so another base is written after it.
+/// The number must be one that can be loaded (`is_loadable`).
+pub fn set_gs(number: u16, base: Option<u32>) {
     // SAFETY: neither we nor the kernel use %gs in 64-bit code of a program.
-    unsafe {
-        asm!("mov {0:e}, %gs", "wrgsbase {1}", in(reg) number, in(reg) base, options(att_syntax, nostack))
-    };
+    unsafe { asm!("mov {0:e}, %gs", in(reg) number as u32, options(att_syntax, nostack)) };
+    if let Some(base) = base {
+        // SAFETY: as above.
+        unsafe { asm!("wrgsbase {}", in(reg) base as u64, options(att_syntax, nostack)) };
+    }
 }
 
-pub fn set_fs(base: Option<u32>) {
-    let (number, base) = number_and_base(base);
+pub fn set_fs(number: u16, base: Option<u32>) {
     // SAFETY: this program has no data of its own behind %fs.
+    unsafe { asm!("mov {0:e}, %fs", in(reg) number as u32, options(att_syntax, nostack)) };
+    if let Some(base) = base {
+        // SAFETY: as above.
+        unsafe { asm!("wrfsbase {}", in(reg) base as u64, options(att_syntax, nostack)) };
+    }
+}
+
+/// Whether a data register takes this number: none, or a segment that is there, of data or of code that
+/// may be read. The program may have segments of its own (`modify_ldt`).
+pub fn is_loadable(number: u16) -> bool {
+    if number <= 3 {
+        return true;
+    }
+    let (rights, is_known): (u32, u8);
+    // SAFETY: only looks the number up.
     unsafe {
-        asm!("mov {0:e}, %fs", "wrfsbase {1}", in(reg) number, in(reg) base, options(att_syntax, nostack))
+        asm!("lar {number:e}, {rights:e}", "setz {known}", number = in(reg) number as u32,
+            rights = inout(reg) 0u32 => rights, known = out(reg_byte) is_known,
+            options(att_syntax, nostack, nomem))
     };
+    const THERE: u32 = 1 << 15;
+    const OF_A_PROGRAM: u32 = 1 << 12;
+    const CODE: u32 = 1 << 11;
+    const READABLE_CODE: u32 = 1 << 9;
+    is_known != 0
+        && rights & (THERE | OF_A_PROGRAM) == THERE | OF_A_PROGRAM
+        && (rights & CODE == 0 || rights & READABLE_CODE != 0)
 }
 
 /// The number in the register, without its base.
@@ -80,6 +100,8 @@ const HEADER: usize = 64;
 /// The control word of the unit for vectors as a program starts with it.
 const VECTOR_CONTROL: u32 = 0x1f80;
 const SUMS_CONTROL: u16 = 0x37f;
+/// Bits that the processor does not have would be refused.
+const VECTOR_CONTROL_BITS: u32 = 0xffff;
 
 /// Room for all of `PARTS`.
 const STATE_ROOM: usize = 2816;
@@ -104,6 +126,12 @@ impl Default for StateBuffer {
 
 static OUR_PARTS: AtomicU32 = AtomicU32::new(0);
 static OUR_SIZE: AtomicU32 = AtomicU32::new(0);
+/// Every part that the kernel has switched on, and how long the state with all of them is: its own
+/// frames are so.
+static ALL_PARTS: AtomicU32 = AtomicU32::new(0);
+static ALL_SIZE: AtomicU32 = AtomicU32::new(0);
+/// Where each part ends.
+static PART_ENDS: [AtomicU32; 8] = [const { AtomicU32::new(0) }; 8];
 
 /// Finds out what this processor has, and how long its state is. Once, at the start.
 pub fn learn() {
@@ -114,7 +142,10 @@ pub fn learn() {
         return;
     }
     // SAFETY: the processor has the instruction, as it just said.
-    let switched_on = unsafe { read_switched_on() } as u32 & PARTS;
+    let all = unsafe { read_switched_on() } as u32;
+    ALL_PARTS.store(all, Ordering::Relaxed);
+    ALL_SIZE.store(__cpuid_count(0xd, 0).ebx, Ordering::Relaxed);
+    let switched_on = all & PARTS;
     let (mut parts, mut size) = (0b11, FIRST_PART + HEADER);
     for part in 2..8 {
         if switched_on & 1 << part != 0 {
@@ -122,6 +153,7 @@ pub fn learn() {
             let end = (place.eax + place.ebx) as usize;
             if end <= STATE_ROOM {
                 parts |= 1 << part;
+                PART_ENDS[part as usize].store(end as u32, Ordering::Relaxed);
                 size = size.max(end);
             }
         }
@@ -191,6 +223,9 @@ pub fn save_state(thread: &Thread) -> &[u8] {
         with_vectors!(thread, "xsave64 ({state})", state = in(reg) buffer.bytes.as_mut_ptr(),
             in("eax") parts, in("edx") 0)
     };
+    // The two oldest units are always said to be there: a handler that knows nothing of the header may
+    // change them.
+    buffer.bytes[FIRST_PART] |= 0b11;
     let words = [LONG_STATE, size as u32 + 4, parts, 0, size as u32];
     for (i, word) in words.iter().enumerate() {
         put(&mut buffer.bytes, WORDS_AT + 4 * i, &word.to_le_bytes());
@@ -206,33 +241,88 @@ pub fn length_of(first: &[u8; FIRST_PART]) -> usize {
     }
 }
 
-/// The state that a program's handler gives back: `read` copies from the program's memory, at an offset
-/// in the state. `false` when it is not a state.
+/// Before the state in a 32-bit program's frame stands the oldest unit's in its first form.
+pub const OLD_PART: usize = 112;
+const OLD_USED: usize = 108;
+
+/// How long a state with these parts is at least.
+fn length_with(parts: u32) -> usize {
+    let ends = (2..8).filter(|part| parts & 1 << part != 0);
+    ends.map(|part| PART_ENDS[part].load(Ordering::Relaxed) as usize).fold(FIRST_PART + HEADER, usize::max)
+}
+
+/// The state that a program's handler gives back, taken as the kernel takes it from a 32-bit program:
+/// `read` copies from the program's memory, at an offset from where the frame says it lies. `false` when
+/// it is not a state, and nothing is loaded.
 pub fn load_state(thread: &Thread, read: impl Fn(usize, &mut [u8]) -> bool) -> bool {
     let (ours, room) = (OUR_PARTS.load(Ordering::Relaxed), OUR_SIZE.load(Ordering::Relaxed) as usize);
     // SAFETY: as in `save_state`.
     let buffer = unsafe { &mut *thread.state_buffer.get() };
-    if !read(0, &mut buffer.bytes[..FIRST_PART]) {
+    let mut old = [0u8; OLD_USED];
+    if !read(0, &mut old) || !read(OLD_PART, &mut buffer.bytes[..FIRST_PART]) {
         return false;
     }
-    let long = ours != 0 && number(&buffer.bytes, WORDS_AT) == LONG_STATE;
-    let given = (number(&buffer.bytes, WORDS_AT + 16) as usize).min(room);
-    if long && given >= FIRST_PART + HEADER {
-        if !read(FIRST_PART, &mut buffer.bytes[FIRST_PART..given]) {
+    // The whole state only when the kernel's words and both marks agree; else the first 512 bytes count,
+    // and every later part starts afresh.
+    let length = number(&buffer.bytes, WORDS_AT + 16) as usize;
+    let mut is_long = ours != 0
+        && number(&buffer.bytes, WORDS_AT) == LONG_STATE
+        && (FIRST_PART + HEADER..=ALL_SIZE.load(Ordering::Relaxed) as usize).contains(&length)
+        && number(&buffer.bytes, WORDS_AT + 4) as usize >= length + 4;
+    if is_long {
+        let mut end = [0; 4];
+        if !read(OLD_PART + length, &mut end) {
             return false;
         }
-        buffer.bytes[given..room.max(given)].fill(0);
-        // The parts there are, and nothing else in the header: the processor refuses a wrong one.
-        let present = number(&buffer.bytes, FIRST_PART) & ours & number(&buffer.bytes, WORDS_AT + 8);
-        buffer.bytes[FIRST_PART..FIRST_PART + HEADER].fill(0);
-        put(&mut buffer.bytes, FIRST_PART, &present.to_le_bytes());
-    } else {
-        // Only the first 512 bytes: the units for sums, and the vectors' lower halves.
-        buffer.bytes[FIRST_PART..room.max(FIRST_PART + HEADER)].fill(0);
-        put(&mut buffer.bytes, FIRST_PART, &(ours & 0b11).to_le_bytes());
+        is_long = u32::from_le_bytes(end) == LONG_STATE_END;
     }
+    let present = if is_long {
+        let parts = number(&buffer.bytes, WORDS_AT + 8) & ours;
+        // What lies past our room are parts that we do not give back.
+        let used = length.min(room);
+        if length < length_with(parts) || !read(OLD_PART + FIRST_PART, &mut buffer.bytes[FIRST_PART..used]) {
+            return false;
+        }
+        buffer.bytes[used..].fill(0);
+        // A header that the processor would refuse.
+        let header = &buffer.bytes[FIRST_PART..FIRST_PART + HEADER];
+        if number(header, 0) & !ALL_PARTS.load(Ordering::Relaxed) != 0
+            || header[4..].iter().any(|&byte| byte != 0)
+        {
+            return false;
+        }
+        number(header, 0) & parts
+    } else {
+        buffer.bytes[FIRST_PART..].fill(0);
+        ours & 0b11
+    };
+    if number(&buffer.bytes, VECTOR_CONTROL_AT) & !VECTOR_CONTROL_BITS != 0 {
+        return false;
+    }
+    if ours != 0 {
+        put(&mut buffer.bytes, FIRST_PART, &present.to_le_bytes());
+    }
+    take_old(&mut buffer.bytes, &old);
     restore(thread, buffer);
     true
+}
+
+/// Puts what the oldest form says over the later one: in a 32-bit program's frame it is what counts.
+fn take_old(state: &mut [u8], old: &[u8; OLD_USED]) {
+    // Control and status.
+    put(state, 0, &old[0..2]);
+    put(state, 2, &old[4..6]);
+    // One bit for each register that holds something, in place of two.
+    let tags = u16::from_le_bytes([old[8], old[9]]);
+    let used = (0..8).filter(|i| tags >> (2 * i) & 3 != 3).fold(0u16, |used, i| used | 1 << i);
+    put(state, 4, &used.to_le_bytes());
+    // The last instruction and what it touched.
+    put(state, 6, &old[18..20]);
+    put(state, 8, &(number(old, 12) as u64).to_le_bytes());
+    put(state, 16, &(number(old, 20) as u64).to_le_bytes());
+    for i in 0..8 {
+        put(state, 32 + 16 * i, &old[28 + 10 * i..][..10]);
+    }
 }
 
 /// As a program starts with it; a handler starts so too.
@@ -272,8 +362,6 @@ pub unsafe fn clean_in_frame(state: u64) {
 
 fn restore(thread: &Thread, buffer: &mut StateBuffer) {
     let parts = OUR_PARTS.load(Ordering::Relaxed);
-    // Bits that the processor does not have would be refused.
-    const VECTOR_CONTROL_BITS: u32 = 0xffff;
     let control = number(&buffer.bytes, VECTOR_CONTROL_AT) & VECTOR_CONTROL_BITS;
     put(&mut buffer.bytes, VECTOR_CONTROL_AT, &control.to_le_bytes());
     let state = buffer.bytes.as_ptr();

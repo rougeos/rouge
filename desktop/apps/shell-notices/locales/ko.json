@@ -1,0 +1,382 @@
+{
+  "language": "ko",
+  "messages": {
+    "DXyUul3I": {
+      "source": "Notification banners",
+      "where": [
+        "src/bannerList.tsx:82"
+      ],
+      "state": "draft",
+      "unsure": "Said by a screen reader only: the area where banners show.",
+      "translation": "알림 배너"
+    },
+    "Thry0Gri": {
+      "source": "{$appName}: {$title}",
+      "where": [
+        "src/noticeCard.tsx:419"
+      ],
+      "state": "draft",
+      "translation": "{$appName}: {$title}"
+    },
+    "bUW6N8vR": {
+      "source": "Open {$appName}: {$title}",
+      "where": [
+        "src/noticeCard.tsx:439"
+      ],
+      "state": "draft",
+      "translation": "{$appName} 열기: {$title}"
+    },
+    "hzS5fUmf": {
+      "source": "{$title}. {$body}",
+      "where": [
+        "src/noticeCard.tsx:443"
+      ],
+      "state": "draft",
+      "translation": "{$title}. {$body}"
+    },
+    "OtVxO6BY": {
+      "source": "Close {$title}",
+      "where": [
+        "src/noticeCard.tsx:451",
+        "src/noticeCard.tsx:461"
+      ],
+      "state": "draft",
+      "translation": "{$title} 닫기"
+    },
+    "0HkRiw7K": {
+      "source": "Clear {$title}",
+      "where": [
+        "src/noticeCard.tsx:451",
+        "src/noticeCard.tsx:461"
+      ],
+      "state": "draft",
+      "translation": "{$title} 지우기"
+    },
+    "8wM9abZ9": {
+      "source": "Show Less",
+      "where": [
+        "src/noticeGroup.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "간략히 보기"
+    },
+    "Pua4-qzM": {
+      "source": {
+        "match": [
+          "others"
+        ],
+        "other": "{$others} more from {$name}"
+      },
+      "where": [
+        "src/noticeGroup.tsx:74"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "others"
+        ],
+        "other": "{$name}의 알림 {$others}개 더 보기"
+      }
+    },
+    "iDNBZe9e": {
+      "source": "Notifications",
+      "where": [
+        "src/noticeList.tsx:70",
+        "src/noticeList.tsx:72",
+        "src/noticeList.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "알림"
+    },
+    "RUYsn0BH": {
+      "source": "Clear All",
+      "where": [
+        "src/noticeList.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "모두 지우기"
+    },
+    "hG1UlXq-": {
+      "source": "No Notifications",
+      "where": [
+        "src/noticeList.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "알림 없음"
+    },
+    "0Y_STfbd": {
+      "source": "The latest changes may be missing.",
+      "where": [
+        "src/noticeView.ts:52"
+      ],
+      "state": "draft",
+      "translation": "최근 변경 사항이 누락되었을 수 있습니다."
+    },
+    "7U3XUnJM": {
+      "source": "Couldn’t eject “{$disk}”",
+      "where": [
+        "src/noticeView.ts:55"
+      ],
+      "state": "draft",
+      "translation": "“{$disk}”을(를) 추출할 수 없음"
+    },
+    "Wm0Ly5Qq": {
+      "source": "Not everything may have been written to it. Check your latest changes.",
+      "where": [
+        "src/noticeView.ts:55"
+      ],
+      "state": "draft",
+      "translation": "일부 내용이 기록되지 않았을 수 있습니다. 최근 변경 사항을 확인하십시오."
+    },
+    "8Cm0Ndo_": {
+      "source": "Couldn’t eject “{$disk}” after sleep",
+      "where": [
+        "src/noticeView.ts:58"
+      ],
+      "state": "draft",
+      "translation": "잠자기 후 “{$disk}”을(를) 추출할 수 없음"
+    },
+    "3PKyRA_e": {
+      "source": "Changes may be missing. If it is still connected, open it and eject it again.",
+      "where": [
+        "src/noticeView.ts:59"
+      ],
+      "state": "draft",
+      "translation": "변경 사항이 누락되었을 수 있습니다. 연결되어 있다면 열고 다시 추출하십시오."
+    },
+    "k9ePOtss": {
+      "source": "Couldn’t write to “{$disk}”",
+      "where": [
+        "src/noticeView.ts:62"
+      ],
+      "state": "draft",
+      "translation": "“{$disk}”에 기록할 수 없음"
+    },
+    "SJLPh_lJ": {
+      "source": "The drive reported a problem. The latest changes may be missing.",
+      "where": [
+        "src/noticeView.ts:62"
+      ],
+      "state": "draft",
+      "translation": "드라이브에서 문제가 보고되었습니다. 최근 변경 사항이 누락되었을 수 있습니다."
+    },
+    "ba5kSZX8": {
+      "source": "“{$disk}” was disconnected",
+      "where": [
+        "src/noticeView.ts:64"
+      ],
+      "state": "draft",
+      "translation": "“{$disk}”의 연결이 끊김"
+    },
+    "UPyNTsP_": {
+      "source": "MB",
+      "note": "Megabytes, after a number",
+      "where": [
+        "src/noticeView.ts:72"
+      ],
+      "state": "draft",
+      "translation": "MB"
+    },
+    "T0oKJoj5": {
+      "source": "GB",
+      "note": "Gigabytes, after a number",
+      "where": [
+        "src/noticeView.ts:72"
+      ],
+      "state": "draft",
+      "translation": "GB"
+    },
+    "xpTvIvId": {
+      "source": "{$appName} quit unexpectedly",
+      "where": [
+        "src/noticeView.ts:77"
+      ],
+      "state": "draft",
+      "translation": "{$appName} 앱이 예기치 않게 종료됨"
+    },
+    "2GDiKY8b": {
+      "source": "You can open it again.",
+      "where": [
+        "src/noticeView.ts:77"
+      ],
+      "state": "draft",
+      "translation": "다시 열 수 있습니다."
+    },
+    "QVa1p0NX": {
+      "source": "Recent changes may be missing",
+      "where": [
+        "src/noticeView.ts:79"
+      ],
+      "state": "draft",
+      "translation": "최근 변경 사항이 없을 수 있음"
+    },
+    "Z9cSpehq": {
+      "source": "The computer lost power before everything was saved. Check your latest work.",
+      "where": [
+        "src/noticeView.ts:79"
+      ],
+      "state": "draft",
+      "translation": "모두 저장하기 전에 컴퓨터의 전원이 끊겼습니다. 최근 작업을 확인하십시오."
+    },
+    "2lQmByug": {
+      "source": "Disk space is low",
+      "where": [
+        "src/noticeView.ts:81"
+      ],
+      "state": "draft",
+      "translation": "디스크 공간 부족"
+    },
+    "RgQ4zkLx": {
+      "source": "{$size} {$unit} is left. Delete files you no longer need.",
+      "where": [
+        "src/noticeView.ts:81"
+      ],
+      "state": "draft",
+      "translation": "{$size}{$unit} 남음. 더 이상 필요 없는 파일을 삭제하십시오."
+    },
+    "oEUXedFT": {
+      "source": "The disk is almost full",
+      "where": [
+        "src/noticeView.ts:83"
+      ],
+      "state": "draft",
+      "translation": "디스크가 거의 가득 참"
+    },
+    "vcme4tBV": {
+      "source": "{$size} {$unit} is left. Apps may not be able to save your work.",
+      "where": [
+        "src/noticeView.ts:83"
+      ],
+      "state": "draft",
+      "translation": "{$size}{$unit} 남음. 앱이 작업을 저장하지 못할 수 있습니다."
+    },
+    "cjnsGXQI": {
+      "source": "1 of the {$total} apps that were open is still here.",
+      "where": [
+        "src/noticeView.ts:86"
+      ],
+      "state": "draft",
+      "translation": "열려 있던 앱 {$total}개 중 1개가 남아 있습니다."
+    },
+    "Y-2pC7jb": {
+      "source": "{$count} of the {$total} apps that were open are still here.",
+      "where": [
+        "src/noticeView.ts:86"
+      ],
+      "state": "draft",
+      "translation": "열려 있던 앱 {$total}개 중 {$count}개가 남아 있습니다."
+    },
+    "tQCodwEM": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Open your app again?",
+        "other": "Open your apps again?"
+      },
+      "where": [
+        "src/noticeView.ts:88"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "앱을 다시 열겠습니까?"
+      }
+    },
+    "VuWJgzX0": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app was open last time.",
+        "other": "{$count} apps were open last time."
+      },
+      "where": [
+        "src/noticeView.ts:89"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "지난번에 앱 {$count}개가 열려 있었습니다."
+      }
+    },
+    "ZaDIp0z1": {
+      "source": "Couldn’t Join {$name}",
+      "where": [
+        "src/noticeView.ts:95"
+      ],
+      "state": "draft",
+      "translation": "{$name}에 연결할 수 없음"
+    },
+    "QPLsRm1j": {
+      "source": "Battery is low",
+      "where": [
+        "src/noticeView.ts:98"
+      ],
+      "state": "draft",
+      "translation": "배터리 부족"
+    },
+    "Qze32pjS": {
+      "source": "Plug in the power adapter.",
+      "where": [
+        "src/noticeView.ts:99"
+      ],
+      "state": "draft",
+      "translation": "전원 어댑터를 연결하십시오."
+    },
+    "D6QoJPdu": {
+      "source": {
+        "match": [
+          "percent"
+        ],
+        "other": "{$percent}% is left. Plug in the power adapter."
+      },
+      "where": [
+        "src/noticeView.ts:99"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "percent"
+        ],
+        "other": "{$percent}% 남음. 전원 어댑터를 연결하십시오."
+      }
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/noticeView.ts:112"
+      ],
+      "state": "draft",
+      "translation": "시스템"
+    },
+    "n7laGhbv": {
+      "source": "Open Again",
+      "where": [
+        "src/noticeView.ts:117"
+      ],
+      "state": "draft",
+      "translation": "다시 열기"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/noticeView.ts:118"
+      ],
+      "state": "draft",
+      "translation": "열기"
+    },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/noticeView.ts:118"
+      ],
+      "state": "draft",
+      "translation": "나중에"
+    }
+  }
+}

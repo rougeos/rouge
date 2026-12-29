@@ -37,8 +37,10 @@ plain_structures! {
         gap_last: [u8; 9],
         /// 64-bit code: `jmp *entry(%rip)`
         long_jump: [u8; 6],
+        /// The address lies on a multiple of 8: it is read while the program's flags still hold, and one
+        /// of them has the processor refuse what is not aligned.
+        gap_before_entry: [u8; 2],
         entry: [u8; 8],
-        end: [u8; 2],
     }
 
     /// A version of the names, and its own name.
@@ -86,9 +88,9 @@ impl Code {
             gap_after: [NOP; 8],
             handler_return_with_info: [0xb8, 173, 0, 0, 0, 0xcd, 0x80],
             gap_last: [NOP; 9],
-            long_jump: [0xff, 0x25, 0, 0, 0, 0],
+            long_jump: [0xff, 0x25, 2, 0, 0, 0],
+            gap_before_entry: [NOP; 2],
             entry: entry.to_le_bytes(),
-            end: [NOP; 2],
         }
     }
 }

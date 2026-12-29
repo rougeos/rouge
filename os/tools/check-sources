@@ -16,13 +16,15 @@ not run, with why. Nothing is installed. A new check of this kind is a line in
 CHECKS, not a step of the workflow.
 """
 import concurrent.futures
+import fcntl
 import os
+import signal
 import subprocess
 import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-LIMIT = 240  # seconds for one check
+LIMIT = 600  # seconds for one check
 PY = ["python3", "-I", "-B"]
 
 
@@ -185,10 +187,28 @@ def run(entry):
     return passed, "\n".join(said), time.monotonic() - started
 
 
+def in_turn():
+    """On a Mac, where many agents check at once, one check at a time: together they take longer than one after
+    the other, and tests run out of time. Returns the lock, held until it is closed."""
+    git = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+    if sys.platform != "darwin" or git.returncode:
+        return None
+    lock = open(os.path.join(git.stdout.strip(), "check-sources.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("check-sources: waits for the one that runs", file=sys.stderr, flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
 def main():
     if sys.argv[1:]:
         print(__doc__, file=sys.stderr)
         return 2
+    # A shell gives what it starts in the background an ignored SIGINT, which the tests that send one would inherit.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    lock = in_turn()  # noqa: F841 (held until the end)
     started, failed, left = time.monotonic(), [], 0
     here = [c for c in CHECKS if not (c[2] and sys.platform != "linux")]
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(CHECKS)) as pool:

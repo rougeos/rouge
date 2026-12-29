@@ -1,11 +1,11 @@
 ---
 id: T878
 title: Session: one call to sign out, restart and shut down
-status: in-progress
+status: done
 owner: t878-question
 area: os
 created: 2026-12-23
-updated: 2026-12-29T12:15Z
+updated: 2026-12-29T12:50Z
 ---
 
 ## Goal
@@ -49,7 +49,7 @@ A firmware update being written always holds a restart, whatever you choose here
 
 - [x] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
 - [x] The owner has said what a restart does while another person is signed in
-- [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
+- [x] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
 
 ## Log
 
@@ -304,3 +304,6 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-29T10:03Z In the twenty-fifth image, whose full run (52484854570) is building its images; no agent is at work on it until that run is read.
 - 2026-12-29T11:15Z In image 25. Its first full run was right but for one row of a test, which was older than the rule it checks; the test is corrected and runs again now.
 - 2026-12-29T12:15Z AC12 was not run here: the tool for the Mac's virtual machine has no accounts test.
+- 2026-12-29T12:50Z checked: Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
+- 2026-12-29T12:50Z Image 25 is on main. An administrator is asked at a restart or a shut-down while others are signed in, and the row that was corrected is green on the image.
+- 2026-12-29T12:50Z done

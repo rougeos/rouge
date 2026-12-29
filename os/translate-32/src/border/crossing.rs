@@ -170,6 +170,10 @@ extern "C" fn begin_thread(thread: &'static Thread) {
     crate::signals::begin_thread(thread);
 }
 
+/// The flags that the short way back would not give the program: stopping after each instruction, the
+/// direction of copies, nesting, alignment checks, and the one that tells the processor's kind.
+const FLAGS_TO_GIVE_BACK: u32 = 0x24_4500;
+
 global_asm!(
     r#"
     .text
@@ -186,12 +190,22 @@ translate32_from_program:
     mov %edi, {edi}(%r15)
     mov %ebp, {ebp}(%r15)
     mov %esp, {esp}(%r15)
+# The program's flags are kept, and our own code starts with clean ones: it would otherwise stop after
+# each instruction, or fault at its first address that is not aligned.
+    lea {work_stack_top}(%r15), %rsp
+    pushfq
+    pop %rax
+    or {stepped}(%r15), %eax
+    movl $0, {stepped}(%r15)
+    mov %eax, {eflags}(%r15)
+    pushq $0x202
+    popfq
+    and ${flags_to_give_back}, %eax
+    mov %eax, {go_back_whole}(%r15)
     mov {vdso_return}(%rip), %eax
     mov %eax, {eip}(%r15)
     mov {vdso_start}(%rip), %eax
     mov %eax, {ask_again_at}(%r15)
-    movl $0x202, {eflags}(%r15)
-    movl $0, {go_back_whole}(%r15)
 
 # From the entry of a signal that handed a request back: the registers lie in the thread already.
 .globl translate32_after_trap
@@ -325,6 +339,8 @@ translate32_copy_failed:
 # Where every signal arrives, on the thread's own stack for them.
 .globl translate32_signal
 translate32_signal:
+    pushq $0x202
+    popfq
     sub $8, %rsp
     mov %rsp, %rcx
     call {signal_arrived}
@@ -381,6 +397,8 @@ translate32_end_thread:
     ask_again_at = const ASK_AGAIN_AT,
     go_back_whole = const GO_BACK_WHOLE,
     vectors = const VECTORS,
+    stepped = const STEPPED,
+    flags_to_give_back = const FLAGS_TO_GIVE_BACK,
     work_stack_top = const WORK_STACK_TOP,
     data_segment = const super::processor::DATA_SEGMENT,
     code_segment = const super::processor::CODE_SEGMENT,

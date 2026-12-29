@@ -1,5 +1,5 @@
 # The program that draws the approved locked screen (tasks T2218, T2296;
-# kit/apps/lock): a piece of the shell with no window of its own, which the
+# desktop/apps/lock): a piece of the shell with no window of its own, which the
 # compositor starts and gives a line to (desktop/compositor/README.md). It
 # draws over the compositor's plain cover on every display. It never has the
 # password, and the lock needs nothing of it: with the program gone or not
@@ -25,7 +25,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 7fa4482bd65d6c6988dc75451156e47e3edb0f90
+  ref: 5d1470103d7a255cf7abd7db182aa51be6c6d170
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -68,13 +68,13 @@ config:
   # without it the program is a piece like any other and is never seen there.
   - |
     set -eu
-    cd kit/apps/lock
-    node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
+    cd desktop/apps/lock
+    node ../../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
     node -e '
       const d = JSON.parse(require("fs").readFileSync("package.json", "utf8")).kit || {};
       if (d.id !== "com.rougeos.Lock" || d.hasWindow !== false || d.drawsLock !== true) {
         console.error("lock declares", d); process.exit(1); }'
-    node ../../packages/cli/node/cli.mjs shell-piece --name lock --installed "%{appsdir}/lock" \
+    node ../../../kit/packages/cli/node/cli.mjs shell-piece --name lock --installed "%{appsdir}/lock" \
       --order 30 --out ../../../lock.shell
     cat ../../../lock.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/lock --bundle %{appsdir}/lock/dist/app.mjs" \
@@ -85,9 +85,9 @@ config:
     done
 
   install-commands:
-  - install -Dm644 kit/apps/lock/package.json "%{install-root}%{appsdir}/lock/package.json"
-  - install -Dm644 kit/apps/lock/dist/app.mjs "%{install-root}%{appsdir}/lock/dist/app.mjs"
-  - install -Dm644 -t "%{install-root}%{appsdir}/lock/dist/app.locales" kit/apps/lock/dist/app.locales/*.json
+  - install -Dm644 desktop/apps/lock/package.json "%{install-root}%{appsdir}/lock/package.json"
+  - install -Dm644 desktop/apps/lock/dist/app.mjs "%{install-root}%{appsdir}/lock/dist/app.mjs"
+  - install -Dm644 -t "%{install-root}%{appsdir}/lock/dist/app.locales" desktop/apps/lock/dist/app.locales/*.json
   # Root's and mode 0644, as the compositor requires of a piece (files in an
   # artifact are root's).
   - install -Dm644 lock.shell "%{install-root}%{datadir}/rouge/shell.d/lock.shell"

@@ -3,7 +3,7 @@ use crate::border::guest;
 use crate::border::plain::{bytes_of, from_bytes, Plain};
 use crate::border::scratch::Scratch;
 use crate::border::thread::Thread;
-use crate::errno::{Answer, Errno, EINVAL, EMSGSIZE, ENOBUFS, ENOPROTOOPT};
+use crate::errno::{Answer, Errno, EFAULT, EINVAL, EMSGSIZE, ENOBUFS, ENOMEM, ENOPROTOOPT};
 use crate::journal;
 use crate::layouts::network::{
     ControlHead32, ControlHead64, Group32, Group64, Message32, Message64, PacketFilter32, PacketFilter64,
@@ -99,15 +99,21 @@ impl Control {
     /// longer by the larger head and the wider spaces between them.
     fn from_program(place: u32, size: u32) -> Result<Control, Errno> {
         let size = size as usize;
-        let mut control = Control::new(size.saturating_mul(2).min(Control::MOST))?;
+        let room = size.saturating_mul(2).min(Control::MOST);
+        let mut control = Control::new(room)?;
         let (mut from, mut to) = (0, 0);
         while from + HEAD32 <= size {
-            let head: ControlHead32 = guest::read(place.checked_add(from as u32).ok_or(EINVAL)?)?;
+            let at = place.checked_add(from as u32).ok_or(EFAULT)?;
+            let head: ControlHead32 = guest::read(at)?;
             let length = head.length as usize;
             if length < HEAD32 || length > size - from {
                 return Err(EINVAL);
             }
             let content = length - HEAD32;
+            // The longer form of what the kernel would not take either; its answer for that.
+            if to + HEAD64 + content > room {
+                return Err(ENOMEM);
+            }
             let long =
                 ControlHead64 { length: (HEAD64 + content) as u64, level: head.level, kind: head.kind };
             control.write(to, bytes_of(&long));
@@ -115,7 +121,8 @@ impl Control {
             let mut done = 0;
             while done < content {
                 let count = (content - done).min(piece.len());
-                guest::read_bytes(place + (from + HEAD32 + done) as u32, &mut piece[..count])?;
+                let next = at.checked_add((HEAD32 + done) as u32).ok_or(EFAULT)?;
+                guest::read_bytes(next, &mut piece[..count])?;
                 control.write(to + HEAD64 + done, &piece[..count]);
                 done += count;
             }
@@ -155,10 +162,18 @@ impl Control {
                 let count = if is_files(&head) { count / 4 * 4 } else { count };
                 let short =
                     ControlHead32 { length: (HEAD32 + count) as u32, level: head.level, kind: head.kind };
-                guest::write(place + to as u32, &short)?;
-                content.write(self, place + (to + HEAD32) as u32, count)?;
-                content.close_files_after(self, &head, count);
-                to += (HEAD32 + count).next_multiple_of(4).min(room - to);
+                let at = place.saturating_add(to as u32);
+                let is_written = guest::write(at, &short)
+                    .and_then(|()| content.write(self, at.saturating_add(HEAD32 as u32), count));
+                // As the kernel has it, the message has come all the same: an item that cannot be written
+                // is left out, and the files in it are not opened.
+                if is_written.is_ok() {
+                    content.close_files_after(self, &head, count);
+                    to += (HEAD32 + count).next_multiple_of(4).min(room - to);
+                } else {
+                    content.close_files_after(self, &head, 0);
+                    is_cut |= is_files(&head);
+                }
             }
             from += size.next_multiple_of(8);
         }
@@ -174,11 +189,48 @@ fn read_pieces(message: &Message32) -> Result<Pieces, Errno> {
     Pieces::read(message.pieces, message.piece_count)
 }
 
-/// Open files, which the kernel has put into this process already.
+/// Open files, which the kernel has put into this process already: those that were sent, and one that
+/// names the sender.
 fn is_files(head: &ControlHead64) -> bool {
     const SOCKET: i32 = 1;
     const FILES: i32 = 1;
-    head.level == SOCKET && head.kind == FILES
+    const SENDER: i32 = 4;
+    const SENDING_THREAD: i32 = 5;
+    head.level == SOCKET && matches!(head.kind, FILES | SENDER | SENDING_THREAD)
+}
+
+/// The room for the kernel's items. Files that are sent are opened as far as they fit, and the rest is
+/// dropped; closing one afterwards would be another thing, as it drops the program's locks on that file.
+/// So for a socket that carries files the room is that in which the kernel opens as many as the program
+/// has room for. Elsewhere twice as much holds any item in the longer form.
+fn native_room(socket: u32, room: usize) -> usize {
+    const SOL_SOCKET: u32 = 1;
+    const PASSES_CREDENTIALS: u32 = 16;
+    const DOMAIN: u32 = 39;
+    const LOCAL: i32 = 1;
+    // The ways to ask for the time, and how long the program's item is then; the kernel's has 32 bytes.
+    const TIMES: [(u32, usize); 4] = [(29, 20), (35, 20), (63, 28), (64, 28)];
+    const MOST_FILES: usize = 253;
+    let option = |which: u32| {
+        let (mut value, mut size) = (0i32, 4u32);
+        own!(n::GETSOCKOPT, socket, SOL_SOCKET, which, &mut value, &mut size).map_or(0, |_| value)
+    };
+    if option(DOMAIN) != LOCAL {
+        return room.saturating_mul(2);
+    }
+    // The items that the kernel puts before the files: in the program's form, and in its own.
+    let (mut short, mut long) = (0, 0);
+    if let Some(&(_, length)) = TIMES.iter().find(|(which, _)| option(*which) != 0) {
+        (short, long) = (length, 32);
+    }
+    if option(PASSES_CREDENTIALS) != 0 {
+        (short, long) = (short + 24, long + 32);
+    }
+    let left = room.saturating_sub(short);
+    match left.saturating_sub(HEAD32) / 4 {
+        0 => long,
+        files => long + HEAD64 + 4 * files.min(MOST_FILES),
+    }
 }
 
 /// What belongs to one item.
@@ -203,8 +255,10 @@ impl Content {
         };
         let mut short = [0u8; 24];
         for i in 0..count {
+            // The kernel cuts an item where its room ends: what lies behind is not its own.
             let mut long = [0u8; 16];
-            control.read(self.from + 16 * i, &mut long);
+            let there = self.size.saturating_sub(16 * i).min(16);
+            control.read(self.from + 16 * i, &mut long[..there]);
             let time: Timespec64 = from_bytes(&long);
             let time = Timespec32 { seconds: time.seconds as i32, nanoseconds: time.nanoseconds as i32 };
             short[8 * i..][..8].copy_from_slice(bytes_of(&time));
@@ -247,7 +301,13 @@ impl Content {
 
 // --- Messages ---------------------------------------------------------------------------------------------------------
 
-fn send_one(thread: &Thread, socket: u32, place: u32, flags: u32) -> Answer {
+/// How much went, and whether that was all.
+struct Sent {
+    count: i64,
+    is_whole: bool,
+}
+
+fn send_one(thread: &Thread, socket: u32, place: u32, flags: u32) -> Result<Sent, Errno> {
     let from: Message32 = guest::read(place)?;
     let pieces = read_pieces(&from)?;
     let mut control = match from.control_length {
@@ -271,21 +331,26 @@ fn send_one(thread: &Thread, socket: u32, place: u32, flags: u32) -> Answer {
         flags: from.flags,
         gap_after: 0,
     };
-    ask!(thread, n::SENDMSG, socket, &message, flags)
+    let count = ask!(thread, n::SENDMSG, socket, &message, flags).map_err(|error| match error {
+        // For this much the kernel's two ways in give two errors.
+        ENOBUFS if length > Control::FEW => ENOMEM,
+        error => error,
+    })?;
+    let total: u64 = pieces.all.iter().take(from.piece_count as usize).map(|piece| piece.length).sum();
+    Ok(Sent { count, is_whole: count as u64 >= total })
 }
 
 pub fn send(thread: &'static Thread, [socket, place, flags, ..]: Args) -> Answer {
-    send_one(thread, socket, place, flags)
+    send_one(thread, socket, place, flags).map(|sent| sent.count)
 }
 
 fn receive_one(thread: &Thread, socket: u32, place: u32, flags: u32) -> Answer {
     const WAS_CUT: u32 = 8;
     let from: Message32 = guest::read(place)?;
     let pieces = read_pieces(&from)?;
-    // Twice as much holds any item in the longer form; an odd remainder is seen to below.
     let room = match from.control {
         0 => 0,
-        _ => (from.control_length as usize).saturating_mul(2).min(Control::MOST),
+        _ => native_room(socket, from.control_length as usize).min(Control::MOST),
     };
     let mut control = Control::new(room)?;
     let mut message = Message64 {
@@ -324,11 +389,12 @@ const LIST_ENTRY: u32 = size_of::<Message32>() as u32 + 4;
 const MOST_MESSAGES: u32 = 1024;
 
 fn entry(list: u32, index: u32) -> Result<u32, Errno> {
-    list.checked_add(index * LIST_ENTRY).ok_or(crate::errno::EFAULT)
+    list.checked_add(index * LIST_ENTRY).ok_or(EFAULT)
 }
 
 fn write_count(message: u32, count: i64) -> Result<(), Errno> {
-    guest::write(message + size_of::<Message32>() as u32, &(count as u32))
+    let at = message.checked_add(size_of::<Message32>() as u32).ok_or(EFAULT)?;
+    guest::write(at, &(count as u32))
 }
 
 /// An error after the first message is not told: the program sees it when it asks for the rest.
@@ -343,10 +409,17 @@ fn unless_first(index: u32, error: Errno) -> Answer {
 pub fn send_several(thread: &'static Thread, [socket, list, count, flags, ..]: Args) -> Answer {
     let count = count.min(MOST_MESSAGES);
     ask!(thread, n::SENDMMSG, socket, 0u32, 0u32, flags)?;
-    for i in 0..count {
+    let one = |i| {
         let message = entry(list, i)?;
-        match send_one(thread, socket, message, flags) {
-            Ok(sent) => write_count(message, sent)?,
+        let sent = send_one(thread, socket, message, flags)?;
+        write_count(message, sent.count)?;
+        Ok(sent.is_whole)
+    };
+    for i in 0..count {
+        match one(i) {
+            // Nothing is sent after a message that did not go whole.
+            Ok(false) => return Ok(i as i64 + 1),
+            Ok(true) => {}
             Err(error) => return unless_first(i, error),
         }
     }
@@ -372,11 +445,18 @@ fn receive_until(thread: &Thread, [socket, list, count, flags, limit, _]: Args, 
     let mut one_flags = flags & !WAIT_FOR_ONE;
     let mut received = 0;
     for i in 0..count.min(MOST_MESSAGES) {
-        let message = entry(list, i)?;
-        match receive_one(thread, socket, message, one_flags) {
-            Ok(length) => write_count(message, length)?,
-            Err(error) => return unless_first(i, error),
-        }
+        let one = entry(list, i).and_then(|message| {
+            let length = receive_one(thread, socket, message, one_flags)?;
+            write_count(message, length).map(|()| message)
+        });
+        // After the first message an error ends the list, and the time that is left is still told. The
+        // kernel keeps an error other than "nothing there" for the next request; that cannot be set from
+        // here.
+        let message = match one {
+            Ok(message) => message,
+            Err(error) if i == 0 => return Err(error),
+            Err(_) => break,
+        };
         received = i as i64 + 1;
         if flags & WAIT_FOR_ONE != 0 {
             one_flags |= DO_NOT_WAIT;
@@ -521,6 +601,18 @@ mod tests {
         let mut read = [0u8; 12];
         control.read(3, &mut read);
         assert_eq!(&read, b"heLLo, world");
+    }
+
+    #[test]
+    fn a_time_that_was_cut_is_not_read_beyond() {
+        // The last bytes of the room: the kernel had no more for the three times.
+        let mut control = Control::new(64).unwrap();
+        let from = Control::FEW - 16;
+        control.write(from, bytes_of(&Timespec64 { seconds: 7, nanoseconds: 9 }));
+        let head = ControlHead64 { length: 32, level: 1, kind: 37 };
+        let mut content = Content { from, size: 16, short: None };
+        content.shorten_time(&mut control, &head);
+        assert_eq!(content.short.unwrap()[..8], [7, 0, 0, 0, 9, 0, 0, 0]);
     }
 
     #[test]

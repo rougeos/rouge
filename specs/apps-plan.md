@@ -26,6 +26,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
+With Kit’s recovery of the shared answers in desktop 72, check App Permissions in Settings (T2618). Follow the fresh answers and recover interrupted reads of installed apps and their permissions. Recheck which copy is installed before enabling its controls. If a check before saving was interrupted, wait for another press.
+
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
 After Kit updates the shared license and notice checks in T2563, align the first-party app manifests and license file with [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md) in T2565. Verify the notices with Kit. Keep this out of the desktop 70 and image 25 builds already in progress.

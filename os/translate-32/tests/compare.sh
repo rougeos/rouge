@@ -19,6 +19,33 @@ unregister() {
 }
 work=$(mktemp -d) || exit 2
 cd "$work" || exit 2
+# File systems that some programs ask for by these names; only root can make them. What could not be made
+# is shown as not compared.
+mounted=
+mount_at() {
+    at=$work/mounts/$1
+    shift
+    mkdir -p "$at" && mount "$@" "$at" 2>/dev/null && mounted="$at $mounted"
+}
+unmount_all() {
+    for at in $mounted; do umount "$at"; done
+}
+if [ "$(id -u)" = 0 ]; then
+    # An ext file system without the hashes by which ext4 finds names.
+    truncate -s 8M "$work/ext2"
+    mke2fs -q -t ext2 -O ^dir_index "$work/ext2" 2>/dev/null && mount_at short -o loop "$work/ext2" &&
+        touch mounts/short/a mounts/short/b mounts/short/c mounts/short/d mounts/short/e &&
+        export SHORT_PLACES="$work/mounts/short"
+    # An overlay of two file systems tells which one a file is from in the high bits of its number.
+    mount_at lower -t tmpfs none && mount_at upper -t tmpfs none && mkdir mounts/upper/up mounts/upper/work &&
+        touch mounts/lower/below-1 mounts/lower/below-2 mounts/upper/up/above &&
+        mount_at large -t overlay -o "lowerdir=$work/mounts/lower,upperdir=$work/mounts/upper/up,workdir=$work/mounts/upper/work,xino=on" none &&
+        export LARGE_NUMBERS="$work/mounts/large"
+    # A folder of an ext4 file system, seen through an overlay.
+    mkdir -p under/only over scratch && touch under/only/a under/only/b under/only/c under/only/d under/only/e &&
+        mount_at through -t overlay -o "lowerdir=$work/under,upperdir=$work/over,workdir=$work/scratch" none &&
+        export BELOW_OVERLAY="$work/mounts/through/only"
+fi
 failed=0
 no_result=0
 # Whether the time limit ended it: by the words of the two kinds of timeout there are.
@@ -29,10 +56,10 @@ limit=${SECONDS_EACH:-60}
 for name; do
     # Both run in a folder of the same name: a program may show how long its path is.
     rm -rf folder && mkdir folder
-    (cd folder && timeout $limit "$programs/$name" >../native.txt 2>&1; echo "exit $?" >>../native.txt)
+    (cd folder && timeout -k 5 $limit "$programs/$name" >../native.txt 2>&1; echo "exit $?" >>../native.txt)
     rm -rf folder && mkdir folder
     register
-    (cd folder && timeout $limit "$programs/refuse32" "$translator" "$programs/$name" >../translated.txt 2>&1; echo "exit $?" >>../translated.txt)
+    (cd folder && timeout -k 5 $limit "$programs/refuse32" "$translator" "$programs/$name" >../translated.txt 2>&1; echo "exit $?" >>../translated.txt)
     unregister
     if ran_out native.txt; then
         # Nothing to compare with, also when the other side ran out of time as well.
@@ -52,6 +79,6 @@ for name; do
     # What does not hold when the kernel runs it, or stops half-way, is a fault of the test.
     grep -H -e ': NO$' -e '^exit 1[2-9][0-9]$' native.txt && failed=$((failed + 1))
 done
-cd / && rm -rf "$work"
+cd / && unmount_all && rm -rf "$work"
 echo "$failed failed, $no_result without a result"
 [ $failed = 0 ] && [ $no_result = 0 ]

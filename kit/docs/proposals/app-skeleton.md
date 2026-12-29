@@ -30,7 +30,7 @@ are in American spelling.
 
 ## 0. What an app is today
 
-Read in `kit/packages/cli`, `kit/packages/react/node/addon.mjs` and `kit/apps/tasks`.
+Read in `kit/packages/cli`, `kit/packages/react/node/addon.mjs` and `tools/tasks`.
 
 An app is four things at run time:
 
@@ -81,7 +81,7 @@ apps/                     the apps' coordinator's part (area `apps`)
   README.md               the layout, the commands, where things go
 kit/                      the framework (area `kit`)
   apps/                   the framework's own apps: the canvas, the demo, the prototypes, the
-                          web demo; Tasks moves to apps/tasks (T244's last item)
+                          web demo; Tasks moves to tools/tasks (T244's last item)
 desktop/                  the compositor and, later, the shell
 ```
 
@@ -303,7 +303,7 @@ it calls). It reads the app's `package.json` so that no option is repeated in sc
 ### Running while developing
 
 - **On macOS:** `kit-app dev` opens a native window with hot reload, as the canvas and the Tasks
-  app do today through per-app scripts (`kit/apps/tasks/dev/open-mac`, which reuses the canvas's
+  app do today through per-app scripts (`tools/tasks/dev/open-mac`, which reuses the canvas's
   `build-mac` for the toolchain, packages and native module under the gitignored
   `build/kit-mac/`). The per-app scripts become one: `kit-app dev --mac`, with the same pid file,
   log and inspect socket per app id. On macOS the app has no bundle and no id (T242); the window
@@ -326,7 +326,7 @@ it calls). It reads the app's `package.json` so that no option is repeated in sc
 ### Checks for an app outside `kit/`
 
 The behavior checks today are Python that imports `kit/tests/lib/kitapp.py` and
-`kit/packages/components/test/behaviour.py` by path (`apps/tasks/test/behaviour.py`). An app in
+`kit/packages/components/test/behaviour.py` by path (`tools/tasks/test/behaviour.py`). An app in
 `apps/` can do the same in this repository, but that ties every app to kit's test internals.
 Proposed: a package **`@rouge-kit/testing`** (JavaScript, `node --test`) on top of
 `@rouge-kit/inspect`: start the app headless, wait for the first frame, find by `testID`, press,
@@ -810,7 +810,7 @@ When this proposal's first build stage is done (T244's last item):
 - [ ] The `kit` section of `package.json` read by the build: id (T242), name, icon, version,
       windows, permissions, framework.
 - [ ] `@rouge-kit/testing` for behavior checks written in JavaScript, with the inspect socket.
-- [ ] The Tasks app moved to `apps/tasks` on all of the above, as the proof.
+- [ ] The Tasks app moved to `tools/tasks` on all of the above, as the proof.
 - [ ] A short guide for the apps' coordinator: these commands, where things go, the component
       style, how to ask the framework for a missing piece (a task in the `kit` area).
 

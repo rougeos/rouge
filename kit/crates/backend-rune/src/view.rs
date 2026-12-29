@@ -834,7 +834,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 crate::autocorrect::focused();
             }
             if listens_focus {
-                emit(Event::Focus { id, on })
+                emit(Event::Focus { id, on, keyboard: on && tx.focus_visible() })
             }
         });
     }

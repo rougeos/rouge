@@ -16,6 +16,9 @@
 // ladder); the selection's look `accent` by default, as macOS draws it (owner, 2026-12-23), where a
 // sidebar's is `fill`; alternating rows and the row height were put to the owner in compare entries.
 //
+// With no row chosen the keyboard stands on the first that can be: that row draws the ring, and Down,
+// Return or Space choose it (selectable.ts, T2571).
+//
 // Its edges (owner, 2026-12-18, T126: "the table should go all the way to the top and not have
 // margin"): a table fills its area with no outer margin. Its header runs edge to edge, the 10 pt
 // that line the titles up with the cells' text being the first and last header cells' own
@@ -1003,7 +1006,7 @@ export function Table<T>(props: TableProps<T>) {
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
   const first = cols[0];
   const s = useSelectable({
-    order, disabled, rowHeight, inset: ROW_INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    order, disabled, rowHeight, inset: ROW_INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
   const isPreview = useFocusPreview();
@@ -1194,7 +1197,7 @@ export function Table<T>(props: TableProps<T>) {
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus. While a menu is
       // open there is no ring but the one on the row it is about.
-      const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
+      const isCursor = s.spot === key && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === key || undefined;
       const cannotOpen = shut.has(key) || undefined;
       const depth = tree?.depths[i] ?? 0, isParent = !!tree?.parents.has(key), isExpanded = isParent ? open.has(key) : null;
@@ -1236,7 +1239,7 @@ export function Table<T>(props: TableProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, absent, shut, family, look, isAlternating, cols, pictures, appIconsShown, drawnOf, tree, open, chevronShut]);
+  }, [rows, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, disabled, absent, shut, family, look, isAlternating, cols, pictures, appIconsShown, drawnOf, tree, open, chevronShut]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
@@ -1443,26 +1446,31 @@ export function Table<T>(props: TableProps<T>) {
       ref={s.wrapRef}
       // With a row selected in a look that shows the focus, no ring of the list's own, not even
       // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
-      $ring={menu?.isOpen || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : focusRing}
+      $ring={menu?.isOpen || s.first !== null || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : focusRing}
       $framed={isFramed}
       className={className}
       role="grid"
       aria-label={label}
       aria-multiselectable={selectionMode === "multiple"}
+      aria-activedescendant={s.first === null ? undefined : `${testID}-${s.first}`}
       testID={testID}
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
       // While a cell is edited its field has the keys: a letter typed there selects no row. The same
       // for the controls of an empty table: it would take their Space.
+      // Return is the window's, but while there is a row here for it to choose.
       keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined)
-        : menu ? (canAnyOpen ? TREE_KEYS_WITH_MENU : KEYS_WITH_MENU) : canAnyOpen ? TREE_KEYS : SELECTABLE_KEYS}
+        : [...(menu ? (canAnyOpen ? TREE_KEYS_WITH_MENU : KEYS_WITH_MENU) : canAnyOpen ? TREE_KEYS : SELECTABLE_KEYS), ...(s.first !== null ? ["Enter"] : [])]}
       onKeyDown={onKey}
       // Its own focus or that of what is in it: when the field of an edit gives the focus back, or a
       // press takes it to another row, the table never was without it, and the selection keeps its
       // color in every frame.
       onFocusWithin={s.setFocused}
-      onFocus={onEditFocus}
+      onFocus={(e) => {
+        onEditFocus();
+        s.arrive(e);
+      }}
     >
       <Header role="row" testID={`${testID}-header`} onContextMenu={menu ? noMenu : undefined}>
         {cols.map((c, i) => {

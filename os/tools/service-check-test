@@ -397,6 +397,18 @@ def sources(fx, where=None, text=None, local=True):
     return ["sources"]
 
 
+def lines(fx, *commands, gone=None, listed=()):
+    """The skeleton's element with its own install commands and COMMANDS;
+    GONE is taken out of its allowed-paths, LISTED added."""
+    real = open(os.path.join(REPO, "os/elements/services/example/example.bst"), encoding="utf-8").read()
+    sources(fx)
+    fx.write(fx.repo, "os/elements/services/example/example.bst",
+             real.replace("  install-commands:\n", "  install-commands:\n" + "".join(f"  - {c}\n" for c in commands)))
+    fx.write(fx.repo, "os/files/services/example/allowed-paths",
+             "".join(l + "\n" for l in ALLOWED.splitlines() if l != gone) + "".join(l + "\n" for l in listed))
+    return ["sources"]
+
+
 def person(fx, *lines, text=USER_SERVICE):
     """The skeleton's user unit with these lines more, in the checkout."""
     return unit(fx, f"{USER_UNIT}/rouge-example-user.service", text + "".join(f"{l}\n" for l in lines))
@@ -894,6 +906,19 @@ CASES = [
     ("ok: a socket that starts once by design", "",
      lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("FlushPending=yes\nTriggerLimitIntervalSec=0\n", "TriggerLimitIntervalSec=infinity\nTriggerLimitBurst=1\n")), 0, ""),
     # Before the build, from the repository's own files.
+    ("sources: the skeleton's real install lines pass", "", lambda fx: lines(fx), 0, ""),
+    ("sources: a .wants link that allowed-paths leaves out", "",
+     lambda fx: lines(fx, 'ln -s ../rouge-example.service "%{install-root}%{unitdir}/rouge-machine-area.service.wants/rouge-example.service"'),
+     1, "rouge-machine-area.service.wants/rouge-example.service: not in os/files/services/example/allowed-paths"),
+    ("sources: an install -t outside BOUND, even listed", "",
+     lambda fx: lines(fx, 'install -m 644 -t "%{install-root}%{indep-libdir}/tmpfiles.d" x/rouge-example.conf',
+                      listed=["usr/lib/tmpfiles.d/rouge-example.conf"]), 1, "tmpfiles.d/rouge-example.conf: outside the paths"),
+    ("sources: a folder that no allowed path is in", "",
+     lambda fx: lines(fx, 'install -d "%{install-root}%{datadir}/%{name}"'), 1, "a folder that no path in"),
+    ("sources: a loop's line is noted, not judged", "",
+     lambda fx: lines(fx, 'install -Dm644 "$f" "%{install-root}%{datadir}/x/$f"'), 0, "install lines not read"),
+    ("sources: an allowed path that no element installs is noted", "",
+     lambda fx: lines(fx, listed=["usr/share/rouge-example/gone"]), 0, "rouge-example/gone: no element installs it"),
     ("ok: sources of the skeleton pass", "", lambda fx: sources(fx), 0, ""),
     ("sources: a system unit without its User=", "",
      lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", "[Service]\nExecStart=/x\n"),
@@ -1041,7 +1066,7 @@ def run_case(checker, case):
         # A refusal is the tool's own: nothing on stderr (no traceback), its
         # summary line, and the rule's words on one of its problem lines.
         if want_rc == 0:
-            good = r.returncode == 0 and r.stderr == "" and "service-check: pass" in lines
+            good = r.returncode == 0 and r.stderr == "" and "service-check: pass" in lines and want_text in r.stdout
         elif want_rc == 1:
             good = (r.returncode == 1 and r.stderr == "" and any(l.startswith("service-check: ") and l.endswith(" problem(s):") for l in lines)
                     and any(l.startswith("  ") and want_text in l for l in lines))

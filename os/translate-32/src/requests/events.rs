@@ -1,6 +1,8 @@
 //! Waiting: for files, for other threads.
 use crate::ask;
 use crate::border::guest;
+use crate::border::kernel::Arg;
+use crate::border::plain::U64;
 use crate::border::scratch::Scratch;
 use crate::border::thread::Thread;
 use crate::errno::{Answer, Errno, ASK_AGAIN, EINVAL};
@@ -8,6 +10,36 @@ use crate::layouts::time::{Timespec64, Timeval64};
 use crate::numbers as n;
 use crate::requests::time::{read_timeval, short_timeval, Form};
 use crate::requests::Args;
+use crate::signals::wait_with;
+
+// --- A wait's own set of signals -----------------------------------------------------------------------
+
+/// Runs `wait` with the program's set of signals for the time of the wait: its address and size for the
+/// kernel. A set that cannot be read or has another size goes to the kernel as it is, which says what is
+/// wrong with it in its own order.
+fn holding(
+    thread: &Thread,
+    set: u32,
+    size: u32,
+    may_repeat: bool,
+    mut wait: impl FnMut(u64, u32) -> Answer,
+) -> Answer {
+    match guest::read_if::<U64>(set) {
+        Ok(Some(held)) if size == 8 => {
+            wait_with(thread, held.get(), may_repeat, |held| wait(Arg::from(Some(held)).address(), 8))
+        }
+        _ => wait(set as u64, size),
+    }
+}
+
+pub fn suspend(thread: &'static Thread, [set, size, ..]: Args) -> Answer {
+    holding(thread, set, size, true, |set, size| ask!(thread, n::RT_SIGSUSPEND, set, size))
+}
+
+/// The set is the third value; the first two mean nothing.
+pub fn old_suspend(thread: &'static Thread, [_, _, set, ..]: Args) -> Answer {
+    wait_with(thread, set as u64, true, |set| ask!(thread, n::RT_SIGSUSPEND, set, 8u32))
+}
 
 // --- Sets of files ----------------------------------------------------------------------------------------
 
@@ -70,13 +102,9 @@ impl Sets {
 }
 
 /// Runs `wait` with the addresses of the three sets.
-fn with_sets(
-    count: u32,
-    places: [u32; 3],
-    wait: impl FnOnce([crate::border::kernel::Arg; 3]) -> Answer,
-) -> Answer {
+fn with_sets(count: u32, places: [u32; 3], wait: impl FnOnce([Arg; 3]) -> Answer) -> Answer {
     let mut sets = Sets::read(count, places)?;
-    let mut addresses = [0, 1, 2].map(|_| crate::border::kernel::Arg::from(0u32));
+    let mut addresses = [0, 1, 2].map(|_| Arg::from(0u32));
     for (i, place) in places.into_iter().enumerate() {
         addresses[i] = sets.given(i, place).into();
     }
@@ -113,9 +141,12 @@ fn select_with_mask(thread: &Thread, args: Args, form: Form) -> Answer {
     let mut left = form.read_if(limit)?;
     // The set of signals and its size come as a pair of their own.
     let [set, size] = guest::read_if::<[u32; 2]>(mask)?.unwrap_or([0, 0]);
-    let mask = [set as u64, size as u64];
     let answer = with_sets(count, [read, write, special], |[a, b, c]| {
-        ask!(thread, n::PSELECT6, count, a, b, c, left.as_mut(), &mask)
+        // The kernel writes the time that is left, so that it may be asked again.
+        holding(thread, set, size, true, |set, size| {
+            let pair = [set, size as u64];
+            ask!(thread, n::PSELECT6, count, a, b, c, left.as_mut(), &pair)
+        })
     });
     write_left_in(limit, left, form, answer)
 }
@@ -137,7 +168,9 @@ pub fn long_select_with_mask(thread: &'static Thread, args: Args) -> Answer {
 
 fn poll_with_mask(thread: &Thread, [files, count, limit, mask, size, _]: Args, form: Form) -> Answer {
     let mut left = form.read_if(limit)?;
-    let answer = ask!(thread, n::PPOLL, files, count, left.as_mut(), mask, size);
+    let answer = holding(thread, mask, size, true, |set, size| {
+        ask!(thread, n::PPOLL, files, count, left.as_mut(), set, size)
+    });
     write_left_in(limit, left, form, answer)
 }
 
@@ -151,7 +184,19 @@ pub fn long_poll_with_mask(thread: &'static Thread, args: Args) -> Answer {
 
 pub fn wait_for_events(thread: &'static Thread, [file, events, most, limit, mask, size]: Args) -> Answer {
     let limit = Form::Long.read_if(limit)?;
-    ask!(thread, n::EPOLL_PWAIT2, file, events, most, limit.as_ref(), mask, size)
+    holding(thread, mask, size, limit.is_none(), |set, size| {
+        ask!(thread, n::EPOLL_PWAIT2, file, events, most, limit.as_ref(), set, size)
+    })
+}
+
+/// The same with its time in milliseconds, of which nothing says how much was left.
+pub fn wait_for_events_shortly(
+    thread: &'static Thread,
+    [file, events, most, limit, mask, size]: Args,
+) -> Answer {
+    holding(thread, mask, size, limit as i32 == -1, |set, size| {
+        ask!(thread, n::EPOLL_PWAIT, file, events, most, limit, set, size)
+    })
 }
 
 // --- Words that threads wait at -----------------------------------------------------------------------------

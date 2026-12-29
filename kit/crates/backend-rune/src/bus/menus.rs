@@ -26,7 +26,7 @@ use kit_core::menu_export::{BAR, Changed, Item, Said, Says};
 use super::*;
 use crate::menu_address;
 
-/// The desktop's own name for whoever reads its apps' menus: `rouge-menus` has it (kit/system/menus).
+/// The desktop's own name for whoever reads its apps' menus: `rouge-menus` has it (desktop/system/menus).
 const DESKTOP: &str = "com.rougeos.Menus";
 const INTERFACE: &str = "com.canonical.dbusmenu";
 /// The longest call that is read: the names of a few properties.

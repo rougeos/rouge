@@ -6,7 +6,7 @@ use crate::border::thread::Thread;
 use crate::errno::{Answer, Errno, EINVAL};
 use crate::layouts::files::{Piece32, Piece64};
 use crate::numbers as n;
-use crate::requests::{wide, Args};
+use crate::requests::{devices, wide, Args};
 
 /// As many as the kernel takes.
 pub const MOST: usize = 1024;
@@ -29,13 +29,43 @@ impl Pieces {
     }
 }
 
+/// A controller takes no list: the kernel gives it one piece after the other, until one is not filled.
+/// Each goes the way of a request of its own, so that its events are translated.
+fn one_by_one(
+    thread: &'static Thread,
+    file: u32,
+    pieces: &[Piece64],
+    one: fn(&'static Thread, Args) -> Answer,
+) -> Answer {
+    let mut done = 0;
+    for piece in pieces.iter().filter(|piece| piece.length > 0) {
+        match one(thread, [file, piece.start as u32, piece.length as u32, 0, 0, 0]) {
+            Ok(length) => {
+                done += length;
+                if length != piece.length as i64 {
+                    break;
+                }
+            }
+            Err(error) if done == 0 => return Err(error),
+            Err(_) => break,
+        }
+    }
+    Ok(done)
+}
+
 pub fn read(thread: &'static Thread, [file, list, count, ..]: Args) -> Answer {
     let pieces = Pieces::read(list, count)?;
+    if devices::holds_events(file) {
+        return one_by_one(thread, file, &pieces.all[..count as usize], devices::read);
+    }
     ask!(thread, n::READV, file, &pieces.all, count)
 }
 
 pub fn write(thread: &'static Thread, [file, list, count, ..]: Args) -> Answer {
     let pieces = Pieces::read(list, count)?;
+    if devices::holds_events(file) {
+        return one_by_one(thread, file, &pieces.all[..count as usize], devices::write);
+    }
     ask!(thread, n::WRITEV, file, &pieces.all, count)
 }
 

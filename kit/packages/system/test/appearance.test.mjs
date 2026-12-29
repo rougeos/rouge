@@ -1,6 +1,6 @@
 // The appearance settings as an app gets them and changes them (src/sources.ts), with a stand-in
 // helper (fakeHelper.mjs): what is not set is undefined, a write names one key, and undefined goes
-// to the helper as null. What the helper does with the file is kit/system/tests/appearance.py's.
+// to the helper as null. What the helper does with the file is desktop/system/tests/appearance.py's.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

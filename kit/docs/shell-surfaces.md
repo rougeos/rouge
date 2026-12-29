@@ -128,11 +128,11 @@ with the same fields.
   - One update that changes two surfaces may reach the screen a frame apart. Two things that must
     move together belong in one surface.
   - They are all drawn on one thread: one that takes long to draw holds up the others.
-- **The desktop's banners** are a surface of their own (`banners`, `apps/shell-notices`, T1781): `aboveAll`,
+- **The desktop's banners** are a surface of their own (`banners`, `desktop/apps/shell-notices`, T1781): `aboveAll`,
   so above a full-screen window, never the keyboard, `pointer="regions"`, and there is none while there is no
   banner.
 - **The desktop's parts share one program** (D236, T809;
-  [proposals/desktop-program.md](proposals/desktop-program.md)): `apps/shell`, whose `src/main.tsx`
+  [proposals/desktop-program.md](proposals/desktop-program.md)): `desktop/apps/shell`, whose `src/main.tsx`
   has one line a part, the menu bar first. A part is a component of a package of its own that
   mounts its surfaces itself. `<Part name="menu-bar">` around it, from `@rouge-kit/react`, is where
   an error of that part stops:
@@ -313,7 +313,7 @@ shell's pieces from folders"). The element that installs a shell app writes its 
 time with the CLI, from the app's own declaration, so that the piece is defined in one place:
 
 ```
-cd apps/shell
+cd ../desktop/apps/shell
 kit-react shell-piece --name shell --installed /usr/lib/rouge/apps/shell --order 20 --reserves \
   --out "$DESTDIR/usr/share/rouge/shell.d/shell.shell"
 ```
@@ -384,7 +384,7 @@ not a state, so every one comes, in order, and a held level repeats from the com
 line has `"levels":true` too, and it says what a key made of a level,
 `{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it. While
 another person's session is in front the state line has `"behind":true` (`watchBehind`; T2489): the
-program pauses what plays then (`apps/shell/src/pauseMusicBehind.ts`).
+program pauses what plays then (`desktop/apps/shell/src/pauseMusicBehind.ts`).
 
 The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
 T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
@@ -413,13 +413,13 @@ That piece also does what a person starts at the locked screen (T2219): `{"leave
 but the order's number, `{"end":"begins","n":4}`, and so does its `back`. If it comes to nothing the piece
 says one word of why, with no name: `{"leaves":"work","n":4}`, `"people"` or `"failed"`. In the package:
 `watchLeave`, `sayLeaves`. A saved network that is chosen there comes the same way, `{"join":"<id>","n":5}`, and is
-answered `{"joins":"done","n":5}` or `"failed"` (`watchJoin`, `sayJoins`; `apps/shell/src/joinAtLock.ts`).
+answered `{"joins":"done","n":5}` or `"failed"` (`watchJoin`, `sayJoins`; `desktop/apps/shell/src/joinAtLock.ts`).
 Each order but `"back"` has `"by"` too, when it has to have begun (5 s from the press, in milliseconds of
 `process.hrtime`): the package answers a late `leave` with `"failed"` itself, and a join has `isLate()`, to be asked
 right before the network service is.
 
-The parts of the desktop's one program (`apps/shell`) read the feed through one package,
-`@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
+The parts of the desktop's one program (`desktop/apps/shell`) read the feed through one package,
+`@rouge-kit/shell-feed` (`desktop/apps/shell-feed`), which opens it once for the process: `watchFocus`,
 `watchCapsLock`, `watchSystemKeys`, `watchLauncher` and `watchApps`. A part watches there in a
 controller, and never opens the descriptor itself.
 
@@ -430,7 +430,7 @@ file, T662) is told of every app: how many windows it has, whether it answers, a
 opening. The lines and the words back are in desktop/compositor/README.md, "How each app is".
 
 A part reads it joined with how the starts of the apps went (`apps.runs`), by one hook of
-`@rouge-kit/shell-app-states` (`apps/shell-app-states`):
+`@rouge-kit/shell-app-states` (`desktop/apps/shell-app-states`):
 
 ```tsx
 const { states, focused, ask, dismiss, end } = useAppStates();
@@ -446,7 +446,7 @@ const { states, focused, ask, dismiss, end } = useAppStates();
 - **`dismiss(row)`** takes away the mark of one that ended.
 - **`end(row)`** is Force Quit. Work that was not saved is lost, so it is for the person's own word alone.
 - **An app that is left** with neither a window nor an icon in the bar is to be asked to go, ten seconds later
-  (T486, `apps/shell/src/leftStarts.ts` and `letGoOfLeft.ts`): one in Flatpak's sandbox that had a window
+  (T486, `desktop/apps/shell/src/leftStarts.ts` and `letGoOfLeft.ts`): one in Flatpak's sandbox that had a window
   while the desktop's program ran, and has no work under way. For now the program only writes in its log
   which it would be (`[left]`).
 - A row's `appId` is found by the unit it runs in. A `program` has none: its `claimed` name and title are
@@ -486,7 +486,7 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
   `"closed"`: before, it is refused, and not remembered.
 - A launcher that fails is a `<Part>` that comes back when it is asked for:
   `comesBackOn={comeBack => …}` is called as the program starts, and `comeBack` mounts the part at
-  once if it is away or left out (`apps/shell/src/onLauncherWanted.ts`).
+  once if it is away or left out (`desktop/apps/shell/src/onLauncherWanted.ts`).
 
 ## The row of apps
 
@@ -526,7 +526,7 @@ surface that shows them; its piece file then says `dock = <the app's id>.<name>`
   has nothing to do for it. A screen reader is told that what is in it is there and not showing. `showDock()` has it shown for a few seconds, for what is to be
   seen there at once: the dock says it as an app gets its mark. (desktop/compositor/README.md, "A dock that hides")
 
-The dock reads them by its own hook, `useDockWindows` (apps/shell-dock), and shows the minimized ones after
+The dock reads them by its own hook, `useDockWindows` (desktop/apps/shell-dock), and shows the minimized ones after
 the apps, each by its app's icon.
 
 ## The desktops' row
@@ -535,7 +535,7 @@ A screen can have several desktops (T629, desktop/compositor/docs/proposals/seve
 that declares `areaSurface` (below) is told of those of the bar's screen in its state line:
 `"desktops":{"all":[1,3],"inSight":3}`, from left to right, each by a number that is never used again. It
 says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
-several (`useDesktops`, apps/shell-menubar).
+several (`useDesktops`, desktop/apps/shell-menubar).
 
 ## The computer woke
 
@@ -543,7 +543,7 @@ The same state line has `"wakes":2` (T1866): how often the computer woke, or a s
 compositor started. A program's timers stand still while the computer sleeps, so one that is set to the next
 minute comes late by the time that was left of it. Anything that shows the time of day may use the count: it
 looks at the clock again when the count is another than before. The first count that a program reads is where it
-starts from, and no wake. The menu bar's clock does this with `watchWakes(lookAtClock)` (apps/shell-feed and
+starts from, and no wake. The menu bar's clock does this with `watchWakes(lookAtClock)` (desktop/apps/shell-feed and
 `@rouge-kit/system`), which also has every listener of `onMinute` called, and the next minute worked out anew.
 
 ## How the person types
@@ -554,7 +554,7 @@ line has `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"
 the account's own layout, then their list, and which is on. The piece says `{"method":{"typing":"korean"}}` or
 `{"method":{"layout":"us"}}` for the one chosen in its menu. A layout that is a variant has it beside its code,
 both ways: `{"layout":"ch","variant":"fr","name":"French (Switzerland)"}`. The menu bar's item shows it (`useTyping`,
-apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
+desktop/apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
 in front takes no text, or `"field"`, which may want a password. Everyone else's line has no `typing`.
 
 ## The list of words
@@ -562,7 +562,7 @@ in front takes no text, or `"field"`, which may want a password. Everyone else's
 With pinyin on, one shell surface of one piece shows the words for what is being typed (T1922; the reasons are
 in desktop/compositor/docs/proposals/input-methods.md, section 7, what the compositor does in
 desktop/compositor/src/word_list.rs). The piece declares `wordsSurface`, the surface's `name`; its piece file
-then says `words = <the app's id>.<name>`. The desktop's program has it (`apps/shell-words`).
+then says `words = <the app's id>.<name>`. The desktop's program has it (`desktop/apps/shell-words`).
 
 - The surface may stay mounted, with nothing in it while there are no words. The compositor keeps it off the
   screen until the piece has said that it drew the newest ones, and takes it off when they go.
@@ -595,12 +595,12 @@ keyboard goes back (desktop/compositor/src/menu_key.rs).
 - `askForDesktopEdge(points)` asks for it in, `askForDesktopEdge(undefined)` for it back. Show the
   content when `end` says the edge is in, never at your own ask: an ask can wait or be refused.
 - `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
-- The column's own controller is `apps/shell-controls/src/useDesktopEdge.ts`.
+- The column's own controller is `desktop/apps/shell-controls/src/useDesktopEdge.ts`.
 
 ## The system's question
 
 The piece that declares `questionSurface` (its piece file: `questions = <the app's id>.<name>`) puts
-to the person what an app may do, at the app's first start (T1734): `apps/shell-questions`.
+to the person what an app may do, at the app's first start (T1734): `desktop/apps/shell-questions`.
 
 - The service that keeps the answer is the base's (`permissionQuestions` of `@rouge-kit/system`). The
   compositor is told what is up and the person's yes, on the feed (`watchQuestionFeed`,
@@ -639,7 +639,7 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
 ## The question when memory runs out
 
 The piece that declares `memorySurface` (its piece file: `memory = <the app's id>.<name>`) asks the person
-what to end when memory runs out and everything of theirs is paused (T2487): `apps/shell-questions`,
+what to end when memory runs out and everything of theirs is paused (T2487): `desktop/apps/shell-questions`,
 `memoryQuestion.tsx`. The compositor tells it what is paused and takes its two orders
 (`watchPausedMemory`, `orderOfMemory`; desktop/compositor/docs/memory-line.md), and alone judges which press
 counts.
@@ -678,7 +678,7 @@ The rules are in desktop/compositor/src/waiting_key.rs.
 ## The locked screen
 
 One piece draws what is seen while the screen is locked (`drawsLock` in its declaration, `lock = yes` in
-its piece file; T2218): `apps/lock`. Under it is the compositor's own cover, which is drawn whenever
+its piece file; T2218): `desktop/apps/lock`. Under it is the compositor's own cover, which is drawn whenever
 the piece ends, hangs or has not answered. The password, its check and the opening are the
 compositor's alone: the piece is told how many characters are typed, never which, and has no word
 that opens the screen. Its `<ShellSurface>`s are one a display, named by the compositor, with
@@ -686,7 +686,7 @@ that opens the screen. Its `<ShellSurface>`s are one a display, named by the com
 
 It has no feed, but a line of its own (`ROUGE_SHELL_LOCK`, taken and closed as the feed is), whose
 words are in desktop/compositor/docs/proposals/lock-line.md. `shellLock()` of
-`@rouge-kit/react/platform` gives its number; `apps/lock/src/lockLine.ts` is the one that reads it.
+`@rouge-kit/react/platform` gives its number; `desktop/apps/lock/src/lockLine.ts` is the one that reads it.
 
 Each state it is told has to be answered once its pictures are with the compositor:
 
@@ -717,7 +717,7 @@ What is started there, Sleep, Restart, Shut Down and a saved network and nothing
 networks are read while their menu is open and no longer (`useKnownNetworks`); the bar's sign needs none
 (`network.connection`). Which are offered, and why one with no password is not always: the compositor's
 `docs/proposals/lock-and-sign-in.md`, section 8. The desktop's program does it (`watchLeave` and `sayLeaves` of
-`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`). At the sign-in screen the compositor
+`@rouge-kit/shell-feed`; `isAtLock` in `desktop/apps/shell-menubar/src/sessionEnd.ts`). At the sign-in screen the compositor
 does Restart and Shut Down itself, and there is nothing else to start (T2455). At rest the screen draws no menu,
 whatever is pressed late.
 
@@ -914,7 +914,7 @@ Each is a present limit of what is built, not a principle:
   offered them anyway (only the shell's processes are), and no piece of the desktop needs both yet.
 - **The surface is drawn on the GPU** on Linux, as the renderer draws its surfaces; where the GPU
   is a software one it is Vulkan on llvmpipe, not the renderer's CPU painter. Measured with the
-  desktop's background (`apps/shell-background`) on our image in a virtual machine (aarch64,
+  desktop's background (`desktop/apps/shell-background`) on our image in a virtual machine (aarch64,
   1280x800, our compositor on pixman; T242, 2026-12-19): shown 829 ms after the compositor's ready
   (271 ms after a kill, when started again), 291 MB resident (peak 318 MB), idle 20 ms of CPU in
   10 s and no frame. The memory is the cost to cut: a painter on the CPU for surfaces is the
@@ -966,7 +966,7 @@ Each is a present limit of what is built, not a principle:
   through; a `whileShown` panel that takes typed keys and gives them back when unmounted; the
   window's app id read back from `swaymsg -t get_tree`; the inspect tree of a shell app; and a
   surface whose first frame is held back 1500 ms (`KIT_SHELL_TEST_SHOW_DELAY_MS`) is `opening`,
-  not `shown`, until it is on screen; and the desktop's background (`apps/shell-background`) as it
+  not `shown`, until it is on screen; and the desktop's background (`desktop/apps/shell-background`) as it
   ships, from its own declaration: shown, the display's size, its wallpaper's colors at two corners
   and a window over it. Each check waits for `shown`, bounded, and reads once.
 - `packages/components/test/shell_menus.py`, the behaviour part `shell-menus` (second shard, against

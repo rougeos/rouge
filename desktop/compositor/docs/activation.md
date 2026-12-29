@@ -135,6 +135,7 @@ owner's design round, with the dock (T780).
 | An open window of the client that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
 | The first window of a program that the person's last press started, with no token | yes |
 | The first window of an app in a sandbox that the shell's token named, with no token ("An app that shows no token") | yes, and it uses the press |
+| The first window of an app in a sandbox whose first start's question the person just answered with a yes, with no token ("A yes to the question of a start") | yes, and it uses the press |
 | A new window of the app that press went to, the press still good and not typing (a control in a window behind, or in the bar) | yes, and it uses the press |
 | A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s of the last that went (a splash screen, then the app's window) | yes: one, however many went. One that opens while a menu or a held button has the input opens as any does then, on top without the keyboard, and another may still follow |
 | A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
@@ -469,6 +470,19 @@ the apps is then told that this one is opening, until a window of its shows, for
   the app is found, so `startApp`, `openFile`, `openFileWith`, `openFiles` and `openSettings` all name it. A surface
   of the shell asks at the press, and names it where the caller says which app: not `openFile` or `openFiles`, which
   know the app only after the file was looked at.
+
+## A yes to the question of a start
+
+A start that nobody pressed for (a command, another program) has no token, and opens behind. But the question that
+holds it up is answered with a press, and that press is for this app (T2572). So once the yes is saved:
+
+- The start's token is good again, for a window of that app alone, if it has one that is remembered.
+- The app is named for the press, as by the shell's token: the first window of a client from a sandbox with that app
+  id takes it. So a start with no token comes forward too.
+
+Both go by the rules of every press: it opens one window, while it is still the last one, and at most 10 s after it.
+A question that is closed, or a no, gives nothing, and nor does a start with no question. A yes about one thing that
+a running app wants now opens nothing.
 
 ## The checks
 

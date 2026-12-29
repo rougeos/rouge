@@ -450,7 +450,7 @@ shares no build with the renderer.
   - A card that refuses that commit is asked once more with an empty one, which is black: a start is not lost for a picture.
   - Not done: a fade from the picture; the picture on a second screen.
   - `test/early-check.py` checks it on virtual cards, where every buffer that the card shows is read and the
-    kernel counts the commits beside it; a step of the workflow's `scanout` job.
+    kernel counts the commits beside it; a step of the workflow's `starts` job.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
@@ -482,7 +482,7 @@ shares no build with the renderer.
   - **What it shows** is the picture that the person has chosen (below). Without one it is the
     desktop's gradient: `#3d4a5c` at the top left, `#5b4a6b` on the line through the two other
     corners and `#8a6a52` at the bottom right, mixed in sRGB. These are the colors and the rule of
-    the program it replaces (`kit/apps/shell-background`), which the check compares.
+    the program it replaces (`desktop/apps/shell-background`), which the check compares.
   - **How it is drawn**: one opaque picture at exactly the pixels the scene is composed in, so it
     is copied and never scaled. The gradient is made at the first frame, and again only when that
     size changes: another mode, or the shrink way turned on or off or at another whole scale. An
@@ -504,7 +504,7 @@ shares no build with the renderer.
 - **A chosen picture** (T1528; `src/chosen.rs`):
   - **The choice** is `~/config/desktop/wallpaper.json`, `{"picture":"NAME"}`: NAME is the desktop's
     own copy of the picture, in `~/config/desktop/wallpapers/`. The system helper makes both
-    ([its README](../../kit/system/README.md#wallpaper)). We follow the file as we follow the other
+    ([its README](../system/README.md#wallpaper)). We follow the file as we follow the other
     choices, and write neither. A name is 16 of the characters `0-9a-f`, so no other file can be
     meant. A file that cannot be taken changes nothing; one with no picture is the gradient.
   - **It is never decoded here.** The base's [picture helper](../../os/docs/picture-helper.md) does
@@ -691,7 +691,7 @@ shares no build with the renderer.
   - **The menu's order needs a press on that piece**: the person's last one has to have gone there, and it gives one
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
-  - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `kit/apps/lock`)
+  - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `desktop/apps/lock`)
     and the sign-in's move (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
   - **The program that draws the locked screen** (T2218; `src/lock_program.rs`, whose top has its line and its rules;
@@ -2085,7 +2085,9 @@ shares no build with the renderer.
   checks it on virtual cards, the lock on screens that come and go included (the same feature; no
   password can be typed there). It is a step of the workflow's `scanout` job (137 s with 162 checks,
   2026-12-26). The step ends green where no virtual card can be made and nothing was checked: read
-  its line in the job's summary (`UNJUDGED`), not its color. The lights of Caps Lock and Num Lock go to
+  its line in the job's summary (`UNJUDGED`), not its color. Among
+  them (T121), a second monitor comes and goes while the first shows moving content; what that holds,
+  and what a virtual card cannot show, is in section 5 of that page. The lights of Caps Lock and Num Lock go to
   every keyboard (T1795), also one connected later; `test/lights-check.py` checks them on such a card with keyboards
   made in software (uinput) and the console's keyboard switched off, a step of the same job. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
@@ -2605,7 +2607,7 @@ What a client can and cannot do today:
   `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean and pinyin
   are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over.
   What is no list leaves the last one in force. Settings writes it with
-  `keyboard.settings` (`kit/system/README.md`), and has no row for it yet (step `switching`).
+  `keyboard.settings` (`desktop/system/README.md`), and has no row for it yet (step `switching`).
   - **Keyboard layouts stand in the same list** (T2485; step `layouts`): `{"layout": "ch", "variant": "fr"}`.
     - A switch gives every app another keymap, with the layout in force. So no app is told which others the person
       has. It is one for the whole desktop, and not one for each window.
@@ -2660,7 +2662,7 @@ What a client can and cannot do today:
   - Two keys go nowhere: Up at the first word of all, and a letter more than the 50 that a word may have.
   - A sign with more than one form is written as the first of them.
 - **The list of words** (T1922, `src/word_list.rs`; step `word_list`) is drawn by the piece of the shell whose
-  file has `words = NAMESPACE`: the desktop's program (`kit/apps/shell-words`). Without one the keys choose
+  file has `words = NAMESPACE`: the desktop's program (`desktop/apps/shell-words`). Without one the keys choose
   among the same words, unseen.
   - That piece alone is told, on its feed: `"words":{"n":7,"rows":["你好","你"],"marked":0,"before":false,"after":true}`,
     with `"text"`, what is unfinished, in an app that does not say where its caret is. **It is what the person

@@ -15,7 +15,7 @@ minimum of 500 by 400. Sizes are the window's own, in points.
   at the size that minimum made it.
 
 The drag is real input: sway's own on Linux, posted through the system on macOS
-(apps/tasks/test/macpointer.swift). There a drag that moved nothing at all, in a session that takes
+(../tools/tasks/test/macpointer.swift). There a drag that moved nothing at all, in a session that takes
 no posted input, is UNJUDGED. Linux, in the headless session, or macOS with KIT_ADDON:
 
     python3 packages/components/test/window_min_prop.py   # after building test/app/minSize.tsx
@@ -32,7 +32,7 @@ from verdicts import check, failures, not_judged, unjudged  # noqa: E402
 from kitapp import App, InspectError  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "minSize.mjs")
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 IS_MAC = sys.platform == "darwin"
 FIRST, DECLARED, GIVEN, LARGER = (600, 450), (500, 400), (360, 280), (700, 500)
 KIT_SECTION = {"id": "com.rougeos.test.MinSize", "runsWithoutWindow": True, "size": list(FIRST), "minSize": list(DECLARED)}

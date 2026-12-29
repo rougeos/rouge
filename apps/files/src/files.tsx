@@ -4,7 +4,7 @@ import { download, eject, fileText, hardDrive, house, lock, monitor } from "@rou
 import { t } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
 import { FilesBrowser } from "./filesBrowser.tsx";
-import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
+import { useExternalDisks, type ExternalDisk, type VolumeLocation } from "./useExternalDisks.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import type { VisitHandler } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
@@ -33,8 +33,9 @@ export interface FilesProps {
   readonly initialColumn?: "modified" | "size";
   readonly size?: readonly [number, number];
   readonly disks?: Disks;
+  readonly initialVolume?: VolumeLocation;
   readonly testID: string;
-  readonly onNewWindow?: () => void;
+  readonly onNewWindow?: (location?: VolumeLocation) => void;
   readonly onVisit?: VisitHandler;
   readonly onSearch?: () => void;
 }
@@ -50,13 +51,13 @@ export interface FilesProps {
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, initialColumn, size, disks, testID, onNewWindow, onVisit, onSearch } = props;
+  const { isAppWindow, initialColumn, size, disks, initialVolume, testID, onNewWindow, onVisit, onSearch } = props;
   const sidebar = useSidebar();
   const [hasResized, setResized] = useState(false);
   const sidebarFocus = useRef(false);
   const home = useContext(FolderCacheContext);
   const { snapshot } = useFolder("", FAVORITE_NAMES);
-  const external = useExternalDisks(!sidebar.isCollapsed, disks);
+  const external = useExternalDisks(!sidebar.isCollapsed, disks, initialVolume);
   const locations = external?.disks;
   const active = external?.active;
   const problem = external?.problem;
@@ -150,9 +151,10 @@ export const Files: FC<FilesProps> = props => {
         isSidebarCollapsed={sidebar.isCollapsed}
         openingVolume={external?.opening}
         volume={volume}
+        initialPath={active?.initial?.path}
         ejectLabel={drive && drive.status !== "ejecting" && drive.status !== "unused" ? ejectLabel(drive) : undefined}
         testID={testID}
-        onNewWindow={onNewWindow}
+        onNewWindow={onNewWindow && (path => onNewWindow(active?.initial ? { ...active.initial, path } : undefined))}
         onVisit={active ? undefined : onVisit}
         onSearch={onSearch}
         onResizeSidebar={width => {

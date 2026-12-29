@@ -24,7 +24,7 @@ gone at the end, on a signal and after LIMIT seconds, and the next run takes awa
 the launcher lists them, and no longer at the end, is seen in its own pictures, which are kept nowhere.
 
 Under a compositor with no screen that was started for tests, it presses by the control socket and needs no
-root (kit/apps/shell-launcher/test/launcher.py, `Desktop`): how it is tried."""
+root (desktop/apps/shell-launcher/test/launcher.py, `Desktop`): how it is tried."""
 import fcntl, glob, json, os, pwd, random, shutil, signal, socket, stat, statistics, struct, sys, time, zlib
 
 LIMIT = 240
@@ -168,7 +168,7 @@ def desktop_program(uid):
                 words = f.read().split(b"\0")
         except OSError:
             continue
-        if b"--bundle" in words and any(w.endswith(b"apps/shell/dist/app.mjs") for w in words):
+        if b"--bundle" in words and any(w.endswith(b"../desktop/apps/shell/dist/app.mjs") for w in words):
             return int(folder.split("/")[2])
     raise Stop("the desktop's program does not run")
 

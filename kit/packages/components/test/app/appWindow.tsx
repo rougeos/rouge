@@ -1,5 +1,5 @@
 // The app's own window without its title bar (WindowFrame's `isAppWindow`, T175), for the macOS
-// check (apps/tasks/test/mac_window.py): a toolbar with a button that counts its presses and a
+// check (tools/tasks/test/mac_window.py): a toolbar with a button that counts its presses and a
 // search field, and in the content a switch between the toolbar's control sizes, so one window
 // shows where the window's own controls go at each size.
 import { useState, type FC } from "react";
