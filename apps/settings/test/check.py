@@ -272,6 +272,8 @@ def identity_checks(home, listener):
     browser, calendar, mail = prefix + "Browser-switch", prefix + "Calendar-switch", prefix + "Mail-choice"
 
     def controls(phase, *, allowed, saving):
+        status = "settings-identity-saving-label"
+
         def matches():
             tree = app.tree()
             for item, checked in ((browser, True), (calendar, allowed), (mail, None)):
@@ -281,10 +283,14 @@ def identity_checks(home, listener):
                 if checked is not None and (control.get("role") != "switch"
                                             or ("checked" in control.get("states", [])) != checked):
                     return False
-            return bool(find(tree, "settings-identity-saving")) == saving
+            notice = find(tree, status)
+            if not saving:
+                return not notice
+            return (notice and notice.get("role") == "status" and notice.get("label") == "Saving…"
+                    and "live-polite" in notice.get("states", []))
 
         check("settings.identity." + phase, wait_for(matches),
-              {item: node(app, item).get("states") for item in (browser, calendar, mail)})
+              {item: node(app, item).get("states") for item in (browser, calendar, mail, status)})
 
     try:
         app.wait_first_frame()
@@ -310,6 +316,7 @@ def identity_checks(home, listener):
               node(app, calendar).get("states"))
         key("space")
         controls("saving", allowed=False, saving=True)
+        capture(app, "permissions-saving")
         reply.write_text("saved")
         controls("saved", allowed=True, saving=False)
     finally:
