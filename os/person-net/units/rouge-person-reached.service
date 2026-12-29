@@ -11,15 +11,16 @@ StartLimitIntervalSec=0
 ExecStart=/usr/libexec/rouge-person-net/rouge-person-net reached
 Restart=on-failure
 RestartSec=2
-# Two threads a connection, at most 128 connections.
+# One thread for all connections, its child and what that runs; the memory is
+# mostly the kernel's buffers of at most 128 connections.
 Slice=session.slice
-MemoryMax=64M
+MemoryMax=96M
 MemorySwapMax=0
-TasksMax=280
+TasksMax=16
 LimitNOFILE=1024
 LimitCORE=0
 NoNewPrivileges=yes
-# The person's holder and their answers; the network; the rule inside.
+# The person's holder and their answers; the network; the way back inside.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 RestrictNamespaces=user net
 RestrictRealtime=yes

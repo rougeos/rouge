@@ -136,21 +136,30 @@ for that app (D454): the word `reached` in
 [rouge-answers](../services/answers/README.md), no by default.
 
 - **Which apps.** Only TCP, from port 1024 up, and only a port where every
-  listener that is not on the loopback alone is an app's with a yes. An app is
-  its scope; the kernel says which a socket belongs to. That is judged again on
-  the connection that was made, before a byte of it is passed.
+  listener that such a connection may come to is an app's with a yes, IPv4 and
+  IPv6 each judged on its own. An app is its scope; the kernel says which a
+  socket belongs to. Who listens is asked again before a connection is made, and
+  who took it is judged before a byte of it is passed.
 - **From where.** A cable or Wi-Fi, as for the relay, from an address of that
-  network. Not a VPN, not this computer, not beyond a router.
+  network, to the computer's own address there. Not a VPN, not this computer,
+  not beyond a router, not an address that the person's network has.
 - **What the app sees.** The other device's own address. The connection inside is
-  made from it, and a routing rule for that one port brings the answers back.
-- **Turning it off** ends what is open, with a reset.
-- **Limits.** 128 connections for all apps of the person, 32 from one device's
-  address. An app that is slow to take a connection holds up no other; after 3
-  seconds the device's is closed.
+  made from it, with a mark that the app's end takes over; one routing rule sends
+  what carries the mark back. The rule and the three settings that go with it
+  are the same whatever apps do, and stay as long as the network.
+- **Turning it off** ends what is open and what is being made, with a reset. So
+  does the loss of the home network or of the address that a device came to.
+- **Limits.** 8 ports an app and 32 in all, the lowest first. 128 connections for
+  all apps of the person, 32 for one device (an IPv6 /64 is one). A device that
+  says nothing for two minutes is given up. An app that is slow to take a
+  connection holds up no other; after 3 seconds the device's is closed.
 - **Nothing runs** while no app has a yes. With one, the service sleeps until
   such an app runs, and then looks once a second.
 - **Not reached:** a device that uses an `fe80::` address; a second person's app
   on a port that another person's already has.
+- **A port is the computer's too.** While it is offered, a program of the
+  computer's gets it on the loopback and on other addresses, but cannot take it
+  on all addresses at once.
 
 ## Containers
 

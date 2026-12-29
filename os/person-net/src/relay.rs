@@ -51,7 +51,7 @@ const WAYS: [(Kind, bool); 6] =
     [(Kind::Mdns, false), (Kind::Mdns, true), (Kind::Ssdp, false), (Kind::Ssdp, true), (Kind::Wsd, false), (Kind::Wsd, true)];
 
 /// One network of the computer's that a device may be on.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Home {
     pub link: u32,
     /// How often its connection was lost. What is there afterwards may look
@@ -69,9 +69,10 @@ pub struct Computer {
 }
 
 impl Home {
-    /// Whether the computer has an address of that family there.
-    pub fn has(&self, six: bool) -> bool {
-        self.nets.iter().any(|(a, _)| a.is_ipv6() == six)
+    /// The computer's addresses there that another device can name.
+    pub fn addresses(&self) -> impl Iterator<Item = IpAddr> + '_ {
+        let is_named = |a: &IpAddr| !matches!(a, IpAddr::V6(a) if a.is_unicast_link_local());
+        self.nets.iter().map(|n| n.0).filter(is_named)
     }
 }
 
@@ -85,6 +86,12 @@ fn in_net(who: IpAddr, (net, bits): (IpAddr, u32)) -> bool {
 }
 
 impl Computer {
+    /// Whether the network of `home` is still there, with the address `at`:
+    /// the same interface, not lost since. Other addresses may come and go.
+    pub fn still(&self, home: &Home, at: IpAddr) -> bool {
+        self.homes.iter().any(|h| (h.link, &h.lost) == (home.link, &home.lost) && h.addresses().any(|a| a == at))
+    }
+
     /// Whether an answer that came by `home` may be a device's there. What
     /// network it is, and whose, makes no difference: as for the helper.
     pub fn takes(&self, home: &Home, who: IpAddr) -> bool {
@@ -119,10 +126,10 @@ impl Computer {
 }
 
 /// An address: its interface, the flags of that, and the mask, where it has one.
-type Address = (CString, libc::c_int, IpAddr, Option<IpAddr>);
+pub type Address = (CString, libc::c_int, IpAddr, Option<IpAddr>);
 
 /// Every address in the network that this process is in.
-fn addresses() -> Res<Vec<Address>> {
+pub fn addresses() -> Res<Vec<Address>> {
     let mut first: *mut libc::ifaddrs = std::ptr::null_mut();
     ok("getifaddrs", unsafe { libc::getifaddrs(&mut first) } as i64)?;
     let (mut all, mut next) = (Vec::new(), first);
@@ -323,17 +330,9 @@ fn apps(ns: &Namespaces) -> Res<BTreeSet<IpAddr>> {
             }
             std::thread::sleep(Duration::from_millis(50));
         };
-        // As many as one byte can say; there are three.
-        let apps = &apps[..apps.len().min(255)];
-        sys::say(line, &[apps.len() as u8])?;
-        let whole = |a: IpAddr| match a {
-            IpAddr::V4(a) => a.to_ipv6_mapped().octets(),
-            IpAddr::V6(a) => a.octets(),
-        };
-        apps.iter().try_for_each(|a| sys::say(line, &whole(*a)))
+        sys::say_addresses(line, &apps)
     })?;
-    let [n] = sys::hear(&mut child.line)?;
-    (0..n).map(|_| Ok(Ipv6Addr::from(sys::hear::<16>(&mut child.line)?).to_canonical())).collect()
+    sys::hear_addresses(&mut child.line)
 }
 
 /// A socket on a home network: for what devices say to all, and to ask for all
