@@ -378,5 +378,9 @@ def not_whole(q, say, ask):
     for what, line in [("no app", {k: v for k, v in ask.items() if k != "app"}), ("somebody else's password", {**ask, "by": [{**ask["by"][0], "own": False}]})]:
         n = next(q.numbers)
         q.puts(**{**line, "question": n})
-        say(q.says({"op": "decline", "question": n, "why": "cannot"}), f"one with {what} is declined: {q.words()[-1]}")
+        # (The program answers that it has drawn, so that one that was taken would be said to be shown: a
+        # question that nobody draws is declined with the same word after 1.5 s, which is why this has 1 s.)
+        want = {"op": "decline", "question": n, "why": "cannot"}
+        ok = q.hc.wait_for(lambda: q.d.answers() and q.words()[-1:] == [want], 1, 0.01)
+        say(ok, f"one with {what} is declined at once: {q.words()[-1]}")
         q.ends(n, "not_shown")
