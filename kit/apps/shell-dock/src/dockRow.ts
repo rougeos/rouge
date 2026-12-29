@@ -21,6 +21,8 @@ export interface DockApp {
   readonly icon: AppIconFile | undefined;
   readonly condition: DockCondition;
   readonly isKept: boolean;
+  /** Part of the system. */
+  readonly isSystem: boolean;
   /** Its window has the keyboard. */
   readonly isInFront: boolean;
   /** What is told of it now: none while it does not run. */
@@ -74,6 +76,7 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
       icon: installed.icons.get(id),
       condition: state === undefined ? "closed" : CONDITIONS[state.condition],
       isKept: kept.includes(id),
+      isSystem: installed.apps.get(id)?.isSystem === true,
       isInFront: state !== undefined && state.key === focused?.key,
       state,
       windows: windows.filter(({ app }) => "id" in app && app.id === id),
