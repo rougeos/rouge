@@ -153,7 +153,14 @@ config:
   - install -Dm644 50-rouge-user-manager-stop.conf "%{install-root}%{indep-libdir}/systemd/system/user@.service.d/50-rouge-user-manager-stop.conf"
   - install -Dm644 50-rouge-session-stop.conf "%{install-root}%{indep-libdir}/systemd/system/session-.scope.d/50-rouge-session-stop.conf"
   - install -Dm644 50-rouge-app-tmp.conf "%{install-root}%{indep-libdir}/systemd/user/app-.service.d/50-rouge-app-tmp.conf"
-  - install -Dm644 50-rouge-app-tmp-folders.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
+  # Those folders cleaned by age, a running app's left alone (T2546).
+  - install -Dm755 rouge-app-tmp-clean "%{install-root}%{libexecdir}/rouge/app-tmp-clean"
+  - install -Dm644 50-rouge-app-tmp-clean.conf "%{install-root}%{indep-libdir}/systemd/user/systemd-tmpfiles-clean.service.d/50-rouge-app-tmp-clean.conf"
+  # Those folders emptied after a restart, before any app (T2546).
+  - install -Dm644 rouge-app-tmp-empty.conf "%{install-root}%{datadir}/rouge/app-tmp/empty.conf"
+  - install -Dm644 rouge-app-tmp-empty.service "%{install-root}%{indep-libdir}/systemd/user/rouge-app-tmp-empty.service"
+  - install -d "%{install-root}%{indep-libdir}/systemd/user/basic.target.wants"
+  - ln -s ../rouge-app-tmp-empty.service "%{install-root}%{indep-libdir}/systemd/user/basic.target.wants/rouge-app-tmp-empty.service"
   # Our drop-in states the whole command: it must not outlive a change of theirs.
   - |
     grep -qxF 'ExecStart=/usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only' "%{indep-libdir}/systemd/user/dbus.service"

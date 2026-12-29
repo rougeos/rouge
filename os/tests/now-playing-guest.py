@@ -7,7 +7,7 @@ installed for them (its runtime holds bash).
 
 What it does: made-up players on the user's session bus, one that is an app of the image and one
 inside APP's sandbox, and a request for the picture of each through the socket the image ships, as
-the user. Kit's own checks of the program are in kit/system/tests/artwork.py, over a stand-in
+the user. Kit's own checks of the program are in desktop/system/tests/artwork.py, over a stand-in
 decoder and control groups written by hand; this holds what needs the image: a real sandbox, the
 real decoder, and the unit's limits.
 
@@ -43,7 +43,7 @@ HELPER = "/usr/lib/rouge/kit/kit-system"
 UNITS = "/usr/lib/systemd/user"
 NAME = "rouge-now-playing-artwork"
 SOCKET = f"{RUNTIME}/rouge-now-playing/artwork"
-GROUPS = f"/sys/fs/cgroup/user.slice/user-{UID}.slice/user@{UID}.service/app.slice"
+GROUPS = f"/sys/fs/cgroup/user.slice/user-{UID}.slice/user@{UID}.service/session.slice"
 LOADER = "/usr/libexec/glycin-loaders/2+/glycin-image-rs"
 JPEG = "/usr/libexec/rouge/picture-decoders/jpeg"
 WORK = "/run/now-playing-test"
@@ -235,7 +235,7 @@ def fnv(data, d=0x6c62272e07bb014262b821756295c58d):
 
 
 def told(value, d):
-    """What the program counts of a value of the song (kit/system/artwork/src/song.rs): its kind and
+    """What the program counts of a value of the song (desktop/system/artwork/src/song.rs): its kind and
     its length, then the first 4096 bytes of a text, or the first 64 of a list; None is not there."""
     size = lambda n: n.to_bytes(8, "little")
     if value is None:
@@ -516,7 +516,10 @@ def players():
 
 def own_files(app):
     """A sandboxed app's picture as a file in each of its folders."""
-    for where, folder in (("its /tmp", "/tmp"), ("its data folder", "$XDG_DATA_HOME"), ("its cache", "$XDG_CACHE_HOME"), ("its TMPDIR", "$TMPDIR"),
+    # The desktop's version in the image looks for it where it was before T2546. The next one, which has
+    # that change, shows it: then this row says so, and /tmp goes into the list below.
+    one("a sandboxed app: a file in its /tmp, none until the desktop knows its new place", app.says("its /tmp", "file:///tmp/cover.png", keep={"/tmp/cover.png": text64(COVER)}), b"none\n")
+    for where, folder in (("its data folder", "$XDG_DATA_HOME"), ("its cache", "$XDG_CACHE_HOME"), ("its TMPDIR", "$TMPDIR"),
                           ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
         path = f"{folder}/cover.png"
         one(f"a sandboxed app: a file in {where}", app.says(where, f"file://{path}", keep={path: text64(COVER)}), "picture")
@@ -545,7 +548,7 @@ def web(app):
 
 def through_the_helper(app):
     """What the menu bar does: the framework's helper, which finds the player and the socket itself."""
-    app.says("through the helper", "file:///tmp/cover.png", keep={"/tmp/cover.png": text64(COVER)})
+    app.says("through the helper", "file://$TMPDIR/cover.png", keep={"$TMPDIR/cover.png": text64(COVER)})
     p = subprocess.Popen([*AS_USER, HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     p.stdin.write('{"watch":["player.current","player.artwork"]}\n')
     p.stdin.flush()

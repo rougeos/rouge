@@ -25,14 +25,13 @@ mod screen;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io;
-use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use rouge_peer::{ReadError, Slots, read_message, state, write_message};
+use rouge_peer::{ReadError, Slots, has_left_within, read_message, state, write_message};
 
 use file::StateFile;
 use folder::Folders;
@@ -89,18 +88,6 @@ struct Service {
     hub: Arc<Hub>,
 }
 
-/// Is the other end closed? Waits for that at most `time`. One that only said
-/// it will send no more is still there.
-fn has_left(s: &UnixStream, time: Duration) -> bool {
-    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
-    // SAFETY: one pollfd, for a descriptor that is open.
-    let n = unsafe { libc::poll(&mut p, 1, time.as_millis() as libc::c_int) };
-    if n < 0 {
-        std::thread::sleep(time); // a signal: not a reason to turn in circles
-    }
-    n > 0 && p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0
-}
-
 impl Service {
     /// The last reply, or None when nobody is left to hear it.
     /// `is_administrator` takes up to 2 s, and is asked only where it matters.
@@ -132,7 +119,7 @@ impl Service {
             *by_administrator = is_administrator();
         }
         let time = if matches!(wish, Wish::Join { .. } | Wish::JoinSaved { .. }) { JOIN_TIME } else { OTHER_TIME };
-        self.hub.ask(who, wish, time.saturating_sub(read.elapsed()), &|time| has_left(s, time))
+        self.hub.ask(who, wish, time.saturating_sub(read.elapsed()), &|time| has_left_within(s, time))
     }
 
     /// The networks near by, until the caller closes the connection, somebody
@@ -154,7 +141,7 @@ impl Service {
                 write_message(s, near.text().as_bytes(), WRITE_TIME).ok()?;
                 sent = Some(near);
             }
-            if has_left(s, EVERY) {
+            if has_left_within(s, EVERY) {
                 return None;
             }
             if !self.hub.may(who) {

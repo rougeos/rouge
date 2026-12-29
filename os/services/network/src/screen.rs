@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Who may call: root, and the person at the screen or the setup of a new
-//! computer that is on it, outside a sandbox. Whatever cannot be read is a no.
+//! Who is at the screen, for the rule on who may call (rouge_peer::may_call).
+//! Whatever cannot be read is a no.
 //!
 //! The kernel says who calls (rouge-peer). Who is at the screen is the login
 //! service's word, read by its own library from the files it keeps in /run:
@@ -12,39 +12,8 @@ use std::ffi::{CStr, c_char, c_int, c_void};
 use std::os::fd::{AsRawFd, RawFd};
 use std::sync::OnceLock;
 
-use rouge_peer::{Caller, Kind};
+pub use rouge_peer::Who;
 use tokio::io::unix::AsyncFd;
-
-/// People's accounts, and the user of the setup's screens
-/// (os/files/services/users).
-const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
-const SETUP: u32 = 855;
-
-/// Where a call comes from, as far as it matters here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Who {
-    Root,
-    /// A program outside any sandbox, of this account.
-    Program(u32),
-    /// A sandboxed app, or a system service.
-    Another,
-}
-
-impl Who {
-    pub fn of(caller: &Caller) -> Who {
-        match caller.kind() {
-            Kind::Root => Who::Root,
-            _ if caller.is_user_unsandboxed() => Who::Program(caller.uid()),
-            Kind::System { .. } if caller.uid() == SETUP => Who::Program(SETUP),
-            _ => Who::Another,
-        }
-    }
-
-    /// The person whose program it is; None: root, the setup, or a service.
-    pub fn person(self) -> Option<u32> {
-        if let Who::Program(uid) = self { Some(uid).filter(|uid| PEOPLE.contains(uid)) } else { None }
-    }
-}
 
 /// The active session at the screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,19 +23,9 @@ pub struct AtScreen {
     pub class: String,
 }
 
-/// The person whose session it is; None for the sign-in screen and the setup.
-pub fn person(screen: &AtScreen) -> Option<u32> {
-    (screen.class.starts_with("user") && PEOPLE.contains(&screen.uid)).then_some(screen.uid)
-}
-
-/// The one place that says who may. The sign-in screen (a `greeter` too) reads
-/// the file and may not call.
+/// Whether this one may call ([`rouge_peer::may_call`]).
 pub fn may(who: Who, screen: Option<&AtScreen>) -> bool {
-    match (who, screen) {
-        (Who::Root, _) => true,
-        (Who::Program(uid), Some(s)) if s.uid == uid => person(s).is_some() || (s.class == "greeter" && uid == SETUP),
-        _ => false,
-    }
+    rouge_peer::may_call(who, screen.map(|s| (s.uid, s.class.as_str())))
 }
 
 type Active = unsafe extern "C" fn(*const c_char, *mut *mut c_char, *mut libc::uid_t) -> c_int;

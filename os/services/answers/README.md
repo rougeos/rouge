@@ -1,6 +1,6 @@
 # rouge-answers: what each person said an app may do
 
-The service keeps a person's answers to an app's permissions and gives them back to that person's programs (task T1733). It asks nobody: `rouge-permissions` ([os/services/permissions](../permissions/README.md)) puts the questions, and the desktop draws them. The words are `notifications`, `files` and `microphone`.
+The service keeps a person's answers to an app's permissions and gives them back to that person's programs (task T1733). It asks nobody: `rouge-permissions` ([os/services/permissions](../permissions/README.md)) puts the questions, and the desktop draws them. The words are `notifications`, `files`, `microphone` and `reauthentication`.
 
 Varlink on `/run/rouge-answers/answers`, one call a connection: `Read`, `Save` and `Forget`. The names, the types and the errors are in [com.rougeos.Answers.varlink](com.rougeos.Answers.varlink), and the tests hold the code to that file.
 
@@ -37,7 +37,7 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 
 | Where | What |
 | --- | --- |
-| `/var/lib/rouge/area/services/rouge-answers/<user number>.json` | one person's answers, replaced whole at each change. Limit: 128 KiB, 1,000 apps. With all three words and `asked` for each app, the 128 KiB hold about 530 |
+| `/var/lib/rouge/area/services/rouge-answers/<user number>.json` | one person's answers, replaced whole at each change. Limit: 128 KiB, 1,000 apps. With all four words and `asked` for each app, the 128 KiB hold about 470 |
 | `/run/rouge/answers/<user number>.json` | the number of the person's last change, and nothing of the answers. The folder is the base's (`os/files/answers-rights`), there from the start of the computer |
 
 - **A user number can be given again** after an account is removed, from the machine's next start on: the account service keeps the numbers it gave since the last one (`subid::take` in `os/accounts`, `/run/rouge/accounts/ids-given`), so two accounts never have one number while this service runs. The answers carry the UUID of the file system in the person's encrypted folder, which is made with the account. With another UUID the old answers count for nothing. The service reads it from `/sys` and opens nothing of the person's.

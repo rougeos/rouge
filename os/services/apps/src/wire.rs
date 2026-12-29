@@ -658,6 +658,9 @@ pub struct AboutAnswer {
     pub title: Or<String>,
     pub maker: Maker,
     pub publisher: Option<String>,
+    /// For an app of a source that the image confirms as a whole, and whose
+    /// list names this build: the source made the package, not the app's maker.
+    pub is_packaged_by_source: Option<bool>,
     pub running: bool,
     /// Why it wants what it wants, in its own words.
     pub reasons: Vec<Why>,
@@ -677,6 +680,9 @@ impl Serialize for AboutAnswer {
         m.serialize_entry("maker", &self.maker)?;
         if let Some(publisher) = &self.publisher {
             m.serialize_entry("publisher", publisher)?;
+        }
+        if let Some(is_packaged) = &self.is_packaged_by_source {
+            m.serialize_entry("is_packaged_by_source", is_packaged)?;
         }
         m.serialize_entry("running", &self.running)?;
         if !self.reasons.is_empty() {
@@ -1164,7 +1170,7 @@ mod tests {
         let what = |name: &str| Permission { kind: PermissionKind::Device, name: name.into(), level: None, only_if: vec![] };
         let folder = Permission { kind: PermissionKind::Folder, level: Some("read".into()), only_if: vec!["has-wayland".into()], ..what("~/x") };
         let gets = vec![Given { what: folder, from: From::Image, asked: false }];
-        let about = AboutAnswer { id: "a".into(), name: Ok("A".into()), is_listed: false, source: "s".into(), title: Err("unknown-source"), maker: Maker::NotConfirmed, publisher: None, running: false, reasons: vec![] };
+        let about = AboutAnswer { id: "a".into(), name: Ok("A".into()), is_listed: false, source: "s".into(), title: Err("unknown-source"), maker: Maker::NotConfirmed, publisher: None, is_packaged_by_source: None, running: false, reasons: vec![] };
         assert_eq!(
             text(answer(&about, false).unwrap()),
             r#"{"parameters":{"id":"a","name":"A","name_from":"app","source":"s","title_missing":"unknown-source","maker":"not_confirmed","running":false}}"#
@@ -1375,6 +1381,7 @@ mod tests {
             title: if is_given { Ok("S".into()) } else { Err("unknown-source") },
             maker: Maker::Confirmed,
             publisher: is_given.then(|| "a.b".into()),
+            is_packaged_by_source: is_given.then_some(false),
             running: true,
             reasons: is_given.then(why).into_iter().collect(),
         };

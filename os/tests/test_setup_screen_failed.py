@@ -69,8 +69,23 @@ class Lost(unittest.TestCase):
             self.assertEqual(failed.end(), ended)
 
     def test_no_service(self):
-        with calls([{}]):
+        with calls([{}], [{}], [{}], [{}]), mock.patch.object(failed.time, "sleep"):
             self.assertIsNone(failed.now())
+
+    def test_asked_again_while_the_service_starts_anew(self):
+        with calls([{}], [{}], [state("idle")]), mock.patch.object(failed.time, "sleep") as sleep:
+            self.assertEqual(failed.now(), state("idle"))
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
+
+    def test_a_call_that_took_long_is_not_made_again(self):
+        with calls([{}]), mock.patch.object(failed.time, "monotonic", side_effect=[0, 180]):
+            self.assertIsNone(failed.now())
+
+    def test_each_loss_of_the_watch_has_its_own_tries(self):
+        ended = state("failed", False)
+        lost = [[state("running")], [{}], [{}]]
+        with calls(*lost, *lost, [ended]), mock.patch.object(failed.time, "sleep"):
+            self.assertEqual(failed.end(), ended)
 
 
 if __name__ == "__main__":

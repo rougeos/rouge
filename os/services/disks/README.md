@@ -103,7 +103,7 @@ An eject:
 
 udisks answers `ok` to a closing and to a switching off also when data was lost (seen, G29). So `done` rests on steps 3 and 4 and on nothing that udisks said.
 
-What a disk counts while something of it is open is looked at once a second, because most of it is no lost writing:
+What a disk counts while something of it is open is looked at once a second, and also when an opening ends and when an eject begins, because most of it is no lost writing:
 
 - The kernel counts every command that ends with an error, such as a question of a program that the disk does not know. The firmware updater asks one of every disk when it starts.
 - udev asks a hard disk in a USB case for its name at each event. For one without partitions, there would be one in the middle of each eject. `59-rouge-disks.rules` gives it the names that it had when it was plugged in, so it is not asked.

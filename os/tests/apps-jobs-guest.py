@@ -10,10 +10,14 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 
 import fg
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
 
 ONE, TWO, MAKER, LOST, SPEAKS = (f"org.rouge.Test.Jobs.{n}" for n in ("One", "Two", "Maker", "Lost", "Speaks"))
 # The app that the test's own list has settings for, and one it has none for.
@@ -356,16 +360,22 @@ def changes(s, note, evidence, source, repo, work, port):
          and took < 10 and not set(running) & set(left) and TWO not in apps(), (running, said, end, round(took, 1), left))
     job = begin("Install", two)
     follow(job, "preparing", "downloading")
-    time.sleep(2)
+    started = guest_lib.wait_for(halves, lambda pids: len(pids) == 1)
+    time.sleep(2)  # for the kill to fall in the download; nothing is judged on it
     running = halves()
     fg.sh(f"kill -9 {s.show('MainPID')}")
-    time.sleep(3)
-    left = halves()
-    shown = s.one("Watch", keep="watch-interrupted")[0].get("jobs", [])
+
+    def cut():
+        jobs = s.one("Watch", keep="watch-interrupted")[0].get("jobs", [])
+        return halves(), jobs, [(j.get("job"), j.get("step"), j.get("error")) for j in jobs]
+
+    # Short: a half that outlives the service may end by itself later.
+    after_kill = guest_lib.wait_for(cut, lambda c: not set(running) & set(c[0]) and c[2] == [(job, "failed", "Interrupted")], 15)
+    left, shown, _ = after_kill.state
     web("CONT")
     end = do("Install", two)
-    note("a job that was cut is said, and the same call makes it again", len(running) == 1 and not set(running) & set(left)
-         and [(j["job"], j["step"], j.get("error")) for j in shown] == [(job, "failed", "Interrupted")] and is_done(end), (running, left, shown, end))
+    note("a job that was cut is said, and the same call makes it again", len(running) == 1 and after_kill and is_done(end),
+         (str(started), running, left, shown, after_kill.seconds, end))
 
     # An update while the app is open: two apps have something newer, and the
     # open one goes on as it was.

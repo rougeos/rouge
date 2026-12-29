@@ -79,6 +79,9 @@ GROUPS = {
         # Idle sleep's system half (D166, D430): one start, about four and a half minutes,
         # three and a half of them waiting.
         "G23",
+        # The translator for 32-bit programs, off, on and off again (T2408):
+        # one start, under a minute of test.
+        "G40",
     ],
     # An update from main's image, and the machine area's migration (T260).
     "update": [
@@ -194,7 +197,8 @@ GROUPS = {
         # changes the networks (G16, T897), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
-        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps (G34, T515).
+        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps (G34, T515);
+        # a web link from a sandboxed app (G46, T2055).
         "G7",
         # The sign-in screen and its helper (T1306): two boots.
         "G20",

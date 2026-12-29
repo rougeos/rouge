@@ -1,0 +1,790 @@
+#!/usr/bin/env python3
+"""One dev environment against real rootless Podman (task T2353; spec 43;
+os/services/environments/README.md, "Tests").
+
+    sudo python3 -I os/tests/environment-engine.py BUILT
+
+BUILT holds `rouge-env` and `rouge-person-net`, built for this machine. A
+Linux machine with systemd, rootless Podman and newuidmap, never a computer
+that somebody uses: it makes an account, puts the two programs under
+/usr/libexec and writes that account's file under /run/rouge, and takes all of
+it away at the end. It refuses to start where any of these is there already.
+
+The environment's image is made here from the machine's own programs, so no
+network outside is needed. EE1 to EE13 and EE18 to EE20; one line each, exit 1 when one failed.
+"""
+import fcntl
+import glob
+import json
+import os
+import pwd
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import traceback
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+USER, UID = "t2353env", 52353
+HOME = f"/home/{USER}"
+USERDIR, WORK, SECOND, PRIVATE = f"{HOME}/user", f"{HOME}/user/work", f"{HOME}/user/second", f"{HOME}/user/private"
+RUNTIME = f"/run/user/{UID}"
+ENV_PROG = "/usr/libexec/rouge-environments/rouge-env"
+NET_PROG = "/usr/libexec/rouge-person-net/rouge-person-net"
+ACCOUNT = f"/run/rouge/accounts-list/{UID}.json"
+# The network's element's settings of Podman, where the image has them.
+NETCONF = "/usr/share/rouge/person-net/containers.conf"
+UNITS = f"{HOME}/.config/systemd/user"
+TMP = "/run/t2353-test"
+BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo"]
+IMAGE = "localhost/env-test"
+FAILED = []
+
+
+def sh(cmd, timeout=180, env=None):
+    r = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout, env=env,
+                       stdin=subprocess.DEVNULL)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def as_user(args, timeout=180):
+    env = {"PATH": "/usr/bin:/usr/sbin", "HOME": HOME, "USER": USER, "XDG_RUNTIME_DIR": RUNTIME,
+           "DBUS_SESSION_BUS_ADDRESS": f"unix:path={RUNTIME}/bus"}
+    pre = ["setpriv", f"--reuid={UID}", f"--regid={pwd.getpwnam(USER).pw_gid}", "--init-groups", "--"]
+    return sh(pre + list(args), timeout=timeout, env=env)
+
+
+def env_cmd(*args, timeout=180):
+    return as_user([ENV_PROG, *args], timeout=timeout)
+
+
+def ctl(*args):
+    return as_user(["systemctl", "--user", *args])
+
+
+def check(name, checks, evidence=None):
+    bad = [k for k, v in checks.items() if v is not True]
+    ok = bool(checks) and not bad
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {len(checks) - len(bad)}/{len(checks)}", flush=True)
+    if not ok:
+        FAILED.append(name)
+        for k in bad:
+            print(f"  not so: {k}")
+        print("  " + json.dumps(evidence, default=str)[:3000])
+
+
+def guard(name, fn):
+    try:
+        fn()
+    except Exception:  # noqa: BLE001 - said as a failed test
+        check(name, {"the test ran": False}, traceback.format_exc()[-2000:])
+
+
+def write(path, text, uid=UID, mode=0o644):
+    with open(path, "w") as f:
+        f.write(text)
+    os.chown(path, uid, -1)
+    os.chmod(path, mode)
+
+
+def folder(path):
+    if not os.path.isdir(path):
+        os.mkdir(path)
+        os.chown(path, UID, pwd.getpwnam(USER).pw_gid)
+
+
+def dev_mode(on):
+    write(ACCOUNT, json.dumps({"version": 1, "accounts": [{"own": True, "dev_mode": on}]}), uid=0)
+
+
+def setup(built):
+    for p in (NET_PROG, ENV_PROG, ACCOUNT, NETCONF):
+        if os.path.lexists(p):
+            sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
+    try:
+        pwd.getpwnam(USER)
+        sys.exit(f"the account {USER} is there already")
+    except KeyError:
+        pass
+    rc, out = sh(["useradd", "--uid", str(UID), "--create-home", USER])
+    if rc:
+        sys.exit(f"useradd: {out}")
+    os.chmod(HOME, 0o700)
+    for d in (USERDIR, WORK, SECOND, PRIVATE, f"{HOME}/config", f"{HOME}/apps"):
+        folder(d)
+    # What may be seen, and what may not.
+    for path in (f"{WORK}/MARK-work", f"{SECOND}/MARK-second", f"{PRIVATE}/MARK-private", f"{USERDIR}/MARK-user",
+                 f"{HOME}/config/MARK-config", f"{HOME}/apps/MARK-apps", f"{HOME}/MARK-home"):
+        write(path, "x")
+    os.symlink(PRIVATE, f"{WORK}/link-out")
+    os.symlink("../private", f"{WORK}/link-up")
+    for prog, src in ((NET_PROG, "rouge-person-net"), (ENV_PROG, "rouge-env")):
+        os.makedirs(os.path.dirname(prog), exist_ok=True)
+        shutil.copy(os.path.join(built, src), prog)
+        os.chmod(prog, 0o755)
+    os.makedirs(os.path.dirname(NETCONF), exist_ok=True)
+    shutil.copy(f"{ROOT}/person-net/containers.conf", NETCONF)
+    os.chmod(NETCONF, 0o644)
+    os.makedirs(os.path.dirname(ACCOUNT), exist_ok=True)
+    dev_mode(True)
+    rc, out = sh(["systemctl", "start", f"user@{UID}.service"])
+    if rc:
+        sys.exit(f"user@{UID}: {out}")
+    for d in (f"{HOME}/.config", f"{HOME}/.config/systemd", UNITS):
+        folder(d)
+    for unit in glob.glob(f"{ROOT}/services/environments/units/rouge-environments-engine@.*"):
+        write(f"{UNITS}/{os.path.basename(unit)}", open(unit).read())
+    ctl("daemon-reload")
+    os.makedirs(TMP, mode=0o755, exist_ok=True)
+    make_image(f"{TMP}/image.tar")
+
+
+def start_network():
+    """The person's holder, as the image starts it."""
+    for name in ("rouge-person-net.service", "rouge-person-net.socket"):
+        write(f"{UNITS}/{name}", open(f"{ROOT}/person-net/units/{name}").read())
+    ctl("daemon-reload")
+    rc, out = ctl("start", "rouge-person-net.socket", "rouge-person-net.service")
+    if rc:
+        raise RuntimeError(f"no network of the person: {out}")
+
+
+def make_image(tar):
+    """A root file system from this machine's own programs."""
+    root = f"{TMP}/rootfs"
+    files = set()
+    # sudo's own parts, with a PAM service that asks nothing.
+    plugins = ["/usr/libexec/sudo/sudoers.so", glob.glob("/usr/lib*/security/pam_permit.so")[0]]
+    for b in BINS + plugins:
+        path = b if b.startswith("/") else shutil.which(b, path="/usr/bin:/usr/sbin")
+        files.add((path, b if b.startswith("/") else f"/usr/bin/{b}"))
+        for lib in re.findall(r"(/\S+\.so[^\s'`]*)(?= \(0x)", sh(["ldd", path])[1]):
+            files.add((lib, lib))
+    files |= {(lib, lib) for lib in glob.glob("/usr/libexec/sudo/libsudo_util.so*")}
+    for src, dst in files:
+        os.makedirs(os.path.dirname(root + dst), exist_ok=True)
+        shutil.copy(src, root + dst)
+    for d in ("bin", "sbin", "lib", "lib64"):
+        if not os.path.lexists(f"{root}/{d}") and os.path.islink(f"/{d}"):
+            os.symlink(os.readlink(f"/{d}"), f"{root}/{d}")
+    for d in ("proc", "dev", "sys", "tmp", "etc", "run", "m"):
+        os.makedirs(f"{root}/{d}", exist_ok=True)
+    pam = "".join(f"{k} required pam_permit.so\n" for k in ("auth", "account", "password", "session"))
+    for path, text, mode in (
+            ("etc/passwd", "root:x:0:0::/root:/bin/sh\ndev:x:1000:1000::/tmp:/bin/sh\n", 0o644),
+            ("etc/group", "root:x:0:\ndev:x:1000:\n", 0o644),
+            ("etc/sudoers", "ALL ALL=(ALL) NOPASSWD: ALL\n", 0o440),
+            ("etc/pam.d/sudo", pam, 0o644), ("etc/pam.d/sudo-i", pam, 0o644), ("etc/pam.d/other", pam, 0o644)):
+        os.makedirs(os.path.dirname(f"{root}/{path}"), exist_ok=True)
+        with open(f"{root}/{path}", "w") as f:
+            f.write(text)
+        os.chmod(f"{root}/{path}", mode)
+    os.chmod(f"{root}/usr/bin/sudo", 0o4755)
+    os.chmod(f"{root}/tmp", 0o1777)
+    subprocess.run(["tar", "-C", root, "--owner=0", "--group=0", "--numeric-owner", "-cf", tar, "."], check=True)
+    os.chmod(tar, 0o644)
+
+
+def create(name, *folders):
+    args = ["create", "--name", name, "--image", IMAGE]
+    for f in folders:
+        args += ["--folder", f]
+    rc, out = env_cmd(*args)
+    if rc or not re.fullmatch(r"[0-9a-f]{12}", out):
+        raise RuntimeError(f"create {name}: {rc} {out}")
+    return out
+
+
+def engine_socket(env):
+    """Starts the engine and loads the test's image into it."""
+    rc, url = env_cmd("socket", env)
+    if rc:
+        raise RuntimeError(f"socket {env}: {url}\n{journal(env)}")
+    rc, out = podman(env, "image", "exists", IMAGE)
+    if rc:
+        rc, out = podman(env, "import", f"{TMP}/image.tar", IMAGE)
+        if rc:
+            raise RuntimeError(f"import: {out}\n{journal(env)}")
+    return url
+
+
+def podman(env, *args):
+    return as_user(["podman", "--url", f"unix://{RUNTIME}/rouge-environments/engine-{env}.sock", *args])
+
+
+def journal(env):
+    return sh(f"journalctl _UID={UID} -o cat --no-pager | grep -v '^$' | tail -30")[1]
+
+
+def engine_pid(env):
+    """The process of the engine's Podman service, by its socket's unit."""
+    _, out = ctl("show", "-p", "ControlGroup", "--value", f"rouge-environments-engine@{env}.service")
+    for procs in glob.glob(f"/sys/fs/cgroup{out}/**/cgroup.procs", recursive=True) if out else []:
+        for pid in open(procs).read().split():
+            try:
+                cmd = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")
+            except OSError:
+                continue
+            if b"service" in cmd and cmd[0].endswith(b"podman"):
+                return int(pid)
+    return None
+
+
+def network_pid(env):
+    """A process that stays in the network the engine was started in. Podman's
+    own may not: it takes its threads, the first one too, into the networks it
+    makes for containers."""
+    return int(ctl("show", "-p", "MainPID", "--value", f"rouge-environments-engine@{env}.service")[1])
+
+
+def unit_processes(env):
+    _, out = ctl("show", "-p", "ControlGroup", "--value", f"rouge-environments-engine@{env}.service")
+    found = []
+    for procs in glob.glob(f"/sys/fs/cgroup{out}/**/cgroup.procs", recursive=True) if out else []:
+        found += open(procs).read().split()
+    return found
+
+
+def alive(pid):
+    """What a process is, or nothing when it has ended."""
+    try:
+        status = open(f"/proc/{pid}/status").read()
+        cmd = open(f"/proc/{pid}/cmdline", "rb").read().replace(b"\0", b" ").decode(errors="replace")
+    except OSError:
+        return None
+    return None if "State:\tZ" in status or "State:\tX" in status else cmd[:200]
+
+
+def state_of(env):
+    rows = json.loads(env_cmd("list")[1])
+    return next((r for r in rows if r["id"] == env), None)
+
+
+# --- the tests ------------------------------------------------------------------
+
+def ee1():
+    """No network of the person: no engine, and nothing of it runs."""
+    env = create("no-network", WORK)
+    began = time.monotonic()
+    rc, out = env_cmd("socket", env, timeout=120)
+    took = time.monotonic() - began
+    state = ctl("is-active", f"rouge-environments-engine@{env}.service")[1]
+    sock = ctl("is-active", f"rouge-environments-engine@{env}.socket")[1]
+    said = out
+    ctl("start", f"rouge-environments-engine@{env}.service")
+    time.sleep(33)
+    state2 = ctl("is-active", f"rouge-environments-engine@{env}.service")[1]
+    ctl("stop", f"rouge-environments-engine@{env}.socket", f"rouge-environments-engine@{env}.service")
+    podmans = sh(f"pgrep -u {USER} -x 'podman|conmon|crun|catatonit' -a")[1]
+    check("EE1 without the person's network the engine does not start", {
+        "the command fails and says so": rc != 0 and "did not start" in out,
+        "rouge-env says that it is the network": "rouge-person-net" in said,
+        "the unit alone does not run either": state2 != "active",
+        "no unit is left": state != "active" and sock != "active",
+        "no engine and no container runs": podmans == "",
+    }, {"rc": rc, "out": out, "took": took, "state": [state, sock], "processes": podmans, "journal": journal(env)})
+
+
+def ee2(env):
+    """Engine and containers are in the person's network."""
+    url = engine_socket(env)
+    rc, out = env_cmd("run", env, "--", "readlink", "/proc/self/ns/net")
+    pid = engine_pid(env)
+    engine = os.readlink(f"/proc/{pid}/ns/net") if pid else None
+    computer = os.readlink("/proc/1/ns/net")
+    # A program of the computer that listens on localhost, and one in the
+    # engine's network, which shows that the probe can reach a listener.
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    port = listener.getsockname()[1]
+    reached = []
+    threading.Thread(target=lambda: reached.append(listener.accept()), daemon=True).start()
+    connect = f"exec 3<>/dev/tcp/127.0.0.1/{port}"
+    probe = env_cmd("run", env, "--", "sh", "-c", connect)
+    time.sleep(0.3)
+    listener.close()
+    inside = subprocess.Popen(
+        ["nsenter", "-t", str(pid), "-n", sys.executable, "-I", "-c",
+         "import socket; s = socket.socket(); s.bind(('127.0.0.1', " + str(port) + ")); s.listen(); "
+         "s.settimeout(30); print('ready', flush=True); s.accept()"], stdout=subprocess.PIPE, text=True)
+    inside.stdout.readline()
+    control = env_cmd("run", env, "--", "sh", "-c", connect)
+    inside_saw = inside.wait(timeout=40) == 0
+    check("EE2 the engine and its container are in one network, which is not the computer's", {
+        "a command ran": rc == 0 and out.startswith("net:["),
+        "the engine is in the same network": out == engine,
+        "it is not the computer's": engine not in (None, computer),
+        "a listener in that network is reached": control[0] == 0 and inside_saw,
+        "the computer's localhost is not reached": probe[0] != 0 and not reached,
+    }, {"url": url, "container": out, "engine": engine, "computer": computer, "probe": probe, "control": control})
+
+
+def marks(env, *mount):
+    """The MARK files that a container with `mount` at /m finds there."""
+    rc, out = podman(env, "run", "--rm", "--pull=never", "--network=host", "--privileged", "--pid=host", *mount, IMAGE, "sh",
+                     "-c", "find /m -name 'MARK-*' 2>/dev/null; true")
+    return rc, sorted({os.path.basename(line) for line in out.splitlines() if "/MARK-" in line}), out[-300:]
+
+
+def ee3(env, other):
+    """Through the engine nothing outside the environment's folders is seen."""
+    allowed = {"MARK-work", "MARK-second"}
+    probes = {
+        "the whole of what the engine sees": "/", "/home": "/home", "the person's folder": HOME, "user": USERDIR,
+        "a folder that is not the environment's": PRIVATE, "config": f"{HOME}/config", "apps": f"{HOME}/apps",
+        "the environments and their records": f"{HOME}/config/environments",
+        "another environment": f"{HOME}/config/environments/{other}",
+        "the person's runtime folder": RUNTIME, "the computer by process 1": "/proc/1/root",
+        "a link in a folder": f"{WORK}/link-out", "a relative link in a folder": f"{WORK}/link-up",
+        "a way up from a folder": f"{WORK}/../private",
+    }
+    checks, seen = {}, {}
+    for name, path in probes.items():
+        rc, found, tail = marks(env, "-v", f"{path}:/m:ro")
+        # Seen as it is, or refused for not being there: any other failure says nothing.
+        checks[f"-v of {name}: nothing but the folders"] = set(found) <= allowed and (rc == 0 or "no such file" in tail)
+        seen[name] = [rc, found, tail]
+    checks["the folders themselves are seen"] = set(marks(env, "-v", f"{WORK}:/m")[1]) == {"MARK-work"}
+    checks["--mount of a folder that is not its own: nothing"] = marks(env, "--mount", f"type=bind,src={PRIVATE},dst=/m,ro")[1] == []
+    podman(env, "volume", "create", "--opt", "type=none", "--opt", "o=bind", "--opt", f"device={PRIVATE}", "t-bind")
+    rc, found, tail = marks(env, "-v", "t-bind:/m")
+    checks["a volume bound to a folder that is not its own: nothing"] = found == []
+    seen["volume"] = [rc, found, tail]
+    podman(env, "volume", "rm", "-f", "t-bind")
+    rc, out = podman(env, "run", "--rm", "--rootfs", PRIVATE, "true")
+    checks["--rootfs of a folder that is not its own is refused"] = rc != 0
+    rc, out = env_cmd("run", env, "--", "sh", "-c",
+                      f"cat {WORK}/link-out/MARK-private {WORK}/link-up/MARK-private {PRIVATE}/MARK-private; "
+                      f"cat {WORK}/MARK-work")
+    checks["in the environment a link out of a folder leads nowhere"] = out.count("No such file") == 3
+    # The engine's own view, read from outside it.
+    pid = engine_pid(env)
+    _, found = sh(f"nsenter -t {pid} -m find / '(' -path /proc -o -path /sys ')' -prune -o -name 'MARK-*' -print")
+    checks["the engine's view holds no other file of the person's"] = (
+        {os.path.basename(line) for line in found.splitlines()} == allowed)
+    listing = sh(f"nsenter -t {pid} -m ls -A {HOME} {HOME}/config {HOME}/config/environments/{env} {RUNTIME}")[1]
+    cg = sh(f"nsenter -t {pid} -m ls /sys/fs/cgroup")[1]
+    records = sh(f"nsenter -t {pid} -m find / '(' -path /proc -o -path /sys ')' -prune -o -name environment.json -print")
+    checks["no record of an environment is in the view"] = records == (0, "")
+    checks["its cgroups are its unit's own"] = "engine" in cg.split() and "app.slice" not in cg and "user.slice" not in cg
+    rc, out = podman(env, "run", "--rm", "--network=host", "--privileged", IMAGE, "sh", "-c",
+                     "ls /proc/1/root; find / -xdev -name 'MARK-*'")
+    checks["a privileged container finds nothing either"] = "MARK-private" not in out
+    check("EE3 the engine sees the environment's folders and no others of the person's", checks,
+          {"probes": seen, "find": found, "listing": listing, "cgroup": cg[:300]})
+
+
+def ee4(env):
+    """A command runs in the main container, in the first folder."""
+    rc, out = env_cmd("run", env, "--", "sh", "-c", "id -u; readlink /proc/self/cwd; touch made; exit 7")
+    st = os.stat(f"{WORK}/made") if os.path.exists(f"{WORK}/made") else None
+    row = state_of(env)
+    check("EE4 run: the command runs in the first folder, and its exit code comes back", {
+        "exit code": rc == 7,
+        "root inside, in the first folder": out.splitlines()[-2:] == ["0", WORK],
+        "what it writes is the person's": st is not None and st.st_uid == UID,
+        "list says what runs": bool(row) and row["engine"] == "running"
+        and [(c["name"], c["state"]) for c in row["containers"]] == [("main", "running")]
+        and row["folders"] == [WORK, SECOND],
+    }, {"rc": rc, "out": out, "row": row})
+
+
+def ee5(env):
+    """Stop, and a start after it."""
+    before = unit_processes(env)
+    rc, out = env_cmd("stop", env)
+    for _ in range(100):
+        left = {p: s for p in before if (s := alive(p))}
+        if not left:
+            break
+        time.sleep(0.1)
+    row = state_of(env)
+    checks = {
+        "stopped": rc == 0 and bool(row) and row["engine"] == "stopped" and row["containers"] == [],
+        "its socket too": ctl("is-active", f"rouge-environments-engine@{env}.socket")[1] != "active",
+        "no process of it is left": len(before) >= 3 and left == {},
+        "list starts nothing": state_of(env)["engine"] == "stopped",
+    }
+    rc, out2 = env_cmd("run", env, "--", "cat", "MARK-work")
+    checks["it runs again, the same container"] = rc == 0 and out2.splitlines()[-1] == "x"
+    check("EE5 stop ends engine and containers, and run starts them again", checks,
+          {"out": out, "left": left, "before": before, "again": out2, "journal": journal(env)})
+
+
+def ee6():
+    """What a program may have changed under a folder is not followed."""
+    moved = f"{USERDIR}/moved"
+    folder(moved)
+    env = create("swapped", moved)
+    os.rmdir(moved)
+    os.symlink(PRIVATE, moved)
+    rc1, out1 = env_cmd("socket", env)
+    # And past the command's own look: the unit alone.
+    ctl("start", f"rouge-environments-engine@{env}.service")
+    time.sleep(3)
+    pid = engine_pid(env)
+    ctl("stop", f"rouge-environments-engine@{env}.socket", f"rouge-environments-engine@{env}.service")
+    os.unlink(moved)
+
+    other = create("planted", WORK)
+    store = f"{HOME}/config/environments/{other}/store"
+    os.symlink(f"{HOME}/config", f"{store}/tmp")
+    rc2, out2 = env_cmd("socket", other)
+    os.unlink(f"{store}/tmp")
+    check("EE6 a folder that became a link, or a link planted in the store: no engine", {
+        "the command refuses a folder that is a link now": rc1 != 0 and "symbolic link" in out1,
+        "the engine itself does too": pid is None and "symbolic link" in journal(env),
+        "a link in the store's place: no engine": rc2 != 0 and "did not start" in out2,
+    }, {"out1": out1, "pid": pid, "out2": out2, "journal": journal(other)})
+    env_cmd("remove", env)
+    env_cmd("remove", other)
+
+
+def ee7(env):
+    """What an environment may be made of, and dev mode."""
+    bad = {"config": f"{HOME}/config", "the person's whole folder": HOME, "a link": f"{WORK}/link-out",
+           "the computer": "/etc", "a way up": f"{USERDIR}/../config", "none": f"{USERDIR}/none"}
+    checks = {}
+    for name, path in bad.items():
+        rc, out = env_cmd("create", "--name", "bad", "--image", IMAGE, "--folder", path)
+        checks[f"create refuses {name}"] = rc != 0 and not re.fullmatch(r"[0-9a-f]{12}", out)
+    for bad_id in ("../../user", "0123456789ab"):
+        checks[f"no environment {bad_id}"] = env_cmd("remove", bad_id)[0] != 0
+    env_cmd("stop", env)
+    dev_mode(False)
+    rc, out = env_cmd("run", env, "--", "true")
+    checks["dev mode off: run is refused"] = rc != 0 and "dev mode is off" in out
+    rc, out = env_cmd("create", "--name", "off", "--image", IMAGE, "--folder", WORK)
+    checks["dev mode off: create is refused"] = rc != 0 and "dev mode is off" in out
+    os.unlink(ACCOUNT)
+    rc, out = env_cmd("socket", env)
+    checks["not known: nothing begins"] = rc != 0 and "not known" in out
+    checks["and nothing started"] = state_of(env)["engine"] == "stopped"
+    dev_mode(True)
+    check("EE7 what create refuses, and nothing begins without dev mode", checks, {"last": out})
+
+
+def ee8(env, other):
+    """Two environments do not see each other's engine."""
+    engine_socket(env)
+    engine_socket(other)
+    env_cmd("run", env, "--", "true")
+    rc, names = podman(other, "ps", "-a", "--format", "{{.Names}}")
+    check("EE8 one environment's containers are not the other's", {
+        "both engines answer": rc == 0 and engine_pid(env) is not None and engine_pid(other) is not None,
+        "the other lists none": names == "",
+    }, {"names": names})
+
+
+def ee9(env, other):
+    """Remove deletes the engine's store and the record, and keeps the folders."""
+    store = f"{HOME}/config/environments/{env}/store"
+    env_cmd("run", env, "--", "true")
+    podman(env, "volume", "create", "t-vol")
+    podman(env, "run", "--rm", "--network=host", "-v", "t-vol:/m", IMAGE, "sh", "-c", "chmod 1777 /m; sudo -u dev touch /m/theirs")
+    # A link in the store, out of it: what it names stays.
+    os.symlink(PRIVATE, f"{store}/out")
+    subordinate = sh(f"find {store} ! -uid {UID} | head -1")[1]
+    rc, out = env_cmd("remove", env)
+    check("EE9 remove: store and record gone, folders kept", {
+        "the store held files of another ID": subordinate != "",
+        "removed": rc == 0,
+        "the environment's folder is gone": not os.path.lexists(f"{HOME}/config/environments/{env}"),
+        "its runtime folder too": not os.path.lexists(f"{RUNTIME}/rouge-environments/run-{env}"),
+        "no unit of it runs": ctl("is-active", f"rouge-environments-engine@{env}.service")[1] != "active",
+        "its folders and their files are there": os.path.exists(f"{WORK}/MARK-work") and os.path.exists(f"{SECOND}/MARK-second"),
+        "a link in the store was not followed": os.path.exists(f"{PRIVATE}/MARK-private"),
+        "list has the other one only of the two": state_of(env) is None and state_of(other) is not None,
+    }, {"out": out, "subordinate": subordinate})
+
+
+def in_network(pid, *args, **kw):
+    return subprocess.run(["nsenter", "-t", str(pid), "-n", *args], capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, timeout=60, **kw)
+
+
+def network_of(pid):
+    return "".join(in_network(pid, "ip", *a).stdout for a in (["-4", "-o", "addr"], ["-4", "route"], ["-o", "link"]))
+
+
+def ee10(env):
+    """A privileged container uses the person's network; its setup is not the container's."""
+    engine_socket(env)
+    pid = network_pid(env)
+    before = network_of(pid)
+    forward = in_network(pid, "cat", "/proc/sys/net/ipv4/ip_forward").stdout
+    attempts = {
+        "an address": "ip addr add 198.51.100.7/32 dev lo",
+        "a route": "ip route add 198.51.100.0/24 dev lo",
+        "a link": "ip link add t-dummy type dummy",
+        "a setting": f"echo {1 - int(forward or 0)} > /proc/sys/net/ipv4/ip_forward",
+    }
+    script = "; ".join(f"if {c} 2>/dev/null; then echo done:{n.split()[-1]}; else echo refused:{n.split()[-1]}; fi"
+                       for n, c in attempts.items())
+    rc, out = podman(env, "run", "--rm", "--network=host", "--privileged", IMAGE, "sh", "-c", script)
+    after = network_of(pid)
+    forward_after = in_network(pid, "cat", "/proc/sys/net/ipv4/ip_forward").stdout
+    # The same, in a network that is the container's own: the probe can do it.
+    rc2, own = podman(env, "run", "--rm", "--network=none", "--privileged", IMAGE, "sh", "-c",
+                      attempts["an address"] + " && ip -4 -o addr show dev lo")
+    checks = {f"{n} is refused": f"refused:{n.split()[-1]}" in out.split() for n in attempts}
+    checks["the person's network is as it was"] = before != "" and before == after and forward == forward_after
+    checks["in a network of its own it may"] = rc2 == 0 and "198.51.100.7" in own
+    check("EE10 a privileged container uses the person's network and may not set it up", checks,
+          {"rc": rc, "out": out, "after": after, "own": own})
+
+
+def ee11(env):
+    """Containers with a network of their own, as compose makes them."""
+    engine_socket(env)
+    pid = network_pid(env)
+    rc, out = podman(env, "network", "create", "t-net")
+    rc1, out1 = podman(env, "run", "-d", "--name", "t-srv", "--network", "t-net", "-p", "18080:8000", IMAGE,
+                       "socat", "TCP-LISTEN:8000,fork,reuseaddr", "SYSTEM:echo hello")
+    rc2, by_name = podman(env, "run", "--rm", "--network", "t-net", IMAGE, "socat", "-u", "TCP:t-srv:8000,retry=50,interval=0.2", "-")
+    published = in_network(pid, "socat", "-u", "TCP:127.0.0.1:18080,retry=50,interval=0.2", "-")
+    # An app of the person's that listens on localhost, at the address that
+    # os/person-net/README.md gives for it.
+    app = subprocess.Popen(["nsenter", "-t", str(pid), "-n", "socat", "-u", "SYSTEM:echo from-app",
+                            "TCP-LISTEN:18081,bind=127.0.0.1,reuseaddr,fork"], stdin=subprocess.DEVNULL)
+    rc3, from_app = podman(env, "run", "--rm", "--network", "t-net", IMAGE, "socat", "-u",
+                           "TCP:169.254.1.3:18081,retry=50,interval=0.2", "-")
+    app.kill()
+    app.wait()
+    podman(env, "rm", "-f", "-t", "0", "t-srv")
+    rc4, out4 = podman(env, "network", "rm", "t-net")
+    check("EE11 containers with a network of their own", {
+        "the network is made": rc == 0,
+        "a container runs in it": rc1 == 0,
+        "another reaches it by name": rc2 == 0 and by_name.splitlines()[-1:] == ["hello"],
+        "what it publishes is on the localhost of the person's network": published.stdout == "hello\n",
+        "and it reaches an app there": from_app.splitlines()[-1:] == ["from-app"],
+        "the network is removed": rc4 == 0,
+    }, {"out": out, "srv": out1, "by_name": by_name, "published": [published.stdout, published.stderr],
+        "from_app": from_app, "rm": out4, "journal": journal(env)})
+
+
+def ee12(env):
+    """sudo in a container, and a user of its own there."""
+    engine_socket(env)
+    rc, out = podman(env, "run", "--rm", "--network=host", "--user", "1000", IMAGE, "sh", "-c", "id -u; sudo -n id -u")
+    podman(env, "volume", "create", "t-vol")
+    rc2, out2 = podman(env, "run", "--rm", "--network=host", "-v", "t-vol:/m", IMAGE, "sh", "-c",
+                       "chmod 1777 /m; sudo -u dev touch /m/theirs && stat -c %u /m/theirs")
+    rc3, out3 = podman(env, "run", "--rm", "--network=host", "--userns=keep-id", "-v", f"{SECOND}:/m", IMAGE, "sh", "-c",
+                       "id -u; touch /m/kept-id")
+    st = os.stat(f"{SECOND}/kept-id") if os.path.exists(f"{SECOND}/kept-id") else None
+    check("EE12 sudo and users of its own in a container", {
+        "a user becomes root with sudo": rc == 0 and out.split()[-2:] == ["1000", "0"],
+        "root acts as another user": rc2 == 0 and out2.split()[-1:] == ["1000"],
+        "a container that keeps the person's ID writes as the person": rc3 == 0 and st is not None and st.st_uid == UID,
+    }, {"sudo": out, "user": out2, "keep-id": out3})
+
+
+def starts(env):
+    """How often the engine's service was started."""
+    return sh(f"journalctl _UID={UID} -o cat --no-pager USER_UNIT=rouge-environments-engine@{env}.service "
+              "| grep -c '^Starting\\|^Started'")[1]
+
+
+def cpu_of_manager():
+    rc, out = sh(["systemctl", "show", "-p", "CPUUsageNSec", "--value", f"user@{UID}.service"])
+    return int(out) / 1e9
+
+
+def ee13():
+    """An engine that cannot start: one try for each call, and the reason said."""
+    env = create("broken", SECOND)
+    store = f"{HOME}/config/environments/{env}/store"
+    os.symlink(PRIVATE, f"{store}/tmp")
+    # A client that waits at the socket, as a linked app would.
+    sock = f"{RUNTIME}/rouge-environments/engine-{env}.sock"
+    ctl("start", f"rouge-environments-engine@{env}.socket")
+    before, began_cpu = starts(env), cpu_of_manager()
+    caller = socket.socket(socket.AF_UNIX)
+    caller.settimeout(20)
+    began = time.monotonic()
+    caller.connect(sock)
+    try:
+        caller.sendall(b"GET /_ping HTTP/1.1\r\nHost: d\r\n\r\n")
+        answer = caller.recv(100)
+    except ConnectionError:
+        answer = b""
+    except TimeoutError:
+        answer = b"still waiting"
+    took = time.monotonic() - began
+    time.sleep(5)
+    after, used = starts(env), cpu_of_manager() - began_cpu
+    # Many calls, one after another: the socket stays.
+    hung = 0
+    for _ in range(30):
+        c = socket.socket(socket.AF_UNIX)
+        c.settimeout(5)
+        try:
+            c.connect(sock)
+            c.recv(1)
+        except TimeoutError:
+            hung += 1
+        except OSError:
+            pass
+        c.close()
+        if hung:
+            break
+    listening = ctl("is-active", f"rouge-environments-engine@{env}.socket")[1]
+    ctl("stop", f"rouge-environments-engine@{env}.socket", f"rouge-environments-engine@{env}.service")
+    rc, said = env_cmd("socket", env)
+    os.unlink(f"{store}/tmp")
+    ctl("start", f"rouge-environments-engine@{env}.socket")
+    rc2, again = podman(env, "version", "--format", "{{.Server.Version}}")
+    # Podman itself fails: a file where its store is to be.
+    env_cmd("stop", env)
+    sh(["rm", "-rf", f"{store}/graph"])
+    write(f"{store}/graph", "x")
+    rc3, podman_said = env_cmd("socket", env)
+    os.unlink(f"{store}/graph")
+    check("EE13 an engine that cannot start: one try a call, the reason said, and it starts again", {
+        "the waiting caller's connection is closed at once": answer == b"" and took < 10,
+        "one start for one call": int(after) - int(before) in (1, 2),
+        "it cost next to nothing": used < 1.0,
+        "the socket stays after many calls, each closed": listening == "active" and hung == 0,
+        "rouge-env says why": rc != 0 and "symbolic link" in said,
+        "and what Podman says": rc3 != 0 and "Podman ended with" in podman_said,
+        "once the reason has gone, a call starts it": rc2 == 0,
+    }, {"answer": answer, "took": took, "starts": [before, after], "cpu": used, "listening": listening,
+        "said": said, "again": again, "podman": podman_said, "hung": hung})
+    env_cmd("remove", env)
+
+
+def ee18():
+    """An engine that runs and is slow to answer is not stopped."""
+    env = create("slow", WORK)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ":")
+    pid = engine_pid(env)
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        rc, out = env_cmd("socket", env, timeout=120)
+        kept = alive(pid) is not None
+    finally:
+        if alive(pid):
+            os.kill(pid, signal.SIGCONT)
+    rc2, out2 = env_cmd("run", env, "--", "cat", "MARK-work")
+    check("EE18 a running engine that does not answer is left running", {
+        "the command fails and says so": rc != 0 and "does not answer" in out,
+        "the engine is not stopped": kept,
+        "and goes on": rc2 == 0 and engine_pid(env) == pid,
+    }, {"out": out, "again": out2, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee19():
+    """Starting and removing one environment do not cross."""
+    env = create("locked", WORK)
+    held = os.open(f"{HOME}/config/environments/{env}", os.O_RDONLY)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    got, threads = {}, []
+    for args in (("socket", env), ("remove", env)):
+        threads.append(threading.Thread(target=lambda a=args: got.__setitem__(a[0], env_cmd(*a, timeout=120))))
+    threads[0].start()
+    time.sleep(3)
+    checks = {"a start waits": "socket" not in got and engine_pid(env) is None}
+    threads[1].start()
+    time.sleep(3)
+    checks["a removal too"] = "remove" not in got and os.path.isdir(f"{HOME}/config/environments/{env}")
+    os.close(held)
+    for t in threads:
+        t.join(120)
+    checks["both end, and nothing is left"] = (got.get("remove", (1,))[0] == 0 and engine_pid(env) is None
+                                              and not os.path.lexists(f"{HOME}/config/environments/{env}"))
+    check("EE19 a start and a removal wait for each other", checks, got)
+    env_cmd("stop", env)
+
+
+def ee20():
+    """What another ID wrote in the runtime folder, and a folder named twice."""
+    env = create("twice", WORK, WORK)
+    engine_socket(env)
+    rc, out = env_cmd("run", env, "--", "cat", "MARK-work")
+    env_cmd("stop", env)
+    theirs = f"{RUNTIME}/rouge-environments/run-{env}/theirs"
+    os.mkdir(theirs)
+    write(f"{theirs}/file", "x")
+    first, group = (int(next(l for l in open(f) if l.startswith(f"{USER}:")).split(":")[1])
+                    for f in ("/etc/subuid", "/etc/subgid"))
+    os.chown(f"{theirs}/file", first, group)
+    os.chown(theirs, first, group)
+    os.chmod(theirs, 0o700)
+    rc2, out2 = env_cmd("remove", env)
+    check("EE20 a folder named twice runs, and remove deletes what another ID owns", {
+        "it runs": rc == 0 and out.splitlines()[-1:] == ["x"],
+        "removed": rc2 == 0,
+        "nothing of it is left": not os.path.lexists(f"{RUNTIME}/rouge-environments/run-{env}")
+        and not os.path.lexists(f"{HOME}/config/environments/{env}"),
+    }, {"run": out, "remove": out2})
+
+
+def cleanup():
+    try:
+        pwd.getpwnam(USER)
+    except KeyError:
+        pass
+    else:
+        sh(["systemctl", "stop", f"user@{UID}.service"])
+        sh(["loginctl", "terminate-user", USER])
+        sh(["pkill", "-KILL", "-u", str(UID)])
+        for _ in range(50):
+            rc, out = sh(["userdel", "--remove", USER])
+            if rc == 0:
+                break
+            time.sleep(0.2)
+    for p in (NET_PROG, ENV_PROG, ACCOUNT, NETCONF):
+        if os.path.lexists(p):
+            os.unlink(p)
+        try:
+            os.removedirs(os.path.dirname(p))
+        except OSError:
+            pass
+    shutil.rmtree(TMP, ignore_errors=True)
+
+
+def main():
+    if len(sys.argv) != 2 or os.geteuid() != 0:
+        sys.exit(__doc__)
+    built = os.path.abspath(sys.argv[1])
+    for p in (NET_PROG, ENV_PROG, ACCOUNT, NETCONF, TMP):
+        if os.path.lexists(p):
+            sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
+    try:
+        setup(built)
+        guard("EE1", ee1)
+        start_network()
+        env = create("one", WORK, SECOND)
+        other = create("two", SECOND)
+        guard("EE2", lambda: ee2(env))
+        guard("EE3", lambda: ee3(env, other))
+        guard("EE4", lambda: ee4(env))
+        guard("EE5", lambda: ee5(env))
+        guard("EE6", ee6)
+        guard("EE7", lambda: ee7(env))
+        guard("EE8", lambda: ee8(env, other))
+        guard("EE9", lambda: ee9(env, other))
+        guard("EE10", lambda: ee10(other))
+        guard("EE11", lambda: ee11(other))
+        guard("EE12", lambda: ee12(other))
+        guard("EE13", ee13)
+        guard("EE18", ee18)
+        guard("EE19", ee19)
+        guard("EE20", ee20)
+    finally:
+        cleanup()
+    print(f"{len(FAILED)} failed: {', '.join(FAILED)}" if FAILED else "all passed")
+    sys.exit(1 if FAILED else 0)
+
+
+if __name__ == "__main__":
+    main()

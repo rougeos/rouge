@@ -87,7 +87,7 @@ fn answers(known: &Mutex<Known>, method: &str, p: &Value) -> Value {
             let (words, asked) = known.answers.get(&app).cloned().unwrap_or_default();
             let state = |w: &str| words.get(w).map_or("unanswered", |yes| if *yes { "yes" } else { "no" });
             let may_ask = |w: &str| !known.alone.contains(&(app.clone(), w.to_string()));
-            let words: Vec<Value> = ["notifications", "files", "microphone"].iter().map(|w| json!({"word": w, "state": state(w), "may_ask": may_ask(w)})).collect();
+            let words: Vec<Value> = ["notifications", "files", "microphone", "reauthentication"].iter().map(|w| json!({"word": w, "state": state(w), "may_ask": may_ask(w)})).collect();
             let mut said = json!({"id": app, "words": words});
             if let Some(asked) = asked {
                 said["asked"] = asked;
@@ -333,6 +333,37 @@ fn a_first_start_and_its_answer() {
     // The next build asks for nothing new.
     w.start(|s| s.asked.commit = commit(1)).goes();
     assert_eq!((w.saved().len(), &w.saved()[1]["answers"], &w.saved()[1]["asked"]["commit"]), (2, &json!([]), &json!(commit(1))));
+}
+
+/// Whether it is you (D475): the switch starts on also for an app that nobody
+/// confirmed, a no is kept as one, and an update that declares it asks for it
+/// alone.
+#[test]
+fn whether_it_is_you() {
+    let w = World::calm("whether-it-is-you");
+    w.is_from(APP, false);
+    let dialog = w.call("Watch", json!({}), true);
+    assert_eq!(World::question(&dialog), Value::Null);
+    let start = w.start(|s| s.words = vec!["files".into(), "reauthentication".into()]);
+    let q = World::question(&dialog);
+    assert_eq!((&q["kind"], &q["permissions"]), (&json!("first"), &json!([{"word": "files", "on": false}, {"word": "reauthentication", "on": true}])));
+    w.show(&q);
+    let answers = json!([{"word": "files", "yes": false}, {"word": "reauthentication", "yes": false}]);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": answers})), done());
+    start.goes();
+    assert_eq!(w.saved()[0]["answers"], answers);
+    assert_eq!(World::question(&dialog), Value::Null);
+
+    w.was_asked(&[("files", true)], "1f-2");
+    let start = w.start(|s| {
+        s.words = vec!["files".into(), "reauthentication".into()];
+        s.asked.commit = commit(1);
+    });
+    let q = World::question(&dialog);
+    assert_eq!((&q["kind"], &q["permissions"]), (&json!("update"), &json!([{"word": "reauthentication", "on": true}])));
+    w.show(&q);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": [{"word": "reauthentication", "yes": true}]})), done());
+    start.goes();
 }
 
 #[test]
@@ -611,7 +642,7 @@ fn an_other_that_has_no_place() {
             let _ = write_message(&mut s, answers(&known, call["method"].as_str().unwrap(), &call["parameters"]).to_string().as_bytes(), LONG);
         }
     });
-    let open = ["notifications", "files", "microphone"].map(String::from).to_vec();
+    let open = ["notifications", "files", "microphone", "reauthentication"].map(String::from).to_vec();
     assert_eq!(others.kept(APP, &mut || true), Ok(Kept { open, ..Kept::default() }));
 
     // A socket that nobody listens at any more, for a moment.
@@ -633,7 +664,7 @@ fn an_other_that_has_no_place() {
 #[test]
 fn who_an_app_is_from() {
     let about = |maker, title: Option<&str>| {
-        let about = About { name: Some("The App".into()), name_from: Some(NameFrom::Source), title: title.map(String::from), maker, publisher: Some("example.org".into()), running: false, reasons: vec![] };
+        let about = About { name: Some("The App".into()), name_from: Some(NameFrom::Source), title: title.map(String::from), maker, publisher: Some("example.org".into()), is_packaged_by_source: None, running: false, reasons: vec![] };
         let q = question(Kind::First, APP, &["files".into()], None, Some(about));
         (q.source, q.publisher, q.risks, q.permissions[0].on)
     };
@@ -643,6 +674,21 @@ fn who_an_app_is_from() {
     assert_eq!(about(Maker::Ours, Some("Rouge")), ("Rouge".into(), None, vec![], true));
     assert_eq!(about(Maker::Confirmed, None), (String::new(), publisher, vec!["unknown-source"], true));
     assert_eq!(about(Maker::Ours, None), (String::new(), None, vec![], true), "one that comes with the image");
+}
+
+/// The question says who made the package as `rouge-apps` says it, and
+/// nothing where that says nothing.
+#[test]
+fn who_packaged_an_app() {
+    for said in [Some(true), Some(false), None] {
+        let mut about = json!({"name": "The App", "name_from": "source", "title": "Flatport", "maker": "confirmed", "running": false});
+        if let Some(is_packaged) = said {
+            about["is_packaged_by_source"] = is_packaged.into();
+        }
+        let q = question(Kind::First, APP, &["files".into()], None, Some(serde_json::from_value(about).unwrap()));
+        assert_eq!(serde_json::to_value(&q).unwrap().get("is_packaged_by_source").and_then(Value::as_bool), said);
+        assert!(q.risks.is_empty() && q.permissions[0].on);
+    }
 }
 
 /// The rule beside the sound server.

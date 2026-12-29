@@ -6,7 +6,7 @@
 # and the computer restarts; only where the count says so (status 0), and else
 # it turns off, so that there are no restarts without end. A person's session
 # does not outlast emergency mode, so there is nobody to wait for.
-# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+# The ROUGE_TEST_ variables are for its test (os/tests/rouge-update-unit.py).
 count=${ROUGE_TEST_COUNT:-/usr/libexec/rouge/count-failed}
 systemctl=${ROUGE_TEST_SYSTEMCTL:-systemctl}
 

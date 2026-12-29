@@ -10,4 +10,7 @@ ListenStream=%t/rouge-environments/pkcs11
 SocketMode=0600
 DirectoryMode=0700
 # A burst does not close the socket until the next sign-in.
+# A start that fails costs one try for each caller, and never stops the
+# socket for good (os/docs/service.md, "A start that fails").
+FlushPending=yes
 TriggerLimitIntervalSec=0

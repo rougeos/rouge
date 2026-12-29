@@ -250,6 +250,9 @@ cache_elements() {
     rouge/bootc.bst
     rouge/bootc-config.bst
 END
+  # The translator for 32-bit programs (task T2408), x86_64 only, TEST image
+  # only: one small Rust build with no crate of anybody else's.
+  if [ "${arch}" = x86_64 ]; then echo rouge/translate-32.bst; fi
   # Our kernel's license texts (T1730): small, but it stages the kernel's
   # whole source.
   if [ "${kernel}" = rouge ]; then echo rouge/kernel-licenses.bst; fi

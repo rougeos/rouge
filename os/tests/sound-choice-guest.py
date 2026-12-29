@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Integrity G24 (task T2477): the output of the machine's sound card has a name that people know
-(os/files/sound/rouge-output-names.lua), and a digital output, of which nobody knows whether anything is
+"""Integrity G24 (task T2477): outputs and inputs have names that people know
+(os/files/sound/rouge-output-names.lua), the identifiers that apps keep are not changed by that, and a digital output, of which nobody knows whether anything is
 connected, is not taken while a screen is connected (os/files/sound/rouge-output-choice.lua).
 
 Run as the signed-in person in the TEST image, beside their sound servers:
@@ -9,16 +9,21 @@ Run as the signed-in person in the TEST image, beside their sound servers:
 
 It prints one line of JSON.
 
-For the names the machine has a sound card with a line out (QEMU's), as only the session manager's own
-monitor names outputs. For the choice the machine has no socket to plug into, so the machine's card is turned
+For the names the machine has three sound cards of QEMU's: one with a line out, one with a line out and a line
+in, one with speakers and a microphone. Only the session manager's own monitor names their outputs and inputs.
+QEMU has no screen, headphones or digital socket: for those the image's naming library is asked, in a
+process of WirePlumber's own (wpexec), about a made-up card's sockets. The test hands it what the monitor
+would, the chip's long name; the monitor's own call of the library is what the real cards show. For the choice the machine has no socket to plug into, so the machine's card is turned
 off for these steps and two cards are made up, one with a digital output and one with a screen's. An output
 that gives no sound stands for each, with the numbers that the session manager gives such outputs, raised so
 that each is above any real output of the machine.
 """
 import json
+import os
 import select
 import subprocess
 import sys
+import tempfile
 import time
 
 DIGITAL, SCREEN = "g24-digital", "g24-screen"
@@ -36,8 +41,8 @@ def run(*cmd):
     return p.stdout.strip()
 
 
-def card(name, socket):
-    p = subprocess.Popen([sys.argv[1], name, socket], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+def card(name, *sockets):
+    p = subprocess.Popen([sys.argv[1], name, *sockets], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     cards.append(p)
     if not select.select([p.stdout], [], [], 10)[0] or not (number := p.stdout.readline().strip()):
         raise RuntimeError(f"the card {name} did not come")
@@ -76,20 +81,110 @@ TEXTS = {"headphones": "Headphones", "line-out": "Line Out", "speakers": "Speake
          "line-in": "Line In", "screen": "Screen", "built-in": "Built-in Audio"}
 
 
-def names():
-    """The outputs of the machine's own sound card, as the session manager's monitor made them (T2477)."""
-    end = time.monotonic() + 10
+def nodes():
+    """The outputs and inputs of the machine's sound cards, as the session manager's monitor made them."""
+    all_ = [(o.get("info") or {}).get("props") or {} for o in json.loads(run("pw-dump") or "[]")]
+    return {p["node.name"]: p for p in all_
+            if p.get("media.class") in ("Audio/Sink", "Audio/Source") and p.get("device.api") == "alsa"}
+
+
+def all_nodes(count=5, seconds=15):
+    """The same, once there are `count` of them and no more come."""
+    end = time.monotonic() + seconds
+    before = None
     while True:
-        all_ = [(o.get("info") or {}).get("props") or {} for o in json.loads(run("pw-dump"))]
-        found = [p for p in all_ if p.get("media.class") == "Audio/Sink" and p.get("device.api") == "alsa"]
-        if found or time.monotonic() > end:
-            break
-        time.sleep(0.2)
-    seen["names"] = [(p.get("node.description"), p.get("rouge.sound.kind"), p.get("rouge.sound.number")) for p in found]
-    checks["the sound card's output has a name people know"] = bool(found) and all(
-        kind in TEXTS and name == (f"{TEXTS[kind]} {number}" if number else TEXTS[kind])
-        for name, kind, number in ((p.get("node.description"), p.get("rouge.sound.kind"), p.get("rouge.sound.number"))
-                                   for p in found))
+        now = nodes()
+        if (len(now) >= count and now.keys() == before) or time.monotonic() > end:
+            return now
+        before = now.keys()
+        time.sleep(0.5)
+
+
+def restart_session_manager(without_our_names):
+    """WirePlumber anew, with or without the folder that holds its changed script for sound cards."""
+    folder = f"{os.environ['XDG_RUNTIME_DIR']}/systemd/user/wireplumber.service.d"
+    drop_in = f"{folder}/zz-g24.conf"
+    if without_our_names:
+        os.makedirs(folder, exist_ok=True)
+        with open(drop_in, "w") as f:
+            f.write("[Service]\nEnvironment=WIREPLUMBER_DATA_DIR=/usr/share/wireplumber\n")
+    else:
+        os.remove(drop_in)
+    run("systemctl", "--user", "daemon-reload")
+    run("systemctl", "--user", "restart", "wireplumber.service")
+    # systemd counts the starts in ten seconds; the tests after this one have their own.
+    run("systemctl", "--user", "reset-failed", "wireplumber.service")
+
+
+def names():
+    """The names of what the machine's own sound cards give (T2477)."""
+    ours = all_nodes()
+    out = [p for p in ours.values() if p["media.class"] == "Audio/Sink"]
+    into = [p for p in ours.values() if p["media.class"] == "Audio/Source"]
+    seen["names"] = [(n, p.get("node.description"), p.get("rouge.sound.kind"), p.get("rouge.sound.number"))
+                     for n, p in ours.items()]
+    checks["the sound card's output has a name people know"] = bool(out) and all(
+        (kind := p.get("rouge.sound.kind")) in TEXTS
+        and p.get("node.description") == " ".join(str(x) for x in (TEXTS[kind], p.get("rouge.sound.number")) if x)
+        for p in out)
+    checks["inputs are called by their sockets"] = sorted(
+        p.get("node.description", "") for p in into) == ["Line In", "Microphone"]
+    checks["two outputs of one kind are told apart"] = sorted(
+        p.get("node.description", "") for p in out) == ["Line Out", "Line Out 2", "Speakers"]
+    restart_session_manager(without_our_names=True)
+    try:
+        theirs = all_nodes(len(ours))
+    finally:
+        restart_session_manager(without_our_names=False)
+    again = all_nodes(len(ours))
+    seen["without our names"] = [(n, p.get("node.description")) for n, p in theirs.items()]
+    seen["and with them again"] = [(n, p.get("node.description")) for n, p in again.items()]
+    # The names read otherwise without the script, or the two lists say nothing.
+    checks["the identifiers that apps keep are the same without our names"] = (
+        bool(ours) and ours.keys() == theirs.keys() == again.keys()
+        and all(ours[n].get("node.description") != theirs[n].get("node.description") for n in ours))
+
+
+# Asks the image's library for a name, as the monitor does (os/files/sound/patches), and says what it got.
+ASK = """
+local names = require ("rouge-output-names")
+local om = ObjectManager { Interest { type = "device", Constraint { "device.name", "=", "g24-kinds" } } }
+om:connect ("installed", function ()
+  for device in om:iterate () do
+    for place = 1, 3 do
+      local node = { ["node.name"] = "g24-" .. place, ["api.alsa.pcm.stream"] = "playback",
+          ["device.profile.name"] = "made-up", ["alsa.name"] = "HDMI 0",
+          ["node.description"] = "Some Chipset Audio Engine Digital Stereo" }
+      names.give (device, place, node, {})
+      io = nil
+      Log.warning ("g24-name " .. place .. "=" .. node ["node.description"])
+    end
+  end
+  Core.quit ()
+end)
+om:activate ()
+"""
+SCREEN_NAME = "Made-Up Screen 27"
+
+
+def kinds():
+    """The names of the sockets that QEMU's cards do not have."""
+    one, _ = card("g24-kinds", "1:headphones:yes:9900:Headphones / Kopfhoerer", "2:spdif:unknown:0:S/PDIF",
+                  f"3:hdmi:yes:5900:HDMI / DisplayPort|{SCREEN_NAME}")
+    with tempfile.TemporaryDirectory() as d:
+        with open(f"{d}/ask.lua", "w") as f:
+            f.write(ASK)
+        p = subprocess.run(["wpexec", f"{d}/ask.lua"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=20, env={**os.environ, "WIREPLUMBER_DEBUG": "2"})
+    one.kill()
+    one.wait()
+    got = dict(l.split("g24-name ", 1)[1].split("=", 1) for l in (p.stdout + p.stderr).splitlines()
+               if "g24-name " in l)
+    got = {place: name.split("\x1b")[0].strip() for place, name in got.items()}
+    seen["kinds"] = got or (p.stdout + p.stderr)[-1500:]
+    checks["headphones and a digital output are called so"] = (
+        got.get("1") == "Headphones" and got.get("2") == "Digital Output")
+    checks["a screen's output has the screen's own name"] = got.get("3") == SCREEN_NAME
 
 
 def set_aside():
@@ -103,6 +198,7 @@ def set_aside():
 
 def judge():
     names()
+    kinds()
     set_aside()
     board, board_id = card("g24-board", "5:spdif:unknown:0:Digital Output (S/PDIF)")
     gpu, gpu_id = card("g24-gpu", "4:hdmi:yes:5900:HDMI / DisplayPort")

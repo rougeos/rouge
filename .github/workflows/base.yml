@@ -480,6 +480,15 @@ jobs:
         imgs=(oci/image.bst)
         [ -n "${NVIDIA_IMAGE:-}" ] && imgs+=("${NVIDIA_IMAGE}")
         BST_SHOW="sudo -E $BST" os/tools/product-absent check "${imgs[@]}" 2>&1 | grep -v '^\[' | tee -a out/image-${{ matrix.arch }}.txt
+    # The tests of our cargo-vendor source (docs/cargo-source.md), which need
+    # BuildStream and cargo: in the builder image, pulled by the step above.
+    # One architecture: nothing in them depends on it. A skipped test fails
+    # the step, so that it never passes by testing nothing.
+    - name: Tests of the cargo-vendor source
+      if: matrix.arch == 'x86_64'
+      run: |
+        sudo -E env BST_COMMAND=python3 os/tools/bst -B -m unittest -v tests/cargo_vendor.py 2>&1 | tee /tmp/cargo-vendor-test
+        ! grep -q skipped /tmp/cargo-vendor-test
     # Node first and alone (task T231): its compile needs most of the
     # runner's memory, so nothing else of the image builds or is pulled
     # beside it; restored from its own entry, this step takes seconds. Its

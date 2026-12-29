@@ -24,6 +24,10 @@ config:
   install-commands:
   - install -Dm755 bluetooth-forget-nearby "%{install-root}%{libexecdir}/rouge/bluetooth-forget-nearby"
   - install -Dm644 50-rouge-bluetooth.conf "%{install-root}%{indep-libdir}/systemd/system/bluetooth.service.d/50-rouge-bluetooth.conf"
+  # Also each time the machine area is opened again (the drop-in's PartOf=
+  # stops it when that is closed).
+  - install -d "%{install-root}%{indep-libdir}/systemd/system/rouge-machine-area.service.wants"
+  - ln -s ../bluetooth.service "%{install-root}%{indep-libdir}/systemd/system/rouge-machine-area.service.wants/bluetooth.service"
   # Its folder's size limit in the machine area (files/machine-area).
   - install -Dm644 bluetooth-area.conf "%{install-root}%{indep-libdir}/rouge/area.d/bluetooth.conf"
   # Who may call BlueZ on the system bus.

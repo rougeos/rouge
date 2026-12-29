@@ -1,0 +1,33 @@
+#!/bin/bash
+# Prepares a hosted runner for a test that boots virtual machines: the jobs of
+# integrity.yml, accounts.yml and updates.yml, which wrote these lines three
+# times (T428, T2584).
+#
+#   os/tools/ci-prepare-vm MIN_FREE_GB [PACKAGE...]
+#
+# MIN_FREE_GB: the job fails at once with less disk free. PACKAGE: what this
+# workflow's tests need beside the common list below.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+min_free_gb="$1"
+shift
+echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+# No cleanup: measured in base run 50170158209 (task T084), a test job uses at
+# most about 41 GB more than at its start, so it peaks near 105 of the disk's
+# 155 GB without one.
+CLEANUP=skip MIN_FREE_GB="$min_free_gb" "$here/ci-prepare"
+sudo "$here/disk-sampler" start /tmp/disk
+"$here/ci-apt-install" qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
+  dosfstools sbsigntool skopeo zstd python3-venv python3-cryptography python3-pefile "$@"
+echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+# Ubuntu's AppArmor profile for swtpm refuses sockets in our work directory
+# ("Could not open UnixIO socket: Permission denied").
+if [ -e /etc/apparmor.d/usr.bin.swtpm ]; then
+  sudo apparmor_parser -R /etc/apparmor.d/usr.bin.swtpm || true
+fi
+# virt-fw-vars writes our test certificates into OVMF's variable store.
+python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
+"$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
+echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+mkdir -p out
