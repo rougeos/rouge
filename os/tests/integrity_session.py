@@ -1021,7 +1021,9 @@ except (ValueError, KeyError, TypeError):
               "each with more than 0.1 s more or less sound than the English; twelve short lines in a row are each "
               "spoken to the end. The server is in session.slice, its network namespace holds the loopback alone, the person's "
               "folder is empty for it, and its only modules are the image's eSpeak NG. With the units stopped, spd-say "
-              "starts no server of its own")
+              "starts no server of its own. A sandboxed app that asks for the voice's folder in the runtime folder, the whole "
+              "host and the session bus finds no socket of the voice and gets no answer from the manager over the bus, while "
+              "the same look outside a sandbox finds the socket")
     ev47, checks47 = [], {}
     title48 = "The screen reader speaks a window through the speech service, again after the speech service or the reader was restarted, and the reader ends whole when killed"
     crit48 = ("os/tests/reader-guest.py, as root in the person's session (task T2423). Another program calls itself orca, and the "
@@ -2019,7 +2021,7 @@ except (ValueError, KeyError, TypeError):
     record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
     record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
-    ok47 = verdict(checks47, lost and len(checks47) < 12) if lost else all(checks47.values()) and len(checks47) == 12
+    ok47 = verdict(checks47, lost and len(checks47) < 15) if lost else all(checks47.values()) and len(checks47) == 15
     record("G47", title47, crit47, ok47, f"checks: {checks47}\n" + "\n".join(ev47))
     ok48 = verdict(checks48, lost and len(checks48) < 15) if lost else all(checks48.values()) and len(checks48) == 15
     record("G48", title48, crit48, ok48, f"checks: {checks48}\n" + "\n".join(ev48))
@@ -2027,6 +2029,60 @@ except (ValueError, KeyError, TypeError):
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
+
+
+def t_screen_voice():
+    """G50 (task T2650): sound and voice at first setup and at the sign-in screen,
+    only while asked (os/tests/screen-voice-guest.py)."""
+    title = "Before sign-in there is sound and a voice only while the compositor asks"
+    crit = ("A new computer starts into its setup; then, with an account made, the sign-in screen. At each, as its user: "
+            "no program of sound runs and no socket of it listens, also after a start of any part by hand; "
+            "rouge-voice.target brings the sockets and the session manager; a sentence said through the voice is in the "
+            "recording of the default output's monitor; no source is listed but monitors, no camera or Bluetooth library "
+            "is loaded; every output starts at 60 % and not muted, and wpctl sets and mutes it; a stop in the middle of a "
+            "sentence is over within 2 s and leaves nothing; a start right after a stop wins, and speaks; the compositor "
+            "killed, nothing of sound stays. Then a person signs in on the same machine: their sound starts by itself as "
+            "before, with a source to record from and the camera's library loaded")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1"),
+            "-audiodev", "none,id=g50", "-device", "intel-hda,id=g50", "-device", "hda-duplex,bus=g50.0,audiodev=g50"]
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G50"), "G50", extra_args=args)
+
+    def guest(label, *words):
+        _, o = v.run(f"python3 -I /run/g50/screen-voice-guest.py {' '.join(words)} 2>&1 | tail -1", timeout=400)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks.update({f"{label}: {k}": x is True for k, x in r["checks"].items()})
+            ev.append(f"--- {label}  [{time.time() - t0:.0f} s]\n" + json.dumps(r["seen"])[:8000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            checks[f"{label}: the guest ran to its end"] = False
+            ev.append(f"--- {label}: no result from the guest:\n{o[-3000:]}")
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("test -e /usr/lib/systemd/user/rouge-voice.target")[0] != 0:
+            v.poweroff()
+            record("G50", title, crit, "recorded", "this image has no sound before sign-in")
+            return
+        v.run("mkdir -p /run/g50 && chmod 755 /run/g50", check=True)
+        push_file(v, os.path.join(here, "screen-voice-guest.py"), "/run/g50/screen-voice-guest.py")
+        guest("first setup", "screen", "rouge-setup", "rouge-setup-first.service")
+        v.run("NEWPASSWORD='g50-trial-12345' rouge-accounts create g50 --size 1G", check=True, timeout=300)
+        v.run("systemctl stop rouge-setup-first.service && systemctl start rouge-greeter.service", check=True, timeout=120)
+        guest("sign-in screen", "screen", "rouge-greeter", "rouge-greeter.service")
+        v.run("PASSWORD='g50-trial-12345' rouge-accounts signin g50 && rouge-session start g50", check=True, timeout=300)
+        guest("a person", "person", "g50")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ok = len(checks) >= 32 and all(checks.values())
+    record("G50", title, crit, ok, f"took {time.time() - t0:.0f} s\nchecks: {checks}\n" + "\n".join(ev))
 
 
 def t_desktop_watch():

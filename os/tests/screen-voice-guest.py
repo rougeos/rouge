@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Integrity G50 (task T2650): sound and voice at a screen before sign-in, only while asked.
+
+Run as root in the TEST image:
+
+    screen-voice-guest.py screen USER UNIT   the screen of UNIT is in front, run by USER (rouge-greeter, rouge-setup)
+    screen-voice-guest.py person USER        a signed-in person's session is in front: the same machine's sound there
+
+Prints one line of JSON: the checks, and what was seen. The desktop's compositor is played by calls of
+`systemctl --user` as the screen's user. No key is pressed.
+"""
+import array
+import json
+import os
+import pwd
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+mode, name = sys.argv[1], sys.argv[2]
+me = pwd.getpwnam(name)
+RUN = f"/run/user/{me.pw_uid}"
+AS = ["setpriv", f"--reuid={me.pw_uid}", f"--regid={me.pw_gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/bin",
+      f"XDG_RUNTIME_DIR={RUN}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={RUN}/bus"]
+TARGET = "rouge-voice.target"
+UP = ("rouge-voice-asked.service", "pipewire.socket", "pipewire-pulse.socket", "wireplumber.service", "speech-dispatcher.socket")
+ALL = (*UP, "pipewire.service", "pipewire-pulse.service", "speech-dispatcher.service")
+NEVER = ("filter-chain.service", "mpris-proxy.service")
+PROGRAMS = ("pipewire", "wireplumber", "speech-dispatcher", "sd_espeak", "filter-chain", "mpris-proxy")
+SOCKETS = tuple(f"{RUN}/{s}" for s in ("pipewire-0", "pulse/native", "speech-dispatcher/speechd.sock"))
+RATE = 22050
+checks, seen = {}, {}
+
+
+def own(*cmd, timeout=60):
+    p = subprocess.run(AS + list(cmd), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def ctl(*args):
+    return own("systemctl", "--user", *args)
+
+
+def states(units):
+    return dict(zip(units, ctl("is-active", *units)[1].split()))
+
+
+def processes():
+    """The user's processes of sound, by their program's name."""
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.stat(f"/proc/{pid}").st_uid != me.pw_uid:
+                continue
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                program = os.path.basename(f.read().split(b"\0")[0]).decode(errors="replace")
+        except OSError:
+            continue
+        if program.startswith(PROGRAMS):
+            found.append(program)
+    return sorted(found)
+
+
+def listening():
+    """The listening sockets under the user's runtime folder."""
+    with open("/proc/net/unix") as f:
+        rows = [line.split() for line in f.readlines()[1:]]
+    return sorted({r[7] for r in rows if len(r) > 7 and r[7].startswith(RUN + "/") and int(r[3], 16) & 0x10000})
+
+
+def left():
+    return {"processes": processes(), "sockets": [s for s in listening() if s in SOCKETS]}
+
+
+def nothing():
+    return left() == {"processes": [], "sockets": []}
+
+
+def until(what, seconds):
+    """Seconds until WHAT holds, or None."""
+    start = time.monotonic()
+    while time.monotonic() < start + seconds:
+        if what():
+            return round(time.monotonic() - start, 3)
+        time.sleep(0.02)
+    return None
+
+
+class Speechd:
+    """A client of the voice's protocol, as the compositor will be one."""
+
+    def __init__(self):
+        self.s = socket.socket(socket.AF_UNIX)
+        self.s.settimeout(30)
+        self.s.connect(SOCKETS[2])
+        self.f = self.s.makefile("rb")
+        self.ask("SET self CLIENT_NAME rouge:test:g50")
+        self.ask("SET self NOTIFICATION ALL ON")
+
+    def reply(self):
+        lines = []
+        while True:
+            line = self.f.readline().decode().rstrip("\r\n")
+            if not line:
+                raise OSError("speech-dispatcher closed the connection")
+            lines.append(line)
+            if line[3:4] == " ":
+                return lines
+
+    def ask(self, command):
+        self.s.sendall(command.encode() + b"\r\n")
+        said = self.reply()
+        while said[-1].startswith("7"):
+            said = self.reply()
+        if not said[-1].startswith("2"):
+            raise OSError(f"{command!r}: {said}")
+
+    def say(self, text):
+        self.ask("SPEAK")
+        self.ask(f"{text}\r\n.")
+
+    def ended(self):
+        while (said := self.reply())[-1][:3] not in ("702", "703"):
+            pass
+        return said[-1][:3] == "702"
+
+
+def sentence():
+    """What the default output gave while a sentence was said: the number of loud samples of its monitor."""
+    sink = own("pactl", "get-default-sink")[1]
+    rec = subprocess.Popen(AS + ["pacat", "--record", "--raw", f"--device={sink}.monitor", "--format=s16le",
+                                 f"--rate={RATE}", "--channels=1", "--latency-msec=20"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    got = bytearray()
+
+    def drain():
+        while block := rec.stdout.read1(4096):
+            got.extend(block)
+
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
+    try:
+        time.sleep(0.5)
+        began = time.monotonic()
+        client = Speechd()
+        client.say("Welcome. Press Return to sign in.")
+        ended = client.ended()
+        took = round(time.monotonic() - began, 3)
+        client.s.close()
+        time.sleep(0.6)
+    finally:
+        rec.kill()
+        rec.wait()
+        reader.join(5)
+    a = array.array("h")
+    a.frombytes(bytes(got[:len(got) // 2 * 2]))
+    return {"sink": sink, "ended": ended, "seconds": took, "loud": sum(abs(x) > 500 for x in a)}
+
+
+def heard(s):
+    return s["ended"] and s["loud"] > RATE // 4
+
+
+def volumes():
+    """Of every output: its levels in percent and whether it is muted."""
+    out = json.loads(own("pactl", "--format=json", "list", "sinks")[1] or "[]")
+    return {s["name"]: [sorted({c["value_percent"].strip() for c in s["volume"].values()}), s["mute"]] for s in out}
+
+
+def sources():
+    out = own("pactl", "list", "short", "sources")[1]
+    return [line.split("\t")[1] for line in out.splitlines() if "\t" in line]
+
+
+def libraries():
+    """Which of the sound server's camera, Bluetooth and MIDI-less device libraries its programs have loaded."""
+    found = set()
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.stat(f"/proc/{pid}").st_uid != me.pw_uid:
+                continue
+            with open(f"/proc/{pid}/maps") as f:
+                maps = f.read()
+        except OSError:
+            continue
+        found |= {w for w in ("v4l2", "libcamera", "bluez5") if f"/spa-0.2/{w}/" in maps}
+    return sorted(found)
+
+
+def screen(unit):
+    checks["the screen is up and its user has a service manager"] = (
+        until(lambda: subprocess.run(["systemctl", "-q", "is-active", unit]).returncode == 0
+              and ctl("show-environment")[0] == 0, 90) is not None)
+    time.sleep(2)  # what a session starts by itself has started
+    seen["before"] = {"units": states(ALL), **left()}
+    checks["before it is asked for, no program of sound runs and no socket of it listens"] = nothing()
+    ctl("start", *UP[1:], *NEVER)
+    seen["started by hand"] = {"units": states((*UP[1:], *NEVER)), **left()}
+    checks["a start of any part by hand starts nothing"] = (
+        set(seen["started by hand"]["units"].values()) == {"inactive"} and nothing())
+
+    began = time.monotonic()
+    rc, out = ctl("start", TARGET)
+    seen["start"] = {"rc": rc, "said": out[-300:], "seconds": round(time.monotonic() - began, 3), "units": states(UP)}
+    checks["the target brings the sockets and the session manager"] = (
+        rc == 0 and set(seen["start"]["units"].values()) == {"active"} and set(SOCKETS) <= set(listening()))
+    checks["the outputs are there"] = until(lambda: any(n.startswith("alsa_output") for n in volumes()), 15) is not None
+    seen["first sentence"] = sentence()
+    checks["a sentence is heard from the output"] = heard(seen["first sentence"])
+    seen["running"] = {"processes": processes(), "never": states(NEVER), "sources": sources(), "libraries": libraries(),
+                       "volumes": volumes()}
+    checks["filter-chain and the Bluetooth keys' program stay off"] = set(seen["running"]["never"].values()) == {"inactive"}
+    checks["no source is listed but what outputs play"] = (
+        bool(seen["running"]["sources"]) and all(s.endswith(".monitor") for s in seen["running"]["sources"]))
+    checks["no camera or Bluetooth library is loaded"] = seen["running"]["libraries"] == []
+    start_level = list(seen["running"]["volumes"].values())
+    checks["every output starts at 60 percent and not muted"] = bool(start_level) and all(
+        v == [["60%"], False] for v in start_level)
+    # The volume keys, as the compositor would act on them.
+    own("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+")
+    seen["level up"] = own("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")[1]
+    own("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "30%")
+    own("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")
+    seen["level muted"] = own("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")[1]
+    checks["the sound server's own tool sets the level and mutes"] = (
+        seen["level up"] == "Volume: 0.65" and seen["level muted"] == "Volume: 0.30 [MUTED]")
+
+    # Stopped in the middle of a sentence.
+    client = Speechd()
+    client.say("This sentence is long, and nobody hears its end, because the reader is turned off while it is said.")
+    time.sleep(0.3)
+    began = time.monotonic()
+    rc, out = ctl("stop", TARGET)
+    gone = until(nothing, 20)
+    client.s.close()
+    seen["stop"] = {"rc": rc, "seconds": None if gone is None else round(time.monotonic() - began, 3), **left(),
+                    "units": states(ALL), "folder": os.path.exists(f"{RUN}/rouge-voice")}
+    checks["a stop is over within 2 s"] = gone is not None and seen["stop"]["seconds"] < 2
+    checks["after a stop nothing of sound is left"] = (
+        nothing() and "active" not in seen["stop"]["units"].values() and not seen["stop"]["folder"])
+
+    # A start that comes while the stop is under way.
+    seen["start over a stop"] = []
+    won = True
+    for pause in (0, 0.02, 0.1, 0.3):
+        ctl("start", TARGET)
+        Speechd().s.close()  # the voice's server runs, so there is something to stop
+        ctl("stop", "--no-block", TARGET)
+        time.sleep(pause)
+        rc, out = ctl("start", TARGET)
+        time.sleep(1.5)
+        row = {"pause": pause, "rc": rc, "said": out[-300:], "units": states(UP), "target": states((TARGET,))[TARGET],
+               "sockets": sorted(set(SOCKETS) & set(listening()))}
+        seen["start over a stop"].append(row)
+        won &= (rc == 0 and row["target"] == "active" and set(row["units"].values()) == {"active"}
+                and row["sockets"] == sorted(SOCKETS))
+    checks["a start that comes while it is stopping wins"] = won
+    seen["after those"] = sentence()
+    seen["after those"]["volumes"] = volumes()
+    checks["and speaks, at 60 percent and not muted again"] = heard(seen["after those"]) and all(
+        v == [["60%"], False] for v in seen["after those"]["volumes"].values())
+
+    # The compositor dies.
+    pid = int(subprocess.run(["systemctl", "show", "-P", "MainPID", unit], capture_output=True, text=True).stdout or 0)
+    seen["compositor"] = {"pid": pid}
+    if pid > 1:
+        os.kill(pid, 9)
+    gone = until(nothing, 10)
+    again = until(lambda: subprocess.run(["systemctl", "-q", "is-active", unit]).returncode == 0, 30)
+    time.sleep(3)
+    seen["compositor"] |= {"gone_after": gone, "back_after": again, **left(), "units": states(ALL)}
+    checks["when the compositor dies, nothing of sound stays"] = (
+        pid > 1 and gone is not None and again is not None and nothing())
+
+
+def person():
+    subprocess.run(["systemctl", "start", f"user@{me.pw_uid}.service"], timeout=60)
+    checks["a person's sound starts as before"] = (
+        own("pactl", "info")[0] == 0 and until(lambda: any(s.startswith("alsa_input") for s in sources()), 20) is not None)
+    time.sleep(2)
+    seen.update(sources=sources(), libraries=libraries(), target=states((TARGET,))[TARGET])
+    checks["a person has a source to record from and the camera's library, on the same machine"] = (
+        "v4l2" in seen["libraries"] and seen["target"] == "inactive")
+
+
+try:
+    person() if mode == "person" else screen(sys.argv[3])
+except Exception as e:  # noqa: BLE001
+    checks["the test ran to its end"] = False
+    seen["error"] = f"{type(e).__name__}: {e}"
+finally:
+    if mode != "person":
+        ctl("stop", TARGET)
+print(json.dumps({"checks": checks, "seen": seen}))

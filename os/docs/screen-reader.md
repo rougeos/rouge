@@ -39,3 +39,23 @@ Whatever the manager's environment says, the unit names the voice's socket, the 
 The first patch takes away three ways in: the remote control over the session bus (`org.gnome.Orca1.Service`), `orca-customizations.py`, and the person's own extensions.
 
 `MemoryDenyWriteExecute=` is set; the reader starts and speaks with it.
+
+## Sound and voice before anyone is signed in
+
+At the sign-in screen (`rouge-greeter`) and in first setup (`rouge-setup`) nothing of sound runs. The compositor asks for it in its own user manager, and takes it back (task T2650):
+
+```
+systemctl --user start rouge-voice.target    # returns once the sockets listen; then %t/speech-dispatcher/speechd.sock
+systemctl --user stop rouge-voice.target     # ends the sound server, the session manager and the voice
+```
+
+The target is for those two users only. A person's session has its sound already, and a stop of the target there would end it.
+
+- **The bar.** The sound server's sockets and services, `wireplumber.service` and the voice's units start for those two users only while the target is up (`50-rouge-voice.conf`); `filter-chain` and `mpris-proxy` never do. A user is one of the two when the image has a file of its name in `/usr/share/rouge/voice/screen-users/`.
+- **Outputs only.** For those two users WirePlumber also reads `/usr/share/rouge/voice/wireplumber`: no recording side of a sound card, no camera, no Bluetooth, nothing remembered from one start to the next.
+- **Level.** Every output starts at 60 % and not muted: `device.routes.default-sink-volume` in `os/files/session/voice/90-rouge-voice.conf` (the cube of the figure that the controls show).
+- **The compositor's end.** The units of both screens stop the target when their compositor ends, however it ends.
+- Stopping the target returns before its members have ended. A start that comes meanwhile wins.
+- The level is an image setting that nobody at the screen changes for good. It is for hearing the reader, and has not been listened to on real hardware.
+
+No sandboxed app is given the voice: the folder of its socket is not on the short list of names under the runtime folder ([flatpak-ceiling.md](flatpak-ceiling.md)). Image test G47 tries it with an app that asks, G50 tries sound at both screens (`os/tests/screen-voice-guest.py`).

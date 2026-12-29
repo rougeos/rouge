@@ -107,6 +107,7 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G42"] = t_desktop_watch  # a desktop that hangs is ended by its unit's watch and starts again locked (task T2442)
 TESTS["G44"] = t_sign_in_look  # the sign-in screen's look over its plain cover (task T2398)
 TESTS["G45"] = t_two_desktops  # from one person's locked screen to the other's, with two real desktops (task T1940)
+TESTS["G50"] = t_screen_voice  # sound and voice at first setup and the sign-in screen, only while asked (task T2650)
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G29"] = t_external_disks  # external disks through the service rouge-disks (task T2034)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)

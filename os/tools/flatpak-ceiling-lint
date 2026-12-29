@@ -541,6 +541,7 @@ def self_test():
         ("the same, to read", "test", good + b"filesystem xdg-run/pipewire-0:ro\n", 1),
         ("a socket of xdg-run in a block refused", "test", good + b"#open\nfilesystem xdg-run/bus\n#end\n", 1),
         ("a socket of xdg-run refused, spelt otherwise", "test", good + b"filesystem \\xdg-run/./bus\n", 1),
+        ("the voice's folder refused", "test", good + b"filesystem xdg-run/speech-dispatcher\n", 1),
         ("a folder on the short list", "product", good + b"filesystem xdg-run/rouge-apps\n", 0),
         ("a folder on the short list, spelt otherwise", "product", good + b"filesystem xdg-run//./rouge-apps/\n", 0),
         ("a socket in a folder on the short list", "product", good + b"filesystem xdg-run/rouge-apps/apps:ro\n", 0),

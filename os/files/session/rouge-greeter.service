@@ -40,6 +40,8 @@ NotifyAccess=main
 # over the cover (T2398). It is told how much is typed, never what; where it is
 # not in the image, late or gone, the cover is what is seen.
 ExecStart=/usr/libexec/rouge-compositor --start locked --cursor-theme /usr/share/icons/rouge
+# Sound that the compositor asked for does not outlive it (T2650). 849 is this user's number.
+ExecStopPost=-/usr/bin/env XDG_RUNTIME_DIR=/run/user/849 /usr/bin/systemctl --user --no-block stop rouge-voice.target
 Restart=always
 RestartSec=200ms
 RestartSteps=5

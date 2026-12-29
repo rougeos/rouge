@@ -1,0 +1,6 @@
+# Sound and voice at the sign-in screen and in first setup (task T2650; os/docs/screen-reader.md).
+# The compositor starts it in its own user manager when a screen reader comes on, and stops it when it goes off.
+# The users of those two screens have no sound otherwise. Not for a person's session, whose sound is its own.
+[Unit]
+Description=Sound and voice before anyone is signed in
+Wants=rouge-voice-asked.service pipewire.socket pipewire-pulse.socket wireplumber.service speech-dispatcher.socket

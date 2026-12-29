@@ -215,6 +215,9 @@ GROUPS = {
         # The sign-in screen's look over its plain cover, and that all works without
         # the program that draws it (T2398): one start, three sign-ins.
         "G44",
+        # Sound and voice at first setup and the sign-in screen, only while asked
+        # (T2650): one start, two screens and a sign-in.
+        "G50",
     ],
     # External disks, plugged in and pulled out (T2034): a trial, one boot.
     "disks": [
