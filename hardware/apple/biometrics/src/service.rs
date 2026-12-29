@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Root-only Varlink service dispatcher and single-decision-point capture
 //! state machine for `com.rougeos.Biometrics`.
 //!

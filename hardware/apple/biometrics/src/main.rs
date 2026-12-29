@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `rouge-biometrics-apple`: Root-only Apple Silicon Touch ID Varlink service
 //! (`com.rougeos.Biometrics`) over `/dev/sep-bio` v5 and `rouge-peer`.
 

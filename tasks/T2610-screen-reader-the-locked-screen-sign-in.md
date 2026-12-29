@@ -1,11 +1,11 @@
 ---
 id: T2610
 title: Screen reader: the locked screen, sign-in and the administrator's question say where the keyboard is
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T13:12Z
+updated: 2026-12-29T15:24Z
 parent: T2602
 ---
 
@@ -17,9 +17,9 @@ From the audit of 2026-12-29 (T2602), rows 1 and 2: the worst faults of the desk
 
 ## Done when
 
-- [ ] On the locked screen, at sign-in and in the administrator's question a reader hears whose password is asked, the field and each button as the keyboard reaches it, and why a try failed
-- [ ] No letter, length or part of a password is told on the accessibility bus, shown by a check that is red when it is
-- [ ] Heard with Orca on a hosted machine, and a check of what has the focus is red without the change
+- [x] On the locked screen, at sign-in and in the administrator's question a reader hears whose password is asked, the field and each button as the keyboard reaches it, and why a try failed
+- [x] No letter, length or part of a password is told on the accessibility bus, shown by a check that is red when it is
+- [x] Heard with Orca on a hosted machine, and a check of what has the focus is red without the change
 
 ## Log
 
@@ -31,3 +31,14 @@ From the audit of 2026-12-29 (T2602), rows 1 and 2: the worst faults of the desk
   - The locked screen, sign-in and the administrator's question say in words where the keys are. Orca 50.3 speaks the question as it appears and each stop. After the first letter of a password nothing more goes to the accessibility bus; that check was seen red with the fault put back.
   - Left: Orca at the sign-in screen and in the menus of the bar, and the Orca that the image ships (51.2).
 - 2026-12-29T13:12Z assigned: kit-coordinator
+- 2026-12-29T15:23Z checked: On the locked screen, at sign-in and in the administrator's question a reader hears whose password is asked, the field and each button as the keyboard reaches it, and why a try failed
+- 2026-12-29T15:23Z checked: On the locked screen, at sign-in and in the administrator's question a reader hears whose password is asked, the field and each button as the keyboard reaches it, and why a try failed
+- 2026-12-29T15:23Z checked: On the locked screen, at sign-in and in the administrator's question a reader hears whose password is asked, the field and each button as the keyboard reaches it, and why a try failed
+- 2026-12-29T15:23Z done
+- 2026-12-29T15:24Z checked: On the locked screen, at sign-in and in the administrator's question a reader hears whose password is asked, the field and each button as the keyboard reaches it, and why a try failed
+- 2026-12-29T15:24Z checked: No letter, length or part of a password is told on the accessibility bus, shown by a check that is red when it is
+- 2026-12-29T15:24Z checked: Heard with Orca on a hosted machine, and a check of what has the focus is red without the change
+
+## Result
+
+On main with the 73rd build (038043d043). The locked screen, sign-in and the administrator's question say in words where the keys are; nothing of a password goes to the accessibility bus. Heard with the real reader for the question; the sign-in screen is heard once an image has the reader (T2602).

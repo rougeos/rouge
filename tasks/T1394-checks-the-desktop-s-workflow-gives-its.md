@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T14:08Z
+updated: 2026-12-29T15:12Z
 ---
 
 ## Goal
@@ -201,3 +201,10 @@ More parts mean more machines at once, and each pays for its own start. So measu
   - The framework's half stays out: on its branch some behaviour checks are red that are green on the joint branch, and the cause is not known. Next: its three changes taken out one at a time in hosted jobs (the reply with a single piece, the one bus connection, the faster picture reader).
 - 2026-12-29T12:42Z assigned: kit-coordinator
 - 2026-12-29T14:08Z The desktop's half is on main (72nd, 5d1470103d): each part in four slices, about 8 minutes instead of 20, with every line of the check still there. The framework's half goes to an agent now.
+- 2026-12-29T14:10Z Brought the change over in four commits on kit/t1394-parts-again: reply in one piece, one bus connection, faster picture reader, waits for inputs. The fewer-rounds part is left out: it runs checks less often.
+- 2026-12-29T14:10Z Brought the change over in four commits on kit/t1394-parts-again: reply in one piece, one bus connection, faster picture reader, waits for inputs. The fewer-rounds part is left out: it runs checks less often.
+- 2026-12-29T14:11Z Started six hosted jobs, six rounds each: base, faster reader alone and single-piece reply alone, on popup-typing, column, wifi-question-stays (gh-52538298483, gh-52538323475, gh-52538348565) and canvas-zoom (gh-52538311612, gh-52538336949, gh-52538360499).
+- 2026-12-29T14:30Z One slow start seen by Apps: a job's checkout took 5 min 58 s (run 52539399468, x86_64). In main's run at the same hour every job's checkout took 3 to 9 seconds, so this was GitHub's side. A second case is worth a look.
+- 2026-12-29T14:36Z The red lines of column, the Wi-Fi question and popup-typing come from the faster picture reader alone: red 6 of 6 rounds (popup-typing 5 of 6), 0 of 6 without and 0 of 6 with the single-piece reply (gh-52538298483, gh-52538323475, gh-52538348565). Cause: reading a whole screen slowly had been a wait; the column was pressed while still sliding in, and the popover was read while fading in. Both are faults of the checks, not of the programs; repaired by waiting for rest.
+- 2026-12-29T14:38Z canvas-zoom's fit-swipe line comes from the single-piece reply alone: red 6 of 6 (gh-52538360499), 0 of 6 base and reader. The read now comes before the zoom's first frame; the check waits to see it move. The waits for inputs are left out: a check that nothing happens after a key would have waited less. A kit run is started on the branch.
+- 2026-12-29T15:12Z With all kept changes and repairs: popup-typing, column, the Wi-Fi questions and bar-walk green 6 rounds of 6 (gh-52544877335), canvas-zoom 6 of 6 (gh-52544885955).

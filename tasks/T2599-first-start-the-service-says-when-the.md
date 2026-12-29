@@ -5,7 +5,7 @@ status: in-progress
 owner: first-start-label
 area: os
 created: 2026-12-29
-updated: 2026-12-29T13:58Z
+updated: 2026-12-29T15:38Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ The dialog is the desktop's (T2598). The base has to tell it which of the two an
   - It waits for a word from the store's coordinator about its list; then it goes with the next image.
 - 2026-12-29T13:50Z Written and checked. It lands as soon as the published list of apps is rebuilt; the rebuild runs today.
 - 2026-12-29T13:58Z The published list is rebuilt and clean on both processors. The change is in the twenty-eighth joint branch, and the desktop's coordinator knows the word to read.
+- 2026-12-29T15:38Z Built and in image 28, whose full run is going. It closes when that image is on main.

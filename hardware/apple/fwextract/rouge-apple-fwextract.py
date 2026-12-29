@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -IB
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """CLI entrypoint for Rouge Apple Silicon per-machine vendor firmware extractor."""
 
 from __future__ import annotations

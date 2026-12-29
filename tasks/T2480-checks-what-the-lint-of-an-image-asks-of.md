@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T10:56Z
+updated: 2026-12-29T15:39Z
 parent: T2107
 ---
 
@@ -30,3 +30,4 @@ Most of these rules need nothing but the unit's text.
 - 2026-12-29T10:43Z Tried on the tree of the red run: the two units and the two unreserved names are named (4 faults), where the old check passed.
 - 2026-12-29T10:46Z Committed on its work branch, not pushed; waiting for the coordinator to read it.
 - 2026-12-29T10:56Z Read and merged into image 26's branch, on the Mac so far: the check of the sources now reads every unit of ours as the image's lint reads it.
+- 2026-12-29T15:39Z Built and in image 28, whose full run is going. It closes when that image is on main.

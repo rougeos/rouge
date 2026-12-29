@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T14:12Z
-blocked: Await the image 27 VM result on df51840afd and the first installed desktop 72. Recheck New Window placement, same-name disks, a busy eject, Cancel and Save, and unplug status during a write. The chooser and NTFS Save trials also need T659, T2035 and T2305.
+updated: 2026-12-29T15:02Z
+blocked: Waiting for OS to repeat the immediate Close and late eject on image 28 with T111 and T2580. Check the Save question after T2630 and the short label after T2631. The chooser and NTFS Save trials also need T659, T2035 and T2305.
 parent: T117
 ---
 
@@ -394,3 +394,13 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-29T13:05Z Checked the candidate desktop 72 at 98b52d0e38 against 65d2a9cf16. The Files source and the disk checks match. Only the two test lines for the platform-specific screen reader roles in T2607 differ. Await the final combined run.
 - 2026-12-29T14:12Z The approved sidebar and New Window landed at 5d1470103d in desktop 72. Confirmed that Files handles neither the desktop’s holder dialog nor its failure notifications. The connected row still checks isSafeNow on the current attachment. T2032 is complete.
 - 2026-12-29T14:12Z blocked: Await the image 27 VM result on df51840afd and the first installed desktop 72. Recheck New Window placement, same-name disks, a busy eject, Cancel and Save, and unplug status during a write. The chooser and NTFS Save trials also need T659, T2035 and T2305.
+- 2026-12-29T14:59Z Tried on image 27's test image with virtual disks and two people signed in. Five of the cases pass whole. Four findings are with the framework and the apps: badges missing for two disks alike, an eject after a declined Save when the window is closed right after, a Save question behind Files, and no word about a disk pulled during its eject.
+- 2026-12-29T15:00Z unblocked: Received the image 27 VM trial with desktop 71 and Files from 5d1470103d. Reviewed the timing log and the default and wider sidebar pictures. The test used virtual disks, a second signed-in account and a stand-in editor.
+- 2026-12-29T15:00Z The second window stayed on the selected drive. Cancel left the other account’s file alone. The writer finished with matching bytes. A delayed open and a failed eject left a same-name replacement disk alone.
+  - The usual sidebar lost both device and status. A wider sidebar restored them. In two attempts the first disk still ejected after Cancel in Save and a separate Close 1.33 seconds later. The Save question also appeared behind Files.
+  - The old drive disappeared before its failed eject and uncertain write reached the watcher. The new drive arrived separately. Desktop 71 predates the T111 and T2580 changes. Recheck both in image 28.
+- 2026-12-29T15:02Z T2631 asks Kit about a shorter badge when the full one does not fit. Studio and Archive share one disk in the affected pictures. Both labels fit at 320 points, neither at 296. Keep the approved grouping where space allows.
+  - Reviewed the notice rules on desktop 72. The failure and uncertain removal refer to the same attachment. The later disappearance should leave one warning for that disk. Files must not create a second notification. Asked OS to check the installed result alongside Cancel and immediate Close. Kit took the hidden Save question as T2630.
+- 2026-12-29T15:02Z blocked: OS is asked to repeat Cancel followed by Close and removal during eject on image 28. Waiting for the sidebar decision in T2631, the Save question fix in T2630 and the installed checks with T111 and T2580. The chooser and NTFS Save trials still need T659, T2035 and T2305.
+- 2026-12-29T15:02Z Kit accepted T2631 for desktop 74. Sidebar will try the full badge, then shortBadge, keeping badgeLabel as the spoken text. Wait for the interface to land before changing Files. Check duplicate volume names alongside Studio and Archive.
+- 2026-12-29T15:02Z blocked: Waiting for OS to repeat the immediate Close and late eject on image 28 with T111 and T2580. Check the Save question after T2630 and the short label after T2631. The chooser and NTFS Save trials also need T659, T2035 and T2305.

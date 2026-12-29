@@ -5,7 +5,7 @@ status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:37Z
+updated: 2026-12-29T15:25Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ Lean: 1
 - 2026-12-21T10:37Z checked: The owner's choice recorded in D193 The Mac work's coordinator has it in writing, with where the patches live in the build
 - 2026-12-21T10:37Z Coordinator: recorded as D195 (refines D193 and D122), with the working rules, spec 28 and the tracker; the Mac work's coordinator has it in writing (the fork by a pinned commit with a tag on each pinned commit, the element in os/elements/variants/apple/, the reading before the first push)
 - 2026-12-21T10:37Z done
+- 2026-12-29T15:25Z Noted os-coordinator #18682 (T2334): add CONFIG_INET_DIAG=m (with INET_TCP_DIAG following, INET_DIAG_DESTROY off) to the Apple Silicon kernel defconfig on the next kernel move (needed from image 30 onward).

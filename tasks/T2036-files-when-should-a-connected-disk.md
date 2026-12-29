@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T14:15Z
-blocked: Waiting for the installed first click in T2031 and T2305, and the T2332 proposal for renewed app access. Reopening after power loss remains open.
+updated: 2026-12-29T15:02Z
+blocked: Check first access from the installed Files in two desktop sessions and on a physical drive. Await the T2332 proposal for renewed app access. Reopening after power loss remains open.
 parent: T2031
 ---
 
@@ -94,3 +94,6 @@ Lean: 3
 - 2026-12-28T08:31Z blocked: Waiting for the installed trial of opening a drive (T2031, T2305), the T2032 sidebar review and the proposal for access on reconnection (T2332). Reopening after power loss remains open.
 - 2026-12-29T14:15Z The approved sidebar reached main in desktop 72 at 5d1470103d. It leaves first access to a click. Reopening after power loss still depends on the installed results and the OS proposal.
 - 2026-12-29T14:15Z blocked: Waiting for the installed first click in T2031 and T2305, and the T2332 proposal for renewed app access. Reopening after power loss remains open.
+- 2026-12-29T15:02Z In the arm64 image 27 VM with the newer Files bundle, both volumes stayed closed for 36 seconds after connection. The first click on Studio changed the disk to in use before the mount appeared. Studio opened alone. A replacement drive with the same labels stayed closed until another click.
+  - This covers a virtual disk and one person opening the folder. The second account held a file without another desktop. Reopening after power loss and renewed access from an app remain open.
+- 2026-12-29T15:02Z blocked: Check first access from the installed Files in two desktop sessions and on a physical drive. Await the T2332 proposal for renewed app access. Reopening after power loss remains open.

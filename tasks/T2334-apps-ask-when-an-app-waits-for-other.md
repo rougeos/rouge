@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T13:50Z
+updated: 2026-12-29T15:25Z
 parent: T2143
 ---
 
@@ -37,3 +37,7 @@ With UDP, which many games use, an app that waits looks like one that only sends
   - Next: a yes must really let another device in, for one app and nobody else's.
 - 2026-12-29T13:32Z started
 - 2026-12-29T13:50Z A forwarder of the person's own carries the connection in; built with its answer word, now tried on a hosted virtual machine.
+- 2026-12-29T15:24Z On a virtual machine a yes lets a second device reach one app and nothing else, with a stand-in for one kernel setting the image lacks. The branch turns the setting on; an image with it must be built before the last trial.
+- 2026-12-29T15:25Z The first piece works in a virtual machine: after the person's yes another device at home reaches one app's server, and no other app or person, and turning it off ends the connection. One question to the kernel was answered by a stand-in, since the image's kernel lacks the option for it.
+  - The option comes with image 29, and the check is then repeated without the stand-in.
+  - The piece itself goes into image 30, after two outside readings.
