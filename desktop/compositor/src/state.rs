@@ -52,7 +52,7 @@ use smithay::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, add_pre_commit_hook, get_children, get_parent, get_role, is_sync_subsurface, with_states,
+            BufferAssignment, CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes, add_pre_commit_hook, get_children, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
         dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
@@ -3508,6 +3508,8 @@ impl CompositorHandler for Comp {
         let screen = self.surface_screen(surface);
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
         let had_buffer = has_buffer(surface);
+        // (Read before the library takes them.)
+        let is_damaged = has_new_damage(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.question_commit(surface, has_buffer(surface));
         self.memory_commit(surface);
@@ -3573,6 +3575,11 @@ impl CompositorHandler for Comp {
         // for theirs.)
         let shown = self.screens_showing(&root);
         if shown != 0 {
+            if is_damaged {
+                for screen in self.screens.ids().filter(|s| (shown | shown_before) & s.bit() != 0) {
+                    self.screens[screen].is_damaged = true;
+                }
+            }
             self.schedule_redraw_on(shown | shown_before);
         } else if let Some(w) = self.window_of(surface).filter(|w| self.space.away(w).is_some()) {
             self.answer_away(Some(&w));
@@ -3603,6 +3610,15 @@ pub(crate) fn tree_root(surface: &WlSurface) -> WlSurface {
         root = parent;
     }
     root
+}
+
+/// Whether the commit under way brings a new picture and says where it differs.
+fn has_new_damage(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        let mut attributes = states.cached_state.get::<SurfaceAttributes>();
+        let new = attributes.current();
+        matches!(new.buffer, Some(BufferAssignment::NewBuffer(_))) && !new.damage.is_empty()
+    })
 }
 
 pub fn has_buffer(surface: &WlSurface) -> bool {

@@ -82,6 +82,15 @@ pub struct ScreenState {
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
+    /// A surface shown here has committed a new picture with damage since the last pass began.
+    pub is_damaged: bool,
+    /// The pass under way, or the last one, began with such a commit.
+    pub was_damaged: bool,
+    /// The last pass that drew nothing had one all the same: its damage came to nothing here,
+    /// and the next such commit waits as any other.
+    pub was_empty_for_damage: bool,
+    /// A pass is put off after one that drew nothing.
+    pub empty_timer: bool,
     /// When the last pass began: what clients are told of a frame's time
     /// where the hardware does not say.
     pub pass_began: Time<Monotonic>,
@@ -144,6 +153,10 @@ impl ScreenState {
             render_queued: false,
             render_failures: 0,
             last_empty_pass: None,
+            is_damaged: false,
+            was_damaged: false,
+            was_empty_for_damage: false,
+            empty_timer: false,
             pass_began: now,
             overdue_timer: None,
             pace: crate::pace::Pace::new(),

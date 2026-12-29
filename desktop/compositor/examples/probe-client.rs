@@ -3641,6 +3641,54 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("done {} presented {} ms {took}", cx.state.done - d0, cx.state.presented - p0)
             }
+            ["press-answer", ms] => {
+                // What an app does with a press: at the button's, after MS, a new picture,
+                // committed; its frame callback and `presented`, in ms after the commit (T2515).
+                let ms: u64 = ms.parse().unwrap();
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let b0 = cx.state.buttons;
+                cx.dispatch_until(Instant::now() + Duration::from_secs(5), |st| st.buttons > b0);
+                let pressed = cx.state.buttons > b0;
+                cx.dispatch_for(Duration::from_millis(ms));
+                let d0 = cx.state.done;
+                cx.state.shown.clear();
+                let wn = win.as_mut().unwrap();
+                cx.draw(wn);
+                wn.surface.frame(&cx.qh, ());
+                p.feedback(&wn.surface, &cx.qh, ());
+                wn.surface.commit();
+                let (at, mono) = (Instant::now(), monotonic_ms());
+                cx.dispatch_until(at + Duration::from_secs(2), |st| st.done > d0 && !st.shown.is_empty());
+                let callback = cx.state.done_at.map_or(-1.0, |d| (d - at).as_secs_f64() * 1000.0);
+                format!("pressed {} callback {callback:.1} presented {:.1}", u8::from(pressed), cx.state.shown.first().map_or(-1.0, |s| s - mono))
+            }
+            ["callback-loop", how, ms] => {
+                // For MS, a frame callback asked and again each time one comes, with a commit:
+                // `none` brings nothing else, `damage` a new picture, `outside` a new picture
+                // whose damage is wholly outside it. Answers how many came (T2515).
+                let ms: u64 = ms.parse().unwrap();
+                let (d0, end) = (cx.state.done, Instant::now() + Duration::from_millis(ms));
+                let mut asked = 0;
+                while Instant::now() < end {
+                    if cx.state.done - d0 == asked {
+                        let wn = win.as_mut().unwrap();
+                        wn.surface.frame(&cx.qh, ());
+                        match *how {
+                            "damage" => cx.draw(wn),
+                            "outside" => {
+                                let buf = cx.buffer(wn.w, wn.h, wn.rgb);
+                                wn.surface.attach(Some(&buf), 0, 0);
+                                wn.surface.damage_buffer(100_000, 100_000, 1, 1);
+                            }
+                            _ => {}
+                        }
+                        wn.surface.commit();
+                        asked += 1;
+                    }
+                    cx.dispatch_for(Duration::from_millis(1));
+                }
+                format!("done {}", cx.state.done - d0)
+            }
             ["timed"] => {
                 cx.dispatch_for(Duration::from_millis(50));
                 let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
