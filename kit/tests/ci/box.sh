@@ -101,9 +101,15 @@ start)
   # --shm-size: the compositor and the apps share buffers through /dev/shm; Docker's 64 MB is
   # too small for a 1920x1080 output at scale 2. SYS_NICE: Fedora's sway binary carries that
   # file capability, and exec fails when the container's bounding set lacks it.
-  docker run -d --name "$name" --shm-size=2g --cap-add SYS_NICE "${card[@]}" \
-    -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" sleep infinity >/dev/null
+  # A TRIAL, never to land (T482): Flatpak makes its own sandboxes inside the container.
+  sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+  # Its first process is the service manager, as in kept-app.sh: the job's user has one of their own.
+  docker run -d --name "$name" --shm-size=2g --privileged --cgroupns=private --tmpfs /run -e container=docker "${card[@]}" \
+    -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" /usr/lib/systemd/systemd --unit=basic.target >/dev/null
+  docker exec "$name" bash -c 'for _ in $(seq 300); do case "$(systemctl is-system-running 2>/dev/null)" in running|degraded) break ;; esac; sleep 0.1; done; systemctl is-system-running; findmnt -n /tmp' || true
   docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "${setup[@]}"
+  # The trial's packages and folders, by root from outside: the job's own user has no way to root (T655).
+  docker exec "$name" bash /src/kit/tests/trial-t2534/prepare.sh
   echo "box: ready in $(( $(date +%s) - t )) s"
   if [ "$image" = "$prepared" ]; then output box=prepared; else output box=installed; fi
   ;;
