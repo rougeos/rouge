@@ -5,7 +5,7 @@ import socket
 import subprocess
 import time
 
-SECONDS = (26, 26)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (46, 46)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, ROW = "org.rouge.Shell.dock", "org.rouge.Shell.switcher"
 MAIL, NOTES = "org.example.Mail", "org.example.Notes"
@@ -271,6 +271,208 @@ def step(hc, renderer, target, work):
         for l in listeners.values():
             l.close()
     locked(hc, renderer, target, work, say)
+    parts(hc, renderer, target, work)
+    untold(hc, renderer, target, work)
+
+
+def untold(hc, renderer, target, work):
+    """With no dock, whose list of windows would say it anyway, a window that becomes another part is told
+    all the same, and ends that part's launch (T2549)."""
+    say = lambda ok, what: hc.check(ok, f"{renderer}: a package's parts: {what} (T2549)")
+    rt = os.path.join(work, f"{renderer}-parts-untold")
+    folder, flatpak = os.path.join(rt, "shell.d"), os.path.join(rt, "flatpak")
+    os.makedirs(folder, 0o700)
+    OFFICE = "org.example.Office"
+    DRAW = f"{OFFICE}.draw"
+    applications = os.path.join(flatpak, "app", OFFICE, "current", "active", "export", "share", "applications")
+    os.makedirs(applications)
+    open(os.path.join(applications, DRAW + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\n")
+    name = f"wayland-untold-{renderer}"
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "FLATPAK_USER_DIR": flatpak}, ("--shell-folders", folder))
+    bar, box, p, front = None, None, None, None
+
+    def opening():
+        lines = (json.loads(l) for l in json.loads(bar("feed"))["lines"])
+        apps = next((l["apps"] for l in reversed(list(lines)) if "apps" in l), [])
+        return any(a["id"] == DRAW and "opening" in a for a in apps)
+
+    try:
+        bar = hc.ShellProbe(listener)
+        bar("layer org.rouge.Shell.strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        box = hc.Sandbox(rt, "box", os.path.join(rt, name), engine="org.flatpak", app=OFFICE, instance="0")
+        p = hc.Probe(target, dict(cenv, WAYLAND_DISPLAY=box.path))
+        p(f"toplevel 300 200 3355aa app={OFFICE}")
+        time.sleep(0.5)
+        # (Another in front: of the window with the keyboard every change is told as it is.)
+        front = hc.Probe(target, cenv)
+        front("toplevel 200 150 aa5533")
+        time.sleep(0.5)
+        has_keys = next((w["app_id"] for w in hc.told_to(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": 10, "state": state})
+        time.sleep(0.2)
+        bar(f"token last {DRAW}")
+        before = hc.wait_for(opening, 3)
+        time.sleep(0.5)
+        p(f"app-id {DRAW}")
+        ended = hc.wait_for(lambda: not opening(), 3)
+        say(has_keys == "org.rouge.CompositorProbe" and before and ended,
+            f"with no dock, a window that becomes a part ends that part's launch: in front {has_keys}, {bool(before)}, {bool(ended)}")
+    finally:
+        for x in (front, p, box, bar):
+            if x:
+                x.close()
+        hc.stop(comp, log)
+        listener.close()
+
+
+def parts(hc, renderer, target, work):
+    """A package with several entries: each window is shown under the entry of its own package that it
+    names, and whatever the app may do stays the package's (T2549, parts.rs)."""
+    say = lambda ok, what: hc.check(ok, f"{renderer}: a package's parts: {what} (T2549)")
+    rt = os.path.join(work, f"{renderer}-dock-parts")
+    folder, flatpak = os.path.join(rt, "shell.d"), os.path.join(rt, "flatpak")
+    os.makedirs(folder, 0o700)
+    OFFICE = "org.example.Office"
+    CALC, WRITER, EXTRA = f"{OFFICE}.calc", f"{OFFICE}.writer", f"{OFFICE}.Extra"
+    # (Flatpak lets a package export no name that is not below its own: the check does not rest on it.)
+    for package, names in ((OFFICE, (CALC, WRITER, MAIL, f"{OFFICE}.draw")), (EXTRA, (f"{EXTRA}.view",))):
+        applications = os.path.join(flatpak, "app", package, "current", "active", "export", "share", "applications")
+        os.makedirs(applications)
+        for name in names:
+            open(os.path.join(applications, name + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "dock.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "dock.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\ndock = {DOCK}\n")
+    name = f"wayland-parts-{renderer}"
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "FLATPAK_USER_DIR": flatpak}, ("--shell-folders", folder))
+    probes, boxes, dock = {}, [], None
+
+    def app(title, app_id, package=OFFICE):
+        boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, name), engine="org.flatpak", app=package, instance=str(len(boxes))))
+        p = hc.Probe(target, dict(cenv, WAYLAND_DISPLAY=boxes[-1].path))
+        probes[title] = p
+        p(f"toplevel 300 200 3355aa app={app_id}")
+        p(f"title {title}")
+        return p
+
+    def last(key):
+        return next((l[key] for l in reversed([json.loads(l) for l in json.loads(dock("feed"))["lines"]]) if key in l), None)
+
+    def shown():
+        return {w["title"]: w.get("id") for w in last("windows") or []}
+
+    def rows():
+        return {a["id"]: (a["windows"], a.get("of"), a.get("ownWindows")) for a in last("apps") or []}
+
+    def comes(what, wanted):
+        hc.wait_for(lambda: what() == wanted, 3)
+        return what()
+
+    def closes(title):
+        return int(probes[title]("pings").split()[3])
+
+    def quit_apps(by, *ids):
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 30, "state": state})
+        time.sleep(0.2)
+        dock("feed-write " + (json.dumps({"apps": "quit", "by": by, "ids": list(ids)}) + "\n").encode().hex())
+        time.sleep(0.5)
+
+    try:
+        dock = hc.ShellProbe(listener)
+        dock(f"layer {DOCK} top 400 60 222222 anchor=b exclusive=60 keyboard=none")
+        claims = {"calc": CALC, "writer": WRITER, "start": OFFICE, "theirs": f"{EXTRA}.view", "none": f"{OFFICE}.math", "outside": MAIL}
+        for title, said in claims.items():
+            app(title, said)
+        wanted = {title: {"calc": CALC, "writer": WRITER}.get(title, OFFICE) for title in claims}
+        got = comes(shown, wanted)
+        for title, what in (("calc", "a window that names an entry of its package is shown under it"), ("writer", "and so is the other"),
+                            ("start", "one that names the package is shown under it"), ("theirs", "another package's entry is not believed"),
+                            ("none", "nor a name with no entry"), ("outside", "nor a name that is not below the package's")):
+            say(got.get(title) == wanted[title], f"{what}: {got.get(title)}")
+        wanted = {OFFICE: (6, None, 4), CALC: (1, OFFICE, None), WRITER: (1, OFFICE, None)}
+        got = comes(rows, wanted)
+        say(got == wanted, f"the list has each part, and the package with all its windows: {got}")
+        for title in ("start", "theirs", "none", "outside"):
+            probes[title].close()
+        probes["calc"]("d open dlg 120 80 cc2222 over=main")
+        wanted = {OFFICE: (3, None, 0), CALC: (2, OFFICE, None), WRITER: (1, OFFICE, None)}
+        got = comes(rows, wanted)
+        say(got == wanted, f"a dialog counts with the window it is over, and the package has none of its own: {got}")
+        # (A window with a dialog is not asked: closing.rs.)
+        probes["calc"]("d close dlg")
+        quit_apps("dock", CALC)
+        got = closes("calc"), closes("writer")
+        say(got[0] >= 1 and got[1] == 0, f"Quit on a part asks that part's windows and no other's: {got}")
+        quit_apps("disk", OFFICE)
+        got = closes("writer")
+        say(got == 1, f"Quit on the package asks the parts' windows too: {got}")
+        probes["writer"](f"app-id {CALC}")
+        got = comes(lambda: shown().get("writer"), CALC), comes(lambda: WRITER in rows(), False)
+        say(got == (CALC, False), f"a window that changes its name is followed, in the windows and in the list: {got}")
+        probes["writer"](f"app-id {EXTRA}.view")
+        got = comes(lambda: shown().get("writer"), OFFICE)
+        say(got == OFFICE, f"and back to the package's where it names another's: {got}")
+
+        def opening(app_id):
+            return any(a["id"] == app_id and "opening" in a for a in last("apps") or [])
+
+        def launch(app_id):
+            """As the shell does at a press: a token that names the entry."""
+            for state in ("press", "release"):
+                hc.told_to(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 30, "state": state})
+            time.sleep(0.2)
+            dock(f"token last {app_id}")
+
+        # The package started while only its parts have windows.
+        probes["writer"](f"app-id {WRITER}")
+        comes(lambda: rows().get(OFFICE, (0, 0, None))[2], 0)
+        launch(OFFICE)
+        got = comes(lambda: opening(OFFICE), True)
+        say(got, f"the package started while its parts alone have windows is told as opening: {rows()}")
+        # A launch of an entry ends as a window that is there becomes it.
+        DRAW = f"{OFFICE}.draw"
+        launch(DRAW)
+        before = comes(lambda: opening(DRAW), True)
+        probes["writer"](f"app-id {DRAW}")
+        got = comes(lambda: (opening(DRAW), DRAW in rows()), (False, True))
+        say(before and got == (False, True), f"a window that becomes another part ends that part's launch: {before}, {got}")
+        # A window that is told as kept is told by the name that its order had for it.
+        probes["writer"](f"app-id {WRITER}")
+        comes(lambda: WRITER in rows(), True)
+        quit_apps("dock", CALC)
+        probes["calc"]("d open dlg 120 80 cc2222 over=main")
+        time.sleep(0.5)
+        probes["calc"](f"app-id {OFFICE}")
+        probes["calc"]("d close dlg")
+        kept = lambda: [l["id"] for l in (json.loads(x) for x in json.loads(dock("feed"))["lines"]) if l.get("quit") == "kept" and l["by"] == "dock"]
+        hc.wait_for(lambda: kept(), 9)
+        say(kept() == [CALC], f"a window that stays is told by the name it was asked by: {kept()}")
+        # A program that is that id already: the window that names it is left to its package.
+        app("apart", WRITER, package=WRITER)
+        got = comes(lambda: (shown().get("apart"), shown().get("writer"), rows().get(WRITER)), (WRITER, OFFICE, (1, None, None)))
+        say(got == (WRITER, OFFICE, (1, None, None)), f"a name that a program has already is never taken from it: {got}")
+    finally:
+        for x in probes.values():
+            x.close()
+        for b in boxes:
+            b.close()
+        if dock:
+            dock.close()
+        hc.stop(comp, log)
+        listener.close()
 
 
 def locked(hc, renderer, target, work, say):

@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T09:48Z
+updated: 2026-12-29T10:00Z
 parent: T2294
 ---
 
@@ -37,3 +37,9 @@ Verify every part of the rotation flow on real hardware, not just throwaway rehe
   - (3) The new public files land on main; the next full green run signs with the second generation; the test PC updates.
   - (4) A version signed by the first generation is offered to it and must be refused. A start file signed by the old key too, tried on a virtual machine first.
   - The command's part is rehearsed with throwaway keys at each run of --rehearse, also from the one plain file.
+- 2026-12-29T10:00Z Found while preparing: the test PC runs with Secure Boot off, and its start-up list holds the maker's keys only.
+  - Any change to that list has to be accepted at the machine: its firmware shows a code that somebody types within a countdown (specs/25-hardware-lab.md, section 5).
+  - So the drill has two halves:
+  - (1) What an update must be signed by: on the test PC, nothing is missing for it.
+  - (2) What the computer starts: on a virtual machine that enforces Secure Boot, in every full run already for one generation; the second generation and the withdrawal are to be added there. On the test PC only with somebody beside it.
+- 2026-12-29T10:00Z The two halves are approved by the lead coordinator (their decision, 2026-12-29). Switching Secure Boot on at the test PC waits until somebody is beside it, about 10 minutes, once.

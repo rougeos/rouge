@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T08:01Z
+updated: 2026-12-29T10:59Z
 parent: T1558
 ---
 
@@ -77,3 +77,9 @@ They are the system's own screens, drawn before there is a desktop, from the sam
 - 2026-12-29T08:01Z Ready for the 71st build: 11 of 11 cases on both processors, and each of the three newest faults is caught by its own case.
   - Where the start of an installation is never confirmed, the pages go back to the choice of the disk with a sentence, and a new start asks the last question again.
   - Not yet: the pages looked at on a screen, and a run against the real service. The owner has not seen them.
+- 2026-12-29T10:47Z The coordinator looked at the pictures of every page before the 71st build, and repaired what they showed (a2ac14fac6).
+  - The boxes had no words beside them, also the one that agrees to lose other disks. The two lists were empty, and three long sentences were cut off at the edge.
+  - The list of disks has a picture of its own now, and the pictures' job looks at all these pages. Its new check is red on the nine faults and green after the repair (gh-52503932761).
+  - Left: the pages on the stick with the real service, and the owner's look.
+- 2026-12-29T10:59Z The pages are on main with the desktop's 71st build (7fa4482bd6). The base confirms that the stick runs in English with a US keyboard, as the two lists show.
+- 2026-12-29T10:59Z assigned: kit-coordinator

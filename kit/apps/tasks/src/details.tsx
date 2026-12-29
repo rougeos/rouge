@@ -48,6 +48,7 @@ interface DetailsProps {
 //
 
 const Pane = tiwi(Column)`
+  select-text
   w-full
   px-6
   pt-5

@@ -1,11 +1,11 @@
 ---
 id: T2572
 title: Apps: a press on Open in the first start's question brings the app to the front
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2572-open-front
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T09:00Z
+updated: 2026-12-29T10:40Z
 ---
 
 ## Goal
@@ -21,3 +21,10 @@ Seen on the test computer on 2026-12-29 with ten apps that were started over the
 - [ ] An app that was started without a press (from a terminal or by another program) comes to the front after the person presses Open in the question of its first start
 - [ ] An app whose question the person did not answer, or that starts without a question, still opens behind and asks for attention
 - [ ] Checked with the real service on both processors, and seen to fail without the change
+
+## Log
+
+- 2026-12-29T10:36Z assigned: t2572-open-front
+- 2026-12-29T10:36Z started
+- 2026-12-29T10:39Z Cause: a start with no token (command, another program) left the answered question with nothing to make good. The compositor now gives that press to the app (once, 10 s, last press only); committed and pushed. Checks next.
+- 2026-12-29T10:40Z Checks started: compositor step on arm64 gh-52503100908 and x86_64 gh-52503121342; whole way with the real permissions service gh-52503111112 (arm64) and gh-52503131540 (x86_64).

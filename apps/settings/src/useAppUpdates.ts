@@ -9,10 +9,11 @@ import { callService, followService, type appsService, type AppJobs, type Servic
 type Shared = ReturnType<typeof appUpdates>;
 type Updates = AppJobs["updates"];
 type Failure = Exclude<ServiceResult<unknown>, { kind: "done" }>;
+type Interruption = Failure | { readonly kind: "ended" };
 
 type State =
   | { readonly status: "checking"; readonly lost?: Extract<Failure, { kind: "unknown" }> }
-  | { readonly status: "unavailable"; readonly failure: Failure | { readonly kind: "ended" } }
+  | { readonly status: "unavailable"; readonly failure: Interruption }
   | { readonly status: "ready"; readonly updates: Updates; readonly refusal?: Extract<Failure, { kind: "failed" }> }
   | { readonly status: "pending"; readonly updates: Updates; readonly isRequestedOn: boolean };
 
@@ -25,6 +26,8 @@ export interface AppUpdatesController {
 //
 // Controller.
 //
+
+const FIRST_RETRY_MS = 1_000;
 
 // Created once at the Settings root. Only the mounted readers keep the Watch open.
 export function appUpdates(service: Pick<typeof appsService, "watch" | "setUpdates">) {
@@ -57,14 +60,30 @@ export function appUpdates(service: Pick<typeof appsService, "watch" | "setUpdat
     return current.signal;
   }
 
-  async function watch(signal: AbortSignal) {
+  function unavailable(signal: AbortSignal, failure: Interruption, delay = FIRST_RETRY_MS) {
+    // A restarting service can close the socket before or after taking the call.
+    // Arm only a read, before notifying a listener that may check again or leave.
+    if ((failure.kind === "unknown" && (failure.reason === "closed" || failure.reason === "timeout"))
+      || (failure.kind === "notSent" && (failure.reason === "noConnection" || failure.reason === "noService" || failure.reason === "busy"))) {
+      const retry = setTimeout(() => void watch(replace(), Math.min(delay * 2, 30_000)), delay);
+      signal.addEventListener("abort", () => clearTimeout(retry), { once: true });
+    }
+    publish({ status: "unavailable", failure });
+  }
+
+  async function watch(signal: AbortSignal, delay = FIRST_RETRY_MS) {
     const result = await followService(service.watch, {}, {
       signal,
-      onProgress: reading => receive(reading.updates),
+      onProgress: reading => {
+        if (!signal.aborted) {
+          delay = FIRST_RETRY_MS;
+          receive(reading.updates);
+        }
+      },
     });
     if (!signal.aborted) {
       // Even a clean end leaves us unable to observe the next change.
-      publish({ status: "unavailable", failure: result.kind === "done" ? { kind: "ended" } : result });
+      unavailable(signal, result.kind === "done" ? { kind: "ended" } : result, delay);
     }
   }
 
@@ -102,7 +121,7 @@ export function appUpdates(service: Pick<typeof appsService, "watch" | "setUpdat
         publish({ status: "checking", lost: result });
         break;
       case "notSent":
-        publish({ status: "unavailable", failure: result });
+        unavailable(signal, result);
         return;
     }
     void watch(signal);

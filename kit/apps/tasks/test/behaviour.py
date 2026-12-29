@@ -1240,11 +1240,19 @@ def select_checks(root):
         got = copy()
         check("select.triple-press-command", got == command, {"copied": got})
 
-        # One text at a time: a drag from a paragraph into the next.
-        first, second = labelled(goal), labelled("Then say so here.")
-        drag((first[0] + 0.5, first[1] + 3), (second[0] + second[2] - 1, second[1] + second[3] - 3))
-        got = copy()
-        check("select.over-two-paragraphs-takes-the-first", got == goal, {"copied": got})
+        # From one text into the next, down and up, and over a block between (T2575).
+        def across(name, start, end, want):
+            for way in ("down", "up"):
+                # (Read each time: the answer field, where a copy is pasted, grows with it and moves the text.)
+                first, second = labelled(start), labelled(end)
+                points = [(first[0] + 0.5, first[1] + 3), (second[0] + second[2] - 1, second[1] + second[3] - 3)]
+                drag(*(points if way == "down" else points[::-1]))
+                got = copy()
+                check(f"select.across-{name}.{way}", want(got), {"copied": got})
+
+        across("paragraphs", goal, "Then say so here.", lambda got: got == f"{goal}\nThen say so here.")
+        across("blocks", goal, command, lambda got: got == f"{goal}\nThen say so here.\n{command}")
+        across("title-and-text", "Make the signing key", goal, lambda got: got.startswith("Make the signing key\n") and got.endswith(f"\n{goal}"))
 
         # The block's Copy button.
         ids = [n.get("id") or "" for n in walk(a.tree())]

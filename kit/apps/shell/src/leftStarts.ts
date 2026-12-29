@@ -57,16 +57,37 @@ const ON_ITS_WAY_MS = 60_000;
 export function leftStartsFinder(): (seen: LeftSeen, now: number) => Found {
   const hadWindow = new Set<string>();
   const since = new Map<string, number>();
+  /** The sandbox of a start where the service manager does not say it: the package of its row, kept. */
+  const boxes = new Map<string, string>();
 
   return ({ told, runs, icons }, now) => {
     if (runs !== undefined) {
       const goesOn = new Set(runs.runs.map((run) => run.start));
       [...hadWindow].filter((start) => !goesOn.has(start)).forEach((start) => hadWindow.delete(start));
       [...since.keys()].filter((start) => !goesOn.has(start)).forEach((start) => since.delete(start));
+      [...boxes.keys()].filter((start) => !goesOn.has(start)).forEach((start) => boxes.delete(start));
     }
     const byId = new Map(told?.apps.map((app) => [app.id, app]));
     const judged = (runs?.runs ?? []).filter((run) => run.isSandboxed);
-    judged.filter((run) => (byId.get(run.id)?.windows ?? 0) > 0).forEach((run) => hadWindow.add(run.start));
+    // A start of one entry of a package is one program with the others: it is not left while any row of
+    // the package has a window or one on its way. Those are the package's own row, each row `of` it, and
+    // that of each entry that was started in its sandbox (a launch's row does not say `of` what).
+    const boxOf = ({ id, start, sandbox }: AppRun): string | undefined => {
+      const box = sandbox ?? byId.get(id)?.of ?? boxes.get(start);
+      if (box !== undefined) {
+        boxes.set(start, box);
+      }
+      return box;
+    };
+    const rowsOf = (run: AppRun) => {
+      const box = boxOf(run);
+      if (box === undefined) {
+        return [byId.get(run.id)];
+      }
+      const started = judged.filter((other) => (other.sandbox ?? boxes.get(other.start)) === box).map((other) => byId.get(other.id));
+      return [byId.get(run.id), byId.get(box), ...started, ...(told?.apps.filter((app) => app.of === box) ?? [])];
+    };
+    judged.filter((run) => rowsOf(run).some((app) => (app?.windows ?? 0) > 0)).forEach((run) => hadWindow.add(run.start));
     if (told === undefined || runs === undefined || icons === undefined || !icons.isWhole) {
       since.clear();
       return { isKnown: false, unseen: [], againInMs: undefined };
@@ -84,7 +105,7 @@ export function leftStartsFinder(): (seen: LeftSeen, now: number) => Found {
     const isSeen = (app: ToldApp | undefined) => app !== undefined && (app.windows > 0 || isOnItsWay(app));
 
     const unseen = judged.flatMap((run): Unseen[] => {
-      if (run.state === "ending" || !hadWindow.has(run.start) || withIcon.has(run.id) || isSeen(byId.get(run.id))) {
+      if (run.state === "ending" || !hadWindow.has(run.start) || withIcon.has(run.id) || withIcon.has(boxOf(run) ?? run.id) || rowsOf(run).some(isSeen)) {
         since.delete(run.start);
         return [];
       }
