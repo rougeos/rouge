@@ -35,7 +35,7 @@ use std::{
     io::Read,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::{ffi::OsStringExt, net::UnixStream},
+        unix::net::UnixStream,
     },
     path::PathBuf,
     sync::atomic::Ordering,
