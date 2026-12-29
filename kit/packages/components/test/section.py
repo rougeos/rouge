@@ -96,13 +96,17 @@ def parts(a):
     got = {p: inset(p, "one" if p == "only" else "parts") for p in names}
     check("section.part.inset", all(v == [12, 12, 12, 12] for v in got.values()), got)
 
+    # The tint is see-through: over a rounded corner of the panel it looks other than over the panel
+    # whether the part rounds its own corner or not. So a corner is told apart by both colors: the
+    # page's beside the panel (nothing of the part is there) and the part's tint.
     def corners(part):
         x, y, w, h = drawn(a, part)
-        tint = picture(a, (x + 4, y + h / 2, 1, 1), "tint")
-        return [picture(a, (x, at, 1, 1), "corner") == tint for at in (y, y + h - 1)]
+        px, py = drawn(a, f"{'one' if part == 'only' else 'parts'}-panel")[:2]
+        tint, page = picture(a, (x + 4, y + h / 2, 1, 1), "tint"), picture(a, (px, py - 3, 1, 1), "page")
+        return [{tint: "tinted", page: "page"}.get(picture(a, (x, at, 1, 1), "corner"), "other") for at in (y, y + h - 1)]
 
     got = {p: corners(p) for p in names}
-    check("section.part.corners", got == {"first": [False, True], "middle": [True, True], "last": [True, False], "only": [False, False]}, got)
+    check("section.part.corners", got == {"first": ["page", "tinted"], "middle": ["tinted", "tinted"], "last": ["tinted", "page"], "only": ["page", "page"]}, got)
 
     def end(row):
         value, around = drawn(a, f"{row}-value"), drawn(a, "rows-panel")
