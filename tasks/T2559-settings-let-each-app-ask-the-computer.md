@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T07:44Z
+updated: 2026-12-29T08:14Z
+blocked: Waiting for the full desktop 71 checks and a clean installed image with both the dialog and Settings. Confirm the saved choice across launches and updates on the real service with T2530 and T2558.
 parent: T2530
 ---
 
@@ -17,8 +18,8 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 
 ## Done when
 
-- [ ] Show only eligible installed apps. Distinguish an unanswered request from a refusal and from an unavailable service.
-- [ ] Save through Kit with the current revision and show only confirmed results. Check app replacement, refusal and an uncertain reply.
+- [x] Show only eligible installed apps. Distinguish an unanswered request from a refusal and from an unavailable service.
+- [x] Save through Kit with the current revision and show only confirmed results. Check app replacement, refusal and an uncertain reply.
 - [ ] Verify both Linux architectures and the installed first-launch and change flow with OS and Kit.
 
 ## Log
@@ -26,3 +27,28 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-29T07:41Z started: Following the existing Settings layout for a per-app permission. Checking the installed app list, first-launch state and revision handling with Kit and OS.
 - 2026-12-29T07:44Z Kit T2558 published b5daa610d8 for the dialog and answer service. Prepared the Apps branch from the desktop 70 tree plus that change. The Settings baseline passed the type check.
   - The app will use its current sidebar and section controls. One check exercises the controller with saved choices and changes to installations. A separate Linux check will exercise the switch.
+- 2026-12-29T07:44Z The Linux test will open App Permissions from the existing isolated Settings fixture. It will hold a generated switch reply while checking the last saved value and the disabled controls. No installed apps or live permissions are involved.
+- 2026-12-29T07:45Z The new window restoration check failed on the existing page list. After reopening, the saved App Permissions page fell back to Battery. App Permissions will restore in the same window without adding a new external link.
+- 2026-12-29T07:46Z Settings controller work started. Kit supplies answer revisions and a separate installed-app access reading. I will check both before enabling a change and retire callbacks across refreshes.
+- 2026-12-29T07:48Z The headless Settings check now opens App Permissions with five generated rows. It captures the page at the default and minimum sizes, uses Tab and Space, then checks both switches and the unanswered choice before and after the reply. Python syntax and whitespace checks passed.
+- 2026-12-29T07:49Z App Permissions now restores with its Settings window. All 16 window checks passed after adding the page to the saved list.
+  - A confirmed yes or no gets a switch. A missing answer after first launch shows Not Set. Apps still waiting for first launch say Ask on Next Open. Unavailable readings and unconfirmed saves offer Check Again.
+- 2026-12-29T07:49Z The controller type-checks. Apps without any saved choices are absent from the full list. A separate read for such an app must confirm the permission word at the same revision before it offers a choice.
+- 2026-12-29T07:49Z The Settings type check passed with the new test and controller. The isolated fixture bundled with no warnings. The Apps coordinator will run the headless checks and inspect the captures on Linux.
+- 2026-12-29T07:50Z Nine controller checks passed with generated readings. They cover first launch, explicit no, unavailable data, reinstall before a press, a late save after removal, another window, a changed revision, refusal and an uncertain reply. Closing the page retired callbacks during a bounded scan.
+- 2026-12-29T07:51Z All 11 controller checks and the Settings type check passed. The last two checks cover an unsupported write and an unreadable declaration that would otherwise look like an empty list. The controller and tests are ready for review. Linux and installed-service verification remain open.
+- 2026-12-29T07:53Z Reviewed and signed ca9cc76288 on kit/t2559-permissions after the Kit T2558 change. All 104 Settings tests and six structure checks passed, along with types, catalog checks and the app bundle.
+  - The combined Settings and Files trials started on arm64 (52476494841) and x86_64 (52476507233). No matching Kit binaries were available. The previous x86_64 trial took about 13 minutes including compilation.
+- 2026-12-29T07:57Z Kit confirmed the dialog in desktop 70 at 5b76d27a3b. The Settings code uses the same answer service and checks the first-start flag. Matching the final label and checking an app with both notification and identity answers before desktop 71.
+- 2026-12-29T07:58Z Matched the dialog’s final wording in the page, search and Linux check. Ran the Settings controller against Kit’s stand-in answers socket with two permissions for the same app. Allowing identity checks advanced the revision once and left notifications off.
+  - All 105 Settings checks, types, the production bundle, catalogs and six structure checks passed locally. The first Linux trials are on the earlier punctuation. The installed service still needs its own check.
+- 2026-12-29T07:58Z checked: Save through Kit with the current revision and show only confirmed results. Check app replacement, refusal and an uncertain reply.
+- 2026-12-29T08:03Z On arm64, the page and all five states fit at 980 × 680 and 720 × 480. Tab reached Calendar. All three controls stayed disabled and Calendar stayed off until the reply. Its switch then turned on.
+  - The saving check failed because it looked up the outer row. I read the accessibility tree. SectionRow exposes its status on the label. The corrected check requires the full Saving… announcement and saves the picture.
+- 2026-12-29T08:03Z checked: Show only eligible installed apps. Distinguish an unanswered request from a refusal and from an unavailable service.
+- 2026-12-29T08:04Z The Settings reruns at 0ef87a333e include the final label and the two-permission check. The hosted jobs are 52478128500 on arm64 and 52478147305 on x86_64. They compile the native module again because no matching Kit build is available.
+- 2026-12-29T08:06Z The x86_64 trial had the same saving assertion as arm64 and no other failures. Both sets of screenshots and accessibility trees matched byte for byte at the two sizes. Waiting for the corrected Settings runs.
+- 2026-12-29T08:08Z Arm64 rerun 52478128500 passed all 109 Settings behavior checks, 105 unit tests and six link checks. I read the minimum-size pictures and the accessibility tree. While saving, Calendar stayed focused, disabled and unchecked. The label was a polite status. The confirmed reply turned Calendar on.
+- 2026-12-29T08:14Z The x86_64 rerun 52478147305 passed the same 105 unit, six link and 109 behavior checks with no skips. The pictures and accessibility trees at both sizes and during the save match arm64 byte for byte.
+  - The commands took 156 seconds on arm64 and 481 on x86_64. Only arm64 had a renderer build to reuse. Sent the four Settings commits through 0ef87a333e to Kit for desktop 71. OS has the first-launch, update and reopen steps.
+- 2026-12-29T08:14Z blocked: Waiting for the full desktop 71 checks and a clean installed image with both the dialog and Settings. Confirm the saved choice across launches and updates on the real service with T2530 and T2558.

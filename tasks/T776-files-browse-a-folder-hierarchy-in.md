@@ -5,7 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T07:49Z
+updated: 2026-12-29T08:06Z
+blocked: Waiting for desktop 71 with T2560. On the installed image, verify Return in Favorites, Return on the divider, folder replacement and an interrupted read in Columns.
 parent: T775
 ---
 
@@ -93,3 +94,9 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-29T07:47Z Moved Rename into the existing file listing’s focus scope, leaving the item menu free to rename its own row. All three new regressions now pass. The Linux check walks backward by keyboard to the first column, Favorites and the divider, then checks Return and Down.
   - All 58 focused Files tests, TypeScript and six Kit structure checks passed under the shared Apps lock. Python syntax and git diff checks passed. The Linux keyboard sequence and installed check of the fix remain for integration.
 - 2026-12-29T07:49Z I checked the command change and moved the seven Files changes onto the Settings branch for the next pair of Linux trials. T2560 covers the shared Sidebar focus cue when no favorite matches.
+- 2026-12-29T07:53Z Signed c36bb889b2 on kit/t2559-permissions. The Linux checks exercise Return in Favorites, hiding the divider and Down in the same folder, followed by Rename in all three views. Running alongside Settings on arm64 (52476494841) and x86_64 (52476507233).
+  - Kit expects T2560 in desktop 71. Where nothing matches, Return will choose the first available favorite. This test has Documents selected.
+- 2026-12-29T08:03Z The arm64 run passed the Files keyboard sequence and all three context menu checks. It had 847 Files tests pass and one conditional skip. The combined run failed on a separate Settings status assertion.
+- 2026-12-29T08:06Z Both Linux trials passed 159 Files behavior checks and 847 Files unit tests each. The one skipped test is specific to macOS. I ran it on the Mac alongside the editing and columns checks, with 56 passes and no skips.
+  - Sent c36bb889b2 to Kit for desktop 71 alongside T2560. Both combined trials failed on the same Settings test. No Files sources changed after the two trials.
+- 2026-12-29T08:06Z blocked: Waiting for desktop 71 with T2560. On the installed image, verify Return in Favorites, Return on the divider, folder replacement and an interrupted read in Columns.

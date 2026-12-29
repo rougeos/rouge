@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T07:07Z
-blocked: Waiting for review of iteration 5. Each partition has its own sidebar row. Kit is comparing heading styles separately in T2555.
+updated: 2026-12-29T08:10Z
+blocked: Waiting for the owner to review the shorter device labels in iteration 6. The statuses and dialog are approved.
 waiting: the owner
 parent: T2031
 preview: canvas kit/t2032-external-disks: Apps/Files/External disks/Browse and eject; Apps/Files/External disks/Matching disks; Apps/Files/External disks/Disk in use
@@ -49,6 +49,15 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
   - The drives and the system dialog in Disk in use are simulated. Is it clear which partitions will disappear together?
 - 2026-12-29T07:06Z agent: I checked the exact “no confirmation” case with OS. We’ve reproduced a lost reply only by interrupting the service or connection in tests. We’ve never recorded it on a physical drive. The earlier example of pulling a stick was a failed eject, which is different.
   - Files can ask the system for the result of that exact eject. It shouldn’t say it’s safe to unplug without a clear answer. If a write may have failed, the warning belongs in a system notification.
+- 2026-12-29T08:07Z owner: So just to be clear: we only show the device name when either two partitions are on the same disk OR two partitions have the same name? Otherwise I don't think it should be visible by default.
+  - Also not sure why the subtitle says Atlas 7 Disk 1. That's all too messy. We really don't need all that.
+  - But yeah otherwise the statuses and dialog are good.
+- 2026-12-29T08:09Z agent, state: I’m checking the labels in both examples and simplifying the matching disks. I’ll keep the statuses and dialog.
+- 2026-12-29T08:09Z agent: Almost. The sidebar already hid the device name for Travel, but the subtitle still showed it. “Atlas 7” was the model name of both sample drives. The extra number told them apart.
+  - I’ll keep the device name in the sidebar only when several partitions share a drive or when partition names repeat. If even the device names match, I’ll show just Disk 1 and Disk 2 there. The subtitle will keep the item count and Read Only when it applies.
+- 2026-12-29T08:10Z agent, iteration 6: Travel shows just Safe to unplug. Studio and Archive show Field SSD because they eject together. Two identically named drives use just Disk 1 and Disk 2 in the sidebar.
+  - I removed the model, disk number and capacity from the subtitle. Open Archive in Matching disks to see “Read Only · 3 items”. The statuses and dialog are unchanged.
+  - Do these shorter labels work for you?
 
 ## Done when
 
@@ -116,3 +125,11 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-29T07:07Z OS confirmed that only tests have reproduced a missing reply. A failed write must still be reported. The separate warning screen is gone from iteration 5. Spec 16 records the routing for notices and copies.
   - Checked the spoken labels for the two disks and the read-only volume. Both draft catalogs have 38 messages with none missing or stale. Full checks wait for approval.
 - 2026-12-29T07:07Z blocked: Waiting for review of iteration 5. Each partition has its own sidebar row. Kit is comparing heading styles separately in T2555.
+- 2026-12-29T08:09Z 2026-12-29T08:07Z owner: So just to be clear: we only show the device name when either two partitions are on the same disk OR two partitions have the same name? Otherwise I don't think it should be visible by default.
+  - Also not sure why the subtitle says Atlas 7 Disk 1. That's all too messy. We really don't need all that.
+  - But yeah otherwise the statuses and dialog are good.
+- 2026-12-29T08:09Z unblocked: The owner replied to iteration 5 about device names.
+- 2026-12-29T08:09Z started: Simplifying the labels and keeping the accepted statuses and dialog.
+- 2026-12-29T08:10Z Iteration 6 shows a device name only when volumes share a disk or a volume name repeats. If the device names match too, the sidebar uses just Disk 1 and Disk 2. Removed the device and capacity from the subtitle. Kept the approved statuses and dialog.
+  - The focused type check passed. All three scenes drew offscreen in both appearances. I reviewed the shared drive, duplicates, read-only subtitle and Photos dialog. Both draft catalogs have 35 messages and no stale or missing entries. The disks and dialog are simulated.
+- 2026-12-29T08:10Z blocked: Waiting for the owner to review the shorter device labels in iteration 6. The statuses and dialog are approved.

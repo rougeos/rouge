@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T07:41Z
-blocked: Waiting for Kit to include 662d5c833a and for the signed Software package and service grant (T2397, T515 and T516). The installed catalog still needs T2069.
+updated: 2026-12-29T07:51Z
+blocked: The signed Software package and service grant (T2397, T515 and T516) and the installed catalog (T2069) remain outstanding. Desktop 70 includes the new wording and still needs the full checks.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -468,3 +468,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-29T07:41Z Sent 662d5c833a to Kit for the next joint build. The Software report describes letting the computer confirm it’s you only when the system says the question is pending. The Flatport heading and rating use the spelling from T2372. The catalog identifiers are unchanged.
   - All 264 Software tests, types and the six structure checks passed locally. The production bundle built without warnings. This checks the report with generated data. Software still has no access to live permission reports.
 - 2026-12-29T07:41Z blocked: Waiting for Kit to include 662d5c833a and for the signed Software package and service grant (T2397, T515 and T516). The installed catalog still needs T2069.
+- 2026-12-29T07:51Z Compared the Software tree at 662d5c833a against the joint desktop 70 branch. They match, including the wording added in 9e020d0df2. Software still uses only the four catalog calls allowed in the released package.
+- 2026-12-29T07:51Z blocked: The signed Software package and service grant (T2397, T515 and T516) and the installed catalog (T2069) remain outstanding. Desktop 70 includes the new wording and still needs the full checks.
