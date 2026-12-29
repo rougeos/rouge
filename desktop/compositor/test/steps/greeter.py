@@ -509,8 +509,8 @@ def program(hc, renderer, target, rt, say, right, everyone):
         click()
         d.says({"answer": "yes"})
         say(asked and leaves("failed"), f"with no service for a restart it says so at once: {asked}, {d.told().get('leave')}")
-        hc.press(ctl, hc.ESCAPE)
-        assert until(lambda t: not t.get("leave")), "the end of that"
+        types("a", hc.BACKSPACE)  # (Escape would choose whom the screen began with.)
+        assert until(lambda t: not t.get("leave") and t["typed"] == 0), "the end of that"
 
         # Another is chosen, and it stands still for less than the second it has.
         def seen():
