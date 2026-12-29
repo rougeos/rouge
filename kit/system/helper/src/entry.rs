@@ -7,7 +7,9 @@
 use crate::player::clean;
 
 /// Whether an id can be an app's, and the longest (os/who): a desktop file's id is a file's name.
-pub use rouge_who::{MAX_ID, is_id};
+#[cfg(test)]
+pub use rouge_who::MAX_ID;
+pub use rouge_who::is_id;
 
 /// The longest name given, in characters: a bound on what is sent, not a look.
 pub const MAX_NAME: usize = 64;
