@@ -142,5 +142,8 @@ four are the ones worth knowing.
 - **Another error** may be told first when several things are wrong at once.
 - **A program started from an open file** that is marked to close then finds that file open.
 - **The highest 16 MB** of the 4 GB stay free, and a stack grows to 64 MB at most.
+- **In a Flatpak sandbox** its filter refuses `personality` and `modify_ldt`. So an old program whose
+  file says nothing of its stack cannot run code in its data or its heap there, which the kernel alone
+  would let it, and a program that asks for segments of its own with `modify_ldt` gets `EPERM`.
 - **It needs** a kernel with Syscall User Dispatch, and a processor that lets programs set the base of
   a segment (FSGSBASE). Without them it says so and ends.
