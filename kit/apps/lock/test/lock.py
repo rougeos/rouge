@@ -39,7 +39,7 @@ workflow, where a missing one is a FAIL. Linux:
     python3 apps/lock/test/lock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import base64, collections, contextlib, glob, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import base64, collections, contextlib, glob, json, os, platform, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -47,6 +47,7 @@ APP = os.path.join(KIT, "apps", "lock")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from kitapp import Inspect  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
 from uses import FakeUses  # noqa: E402
@@ -57,6 +58,9 @@ MESSAGE = "Caps Lock is on"
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
+# The most the program may hold as its own at rest, open, where software draws: about a fifth above what hosted runners
+# measured (121 to 140 MB on x86_64, 190 to 194 on arm64). Raised only with the reason said.
+OWN_MEMORY_MB = 170 if platform.machine() == "x86_64" else 230
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm", (*range(16, 26), *range(30, 39), *range(44, 51))))
 ESCAPE, ENTER, CAPS = 1, 28, 58
 COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
@@ -206,7 +210,7 @@ def run(work, built):
     upower.start()
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         # The compositor hands a shell part a few variables alone: the bus's address goes in its command.
-        f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS={upower.address} {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
+        f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS={upower.address} KIT_INSPECT={work}/inspect {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
     with open(os.path.join(work, "desktop.py"), "w") as f:
         f.write(DESKTOP)
     with open(os.path.join(folder, "desktop.shell"), "w") as f:
@@ -365,6 +369,14 @@ def run(work, built):
         check("lock.has-the-accessibility-bus", "unix:" in address.stdout, {"it is at": address.stdout.strip() or address.stderr.strip()})
         check("lock.rests-while-open", lock()["stage"] == "open" and p["shown"] == 0 and drawn_frames() == frames and program()["told"] == p["told"] and sum(woke.values()) < 40,
               {"stage": lock()["stage"], "program": p, "frames": drawn_frames() - frames, "wakes in 5 s": woke})
+        # What it took for its start and no longer uses goes back to the system a few seconds after its last frame.
+        said = Inspect(os.path.join(work, "inspect")).call("memory")["malloc"]
+        check("lock.gives-memory-back-at-rest", said["last_release_ms"] is not None, said)
+        # What the program holds that is its own (not the files it shares), so that it does not grow unseen. The status
+        # file is read: the program lets nobody read its maps.
+        own = sum(int(line.split()[1]) for line in open(f"/proc/{pid_of_program()}/status") if line.startswith(("RssAnon:", "RssShmem:"))) // 1024
+        print(f"FIGURE lock.own-memory: {own} MB", flush=True)
+        check("lock.keeps-within-memory", own < OWN_MEMORY_MB, {"MB of its own": own, "limit": OWN_MEMORY_MB})
 
         # Locked: each picture from the first locked one on is the program's.
         told(cmd="lock")
