@@ -4623,9 +4623,12 @@ def self_test_keep_screen(check):
               and shared({ours: old}, looks=2)[0] != 0)
         if shutil.which("flock"):
             # The second starts while the first copies, and finds its work done.
-            both = f'echo cp >>"{asked}"; [ -e "{d}/second" ] || {{ : >"{d}/second"; /bin/sh "{script}" 9>&- & sleep 1; }}; exec /bin/cp "$@"'
+            both = (f'echo cp >>"{asked}"; [ -e "{d}/second" ] || {{ : >"{d}/second"; '
+                    f'{{ /bin/sh "{script}"; : >"{d}/second-ended"; }} 9>&- & sleep 1; }}; exec /bin/cp "$@"')
             check("  two at once: one after the other", lambda: (lambda r: (r[0], r[1][:3], r[2]) == (
                 0, [r[1][0], "cp", "remount,ro,nosuid,nodev,noexec,noatime,nosymfollow"], anew))(shared({ours: old}, does_cp=both)))
+            # The next case writes these programs again: not while the second still starts one ("Text file busy").
+            check("  and the second ends", lambda: any(os.path.exists(f"{d}/second-ended") or time.sleep(0.05) for _ in range(400)))
 
         # The installer's bootctl, called as bootc 1.17.6 does.
         by = os.path.join(os.path.dirname(script), "into-boot-bootctl")
