@@ -68,8 +68,9 @@ interface State {
   readonly label: string;
   readonly app: FocusedApp | undefined;
   readonly battery: KnownBattery | undefined;
-  /** The titles of the app's menus. */
+  /** The titles of the app's menus, and the number of the first: another in each bar of an entry, as a menu hangs from its number. */
   readonly menus?: readonly string[];
+  readonly firstMenu?: number;
   readonly openMenu?: { readonly title: string; readonly state: OpenAppMenu["state"] };
 }
 
@@ -249,8 +250,8 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
   fake(useFocusedApp, () => ({ app: state.app })),
   fake(useAppMenus, () => ({
     id: "canvas",
-    titles: readAppMenuRows((state.menus ?? []).map((title, i) => ({ id: i + 1, title, isMenu: true }))),
-    open: state.openMenu && { title: (state.menus ?? []).indexOf(state.openMenu.title) + 1, state: state.openMenu.state, rows: MENU_ROWS },
+    titles: readAppMenuRows((state.menus ?? []).map((title, i) => ({ id: (state.firstMenu ?? 1) + i, title, isMenu: true }))),
+    open: state.openMenu && { title: (state.firstMenu ?? 1) + (state.menus ?? []).indexOf(state.openMenu.title), state: state.openMenu.state, rows: MENU_ROWS },
     onOpenChange: () => undefined,
     choose: () => undefined,
   })),
@@ -639,11 +640,11 @@ export const States = entry("Menu bar: every case", () => (
 
 export const AppMenus = entry("Menu bar: the app's menus", () => (
   <Page>
-    {MENUS_CASES.map(({ label, app, menus, open, state = "ready", playing = "none" }) => (
+    {MENUS_CASES.map(({ label, app, menus, open, state = "ready", playing = "none" }, i) => (
       <Preview key={label}>
         <Label>{label}</Label>
         <Screen
-          state={{ label, app: { appId: `org.example.${app}`, title: "" }, battery: CASES.tasks.battery, menus, openMenu: open === undefined ? undefined : { title: open, state } }}
+          state={{ label, app: { appId: `org.example.${app}`, title: "" }, battery: CASES.tasks.battery, menus, firstMenu: 100 * i + 1, openMenu: open === undefined ? undefined : { title: open, state } }}
           wallpaper="dark"
           height={open === undefined ? 64 : state === "ready" ? 250 : 100}
           hasExtras={false}
@@ -656,7 +657,7 @@ export const AppMenus = entry("Menu bar: the app's menus", () => (
       The menus of the app in front, after its name, as the Desktop prototype's black bar has them. An app with no menus has its name alone. The last titles have no place yet where something plays.
     </Note>
   </Page>
-), { group: GROUP, size: [SCREEN[0] + 48, 1100], padding: 24, background: "sunken" });
+), { group: GROUP, size: [SCREEN[0] + 48, 1150], padding: 24, background: "sunken" });
 
 /** One desktop, which shows nothing; then the first, a middle one and the last of several. */
 const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];

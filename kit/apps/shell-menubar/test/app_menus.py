@@ -43,7 +43,7 @@ from painter import ask, wait_for  # noqa: E402
 CTRL, KEY_N, GRAVE, LEFT, RIGHT, UP = 29, 49, 41, 105, 106, 103
 SYSTEM = "menu-bar-system"
 TITLE = re.compile(r"^menu-bar-app-menu-(-?\d+)$")
-ROW = re.compile(r"^(menu-bar-app-menu--?\d+-menu)-row:-?\d+$")
+ROW = re.compile(r"^menu-bar-app-menu--?\d+-menu(-row:-?\d+-menu)*-row:-?\d+$")
 
 
 def walk(node):
