@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "What the desktop says by itself (T1781): its notices, kept in a table of its own, shown as banners and in the column the clock opens, a part of the desktop's one program (desktop/apps/shell)",
   "exports": {
     ".": "./src/index.ts",

@@ -10,6 +10,7 @@ import { changedPasswordMessage } from "./changedPassword.ts";
 import type { LockState } from "./lockLine.ts";
 import type { LockedPerson } from "./usePerson.ts";
 import { useFieldHint } from "./useFieldHint.ts";
+import { asButton, useHeard } from "./useHeard.ts";
 import { useNow } from "./useNow.ts";
 import { PERSON_FADE_MS, usePersonFade } from "./usePersonFade.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
@@ -112,6 +113,10 @@ export const LockPassword: FC<LockPasswordProps> = props => {
     : check === "wait" && until === undefined ? (between ? t`Try again in a moment.` : t`Another check is going on. Try again in a moment.`)
     : isHintShown ? t`Click or press Escape to enter your password.`
     : undefined;
+  const note = noteOf(person);
+  // Whose the field is, or what stands in its place. At rest nobody is there, and it is said again as one comes.
+  useHeard(...(isResting ? [] : [hasField ? t`Password for ${name}` : name, signIn?.canContinue ? asButton(t`Continue as ${name}`) : undefined, note]));
+  useHeard(isResting ? undefined : message);
 
   // `abs`: start, top, end, bottom. The key is on the box around the fade: with its test id the fade itself
   // stays the same element to the renderer, and who was leaving in it goes on leaving.
@@ -123,7 +128,7 @@ export const LockPassword: FC<LockPasswordProps> = props => {
         </CrossFade>
       </Across>
       <Across role="none" style={{ abs: [0, top + PROMPT.person + PROMPT.gap, 0, null] }}>
-        <LockPrompt message={message} isCapsLock={isCapsLock} note={noteOf(person)} whose={user} isNoteFading={signIn !== undefined}>
+        <LockPrompt message={message} isCapsLock={isCapsLock} note={note} whose={user} isNoteFading={signIn !== undefined}>
           {signIn?.canContinue ? (
             <FieldPlace role="none">
               <LockSubmit label={t`Continue as ${name}`} size="large" variant="primary" canSubmit onSubmit={onSubmit} />

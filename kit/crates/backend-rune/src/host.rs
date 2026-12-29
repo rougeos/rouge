@@ -847,6 +847,7 @@ impl Host {
             },
             // Any element, in the nearest scroll areas around it, both ways.
             Effect::Reveal(key) => tx.scroll_into_view(key),
+            Effect::Say(_, words) => tx.announce(words, rune::LiveRegion::Polite),
             // The renderer finds the first in the node by the same rule; the core's answer says
             // whether there is one, so that nothing scrolls when there is none. A column that
             // comes in with its motion takes the focus once it shows.

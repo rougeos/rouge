@@ -1,6 +1,6 @@
 // Where the password is asked for (T205): the field and one line under it that says the state: being
-// checked, refused, a wait, Caps Lock on. The line is a status, so a screen reader hears a refusal
-// when it appears; it keeps its height when empty, so nothing moves. The field is given: this holds
+// checked, refused, a wait, Caps Lock on. A screen reader hears the line through whoever draws this
+// (apps/lock, heard.tsx); it keeps its height when empty, so nothing moves. The field is given: this holds
 // no password and hears no key.
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -99,7 +99,7 @@ export const LockPrompt: FC<LockPromptProps> = props => {
   return (
     <Layout role="none" testID="lock-secret" $hidden={isHidden}>
       <FieldRow role="none">{children}</FieldRow>
-      <Message role="status" aria-label={message ?? note ?? ""} testID="lock-message">
+      <Message role="group" aria-label={message ?? note ?? ""} testID="lock-message">
         <Line key={whose} role="none">
           {message && isCapsLock ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : null}
           {!message && note ? <Note role="none" $fades={isNoteFading}>{note}</Note> : <MessageText role="none">{message ?? ""}</MessageText>}

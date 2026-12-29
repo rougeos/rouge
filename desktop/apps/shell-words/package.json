@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The list of the words that a typing method offers (T1922), a part of the desktop's one program (desktop/apps/shell)",
   "exports": {
     ".": "./src/words.tsx"

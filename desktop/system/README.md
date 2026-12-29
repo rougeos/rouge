@@ -220,7 +220,9 @@ scale volume controls show, as the session manager's tool does: 1 is full, above
 
 `sound.devices`, served only while watched: `outputs` and `inputs`, each a list of `id` (the
 server's number for the node), `name` (no control character, nothing that turns the text's
-direction, 200 characters at most), `kind`, `number` and `isDefault`. `kind` and `number` are what the
+direction, 200 characters at most), `kind`, `number` and `isDefault`. A socket with nothing
+connected is left out unless it is the default: the routes of its card's device that serve the node
+(`EnumRoute`, `devices` with the node's `card.profile.device`) all say `available: "no"`. `kind` and `number` are what the
 base system says beside the name (`os/docs/sound.md`): the word for a socket
 of the computer (`headphones`), 40 characters at most and passed on whatever it is, and 2 for the second
 that would read the same; each `null` where it says none. A write names one, `{"output":N}` or
@@ -1002,7 +1004,8 @@ share no bus, path or process name with another.
   metadata only, with the process, user and host fields taken out). The cases: the default output
   read; a volume and a mute set, the tool called with the output's id, and the value read back; the
   default changed elsewhere, and amplified above 1; a refusal in the tool's words, the value
-  unchanged; values checked before any tool; a malformed and an oversized object skipped; 10 s at
+  unchanged; values checked before any tool; a screen's output in the list only while something is
+  connected, or while it is the default (the card's routes written by hand); a malformed and an oversized object skipped; 10 s at
   rest with no wakeup; the session manager gone and back; the server gone (no service), the
   monitor started again, the server back; the input closed ending the monitor too; no tool at all.
 - `tests/levels.py` runs `sound.levels` with a stand-in `pw-record` that writes sounds made by the

@@ -43,6 +43,8 @@ export interface LockBarKeys {
   /** The element that fills the surface: the menus are drawn inside it. */
   readonly room: string;
   readonly onOpenChange: (stop: string, isOpen: boolean) => void;
+  /** The value of the entry marked in the open menu, for what is said of it. */
+  readonly onHighlight?: (value: string | undefined) => void;
 }
 
 //
@@ -117,6 +119,7 @@ export const LockBarItems: FC<LockBarItemsProps> = props => {
             trigger={trigger}
             onAction={item.onAction}
             onOpenChange={keys && (isOpen => keys.onOpenChange(item.testID, isOpen))}
+            onHighlight={keys?.onHighlight}
           />
         );
       })}

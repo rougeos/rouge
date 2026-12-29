@@ -1132,6 +1132,54 @@ def declared(title, *rows):
     return json.dumps({"version": 1, "menus": [{"title": {"en": title}, "items": list(rows)}]})
 
 
+def bound_again_before_an_answer(desk, relay, a, client):
+    """What comes between an app's own menus and the reading of them under another name, each made to come there."""
+    front = lambda service: desk.say({"front": {"window": 120, "client": client, "title": "t", "isOnly": True, "menus": {"service": service, "path": "/menu/1"}}})
+    told = lambda lines: [titles(l) if state_of(l) == "ready" else state_of(l) for l in lines if is_top(l, 120)]
+    desk.front(120, client, a.name)
+    before = titles(desk.top(120))
+    desk.rest()
+    # The bus's word of the new name comes after the compositor's, when the reading under it has begun: what the bus says
+    # waits until the program has asked it who has the name.
+    relay.hears_nothing(0)
+    took = a.tell({"take": "org.example.Late"})
+    relay.is_not_heard(0, b"GetNameOwner")
+    front("org.example.Late")
+    end = time.monotonic() + 5
+    while (asked := not relay.gates[~0].is_set()) is False and time.monotonic() < end:
+        time.sleep(0.01)
+    relay.go_on()
+    lines = desk.rest(1.0)
+    report((before, took, asked, told(lines)) == (TOP, ["took"], True, [TOP]), "its-own-stay-when-the-bus-is-late-with-the-name", f"{before}, {took}, {asked}, {lines}")
+    # Bound again twice before the app has answered once.
+    a.tell({"slow": 500})
+    front(a.name), front("org.example.Late")
+    lines = desk.rest(1.5)
+    report(told(lines) == [TOP], "its-own-stay-when-bound-again-twice", lines)
+    a.tell({"slow": 0, "release": "org.example.Late"})
+
+
+def bound_again_by_the_registrar(files, app_id):
+    """The same for a menu that is registered, and registered anew at another path. On a bus of its own, for its registrar."""
+    on = Bus("registered")
+    a, desk = App(MENU, on), Program(on)
+    put_in(82, a, app_id, files=files)
+    desk.say({"own": True})
+    owned = desk.until(lambda l: "registrar" in l)
+    first = titles(desk.front(121, sandbox(82, app_id)))
+    said = a.tell({"register": [121, "/menu/1"]})
+    then = titles(desk.top(121))
+    desk.rest()
+    said += a.tell({"register": [121, "/menu/2"]})
+    again = [titles(l) for l in desk.rest(1.0) if is_top(l, 121)]
+    said += a.tell({"unregister": 121})
+    gone = titles(desk.top(121))
+    report((owned, said, first, then, again, gone) == ({"registrar": "owned"}, ["done"] * 3, ["Declared"], TOP, [TOP], ["Declared"]),
+           "its-own-stay-when-registered-anew", f"{owned}, {said}, {first}, {then}, {again}, {gone}")
+    desk.end(), a.end()
+    os.kill(on.pid, signal.SIGTERM)
+
+
 def declared_menus():
     """A stand-in instance whose package declares menus (T2542)."""
     app_id, build = "org.example.Declared", os.path.join(state, "build")
@@ -1145,7 +1193,8 @@ def declared_menus():
     write(entry, "[Desktop Entry]\nName=Stand-in\nActions=new-window;\n[Desktop Action new-window]\nExec=true\n")
     a, other = App([]), App(MENU)
     put_in(81, a, app_id, files=files)
-    desk, client = Program(), sandbox(81, app_id)
+    relay = Relay(bus, "declared")
+    desk, client = Program(on=relay), sandbox(81, app_id)
 
     got = desk.front(101, client)
     desk.ask(101, open=1)
@@ -1200,6 +1249,9 @@ def declared_menus():
     later = desk.rest()
     gone = desk.front(103, client, other.name)
     report((titles(again), later, titles(gone)) == (TOP, [], ["Declared"]), "its-own-stay-when-bound-again", f"{again}, {later}, {gone}")
+
+    bound_again_before_an_answer(desk, relay, a, client)
+    bound_again_by_the_registrar(files, app_id)
 
     a.tell({"slow": 1500})
     got = desk.front(104, client, a.name)

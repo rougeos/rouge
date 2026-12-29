@@ -13,7 +13,9 @@ that mute, the other kept. The devices (written here, not recorded: the recordin
 no input): `mics` adds two inputs, one the default; `gone ID` takes a node away and `plug ID` brings it
 (back); `default ID` makes a node the default of its kind (wpctl's `set-default`). `kinds` brings the
 names the base system gives (os/docs/sound.md): a device of each of its ten kinds (70 to 79), a second
-pair of headphones, and what has a name of its own, one of them "Speakers" (T2492). With $FAKE_SOUND/no-server present it fails to connect as the real one
+pair of headphones, and what has a name of its own, one of them "Speakers" (T2492). `screen-new A` brings the card (50) and its screen's output (90), and `screen A` changes the card
+alone, as a plug does; A is its route's `available` (no, yes). `screen-new A` brings the card (50) and its screen's output (90), and `screen A` changes the card
+alone, as a plug does; A is its route's `available` (no, yes). With $FAKE_SOUND/no-server present it fails to connect as the real one
 does (status 255, nothing on its output)."""
 import copy
 import json, os, sys
@@ -71,6 +73,17 @@ NAMED = {
     82: ("DELL U2720Q", None, None), 83: ("DELL U2720Q 2", None, 2),
     84: ("Rear Panel", "a-kind-of-later", None), 85: ("Microphone 3", "microphone", "3"),
 }
+# A card's socket, with its place on the card.
+SCREEN = {"id": 90, "type": "PipeWire:Interface:Node", "info": {
+    "props": {"node.name": "t2614-screen", "node.description": "Screen", "media.class": "Audio/Sink",
+              "device.id": 50, "card.profile.device": 8},
+    "params": {"Props": [{"channelVolumes": [1.0, 1.0], "mute": False}]}}}
+
+
+def card(available):
+    return {"id": 50, "type": "PipeWire:Interface:Device", "info": {
+        "props": {"device.api": "alsa"},
+        "params": {"EnumRoute": [{"index": 0, "direction": "Output", "available": available, "devices": [8]}]}}}
 INPUTS = (74, 75, 76, 77, 85)
 DEVICES |= {n: (f"t2492-{n}", name, "Audio/Source" if n in INPUTS else "Audio/Sink") for n, (name, _, _) in NAMED.items()}
 
@@ -85,7 +98,7 @@ def device(number):
 
 
 def default(number):
-    name, _, kind = DEVICES[number]
+    name, _, kind = DEVICES[number] if number in DEVICES else ("t2614-screen", "Screen", "Audio/Sink")
     key = "default.audio.sink" if kind == "Audio/Sink" else "default.audio.source"
     return {"id": 38, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
             "metadata": [{"subject": 0, "key": key, "type": "Spa:String:JSON", "value": {"name": name}}]}
@@ -117,6 +130,10 @@ while True:
                          "metadata": [{"subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON", "value": {"name": "flood-299"}}]}]])
             elif name == "mics":
                 write([[device(60), device(61), default(60)]])
+            elif name.startswith("screen-new "):
+                write([[card(name.split()[1]), SCREEN]])
+            elif name.startswith("screen "):
+                write([[card(name.split()[1])]])
             elif name == "kinds":
                 write([[device(number) for number in NAMED]])
             elif name.startswith("plug "):
