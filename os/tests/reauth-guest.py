@@ -7,6 +7,9 @@ What is real: polkit, our agent, the account service with both switches on (ROUG
 it, ROUGE_BETWEEN_PEOPLE=on set here, without which no desktop is asked anything), rouge-answers, Flatpak with its
 bus proxy, and the app in its sandbox.
 
+The second person's calls are of a program outside a sandbox (pkcheck). The yes on its way is held up by
+stopping polkitd for two seconds, which no computer does by itself.
+
 What is NOT: the desktop. A stand-in runs as the session's program, says and hears the compositor's lines and draws
 nothing, so nothing here shows what the prompt looks like or where the keys go. The person's yes to the app's
 permission is saved as the first dialog would save it, without the dialog, and a later no as Settings would. The
@@ -63,18 +66,40 @@ if not bus:
 me = name(bus).decode()
 new_privs = [x.split()[1] for x in open("/proc/self/status") if x.startswith("NoNewPrivs:")]
 print("connected", me, "no_new_privs", *new_privs, flush=True)
-text = "(('system-bus-name', {'name': <'%s'>}), '%s', @a{ss} {}, uint32 1, '')" % (me, sys.argv[1])
-def check():
+def authority(method, text):
     err = c.POINTER(GError)()
     args = parse(None, text.encode(), None, None, c.byref(err))
     reply = call(bus, b"org.freedesktop.PolicyKit1", b"/org/freedesktop/PolicyKit1/Authority",
-                 b"org.freedesktop.PolicyKit1.Authority", b"CheckAuthorization", args, None, 0, 300000, None, c.byref(err))
+                 b"org.freedesktop.PolicyKit1.Authority", method, args, None, 0, 300000, None, c.byref(err))
+    return reply, err
+def check(cancel=""):
+    reply, err = authority(b"CheckAuthorization",
+                           "(('system-bus-name', {'name': <'%s'>}), '%s', @a{ss} {}, uint32 1, '%s')" % (me, sys.argv[1], cancel))
     print(("result " + show(reply, 0).decode()) if reply else ("error " + said(err)), flush=True)
-check()
-# The same app, still running, asks once more when it is told to.
-if sys.argv[2:] == ["twice"]:
-    sys.stdin.readline()
+mode = sys.argv[2:3]
+if mode == ["cancel"]:
+    # Taken back so soon after it was begun.
+    import threading, time
+    it = threading.Thread(target=check, args=("c",))
+    it.start()
+    time.sleep(float(sys.argv[3]))
+    # Until polkit has the call: it refuses to take back one that it has not.
+    while it.is_alive() and not authority(b"CancelCheckAuthorization", "('c',)")[0]:
+        time.sleep(0.005)
+    it.join()
+elif mode == ["many"]:
+    import threading
+    all_of = [threading.Thread(target=check) for _ in range(int(sys.argv[3]))]
+    for it in all_of:
+        it.start()
+    for it in all_of:
+        it.join()
+else:
     check()
+    # The same app, still running, asks once more when it is told to.
+    if mode == ["twice"]:
+        sys.stdin.readline()
+        check()
 '''
 
 
@@ -95,6 +120,7 @@ class Stand(ch.Stand):
     `yes`, `no`, `wrong-then-yes`, `wrong`, or nothing for one that it leaves standing."""
 
     password = b""
+    go = ""
 
     def approve(self, question, secret):
         self.say(op="approve", question=question, by=0, length=len(secret))
@@ -114,12 +140,18 @@ class Stand(ch.Stand):
                 self.approve(question, self.password)
             elif mode == "no":
                 self.say(op="decline", question=question, why="person")
+            elif mode == "hold":
+                self.approve(question, self.password)
             elif mode.startswith("wrong"):
                 self.approve(question, WRONG.encode())
         elif what.get("answer") == "wrong" and mode == "wrong-then-yes":
             time.sleep(1.5)
             self.approve(question, self.password)
         elif what.get("answer") == "right":
+            # `hold`: the yes is given when the test says so, within the 2 s that it may take.
+            late = time.monotonic() + 1.5
+            while mode == "hold" and not os.path.exists(self.go) and time.monotonic() < late:
+                time.sleep(0.02)
             self.say(op="confirm", question=question)
 
 
@@ -128,6 +160,7 @@ def stand(name):
     mine = os.environ["XDG_SESSION_ID"]
     s = Stand(p.g.RUN, name, lambda: p.out(f"loginctl show-session {mine} -p Active --value") == "yes")
     s.password = p.PASSWORD.encode()
+    s.go = f"{p.g.RUN}/go"
     s.note(began=True)
     p.g.notify("READY=1")
     while True:
@@ -206,8 +239,8 @@ def person(user, cmd):
 class Asking:
     """The app, started by the person, asking about one action."""
 
-    def __init__(self, user, action, twice=False):
-        run = f"flatpak run --user {APP} {shlex.quote(action)}" + (" twice" if twice else "")
+    def __init__(self, user, action, *mode):
+        run = f"flatpak run --user {APP} " + shlex.join([action, *mode])
         self.p = subprocess.Popen(["bash", "-c", person(user, run) + " 2>&1"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, text=True)
         self.lines, self.out = [], None
@@ -326,11 +359,11 @@ def run():
     rc, o = sh(person(p.A, f"/usr/bin/python3 {RUN}/reauth-guest.py answer-yes") + " 2>&1")
     need("reauth: the person's yes to the app's permission is kept", rc == 0 and '"error"' not in o and '"parameters"' in o, o[-600:])
 
-    def asks(mode, action=ACTION, twice=False):
+    def asks(mode, action=ACTION, *how):
         """The app asks, the stand-in in MODE: the app, and where the stand-in's log stood."""
         a.mode(mode)
         n = len(a.log())
-        return Asking(p.A, action, twice), n
+        return Asking(p.A, action, *how), n
 
     def heard(n):
         return ch.words(a.log()[n:])
@@ -398,7 +431,7 @@ def run():
 
     # A later no in Settings, while the app runs.
     pause()
-    it, n = asks("yes", twice=True)
+    it, n = asks("yes", ACTION, "twice")
     first = wait(lambda: len(it.answers()) == 1, 40) and "result ((true, " in it.answers()[0]
     rc, o = sh(person(p.A, f"/usr/bin/python3 {RUN}/reauth-guest.py settings no") + " 2>&1")
     saved_no = rc == 0 and '"error"' not in o
@@ -423,13 +456,13 @@ def run():
               f"[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/reauth-guest.py admin-asks {uid}\n")
     sh("systemctl restart rouge-leave.service", timeout=120)
 
-    def lines():
-        """Each `ask` and `ended` that the desktop has heard since the app's question, in its order."""
+    def lines(n):
+        """Each `ask` and `ended` that the desktop has heard since `n`, in its order."""
         said = [x.get("heard", {}) for x in a.log()[n:]]
         return [(x["say"], x.get("question"), x.get("what") or x.get("how")) for x in said if x.get("say") in ("ask", "ended")]
 
-    wait(lambda: len(lines()) >= 4, 30)
-    number, got = standing.get("question"), lines()
+    wait(lambda: len(lines(n)) >= 4, 30)
+    number, got = standing.get("question"), lines(n)
     later = got[2][1] if len(got) > 2 else None
     check("reauth: an administrator's question ends the app's: the desktop hears `ended` for that one before the new `ask`",
           later != number and got[:4] == [("ask", number, "reauthenticate"), ("ended", number, "behind"),
@@ -449,6 +482,128 @@ def run():
     check("reauth: after polkit started again the agent stands again, and the answer is still yes",
           it.yes() and out(f"systemctl show -P MainPID {agent}") == before,
           f"{it.ended()} | {heard(n)} | {journal()}")
+
+    # A person's program registers no agent, by polkit's name or by its own on the bus.
+    owner = out("busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner "
+                "s org.freedesktop.PolicyKit1").split('"')[1]
+    sid = p.session(p.A).get("Id", "0")
+    register = ("RegisterAuthenticationAgent '(sa{sv})ss' unix-session 1 session-id s " + sid + " C /org/example/Agent")
+    tries = {}
+    for to in ("org.freedesktop.PolicyKit1", owner):
+        rc, o = sh(person(p.A, f"busctl --system call {to} /org/freedesktop/PolicyKit1/Authority "
+                               f"org.freedesktop.PolicyKit1.Authority {register}") + " 2>&1")
+        tries[to] = (rc, o.strip()[-200:])
+    check("reauth: a person's program is refused when it registers an agent",
+          all(rc != 0 and "Access denied" in o for rc, o in tries.values()), tries)
+
+    # polkitd starts again while a question stands.
+    pause()
+    again = out(f"journalctl -b -o cat --no-pager -u {agent}").count("registered again")
+    it, n = asks("")
+    need("reauth: a question stands before polkit starts again", a.hears(n, limit=30, say="ask"), f"{heard(n)} | {journal()}")
+    sh("systemctl restart polkit")
+    check("reauth: polkit starts again while a question stands: the question is taken back from the desktop",
+          a.hears(n, limit=20, say="ended"), f"{heard(n)} | {journal()}")
+    check("reauth: and the app is not told yes", not it.yes(), it.ended())
+    wait(lambda: out(f"journalctl -b -o cat --no-pager -u {agent}").count("registered again") > again, 20)
+    pause()
+    it, n = asks("yes")
+    check("reauth: and the next question works", it.yes(), f"{it.ended()} | {heard(n)} | {journal()}")
+
+    # A call taken back right after it was begun.
+    def stands():
+        said = [x.get("heard", {}) for x in a.log()]
+        ended = {x.get("question") for x in said if x.get("say") == "ended"}
+        return [x.get("question") for x in said if x.get("say") == "ask" and x.get("question") not in ended]
+
+    for delay in ("0", "0.02", "0.2"):
+        pause()
+        it, n = asks("", ACTION, "cancel", delay)
+        said_no = not it.yes()
+        check(f"reauth: a call taken back {delay} s after it was begun leaves no question standing",
+              said_no and wait(lambda: not stands(), 10), f"{it.ended()} | {heard(n)} | {journal()}")
+        pause()
+        it, n = asks("yes")
+        check(f"reauth: and the next one works ({delay} s)", it.yes(), f"{it.ended()} | {heard(n)} | {journal()}")
+
+    # Many calls at once of one app.
+    before = out(f"systemctl show -P MainPID {agent}")
+    it, n = asks("yes", ACTION, "many", "24")
+    ended = it.ended(90)
+    check("reauth: many calls of one app at once: each is answered, one of them with the person's question and yes",
+          len(it.answers()) == 24 and it.yes() and out(f"systemctl show -P MainPID {agent}") == before,
+          f"{len(it.answers())} answers | {ended[-600:]} | {journal()}")
+
+    # A second person, behind, calls without end.
+    b = ch.Side(p, p.B)
+    p.sign_in_screen()
+    need("reauth: a second person signs in", p.sign_in(p.B) and wait(lambda: p.running(p.B), 10), where())
+    b.hears(0, answer="ready")
+    sh(f"loginctl activate {p.session(p.A).get('Id')}")
+    need("reauth: and the first is in front again", wait(lambda: front() == a.tty(), 10), where())
+    flood = ("while :; do for i in 1 2 3 4 5 6 7 8 9 10 11 12; do pkcheck --action-id " + ACTION +
+             " --process $$ --allow-user-interaction >/dev/null 2>&1 & done; wait; echo round; done")
+    behind = subprocess.Popen(["bash", "-c", person(p.B, f"sh -c {shlex.quote(flood)}") + " 2>&1"], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    time.sleep(3)
+    m = len(b.log())
+    pause()
+    results = []
+    for _ in range(3):
+        it, n = asks("yes")
+        results.append(it.yes())
+    called = out("journalctl -b -o cat --no-pager -u rouge-accounts --since -20s | grep -c 'question: Reauthenticate'")
+    sh(f"pkill -KILL -u {p.uid(p.B)} -f 'echo round'; pkill -KILL -u {p.uid(p.B)} pkcheck")
+    os.killpg(behind.pid, 9)
+    rounds = behind.communicate(timeout=30)[0].count("round")
+    check("reauth: while a second person's program calls without end, the person in front gets their question each time",
+          results == [True] * 3 and rounds > 0 and not any(x.get("heard", {}).get("say") == "ask" for x in b.log()[m:]),
+          f"{results} | {rounds} rounds behind | {called} | {journal()}")
+
+    # An administrator's question while a yes is on its way to polkit, held up.
+    pause()
+    g.drop_in("rouge-leave.service", "g49",
+              f"[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/reauth-guest.py admin-asks {uid}\n")
+    if os.path.exists(f"{p.g.RUN}/go"):
+        os.unlink(f"{p.g.RUN}/go")
+    it, n = asks("hold")
+    need("reauth: a right password waits for the desktop's yes", a.hears(n, limit=30, answer="right"), f"{heard(n)} | {journal()}")
+    sh("pkill -STOP -x polkitd")
+    try:
+        open(f"{p.g.RUN}/go", "w").close()
+        a.mode("no")
+        time.sleep(0.5)
+        sh("systemctl restart --no-block rouge-leave.service")
+        time.sleep(1.5)
+        early = lines(n)
+    finally:
+        sh("pkill -CONT -x polkitd")
+    wait(lambda: len(lines(n)) >= 4, 30)
+    got = lines(n)
+    check("reauth: while the yes is on its way, the administrator's question waits and nothing is said to be over",
+          [x[0] for x in early] == ["ask"], f"{early} | {got} | {journal()}")
+    check("reauth: then the desktop hears `answered`, and the administrator's question after it",
+          [(x[0], x[2]) for x in got[:4]] == [("ask", "reauthenticate"), ("ended", "answered"), ("ask", "restart"),
+                                              ("ended", "declined")], f"{got} | {journal()}")
+    check("reauth: and the app is told yes", it.yes(), it.ended())
+    g.undo("rouge-leave.service", "g49")
+
+    # Out and in again at once, five times: the agent is there each time, for the new session.
+    stood = []
+    for i in range(5):
+        rc, o = sh(f"rouge-accounts signout {p.A}")
+        sh(f"systemctl reset-failed rouge-session@{p.A}.service")
+        signed = p.sign_in(p.A) and wait(lambda: front() == a.tty(), 10)
+        sid = p.session(p.A).get("Id")
+        stands_for = f"polkit's agent for session {sid} of uid {uid}"
+        stood.append(bool(rc == 0 and signed and wait(lambda: g.active(agent) and stands_for in
+                          out(f"journalctl -b -o cat --no-pager -u {agent}"), 20)))
+    check("reauth: signed out and in again five times, the agent stands each time, for the new session", stood == [True] * 5,
+          f"{stood} | {where()} | {journal()}")
+    wait(lambda: a.hears(0, limit=1, answer="ready"), 10)
+    time.sleep(3)
+    it, n = asks("yes")
+    check("reauth: and the app is asked about in the last of them", it.yes(), f"{it.ended()} | {heard(n)} | {journal()}")
 
     rc, o = sh(f"rouge-accounts signout {p.A}")
     check("reauth: the agent ends with the session", rc == 0 and wait(lambda: not g.active(agent), 20),

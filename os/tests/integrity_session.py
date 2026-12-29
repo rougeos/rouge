@@ -3178,7 +3178,10 @@ def t_reauth():
             "password and is told the app's id; the right one gives the app yes, once; a no, and a name that the list "
             "keeps for another app, give no; a wrong password gives nothing until the right one; an app that goes away "
             "takes its question with it; a no given in Settings while the app runs counts for its next question; an "
-            "administrator's question ends the app's, which the desktop hears first; after polkit starts again the same holds; the agent ends with the session; the "
+            "administrator's question ends the app's, which the desktop hears first, but waits for a yes that is on its "
+            "way; a person's program registers no agent; polkit starting again takes a standing question back and the "
+            "next one works; a call taken back at once leaves none; many calls at once, and a second person's behind, "
+            "do not stop the person's in front; signed out and in again, the agent stands for the new session; the agent ends with the session; the "
             "password is in no line of the journal. PLAYED BY THE TEST: the desktop, so nothing here shows what the "
             "prompt looks like, and the dialog that asks for the permission")
     here = os.path.dirname(os.path.abspath(__file__))
