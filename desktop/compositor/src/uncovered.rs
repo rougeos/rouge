@@ -6,6 +6,8 @@
 //! - **The smallest step** does it, in the cascade's own unit. Down comes first, up to twice as far as another
 //!   way would be: to a side, up, or aslant. The new window stays whole in the area that windows are placed in.
 //! - **No room for that:** it stands where it would have.
+//! - **One that is being replaced** does not count: its app gave its name to the window that opens, which stands
+//!   exactly where it was. (A program shows the next window before it lets the last one go.)
 //! - **What it is for:** a window placed by the compositor, and one that borrows or takes again a place that was
 //!   kept, such as that of the window closed last. Not one that comes back by itself at a sign-in, and no move of
 //!   the person's. The step is not kept as the person's place: that stays the one it was (sessions.rs, `place_now`).
@@ -87,6 +89,7 @@ impl Comp {
         let earlier: Vec<Earlier> = self
             .windows_in_sight()
             .take_while(|w| *w != window)
+            .filter(|w| crate::sessions::with(w, |s| s.is_replaced) != Some(true))
             .filter_map(|w| {
                 let (at, size, bar) = (self.space.element_location(w)?, crate::shape::geometry(w).size, Self::bar_of(w));
                 let frame = framed(at, size, bar);

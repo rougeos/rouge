@@ -130,9 +130,9 @@ def press(s, id, others):
 
 
 def place(s, id, x, y):
-    """A window dragged by its title bar to (x, y)."""
+    """A window dragged by its title bar to (x, y), by the bar's far end: another may lie on the rest of it."""
     w = s.window(id)
-    s.side.drag(w["x"] + 100, w["y"] + 12, (x - w["x"], y - w["y"]))
+    s.side.drag(w["x"] + w["size"][0] - 40, w["y"] + 12, (x - w["x"], y - w["y"]))
     if not wait_for(lambda: (s.window(id)["x"], s.window(id)["y"]) == (x, y), 3, 0.02):
         raise RuntimeError(f"{id} is not at ({x}, {y}): {s.window(id)}")
 
@@ -163,12 +163,12 @@ def run(work, side):
     b = None
     try:
         judge("front", settles((a, True)), seen(a))
-        # Low enough that the next one, which opens in the middle, has it whole under itself.
+        # Under the next one, which is as large as the screen lets it be: a smaller one would step aside.
         place(a, "a", 290, 220)
         token = ask(side.ctl, {"cmd": "test_token"})["token"]
-        b = Several(work, side, "over", kit={**KEPT, "id": "com.rougeos.test.SeveralOver"}, ids="b", n=3, env={"XDG_ACTIVATION_TOKEN": token})
-        wait_for(lambda: b.window("b"), 5, 0.02)
-        under, over = a.window("a"), b.window("b")
+        b = Several(work, side, "over", kit={**KEPT, "id": "com.rougeos.test.SeveralOver"}, ids="large", n=3, env={"XDG_ACTIVATION_TOKEN": token})
+        wait_for(lambda: b.window("large"), 5, 0.02)
+        under, over = a.window("a"), b.window("large")
         is_covered = over["focused"] and over["x"] <= under["x"] and over["y"] <= under["y"] and all(over[k] + over["size"][i] >= under[k] + under["size"][i] for i, k in enumerate("xy"))
         judge("covered", is_covered and settles((b, True), (a, False)), {"covered": is_covered, "windows": [under, over], **seen(a, b)})
         b.stop()
