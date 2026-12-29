@@ -9,17 +9,22 @@
 // into the bar's own spacing, so the time stands where it does as text. It is named to assistive
 // technology by what it opens, with the time after. With nothing to open (a compositor that cannot
 // make room for the column) it is text, not a button that does nothing.
+// It keeps the room of the widest time with as many figures, its words at the start of that room: the
+// items before it, the date and the hour stand still as the minute turns (T2505). The room is the
+// width of such times, laid out with no height under the words, so it goes with the font, the size
+// of the text and the language. It changes when the hour gains or loses a figure, and with the date.
 // The Do Not Disturb glyph has its place before the time, 12 pt from it as every status icon.
 //
 // In the bar's row of menus it is a stop of its own (T1790): the arrows bring what it opens, and go on.
-import { useRef, type FC } from "react";
+import { useMemo, useRef, type FC } from "react";
 import { bellOff } from "@rouge-kit/icons";
-import { Icon, Pressable, Row, useMenuRowStop } from "@rouge-kit/components";
+import { Column, Icon, Pressable, Row, useMenuRowStop } from "@rouge-kit/components";
 import { formatDate, formatTime, t } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import type { BarRow } from "@rouge-kit/shell-controls/edge";
 import { tiwi } from "@rouge-kit/style";
 import { useClock } from "./useClock.ts";
+import { widestTimes } from "./widestTimes.ts";
 
 //
 // Props.
@@ -62,9 +67,19 @@ const Stop = tiwi(Row)`
   -me-2
 `;
 
+const Words = tiwi(Column)`
+  items-start
+`;
+
 const Time = tiwi.text`
   text-xs
   text-white/90
+`;
+
+// Not drawn and not said: only as wide as the widest of its times.
+const Room = tiwi(Column)`
+  h-0
+  overflow-hidden
 `;
 
 //
@@ -80,6 +95,8 @@ export const Clock: FC<ClockProps> = props => {
   const time = formatTime(wall, "UTC");
 
   const words = t`${date}  ${time}`;
+  const widest = useMemo(() => widestTimes(time), [time]);
+  const room = <Room aria-hidden>{widest.map((time) => <Time key={time}>{t`${date}  ${time}`}</Time>)}</Room>;
 
   const box = useRef<HostNode>(null);
   const row = useMenuRowStop(box, {
@@ -93,10 +110,18 @@ export const Clock: FC<ClockProps> = props => {
       {onPress ? (
         <Stop ref={box} measure role="none">
           <TimeBox label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
-            <Time>{words}</Time>
+            <Words role="none">
+              <Time>{words}</Time>
+              {room}
+            </Words>
           </TimeBox>
         </Stop>
-      ) : <Time testID="menu-bar-clock">{words}</Time>}
+      ) : (
+        <Words role="none">
+          <Time testID="menu-bar-clock">{words}</Time>
+          {room}
+        </Words>
+      )}
     </>
   );
 };
