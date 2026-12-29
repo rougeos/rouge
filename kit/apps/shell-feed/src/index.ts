@@ -902,6 +902,8 @@ function openFeed(): void {
     // it has nothing of the column's to keep behind a lock. Before the area: what the lock closes is
     // not seen.
     if ("focus" in message) {
+      // (Before the lock too: as that ends, the notices that wait for a game to end would come.)
+      publishGame(gameOf(message.game));
       publishLocked(message.locked === true);
       publishBehind(message.behind === true);
       publishCanLock(message.canLock === true);
@@ -910,7 +912,6 @@ function openFeed(): void {
       publishFocus(focusOf(message.focus));
       publishFront(frontOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
-      publishGame(gameOf(message.game));
       publishMemory(pausedMemoryOf(message.memory));
       publishWindows(message.windows);
     }
