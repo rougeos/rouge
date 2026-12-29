@@ -113,7 +113,7 @@ impl Comp {
         let who = self.apps_who();
         let is_named = |w: &Window| matches!(client_id(w).and_then(|c| who.get(&c).cloned()), Some(Which::App(id)) if ids.contains(&id));
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && is_named(w)).cloned().collect();
-        let asked = self.to_ask(of);
+        let asked = self.ask_from_now(of);
         self.quitting = Some(Quitting { piece: i, generation, asked });
         self.closing_follow();
     }
@@ -126,7 +126,7 @@ impl Comp {
 
     /// Those windows are to be asked from now on: each is asked whether it answers, and a minimized one
     /// comes back.
-    fn to_ask(&mut self, of: Vec<Window>) -> Asked {
+    fn ask_from_now(&mut self, of: Vec<Window>) -> Asked {
         for w in &of {
             self.ping_window(w);
         }
@@ -211,7 +211,7 @@ impl Comp {
         self.quitting = None;
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && !names_its_windows(w)).cloned().collect();
         let apps = of.iter().filter_map(client_id).collect();
-        let asked = self.to_ask(of);
+        let asked = self.ask_from_now(of);
         self.closing = Some(Closing { piece: i, generation, n, began, apps, asked, left: serde_json::Value::Null });
         self.closing_follow();
     }

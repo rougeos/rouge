@@ -190,7 +190,7 @@ def quitting(hc, renderer, target, work):
         hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group})
         p = hc.Probe(target, cenv)
         probes.append(p)
-        p("toplevel 300 200 3355aa")
+        p(f"toplevel 300 200 3355aa app={app}")
         return p
 
     def asked_about(p):
