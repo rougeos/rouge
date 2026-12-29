@@ -21,22 +21,27 @@
     </description>
     <request name="destroy" type="destructor"/>
     <request name="add">
-      <description summary="one more start">
-        The service manager's id of a unit's start, 32 hex digits, before commit.
+      <description summary="one live unit of a copy">
+        The service manager's id of a unit's start, 32 hex digits, before commit. A copy is one
+        launch, which may have several units: each of them with the copy's number, from 0 to 63.
       </description>
+      <arg name="copy" type="uint"/>
       <arg name="start" type="string"/>
     </request>
     <request name="commit">
       <description summary="the order">
-        Takes the person's press. Answered by asked, no_window or refused. Once: later ones are
-        nothing.
+        Takes the person's press. Answered by refused, or by asked or no_window for each copy that
+        was named. Once: later ones are nothing. A program has one order: this takes the place of
+        its last.
       </description>
     </request>
     <event name="asked">
-      <description summary="their windows are being asked to close"/>
+      <description summary="a window of the copy is being asked to close"/>
+      <arg name="copy" type="uint"/>
     </event>
     <event name="no_window">
-      <description summary="no window is of any of those starts"/>
+      <description summary="no window is of any unit of the copy"/>
+      <arg name="copy" type="uint"/>
     </event>
     <event name="refused">
       <description summary="not taken, or taken back">
@@ -44,9 +49,10 @@
       </description>
     </event>
     <event name="kept">
-      <description summary="a window stays">
+      <description summary="a window of the copy stays">
         A window that was asked stands with no dialog: the person said no, or the app is saving.
       </description>
+      <arg name="copy" type="uint"/>
     </event>
     <event name="done">
       <description summary="nothing more is said"/>

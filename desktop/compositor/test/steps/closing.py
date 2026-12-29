@@ -206,11 +206,14 @@ def copies(hc, renderer, target, work):
         for state in ("press", "release"):
             hc.told_to(ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
         time.sleep(0.2)
-        return next(w["focused"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width)
+        is_on = next(w["focused"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width)
+        hc.check(is_on, f"{renderer}: the press lands in the window of width {width} (T1151)")
+        return is_on
 
-    def order(by, *starts):
+    def order(by, *copies):
+        """One order: each of `copies` a unit's number, or a tuple of those of one launch."""
         unit(*by.unit)  # (Its connection for orders is of its own unit too.)
-        said = by("q order " + " ".join(start_of(n) for n in starts))
+        said = by("q order " + " ".join(",".join(start_of(n) for n in (c if isinstance(c, tuple) else (c,))) for c in copies))
         time.sleep(0.5)
         return said
 
@@ -225,7 +228,7 @@ def copies(hc, renderer, target, work):
 
         is_on = press_on(260)
         said = order(manager, 1)
-        say(is_on and said == "asked" and closes(one, two) == [1, 0], f"with a press the named copy is asked, and the other left alone: {is_on}, {said!r}, {closes(one, two)}")
+        say(is_on and said == "asked0" and closes(one, two) == [1, 0], f"with a press the named copy is asked, and the other left alone: {is_on}, {said!r}, {closes(one, two)}")
         said = order(manager, 2)
         say(said == "refused" and closes(one, two) == [1, 0], f"the same press counts once: {said!r}, {closes(one, two)}")
 
@@ -234,11 +237,11 @@ def copies(hc, renderer, target, work):
         later = copy(3)
         press_on(260)
         said = order(manager, 1)
-        say(said == "no_window" and closes(two, later) == [0, 0], f"a copy that went asks nobody, not one that started since: {said!r}, {closes(two, later)}")
+        say(said == "no_window0" and closes(two, later) == [0, 0], f"a copy that went asks nobody, not one that started since: {said!r}, {closes(two, later)}")
 
         press_on(260)
         said = order(manager, 77)
-        say(said == "no_window" and closes(two, later) == [0, 0], f"a start with no window: {said!r}, {closes(two, later)}")
+        say(said == "no_window0" and closes(two, later) == [0, 0], f"a start with no window: {said!r}, {closes(two, later)}")
 
         # An ordinary app, with a press on it too, is offered nothing.
         other = program("app-org.example.Other@1.service", 5)
@@ -255,16 +258,18 @@ def copies(hc, renderer, target, work):
         time.sleep(0.3)
 
         # A copy with a question of its own: asked, it shows a dialog; the person says no, and it stays.
+        # A copy whose own unit has ended (41) and whose sandbox's unit (3) lives on with the window,
+        # one with a window, and one with none: an answer each.
         press_on(260)
-        said = order(manager, 2, 3)
-        say(said == "asked" and closes(two, later) == [1, 1], f"one press, two copies: {said!r}, {closes(two, later)}")
+        said = order(manager, 2, (41, 3), 77)
+        say(said == "asked0 asked1 no_window2" and closes(two, later) == [1, 1], f"one press, an answer for each copy, by any live unit of it: {said!r}, {closes(two, later)}")
         later.close()
         two("d open dlg 120 80 cc2222 over=main")
         time.sleep(1)
         focused = [w["width"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
-        say(focused == [120] and manager("q told") == "asked", f"its question is in front and nothing more is said: {focused}, {manager('q told')!r}")
+        say(focused == [120] and manager("q told") == said, f"its question is in front and nothing more is said: {focused}, {manager('q told')!r}")
         two("d close dlg")
-        kept = hc.wait_for(lambda: manager("q told") == "asked kept done", 9)
+        kept = hc.wait_for(lambda: manager("q told") == f"{said} kept0 done", 9)
         say(bool(kept), f"5 s after the person said no, it is told that a window stays: {manager('q told')!r}")
 
         # A dialog that stands as the order comes: it is brought forward and the window not asked.
@@ -272,10 +277,21 @@ def copies(hc, renderer, target, work):
         press_on(260)
         said = order(manager, 2)
         focused = [w["width"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
-        say(said == "asked" and closes(two) == [1] and focused == [120], f"an unsaved question is brought forward, not answered: {said!r}, {closes(two)}, {focused}")
+        say(said == "asked0" and closes(two) == [1] and focused == [120], f"an unsaved question is brought forward, not answered: {said!r}, {closes(two)}, {focused}")
         two("d close dlg")
         time.sleep(0.5)
         say(closes(two) == [2], f"the dialog gone, its window is asked: {closes(two)}")
+
+        # A new order takes the place of the last, whatever each names: the dialog gone, the copy of
+        # the last one is not watched any more, and is told so.
+        four = copy(4)
+        press_on(260)
+        order(manager, 2)
+        press_on(260)
+        said = order(manager, 4)
+        say(said == "asked0" and closes(four) == [1], f"the next order: {said!r}, {closes(four)}")
+        say(manager("q told 1") == "asked0 done", f"the order before it is over: {manager('q told 1')!r}")
+        four.close()
 
         # The lock takes a standing order back, and nothing is taken behind it.
         press_on(260)
@@ -283,9 +299,9 @@ def copies(hc, renderer, target, work):
         two("d open dlg 120 80 cc2222 over=main")
         hc.ask(ctl, {"cmd": "lock"})
         time.sleep(0.5)
-        say(manager("q told") == "asked done", f"the screen locked, the order is over: {manager('q told')!r}")
+        say(manager("q told") == "asked0 done", f"the screen locked, the order is over: {manager('q told')!r}")
         said = order(manager, 2)
-        say(said == "refused" and closes(two) == [2], f"behind the lock an order is refused: {said!r}, {closes(two)}")
+        say(said == "refused" and closes(two) == [4], f"behind the lock an order is refused: {said!r}, {closes(two)}")
     finally:
         for p in probes:
             p.close()

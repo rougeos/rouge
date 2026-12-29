@@ -935,8 +935,8 @@ use restore_proto::{
 const _RESTORE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-restore-v1.xml");
 
 /// Task Manager's orders (`q ...`, rouge_quit_v1), each program's on a connection of its own, as the
-/// framework has it. `q order START...`: one order, and what it was told; `q told`: what the last one
-/// was told by now. `none`: the compositor offers this program no manager.
+/// framework has it. `q order COPY...`, a copy its units' starts with commas between: one order, and
+/// what it was told (`asked0 no_window1`); `q told`: what the last one was told by now. `none`: the compositor offers this program no manager.
 mod quits {
     use wayland_client::globals::{GlobalListContents, registry_queue_init};
     use wayland_client::protocol::wl_registry;
@@ -960,7 +960,7 @@ mod quits {
     const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-quit-v1.xml");
 
     #[derive(Default)]
-    struct Heard(Vec<&'static str>);
+    struct Heard(Vec<String>);
 
     impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Heard {
         fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
@@ -971,11 +971,11 @@ mod quits {
     impl Dispatch<RougeQuitOrderV1, ()> for Heard {
         fn event(s: &mut Self, _: &RougeQuitOrderV1, e: rouge_quit_order_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
             s.0.push(match e {
-                rouge_quit_order_v1::Event::Asked => "asked",
-                rouge_quit_order_v1::Event::NoWindow => "no_window",
-                rouge_quit_order_v1::Event::Refused => "refused",
-                rouge_quit_order_v1::Event::Kept => "kept",
-                rouge_quit_order_v1::Event::Done => "done",
+                rouge_quit_order_v1::Event::Asked { copy } => format!("asked{copy}"),
+                rouge_quit_order_v1::Event::NoWindow { copy } => format!("no_window{copy}"),
+                rouge_quit_order_v1::Event::Refused => "refused".into(),
+                rouge_quit_order_v1::Event::Kept { copy } => format!("kept{copy}"),
+                rouge_quit_order_v1::Event::Done => "done".into(),
             });
         }
     }
@@ -986,26 +986,31 @@ mod quits {
     impl Quits {
         pub fn command(&mut self, a: &[&str]) -> String {
             match a {
-                ["order", starts @ ..] => {
+                ["order", copies @ ..] => {
                     let conn = Connection::connect_to_env().expect("a connection");
                     let (globals, mut queue) = registry_queue_init::<Heard>(&conn).expect("globals");
                     let Ok(manager) = globals.bind::<RougeQuitManagerV1, _, _>(&queue.handle(), 1..=1, ()) else { return "none".into() };
                     let order = manager.get_order(&queue.handle(), ());
-                    for start in starts {
-                        order.add(start.to_string());
+                    for (copy, starts) in (0..).zip(copies) {
+                        starts.split(',').for_each(|start| order.add(copy, start.to_string()));
                     }
                     order.commit();
                     let mut heard = Heard::default();
                     queue.roundtrip(&mut heard).expect("answered");
                     self.0.push((conn, queue, heard));
                 }
-                ["told"] => {
-                    let (_, queue, heard) = self.0.last_mut().expect("an order");
-                    queue.roundtrip(heard).expect("answered");
-                }
+                ["told"] => {}
+                // What one before the last was told: `q told 1` for the one before it.
+                ["told", back] => return self.told(back.parse().expect("a number")),
                 _ => return "?".into(),
             }
-            self.0.last().map_or_else(String::new, |(_, _, heard)| heard.0.join(" "))
+            self.told(0)
+        }
+
+        fn told(&mut self, back: usize) -> String {
+            let (_, queue, heard) = self.0.iter_mut().rev().nth(back).expect("an order");
+            queue.roundtrip(heard).expect("answered");
+            heard.0.join(" ")
         }
     }
 }

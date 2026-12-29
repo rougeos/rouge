@@ -53,9 +53,11 @@
 //! every order back.
 //!
 //! **Task Manager** (T1151, D541) says the same of running copies, by `rouge_quit_v1`
-//! (quit_orders.rs), from the image's Task Manager alone and with a press on it: each
-//! window of a program that connected from a unit's start it names is asked, and no
-//! other copy of the same app, nor a later one. It is told on its order's object.
+//! (quit_orders.rs), from the image's Task Manager alone and with a press on it. A copy is
+//! one launch, named by the starts of its units: a window is asked where the unit that its
+//! program connected from has one of those starts, read again at the order. Never by the
+//! app, so no other copy of it, nor a later one. Each copy has its own answer on the
+//! order's object, and Task Manager has one order: a new one takes its place.
 
 use std::{collections::HashSet, sync::atomic::Ordering, time::Duration};
 
@@ -95,7 +97,7 @@ pub struct Closing {
 #[derive(Debug)]
 pub struct Quitting {
     from: From,
-    /// The apps' ids, or for Task Manager's the starts.
+    /// The apps that a piece named.
     ids: Vec<String>,
     asked: Asked,
     /// Those that were asked and whose question was then brought forward: what the person does with them,
@@ -110,8 +112,9 @@ pub struct Quitting {
 enum From {
     /// A piece of the desktop, on its feed.
     Piece { i: usize, generation: u64, by: Asker },
-    /// Task Manager, by its order's object.
-    Copies(QuitOrder),
+    /// Task Manager, by its order's object. `program`: whose it is. `copies`: the windows of each
+    /// copy that it named.
+    Copies { order: QuitOrder, program: u64, copies: Vec<(u32, Window)> },
 }
 
 /// How long a window that was asked may stand with no dialog of its own before the order gives it up:
@@ -158,30 +161,37 @@ impl Comp {
         self.quit_order(From::Piece { i, generation, by }, ids, of);
     }
 
-    /// Task Manager's order (quit_orders.rs) to quit the copies of `starts`: `client` is the connection
-    /// that gave it, any one of its program's.
-    pub fn quit_copies(&mut self, client: ClientId, order: QuitOrder, starts: &[String]) {
+    /// Task Manager's order (quit_orders.rs) to quit the copies of `starts`, each a unit's start with
+    /// its copy's number: `client` is the connection that gave it, any one of its program's.
+    pub fn quit_copies(&mut self, client: ClientId, order: QuitOrder, starts: &[(u32, String)]) {
         // The press went to the connection with the program's windows, which need not be this one.
-        let peer = self.dh.backend_handle().get_client_data(client.clone()).ok().and_then(|d| d.downcast_ref::<ClientState>()?.peer.clone());
-        let mut of_program = peer.map_or_else(Vec::new, |peer| self.connections_of(&peer)).into_iter();
+        let peer = self.dh.backend_handle().get_client_data(client).ok().and_then(|d| d.downcast_ref::<ClientState>()?.peer.clone());
+        let Some(peer) = peer else { return quit_orders::tell(&order, Word::Refused) };
+        let mut of_program = self.connections_of(&peer).into_iter();
         if !of_program.any(|c| self.activation.presses.take(&c)) || self.closing.is_some() || self.lock.is_shut() {
             return quit_orders::tell(&order, Word::Refused);
         }
+        self.quit_back(|q| matches!(&q.from, From::Copies { program, .. } if *program == peer.number));
         let handle = self.dh.backend_handle();
-        // By the start each program connected from: never by its app, which a later copy shares.
-        let is_named = |w: &Window| {
+        let mut copies: Vec<(u32, Window)> = Vec::new();
+        for w in self.windows().filter(|w| w.alive()) {
             let data = client_id(w).and_then(|c| handle.get_client_data(c).ok());
-            let start = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()?.start.as_ref());
-            start.is_some_and(|start| starts.contains(start))
-        };
-        let of: Vec<Window> = self.windows().filter(|w| w.alive() && is_named(w)).cloned().collect();
-        if of.is_empty() {
-            return quit_orders::tell(&order, Word::NoWindow);
+            let Some((group, came)) = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()?.unit_start.as_ref()) else { continue };
+            // By its unit's start, read again now: never by its app, which a later copy shares.
+            if crate::awake::start_of(group, &self.awake.places).as_ref() != Some(came) {
+                continue;
+            }
+            copies.extend(starts.iter().find(|(_, start)| start == came).map(|(copy, _)| (*copy, w.clone())));
         }
-        quit_orders::tell(&order, Word::Asked);
-        // One that stands for a copy of these is taken back first, so that its question is brought again.
-        self.quit_back(|q| matches!(q.from, From::Copies(_)) && q.ids.iter().any(|id| starts.contains(id)));
-        self.quit_order(From::Copies(order), starts, of);
+        let mut named: Vec<u32> = starts.iter().map(|(copy, _)| *copy).collect();
+        named.sort_unstable();
+        named.dedup();
+        for copy in named {
+            let has_window = copies.iter().any(|(of, _)| *of == copy);
+            quit_orders::tell(&order, if has_window { Word::Asked(copy) } else { Word::NoWindow(copy) });
+        }
+        let of: Vec<Window> = copies.iter().map(|(_, w)| w.clone()).collect();
+        self.quit_order(From::Copies { order, program: peer.number, copies }, &[], of);
     }
 
     fn quit_order(&mut self, from: From, ids: &[String], of: Vec<Window>) {
@@ -204,7 +214,7 @@ impl Comp {
             order.asked.windows.retain(|(w, _)| !is_held(w));
             order.asked.minimized.retain(|w| !is_held(w));
             self.ask_no_more(&order.asked);
-            if let From::Copies(object) = &order.from {
+            if let From::Copies { order: object, .. } = &order.from {
                 quit_orders::tell(object, Word::Done);
             }
         }
@@ -216,7 +226,7 @@ impl Comp {
         for order in &self.quitting {
             match &order.from {
                 From::Piece { i, by, .. } => pieces.push((*i, *by)),
-                From::Copies(object) => quit_orders::tell(object, Word::Refused),
+                From::Copies { order: object, .. } => quit_orders::tell(object, Word::Refused),
             }
         }
         for (piece, by) in pieces {
@@ -230,7 +240,7 @@ impl Comp {
         // (A piece's feed, or Task Manager's object, has gone.)
         let is_lost: Vec<bool> = self.quitting.iter().map(|q| is_shut || match &q.from {
             From::Piece { i, generation, .. } => !self.feed_stands(*i, *generation),
-            From::Copies(object) => !object.is_alive(),
+            From::Copies { order: object, .. } => !object.is_alive(),
         }).collect();
         if is_lost.contains(&true) {
             let mut is_lost = is_lost.into_iter();
@@ -274,7 +284,7 @@ impl Comp {
         }
         orders.retain(|q| {
             let stands = !q.asked.windows.is_empty() || !q.answering.is_empty();
-            if let (false, From::Copies(object)) = (stands, &q.from) {
+            if let (false, From::Copies { order: object, .. }) = (stands, &q.from) {
                 quit_orders::tell(object, Word::Done);
             }
             stands
@@ -327,7 +337,12 @@ impl Comp {
                     self.feed_event(*i, &serde_json::json!({"quit": "kept", "by": by, "id": id}));
                 }
             }
-            From::Copies(object) => quit_orders::tell(object, Word::Kept),
+            From::Copies { order: object, copies, .. } => {
+                let mut of: Vec<u32> = copies.iter().filter(|(_, w)| kept.contains(w)).map(|(copy, _)| *copy).collect();
+                of.sort_unstable();
+                of.dedup();
+                of.into_iter().for_each(|copy| quit_orders::tell(object, Word::Kept(copy)));
+            }
         }
     }
 

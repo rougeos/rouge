@@ -3410,8 +3410,9 @@ pub struct ClientState {
     /// The app of the image that the unit it ran in when it connected is named
     /// after, for a program of the person's (awake.rs).
     pub app_by_unit: Option<String>,
-    /// The service manager's id of the start of the unit it ran in when it connected (awake.rs).
-    pub start: Option<String>,
+    /// The control group of the unit it ran in when it connected, and the service manager's id of
+    /// that unit's start (awake.rs).
+    pub unit_start: Option<(String, String)>,
     /// The unit that the guard may pause it with, as it was when it connected; and whether it has
     /// (paused.rs).
     pub unit: Option<String>,

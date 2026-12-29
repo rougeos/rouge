@@ -310,6 +310,11 @@ fn decodes_requests() {
     assert!(Request::decode(r#"{"op":"activationToken"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"heldWindows","req":4}"#).unwrap(), Request::HeldWindows { req: 4 });
     assert!(Request::decode(r#"{"op":"heldWindows"}"#).is_err());
+    let copies = vec![vec!["ab".to_string(), "cd".into()], vec![]];
+    assert_eq!(Request::decode(r#"{"op":"quitCopies","req":6,"copies":[["ab","cd"],[]]}"#).unwrap(), Request::QuitCopies { req: 6, copies });
+    for bad in [r#"{"op":"quitCopies","req":6}"#, r#"{"op":"quitCopies","req":6,"copies":["ab"]}"#, r#"{"op":"quitCopies","req":6,"copies":[["ab",1]]}"#] {
+        assert!(Request::decode(bad).is_err(), "{bad}");
+    }
     assert_eq!(
         Request::decode(r#"{"op":"cutText","req":5,"id":7,"at":[120,48.5]}"#).unwrap(),
         Request::CutText { req: 5, id: 7, at: [120.0, 48.5] }

@@ -446,13 +446,13 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         let group = pid.and_then(|pid| awake::group_as_it_comes(&stream, pid, &state.awake.places));
         let app_by_unit = group.as_deref().filter(|_| app.is_none()).and_then(|group| awake::app_by_unit(group, &state.awake.places));
         let unit = group.as_deref().and_then(crate::paused::unit_of).map(str::to_owned);
-        let start = group.as_deref().and_then(|group| awake::start_of(group, &state.awake.places));
+        let unit_start = group.as_deref().and_then(|group| Some((group.to_owned(), awake::start_of(group, &state.awake.places)?)));
         // The process itself, in a sandbox or not: who started it is outside.
         let process = pid.map(Process::connected_now);
         let asked = process.and_then(|p| state.started_for(p));
         let raised = crate::app_scale::Raised::read(state.scale_switch.as_deref());
         let socket = Some(stream.as_raw_fd());
-        let data = ClientState { socket, peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, start, unit, process, asked, raised, ..ClientState::default() };
+        let data = ClientState { socket, peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, unit_start, unit, process, asked, raised, ..ClientState::default() };
         state.comes(stream, data);
     }
     Ok(())

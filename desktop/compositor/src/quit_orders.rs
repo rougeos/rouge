@@ -36,12 +36,13 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-quit-v1.xml");
 
 /// The app that is offered the manager.
 pub const TASK_MANAGER: &str = "com.rougeos.TaskManager";
-/// The most starts in one order: more copies than a person has running.
+/// The most copies in one order, and the most units that they have between them.
+const COPIES: u32 = 64;
 const STARTS: usize = 256;
 
 pub struct Manager;
-/// The starts named so far; None once it was committed.
-pub struct Named(Mutex<Option<Vec<String>>>);
+/// The units' starts named so far, each with its copy's number; None once it was committed.
+pub struct Named(Mutex<Option<Vec<(u32, String)>>>);
 pub type QuitOrder = RougeQuitOrderV1;
 
 pub fn global(dh: &DisplayHandle) -> GlobalId {
@@ -66,9 +67,9 @@ impl Dispatch2<RougeQuitOrderV1, Comp> for Named {
     fn request(&self, state: &mut Comp, client: &Client, order: &RougeQuitOrderV1, req: order::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
         let mut named = self.0.lock().unwrap();
         match req {
-            order::Request::Add { start } => {
-                if let Some(starts) = named.as_mut().filter(|s| s.len() < STARTS) {
-                    starts.push(start);
+            order::Request::Add { copy, start } => {
+                if let Some(starts) = named.as_mut().filter(|s| s.len() < STARTS && copy < COPIES) {
+                    starts.push((copy, start));
                 }
             }
             order::Request::Commit => {
@@ -87,19 +88,19 @@ pub fn tell(order: &QuitOrder, word: Word) {
         return;
     }
     match word {
-        Word::Asked => order.asked(),
-        Word::NoWindow => order.no_window(),
+        Word::Asked(copy) => order.asked(copy),
+        Word::NoWindow(copy) => order.no_window(copy),
         Word::Refused => order.refused(),
-        Word::Kept => order.kept(),
+        Word::Kept(copy) => order.kept(copy),
         Word::Done => order.done(),
     }
 }
 
 #[derive(Clone, Copy)]
 pub enum Word {
-    Asked,
-    NoWindow,
+    Asked(u32),
+    NoWindow(u32),
     Refused,
-    Kept,
+    Kept(u32),
     Done,
 }
