@@ -26,8 +26,7 @@ export interface UnfinishedWork {
 
 export type SessionQuestion =
   | { readonly kind: "unfinished"; readonly end: SessionEnd; readonly apps: readonly UnfinishedWork[]; readonly hasOthers: boolean }
-  /** With no administrator to choose, nothing can be done here now. */
-  | { readonly kind: "signedIn"; readonly end: SessionEnd; readonly people: readonly string[]; readonly more: number; readonly administrators: readonly string[] }
+  | { readonly kind: "signedIn"; readonly end: SessionEnd; readonly people: readonly string[]; readonly more: number }
   | { readonly kind: "held"; readonly end: SessionEnd; readonly lines: readonly { readonly who: string; readonly why: string }[] }
   /** `hasClosed`: windows were asked to close before it came to nothing. */
   | { readonly kind: "failed"; readonly end: SessionEnd; readonly hasClosed: boolean }
@@ -106,9 +105,6 @@ export const useSessionEnd = controller(function useSessionEnd(): SessionEndCont
       summaries,
     }));
     shown = { kind: "unfinished", end: question.end, apps, hasOthers: question.work.hasOthers };
-  } else if (question?.kind === "signedIn") {
-    // The service takes no password yet, so there is nobody to choose.
-    shown = { ...question, administrators: [] };
   } else if (question?.kind === "gaveUp") {
     shown = { kind: "gaveUp", end: question.end, appName: nameOf(question.app) };
   } else if (question?.kind === "sleepRefused") {

@@ -241,12 +241,16 @@ export const Launcher: FC = () => (
 - **The corners are the element's own**, as no window's outline cuts them. The compositor draws
   continuous corners of one radius, of whole points and at most 32: `corner-continuous` with
   `rounded-*`. With other corners the whole surface keeps its opaque form, and one line says so.
+- **An element with an entrance or an exit** (`enter-*`, `exit-*`) has the blur as far as it is painted, in
+  each frame on the way: half faded in, it is half the plate over half of what is behind, sharp. Nothing is
+  to be written for it. Such an element may have any corners, and every marked element of its surface paints
+  its own background then, which the wallpaper does not tint.
 - **Its shadow is round it and never under it**, so it does not darken what shows through.
 - Nothing opaque of the surface's own may lie under it, as in a window. At most 16 elements of a surface
   are the material.
 - The inspect interface's `window` request has, in `material`, what was told of each surface that has
-  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `late`, whether the
-  compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
+  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `tint` (the opacity of 255 that
+  the blur follows, for parts that come and go), `late`, whether the compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
   one each time a surface is made.
 
 How it is asked, and what is the compositor's to paint, is in [protocol.md](protocol.md), "The window's
@@ -632,6 +636,26 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
 
+## The question when memory runs out
+
+The piece that declares `memorySurface` (its piece file: `memory = <the app's id>.<name>`) asks the person
+what to end when memory runs out and everything of theirs is paused (T2487): `apps/shell-questions`,
+`memoryQuestion.tsx`. The compositor tells it what is paused and takes its two orders
+(`watchPausedMemory`, `orderOfMemory`; desktop/compositor/docs/memory-line.md), and alone judges which press
+counts.
+
+- The surface is made with nothing in it as soon as the compositor has the program's first pictures, and its
+  size never changes: what is needed when memory runs out is not made then. Made with those pictures, it would
+  keep `notifyOnNextCommit` from ever answering for them, which waits until every shell surface that the commit
+  changed is on the screen. It is as large as the question and not the screen, whose clear buffer would be 33 MB
+  on a 4K screen. The compositor leaves it out of the picture until there is a question, and dims the screen
+  under it then.
+- The dialog dims nothing itself and leaves room for its shadow (`hasOwnSurface`). Its focus starts at Resume
+  (`shouldFocusButtons`), which loses nothing: somebody who types on as it comes up would otherwise press the
+  first Force Quit with Space.
+- An app that is being ended is told by the feed, never guessed from the press.
+- What assistive technology itself asks of a button is no press of the person's, as in the system's question.
+
 ## The key to what waits
 
 A question and a notification's banner come by themselves and take no keyboard. Control-Command-N goes to
@@ -685,6 +709,9 @@ the display's whole size. What is to be pressed there says `takesPointer`, as ev
 `pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
 take a press, and one beside them closes it and does nothing else.
 
+For a person with several keyboard layouts (T2485) `state.layouts` has their names and which one is on, the bar says
+it always, and `askToType` goes to another, by its place. The names come in English (`useLayoutNames`).
+
 What is started there, Sleep, Restart, Shut Down and a saved network and nothing else, it asks the compositor for
 (`askToStart`, `askToJoin`), and the state says what became of it (`state.leave`, `state.join`). The names of the
 networks are read while their menu is open and no longer (`useKnownNetworks`); the bar's sign needs none
@@ -727,6 +754,13 @@ where the account service offers it: a button beside the bar says `{"choose": nu
 runs there is no field, and nor is there on a screen that came to the front without being picked. That
 one says after a second how the field comes: not at once, as a screen that was picked has none either
 until its first picture is seen.
+
+**A question for an administrator stands over the open desktop** (T2380; `question` in `lockLine.ts`): a restart
+while somebody else is signed in, another person's network or device forgotten, one's own app data shown. The same
+piece draws it (`administratorQuestion.tsx`), on one more surface, `question`, on the display that the compositor
+names. The compositor reads the password, dims what is behind and says the keys for its buttons as for a bar. The
+piece says a press on them: `askForCheck`, `answer(false)`, and `askForAdministrator` for another one of those who
+can say yes. The surface is there only while a question is.
 
 The launcher closes this piece to the person's other programs before the app starts
 (`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.

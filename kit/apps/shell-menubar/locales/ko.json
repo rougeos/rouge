@@ -21,7 +21,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/appStatusMenu.ts:40"
+        "src/appStatusMenu.ts:11"
       ],
       "state": "draft",
       "translation": "{$name} 응답 없음"
@@ -29,7 +29,7 @@
     "cX-m1jvh": {
       "source": "{$name} could not quit",
       "where": [
-        "src/appStatusMenu.ts:45"
+        "src/appStatusMenu.ts:14"
       ],
       "state": "draft",
       "translation": "{$name} 종료할 수 없음"
@@ -37,7 +37,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/appStatusMenu.ts:46"
+        "src/appStatusMenu.ts:15"
       ],
       "state": "draft",
       "translation": "열기"
@@ -45,7 +45,7 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/appStatusMenu.ts:48"
+        "src/appStatusMenu.ts:17"
       ],
       "state": "draft",
       "translation": "강제 종료"
@@ -53,7 +53,7 @@
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/appStatusMenu.ts:48"
+        "src/appStatusMenu.ts:17"
       ],
       "state": "draft",
       "translation": "종료"
@@ -464,7 +464,7 @@
     "qcwc8u-Q": {
       "source": "{$appName} has work that has to finish first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:42"
+        "src/sessionQuestionDialog.tsx:35"
       ],
       "state": "draft",
       "translation": "{$appName}에 먼저 끝나야 하는 작업이 있습니다."
@@ -472,7 +472,7 @@
     "TKunsEJY": {
       "source": "Something on this computer has to finish first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:43"
+        "src/sessionQuestionDialog.tsx:36"
       ],
       "state": "draft",
       "translation": "이 컴퓨터에서 먼저 끝나야 하는 작업이 있습니다."
@@ -480,7 +480,7 @@
     "_XWs6y1o": {
       "source": "Cannot Sleep Yet",
       "where": [
-        "src/sessionQuestionDialog.tsx:46"
+        "src/sessionQuestionDialog.tsx:39"
       ],
       "state": "draft",
       "translation": "아직 잠자기할 수 없음"
@@ -488,8 +488,8 @@
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/sessionQuestionDialog.tsx:48",
-        "src/sessionQuestionDialog.tsx:169"
+        "src/sessionQuestionDialog.tsx:41",
+        "src/sessionQuestionDialog.tsx:132"
       ],
       "state": "draft",
       "translation": "다시 시도"
@@ -497,7 +497,7 @@
     "WwNqHEeN": {
       "source": "Sign Out {$personName}?",
       "where": [
-        "src/sessionQuestionDialog.tsx:58"
+        "src/sessionQuestionDialog.tsx:51"
       ],
       "state": "draft",
       "translation": "{$personName} 계정에서 로그아웃하겠습니까?"
@@ -511,7 +511,7 @@
         "other": "Shut Down the Computer?"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:59"
+        "src/sessionQuestionDialog.tsx:52"
       ],
       "state": "draft",
       "translation": {
@@ -525,7 +525,7 @@
     "rASZ2Tk-": {
       "source": "Someone else’s work is not finished.",
       "where": [
-        "src/sessionQuestionDialog.tsx:67"
+        "src/sessionQuestionDialog.tsx:60"
       ],
       "state": "draft",
       "translation": "다른 사람의 작업이 끝나지 않았습니다."
@@ -533,7 +533,7 @@
     "eb22vK_s": {
       "source": "{$appName} is not finished yet.",
       "where": [
-        "src/sessionQuestionDialog.tsx:69"
+        "src/sessionQuestionDialog.tsx:62"
       ],
       "state": "draft",
       "translation": "{$appName}의 작업이 아직 끝나지 않았습니다."
@@ -547,7 +547,7 @@
         "other": "{$count} apps are not finished yet."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:71"
+        "src/sessionQuestionDialog.tsx:64"
       ],
       "state": "draft",
       "translation": {
@@ -567,7 +567,7 @@
         "other": "The computer can wait and sign you out by itself."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:74"
+        "src/sessionQuestionDialog.tsx:67"
       ],
       "state": "draft",
       "translation": {
@@ -582,7 +582,7 @@
     "SGhimgzd": {
       "source": "{$unfinished} {$wait}",
       "where": [
-        "src/sessionQuestionDialog.tsx:82"
+        "src/sessionQuestionDialog.tsx:75"
       ],
       "state": "draft",
       "translation": "{$unfinished} {$wait}"
@@ -590,7 +590,7 @@
     "hQOBwUd5": {
       "source": "Wait",
       "where": [
-        "src/sessionQuestionDialog.tsx:83"
+        "src/sessionQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "대기"
@@ -605,7 +605,7 @@
         "other": "Sign Out Anyway"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:84",
+        "src/sessionQuestionDialog.tsx:77",
         "src/sessionWaitingItem.tsx:56"
       ],
       "state": "draft",
@@ -628,8 +628,8 @@
         "other": "You Cannot Be Signed Out Yet"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:103",
-        "src/sessionQuestionDialog.tsx:144"
+        "src/sessionQuestionDialog.tsx:96",
+        "src/sessionQuestionDialog.tsx:107"
       ],
       "state": "draft",
       "translation": {
@@ -650,8 +650,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:104",
-        "src/sessionQuestionDialog.tsx:115"
+        "src/sessionQuestionDialog.tsx:97"
       ],
       "state": "draft",
       "translation": {
@@ -661,95 +660,10 @@
         "other": "{$names} 님이 로그인되어 있습니다."
       }
     },
-    "BEzOXWHf": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "A shutdown needs an administrator’s password.",
-        "other": "A restart needs an administrator’s password."
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:116"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "시스템을 종료하려면 관리자 암호가 필요합니다.",
-        "other": "재시동하려면 관리자 암호가 필요합니다."
-      }
-    },
-    "eVTVkT7x": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "The computer shuts down once the windows are closed.",
-        "other": "The computer restarts once the windows are closed."
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:120"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "윈도우가 모두 닫히면 컴퓨터가 종료됩니다.",
-        "other": "윈도우가 모두 닫히면 컴퓨터가 재시동됩니다."
-      }
-    },
-    "OgI3cvQv": {
-      "source": "{$signedIn} {$needed} {$then}",
-      "where": [
-        "src/sessionQuestionDialog.tsx:125"
-      ],
-      "state": "draft",
-      "translation": "{$signedIn} {$needed} {$then}"
-    },
-    "qOVbhKsg": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "Shut Down",
-        "other": "Restart"
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:126"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "시스템 종료",
-        "other": "재시동"
-      }
-    },
-    "FaptqtOC": {
-      "source": "Administrator",
-      "where": [
-        "src/sessionQuestionDialog.tsx:132"
-      ],
-      "state": "draft",
-      "translation": "관리자"
-    },
-    "8ZsakTZc": {
-      "source": "Password",
-      "where": [
-        "src/sessionQuestionDialog.tsx:136",
-        "src/sessionQuestionDialog.tsx:136"
-      ],
-      "state": "draft",
-      "translation": "암호"
-    },
     "b1EvaDyh": {
       "source": "The system has to finish something first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:147"
+        "src/sessionQuestionDialog.tsx:110"
       ],
       "state": "draft",
       "translation": "시스템에서 먼저 끝내야 하는 작업이 있습니다."
@@ -764,7 +678,7 @@
         "other": "You Could Not Be Signed Out"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:149"
+        "src/sessionQuestionDialog.tsx:112"
       ],
       "state": "draft",
       "translation": {
@@ -787,7 +701,7 @@
         "other": "Nothing has been closed."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:152"
+        "src/sessionQuestionDialog.tsx:115"
       ],
       "state": "draft",
       "translation": {
@@ -803,7 +717,7 @@
     "a05hFz9V": {
       "source": "{$appName} was not finished. {$notDone}",
       "where": [
-        "src/sessionQuestionDialog.tsx:160"
+        "src/sessionQuestionDialog.tsx:123"
       ],
       "state": "draft",
       "translation": "{$appName} 작업이 끝나지 않았습니다. {$notDone}"

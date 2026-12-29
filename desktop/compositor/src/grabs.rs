@@ -136,6 +136,17 @@ impl Comp {
         crate::align::Scene { others, outputs }
     }
 
+    /// The person moves a window to `to`, and its dialogs with it.
+    pub fn window_moves(&mut self, w: &Window, to: Point<i32, Logical>) {
+        let was = self.space.element_location(w).unwrap_or(to);
+        // The screens it leaves and those it comes to, with its dialogs.
+        let left = self.screens_of_group(w);
+        self.space.relocate_element(w, to);
+        crate::state::touch(w);
+        self.dialogs_along(w, Point::from((to.x.saturating_sub(was.x), to.y.saturating_sub(was.y))));
+        self.schedule_redraw_on(left | self.screens_of_group(w));
+    }
+
     /// Whether the key in Option's place (Alt) is held: a drag then lines up
     /// with nothing.
     fn align_pass_key(&self) -> bool {
@@ -165,6 +176,15 @@ impl PointerGrab<Comp> for MoveGrab {
         // A window destroyed or unmapped during the move is not put back.
         if !self.window.alive() || data.space.element_location(&self.window).is_none() {
             handle.unset_grab(self, data, event.serial, event.time, true);
+            return;
+        }
+        // An arrow key has it (dock_move.rs): there exactly, and the pointer's
+        // travel counts from here on.
+        if let Some(to) = data.dock_move.as_mut().and_then(|m| m.step_to.take()) {
+            self.start_data.location = event.location;
+            (self.initial, self.before_first) = (to, false);
+            (self.align, self.offset) = Default::default();
+            data.window_moves(&self.window, to);
             return;
         }
         let delta = event.location - self.start_data.location;
@@ -214,20 +234,15 @@ impl PointerGrab<Comp> for MoveGrab {
             None => want.to_i32_round(),
         };
         let loc = data.mode_reach(&self.window, loc);
-        let was = data.space.element_location(&self.window).unwrap_or(loc);
-        // The screens it leaves and those it comes to, with its dialogs.
-        let left = data.screens_of_group(&self.window);
-        data.space.relocate_element(&self.window, loc);
-        crate::state::touch(&self.window);
-        data.dialogs_along(&self.window, Point::from((loc.x.saturating_sub(was.x), loc.y.saturating_sub(was.y))));
-        data.schedule_redraw_on(left | data.screens_of_group(&self.window));
+        data.window_moves(&self.window, loc);
         data.dwells(event.location);
     }
 
     fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
         handle.button(data, event);
-        // Ends with the button that started it.
-        if !handle.current_pressed().contains(&self.start_data.button) {
+        // Ends with the button that started it. (No button holds one from the
+        // dock, and a press that ends it does not come here: dock_move.rs.)
+        if data.dock_move.is_none() && !handle.current_pressed().contains(&self.start_data.button) {
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }
@@ -245,6 +260,9 @@ impl PointerGrab<Comp> for MoveGrab {
         data.grab_cursor = None;
         data.dwell_ends();
         data.dialogs_inside(&self.window);
+        if data.dock_move.take().is_some() {
+            data.dock_changed();
+        }
         // A material frozen during the move is made again in the next frame
         // (blur.rs).
         data.schedule_redraw();

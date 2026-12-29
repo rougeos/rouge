@@ -34,6 +34,7 @@ mod settings_file;
 mod sound;
 mod status_icon;
 mod status_icons;
+mod status_menu;
 mod storage;
 mod units;
 mod wallpaper;
@@ -119,8 +120,8 @@ pub fn run(outside: Outside) -> ExitCode {
         return wallpaper::run(outside.decoder);
     }
 
-    // Power, the apps, the storage report, the notices and the status icons take no writes: their input only ends them. The others read their own.
-    if !["player", "units", "computer", "session"].contains(&family.as_str()) {
+    // Power, the apps, the storage report and the notices take no writes: their input only ends them. The others read their own.
+    if !["player", "units", "computer", "session", "statusIcons"].contains(&family.as_str()) {
         input::spawn(|_| true, || std::process::exit(0));
     }
     if family == "apps" {

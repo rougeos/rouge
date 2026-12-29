@@ -39,8 +39,15 @@ interface Shown {
   /** The overview as it was last seen, to say what has moved since. */
   readonly seen: Placed;
   readonly change: Change | undefined;
-  /** How many windows were opened by hand. */
+  /** How many windows were opened after the invented ones. */
   readonly count: number;
+  // What the person has done since the prototype was there: only what comes by that enters, and what a
+  // preview begins with is whole in its first frame (D70).
+  readonly hasChanged: boolean;
+  /** The overview is open because they opened it. */
+  readonly isOpenedByHand: boolean;
+  /** The windows that they opened. */
+  readonly openedByHand: readonly string[];
 }
 
 export interface Overview extends Shown {
@@ -86,24 +93,29 @@ function afresh(shown: Shown): Shown {
 function started(start: OverviewStart): Shown {
   const { layout, set, isOpen, opened = [], closed = [] } = start;
   const world = worldOf(set);
-  const first: Shown = { layout, set, isOpen, world, seen: placed(layout, world), change: undefined, count: 0 };
+  const first: Shown = { layout, set, isOpen, world, seen: placed(layout, world), change: undefined, count: 0, hasChanged: false, isOpenedByHand: false, openedByHand: [] };
   return closed.reduce((shown, id) => withWorld(shown, withoutWindow(shown.world, id)), opened.reduce(withAppWindow, first));
 }
 
 export function useOverview(start: OverviewStart): Overview {
   const [shown, setShown] = useState(() => started(start));
+  const act = (next: (s: Shown) => Shown) => setShown(s => ({ ...next(s), hasChanged: true }));
 
   return {
     ...shown,
     at: placed(shown.layout, shown.world),
-    onLayout: layout => setShown(s => afresh({ ...s, layout, world: reopened(s.world) })),
-    onSet: set => setShown(s => afresh({ ...s, set, world: worldOf(set) })),
-    onOpenChange: isOpen => setShown(s => (isOpen ? withWorld({ ...s, isOpen }, reopened(s.world)) : { ...s, isOpen, change: undefined })),
-    onDesktop: desktop => setShown(s => afresh({ ...s, world: { ...s.world, desktop } })),
-    onOpenWindow: app => setShown(s => withAppWindow(s, app)),
-    onGoTo: id => setShown(s => ({ ...s, isOpen: false, change: undefined, world: inFront(s.world, id) })),
-    onClose: id => setShown(s => withWorld(s, withoutWindow(s.world, id))),
-    onMoveFront: () => setShown(s => {
+    onLayout: layout => act(s => afresh({ ...s, layout, world: reopened(s.world) })),
+    onSet: set => act(s => afresh({ ...s, set, world: worldOf(set) })),
+    onOpenChange: isOpen => act(s => (isOpen ? withWorld({ ...s, isOpen, isOpenedByHand: s.isOpenedByHand || !s.isOpen }, reopened(s.world)) : { ...s, isOpen, change: undefined })),
+    onDesktop: desktop => act(s => afresh({ ...s, world: { ...s.world, desktop } })),
+    onOpenWindow: app => act(s => {
+      const next = withAppWindow(s, app);
+      // The newest is in front.
+      return { ...next, openedByHand: [...s.openedByHand, next.world.order.at(-1)!] };
+    }),
+    onGoTo: id => act(s => ({ ...s, isOpen: false, change: undefined, world: inFront(s.world, id) })),
+    onClose: id => act(s => withWorld(s, withoutWindow(s.world, id))),
+    onMoveFront: () => act(s => {
       const front = s.world.order.filter(id => s.world.windows.some(w => w.id === id && w.desktop === s.world.desktop)).at(-1);
       // To the other side of the screen, and back.
       const across = ([x, y, w, h]: Rect): Rect => [SCREEN_W - x - w, y, w, h];

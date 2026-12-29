@@ -5,13 +5,14 @@
 import { useEffect, type FC } from "react";
 import { Column } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
-import { ShellSurface, surfacesHanded } from "@rouge-kit/react";
+import { ShellSurface } from "@rouge-kit/react";
 import { inputBegan } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
 import { DiskQuestion } from "./diskQuestion.tsx";
 import { QuestionCard } from "./questionCard.tsx";
 import { QuestionNotice } from "./questionNotice.tsx";
 import { useQuestion } from "./useQuestion.ts";
+import { whenHanded } from "./whenHanded.ts";
 
 //
 // Style.
@@ -46,26 +47,7 @@ const Said = tiwi.view`
 export const Questions: FC = () => {
   const { view, drawn, change, answer, refuse, close } = useQuestion();
   const drawing = view?.drawing;
-  useEffect(() => {
-    let isStanding = true;
-    // False is also said of another surface of the program that went meanwhile: ask again.
-    const ask = () => void surfacesHanded().then(({ isHanded }) => {
-      if (!isStanding) {
-        return;
-      }
-      if (isHanded) {
-        drawn(drawing!);
-      } else {
-        ask();
-      }
-    });
-    if (drawing !== undefined) {
-      ask();
-    }
-    return () => {
-      isStanding = false;
-    };
-  }, [drawing]);
+  useEffect(() => drawing === undefined ? undefined : whenHanded(() => drawn(drawing)), [drawing]);
 
   // Only what the compositor saw a person press is an answer (questionFlow.ts). A question that nobody
   // asked for, and a notice, have the keyboard once the key has led to them.

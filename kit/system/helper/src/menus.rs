@@ -8,9 +8,10 @@ mod reader;
 
 use std::time::Duration;
 
+pub(crate) use menu::unfilled;
 pub use reader::{Address, App, Ask, Begins, Menu, Task, Tell};
 
 /// How long an app has to answer, and the bus.
 pub const ANSWER: Duration = Duration::from_secs(1);
-/// What did not work is tried again after each of these, and then no more.
+/// What did not work is tried again after each of these. A reading then no more, unless the app says something.
 pub const PAUSES: [Duration; 4] = [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8)];
