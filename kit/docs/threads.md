@@ -368,8 +368,9 @@ need the native module to ask the main thread's loop for it.
   - the worker model's busy layer;
   - the inspect request `busy`, answered by the inspect interface's own threads. While a script
     holds the interface thread it still answers, with `busy`, `since`, `js_running_ms`, `shown`,
-    `gone` (the app's worker has ended), `unanswered_events`, `limit_ms`, and `stalls` (each
-    period past the limit, with its start and length).
+    `gone` (the app's worker has ended), `unanswered_events`, `inputs` (`key_up` and `release`: how
+    many keys let go and buttons released have reached the app's windows), `limit_ms`, and `stalls`
+    (each period past the limit, with its start and length).
 - The conformance group `busy` (`tests/conformance/run.py`) uses a press whose handler blocks
   for 3 s (`tests/bench/threads/main.tsx`). It checks that:
   - the busy state is noticed within the limit;
