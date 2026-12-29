@@ -970,6 +970,7 @@ def reached():
     sh(f"pkill -f {RUN}/dial.py; systemctl stop t2334-wire")
     for user in (A, B):
         sh(f"{person(user)} systemctl --user stop rouge-person-reached.service t2334-a t2334-b app-flatpak-{OTHER}-1.scope")
+        managed(user, f"/usr/bin/flatpak kill {APP}")
     sh("ip netns del g41 2>/dev/null; ip netns del t2334 2>/dev/null; ip netns del t2334v 2>/dev/null; ip link del t2334a 2>/dev/null")
     time.sleep(2)
     cable, far = card(CABLE), card(FAR_END)
@@ -1048,9 +1049,11 @@ def reached():
     time.sleep(3)
     got = [dial(REACH4, 6000) for _ in range(6)]
     check("a port that two apps hold, one without a yes, is not offered", got == ["refused"] * 6, got)
-    stop(A, "t2334-a")
-    time.sleep(3)
-    check("the other app alone listens on the port", listens(A, 6000))
+    # Its sandbox is in a scope of its own, which the unit's end does not reach.
+    managed(A, f"/usr/bin/flatpak kill {APP}")
+    held = lambda: sh(f"{person(A)} /usr/libexec/rouge-person-net/enter ss -Hltn 'sport = :6000' | wc -l")[1]
+    check("the other app alone listens on the port", wait(lambda: held() == "1", 15), held())
+    time.sleep(2)
     got = dial(REACH4, 6000)
     check("an app that takes the port of one with a yes is not reached", got == "refused", got)
 
@@ -1068,8 +1071,8 @@ def reached():
     for user in (A, B):
         for app in (APP, OTHER):
             say(user, app, "no")
-    stop(A, "t2334-a")
-    stop(B, "t2334-b")
+    for user in (A, B):
+        managed(user, f"/usr/bin/flatpak kill {APP}")
     sh(f"{person(A)} systemctl --user stop app-flatpak-{OTHER}-1.scope")
     sh("systemctl stop t2334-wire")
     sh(f"pkill -f {RUN}/dial.py")
