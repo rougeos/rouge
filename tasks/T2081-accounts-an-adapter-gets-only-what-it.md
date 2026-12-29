@@ -1,7 +1,7 @@
 ---
 id: T2081
 title: Accounts: an adapter gets only what it needs when it runs
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
@@ -67,3 +67,11 @@ Lean: 1
   - The board lists no task blocked on T2081.
 - 2026-12-29T06:30Z The decision index passed for all 418 records. Checked 50 local references, the owner’s exact quotation, both specs, the task board and whitespace. No runtime was changed or tested.
 - 2026-12-29T06:30Z checked: Record the answer about starting a fresh adapter process for each operation. Keep spec 19 and the adapter proposal consistent and separate settled access limits from open choices.
+- 2026-12-29T06:30Z D564 and the updated specifications landed on main in f8b8e667a5. Q547 tracks background connections and idle policy.
+- 2026-12-29T06:30Z done
+
+## Result
+
+An adapter process can serve the same app and source until idle. Each attempt gets a fresh channel. D564 records the choice and spec 19 separates it from the proposed access checks.
+
+Mail, files and calendars may need continuous updates. Q547 covers when a listener stays active and how the person can control it. This task delivered the design only.
