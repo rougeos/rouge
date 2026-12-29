@@ -16,13 +16,15 @@ not run, with why. Nothing is installed. A new check of this kind is a line in
 CHECKS, not a step of the workflow.
 """
 import concurrent.futures
+import fcntl
 import os
+import signal
 import subprocess
 import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-LIMIT = 240  # seconds for one check
+LIMIT = 600  # seconds for one check
 PY = ["python3", "-I", "-B"]
 
 
@@ -52,6 +54,9 @@ CHECKS = [
     # The absence list's own check: a clean image passes; a listed
     # element carried, a failed listing and a name that is no element fail.
     check("self-test of the product absence check", ["os/tools/product-absent", "self-test"]),
+    # The translator for 32-bit programs is off in an image (T2408): each way
+    # of turning it on, planted in a made-up root.
+    check("self-test of os/tools/translate-32-off", PY + ["os/tools/translate-32-off", "self-test"]),
     # Which keepers of the machine's secret an image carries (T260).
     check("self-test of os/tools/keepers-check", PY + ["os/tools/keepers-check", "self-test"]),
     # How long the keys of other people's app sources last (T1172).
@@ -110,6 +115,8 @@ CHECKS = [
     check("unit tests of the stick's text without a screen", ["python3", "-B", "os/tests/test_setup_screen_failed.py"]),
     # Every part of the accounts test has its row in the table (T1498).
     check("every part of the accounts test has a row in its table", ["python3", "-B", "os/tests/accounts.py", "check"]),
+    # And of the updates test (T2583).
+    check("every part of the updates test has a row in its table", ["python3", "-B", "os/tests/updates.py", "check"]),
     # What main may take from a branch's run instead of compiling it (T1491).
     check("self-test of os/tools/kit-module", PY + ["os/tools/kit-module", "self-test"]),
     # Which cache entries are deleted (T2107).
@@ -124,7 +131,7 @@ CHECKS = [
     check("self-test of os/tools/mac-firmware-check", PY + ["os/tools/mac-firmware-check", "self-test"]),
     check("self-test of os/tests/dev-start.py", PY + ["os/tests/dev-start.py", "self-test"]),
     # rouge-update's decisions (T262).
-    check("self-test of rouge-update", PY + ["os/files/update/rouge-update", "self-test"],
+    check("unit tests of rouge-update", PY + ["os/tests/rouge-update-unit.py"],
           timed=True),
     # Game mode: what it refuses, sets and gives back (T1955).
     check("self-test of rouge-game", PY + ["os/files/game-mode/rouge-game", "self-test"]),
@@ -135,6 +142,8 @@ CHECKS = [
           linux="needs Linux (seal-image refuses a Mac's architecture)"),
     # The comparison of a unit's locks with its process (test G22, T1692).
     check("self-test of os/tests/unit-locks-guest.py", PY + ["os/tests/test_unit_locks.py"]),
+    # The wait that the scripts inside a test's machine share (T2587).
+    check("self-test of os/tests/guest_lib.py's wait", PY + ["os/tests/test_guest_lib.py"]),
     # A wait takes the attempt asked for, and says when a rerun was never
     # queued (T2110), over recorded answers.
     check("self-test of os/tools/ci-wait", PY + ["os/tools/ci-wait", "self-test"]),
@@ -148,6 +157,8 @@ CHECKS = [
     check("self-test of the cannot-start screen (test_rouge_screen.py)", PY + ["os/tests/test_rouge_screen.py"]),
     # What rouge-cable-write writes for a card, and what it refuses (T2345).
     check("self-test of rouge-cable-write (test_cable_write.py)", PY + ["os/tests/test_cable_write.py"]),
+    # G46's own parts, with no machine (T2055).
+    check("self-test of the web link rows (test_links.py)", PY + ["os/tests/test_links.py"]),
     # GitHub refuses a workflow with a step's script over 21,000 characters.
     check("no step of base.yml is too long for GitHub",
           PY + ["os/tools/workflow-step-length", ".github/workflows/base.yml"]),
@@ -176,10 +187,28 @@ def run(entry):
     return passed, "\n".join(said), time.monotonic() - started
 
 
+def in_turn():
+    """On a Mac, where many agents check at once, one check at a time: together they take longer than one after
+    the other, and tests run out of time. Returns the lock, held until it is closed."""
+    git = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+    if sys.platform != "darwin" or git.returncode:
+        return None
+    lock = open(os.path.join(git.stdout.strip(), "check-sources.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("check-sources: waits for the one that runs", file=sys.stderr, flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
 def main():
     if sys.argv[1:]:
         print(__doc__, file=sys.stderr)
         return 2
+    # A shell gives what it starts in the background an ignored SIGINT, which the tests that send one would inherit.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    lock = in_turn()  # noqa: F841 (held until the end)
     started, failed, left = time.monotonic(), [], 0
     here = [c for c in CHECKS if not (c[2] and sys.platform != "linux")]
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(CHECKS)) as pool:

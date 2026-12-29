@@ -184,11 +184,11 @@ class Rules(unittest.TestCase):
         # One that does end what it runs, as the real one.
         self.put("bin/timeout", f"#!{sys.executable}\nimport subprocess, sys\n"
                  "try:\n    sys.exit(subprocess.run(sys.argv[4:], timeout=float(sys.argv[3])).returncode)\n"
-                 "except subprocess.TimeoutExpired:\n    sys.exit(124)\n")
-        began = time.monotonic()
+                 f"except subprocess.TimeoutExpired:\n    open({os.path.join(self.t, 'held')!r}, 'a').write('x')\n    sys.exit(124)\n")
         asked = self.word()
-        # Without the limit it would stand for ever: a busy machine may take its time.
-        self.assertLess(time.monotonic() - began, 20)
+        # Counted, not timed: a busy computer is slow at everything else.
+        with open(os.path.join(self.t, "held")) as f:
+            self.assertEqual(f.read(), "x")
         self.assertNotIn("setfont", asked)
         status, started, asked = self.run_rules("not-new")
         self.assertGreater(started.count("rouge-greeter.service"), 1)

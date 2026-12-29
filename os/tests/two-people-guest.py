@@ -22,6 +22,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
+
 RUN = "/run/g27"
 ME = f"{RUN}/two-people-guest.py"
 A, B = "g27a", "g27b"
@@ -293,10 +296,11 @@ def crash_front():
     the sign-in screen comes and A stays behind."""
     before = greeter_starts()
     crash(B)
-    time.sleep(3)
+    # The new compositor runs before its session is in front again.
+    back = guest_lib.wait_for(lambda: (running(B), front(), session(B).get("Active"), greeter_starts()),
+                              lambda s: s[:3] == (True, "tty9", "yes"))
     check("B's session starts again in front, and no sign-in screen came between",
-          running(B) and front() == "tty9" and wait(lambda: session(B).get("Active") == "yes", 5)
-          and greeter_starts() == before, where())
+          back and back.state[3] == before, f"{back} {where()}")
     for _ in range(4):
         if out(f"systemctl is-failed {unit(B)}") == "failed":
             break

@@ -162,3 +162,9 @@ depends:
     depends:
       (>):
       - nvidia/stack.bst
+# The translator for 32-bit programs (task T2408), which nothing starts:
+# TEST image only (os/files/product-absent).
+- arch == "x86_64":
+    depends:
+      (>):
+      - rouge/translate-32.bst

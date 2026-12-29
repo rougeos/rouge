@@ -18,6 +18,10 @@
 #   entries one by one (`!home;!host`) would leave every other entry an app
 #   asks for. The file is written by this build's own Flatpak, so that its
 #   syntax is the one that Flatpak reads.
+#   And three variables, by which Qt's and KDE's apps take our font and colors
+#   (T2534, desktop/portal/docs/gtk-style.md): KDE's theme, its settings asked
+#   of the portal, and the folder with our file of them, which a sandbox sees
+#   read-only under /run/host/user-share/icons.
 # - An override of its own for each app of ours that needs no folder
 #   (no-folders.list, T701): the same reset with nothing given back.
 #   Flatpak applies a system's overrides for one app after those for all
@@ -78,14 +82,20 @@ config:
     t="$(mktemp -d)"
     HOME="$t" FLATPAK_USER_DIR="$t/user" FLATPAK_SYSTEM_DIR="$t/system" FLATPAK_CONFIG_DIR="$t/etc" \
       flatpak override --user --nofilesystem=host:reset --filesystem='~/user' \
-        --filesystem=xdg-config/gtk-4.0/gtk.css:ro --filesystem=xdg-config/gtk-3.0/gtk.css:ro
+        --filesystem=xdg-config/gtk-4.0/gtk.css:ro --filesystem=xdg-config/gtk-3.0/gtk.css:ro \
+        --env=QT_QPA_PLATFORMTHEME=kde --env=PLASMA_INTEGRATION_USE_PORTAL=1 \
+        --env=XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg
     cp "$t/user/overrides/global" global-override
     rm -rf "$t"
     cat global-override
     # Exactly the reset, the host entry it implies, ~/user and the two style
-    # files, read only; the reset first.
-    test "$(grep -c . global-override)" = 2
+    # files, read only, the reset first; and the three variables. Six lines.
+    test "$(grep -c . global-override)" = 6
     grep -qx '\[Context\]' global-override
+    grep -qx '\[Environment\]' global-override
+    grep -qx 'QT_QPA_PLATFORMTHEME=kde' global-override
+    grep -qx 'PLASMA_INTEGRATION_USE_PORTAL=1' global-override
+    grep -qx 'XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg' global-override
     fs="$(sed -n 's/^filesystems=//p' global-override)"
     case "$fs" in '!host:reset;'*) ;; *) echo "the reset is not first: $fs"; exit 1 ;; esac
     test "$(printf '%s' "$fs" | tr ';' '\n' | grep . | LC_ALL=C sort | tr '\n' ' ')" = '!host !host:reset xdg-config/gtk-3.0/gtk.css:ro xdg-config/gtk-4.0/gtk.css:ro ~/user '

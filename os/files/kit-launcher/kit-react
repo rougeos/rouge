@@ -11,7 +11,7 @@
 # the app's bundle. Nothing of the user's picks what code runs: the
 # environment's NODE_* and LD_* variables are cleared, and so are
 # KIT_SYSTEM_HELPER and KIT_SYSTEM_TOOLS, which in a checkout name another
-# helper and other sound tools for it (kit/system/README.md); the module and
+# helper and other sound tools for it (desktop/system/README.md); the module and
 # the fonts are set here whatever the environment says, and the app's folder
 # must be one directly under /usr/lib/rouge/apps. Building and dev mode are
 # not on the image (kit's own checkout has them).

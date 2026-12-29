@@ -995,7 +995,7 @@ mod tests {
 
     #[test]
     fn refuses_every_invalid_dsp_json_fail_closed() {
-        let nine_bands = vec![
+        let nine_bands = [
             r#"{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": 0}"#;
             MAX_EQ_BANDS + 1
         ]

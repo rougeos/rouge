@@ -17,9 +17,10 @@ use calls::Calls;
 use messages::{Call, Error, Kind, Maker, NameFrom, Now, Permission, Question, Recording, Said, Start};
 use others::{About, Kept, Others, While};
 use questions::{End, For, Questions, Times};
-use rouge_peer::{write_message, ReadError, Slots};
+use rouge_peer::{has_left, write_message, ReadError, Slots};
 use std::collections::BTreeMap;
 use std::net::Shutdown;
+#[cfg(test)]
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
@@ -128,7 +129,7 @@ fn need(start: &Start, kept: &Kept) -> Need {
 /// The question about an app and these words, from who it is from. Not known:
 /// nobody confirmed it.
 fn question(kind: Kind, app: &str, words: &[String], token: Option<String>, about: Option<About>) -> Question {
-    let nobody = About { name: None, name_from: None, title: None, maker: Maker::NotConfirmed, publisher: None, running: false, reasons: Vec::new() };
+    let nobody = About { name: None, name_from: None, title: None, maker: Maker::NotConfirmed, publisher: None, is_packaged_by_source: None, running: false, reasons: Vec::new() };
     let about = about.unwrap_or(nobody);
     let is_confirmed = about.maker != Maker::NotConfirmed;
     let mut risks = Vec::new();
@@ -148,6 +149,7 @@ fn question(kind: Kind, app: &str, words: &[String], token: Option<String>, abou
         source: about.title.unwrap_or_default(),
         maker: about.maker,
         publisher: about.publisher.filter(|_| about.maker == Maker::Confirmed),
+        is_packaged_by_source: about.is_packaged_by_source,
         risks,
         running: about.running,
         token,
@@ -155,7 +157,7 @@ fn question(kind: Kind, app: &str, words: &[String], token: Option<String>, abou
             .iter()
             .map(|word| Permission {
                 word: word.clone(),
-                on: is_confirmed && kind != Kind::Alone && word != messages::MICROPHONE,
+                on: kind != Kind::Alone && (word == messages::REAUTHENTICATION || (is_confirmed && word != messages::MICROPHONE)),
                 reason: about.reasons.iter().find(|r| r.word == *word).map(|r| r.text.clone()),
             })
             .collect(),
@@ -517,14 +519,6 @@ fn running_time() -> i64 {
     // SAFETY: a timespec of ours; this clock is always there.
     unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
     t.tv_sec
-}
-
-/// Whether the other end is closed. One that only said it will send no more
-/// is still there.
-fn has_left(s: &UnixStream) -> bool {
-    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
-    // SAFETY: one pollfd, for a descriptor that is open; it does not wait.
-    unsafe { libc::poll(&mut p, 1, 0) > 0 && p.revents & (libc::POLLHUP | libc::POLLERR) != 0 }
 }
 
 fn begin() -> Result<std::io::Error, String> {

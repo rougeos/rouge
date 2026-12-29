@@ -1,14 +1,15 @@
-# The boot loader, systemd-boot, with one patch of ours (task T2351): its entry
-# for a Windows beside our system always starts it by way of the firmware, so
-# that Windows finds the same start every time (os/patches/systemd, with its
-# NOTICE, D423; the row in os/docs/upstream.md; os/docs/install.md).
+# The boot loader, systemd-boot, with one patch of ours (tasks T2351, T2493):
+# its entry for a Windows always starts it by way of the firmware, so that
+# Windows finds the same start every time, and it lists a Windows on another
+# disk too (os/patches/systemd, with its NOTICE, D423; the row in
+# os/docs/upstream.md; os/docs/install.md).
 #
 # It takes the place of freedesktop-sdk's, file for file, in every image, also
 # where there is no Windows: one loader is signed (os/tools/seal-image) and
 # tested. So this element depends on theirs, to be staged after it, and may
 # write over that one file. Nothing else of systemd is ours.
 #
-# The version is systemd's and a number of ours: 261.5-1. That is newer than
+# The version is systemd's and a number of ours: 261.5-2. That is newer than
 # 261.5 and older than 261.6 for bootctl and for os/files/stop/shared-efi,
 # which replace a loader by its version alone. Raise the number with each
 # change of the patch or of an option here, or computers keep the one before.
@@ -61,7 +62,7 @@ environment-nocache:
 
 variables:
   theirs: '261.5'
-  ours: '%{theirs}-1'
+  ours: '%{theirs}-2'
   build-dir: _builddir
   loader-dir: '%{indep-libdir}/systemd/boot/efi'
   (?):

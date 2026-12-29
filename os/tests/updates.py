@@ -97,6 +97,9 @@ the virt-firmware package (as os/tests/integrity.py).
         --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]] \
         [--sequence NAME=TAG[?][,TAG[?]...]]... [--install] [--cuts A,B,C [--seed S]]
         [--room T1,T2,T3] [--back WORKS,LEFT,LATER]
+    os/tests/updates.py check | matrix | script --part P | args --part P | wanted
+        [--fail true|false] [--measure true|false] [--parts JSON]
+        (the table of the parts, for updates.yml)
 """
 import argparse
 import base64
@@ -1728,7 +1731,7 @@ def t_signers():
             person_times.cut(v, "the firmware is asked to refuse a start file")
             v.send("\nsystemctl reboot\n")
             p, _ = v.wait([r"Access [Dd]enied|Security Violation", vmtest.LOGIN], 300, since=mk)
-            said = " ".join(v.text()[mk:][-400:].split())
+            said = " ".join(v.text(mk)[-400:].split())
             V.note("K3", "refused by the firmware",
                    who.get("EFI/Linux/rouge-old-test.efi") == first and p is not None and p != vmtest.LOGIN,
                    f"by hand: {who.get('EFI/Linux/rouge-old-test.efi')} of generation 1 asked once: {said}")
@@ -2671,9 +2674,13 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
         rc, out = v.run(write, timeout=300)
         note(rc == 0 and '"wrote": ["PK"]' in out and '"setup_mode": false' in out,
              f"write: what was already as wanted is left, the platform key is written: {out[:600]}")
-        # ops.log is the account service's own record, written as it pleases.
+        # ops.log is the account service's own record, written as it pleases;
+        # the start screen's marks are empty files; the audit record passes
+        # where no private key is in it.
         rc, out = v.run("find /var /run /tmp /etc /boot /dev/shm -xdev -type f -newer /var/tmp/mark "
-                        "! -path '*/journal/*' ! -path /run/rouge/accounts/ops.log 2>/dev/null; true")
+                        "! -path '*/journal/*' ! -path /run/rouge/accounts/ops.log "
+                        "! \\( -path '/run/rouge-*' -empty \\) ! -path /var/log/audit/audit.log 2>/dev/null; "
+                        "grep -l 'PRIVATE KEY' /var/log/audit/audit.log 2>/dev/null; true")
         note(not out.strip(), f"no file but the system's records was written meanwhile: {out.strip()[:600] or 'none'}")
         v.poweroff()
         m.stop()
@@ -4227,7 +4234,7 @@ def t_install_windows():
         p, _ = v.wait([OTHER_SAYS, vmtest.LOGIN], 300, since=mark)
         if p == OTHER_SAYS:
             person_times.cut(v, "this restart is to end in the other system")
-        text = re.sub(r"\x1b\[[0-9;=]*[A-Za-z]", " ", v.text()[mark:])
+        text = re.sub(r"\x1b\[[0-9;=]*[A-Za-z]", " ", v.text(mark))
         shown, begun = "Boot in 5s" in text, re.findall(r"BdsDxe: starting (Boot[0-9A-F]{4})", text)
         note("Windows by default: a restart", p == OTHER_SAYS and shown and begun[:2] == ["Boot0077", "Boot0078"],
              f"the firmware starts {begun}, ours first and then the other system by its own entry; our list was shown before: {shown}; it says: {p}")
@@ -4351,7 +4358,7 @@ def reboot_until_login(v, timeout=600):
         return False, 0
     v.login(60)
     v.run(INSECURE)
-    return True, v.text()[mk:].count("BdsDxe: starting")
+    return True, v.text(mk).count("BdsDxe: starting")
 
 
 def first_version(v, ev):
@@ -4802,7 +4809,7 @@ def t_trial_panic():
         person_times.cut(v, "the version that starts panics")
         v.send("\nsystemctl reboot\n")
         ok &= went_back(v, a, mk, 600)
-        tries = v.text()[mk:].count("Kernel panic - not syncing")
+        tries = v.text(mk).count("Kernel panic - not syncing")
         ev.append(f"back after {time.time() - t0:.0f} s and {tries} panics")
         ok &= tries == 3 and trial_end(v, a, x, ev, "after going back")
         rc, out = v.run("rouge-update --auto 2>&1", timeout=600)
@@ -4918,7 +4925,7 @@ def t_trial_never():
         person_times.cut(v, "the version that starts never gets good")
         v.send("\nsystemctl reboot\n")
         ok &= went_back(v, a, mk, 900)
-        restarts = v.text()[mk:].count("the start is not good in time")
+        restarts = v.text(mk).count("the start is not good in time")
         ev.append(f"back after {time.time() - t0:.0f} s and {restarts} restarts at the deadline")
         ok &= restarts == 3 and trial_end(v, a, x, ev, "after going back")
         # On a later try: `back` while on trial.
@@ -4975,6 +4982,14 @@ def without_kernel(text):
     return re.sub(r"\[ *\d+\.\d{6}\] .*\n", "", text.replace("\r", ""))
 
 
+def stick_lines(tid, text):
+    """[(check, "ok" or "FAIL", what was seen)] of a stick's script. Two of its
+    lines can stand in one: a line of the kernel's that began within ours went
+    with the end of ours."""
+    line = rf"{tid} ([a-z][a-z0-9 :']*?) (ok|FAIL): "
+    return re.findall(rf"{line}(.*?)(?={re.sub(r'[(](?![?])', '(?:', line)}|$)", text, re.M)
+
+
 def stick_says(V, tid, m, seconds, first=None):
     """Start the stick M, and note what its script says until it ends and
     switches the machine off -> what the script said."""
@@ -4983,7 +4998,7 @@ def stick_says(V, tid, m, seconds, first=None):
         first(v)
     v.wait(f"{tid} end", seconds)
     text = without_kernel(v.text())
-    for key, good, what in re.findall(rf"{tid} ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
+    for key, good, what in stick_lines(tid, text):
         V.note(tid, key, good == "ok", f"{key}: {what}")
     end = time.time() + 180
     while v.alive() and time.time() < end:
@@ -5284,8 +5299,181 @@ def t_stick():
            "pass" if V.passed("I9") else "fail", "\n".join(V.ev["I9"]))
 
 
-def main():
-    global A
+# --- the parts --------------------------------------------------------------
+# The one table of the parts (task T2583, as accounts.py's). A part is one
+# row and one job of updates.yml, in the table's order: its name, what the
+# job starts its program with, the test IDs the verdict wants from it, and
+# the job's runner and time limit. updates.yml asks this file for its matrix
+# (`matrix`), each job's program and arguments (`script`, `args`) and the
+# verdict's wanted list (`wanted`); `check` fails a part without a row and a
+# row without a part (lint). What images a part needs is the workflow's.
+
+class Part:
+    def __init__(self, name, args, ids, script="updates.py", measured_args=(), measured_ids=(),
+                 only_with_fail=False, runner="ubuntu-24.04", minutes=115):
+        self.name, self.args, self.ids, self.script = name, tuple(args), tuple(ids), script
+        # Added, before the others, when the run measures (M tests).
+        self.measured_args, self.measured_ids = tuple(measured_args), tuple(measured_ids)
+        # A job, and wanted, only when the run has its F tests (`fail`).
+        self.only_with_fail = only_with_fail
+        # Longest part measured: 38 min (IG). The limit is three times that, rounded.
+        self.runner, self.minutes = runner, minutes
+
+
+def numbered(prefix, first, last):
+    return tuple(f"{prefix}{i}" for i in range(first, last + 1))
+
+
+TABLE = [
+    # Images that do not boot.
+    Part("F", ("--fail", "hang"), ("F-hang",), only_with_fail=True),
+    Part("FN", ("--fail", "noroot"), ("F-noroot",), only_with_fail=True),
+    # S: A, B, C, then A's files under another manifest (the case found on
+    # hardware); the same with A's own manifest; and A, B, then A's files
+    # again while A is still the rollback (observed only).
+    Part("MS", ("--sequence", "ABCA=ours,kernel-zstd,a2", "--sequence", "ABCA-same-manifest=ours,kernel,a",
+                "--sequence", "ABA=ours,a2?,a?"),
+         ("S-ABCA", "S-ABCA-same-manifest", "S-ABA"),
+         measured_args=("--measure", "ours,kernel"), measured_ids=("M-ours", "M-kernel")),
+    # R1 to R4: room for an update with dev signed in (task T262), in a job
+    # of their own (T1491).
+    Part("R", ("--room", "ours,kernel,kernel"), numbered("R", 1, 4)),
+    # rouge-install (task T214): A run as the installer.
+    Part("I", ("--install",), numbered("I", 1, 3)),
+    # The computer's start-up keys, on firmware with none (task T2361).
+    Part("IK", ("--enroll",), ("I10", "I20")),
+    Part("IC", ("--install-cuts",), numbered("I", 4, 8)),
+    Part("IG", ("--install-beside", "--stick-second", "out/stick.raw"), numbered("I", 15, 18)),
+    Part("IW", ("--install-windows",), ("I19",)),
+    Part("IS", ("--stick", "out/stick.raw", "--stick-nolist", "out/nolist.raw"), ("I9",)),
+    # Power cuts (task T270): 2 after a switch, 3 after a rollback, 3 inside
+    # the finalize, 3 as rouge-update counts what it staged.
+    Part("P", ("--cuts", "2,3,3,3"), ("P-b", "P-c", "P-a", "P-d")),
+    # After going back (task T265): the tag the machine follows moves to ours
+    # (the version that works), two (the one gone back from), then a (a later
+    # one: A's image, gone from the disk by then); B7 then moves it to v20,
+    # v10 (older) and v30 (later), and names v15 by hand with --to.
+    Part("B", ("--back", "ours,two,a", "--order", "v20,v10,v30,v15"), numbered("B", 1, 7)),
+    # A hardware variant's boot bundle (T261), a program of its own.
+    Part("E", ("--cuts", "5"), ("E-bundle", "C-cuts"), script="esp-pieces.py"),
+    # A version that may not be skipped (task T1489).
+    Part("ST", ("--between", "between,newest,later"), numbered("ST", 1, 3)),
+    # A version on trial, and signatures (task T1546), in a part with room
+    # that every run has.
+    Part("G", ("--trial", "good", "--signature", "two"), ("G1", "G8") + numbered("TS", 1, 4)),
+    Part("GF", ("--trial", "failed"), numbered("G", 4, 7) + ("G9",)),
+    Part("GP", ("--trial", "panic"), ("G2",)),
+    Part("GN", ("--trial", "never"), ("G3",)),
+    Part("K", ("--signers",), numbered("K", 1, 5)),
+]
+PARTS = {p.name: p for p in TABLE}
+# The options that say where a run finds its things, not what it runs.
+COMMON_OPTIONS = ("--help", "--disk", "--keys", "--layout", "--out", "--part", "--seed")
+ASKS = ("check", "matrix", "script", "args", "wanted")
+
+
+def run_parts(fail, asked=""):
+    """The parts of a run. `asked` is the input `parts` of a run by hand, a
+    JSON list; without it every part, the F parts only when `fail`."""
+    if not asked:
+        return [p for p in TABLE if fail or not p.only_with_fail]
+    return [PARTS[name] for name in json.loads(asked)]
+
+
+def matrix(fail, asked=""):
+    return {"include": [{"part": p.name, "runner": p.runner, "minutes": p.minutes}
+                        for p in run_parts(fail, asked)]}
+
+
+def part_args(name, measure):
+    p = PARTS[name]
+    return (p.measured_args if measure else ()) + p.args
+
+
+def wanted(fail, measure, asked=""):
+    """The test IDs a run must have one result of each for, in the table's order."""
+    picked = json.loads(asked) if asked else None
+    return [i for p in TABLE
+            if (picked is None or p.name in picked) and (fail or not p.only_with_fail)
+            for i in (p.measured_ids if measure else ()) + p.ids]
+
+
+def part_of(a):
+    """The part of a run given no --part (a run by hand): the first row whose
+    first option is set."""
+    for p in TABLE:
+        option = p.args[0]
+        value = getattr(a, option[2:].replace("-", "_"), None)
+        if p.script == "updates.py" and value and (option != "--trial" or value == p.args[1]):
+            return p.name
+    return "MS"
+
+
+def table_faults():
+    faults = [f"the part {n} has two rows" for n in sorted({p.name for p in TABLE if PARTS[p.name] is not p})]
+    ids = [i for p in TABLE for i in p.ids + p.measured_ids]
+    faults += [f"the test ID {i} is in two rows" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    actions = [a for a in parser()._actions if a.option_strings]
+    options = {o for a in actions for o in a.option_strings if o.startswith("--")}
+    used = set()
+    for p in TABLE:
+        if not p.ids:
+            faults.append(f"the part {p.name} has no test IDs")
+        given = [a for a in p.measured_args + p.args if a.startswith("--")]
+        path = os.path.join(HERE, p.script)
+        if not os.path.isfile(path):
+            faults.append(f"the row {p.name} has no part: there is no {p.script}")
+            continue
+        if p.script == "updates.py":
+            used.update(given)
+            known = options
+        else:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            known = {o for o in given if f'"{o}"' in text}
+        if not given:
+            faults.append(f"the row {p.name} has no part: it starts {p.script} with no option")
+        faults += [f"the row {p.name} has no part: {p.script} has no {o}" for o in given if o not in known]
+    faults += [f"a part without a row: no row starts updates.py with {o}"
+               for o in sorted(options - used - set(COMMON_OPTIONS))]
+    for a in actions:
+        if "--trial" in a.option_strings:
+            tried = {p.args[1] for p in TABLE if p.script == "updates.py" and p.args[:1] == ("--trial",)}
+            faults += [f"a part without a row: no row starts updates.py with --trial {c}"
+                       for c in a.choices if c and c not in tried]
+            faults += [f"the row with --trial {c} has no part" for c in sorted(tried - set(a.choices))]
+    with open(os.path.join(ROOT, ".github", "workflows", "updates.yml"), encoding="utf-8") as f:
+        named = set(re.findall(r'"\$PART" = (\w+)', f.read()))
+    faults += [f"a part without a row: updates.yml names {n}" for n in sorted(named - set(PARTS))]
+    return faults
+
+
+def ask(argv):
+    """The table's answers, for updates.yml and the lint."""
+    ap = argparse.ArgumentParser()
+    ap.add_argument("question", choices=ASKS)
+    ap.add_argument("--fail", default="true", choices=["true", "false"])
+    ap.add_argument("--measure", default="true", choices=["true", "false"])
+    ap.add_argument("--part")
+    ap.add_argument("--parts", default="", help="the input `parts` of a run by hand")
+    a = ap.parse_args(argv)
+    fail, measure = a.fail == "true", a.measure == "true"
+    if a.question == "check":
+        faults = table_faults()
+        print("\n".join(faults) or f"{len(TABLE)} parts, each with its row")
+        return 1 if faults else 0
+    if a.question == "matrix":
+        print(json.dumps(matrix(fail, a.parts), separators=(",", ":")))
+    elif a.question == "script":
+        print(PARTS[a.part].script)
+    elif a.question == "args":
+        print(" ".join(part_args(a.part, measure)))
+    else:
+        print(" ".join(wanted(fail, measure, a.parts)))
+    return 0
+
+
+def parser():
     ap = argparse.ArgumentParser()
     ap.add_argument("--disk", required=True)
     ap.add_argument("--keys", required=True)
@@ -5333,7 +5521,14 @@ def main():
                     help="K1 to K5: a withdrawn signing key (task T1937). Needs the tags a, two, three, panic, old and liar; "
                          "a is of generation 1, two, three and panic of generation 2 with the notice, old of 1")
     ap.add_argument("--part", help="the workflow's job, which names this run's person-times result (PT-<part>)")
-    A = ap.parse_args()
+    return ap
+
+
+def main():
+    global A
+    if sys.argv[1:2] and sys.argv[1] in ASKS:
+        sys.exit(ask(sys.argv[1:]))
+    A = parser().parse_args()
     person_times.install(vmtest)
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
@@ -5407,7 +5602,7 @@ def main():
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
     # One id a job (the workflow's parts), so that the merged report keeps each.
-    part = A.part or ("I" if A.install else "IK" if A.enroll else "IC" if A.install_cuts else "IG" if A.install_beside else "IW" if A.install_windows else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GF" if A.trial == "failed" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "K" if A.signers else "MS")
+    part = A.part or part_of(A)
     record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]

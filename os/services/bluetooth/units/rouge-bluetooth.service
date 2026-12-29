@@ -16,6 +16,9 @@ After=rouge-bluetooth.socket
 # Requires= and no AssertPathIsMountPoint=.
 Wants=rouge-machine-area.service
 After=rouge-machine-area.service
+# Its folder there would hold the area open when that is closed. It comes back
+# with BlueZ, or at the next call.
+PartOf=rouge-machine-area.service
 # Without this line, five quick failures leave the service and its socket
 # down until the next start of the machine.
 StartLimitIntervalSec=0
@@ -85,3 +88,5 @@ MemorySwapMax=0
 TasksMax=60
 Restart=on-failure
 RestartSec=1
+RestartSteps=3
+RestartMaxDelaySec=5

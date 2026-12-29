@@ -31256,8 +31256,8 @@ def material_shared(renderer, target, work):
         # A blur that reads one that waited and got no picture: it reads it without, in that
         # very frame. Two apart and one over the first, against the two with no material. The
         # two have the one even color behind them that a material with no blur has (fill.rs).
-        # (Only a picture of that frame can say so. On a slow machine another is drawn before it is
-        # taken: then the scene is set again, twice at most.)
+        # (Only a picture of that frame can say so: in a later one the blurs may have been tried again.
+        # On a slow machine another is drawn before it is taken: then the scene is set again, twice at most.)
         for left in (2, 1, 0):
             over = opened(200, 160)
             place(over[1], 160, 160)
@@ -31283,7 +31283,7 @@ def material_shared(renderer, target, work):
             colors = {bytes(r[x * 4:x * 4 + 3]) for r in inside(got, 540, 90)[10:150] for x in range(10, 190)}
             even = tuple(16 + v * 239 / 255 for v in EVEN)
             is_right = is_same and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and len(colors) == 1 and close(tuple(*colors), even, 2)
-            is_told = drawn == 1 or left == 0 or not is_right
+            is_told = drawn == 1 or left == 0
             if is_told:
                 say(is_right and drawn == 1,
                     f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "

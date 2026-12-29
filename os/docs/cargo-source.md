@@ -84,11 +84,10 @@ Registering the plugin moves no cache key: `bst show --deps all` of `oci/image.b
 
 ## Tests
 
-`os/tests/cargo_vendor.py` needs no network: the digest, the source table, the staged config, and BuildStream itself on a throwaway project (track, fetch in a fresh cache, checkout, a fetch with a wrong ref that must fail, and a lock file that moved while the ref did not, in a cache that holds the old ref's crates; that last one needs `git`). It runs where BuildStream and cargo are installed, for example the builder image:
+`os/tests/cargo_vendor.py` needs no network: the digest, the source table, the staged config, and BuildStream itself on a throwaway project (track, fetch in a fresh cache, checkout, a fetch with a wrong ref that must fail, and a lock file that moved while the ref did not, in a cache that holds the old ref's crates; that last one needs `git`). `base.yml`'s x86_64 image job runs it in the builder image, and fails when a test is skipped. The same here:
 
 ```sh
-podman run --rm --privileged --device /dev/fuse -v "$PWD/os:/src" -w /src \
-  <the image in os/tools/bst> python3 -B -m unittest tests/cargo_vendor.py
+BST_COMMAND=python3 os/tools/bst -B -m unittest -v tests/cargo_vendor.py
 ```
 
 ## How the plugin was written

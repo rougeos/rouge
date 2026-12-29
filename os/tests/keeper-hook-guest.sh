@@ -29,10 +29,8 @@ area_open() { mountpoint -q /var/lib/rouge/area && echo open || echo closed; }
 holders() { echo "== who holds the area, $1:"; python3 -I /run/area-holders.py 2>&1; }
 stop_all() {
     [ -n "${seen:-}" ] || { seen=1; holders "with every service running"; }
-    # rouge-bluetooth asks for BlueZ again as soon as that is gone, and BlueZ,
-    # started again, holds the area.
-    systemctl stop NetworkManager.service rouge-network.socket rouge-network.service rouge-accounts.service \
-        rouge-bluetooth.socket rouge-bluetooth.service bluetooth.service || return 1
+    # BlueZ, rouge-bluetooth and rouge-network stop with the area (PartOf=).
+    systemctl stop NetworkManager.service rouge-accounts.service || return 1
     holders "with these services stopped"
     systemctl stop rouge-machine-area.service && [ ! -e /dev/mapper/rouge-machine-area ]
 }

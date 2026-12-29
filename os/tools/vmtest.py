@@ -337,9 +337,11 @@ class VM:
             self.qmp("object-del", id=f"{name}-rate")
 
     # -- console ----------------------------------------------------------
-    def text(self):
+    def text(self, since=0):
+        """The console's output, from the place that mark() gave: a mark counts
+        bytes, so it is not a place in this text, whose letters may be longer."""
         with self.lock:
-            return self.buf.decode("utf-8", "replace")
+            return self.buf[since:].decode("utf-8", "replace")
 
     def mark(self):
         """Position in the console output, for wait(since=...)."""
