@@ -166,7 +166,7 @@ pub enum Launch {
     },
 }
 
-fn given_paths<S: Serializer>(paths: &[OsString], serializer: S) -> Result<S::Ok, S::Error> {
+pub(crate) fn given_paths<S: Serializer>(paths: &[OsString], serializer: S) -> Result<S::Ok, S::Error> {
     #[derive(Serialize)]
     #[serde(untagged)]
     enum Given<'a> {

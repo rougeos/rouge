@@ -874,6 +874,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
+    if !p.disabled {
+        e = crate::carried::offered(e, p);
+        e = crate::carried::taken(e, id, p);
+    }
     e = crate::range::range_control(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
     // `group-active:`: this element's fill and border while a group around it is pressed

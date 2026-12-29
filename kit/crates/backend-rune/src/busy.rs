@@ -446,6 +446,7 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
         | Event::LongPress { .. }
         | Event::Action { .. }
         | Event::Context { .. }
+        | Event::Drop { .. }
         | Event::Row { .. }
         | Event::Key { .. }
         | Event::KeyDown { .. }
