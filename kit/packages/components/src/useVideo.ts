@@ -18,8 +18,9 @@ interface VideoHost {
   videoClose(id: number): void;
 }
 
-/** `unsupported`: no kind of video that may play here, or no player on this computer. `unreadable`: the
- *  file cannot be read, or is broken. */
+/** `unsupported`: no kind of video that may play here, no player or decoder on this computer, or the
+ *  app's share of the system's decoder is in use. `unreadable`: the file cannot be read or is broken, or
+ *  the decoder ended in the middle. */
 export type VideoState = "opening" | "ready" | "ended" | "unsupported" | "unreadable";
 
 interface VideoNow {

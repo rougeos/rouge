@@ -194,6 +194,9 @@ pub struct Stream {
     files: VecDeque<OwnedFd>,
     pools: Vec<Pool>,
     ready: VecDeque<Output>,
+    /// Pictures from before a seek, to be released once all that was read with them was seen: a slot that
+    /// comes twice is told then too.
+    stale: Vec<Picture>,
     /// Packets sent and not yet taken.
     ahead: usize,
     number: u32,
@@ -228,6 +231,7 @@ impl Stream {
             files: VecDeque::new(),
             pools: Vec::new(),
             ready: VecDeque::new(),
+            stale: Vec::new(),
             ahead: 0,
             number: 0,
             awaited: None,
@@ -457,6 +461,9 @@ impl Stream {
             }
         };
         self.input.drain(..used);
+        for picture in std::mem::take(&mut self.stale) {
+            self.release(&picture);
+        }
         // No message brings more than one descriptor, and a descriptor comes with its message's first byte.
         if self.files.len() > protocol::POOLS_MAX {
             return Err(Fail::Broken("descriptors that nothing asked for"));
@@ -488,7 +495,7 @@ impl Stream {
                 places(&picture, pool.slot_size)?;
                 pool.held |= 1 << picture.slot;
                 if is_stale {
-                    self.release(&picture);
+                    self.stale.push(picture);
                 } else {
                     self.ready.push_back(Output::Picture(picture));
                 }

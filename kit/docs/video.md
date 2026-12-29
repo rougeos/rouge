@@ -15,7 +15,7 @@ A packaged app that plays sound says so: `"playsSound": true` in its `kit` secti
 
 | Field | What it is |
 | --- | --- |
-| `state` | `opening`, then `ready` (the first picture is shown) and `ended` (at the end, paused there). `unsupported`: no kind of video that may play here, or no player on this computer. `unreadable`: the file cannot be read or is broken |
+| `state` | `opening`, then `ready` (the first picture is shown) and `ended` (at the end, paused there). `unsupported`: no kind of video that may play here, no player or decoder on this computer, or the app's share of the system's decoder is in use. `unreadable`: the file cannot be read or is broken, or the decoder ended in the middle |
 | `isPlaying` | whether it is playing. False at the start and at the end |
 | `duration` | in seconds, once ready; `undefined` when the file does not say |
 | `position` | in seconds; new about four times a second while playing |
@@ -42,11 +42,12 @@ file again where it was, silent: the picture stands for a moment.
 
 ## What plays
 
-The formats are the player's list (`crates/video/src/decoders.rs`, D479): WebM, Matroska and MP4 with
-free formats, and H.264 and H.265 where the computer has a video decoder. A file with a picture or
-sound outside the list is `unsupported` whole. It plays on Linux only: on macOS every file is
-`unsupported`. Volume, tracks, subtitles and speed are not there yet, and a video's rotation tag and
-pixels that are not square are not applied.
+The formats are the player's (`crates/video/src/decoders.rs`, D479): WebM, Matroska and MP4 with free
+formats, and H.264, H.265 and AAC. H.264 and H.265 go to the video chip where it has a decoder for them,
+and otherwise, with AAC on every computer, to the system's decoder (below). Where the computer has none,
+they are `unsupported`. A file with a picture or sound outside the list is `unsupported` whole. It plays
+on Linux only: on macOS every file is `unsupported`. Volume, tracks, subtitles and speed are not there
+yet.
 
 ## In a canvas entry
 
@@ -73,8 +74,33 @@ picture), and the renderer draws it so: no pixel is moved for a turn.
 - **Otherwise** they are NV12 in memory (10 bits are cut to 8), uploaded, and made colors by the
   renderer. Of an odd width or height the last column or row is left out.
 
+## The system's decoder
+
+A program apart (T2628, `os/services/media`), which the player reaches on
+`$XDG_RUNTIME_DIR/rouge-media/decode`, one connection for each stream. No decoder of these formats from
+the runtime is ever loaded into the app.
+
+- `decodebin` stops at the demuxer's parsed stream, which goes into an element of the player's own
+  (`src/system.rs`): flushes, segments, the end and tags pass through it in their order, so the clock,
+  seeking, the position and the end are the player's as for any file. The demuxer's codec data is what
+  the decoder is opened with.
+- `src/service.rs` is the client; the protocol is the base's own file
+  (`os/services/media/protocol/src/lib.rs`). The decoder is trusted no further than the protocol: a pool
+  is checked for its seals and size before it is mapped, and a picture for its place before it is read.
+  It is waited for on the video's streaming thread only, never for more than 10 s, and a seek or a
+  closing ends the wait.
+- Its pictures are I420, of 8 or 10 bits, and are copied into NV12 as they come (so 10 bits are cut to
+  8), with the slot released at once. Matrix, range and transfer are the stream's; what it does not say
+  is the file's, then by the picture's lines. Primaries are not used. Interlaced pictures are shown
+  woven. The pixels' shape is the file's (the decoder does not say one).
+- A chip that is there and does not take a stream is left: the file begins again where it was, with the
+  system's decoder.
+- A sandboxed app needs the socket in its package, which the generator does not yet ask for.
+
 The check is the behaviour part `video` (`packages/components/test/video.py`), and `crates/video`'s
-own (`cargo test -p kit-video --features test-hooks`).
+own (`cargo test -p kit-video --features test-hooks`): `tests/play.rs`, and `tests/system.rs` for the
+system's decoder, against a stand-in of it. With `KIT_MEDIA_SERVICE` (the built program) and
+`KIT_FFMPEG` (an ffmpeg with libx264 and libx265) both play clips of their own through the real one.
 
 ## On a machine with a video chip
 
