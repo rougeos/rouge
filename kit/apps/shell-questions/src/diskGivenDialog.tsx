@@ -2,14 +2,14 @@
 // on the disk and still runs, with nothing open. It refuses nothing, and a later save of its could fail.
 import type { FC } from "react";
 import { Dialog } from "@rouge-kit/components";
-import { t } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
 //
 
 interface DiskGivenDialogProps {
-  readonly disk: string;
+  readonly disk: Text;
   /** By name. */
   readonly apps: readonly string[];
   readonly onEject: () => void;

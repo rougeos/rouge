@@ -1064,6 +1064,12 @@ export function endProgram(program: number): void {
   sayBack("a program could not be ended", { apps: "end", program });
 }
 
+/** Has the compositor ask every window of these apps to close, at a press of the person's on this
+ *  program; with none, takes that order back. An app's unsaved question comes forward by itself. */
+export function quitApps(ids: readonly string[]): void {
+  sayBack("the apps could not be asked to quit", { apps: "quit", ids });
+}
+
 /** The person's windows, the one used last first (undefined: the compositor does not say, as behind the
  *  lock), and each change of them; returns the way to stop. */
 export function watchWindows(listener: (windows: readonly ToldWindow[] | undefined) => void): { readonly now: readonly ToldWindow[] | undefined; readonly stop: () => void } {

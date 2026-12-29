@@ -58,6 +58,231 @@
       "state": "draft",
       "translation": "“{$reason}”"
     },
+    "pjZpoiZn": {
+      "source": "{$app} was given a file on “{$disk}” and is still running. If you eject now, it may not be able to save that file.",
+      "where": [
+        "src/diskGivenDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "{$app}获得了“{$disk}”上的一个文件，且仍在运行。如果现在推出，它可能无法存储该文件。"
+    },
+    "We8MCNZ4": {
+      "source": "Apps that are still running were given files on “{$disk}”. If you eject now, they may not be able to save those files.",
+      "where": [
+        "src/diskGivenDialog.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "仍在运行的应用获得了“{$disk}”上的文件。如果现在推出，它们可能无法存储这些文件。"
+    },
+    "G8bPMzeL": {
+      "source": "Eject Disk?",
+      "where": [
+        "src/diskGivenDialog.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "要推出磁盘吗？"
+    },
+    "9k1tT0uJ": {
+      "source": "Eject Anyway",
+      "where": [
+        "src/diskGivenDialog.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "仍要推出"
+    },
+    "SdiDA-Pw": {
+      "source": "A program that calls itself “{$name}”",
+      "where": [
+        "src/diskHolderRow.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "一个自称“{$name}”的程序"
+    },
+    "nep_L9nZ": {
+      "source": "A development environment",
+      "where": [
+        "src/diskHolderRow.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "一个开发环境"
+    },
+    "9ry9oYcG": {
+      "source": "Show {$name}",
+      "where": [
+        "src/diskHolderRow.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "显示{$name}"
+    },
+    "8vETh9N9": {
+      "source": "Show",
+      "where": [
+        "src/diskHolderRow.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "显示"
+    },
+    "4M97H7Gj": {
+      "source": "Go to it with Tab, then press Space.",
+      "where": [
+        "src/diskQuestion.tsx:59",
+        "src/questions.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "请用 Tab 键移到该项，然后按空格键。"
+    },
+    "kLwOkAxU": {
+      "source": "“{$disk}” can’t be ejected yet. {$app} is still open.",
+      "where": [
+        "src/diskQuestionDialog.tsx:60"
+      ],
+      "state": "draft",
+      "translation": "暂时无法推出“{$disk}”。{$app}仍处于打开状态。"
+    },
+    "r6-yXyYV": {
+      "source": "“{$disk}” can’t be ejected yet. It is still in use.",
+      "where": [
+        "src/diskQuestionDialog.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "暂时无法推出“{$disk}”。它仍在使用中。"
+    },
+    "DkD3DWsF": {
+      "source": "“{$disk}” can’t be ejected yet. It is in use by:",
+      "where": [
+        "src/diskQuestionDialog.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "暂时无法推出“{$disk}”。以下各项正在使用它："
+    },
+    "6ubckmfC": {
+      "source": "“{$disk}” can’t be ejected yet. {$person} is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "暂时无法推出“{$disk}”。{$person}正在使用它。"
+    },
+    "l9V-1Z4_": {
+      "source": "“{$disk}” can’t be ejected yet. {$app} is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "暂时无法推出“{$disk}”。{$app}正在使用它。"
+    },
+    "rX78VIg2": {
+      "source": "“{$disk}” can’t be ejected yet. A program that calls itself “{$program}” is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "暂时无法推出“{$disk}”。一个自称“{$program}”的程序正在使用它。"
+    },
+    "YY2nETNB": {
+      "source": "“{$disk}” can’t be ejected yet. A development environment is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "暂时无法推出“{$disk}”。一个开发环境正在使用它。"
+    },
+    "nuTiFt1M": {
+      "source": "“{$disk}” can’t be ejected yet. Something is using it, and it can’t be told what. Close what may be using it, then try again.",
+      "where": [
+        "src/diskQuestionDialog.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "暂时无法推出“{$disk}”。有项目正在使用它，但无法得知是什么。请关闭可能正在使用它的项目，然后重试。"
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/diskQuestionDialog.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "重试"
+    },
+    "LCs9xQxc": {
+      "source": "Quit and Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "退出并推出"
+    },
+    "u7YIwb2o": {
+      "source": "Quit All and Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "全部退出并推出"
+    },
+    "ocYQctFH": {
+      "source": "Quit Apps and Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "退出应用并推出"
+    },
+    "edCqJmq7": {
+      "source": "Disk Not Ejected",
+      "where": [
+        "src/diskQuestionDialog.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "磁盘未推出"
+    },
+    "pHgyxHhK": {
+      "source": "Show {$app}",
+      "where": [
+        "src/diskQuestionDialog.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "显示{$app}"
+    },
+    "DHGNsPKp": {
+      "source": "There may be more than what is shown here.",
+      "where": [
+        "src/diskQuestionDialog.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "可能还有此处未显示的项目。"
+    },
+    "JLijn-tY": {
+      "source": "Waiting for {$app} to quit",
+      "where": [
+        "src/diskWaitingNotice.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "正在等待{$app}退出"
+    },
+    "QNXzKkZG": {
+      "source": "Waiting for apps to quit",
+      "where": [
+        "src/diskWaitingNotice.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "正在等待应用退出"
+    },
+    "8yYdg9UK": {
+      "source": "“{$disk}” will then be ejected.",
+      "where": [
+        "src/diskWaitingNotice.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "之后将推出“{$disk}”。"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/diskWaitingNotice.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "取消"
+    },
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
@@ -260,18 +485,10 @@
       "state": "draft",
       "translation": "允许"
     },
-    "4M97H7Gj": {
-      "source": "Go to it with Tab, then press Space.",
-      "where": [
-        "src/questions.tsx:71"
-      ],
-      "state": "draft",
-      "translation": "请用 Tab 键移到该项，然后按空格键。"
-    },
     "Pd7ae_5z": {
       "source": "Control-Command-N goes to it.",
       "where": [
-        "src/questions.tsx:71"
+        "src/questions.tsx:72"
       ],
       "state": "draft",
       "translation": "按 Control-Command-N 可前往。"
@@ -279,7 +496,7 @@
     "S_KTj4jO": {
       "source": "A question is waiting. Control-Command-N goes to it.",
       "where": [
-        "src/questions.tsx:76"
+        "src/questions.tsx:78"
       ],
       "state": "draft",
       "translation": "有一个问题等待回答。按 Control-Command-N 可前往。"

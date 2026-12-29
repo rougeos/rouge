@@ -13,8 +13,8 @@ import type { DiskApp, DiskUsers } from "./diskHolders.ts";
 //
 
 interface DiskQuestionDialogProps {
-  /** The disk's name, fit to stand in a sentence. */
-  readonly disk: string;
+  /** The disk's name, as a sentence has it. */
+  readonly disk: Text;
   readonly users: DiskUsers;
   /** The apps were asked to quit, or their windows have gone, and the disk is still held. */
   readonly isStillOpen: boolean;

@@ -8,6 +8,7 @@ import { t } from "@rouge-kit/intl";
 import { ShellSurface, surfacesHanded } from "@rouge-kit/react";
 import { inputBegan } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
+import { DiskQuestion } from "./diskQuestion.tsx";
 import { QuestionCard } from "./questionCard.tsx";
 import { QuestionNotice } from "./questionNotice.tsx";
 import { useQuestion } from "./useQuestion.ts";
@@ -70,6 +71,7 @@ export const Questions: FC = () => {
   // asked for, and a notice, have the keyboard once the key has led to them.
   const refusal = { withKeyboard: t`Go to it with Tab, then press Space.`, without: t`Control-Command-N goes to it.` };
 
+  // One question at a time: a disk's waits until this one is answered.
   return view ? (
     <ShellSurface name="question" level="aboveAll" keyboard={view.isAsked ? "whileShown" : "onPress"} pointer="regions" testID="question-surface">
       {/* One that has the keyboard is read as it takes it. No word of the app's is in this. */}
@@ -85,5 +87,5 @@ export const Questions: FC = () => {
         </Middle>
       )}
     </ShellSurface>
-  ) : null;
+  ) : <DiskQuestion />;
 };

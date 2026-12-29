@@ -11,7 +11,7 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 interface DiskWaitingNoticeProps {
-  readonly disk: string;
+  readonly disk: Text;
   /** Those still waited for, by name. */
   readonly apps: readonly string[];
   readonly onCancel: () => void;

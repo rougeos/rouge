@@ -1,28 +1,11 @@
-// Who holds a disk that could not be ejected, as the dialog says it (T111, D88). The answer is that of
-// the base's look (the crate rouge-who, T113), and the other people are the disk service's `held_by`.
-// Until the crate is in the helper, its form is a stand-in here.
+// Who holds a disk that could not be ejected, as the dialog says it (T111, D88): the look's answer
+// (kit-system, T113) and the disk service's other people, made into one.
 import { cleaned, isolated, type AppIconFile } from "@rouge-kit/system";
+import type { DiskHolders } from "@rouge-kit/system/disk-holders";
 
 //
 // Types.
 //
-
-export interface Holder {
-  readonly who:
-    | { readonly app: string; readonly environment?: string }
-    | { readonly environment: string }
-    /** A program that is no app, by the name it gives itself. */
-    | { readonly program: string }
-    | { readonly isNotKnown: true };
-  /** `given`: it was handed a file there and still runs, with nothing seen open. It refuses no eject. */
-  readonly how: "open" | "given";
-}
-
-export interface Holders {
-  readonly holders: readonly Holder[];
-  /** The look reached a limit: there may be more than these. */
-  readonly isNotWhole: boolean;
-}
 
 export interface DiskApp {
   readonly id: string;
@@ -47,25 +30,25 @@ export interface DiskUsers {
 // Functions.
 //
 
-/** What holds the disk, from the look's answer and the disk service's other people. `appOf` gives an
- *  installed app's name and icon; an app with none is called by its id. */
+/** What holds the disk. `appOf` gives an installed app's name and icon; an app with none is called by
+ *  its id. */
 export function diskUsers(
-  { holders, isNotWhole }: Holders, people: readonly string[],
+  { holders, isNotWhole }: DiskHolders, people: readonly string[],
   appOf: (id: string) => { readonly name?: string; readonly icon?: AppIconFile },
 ): DiskUsers {
-  const open = holders.filter(({ how }) => how === "open").map(({ who }) => who);
-  const ids = [...new Set(open.flatMap((who) => ("app" in who ? [who.app] : [])))];
+  const all = holders.map(({ who }) => who);
+  const ids = [...new Set(all.flatMap((who) => ("app" in who ? [who.app] : [])))];
   const apps = ids.map((id) => {
     const { name, icon } = appOf(id);
     return { id, name: shown(name ?? id), icon };
   });
-  const programs = [...new Set(open.flatMap((who) => ("program" in who ? [shown(who.program)] : [])))];
-  const hasEnvironment = open.some((who) => !("app" in who) && "environment" in who);
-  const hasUnknown = open.some((who) => "isNotKnown" in who);
+  const programs = [...new Set(all.flatMap((who) => ("program" in who ? [shown(who.program)] : [])))];
+  const hasEnvironment = all.some((who) => !("app" in who) && "environment" in who);
   // With nothing named at all, the dialog says that it can't be told.
   const isNamed = apps.length + programs.length + people.length > 0 || hasEnvironment;
+  const hasMore = isNamed && (isNotWhole || all.some((who) => "isNotKnown" in who));
 
-  return { apps, programs, hasEnvironment, hasMore: isNamed && (isNotWhole || hasUnknown), people: people.map(shown) };
+  return { apps, programs, hasEnvironment, hasMore, people: people.map(shown) };
 }
 
 /** A name that whoever made or named a thing wrote, fit to stand in a sentence of ours. */
