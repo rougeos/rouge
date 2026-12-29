@@ -5,7 +5,7 @@ status: in-progress
 owner: t2345-cable
 area: os
 created: 2026-12-28
-updated: 2026-12-28T23:37Z
+updated: 2026-12-29T01:58Z
 parent: T1901
 ---
 
@@ -27,7 +27,7 @@ Whoever builds it has not read NetworkManager's code (D411).
 - [ ] The tests that the design asks for before this stage pass on an image, on both architectures
   - Still open among them: that the state file says the cables, seen on an image. It waits for the switch that lets both managers run
 - [ ] The way back works after a start without a network, shown by a test
-- [ ] Both outside readers have read what runs with a right over the network, and their points are repaired
+- [x] Both outside readers have read what runs with a right over the network, and their points are repaired
 - [ ] The test PC has run on it, and came back by itself when the change was not confirmed
 
 ## Log
@@ -101,3 +101,5 @@ Whoever builds it has not read NetworkManager's code (D411).
   - After that, NC1, NC2 and NC4 to NC12 run by hand on a Mac on an aarch64 image would show it (specs/42-networks.md, section 6). Nothing ticked.
 - 2026-12-28T23:37Z checked: The design stands in specs/ as its own page, with the stages, the tests and what networkd cannot do
 - 2026-12-28T23:37Z The first item is ticked: the design page is specs/42-networks.md on main, with the stages (5), the tests (6) and what networkd cannot do (7).
+- 2026-12-29T00:18Z checked: Both outside readers have read what runs with a right over the network, and their points are repaired
+- 2026-12-29T01:58Z The first stage is in the twenty-third joint branch. Its first full run had one red row of this task, NC12, whose repair was already green by hand (52407055428) and is in the second full run (52427324947). The next stage waits for that branch to land.

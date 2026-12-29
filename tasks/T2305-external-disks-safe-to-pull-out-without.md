@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T02:04Z
 parent: T2034
 ---
 
@@ -199,3 +199,9 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-28T22:52Z The small program for a second person's view is being written; what there is waits for the coordinator's reading.
 - 2026-12-29T00:02Z checked: The interface is agreed with Apps and Kit before it is built; read by both outside readers before it merges
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). The sign that a drive can be taken out is on main. Closing by itself is built and waits for the desktop's word.
+- 2026-12-29T00:37Z Review points repaired.
+- 2026-12-29T00:51Z The repairs of the small program for a second person's folder are read and accepted. A fresh outside reader has it now. Next it is brought together with main and tried on an image.
+- 2026-12-29T00:51Z The branch is being brought up to date with main; tests again after it.
+- 2026-12-29T01:35Z Waits for the memory of a virtual machine, which two others use at the moment.
+- 2026-12-29T01:56Z Review points repaired, on the local branch. A trial in a virtual machine is still to come.
+- 2026-12-29T02:04Z Taking over the last check: trying the small program with its latest, stricter system settings in a virtual machine before it goes in.

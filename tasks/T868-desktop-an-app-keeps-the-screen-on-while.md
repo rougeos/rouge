@@ -5,7 +5,8 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T23:18Z
+updated: 2026-12-29T00:58Z
+blocked: The laptop: a browser playing a video keeps the screen on, and it turns off after the video ends. Everything else of the task is on main.
 preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
 ---
 
@@ -206,3 +207,4 @@ A closed lid, or choosing Sleep, always wins.
 - 2026-12-28T23:18Z gh-52406068699 on 5548884e36: the covered window's case is green for both ways of asking (it holds nothing, the time starts again after 568 ms, the login service hears that nobody is there), and red with the time's fault put back (104 ms). The step: 25 lines, 30.6 s in pixman; 4 lines, 5.1 s in gles.
   - Left on this task is the browser's video on the laptop, which is not this piece.
 - 2026-12-28T23:18Z checked: A covered, minimized or locked-away window does not hold the screen; the checks see each of them, and see the time start again when it is covered
+- 2026-12-29T00:58Z blocked: The laptop: a browser playing a video keeps the screen on, and it turns off after the video ends. Everything else of the task is on main.

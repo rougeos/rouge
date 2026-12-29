@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T00:25Z
+updated: 2026-12-29T02:00Z
 blocked: Waiting for the T2032 sidebar review, T2497 on main and an installed trial on disposable drives. Verify the fresh reading with another account, Save on NTFS with desktop 67 or later and chooser handoff with T2035 and T2305.
 parent: T117
 ---
@@ -318,3 +318,8 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-29T00:22Z Kit confirmed the example will use a newly mounted status component for each display. The disk reader itself needs no change for this case.
 - 2026-12-29T00:25Z Verified Kit’s revised T2497 example at 6fa9d40b41 using React with controlled disk replies. The published component and a reused component both kept the label hidden on returning to A, after a delayed yes for B and after a new no for A.
   - Hiding the row, losing confirmation, opening a volume and changing the number each required a fresh yes. This resolves the example issue. The installed trial with real media remains open.
+- 2026-12-29T01:59Z Kit clarified T111 on its work branch. Files still calls disks.eject(attachment). Only the desktop explains a numbered busy eject and handles any retry. A full request queue is a separate refusal that Files can explain.
+  - Asked Kit to check two cases before landing. A background writer with no windows must survive Quit and Eject. Cancel in a Save prompt must stop eject even if the window closes later.
+  - The installed trial and the T2032 design review remain open.
+- 2026-12-29T02:00Z Kit confirmed both cases are required before T111 joins the desktop. An app with no ordinary quit path keeps running and the person can try again. Cancel in Save ends the pending eject.
+  - Check Files holding the disk with a window open and with a copy in progress. With two apps, let one quit and cancel Save in the other. Close that window a minute later and verify no eject follows.

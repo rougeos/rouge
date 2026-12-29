@@ -1,11 +1,11 @@
 ---
 id: T2398
 title: Desktop: the locked screen's program shows who is chosen, so that it can be the sign-in screen's look too
-status: in-progress
+status: done
 owner: t2398-sign-in
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:40Z
+updated: 2026-12-29T01:20Z
 parent: T1276
 ---
 
@@ -154,3 +154,12 @@ Found by the base system's work on joint branch 19 (T2391).
   - Left, on the test PC: the seconds from the cover to the look with a real card, and the look at the real size of its screen.
   - Left with Kit, for a later version: READY=1. The screen says it 0.1 s after its start and does not wait for the program.
 - 2026-12-28T23:40Z checked: The base's coordinator is told, and the sign-in screen's unit loses --no-shell-folders
+- 2026-12-29T01:20Z done
+
+## Result
+
+The sign-in screen has the locked screen's look: the people, who is chosen, the step of a sign-in, and why the last one came to nothing.
+
+Without that program, or while it is gone, the compositor's plain cover does the same. The base's sign-in unit shows it since its image was changed for it.
+
+Not seen yet, and looked at on the test computer with the next image: how long the change from the cover to the look takes with a real graphics card, and the look at the real size of its screen.

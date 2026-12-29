@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T00:14Z
+updated: 2026-12-29T01:32Z
 ---
 
 ## Goal
@@ -78,3 +78,24 @@ More parts mean more machines at once, and each pays for its own start. So measu
   - Framework, a compiled renderer of the same pin taken from any branch of ours: 240 s less a run; 6 of the last 11 cold arm64 builds had one to take.
   - Two or three framework shards at once are not ready: seven lines were red in company that are green in a whole run (gh-52411146359, gh-52411155940). A control of the two parts alone is going (gh-52415051292).
 - 2026-12-29T00:14Z checked: Where the time of a part goes is measured on both processor types: the machine's packages, the build, each step, the clean-up
+- 2026-12-29T00:27Z The coordinator decided on the table (#17668): the shards evened and git's limit for the 68th, the shared renderer build with a key that holds how it is built for the 68th, the desktop in four slices for the 69th after five rounds, then the job without a build.
+  - Two or three framework shards on one machine: not done. The two parts that were red in company are green alone on the same kind of machine, twice each (gh-52415051292: assistive 18 checks, files-home 142). So it is the company, not the machine.
+  - Branch kit/t1394-even, on the 68th's tree: a1963a645c (git gives up a silent connection after 30 s) and 29d73adf02 (the renderer's key and search). The shards follow when run 52412193045 has ended.
+  - Branch kit/t1394-slices f9f02845a6: a part in four slices at once, a slice that ends early is red, the job with the virtual card cut in two. First round of five: 52416956135.
+- 2026-12-29T00:40Z The ten behaviour shards are even again on `kit/t1394-even` edce66d806: 733 to 1368 s a shard become 928 or 929, by run 52412193045 of the 68th's tree.
+  - The parts themselves take 9286 s now, against 6019 s when the ten were made two days ago (53 new parts 2403 s, the others 864 s longer).
+  - Run 52418712197 is for its build job only (the artifact under the new key), and is stopped after it. `kit/t1394-key-trial` is a trial branch for the key, never to be merged.
+- 2026-12-29T00:40Z The desktop in four slices, round 1 in the workflow's machines (52416956135, `kit/t1394-slices` f9f02845a6): red, 4 of 16 parts. Verdict after 449 s on arm64 and 514 s on x86_64.
+  - Two causes: checks of a frame's cost are disturbed by the slices beside them (T431's corners on both types, 100 windows of 10 surfaces on x86_64); and one slice ended early in `between_people` (no `people` within 5 s, arm64), named and red as it should be. Repair before round 2.
+- 2026-12-29T00:53Z The renderer's key, shown on one branch (`kit/t1394-key-trial`, never to be merged) against the artifact that `kit/t1394-even`'s build job made (run 52418712197, stopped after it):
+  - a comment more in `build-addon.sh` keeps the key …d67d4e8eaef1, and that branch takes the other branch's artifact (gh-52420089603, 905 MB in 5.8 s);
+  - one changed setting in the same script gives …cee91b840642, and none is found: a cold build (gh-52420366159, which ended red only because it then listed a folder that is not there).
+  - `kit/t1394-even` edce66d806 is handed in for the 68th.
+- 2026-12-29T00:56Z In kit/joint-68: `kit/t1394-even` edce66d806 (the coordinator, #17758). Asked for now, with no change yet: the twenty longest parts, which of them are new, and what to do about each kind.
+  - Two hosted jobs run those parts with a measure of where their time goes (fixed pauses, waits, answers of the app, programs, processors).
+  - The desktop's round 2 (52419208587, `kit/t1394-slices` 9999179751): red in 1 of 16 parts, `pinyin` with OpenGL on arm64. An app whose toolkit is not read within 100 ms is offered no text input, for as long as it runs; on a busy runner it took longer. The steps wait up to 5 s now (acc68c1eee), but for those that hold the reading up.
+- 2026-12-29T01:32Z Both causes of an early end in the desktop's slices are found and repaired on `kit/t1394-slices` 81fd6d241b:
+  - `between_people` (round 1): the check's stand-in for the account service looked at a connection with a peek that could wait up to 10 s, when another thread read the byte first; it let nobody in meanwhile. Three stops in 532 repeats, nine at once (gh-52418997327), all three with that cause; none in 248, four at once (gh-52418971178).
+  - `pinyin` (round 2): the reading of what an app is built with took longer than its 100 ms. The same stop comes with each reading held up for 300 ms, and with the steps' own limit of 5 s the step passes (gh-52420770348: 964 checks green as it is).
+  - A step that stops a run now prints the end of its compositors' logs.
+  - Round 3 runs.

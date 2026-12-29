@@ -5,7 +5,7 @@ status: in-progress
 owner: t-settings-image
 area: os
 created: 2026-12-22
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T01:42Z
 ---
 
 ## Goal
@@ -82,3 +82,4 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-28T22:51Z Stage 2 green in the full run 52393649404: G34, and DL1 to DL5, on x86_64. The TEST image's download is 104 MiB over an earlier main build on x86_64 and 99 MiB on arm64, with all else the twenty-second holds. By hand (52398988542) the launcher lists the sample app with an icon and opens it by name. Items 1 to 5 stay open.
 - 2026-12-29T00:02Z checked: The apps and desktop coordinators told what the store must keep to
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). The image has a read-only installation of apps of its own, with one sample app, in the development image. Kit and Apps know what it asks of them.
+- 2026-12-29T01:42Z Nobody works on this now. Next, once image 22 is on the test PC: the step at sign-in (stage 3), and its test that it never removes anything of a person's.

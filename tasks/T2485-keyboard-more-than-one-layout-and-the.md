@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:14Z
+updated: 2026-12-29T01:40Z
 parent: T1797
 ---
 
@@ -64,3 +64,17 @@ The key that goes to the next one, the menu bar's item and the list in the accou
   - 24 faults put back, each seen red at its line (gh-52407841907, gh-52410531699, gh-52409908916, and ten in the plain tests).
   - The sign-in screen keeps the computer's layout for everyone. An account's own can be read there, but showing it would tell something of the person before the password. The coordinator decides.
   - Settings' page adds layouts: kit/t2485-settings, d50048bbc4, read by t1922-typing-build, for the 69th. It waits for the owner's look, with no checks written yet.
+- 2026-12-29T00:21Z The check that waits for the time is proven (gh-52412233871, x86_64). With the fade slowed to a second it is green twice, and without the wait it is red at its line.
+  - In one of those slowed runs another line was red once, lock.starts-restart: the lock's program had not answered for over a second, so the plain cover was shown, as it should be, and its menu did not open. The run after it was green. It has not been red in the 11 other runs that are kept here, so I take it for the runner and not for the lock, but it is not proven.
+  - The coordinator has settled the sign-in screen: the computer's layout for everyone (D421, T1776). Settings' page says so now, 8314186f34 on kit/t2485-settings.
+  - Both outside readings of kit/t2485-lock run.
+- 2026-12-29T00:24Z Both outside readings of the lock's sign and menu are in and judged by the coordinator. Small repairs are with the agent; then it is joined.
+- 2026-12-29T00:36Z At the lock, one round after both outside readings, on kit/t2485-lock 88fa1457a9 with kit/joint-68 merged:
+  - Which layout is on is told from what the keyboard has.
+  - It begins with the account's own at each new stretch of the lock.
+  - Control-Space goes by the same rules as each other key there.
+  - The step has nine lines more. The first build runs (gh-52417752569).
+- 2026-12-29T01:09Z The locked screen's part is read by the coordinator against both outside readings, all points repaired, and joined into the desktop's 68th build (branch head 15cca12a9a).
+  - The Settings page stays for the next build: it waits for the owner's look.
+- 2026-12-29T01:40Z The lock half's own parts are green on both processors at 15cca12a9a: the compositor's steps (1278 lines) and the program's (250 lines), 0 failed. All 23 faults of the step lock_layouts were seen.
+- 2026-12-29T01:40Z The parts of the locked screen's half are green on both processors (compositor gh-52420237199, gh-52420250858; framework gh-52421799460, gh-52421817531), and all 23 faults of its step were seen.

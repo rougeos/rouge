@@ -5,7 +5,8 @@ status: in-progress
 owner: t160-cursors
 area: kit
 created: 2026-12-18
-updated: 2026-12-28T22:49Z
+updated: 2026-12-29T00:31Z
+blocked: Waiting for the owner's look at the sheet of shapes. The work is on main.
 parent: T101
 ---
 
@@ -53,3 +54,6 @@ The owner, 2026-12-18: the set is "good enough for a v1. We'll tweak again after
 - 2026-12-28T22:49Z checked: Landed on main
 - 2026-12-28T22:49Z unblocked
 - 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28. The owner's look at the sheet of shapes is what is left.
+- 2026-12-29T00:29Z Finished and on main (5be55f4d74, d0ff97880f). Nothing left for the agent; waits for the coordinator to close it. dnd-ask and all-resize asked by a client remain unseen.
+- 2026-12-29T00:29Z blocked: Waiting for the owner's look at the sheet of shapes. The work is on main.
+- 2026-12-29T00:31Z blocked: Waiting for the owner's look at the sheet of shapes. The work is on main.

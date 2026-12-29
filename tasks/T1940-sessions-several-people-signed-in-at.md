@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-28T23:57Z
+updated: 2026-12-29T01:58Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -28,9 +28,9 @@ What is missing:
 ## Done when
 
 - [ ] The page (T1939) is agreed, with what belongs to the base system in spec 34 and spec 26
-- [ ] Two people signed in on an image: each comes to the front with their own password only, and neither sees the other's screen
+- [x] Two people signed in on an image: each comes to the front with their own password only, and neither sees the other's screen
 - [ ] The camera, the microphone and the sound follow the session in front, seen in a test
-- [ ] The time from one person's locked screen to the other's desktop has a limit in the tests
+- [x] The time from one person's locked screen to the other's desktop has a limit in the tests
 
 ## Log
 
@@ -196,3 +196,28 @@ What is missing:
   - Begun: the sign-in screen as one of the two sides. What it says and hears is written down first, for the coordinator; no code yet.
 - 2026-12-28T23:57Z The sign-in screen's side of a change between two people is begun: base/sign-in-screen-side, on top of base/two-desktops.
   - Written, not yet compiled: the words on the sign-in screen's socket, the sign-in screen as either side of a change, a sign-in as a change, the refusal where there is no room for another desktop.
+- 2026-12-29T00:54Z The sign-in screen's side stands, local, not pushed: 463 unit tests pass, and each new one was seen red with its piece taken out.
+  - G45 is rewritten for the real sign-in screen, with no stand-in. It has not run yet: it needs a machine of 4096 MB, and the Mac has no room for one at the moment.
+  - Next: the coordinator reads the range.
+- 2026-12-29T01:19Z The range is ready to be read: 6b31f975f8..d2422934ab, local. G45 as rewritten has still not run: no room on the Mac between 00:25 and 01:20Z.
+- 2026-12-29T01:22Z The sign-in screen can now be one side of a change between two people. The code is written and read, and is with the outside readers.
+  - A second person can sign in beside the first only while about 1.5 GB of memory is free, so on a computer with 2 GB never. That is a first limit, from a virtual machine.
+  - The test with two real desktops was rewritten for it: only the hands are the test's now. It has not run yet.
+- 2026-12-29T01:31Z checked: Two people signed in on an image: each comes to the front with their own password only, and neither sees the other's screen
+- 2026-12-29T01:31Z checked: The time from one person's locked screen to the other's desktop has a limit in the tests
+- 2026-12-29T01:31Z Two people with real desktops, tried on the twenty-third's image, and green (run 52424107719).
+  - From the press on one person's locked screen to the other's locked screen: 0.42 s one way, 0.40 s the other. The test's limit is 4 s.
+  - Each desktop opens with its own password only. The password of the one who asked is refused there.
+  - About 190 pictures of the screen were read each way, none with a window of either person before the right password.
+  - With the second desktop 2.1 of 3.9 GB of memory were still free, 770 MB less than with one.
+  - Left: the sign-in screen in between was played by the test. With the real one it runs next, on the branch of that part.
+- 2026-12-29T01:33Z Both outside readers have answered on the sign-in screen's half. Neither found a way in without the password, or two steps that wait for each other.
+  - To repair: a desktop could still be told to open when the person at the sign-in screen had left in that moment. It is that person's own desktop and their password was right, but it is not what we promise.
+  - To try: at the end of a change the one set of rules for the screen decides whether the sign-in screen is stopped, and no longer the account service too.
+  - Smaller points and four tests that judged too little are repaired with it.
+- 2026-12-29T01:58Z The points of both outside readers are repaired; the repeated tests still run, then it is committed.
+  - At the end of a change the rules for the screen decide alone whether the sign-in screen is stopped, and nothing else changes the screen until they have. That took a line out instead of adding one, and it also covers a third person who has come forward meanwhile.
+  - A desktop is told to open only while somebody waits at the sign-in screen, looked at right before.
+  - The memory limit counts desktops and no longer everybody who is signed in: a small computer keeps nobody out because somebody is signed in from afar.
+  - Checked: 467 tests of the account service passed, and the source checks. Two of the new tests could fail by chance on a busy machine; that is repaired, and they are run thirty times.
+  - Left: the test with the real sign-in screen in between has not run yet. It runs on a hosted machine after the push.

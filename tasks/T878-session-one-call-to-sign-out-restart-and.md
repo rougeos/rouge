@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T00:07Z
+updated: 2026-12-29T01:56Z
 ---
 
 ## Goal
@@ -262,3 +262,21 @@ A firmware update being written always holds a restart, whatever you choose here
   - Our half begins when the change between two people is on main.
 - 2026-12-29T00:07Z The change between two people is on main since the twenty-second joint branch (463cddb27f), so our half of the administrator's question begins: first the account service's part, then the leave service's.
   - The base's part of Restart and Shut Down on the sign-in screen (T2455) goes with it: the words for the desktop first.
+- 2026-12-29T00:13Z The account service's part of the administrator's question is begun on base/admin-question: the question's states, limits and counts, its socket, and the app data switch as the first that asks.
+- 2026-12-29T00:31Z The words for Restart and Shut Down at the sign-in screen (T2455) are written, for the coordinator to pass on. The account service's part compiles, and its first tests against a stand-in for the compositor run.
+- 2026-12-29T00:42Z The account service's part of the question works against a stand-in for the desktop: 23 tests of its own, the service's other 445 still pass. Each rule is being taken out once to see its test fail. Then it is read.
+- 2026-12-29T01:04Z Restart and Shut Down at the sign-in screen, the leave service's part (T2455): written with its examples file and an addition to the image test LV2, for the coordinator to read. The question itself passes its unit tests; each of its rules is being taken out once to see its test turn red.
+- 2026-12-29T01:25Z The account service's half of the question for an administrator's password is read by the coordinator: approved, with one change.
+  - A password that is typed just before the two minutes are over is to count, also when its check takes longer. After that change it goes to both outside readers. Everything is local until they have answered.
+- 2026-12-29T01:27Z Sign-in screen's Restart and Shut Down: review points repaired, and a new image check O37 that the account service's stop waits for a sign-in that is opening its folder. Not run on an image yet.
+- 2026-12-29T01:44Z Our half of the question for an administrator's password is finished in its first form, and read by the coordinator. The whole suite of the account service is green: 474 tests.
+  - New since the last entry: a password typed in time counts, however long its check takes.
+  - Both outside readers have it now. Beside that, it is being tried with the desktop's real code for the question.
+- 2026-12-29T01:46Z The question for an administrator: the account service's own code and the desktop's compositor have run together, without an image. All 15 steps pass: yes, wrong password, no, lock, somebody else in front, the longest list of names. Still to come: the same on an image.
+- 2026-12-29T01:47Z Both halves of the question ran together for the first time: the account service's own code and the desktop's real code, without an image. All 15 steps passed.
+  - Among them: a wrong password and then the right one, Escape, a lock with half a password typed, somebody else in front, and the longest question.
+  - The accounts were made up, so nothing is said yet of a real folder or of the system's own units. That needs an image.
+- 2026-12-29T01:56Z Both outside readers have read our half of the question. At its core they find it right: no yes reaches another asker or counts twice, and nobody guesses faster here than at the lock.
+  - To repair: a yes that crosses a computer going to sleep in that very moment, and the order of two messages when somebody else comes forward while a question stands.
+  - One worry was tried on a real login service and does not hold: a lock is noticed.
+  - Smaller points and four tests that judged too little are repaired with it.
