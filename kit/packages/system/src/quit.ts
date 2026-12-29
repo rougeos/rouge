@@ -12,6 +12,11 @@ import { apps } from "./sources.ts";
  *  not Task Manager, or nothing answered in time. */
 export type QuitAnswer = "asked" | "gone" | "noWindow" | "refused";
 
+/** Whether the app of a copy that is still open answers (T2656). `notAnswering`: it hangs, and only
+ *  `forceQuit` ends it unless it goes on; an app that is paused as memory runs out is not. `unknown`:
+ *  the desktop does not say, as an older one. */
+export type QuitAnswering = "answering" | "notAnswering" | "unknown";
+
 /** The most copies in one order, and the most units that they have between them (the desktop's). */
 const COPIES_MOST = 64;
 const STARTS_MOST = 256;
@@ -55,11 +60,13 @@ function startsNow(chosen: Partial<Pick<AppCopy, "start">> & Pick<AppCopy, "star
  *
  * One call for one press of the person's: give a whole group at once, 64 copies at the most (more
  * are `refused`). The answers are in the order of `copies`, within about 3 seconds. `onKept` is
- * called for a copy whose window stays some seconds with no question up: the person said no, or the
- * app is still saving. A later call for another copy leaves this one's as it is.
+ * called for a copy that stays open: its window stands some seconds with no question up (the person
+ * said no, or the app is still saving), or its app does not answer, which is said as soon as the
+ * desktop knows it. It is called again for that copy when whether it answers changes, so the last
+ * call counts. A later call for another copy leaves this one's as it is.
  */
 export async function quit<C extends Pick<AppCopy, "starts"> & Partial<Pick<AppCopy, "start">>>(
-  copies: readonly C[], onKept?: (copy: C) => void,
+  copies: readonly C[], onKept?: (copy: C, answering: QuitAnswering) => void,
 ): Promise<readonly QuitAnswer[]> {
   const until = Date.now() + WITHIN_MS;
   const now = await copiesNow(until);
@@ -75,7 +82,8 @@ export async function quit<C extends Pick<AppCopy, "starts"> & Partial<Pick<AppC
   });
   const left = until - Date.now();
   if (sent.length === 0 || left <= 0) return answers;
-  const said = await askToQuit(sent.map(at => named[at]!), left, at => onKept?.(copies[sent[at]!]!));
+  const said = await askToQuit(sent.map(at => named[at]!), left, (at, answers) =>
+    onKept?.(copies[sent[at]!]!, answers === undefined ? "unknown" : answers ? "answering" : "notAnswering"));
   // One that ended meanwhile has no window either.
   const after = said.includes("noWindow") ? await copiesNow(until) : undefined;
   said.forEach((word, i) => {

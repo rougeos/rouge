@@ -637,7 +637,7 @@ pub enum QuitWord {
     NoWindow,
     /// Not taken, or taken back.
     Refused,
-    /// A window that was asked stays.
+    /// A window of the copy stays.
     Kept,
     /// The order is over: nothing more is said of it. A copy that had no answer is not asked.
     Done,
@@ -933,13 +933,17 @@ pub enum Event {
     },
     /// What the desktop says of a [`Request::QuitCopies`]: `refused` for the whole order, or `asked`
     /// or `noWindow` once for each copy (`copy`: its place in the request); after `asked`, `kept` if
-    /// a window of that copy stays.
+    /// a window of that copy stays. With `kept`, `answers` says whether its app answers (T2656): a
+    /// desktop that says it sends `kept` also at once for one that does not answer, and again each
+    /// time that changes; none from an older desktop, which does not say.
     #[serde(rename = "quitcopies")]
     QuitCopies {
         req: u64,
         said: QuitWord,
         #[serde(skip_serializing_if = "Option::is_none")]
         copy: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answers: Option<bool>,
     },
     /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
     /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.
