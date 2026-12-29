@@ -170,14 +170,27 @@ if [ -n "$ended" ]; then
   for f in "$took"/*; do [ ! -e "$f" ] || name="${name:+$name }${f##*/}"; done
   trap '[ $? != 0 ] || rm -f /run/rouge-screen.took/*' EXIT
 fi
+# A person's session has left: somebody was here. A change between two people
+# (T1940) is the account service's to end, and it brings back who has to be: its
+# note is waited for, 20 s at most, without the lock, so that no sign-in screen
+# comes over whom it brings back. Past that the rules go by what they find.
+case "$name" in
+  '' | -failed) ;;
+  *)
+    shown
+    n=0
+    while [ -e /run/rouge/accounts/changing ] && [ "$n" -lt 100 ]; do
+      sleep 0.2
+      n=$((n + 1))
+    done
+    ;;
+esac
 # One at a time: its three callers would otherwise act on what another is
 # changing. Given back when the script ends.
 # The lock is root's own to open: whoever can open a file can hold its lock.
 (umask 077; : >> /run/rouge-screen.lock)
 exec 9>/run/rouge-screen.lock || exit 1
 flock -w 60 9 || exit 1
-# A person's session has left: somebody was here.
-case "$name" in '' | -failed) ;; *) shown ;; esac
 [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
 
 # A sign-in screen left behind a person's session in front is stopped; not

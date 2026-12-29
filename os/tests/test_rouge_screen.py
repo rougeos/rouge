@@ -418,6 +418,22 @@ class Rules(unittest.TestCase):
         # for a restart after a crash, and a stop that is not over.
         self.assertIn("--state=active,activating,reloading,refreshing,deactivating,maintenance", asked)
 
+    def test_a_session_that_ends_during_a_change_is_looked_at_once_that_is_over(self):
+        # ben was brought forward and is signed out; the account service brings
+        # ann back and takes its note away. No sign-in screen comes over her.
+        self.sessions(9, ann=8)
+        self.put("run/rouge/accounts/changing", "")
+        self.put("bin/sleep", TOOLS["sleep"].join(("#!/bin/sh\nT=" + self.t + "\n",
+                 "\nrm -f $T/run/rouge/accounts/changing; echo tty8 >$T/sys/class/tty/tty0/active\n")))
+        status, started, asked = self.run_rules("not-new", args=("ben",))
+        self.assertEqual((status, started), (0, []))
+        self.assertNotIn("activate", asked)
+        # A note that stays does not keep the screen away for good.
+        self.sessions(9, ann=8)
+        self.put("run/rouge/accounts/changing", "")
+        self.put("bin/sleep", f"#!/bin/sh\nT={self.t}\n{TOOLS['sleep']}\n")
+        self.assertIn("rouge-greeter.service", self.run_rules("not-new", args=("ben",))[1])
+
     def test_the_end_of_a_session_behind_changes_nothing(self):
         for who in ("ann", "-failed"):
             self.sessions(9, ben=9)
