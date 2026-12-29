@@ -271,7 +271,8 @@ def files_itself(d):
               env={**launch_env(root), **d.ours, "XDG_CURRENT_DESKTOP": "Rouge", "DBUS_SESSION_BUS_ADDRESS": d.address, "KIT_APP_ID": MANIFEST["kit"]["id"]})
     try:
         app.wait_sockets()
-        there = lambda *paths: bool(wait_for(lambda: sorted(folders(root)) == sorted(paths) and len(d.windows()) == len(paths), 10, 0.05))
+        # (On the screen too: a window takes the keyboard as it comes.)
+        there = lambda *paths: bool(wait_for(lambda: sorted(folders(root)) == sorted(paths), 10, 0.05)) and d.opened(len(paths))
         # The second window, by the shortcut, and then up to the folder that holds both.
         first = there("Letters") and d.has("File", timeout=20)
         d.hold(LOGO, KEY_N)
@@ -284,15 +285,13 @@ def files_itself(d):
         d.click(d.row("New Window"))
         of_the_second = there("Letters", "", "")
         # The one in Letters, which is behind the two others.
-        letters = next((w["title"] for w in d.windows() if w["title"] == "Letters"), None)
-        d.front("Letters")
-        d.has("File")
+        letters = d.front("Letters") and d.has("File")
         settled(d)
         d.opens_menu("File", "New Window")
         d.click(d.row("New Window"))
         of_the_first = there("Letters", "", "", "Letters")
-        check("files.new-window", first and by_key and apart and came and of_the_second and bool(letters) and of_the_first,
-              {"by the key": by_key, "apart": apart, "rows": rows, "of the second": of_the_second, "of the first": of_the_first, "folders": folders(root),
+        check("files.new-window", first and by_key and apart and came and of_the_second and letters and of_the_first,
+              {"by the key": by_key, "apart": apart, "rows": rows, "of the second": of_the_second, "Letters in front": letters, "of the first": of_the_first, "folders": folders(root),
                "windows": [(w["title"], w["focused"]) for w in d.windows()]})
 
         # A question in the window in front: New Folder asks for a name.
