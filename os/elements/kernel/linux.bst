@@ -194,6 +194,9 @@ config:
     enable IPV6_MULTIPLE_TABLES
     enable IPV6_ROUTER_PREF
     module NFT_SOCKET
+    # Which app holds a socket, as the kernel says it: asked by what lets the
+    # home network reach an app (os/person-net, T2334). Its TCP part follows.
+    module INET_DIAG
     # Nothing of ours offers a network over a cable between two computers.
     # fdsdk builds it, so its wish for it is taken off the list checked below.
     sed -i '/^USB4_NET$/d' expected-configs
@@ -248,7 +251,7 @@ config:
     # What we asked for above, read in the settings that are built, on both
     # processors, so that none is lost without a word.
     for want in IP_ADVANCED_ROUTER=y IP_MULTIPLE_TABLES=y IPV6_MULTIPLE_TABLES=y \
-                IPV6_ROUTER_PREF=y 'NFT_SOCKET=[ym]' MAC80211_HWSIM=m; do
+                IPV6_ROUTER_PREF=y 'NFT_SOCKET=[ym]' 'INET_TCP_DIAG=[ym]' MAC80211_HWSIM=m; do
       grep -qx "CONFIG_${want}" .config || { echo "the kernel's settings lack CONFIG_${want}" >&2; exit 1; }
     done
     if grep -q '^CONFIG_USB4_NET=' .config; then echo "CONFIG_USB4_NET is on" >&2; exit 1; fi

@@ -569,6 +569,12 @@ mod tests {
         let all = sockets(&diag_socket().unwrap(), LISTEN).unwrap();
         let mine = all.iter().find(|s| s.local == at).expect("our own listener");
         assert_ne!(mine.group, 0);
+        // The number is that of the group's folder, which the apps are found
+        // by. A build's sandbox may show no such folder.
+        let own = std::fs::read_to_string("/proc/self/cgroup").unwrap();
+        if let Ok(folder) = std::fs::metadata(format!("/sys/fs/cgroup{}", own.trim().trim_start_matches("0::"))) {
+            assert_eq!(mine.group, folder.ino());
+        }
     }
 
     #[test]
