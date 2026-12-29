@@ -619,6 +619,9 @@ test("without the keys it says to click, and takes none for itself (T2530)", t =
   assert.ok(s.heard().includes("Click here to type your password."), s.heard());
   s.now({ ...asking("unlock", "catalogue"), hasKeys: true });
   assert.ok(!s.words().includes("Click here"), s.words());
+  // Until it is known, nothing is said of a click.
+  s.now({ ...asking("unlock", "catalogue"), hasKeys: undefined });
+  assert.ok(!s.words().includes("Click here"), s.words());
 });
 
 test("its field has nothing of what is typed but that something is", t => {

@@ -740,11 +740,14 @@ impl Comp {
         };
         let typed = if *at == At::Checked { stand.sent } else { self.password.dots(self.asking.what()?).min(DOTS_MAX) };
         // (Until it has the keys they are the apps'.)
+        // An administrator's always has them. Whether one of an app's does is known once it takes input, and until
+        // then nothing is said of it: the program would say to click where no click is wanted.
+        let keys = if ask.sure.is_none() { Some(true) } else { stand.has_input.then_some(stand.has_keys) };
         let is_caps = stand.has_keys && self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
         let (what, app) = ask.told();
         Some(json!({
             // (As text: it is more than a number there can hold.)
-            "number": ask.question.to_string(), "screen": stand.output.name(), "what": what, "app": app, "keys": stand.has_keys, "thing": ask.thing,
+            "number": ask.question.to_string(), "screen": stand.output.name(), "what": what, "app": app, "keys": keys, "thing": ask.thing,
             "people": ask.people, "more": ask.more_people, "by": ask.by, "moreBy": ask.more_by, "chosen": stand.by,
             "typed": typed, "caps": is_caps, "check": check, "until": stand.until, "why": stand.why,
             "layouts": self.typing_at_lock(),

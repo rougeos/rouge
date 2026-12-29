@@ -153,8 +153,8 @@ export interface AskedQuestion {
   readonly what: (typeof WHATS)[number] | (typeof OWN_WHATS)[number];
   /** Undefined: it is a question for an administrator. */
   readonly app: AskingApp | undefined;
-  /** It has the keys. Else they are another window's until it is pressed. */
-  readonly hasKeys: boolean;
+  /** It has the keys. False: they are another window's until it is pressed. Undefined until that is known. */
+  readonly hasKeys: boolean | undefined;
   /** The name of the network or the device that is to be forgotten. */
   readonly thing: string | undefined;
   /** Who else is signed in, or who saved the network or paired the device; there may be nobody to name. */
@@ -375,11 +375,11 @@ function questionOf(value: unknown): AskedQuestion | undefined {
   const [people, administrators] = [namedOf(all), namedOf(by)];
   const app = askingOf(asking);
   const [isWhat, isCheck] = [(app ? OWN_WHATS : WHATS).find(w => w === what), CHECKS.find(c => c === check)];
-  const isWhole = typeof number === "string" && typeof screen === "string" && isWhat !== undefined && app !== undefined && typeof keys === "boolean" && isCheck !== undefined && isTextOrNull(thing)
+  const isWhole = typeof number === "string" && typeof screen === "string" && isWhat !== undefined && app !== undefined && (typeof keys === "boolean" || keys === null) && isCheck !== undefined && isTextOrNull(thing)
     && people !== undefined && administrators !== undefined && isCount(more) && isCount(moreBy) && isCount(chosen) && chosen < administrators.length
     && isCount(typed) && typed <= TYPED_MOST && typeof caps === "boolean" && (until === null || isCount(until)) && isTextOrNull(why);
   return isWhole ? {
-    number, screen, what: isWhat, app: app ?? undefined, hasKeys: keys, thing: thing === null ? undefined : cleaned(thing), people, morePeople: more, administrators, moreAdministrators: moreBy, chosen,
+    number, screen, what: isWhat, app: app ?? undefined, hasKeys: keys ?? undefined, thing: thing === null ? undefined : cleaned(thing), people, morePeople: more, administrators, moreAdministrators: moreBy, chosen,
     typed, isCapsLockOn: caps, check: isCheck, until: until ?? undefined, why: why ?? undefined, layouts: layoutsOf(layouts),
   } : undefined;
 }

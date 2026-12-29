@@ -268,7 +268,7 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
     : check === "ready" && isCapsLockOn ? t`Caps Lock is on`
     : check === "wrong" ? t`Incorrect password. Try again.`
     : check === "wait" && until === undefined ? t`Another check is going on. Try again in a moment.`
-    : !hasKeys ? t`Click here to type your password.`
+    : hasKeys === false ? t`Click here to type your password.`
     : undefined;
   const description = isOwn ? askedOf(question, appName) : descriptionOf(question);
   const unseen = isOwn ? t`It never sees your password.` : undefined;
@@ -340,7 +340,7 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
             placeholder={t`Password`}
             size="large"
             typed={typed}
-            hasKeys={hasKeys && keys.stop === undefined}
+            hasKeys={hasKeys === true && keys.stop === undefined}
             isInvalid={check === "wrong" && left === undefined}
             isClosed={left !== undefined && typed === 0 && !isChecking}
             testID="question-field"

@@ -144,6 +144,8 @@ if (process.argv[2] === "program") {
     const open = { ...STATE, stage: "open" };
     const { saw } = await run([line({ lock: 1 }), line({ ...open, question }), line({ ...open, n: 2, question: { ...question, what: "else", app: { id: null, sure: "notKnown" } } })]);
     assert.deepEqual(saw.map(s => [s.question.what, s.question.hasKeys, s.question.app]), [["sshAgent", false, { id: "a.b.C", sure: "appSays" }], ["else", false, { sure: "notKnown" }]]);
+    const early = await run([line({ lock: 1 }), line({ ...open, question: { ...question, keys: null } })]);
+    assert.deepEqual(early.saw.map(s => s.question.hasKeys), [undefined]);
   });
 
   test("of several that come together the newest whole one is told and answered, and what was typed meanwhile counts", async () => {
