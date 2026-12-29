@@ -1,0 +1,28 @@
+# The whole metadata that the image accepts for com.rougeos.TestSample
+# (os/files/delivery/core/check-rights.py): a line that is not here stops the
+# build. @ARCH@ is the architecture, @PLATFORM@ the Platform's branch, @FRAMEWORK@ the
+# framework's.
+[Application]
+name=com.rougeos.TestSample
+runtime=org.freedesktop.Platform/@ARCH@/@PLATFORM@
+sdk=org.freedesktop.Sdk/@ARCH@/@PLATFORM@
+command=start
+
+[Context]
+sockets=wayland;
+devices=dri;
+
+# No right to anything: the app's wish that the desktop pass the key for shortcuts
+# on as the person chose it (T1796).
+[X-Rouge]
+follows-shortcut-key=true
+
+[Extension com.rougeos.Platform.Kit]
+directory=lib/kit
+version=@FRAMEWORK@
+add-ld-path=lib
+no-autodownload=false
+autodelete=false
+
+[Rouge Framework]
+needs=1.0

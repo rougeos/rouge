@@ -5,7 +5,7 @@ status: done
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:17Z
+updated: 2026-12-28T17:52Z
 parent: T1591
 ---
 
@@ -78,6 +78,9 @@ Found by the agent of T1922. Three runs of the step by itself showed it each tim
   - Open: a real graphics chip is not measured (T2420).
 - 2026-12-28T16:21Z checked: Told whether x86_64 and a real machine have it too
 - 2026-12-28T17:17Z done
+- 2026-12-28T17:49Z The repair of the check that ends when a drag stands still had taken the exit code of the wrong command: from 17:16Z every part of the compositor's run was green whatever failed. Repaired on main (2c62e1055), found by the agent of T1922.
+  - The runs of the 64th on main and of the joint 65th were read again by their lines: all 16 parts of each ended with nothing failed.
+- 2026-12-28T17:52Z A mistake of this task, found by t1922-typing-build and repaired by kit-coordinator (2c62e1055): the step with the new warning took the exit code of tee, so a part of the whole check was green whatever failed, from the first push of kit/t2411-drag-stop (15:29Z) on. This task's proof was read again by its lines: run 52332427693, 16 of 16 parts reached 'PASS: 0 failed', no line FAIL. It holds. Of the other finished runs with that step one had hidden a red: 52347949285, kit/t1922-switching.
 
 ## Result
 

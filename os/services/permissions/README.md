@@ -11,7 +11,7 @@ Varlink on `$XDG_RUNTIME_DIR/rouge-permissions/questions`, one call a connection
 | Our Flatpak, at a start (patch 0014, [os/docs/flatpak-ceiling.md](../../docs/flatpak-ceiling.md)) | `Start` | may this app start? |
 | The desktop's piece that draws the questions | `Watch`, `Shown`, `Answer`, `Close` | the one question to show now, and what became of it |
 
-Nothing asks today: the desktop does not draw the questions yet, and no image has the ceiling's `ask` lines that make Flatpak call.
+The TEST image asks: its ceiling has the `ask` lines that make Flatpak call, and the desktop draws the questions. Integrity G38 presses through them, and tries [the way back](../../docs/flatpak-ceiling.md#when-the-question-fails-the-way-back). A product image has no ceiling yet, so nothing calls there.
 
 ## What a start gets
 
@@ -28,7 +28,7 @@ Nothing asks today: the desktop does not draw the questions yet, and no image ha
 | `rouge-apps` does not say who the app is from | asked, with a warning and every switch off | asked, with every switch off |
 
 - **What is asked:** each word that the app declares and that has no answer yet. An answer counts only for the install that it names: the first start of an install asks for everything.
-- **A risk is asked about too, once.** An app that declares nothing, and that nobody confirmed or whose source is not known, has a question without a switch at its first start.
+- **A risk is asked about too, once.** An app that declares nothing, and that nobody confirmed or whose source is not known, has a question without a switch at its first start. An app that comes with the image is ours, from no source, and has none.
 - **Where a switch starts:** on when the app is ours or its source confirmed who publishes it, else off.
 - **A word that the dialog leaves out is a no.** The journal then says which word, since it may be one that the dialog does not know.
 - **Two starts of one app** share a question, when they ask for the same and are of the same build. When one is answered, every other question about that app is looked at again: there may be nothing left to ask.

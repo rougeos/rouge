@@ -3,6 +3,7 @@
   "declaration": [
     "actions",
     "areaSurface",
+    "bannerSurface",
     "description",
     "dockSurface",
     "drawsLock",

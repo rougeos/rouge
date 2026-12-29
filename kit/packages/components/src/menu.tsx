@@ -23,6 +23,10 @@ export interface MenuProps {
   /** The key (test id) of an element that the menu opens over, in its middle, and not below its trigger:
    *  an icon's place in the dock. */
   readonly over?: string;
+  /** False while its entries are on their way, where they are asked for only as it opens: it is drawn once
+   *  they are here, whole and at its size. The trigger is drawn open at once. Never for longer than a person
+   *  takes for "at once" (100 ms): the app gives up then, and has it drawn without them. */
+  readonly isReady?: boolean;
   /** Previews only: open. */
   readonly isInitiallyOpen?: boolean;
   /** Previews only: open, with this item's submenu showing. */
@@ -65,7 +69,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", over, isInitiallyOpen, defaultSubmenu, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange } = props;
+  const { label, entries, align = "start", over, isReady = true, isInitiallyOpen, defaultSubmenu, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -109,7 +113,7 @@ export const Menu: FC<MenuProps> = props => {
           {trigger}
         </PressableContext.Provider>
       </TriggerBox>
-      {isOpen ? (
+      {isOpen && isReady ? (
         <MenuList
           label={label}
           description={place}

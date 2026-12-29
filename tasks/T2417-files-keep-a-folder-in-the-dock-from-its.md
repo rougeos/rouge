@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T19:00Z
-blocked: Waiting for the owner’s choice in iteration 1 between a check mark and changing the menu wording. The real Dock action also needs the Kit service.
+updated: 2026-12-28T23:01Z
+blocked: Waiting for the menu wording in iteration 1. Choose a checked “Keep in Dock” or separate “Add to Dock” and “Remove from Dock” labels.
 waiting: the owner
 parent: T774
 preview: canvas kit/t2417-keep-dock: Apps/Files/Keep a folder in the dock
@@ -52,3 +52,10 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
   - The views used preset menu targets. Changing the check mark in a live session and the installed desktop checks are still ahead.
 - 2026-12-28T18:57Z blocked: Waiting for the owner’s choice in iteration 1 between a check mark and changing the menu wording. The real Dock action also needs the Kit service.
 - 2026-12-28T19:00Z Both outside readings received, judged. The author has the list; the next head goes to both once more.
+- 2026-12-28T19:22Z The folders' reader and the service are written as judged (kit/t780-keep-folder e3de57c3b); a second outside reading of both runs.
+- 2026-12-28T19:33Z Both second outside readings received and judged; accepted for the 66th with four small repairs.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T23:01Z Verified the folder service in Kit 66 on main at a936014a4d. The landing covers the service. The Files preview at 5f0a4e1440 still uses a temporary list and leaves the real dock alone.
+  - Use the actual Home-relative FolderPath, including byte names, for both menus. Read the mark from isInDock and the live dockFolders list. Hide the command without a list. Use keepInDock for both adding and removing. A refusal or missing reply must never invent a change.
+  - Kit exercised the interface on both architectures with a separate client. Files still needs the missing-helper and external-change checks and the installed trial. Coordinate the dock’s own Remove from Dock with the live Files action.
+- 2026-12-28T23:01Z blocked: Waiting for the menu wording in iteration 1. Choose a checked “Keep in Dock” or separate “Add to Dock” and “Remove from Dock” labels.

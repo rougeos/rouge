@@ -19,7 +19,7 @@
 //   end, with `saved` for a yes that is kept.
 import type { PermissionEnd, PermissionQuestion, PermissionQuestions } from "@rouge-kit/system";
 import type { InputBegan } from "@rouge-kit/react/platform";
-import type { QuestionFeed, QuestionLine } from "@rouge-kit/shell-feed";
+import type { QuestionFeed, QuestionLine, WaitingPlace } from "@rouge-kit/shell-feed";
 
 //
 // Types.
@@ -33,6 +33,8 @@ export interface QuestionView {
   /** It came by itself, with no keyboard, so a screen reader is told that a question waits. One that
    *  loses the keyboard while it stands was read as it came. */
   readonly isSaid: boolean;
+  /** How often the key that goes to what waits has led to it: the card takes the focus each time. */
+  readonly reached: number;
   /** Return says yes: only for a confirmed maker, nothing to warn of, and a start the person made. */
   readonly isDefault: boolean;
   readonly allowed: ReadonlySet<string>;
@@ -59,6 +61,7 @@ export interface QuestionFlow {
 export interface QuestionSurroundings {
   readonly service: PermissionQuestions;
   readonly watchFeed: (listener: (feed: QuestionFeed | undefined) => void) => { readonly now: QuestionFeed | undefined };
+  readonly watchKey: (listener: (place: WaitingPlace) => void) => void;
   /** False: it was not written. */
   readonly say: (line: QuestionLine) => boolean;
   readonly after: (ms: number, then: () => void) => () => void;
@@ -101,7 +104,7 @@ export function isAsking(ceiling: string | undefined): boolean {
 //
 
 export function questionFlow(around: QuestionSurroundings): QuestionFlow {
-  const { service, watchFeed, say, after, now, log } = around;
+  const { service, watchFeed, watchKey, say, after, now, log } = around;
   const listeners = new Set<() => void>();
   /** The numbers that this program ended: none of them is drawn again. */
   const over = new Set<string>();
@@ -129,6 +132,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   let owed: QuestionLine[] = [];
   /** Whether the question had the keyboard as it came to be seen. */
   let cameAsked: boolean | undefined;
+  let reached = 0;
   let view: QuestionView | undefined;
   let feed: QuestionFeed | undefined;
 
@@ -144,11 +148,13 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   const publish = () => {
     const isAsked = feed?.isAsked === true && question?.kind !== "alone";
     cameAsked = isSeen() ? (cameAsked ?? isAsked) : undefined;
+    reached = isSeen() ? reached : 0;
     view = isSeen()
       ? {
           question: question!,
           isAsked,
           isSaid: !cameAsked,
+          reached,
           isDefault: isAsked && question!.maker !== "not_confirmed" && question!.risks.length === 0,
           allowed,
           isFailed,
@@ -178,6 +184,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     showing += 1;
     question = undefined;
     cameAsked = undefined;
+    reached = 0;
     shown = "no";
     isHidden = false;
     isUpSaid = false;
@@ -334,6 +341,12 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   };
 
   feed = watchFeed(see).now;
+  watchKey((place) => {
+    if (place === "question" && isSeen()) {
+      reached += 1;
+      publish();
+    }
+  });
   service.watch(take);
 
   return {

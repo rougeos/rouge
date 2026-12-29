@@ -1,11 +1,11 @@
 ---
 id: T1790
 title: Desktop: the menu bar is reached from the keyboard
-status: in-progress
+status: done
 owner: t2200-system-menu
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T17:26Z
+updated: 2026-12-28T19:56Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ On a Mac it is Control-F2 for the menus and Control-F8 for the status items. Whi
 
 ## Done when
 
-- [ ] A key brings the keyboard to the bar from any app, and Escape or the same key gives it back to the window that had it
-- [ ] The arrows go along the bar and open its menus with their first item chosen; a screen reader hears each by its name
-- [ ] No app can take that key, and it does nothing while the screen is locked
+- [x] A key brings the keyboard to the bar from any app, and Escape or the same key gives it back to the window that had it
+- [x] The arrows go along the bar and open its menus with their first item chosen; a screen reader hears each by its name
+- [x] No app can take that key, and it does nothing while the screen is locked
 
 ## Log
 
@@ -67,3 +67,40 @@ On a Mac it is Control-F2 for the menus and Control-F8 for the status items. Whi
   - Still red: `bar-walk.reader`, for one thing. At the Control Center a screen reader is told the name, the place and that it is open, but not that it has the focus. T2430's patch for the renderer is being tried on it.
   - Main at the 64th is merged in (f3823d445). The battery's menu and the icons of apps from the store take their place in the row by themselves; `app-icons.arrows` checks the icons (9c548c731). The battery's is not checked.
   - Now running: gh-52347419840 (ten parts on the merged head) and gh-52342796492 (the faults).
+- 2026-12-28T17:37Z The faults of the arrows along the bar, each put back and seen red in the line it should break: gh-52342796492, ten of ten (arm64, with the renderer's patches, on 8c87e5195 before main was merged).
+  - No way round, the slider chosen, the column taking the focus inside, the arrows staying the bar's, the focus coming late, Escape doing nothing, the edge given back too early or not at all, no place said, a menu outside a row stepping.
+  - "No place said" is the weakest: its line `bar-walk.reader` is red anyway for the Control Center's focus. What it reads does change (the places are gone), and it is shown again once that line is green.
+- 2026-12-28T17:46Z On main at the 64th, with the three patches for the renderer, all ten parts pass: gh-52347419840 (arm64, 9c548c731). bar-walk 11, app-icons 14, shell-menus 30, wifi-question-stays 44, menubar 67, system-menu-key 12, column 35, sound-menu 12, menus 50, menu-key 6.
+  - What a screen reader hears is right at all three now: the name, the place, that it is open, and the focus. The Control Center's focus needs T2430's patch.
+  - The check of the network's question after a menu reached by the keys (T2389) is on this branch: head c9d2e292a.
+  - Last runs, on that head: gh-52350863582 (that check and two faults), and one on x86_64.
+- 2026-12-28T18:06Z checked: A key brings the keyboard to the bar from any app, and Escape or the same key gives it back to the window that had it
+- 2026-12-28T18:06Z checked: The arrows go along the bar and open its menus with their first item chosen; a screen reader hears each by its name
+- 2026-12-28T18:06Z checked: No app can take that key, and it does nothing while the screen is locked
+- 2026-12-28T18:06Z Final head for the 65th: `kit/t1790-bar-keys` c9d2e292a. It needs tonight's pin with three patches: T2427's, this task's own and T2430's.
+  - arm64, gh-52350863582 on that head: wifi-question-stays 56 of 56, and two more faults seen red (no place said; a menu that steps nowhere). gh-52347419840: ten parts green, before the last commit, which changes one check alone.
+  - x86_64, gh-52350889154 on that head: bar-walk 11, app-icons 14, wifi-question-stays 56, system-menu-key 12, shell-menus 30.
+  - Items 1 and 3 are on main since 58f22078d; the compositor's own check has the lock and an app that wants the key. Item 2 is shown on this branch and waits for its landing.
+  - Not tried: the battery's menu in the row, Orca, an image, and right-to-left on a real bar (the plain test alone, Q86).
+- 2026-12-28T18:06Z unchecked: No app can take that key, and it does nothing while the screen is locked
+- 2026-12-28T18:06Z Correction of the entry before: the compositor's own check does NOT try the key under the lock. I wrote that it does without having read it.
+  - Read now: the code refuses the key while the screen is locked (`menu_surface` in `desktop/compositor/src/menu_key.rs`), and no line of the check shows it. That a window in front does not get the key is checked.
+  - So item 3 is not ticked. It needs one line in `menu_key` of the compositor's headless check, seen red with the lock's condition taken out.
+- 2026-12-28T18:07Z The line for item 3 is written, on the coordinator's word: the menu's key on the locked screen goes to nobody, and once open again the window has the keyboard and the key works as before. kit/t1790-key-under-lock, from main, the compositor's headless check alone. A hosted job runs it three times with each renderer, and once with the lock's condition taken out.
+- 2026-12-28T18:13Z The line for the locked screen passes, six of six (gh-52354550765), but its fault was NOT seen: with the lock's condition taken out of the menu key, the line stayed green.
+  - Why: the lock is asked for in two places, by the menu key and by the function that gives a bar the keyboard (`focus_layer`). Either holds alone, so the key is kept back twice.
+  - The line now also reads whether the bar was given the keyboard, and the fault takes both conditions out. It runs again.
+- 2026-12-28T18:21Z Second run (gh-52355668150): the line passes six of six, and the fault was again not seen, with two conditions out.
+  - There is a third: `give_keyboard`, "the one way a surface gets the keyboard", gives it to none while the screen is locked, whoever asks. I had not read that far.
+  - So the key is held back three times over. The line can only turn red with all three out, and that is what gh-52357020351 runs now (95ed663b4, unchanged).
+- 2026-12-28T18:27Z checked: No app can take that key, and it does nothing while the screen is locked
+- 2026-12-28T18:27Z Item 3 has its line now: `kit/t1790-key-under-lock` 95ed663b4, two commits from main, the compositor's headless check alone.
+  - On the locked screen Control-Escape reaches neither the bar nor the window, and the bar is not given the keyboard. Open again, the window has the keyboard and the key works as before.
+  - Seen red with both renderers (gh-52357020351), with all three places out that ask for the lock: the menu key, the giving of the keyboard to a bar, and the one way to the keyboard. With one or two of them out it stays green, as the rest still hold the key back.
+  - Green 14 times in three runs, arm64. Not run on x86_64.
+- 2026-12-28T18:41Z The renderer's patch of this task is in the pin for the 65th: tag pin-2026-12-28e, commit 6dc0e9b9 of the fork, on branch kit/t1118-pin (59e0c1a5d). Not on main yet.
+- 2026-12-28T19:56Z done
+
+## Result
+
+On main with the 65th build (3d698d72c). A key reaches the menu bar from any app, the arrows go along its menus, and Escape or the same key gives the keyboard back. It does nothing on the locked screen.

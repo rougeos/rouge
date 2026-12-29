@@ -2297,6 +2297,7 @@ impl Comp {
                     lit.is_over = true;
                 }
                 self.typing_settles();
+                self.release_comes();
                 // Held keys and grabs end with the pause: their releases
                 // would never come.
                 self.switcher_cancel();

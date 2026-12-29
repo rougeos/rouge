@@ -177,6 +177,8 @@
 //!                                                every pointer event from now written to FILE, a line each
 //!                                                as it is read (after a roundtrip: nothing sent before it);
 //!                                                log-stop reads all that was sent before it and closes it
+//!                                                `log FILE all`: the keyboard's coming and going, its keys, each
+//!                                                offer of what is copied and the pointer's leaving too (T1683)
 //!   hold                                         a pointer-gestures hold object on the pointer (T449),
 //!                                                once (asked again, the same one): "ok", or "no gestures"
 //!                                                when none is offered
@@ -225,8 +227,10 @@
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
 //!   keylog                                       "keylog K+M K-M ...": each key press and release since the last
 //!                                                `keylog`, as evdev code and the modifiers told before it
+//!   groups                                       "groups NAME|NAME on G": the layouts in its keymap, and which
+//!                                                of them it was told to type with, from 0
 //!   typed                                        "keymaps N locked L typed TEXT name NAME": the keymaps it was
-//!                                                given and the last one's layout, the locked modifiers as last
+//!                                                given and the layout it types with, the locked modifiers as last
 //!                                                told (2: Caps Lock), and what its key presses wrote by that
 //!                                                keymap since the last `typed` ("-": nothing)
 //!   pings                                        "pings N closes C": pings and close requests seen
@@ -272,6 +276,7 @@
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
 //!   material win|popup|layer:NAME fill RRGGBBAA  set_fill (version 2; nothing committed)
 //!   material win|popup|layer:NAME fill-flood N   N set_fill of as many colors, no commit
+//!   material win|popup|layer:NAME tint N         set_tint (version 3, the shell's alone; nothing committed)
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
 //!                                                use; nothing committed): "ok" or "dead ..."
 //!   pictures LAYER places N...                   rouge_window_pictures_v1's set_places on that layer surface, with
@@ -675,6 +680,8 @@ struct State {
     /// pointer event received, a line each as it comes (`log FILE`), and the
     /// axis events of the pointer frame in progress.
     log: Option<std::fs::File>,
+    /// The log has the keyboard, the copy and the pointer's comings and goings too.
+    is_log_full: bool,
     log_axis: LogAxis,
     pings: u32,
     closes: u32,
@@ -836,6 +843,13 @@ impl State {
         fields["t"] = (u64::from(time_ms) * 1000).into();
         fields["arr"] = monotonic_us().into();
         let _ = writeln!(f, "{fields}");
+    }
+
+    /// One line of what `log FILE all` has beside the rest.
+    fn log_more(&mut self, kind: &str, fields: serde_json::Value) {
+        if self.is_log_full {
+            self.log(kind, 0, fields);
+        }
     }
 
     /// The scroll of the pointer frame that just ended, as one line.
@@ -2437,6 +2451,7 @@ fn main() {
                     }
                     ["none"] => m.unwrap().set_rects(Vec::new()),
                     ["fill", rgba] => m.unwrap().set_fill(u32::from_str_radix(rgba, 16).unwrap()),
+                    ["tint", n] => m.unwrap().set_tint(n.parse().unwrap()),
                     ["fill-flood", n] => {
                         let o = m.unwrap();
                         for i in 0..n.parse::<u32>().unwrap() {
@@ -4420,9 +4435,16 @@ fn main() {
             ["typed"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &mut cx.state;
-                let name = st.xkb.as_ref().map_or_else(String::new, |x| x.get_keymap().layout_get_name(0).to_string());
+                let name = st.xkb.as_ref().map_or_else(String::new, |x| x.get_keymap().layout_get_name(x.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE)).to_string());
                 let typed = std::mem::take(&mut st.typed);
                 format!("keymaps {} locked {} typed {} name {name}", st.keymaps, st.locked, if typed.is_empty() { "-" } else { &typed })
+            }
+            ["groups"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                cx.state.xkb.as_ref().map_or_else(|| "groups".into(), |x| {
+                    let names: Vec<_> = x.get_keymap().layouts().map(str::to_owned).collect();
+                    format!("groups {} on {}", names.join("|"), x.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE))
+                })
             }
             ["mods"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -4447,12 +4469,12 @@ fn main() {
             // read and dispatched. So a log starts after everything sent
             // before `log`, and holds everything sent before `log-stop`,
             // whatever the timing of the compositor's flushes.
-            ["log", file] => match std::fs::File::create(file) {
+            ["log", file, more @ ..] => match std::fs::File::create(file) {
                 Ok(mut f) => {
                     cx.roundtrip();
                     let head = serde_json::json!({"k": "probe", "v": 1, "writer": "probe-client", "level": "protocol", "clock": "monotonic", "times": "ms", "wl_pointer": cx.state.pointer.as_ref().map(|p| p.version())});
                     let _ = writeln!(f, "{head}");
-                    cx.state.log = Some(f);
+                    (cx.state.log, cx.state.is_log_full) = (Some(f), more == ["all"]);
                     cx.state.log_axis = LogAxis::default();
                     "ok".into()
                 }
@@ -4789,6 +4811,15 @@ impl Ctx {
                     data.extend_from_slice(&blocks(x, y).to_le_bytes());
                 }
             }
+        } else if a == 4 {
+            // 04RRGGBB: d6RRGGBB painted at a strength from none, at the first corner, to whole.
+            for y in 0..h {
+                for x in 0..w {
+                    let at = 0xd6 * (x + y) as u32 / (w + h - 2).max(1) as u32;
+                    let pm = |shift: u32| (((rgb >> shift) & 0xff) * at / 255) << shift;
+                    data.extend_from_slice(&((at << 24) | pm(16) | pm(8) | pm(0)).to_le_bytes());
+                }
+            }
         } else if a == 1 {
             // 01RRGGBB: a busy opaque picture around that color (what a
             // blur behind is judged over): bands of hue, checks, thin lines.
@@ -5085,6 +5116,7 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
             // A new list begins.
             wayland_client::protocol::wl_data_device::Event::DataOffer { .. } => st.told_types.clear(),
             wayland_client::protocol::wl_data_device::Event::Selection { id } => {
+                st.log_more("copy", serde_json::json!({"is_some": id.is_some()}));
                 st.offers = (st.offers.0 + 1, st.input_serial);
                 st.older = std::mem::replace(&mut st.selection, id);
             }
@@ -5196,6 +5228,7 @@ impl Dispatch<WlKeyboard, ()> for State {
             wl_keyboard::Event::Key { serial, state, key, .. } => {
                 let is_press = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
                 let sign = if is_press { '+' } else { '-' };
+                st.log_more("key", serde_json::json!({"key": format!("{sign}{key}")}));
                 st.keylog.push(format!("{key}{sign}{}", st.mods_held));
                 st.heard.push(text::Heard::Other(format!("{sign}{key}")));
                 if is_press {
@@ -5216,6 +5249,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 // An array of u32 evdev codes, in the host's byte order.
                 st.enter_held = keys.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 st.note("kenter");
+                st.log_more("here", serde_json::json!({}));
                 st.heard.push(text::Heard::Other("here".into()));
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
                 st.kb_events.push((true, st.kb_on.clone()));
@@ -5224,6 +5258,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.kb_events.push((false, Some(wayland_client::Proxy::id(&surface))));
                 st.kb_on = None;
                 st.note("kleave");
+                st.log_more("gone", serde_json::json!({}));
                 st.heard.push(text::Heard::Other("gone".into()));
             }
             wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
@@ -5270,6 +5305,7 @@ impl Dispatch<WlPointer, ()> for State {
                 }
             }
             wl_pointer::Event::Leave { .. } => {
+                st.log_more("leave", serde_json::json!({}));
                 st.pointer_on = None;
                 st.leaves += 1;
             }
