@@ -280,7 +280,8 @@ def run(work):
         n = len(accounts.passwords)
         click(*middle("question-confirm"))
         sent = bool(wait_for(lambda: len(accounts.passwords) > n, 5, 0.01))
-        accounts.say(answer="wrong", seconds=0, question=accounts.number)
+        if sent:
+            accounts.say(answer="wrong", seconds=0, question=accounts.number)
         ok, saw = says(line="Incorrect password. Try again.")
         click(*middle("question-cancel"))
         no, gone = accounts.says("decline", why="person"), is_gone()

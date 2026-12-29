@@ -819,8 +819,11 @@ shares no build with the renderer.
     as at the lock, whatever the person was writing in.
   - **Keys and presses count half a second after it is on the screen.** No picture of it within 1.5 s, and it is declined.
   - **It goes at once** at a lock, a sleep, another session in front, or as its picture, its screen or its connection
-    goes. The apps have their input again, and nothing is left of what was typed. A password that is being checked is
-    given up with its connection.
+    goes. Nothing is left of what was typed. A password that is being checked is given up with its connection.
+  - **The apps have their input again** as it goes. After an end that is not the person's own yes or no, keys are
+    nobody's until none was pressed for 0.7 s, or until a press of the pointer.
+  - One that comes while the answer to a password for the one before it is still to come is declined, and so is each
+    where there is no memory for a password.
   - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
@@ -2051,8 +2054,6 @@ What a client can and cannot do today:
   app's window handle (T664) are kept from it. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
-  A capture that is added later (T065) gets the desktop without a question for an administrator, and not dimmed: that
-  is a step of its own over the finished picture (`asked`, `src/render.rs`), and is left out for it.
 - **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
   soft limit on open descriptors to its hard limit, 32,768 at most; what it starts gets the
   limit it had itself. A process has at most 128 connections through the Wayland socket, and an app in a

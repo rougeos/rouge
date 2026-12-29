@@ -6,9 +6,10 @@ The check is the account service, and also the program that draws the question: 
 says whether it is there and how dark what is behind it is."""
 import json
 import os
+import resource
 import time
 
-SECONDS = (41, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (64, 4)  # pixman and gles on a hosted runner, as the check prints them
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "administrator-lines.jsonl")
 
 TAB, DOWN = 15, 108
@@ -19,6 +20,8 @@ ON_IT, BESIDE = (100, 50), (700, 500)
 SPACE = 57
 # How long the answer to a password may take here.
 LIMIT_S = 3
+# After an end that is not the person's own: how long no key is pressed before one is the window's again.
+PAUSE = 0.7
 
 
 def step(hc, renderer, target, work):
@@ -49,6 +52,7 @@ def step(hc, renderer, target, work):
         logged = c.logged()
         found = [n for n in ("Marie", "Anna", "Café", secret[:6], secret[6:]) if n in logged]
         say(not found, f"neither a name nor what was typed is in the log: {found}")
+    no_room(hc, renderer, target, rt, say, asks[0])
 
 
 class Question:
@@ -58,13 +62,13 @@ class Question:
 
     # The service.
 
-    def service(self):
+    def service(self, can_lock=True):
         """One that has these words. (The compositor says version 1 to it. It asks all the same.)"""
         a = self.accounts
         a.stop()
         a.knows, a.others, a.speaker = 2, True, None
         a.start()
-        assert self.hc.wait_for(lambda: a.speaker and self.c.can_lock(), 10), "the service is not found"
+        assert self.hc.wait_for(lambda: a.speaker and self.c.can_lock() == can_lock, 10), "the service is not found"
 
     def puts(self, **said):
         self.accounts.speaker.sendall(json.dumps(said, ensure_ascii=False).encode() + b"\n")
@@ -89,7 +93,10 @@ class Question:
         self.d = self.born()
         assert self.hc.wait_for(lambda: self.d.answers().get("stage"), 5, 0.02), "it is told nothing"
         self.d.up()
-        self.d.p(f"layer {NAME} overlay 0 0 20c040 anchor=tlbr screen=0 argb")
+        self.surface(0)
+
+    def surface(self, screen):
+        self.d.p(f"layer {NAME} overlay 0 0 20c040 anchor=tlbr screen={screen} argb")
         self.d.p(f"layer-unmap {NAME}")
         self.d.p("layer-map %s %d %d 20c040 argb" % (NAME, *BLOCK))
 
@@ -146,6 +153,23 @@ class Question:
         is_red = self.hc.wait_for(lambda: self.hc.close(self.pixels()[1], (255, 0, 0)) and not self.hc.close(self.pixels()[0], GREEN), 2)
         got = {"key": bool(has_key), "drawn": bool(is_red), "told": not self.told(), "stands": not self.state("stands"), "input": not self.state("input")}
         return all(got.values()) or print(f"    it is not gone: {got}")
+
+    def keeps(self, gap=0.0):
+        """It has ended by itself, and the person types on: whether all of it is nobody's."""
+        n = self.c.keys()
+        for letter in "vexqj":
+            self.c.type(letter)
+            time.sleep(gap)
+        self.c.press(self.hc.ENTER)
+        time.sleep(0.05)
+        return self.c.keys() == n
+
+    def lets_go(self):
+        """The same, and that a key after a pause is the window's."""
+        has_gone = self.hc.wait_for(lambda: not self.state("stands"), 2, 0.005)
+        is_kept = self.keeps() or print("    what was typed on went to the window")
+        time.sleep(PAUSE)
+        return bool(has_gone and is_kept) and self.is_gone()
 
     def is_wiped(self, secret):
         return not self.hc.found_in(self.c.comp.pid, secret)
@@ -270,25 +294,26 @@ def answers(hc, c, q, say, asks, secret):
     n = q.stands(ask)
     q.types(secret)
     q.ended(n, "withdrawn")
-    say(hc.wait_for(lambda: not q.state("stands"), 2) and q.is_gone() and q.is_wiped(secret), "it goes as the service says that it has ended, with what was typed")
+    say(q.lets_go() and q.is_wiped(secret), "it goes as the service says that it has ended, with what was typed")
     n = q.stands(ask)
     q.types("vex")
     c.press(hc.ENTER)
     q.until(check="checking")
     q.ended(n, "time")
-    ok = hc.wait_for(lambda: not q.state("stands"), 2) and q.is_gone()
-    m, sent, came = q.stands(ask), len(a.approved), a.came
-    q.types("we")
-    c.press(hc.ENTER)
-    time.sleep(0.2)
-    held = len(a.approved) == sent and q.told().get("check") == "ready"
+    ok, came, m = q.lets_go(), a.came, next(q.numbers)
+    q.puts(**{**ask, "question": m})
+    is_declined = q.says({"op": "decline", "question": m, "why": "cannot"})
+    q.ended(m, "not_shown")
+    said = len(q.words())
     q.puts(answer="right", question=n)
     time.sleep(0.2)
-    say(ok and held and q.state("stands") and q.words()[-1] == {"op": "asked", "question": m} and a.came == came, f"an answer that comes after its question is for no other: {q.words()[-1]}")
+    say(ok and is_declined and len(q.words()) == said and a.came == came, f"one that comes while the answer for the one before is still to come is declined, and that answer is for no other: {q.words()[-1]}")
+    m = q.stands(ask)
+    q.types("we")
     c.press(hc.ENTER)
     say(q.until(check="checking") and a.approved[-1][0]["question"] == m and a.approved[-1][1] == b"we", f"and then the next one's password is sent: {a.approved[-1][0]}")
     q.puts(answer="unavailable", question=m, reason="over")
-    say(hc.wait_for(lambda: not q.state("stands"), 2) and q.is_gone(), "an answer that says that it is over takes it away")
+    say(q.lets_go(), "an answer that says that it is over takes it away")
     q.ended(m, "time")
 
     # An answer that never comes: while it stands, and where the service has ended it.
@@ -300,7 +325,7 @@ def answers(hc, c, q, say, asks, secret):
         if is_over:
             q.ended(n, "time")
         ok = hc.wait_for(lambda: a.came == came + 1 and c.can_lock(), LIMIT_S + 3)
-        say(ok and q.is_gone(), f"with no answer in time the connection ends, {'also of a question that is over' if is_over else 'and the question with it'}: {a.came - came}")
+        say(ok and (q.is_gone() if is_over else q.lets_go()), f"with no answer in time the connection ends, {'also of a question that is over' if is_over else 'and the question with it'}: {a.came - came}")
 
 
 def presses(hc, c, q, say, asks, secret):
@@ -399,13 +424,13 @@ def locks(hc, c, q, say, ask, right, secret):
         q.ended(n, "locked")
         say(opens() and q.is_gone(), f"and the lock's own password opens it, with the window as it was: {c.stage()}")
 
-    # With its password out.
+    # With its password out. (At once, and not by the limit for an answer.)
     n, came, asked = q.stands(ask), a.came, len(a.asked)
     q.types(secret)
     c.press(hc.ENTER)
     q.until(check="checking")
     by_key()
-    ok = is_locked() and hc.wait_for(lambda: a.came == came + 1, 5)
+    ok = is_locked() and hc.wait_for(lambda: a.came == came + 1, LIMIT_S / 3)
     say(ok and opens() and a.asked[asked:] == [right.encode()], f"locked while it is checked: its connection ends, and the next password is the lock's: {a.came - came}, {c.stage()}")
     # And for a question that is over by then.
     n, came = q.stands(ask), a.came
@@ -415,7 +440,7 @@ def locks(hc, c, q, say, ask, right, secret):
     q.ended(n, "time")
     hc.wait_for(lambda: not q.state("stands"), 2)
     by_key()
-    ok = is_locked() and hc.wait_for(lambda: a.came == came + 1, 5)
+    ok = is_locked() and hc.wait_for(lambda: a.came == came + 1, LIMIT_S / 3)
     say(ok and opens(), f"the same for an answer that is still to come: {a.came - came}, {c.stage()}")
     # One that is put while it is locked.
     by_key()
@@ -451,30 +476,77 @@ def endings(hc, c, q, say, ask, secret):
     c.type("x")
     ok = q.says({"op": "decline", "question": n, "why": "cannot"}, within=9)
     say(ok, f"it hangs on: the program is ended, and the question with it: {q.words()[-1]}")
+    is_kept = q.keeps()
     q.program()
-    say(q.is_gone(), "the window has the keys")
+    time.sleep(PAUSE)
+    say(is_kept and q.is_gone(), f"what is typed on is nobody's, and the window has the keys after: {is_kept}")
     q.ended(n, "not_shown")
 
     # Its surface goes, and its screen.
     n = q.stands(ask)
     q.types(secret)
     q.d.p(f"layer-unmap {NAME}")
-    say(q.says({"op": "decline", "question": n, "why": "cannot"}) and q.is_gone() and q.is_wiped(secret), f"its picture is taken away: {q.words()[-1]}")
+    say(q.says({"op": "decline", "question": n, "why": "cannot"}) and q.lets_go() and q.is_wiped(secret), f"its picture is taken away: {q.words()[-1]}")
     q.d.p("layer-map %s %d %d 20c040 argb" % (NAME, *BLOCK))
     q.ended(n, "not_shown")
+
+    second = hc.ask(c.ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})["output"]
+    q.d.p(f"layer-destroy {NAME}")
+    q.surface(1)
+    hc.told_to(c.ctl, {"cmd": "test_motion", "x": hc.SIZE[0] + 100, "y": 100})
+    n = q.stands(ask)
+    q.types(secret)
+    hc.told_to(c.ctl, {"cmd": "test_screen_remove", "output": second})
+    say(q.says({"op": "decline", "question": n, "why": "cannot"}) and q.lets_go() and q.is_wiped(secret), f"its screen goes: {q.words()[-1]}")
+    q.d.p(f"layer-destroy {NAME}")
+    q.surface(0)
+    q.ended(n, "not_shown")
+
+    # Somebody types on for longer than the pause, and then presses.
+    n = q.stands(ask)
+    q.types("vex")
+    entered = lambda: int(c.win("keys").split()[3])
+    was = entered()
+    q.ended(n, "time")
+    hc.wait_for(lambda: not q.state("stands"), 2, 0.005)
+    is_kept = q.keeps(gap=PAUSE / 3)
+    c.press(hc.ESCAPE, held=(hc.CONTROL,))
+    c.click_window()
+    n = c.keys()
+    c.type("w")
+    ok = hc.wait_for(lambda: c.keys() == n + 1, 2)
+    say(is_kept and ok and entered() == was + 1, f"typed on for longer than that it is nobody's still, the key for the menu too, and a press of the pointer ends it: {is_kept}, {bool(ok)}, {was} to {entered()}")
 
     # The service goes.
     q.stands(ask)
     q.types(secret)
     said = len(q.words())
     a.stop()
-    say(hc.wait_for(lambda: not q.state("stands"), 2) and q.is_gone() and q.is_wiped(secret), "the service goes, and the question with it")
+    say(q.lets_go() and q.is_wiped(secret), "the service goes, and the question with it")
     q.service()
     time.sleep(0.2)
     n = len(q.words())
     say(n == said and q.stands(ask), f"nothing is said of it to the next one, which may ask: {q.words()[said:n]}")
     c.press(hc.ESCAPE)
     q.ended(int(q.words()[-1]["question"]))
+
+
+def no_room(hc, renderer, target, rt, say, ask):
+    """Where no memory may be locked there is no place for a password. (Root may.)"""
+    if os.geteuid() == 0:
+        return
+    limit = resource.getrlimit(resource.RLIMIT_MEMLOCK)
+    resource.setrlimit(resource.RLIMIT_MEMLOCK, (0, limit[1]))
+    try:
+        with hc.lock_draws(renderer, target, rt, "wayland-question-no-room", "vex") as (c, born):
+            q = Question(hc, c, born, say)
+            q.service(can_lock=False)
+            q.program()
+            n = next(q.numbers)
+            q.puts(**{**ask, "question": n})
+            say(q.says({"op": "decline", "question": n, "why": "cannot"}) and c.stage() == "open", f"with no place for a password it is declined: {q.words()[-1:]}")
+    finally:
+        resource.setrlimit(resource.RLIMIT_MEMLOCK, limit)
 
 
 def names(q, say, asks):

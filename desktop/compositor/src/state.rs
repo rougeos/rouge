@@ -2091,7 +2091,8 @@ impl Comp {
         }
         // Before the key is routed: the bar is given the keyboard, and the key then goes to it
         // as any key, with a serial it can open its menu with.
-        if pressed && self.is_menu_key(code) {
+        let is_kept_back = pressed && self.asking_keeps_key();
+        if pressed && !is_kept_back && self.is_menu_key(code) {
             self.menu_key_pressed();
         }
         // The panel that waits for its picture has this key.
@@ -2132,8 +2133,9 @@ impl Comp {
         // progress (drag.rs) and is nobody else's.
         let mut ends_drag = false;
         let is_locked = self.lock.is_shut();
-        // It is typed for a question for an administrator (administrator.rs), or on nothing while one stands.
-        let is_asked = self.asking.has_input();
+        // It is typed for a question for an administrator (administrator.rs), or on nothing while one stands and
+        // for a moment after.
+        let is_asked = self.asking.has_input() || is_kept_back;
         let is_taken = is_locked || is_asked;
         // The key that locks; and what a key did to the password.
         let mut is_lock = false;
@@ -2500,6 +2502,9 @@ impl Comp {
         }
         // A press on a dark screen only lights it (unused.rs).
         let only_lights = is_down && self.unused.only_lights;
+        if is_down {
+            self.asking_pointed();
+        }
         if only_lights && !self.lock.is_shut() {
             self.button_is_down(button);
             return self.press_kept(button);

@@ -57,6 +57,8 @@ use crate::{
 
 /// How long its picture may take to be on the screen. (The service waits 2 s for `asked`.)
 const SOON: Duration = Duration::from_millis(1500);
+/// After an end that is not the person's own: with no key for so long, the next one is the window's again.
+const PAUSE: Duration = Duration::from_millis(700);
 /// The most characters of a name, and names in a list, as the service has them.
 const NAME_MAX: usize = 64;
 const PEOPLE_MAX: usize = 10;
@@ -214,6 +216,8 @@ pub struct Asking {
     question: Option<(Ask, At)>,
     /// From when it is told to the program that draws it, until it goes from here.
     stand: Option<Stand>,
+    /// It ended, and not by the person: since when no key was pressed (`asking_keeps_key`).
+    quiet: Option<Instant>,
 }
 
 /// A question that is shown, and what the person has done about it.
@@ -232,6 +236,8 @@ struct Stand {
     until: Option<u64>,
     /// How many characters were sent: they are drawn while they are checked.
     sent: usize,
+    /// The person has said yes, or no.
+    is_answered: bool,
     clock: Option<RegistrationToken>,
     dim: Id,
 }
@@ -369,7 +375,13 @@ impl Comp {
     /// Something happens to the question, and what follows from that. Err: the connection is to end, and why.
     fn asking_on(&mut self, event: Event) -> Result<(), &'static str> {
         let mut done = Ok(());
-        match self.asking.on(event)? {
+        let is_answer = matches!(event, Event::Goes(Why::Person) | Event::Answered(_, Answer::Right));
+        let does = self.asking.on(event)?;
+        // (`Nothing`: the answer was for one before it.)
+        if let Some(stand) = self.asking.stand.as_mut().filter(|_| is_answer && does != Does::Nothing) {
+            stand.is_answered = true;
+        }
+        match does {
             Does::Nothing => {}
             Does::Shows => done = self.asking_shows(),
             Does::Says(line) => done = (self.between_holder().line)(self).say(&line),
@@ -394,7 +406,9 @@ impl Comp {
         // Near the press that it comes from, as a rule.
         let has_program = self.shell.iter().any(|p| p.lock);
         let near = std::iter::once(self.pointer_screen()).chain(self.screens.ids()).find(|s| has_program && self.asking_can_be_on(*s));
-        if let (Some(seconds), Some(screen)) = (seconds, near) {
+        // A password can be typed, and be sent: the answer to one before it is not still to come.
+        let has_field = self.password.is_there() && (HOLDER.line)(self).runs().is_none();
+        if let (Some(seconds), Some(screen), true) = (seconds, near, has_field) {
             let clock = self.after(SOON, |state| {
                 let Some(stand) = &mut state.asking.stand else { return };
                 stand.clock = None;
@@ -406,7 +420,7 @@ impl Comp {
                 let output = self.screens[screen].output.clone();
                 let until = until(seconds);
                 self.asking.stand =
-                    Some(Stand { output, by: 0, has_input: false, seen: None, sign: None, why: None, until, sent: 0, clock, dim: Id::new() });
+                    Some(Stand { output, by: 0, has_input: false, seen: None, sign: None, why: None, until, sent: 0, is_answered: false, clock, dim: Id::new() });
                 return Ok(());
             }
         }
@@ -472,6 +486,7 @@ impl Comp {
         }
         self.password.wipe();
         if stand.has_input {
+            self.asking.quiet = (!stand.is_answered).then(Instant::now);
             self.give_back_to_all();
             self.typing_lays();
             self.schedule_redraw();
@@ -515,6 +530,19 @@ impl Comp {
     /// And whether anything but its end can be asked for.
     pub fn asking_is_free(&self) -> bool {
         self.asking_counts() && !self.asking.is_checked()
+    }
+
+    /// A key is pressed with no question there: whether it is nobody's, as one has ended by itself, and no `PAUSE` in
+    /// the keys has come since. A press of the pointer ends that too (`asking_pointed`), and a lock or the next
+    /// question, which have them all.
+    pub fn asking_keeps_key(&mut self) -> bool {
+        let is_kept = !self.input_is_taken() && self.asking.quiet.is_some_and(|since| since.elapsed() < PAUSE);
+        self.asking.quiet = is_kept.then(Instant::now);
+        is_kept
+    }
+
+    pub fn asking_pointed(&mut self) {
+        self.asking.quiet = None;
     }
 
     /// What a key pressed while it stands is (state.rs, `key_input`; `asking_typed` follows): `syms`, as a rule one.
@@ -567,8 +595,7 @@ impl Comp {
     fn asking_asks(&mut self) {
         let Some(what @ For::Question { by, .. }) = self.asking.what() else { return };
         let dots = self.password.dots(what);
-        // (The answer for one before it, which is over, may still be to come.)
-        if dots == 0 || (HOLDER.line)(self).runs().is_some() {
+        if dots == 0 {
             return;
         }
         if let Some(stand) = &mut self.asking.stand {
