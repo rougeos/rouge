@@ -10,8 +10,6 @@ mod answers;
 mod desk;
 mod portal;
 mod rules;
-mod text;
-mod wire;
 
 use std::fmt::Display;
 use std::future::poll_fn;
@@ -24,7 +22,7 @@ use std::task::Poll;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rouge_bus as bus;
-use rouge_portal::{alive::alive, app::is_app_id};
+use rouge_portal::{alive::alive, app::is_app_id, wire};
 use serde::Serialize;
 use tokio::sync::{mpsc, oneshot};
 use zbus::fdo::RequestNameFlags;

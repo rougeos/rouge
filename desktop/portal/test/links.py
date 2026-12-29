@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The check of the opening of web links (README.md, "Web links"): the built program on private buses, with
-a stand-in for the compositor that has only `rouge_press_v1`. In the step `through` the real front end
+a stand-in for the compositor that has only `rouge_press_v1`, and in the step `own` one for rouge-apps,
+for an app's own kind of link (docs/app-links.md). In the step `through` the real front end
 is asked by an app in a sandbox, and a stand-in browser is started; in the other steps this check is in the
 front end's place.
 
@@ -11,7 +12,7 @@ Needs what check.py needs, and bubblewrap for `through`. With `--compositor` (th
 compositor with its test hooks and probe) the step `whole` runs too: the real compositor in the stand-in's
 place, the app's window pressed in, and the browser's window brought forward with the token.
 """
-import argparse, contextlib, importlib.util, os, socket, struct, subprocess, sys, tempfile, threading, traceback
+import argparse, contextlib, importlib.util, json, os, socket, struct, subprocess, sys, tempfile, threading, traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -88,6 +89,45 @@ class Compositor:
                         tell(id, 0, text(token.encode()))
                     else:
                         tell(id, 1)
+
+
+class Apps:
+    """rouge-apps' socket, with `Links` alone. `says`: by kind of link, the answer as it is sent; None
+    for no answer ever."""
+
+    def __init__(self, path):
+        path.parent.mkdir()
+        self.says, self.asked, self.held = {}, [], []
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(str(path))
+        self.listener.listen()
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        with contextlib.suppress(OSError):
+            while True:
+                connection, _ = self.listener.accept()
+                threading.Thread(target=self.serve, args=(connection,), daemon=True).start()
+
+    def serve(self, connection):
+        data = b""
+        while b"\0" not in data:
+            if not (more := connection.recv(4096)):
+                return
+            data += more
+        call = json.loads(data.split(b"\0")[0])
+        scheme = call["parameters"]["scheme"]
+        self.asked.append(scheme)
+        if (answer := self.says.get(scheme)) is None:
+            self.held.append(connection)
+            return
+        connection.sendall(answer.encode() + b"\0")
+        connection.close()
+
+
+def links_answer(scheme, kind="app", ids=(TALK,)):
+    declaring = [{"id": id, "name": "Talk", "source": "flathub", "place": "account", "installation": "1", "entries": [id]} for id in ids]
+    return json.dumps({"parameters": {"scheme": scheme, "kind": kind, "apps": declaring}})
 
 
 def apps(work, *browsers, chosen=None):
@@ -281,6 +321,82 @@ def limits(desk):
           (asked, most, other_one, f"{took:.3f} s"))
 
 
+def own(desk):
+    """An app's own kind of link: who may ask, the press, what rouge-apps says, and the bounds. No
+    question is drawn yet, so whatever gets as far as asking the person opens nothing."""
+    service = Apps(desk.work / "run/rouge-apps/apps")
+    service.says["example"] = links_answer("example")
+    apps(desk.work, BROWSER, OTHER, chosen=BROWSER)
+    def arguments(app=BROWSER, scheme="example", choices=(TALK,)):
+        return dict(app=app, kind=f"x-scheme-handler/{scheme}", choices=choices, uri=GLib.Variant("s", f"example://{MARKER}?code={MARKER}"))
+    def link(app=BROWSER, press=True, **more):
+        desk.compositor.asked.clear()
+        service.asked.clear()
+        if press:
+            desk.press(app)
+        return desk.choose(**arguments(app, **more))
+    canceled = (CANCELED, {})
+
+    answer = link()
+    check("from the person's browser, after a press: rouge-apps is asked, and with no question card nothing opens",
+          answer == canceled and desk.compositor.asked == [BROWSER] and service.asked == ["example"], (answer, desk.compositor.asked, service.asked))
+    check("the log says that no app was chosen", "opening an app's link: the person did not choose an app" in desk.log())
+    for what, app in (("an app that is no browser", FILM), ("an app that only declares web links", OTHER)):
+        answer = link(app)
+        check(f"{what}: canceled, and rouge-apps is not asked", answer == canceled and not service.asked, (answer, service.asked))
+    for what, app in (("an unnamed program", ""), ("an id that is none", "Browser")):
+        answer = link(app)
+        check(f"{what}: canceled, and nothing is asked", answer == canceled and not desk.compositor.asked and not service.asked, (answer, desk.compositor.asked))
+    answer = link(press=False)
+    check("without a press: canceled, and rouge-apps is not asked", answer == canceled and not service.asked, (answer, service.asked))
+    quiet()
+    for what, more in (("no app offered", dict(choices=())), ("a mail link", dict(scheme="mailto")), ("a file's address", dict(scheme="file")), ("a kind in capitals", dict(scheme="Example"))):
+        answer = link(**more)
+        check(f"{what}: canceled, and neither the compositor nor rouge-apps is asked", answer == canceled and not desk.compositor.asked and not service.asked, (answer, desk.compositor.asked))
+    for what, said in (("the system's own kind", links_answer("example", "system")), ("an error", '{"error":"com.rougeos.Apps.Failed","parameters":{}}'), ("nonsense", "yes"), ("no app", links_answer("example", ids=()))):
+        quiet()
+        service.says["example"] = said
+        answer = link()
+        check(f"rouge-apps says {what}: canceled", answer == canceled and service.asked == ["example"], (answer, service.asked))
+    check("the log says so", "opening an app's link: no app is named for this kind of link" in desk.log())
+    service.says["example"] = links_answer("example", ids=("org.example.Stranger",))
+    quiet()
+    answer = link()
+    check("an app that the front end does not offer: canceled", answer == canceled and "the front end offers no app" in desk.log(), answer)
+
+    # No answer from rouge-apps.
+    del service.says["example"]
+    quiet()
+    service.asked.clear()
+    desk.press(BROWSER)
+    path, first = desk.begin(**arguments())
+    until(lambda: service.asked, 3)
+    desk.compositor.asked.clear()
+    answer = desk.choose(**arguments())
+    check("a caller has one request at a time", answer == canceled and not desk.compositor.asked and not first, (answer, first))
+    took = timed(lambda: until(lambda: first, 12))
+    check("an answer of rouge-apps that does not come ends in canceled, in some seconds", first == [canceled] and took < 8, (first, f"{took:.1f} s"))
+    quiet()
+    service.asked.clear()
+    desk.press(BROWSER)
+    path, closed = desk.begin(**arguments())
+    until(lambda: service.asked, 3)
+    reply = desk.front.call_sync(NAME, path, REQUEST, "Close", None, None, 0, 5000, None).unpack()
+    check("a caller that goes away ends its request", reply == () and until(lambda: closed, 2) and closed[0] == (ENDED, {}), (reply, closed))
+
+    # How many wait at once: the compositor hangs, so each stays open.
+    desk.compositor.is_stuck = True
+    quiet()
+    waiting = [desk.begin(**arguments(f"org.example.App{n}")) for n in range(4)]
+    until(lambda: False, 0.3)
+    desk.compositor.asked.clear()
+    fifth = desk.choose(**arguments("org.example.Fifth"))
+    check("4 links of apps' own wait in all at the most", fifth == canceled and not desk.compositor.asked and not any(answer for _, answer in waiting), (fifth, desk.compositor.asked))
+    path, web = desk.begin(TALK)
+    check("and they keep no web link out", until(lambda: TALK in desk.compositor.asked, 1) and not web, (desk.compositor.asked, web))
+    until(lambda: web and all(answer for _, answer in waiting), 8)
+
+
 # An app in a sandbox: `open URI` through the portal, and its answer's code.
 INSIDE = """
 import sys
@@ -398,7 +514,7 @@ def whole(desk, target):
     film.wait()
 
 
-STEPS = [opens, limits, through, whole]
+STEPS = [opens, limits, own, through, whole]
 
 
 def run(step, program, front_end, target):

@@ -5,13 +5,14 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 
 use rouge_bus::{Takes, is_from_bus};
+use rouge_portal::text;
 use tokio::sync::mpsc;
 use zbus::Message;
 use zbus::export::async_trait::async_trait;
 use zbus::message::Type as Kind;
 use zbus::zvariant::{DeserializeDict, Type, Value};
 
-use crate::{Event, rules, text};
+use crate::{Event, rules};
 
 pub const INTERFACE: &str = "org.freedesktop.impl.portal.Notification";
 /// Who may call: the portal's front end, and nobody else.
