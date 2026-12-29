@@ -2,13 +2,16 @@
 """The last row of the menus that lead to a page of Settings (src/useSettingsRow.ts of shell-controls,
 T2533), in test/app/settingsRows.tsx, with a stand-in of Settings on the bus.
 
-- `settings-rows.not-built`: with Settings as it is, the battery's menu has its row, and the menus of
-  Wi-Fi (the item's and the tile's), Bluetooth and typing have none: Settings lacks their pages.
-- `settings-rows.wifi`, `.tile`, `.bluetooth`, `.typing`, `.battery`: where Settings has the pages too,
-  the menu ends in its row, and a press asks Settings for that page and for no other.
+- `settings-rows.not-built`: where Settings has the battery's page alone (a list of the check's own), the
+  battery's menu has its row, and the menus of Wi-Fi (the item's and the tile's), Bluetooth and typing
+  have none.
+- `settings-rows.real`: with the list of pages as it is, whatever is in it, a menu has its row where the
+  list has its page, and a press on it asks Settings for that page and for no other.
+- `settings-rows.wifi`, `.tile`, `.bluetooth`, `.typing`, `.battery`: where Settings has every page, the
+  menu ends in its row, and a press asks Settings for that page and for no other.
 
 Linux, in the headless session: python3 settings_rows.py. Exit status: the number of failures."""
-import os, sys, tempfile
+import os, re, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -21,6 +24,7 @@ from reading import node  # noqa: E402
 from menubar import settings_env, settings_stand_in  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "settingsRows.mjs")
+LIST = os.path.join(KIT, "packages", "apps", "src", "settingsLink.ts")
 # Each menu: what opens it, its id, and the page and the words of its row.
 MENUS = {
     "battery": ("menu-bar-battery", "menu-bar-battery-menu", "battery", "Battery Settings…"),
@@ -31,11 +35,19 @@ MENUS = {
 }
 
 
-def run(is_built_too):
+def real_pages():
+    with open(LIST) as f:
+        return re.findall(r'"([^"]+)"', re.search(r"BUILT_SETTINGS_PAGES = \[([^\]]*)\]", f.read()).group(1))
+
+
+def run(pages):
+    """The menus one after another, with Settings' pages as PAGES=`pages` makes them (None: the real list)."""
     image = tempfile.mkdtemp(prefix="settings-rows-image-")
     env = {"KIT_LANG": "en", "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak"), **settings_env(image)}
-    if is_built_too:
-        env["BUILT_TOO"] = "1"
+    if pages:
+        env["PAGES"] = pages
+    built = real_pages()
+    offered = {name: pages == "all" or menu[2] in (["battery"] if pages == "one" else built) for name, menu in MENUS.items()}
     with settings_stand_in(image) as heard:
         a = App(bundle=BUNDLE, size="900x500", env=env)
         try:
@@ -56,37 +68,37 @@ def run(is_built_too):
                 a.inspect.idle(5)
 
             # The battery's first: its row says that the program knows of Settings by now.
-            rows = {}
+            seen = {}
             for name, (opener, menu, page, words) in MENUS.items():
-                is_open = opened(opener, menu)
+                is_open = bool(opened(opener, menu))
                 row = menu + "-settings"
-                if name == "battery" or is_built_too:
+                if offered[name]:
                     wait_for(lambda: has(row), 40)
-                if not is_built_too:
-                    rows[name] = (bool(is_open), has(row))
-                    shut(menu)
-                    continue
                 said = node(a, row).get("label") if has(row) else None
                 before = len(heard())
-                if said:
+                if said and pages != "one":
                     click(a, row)
                     wait_for(lambda: len(heard()) > before, 40)
                 asked = heard()[before:]
-                check("settings-rows." + name, said == words and asked == ["rouge-settings:" + page], {"row": said, "asked": asked})
+                seen[name] = (is_open, said, asked)
+                if pages == "all":
+                    check("settings-rows." + name, said == words and asked == ["rouge-settings:" + page], {"row": said, "asked": asked})
                 shut(menu)
-            if not is_built_too:
-                want = {name: (True, name == "battery") for name in MENUS}
-                check("settings-rows.not-built", rows == want, rows)
+            if pages != "all":
+                want = {name: (True, words if offered[name] else None,
+                               ["rouge-settings:" + page] if offered[name] and not pages else [])
+                        for name, (_, _, page, words) in MENUS.items()}
+                check("settings-rows." + ("not-built" if pages else "real"), seen == want, seen)
         finally:
             a.stop()
 
 
 def main():
-    for is_built_too in (False, True):
+    for pages in ("one", None, "all"):
         try:
-            run(is_built_too)
+            run(pages)
         except Exception as e:  # a check that cannot run is a failure, and the others still run
-            check(f"settings-rows.run-{is_built_too}", False, repr(e))
+            check(f"settings-rows.run-{pages}", False, repr(e))
     sys.exit(failures())
 
 
