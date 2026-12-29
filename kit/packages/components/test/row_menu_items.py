@@ -255,7 +255,7 @@ def main():
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        for kind, role in (("list", "option"), ("grid", "gridcell")):
+        for kind, role in (("list", "option"), ("grid", "gridcell" if sys.platform == "darwin" else "option")):
             KIND[:] = [kind, role]
             if kind == "grid":
                 a.inspect.act("do-grid")

@@ -146,6 +146,7 @@ mod toolkit;
 mod top_edge;
 mod touchpad;
 mod translate;
+mod uncovered;
 mod unseen;
 mod unused;
 mod udev;

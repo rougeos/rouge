@@ -6185,6 +6185,26 @@ def windows_come_back(renderer, target, work):
         end()
         says(marks() == (False, False) and on_disk() == [(*e[:2], e[1] == "two" and e[0] == "Film", False) for e in FIVE], f"the next time they are written as they are: {on_disk()}")
 
+        # What the person laid over another's whole title bar comes back as it was: no window steps aside at a
+        # sign-in (T2589). Film's second window is put where its first is, in what is read.
+        fills()
+        laid = json.loads(whole)
+        its = lambda k, name: k["app"] == FILM and (k["name"]["name"] if isinstance(k["name"], dict) else k["name"]) == name
+        under = next(k["place"]["rect"] for k in laid["places"] if its(k, "one"))
+        for k in laid["places"] + [e for e in laid["entries"] if e["name"]]:
+            if its(k, "two"):
+                k["place"]["rect"] = under
+        with open(record, "w") as f:
+            json.dump(laid, f)
+        begin()
+        comes(([FILM], []))
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f1 " + OPEN + "one")
+        film("s open f2 " + OPEN + "two")
+        says(at("f1") == at("f2") == was["f1"], f"both are where they were, the second over the first: {at('f1')}, {at('f2')}, the place {was['f1']} (T2589)")
+        end()
+
         # One that the person opens from the shell meanwhile, and that shows no token (T1396).
         fills()
         begin()
@@ -7858,7 +7878,8 @@ def windows_return(renderer, target, work):
         says(r[0] == "created" and r[1] != "x" * 32, f"so does the app itself with an id that nobody knows: {r[0]}")
         o = app()
         r = o(f"s get one {ID} 1"), p("s told"), at("a"), o("s open a2 " + OPEN + "doc"), at("a2")
-        says(r == ("restored", "replaced", was, "340x220 max=false full=false window-restored", was), f"another connection of the app takes it over: the first is told, its window stays, and its place is had: {r}")
+        under = (was[0], was[1] + 32, was[2], was[3])  # (a step down, so that the one that stays is not buried: T2589)
+        says(r == ("restored", "replaced", was, "340x220 max=false full=false window-restored", under), f"another connection of the app takes it over: the first is told, its window stays, and its place is had: {r}")
         r = p("s open late " + OPEN + "new"), p("s rename a new"), p("s remove one doc"), p("s end one")
         o("s close a2")
         says(r == (NONE, "", "", "") and o("s open a2 " + OPEN + "doc").endswith("window-restored"), f"what the first still asks for changes nothing: {r}")
@@ -7953,6 +7974,7 @@ def windows_return(renderer, target, work):
         drag("n", 60, 90)
         was = at("n")
         r = o("s unname n"), at("n"), o("s open n2 " + OPEN + "freed"), at("n2")
+        # (Its app gave the name on: the next one takes its place, and does not step aside from it, T2589.)
         says(r[0] == "" and r[1] == was and r[2].endswith("window-restored") and r[3] == was, f"named no more, it stays, and another opened by its name is where it was: {r}, was {was}")
         drag("n2", 30, -40)
         moved = at("n2")
@@ -21840,9 +21862,9 @@ def activation(renderer, target, work):
         a("unmap")
         d("unmap")
         check(state() == ([i], [i]) and not byid(i)["attention"], f"{renderer}: it gets the keyboard when there is no other window: {state()} (T511)")
+        gone(p)  # (first: a window that opens would step aside from it, T2589)
         for x in (a, d, b):  # as they were opened: each has its place again
             x("remap")
-        gone(p)
 
         # An app pressed in a window behind opens one: after the button's
         # release, which brings that window forward first.
@@ -30201,7 +30223,16 @@ def materials(renderer, target, work):
                 pr(f"material win rects 0 0 {w} {h} 0")
                 pr("material win commit")
             wait_for(lambda: stats()["materials"] == 2, 5)
+            # (Laid over the other: a window that opens steps aside instead, T2589.)
+            for c in ("shape drag 0 0 420 40", "shape commit"):
+                pm(c)
             back, mid = byid(wb), byid(wm)
+            to = (back["x"] - 110, back["y"] - 75)
+            ask(ctl, {"cmd": "test_drag", "x": mid["x"] + 60, "y": mid["y"] + 15, "to_x": to[0] + 60, "to_y": to[1] + 15})
+            wait_for(lambda: (byid(wm)["x"], byid(wm)["y"]) == to, 5)
+            time.sleep(0.5)
+            wait_for(lambda: stats()["wide"] == 0, 3)
+            mid = byid(wm)
             x0, y0, x1, y1 = back["x"], back["y"], back["x"] + 200, back["y"] + 150
             over_it = mid["x"] < x0 and mid["y"] < y0 and mid["x"] + 420 > x1 and mid["y"] + 300 > y1
 
