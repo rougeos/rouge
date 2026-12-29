@@ -310,7 +310,7 @@
         "other": "{$moreAdministrators} more administrators can do this from their own account."
       },
       "where": [
-        "src/administratorQuestion.tsx:263"
+        "src/administratorQuestion.tsx:264"
       ],
       "state": "draft",
       "translation": {
@@ -325,7 +325,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/administratorQuestion.tsx:269",
+        "src/administratorQuestion.tsx:270",
         "src/lockLeave.tsx:103"
       ],
       "state": "draft",
@@ -342,7 +342,7 @@
         "other": "Forget"
       },
       "where": [
-        "src/administratorQuestion.tsx:273"
+        "src/administratorQuestion.tsx:274"
       ],
       "state": "draft",
       "translation": {
