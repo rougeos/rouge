@@ -79,7 +79,7 @@ class Question:
     # The service.
 
     def service(self, can_lock=True):
-        """One that has these words. (The compositor says version 1 to it. It asks all the same.)"""
+        """One that has these words."""
         a = self.accounts
         a.stop()
         a.knows, a.others, a.speaker = 2, True, None

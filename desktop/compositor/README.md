@@ -842,8 +842,8 @@ shares no build with the renderer.
     connection ends with it, so nothing that comes late has a way in.
 - **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
   another person's network or device forgotten, one's own app data shown. The account service puts it to the
-  compositor in front, on the connection of the check, and has the password for it from there. The service is still
-  told that the words are not known (`people`, version 1), so that it puts none.
+  compositor in front, on the connection of the check, and has the password for it from there. It puts one only to a
+  compositor that has said version 2 of `people`.
   - Each has a number. An answer that has one is never taken for the lock's.
   - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
   - **It is over all of the desktop**, on the screen with the pointer, and everything behind it is dimmed, on each
