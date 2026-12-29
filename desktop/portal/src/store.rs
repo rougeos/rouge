@@ -6,17 +6,17 @@ use std::io::{self, Read};
 use std::mem::MaybeUninit;
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use rustix::fs::{Mode, OFlags, inotify};
 use rustix::io::Errno;
-use tokio::sync::{Notify, watch};
+use tokio::sync::watch;
 
-use crate::appearance::{Appearance, MAX, ShortcutKey};
+use crate::appearance::{Appearance, MAX, ShortcutKey, kde_file};
 use crate::say;
+use crate::settings::Said;
 
 const FILE: &str = "appearance.json";
 /// KDE's file of ours, which `rouge-gtk-style` writes.
@@ -33,12 +33,9 @@ const RETRY: Duration = Duration::from_secs(30);
 /// A file that is not there is its defaults. One that cannot be read or understood changes nothing of
 /// its own: the defaults at the start, and afterwards what was last understood.
 ///
-/// `written` is notified each time KDE's file of ours in `look` is replaced. A KDE app reads it when it
-/// is told of a change, and may have been told before it was written.
-pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>, look: Option<PathBuf>, written: &Notify) {
-    let file = look.as_ref().map(|look| look.join(KDE));
-    let identity = || file.as_ref().and_then(|file| file.symlink_metadata().ok()).map(|found| (found.ino(), found.mtime(), found.mtime_nsec()));
-    let mut seen = identity();
+/// With it goes whether KDE's file of ours in `look` holds the same look: only then does the portal
+/// answer KDE's names (settings.rs). It is read on this thread, so a slow disk holds up no answer.
+pub fn follow(folder: &Path, values: &watch::Sender<Option<Said>>, look: Option<PathBuf>) {
     let (mut appearance, mut keys) = (Appearance::default(), ShortcutKey::default());
     let (mut look_log, mut keys_log, mut folder_log) = (Log::default(), Log::default(), Log::default());
     loop {
@@ -51,12 +48,8 @@ pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>, look: O
         look_log.say(FILE, take(folder, FILE, &mut appearance, Appearance::parse));
         keys_log.say(KEYS, take(folder, KEYS, &mut keys, ShortcutKey::parse));
         let now = Appearance { shortcut_key: keys, ..appearance };
-        values.send_if_modified(|value| value.replace(now) != Some(now));
-        let found = identity();
-        if found.is_some() && found != seen {
-            written.notify_one();
-        }
-        seen = found;
+        let said = (now, look.as_deref().is_some_and(|look| holds(look, &kde_file(&now))));
+        values.send_if_modified(|value| value.replace(said) != Some(said));
 
         match watched.and_then(|watch| watch.wait()) {
             Ok(()) => {
@@ -69,6 +62,13 @@ pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>, look: O
             }
         }
     }
+}
+
+/// Whether KDE's file of ours in `look` is there as `rouge-gtk-style` writes it, with this text. No link
+/// is followed for our folder or the file: the writer follows none, and an app in a sandbox could not
+/// follow one out. At most one byte more than the text is read.
+fn holds(look: &Path, text: &str) -> bool {
+    look.symlink_metadata().is_ok_and(|found| found.is_dir()) && read(&look.join(KDE), text.len() as u64).is_ok_and(|found| found.as_deref() == Some(text.as_bytes()))
 }
 
 /// A file's reader: the value, and the keys that were not understood.
@@ -159,7 +159,8 @@ impl Watch {
         // Added to what a folder is watched for already, where it is one of the settings' too.
         let kept = inotify::WatchFlags::ONLYDIR | inotify::WatchFlags::MASK_ADD;
         let gone = inotify::WatchFlags::DELETE_SELF | inotify::WatchFlags::MOVE_SELF;
-        let written = inotify::WatchFlags::MOVED_TO | inotify::WatchFlags::CLOSE_WRITE;
+        // Its coming, its going, and a mode that keeps it from being read.
+        let written = inotify::WatchFlags::MOVED_TO | inotify::WatchFlags::CLOSE_WRITE | inotify::WatchFlags::MOVED_FROM | inotify::WatchFlags::DELETE | inotify::WatchFlags::ATTRIB;
         let came = inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO;
         let mut is_missing = match inotify::add_watch(&self.queue, folder, kept | gone | written | inotify::WatchFlags::DONT_FOLLOW) {
             Ok(_) | Err(Errno::LOOP) => false,
@@ -200,5 +201,83 @@ impl Watch {
                 Err(error) => return Err(error.into()),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::appearance::Scheme;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    /// What `follow` says once it says this, or what it said last after five seconds.
+    fn until(said: &watch::Receiver<Option<Said>>, wanted: Said) -> Option<Said> {
+        let end = Instant::now() + Duration::from_secs(5);
+        while *said.borrow() != Some(wanted) && Instant::now() < end {
+            sleep(Duration::from_millis(10));
+        }
+        *said.borrow()
+    }
+
+    fn start(folder: PathBuf, look: Option<PathBuf>) -> watch::Receiver<Option<Said>> {
+        let (send, said) = watch::channel(None);
+        std::thread::spawn(move || follow(&folder, &send, look));
+        said
+    }
+
+    #[test]
+    fn kde_s_file_counts_only_as_the_writer_writes_it() {
+        let account = std::env::temp_dir().join(format!("rouge-portal-store-{}", std::process::id()));
+        let (settings, look) = (account.join("desktop"), account.join("data/icons/rouge-look"));
+        fs::create_dir_all(&settings).expect("a folder");
+        fs::create_dir_all(&look).expect("a folder");
+        let light = Appearance::default();
+        let dark = Appearance { scheme: Scheme::Dark, ..light };
+        let file = look.join(KDE);
+        // As the writer does: beside it, then renamed.
+        let put = |text: &str| {
+            fs::write(look.join(".new"), text).expect("a file");
+            fs::rename(look.join(".new"), &file).expect("a file");
+        };
+        let choose = |text: &str| fs::write(settings.join(FILE), text).expect("a file");
+        let said = start(settings.clone(), Some(look.clone()));
+        assert_eq!(until(&said, (light, false)), Some((light, false)), "missing");
+        put(&kde_file(&light));
+        assert_eq!(until(&said, (light, true)), Some((light, true)), "there");
+        put(&format!("{}x", kde_file(&light)));
+        assert_eq!(until(&said, (light, false)), Some((light, false)), "one byte more");
+        put(&kde_file(&light));
+        assert_eq!(until(&said, (light, true)), Some((light, true)), "there again");
+        fs::remove_file(&file).expect("removed");
+        assert_eq!(until(&said, (light, false)), Some((light, false)), "deleted");
+        // The look is changed before the file is: not ours until the writer has written.
+        put(&kde_file(&light));
+        assert_eq!(until(&said, (light, true)), Some((light, true)), "there");
+        choose(r#"{"colorScheme":"dark"}"#);
+        assert_eq!(until(&said, (dark, false)), Some((dark, false)), "the old look's file");
+        put(&kde_file(&dark));
+        assert_eq!(until(&said, (dark, true)), Some((dark, true)), "the new look's file");
+
+        // A link to a file with the right text, then the same for our folder. Each is followed by a new
+        // look, so that what is said has been read since.
+        let elsewhere = account.join("elsewhere");
+        fs::write(&elsewhere, kde_file(&light)).expect("a file");
+        fs::remove_file(&file).expect("removed");
+        symlink(&elsewhere, &file).expect("a link");
+        choose("{}");
+        assert_eq!(until(&said, (light, false)), Some((light, false)), "a link");
+        let real = account.join("real");
+        fs::rename(&look, &real).expect("moved");
+        fs::remove_file(real.join(KDE)).expect("removed");
+        fs::write(real.join(KDE), kde_file(&dark)).expect("a file");
+        symlink(&real, &look).expect("a link");
+        choose(r#"{"colorScheme":"dark"}"#);
+        assert_eq!(until(&said, (dark, false)), Some((dark, false)), "a folder that is a link");
+
+        // No HOME and no XDG_DATA_HOME: there is no folder to look in.
+        let nowhere = start(settings.clone(), None);
+        assert_eq!(until(&nowhere, (dark, false)), Some((dark, false)), "no folder");
+        let _ = fs::remove_dir_all(&account);
     }
 }

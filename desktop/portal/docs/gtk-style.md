@@ -89,7 +89,11 @@ PLASMA_INTEGRATION_USE_PORTAL=1
 XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg
 ```
 
-An app reads the file when the portal tells it of a change, and the portal may tell it first. So the portal watches the file and tells KDE's values once more when it has been replaced (seen: KClock was one change behind without this).
+**The portal answers KDE's names only while this file holds the look it serves**, byte for byte, as a plain file in a folder that is no link. An app that had the portal's dark grounds and no file wrote KDE's light words on them. So:
+
+- At a change of the look KDE's names are gone until the file has been written, and then all of them are signaled: an app that reads at that signal finds the new file.
+- A file that is deleted, or a link, takes the names away. Nothing is signaled, so a running app keeps what it was told until the next change of the look. When the file is there again they are signaled.
+- The file is read by the thread that reads `appearance.json`, never for a call: an answer comes from memory, and on a slow disk it is the last one known.
 
 The person's own `kdeglobals` is never read, written or moved.
 

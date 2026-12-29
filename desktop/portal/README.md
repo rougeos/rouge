@@ -33,7 +33,7 @@ The bus name is `org.freedesktop.impl.portal.desktop.rouge` on the session bus, 
 
 The fixed values are not decoration. Once the portal answers a single value, GTK 4 takes all of its settings from the portal, and has values of its own for what is missing. With the four appearance keys alone, a GTK 4 window's text grew from 10 to 11 pt and its minimize and maximize buttons went (seen, GTK 4.22.5).
 
-**KDE's names** (T2534): `org.kde.kdeglobals.` `General`, `WM`, `Icons` and seven `Colors:` groups, 93 values that Qt's and KDE's apps ask for, the same as in our `kdeglobals` ([gtk-style.md](docs/gtk-style.md#qts-and-kdes-apps)).
+**KDE's names** (T2534): `org.kde.kdeglobals.` `General`, `WM`, `Icons` and seven `Colors:` groups, 93 values that Qt's and KDE's apps ask for, the same as in our `kdeglobals` ([gtk-style.md](docs/gtk-style.md#qts-and-kdes-apps)). They are answered only while that file is in the account and holds the look now served; otherwise the portal knows no such names.
 
 ## Where the setting lives
 

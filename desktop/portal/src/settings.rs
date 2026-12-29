@@ -18,9 +18,10 @@ use zbus::interface;
 
 use crate::appearance::{Appearance, NAMESPACES, Setting, Value};
 
-/// The values of one state.
-pub fn values(appearance: Appearance) -> Arc<[Setting]> {
-    appearance.settings().collect()
+/// The values of one state. KDE's only while our file holds the same look: an app that had them and
+/// no file would write its light words on our dark grounds (T2534).
+pub fn values((appearance, is_kde_written): Said) -> Arc<[Setting]> {
+    appearance.settings().filter(|setting| is_kde_written || !setting.namespace.starts_with(KDE)).collect()
 }
 
 /// An app's list of namespaces comes through the front end uncut. Past these it is refused.
@@ -29,6 +30,9 @@ const MAX_NAME: usize = 255;
 
 /// What KDE's names begin with (kde.rs).
 const KDE: &str = "org.kde.";
+
+/// What the file's thread says: the look, and whether KDE's file of ours holds it (store.rs).
+pub type Said = (Appearance, bool);
 
 /// Why the program ends when the file's thread is gone.
 pub const UNREAD: &str = "the file is no longer read";
@@ -80,22 +84,23 @@ impl Settings {
 
 /// Signals each value that changes. The first time, every value: this program may have been started
 /// again, and missed a change meanwhile. And every value at each `again`: a front end that has just
-/// come heard nothing of what changed while there was none, and the apps hear through it. And KDE's
-/// values again at each `written`: its apps read our file when they are told, and the file may have
-/// been replaced only since. It returns
-/// only when no change would be told any more, and says why.
-pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Arc<[Setting]>>, again: &Notify, written: &Notify) -> String {
+/// come heard nothing of what changed while there was none, and the apps hear through it.
+///
+/// KDE's values are not there while our file holds another look, and so all of them are signaled once
+/// it has been written: its apps read the file when they are told. Values that go are not signaled.
+/// It returns only when no change would be told any more, and says why.
+pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Said>>, show: watch::Sender<Arc<[Setting]>>, again: &Notify) -> String {
     let signal = async |setting: Setting| Settings::setting_changed(emitter, setting.namespace, setting.key, sent(setting.value)).await;
-    announce_by(signal, file, show, again, written).await
+    announce_by(signal, file, show, again).await
 }
 
 /// A state is shown to readers as its signals begin, and the next one waits for them. So an app that
 /// reads is told of every later change to what it read, even when the file changes there and back
 /// while the signals are held up.
-async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Arc<[Setting]>>, again: &Notify, written: &Notify) -> String {
+async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Said>>, show: watch::Sender<Arc<[Setting]>>, again: &Notify) -> String {
     let mut sent: Vec<Setting> = Vec::new();
     loop {
-        let now: Arc<[Setting]> = file.borrow_and_update().unwrap_or_default().settings().collect();
+        let now = values(file.borrow_and_update().unwrap_or_default());
         show.send_replace(now.clone());
         for setting in now.iter().filter(|setting| !sent.contains(setting)) {
             if let Err(error) = signal(*setting).await {
@@ -103,20 +108,17 @@ async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file
             }
         }
         sent = now.to_vec();
-        let (mut changed, mut came, mut replaced) = (pin!(file.changed()), pin!(again.notified()), pin!(written.notified()));
+        let (mut changed, mut came) = (pin!(file.changed()), pin!(again.notified()));
         let next = poll_fn(|context| {
             if let Poll::Ready(changed) = changed.as_mut().poll(context) {
                 Poll::Ready(changed.map(|()| Wake::Changed).ok())
-            } else if came.as_mut().poll(context).is_ready() {
-                Poll::Ready(Some(Wake::Came))
             } else {
-                replaced.as_mut().poll(context).map(|()| Some(Wake::Written))
+                came.as_mut().poll(context).map(|()| Some(Wake::Came))
             }
         });
         match next.await {
             None => return UNREAD.into(),
             Some(Wake::Came) => sent.clear(),
-            Some(Wake::Written) => sent.retain(|setting| !setting.namespace.starts_with(KDE)),
             Some(Wake::Changed) => {}
         }
     }
@@ -126,7 +128,6 @@ async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file
 enum Wake {
     Changed,
     Came,
-    Written,
 }
 
 /// A value as the bus carries it.
@@ -220,8 +221,8 @@ mod tests {
     #[test]
     fn a_reader_sees_only_what_is_told() {
         let [dark, light] = [Scheme::Dark, Scheme::Light].map(|scheme| Appearance { scheme, ..Appearance::default() });
-        let (write, file) = watch::channel(Some(dark));
-        let (show, shown) = watch::channel(values(Appearance::default()));
+        let (write, file) = watch::channel(Some((dark, true)));
+        let (show, shown) = watch::channel(values(Said::default()));
         let (write, told) = (RefCell::new(Some(write)), RefCell::new(Vec::new()));
         // While dark is being told, the file turns light and dark again. Then its thread is gone.
         let ended = run(announce_by(
@@ -229,16 +230,15 @@ mod tests {
                 told.borrow_mut().push(setting.key);
                 let count = told.borrow().len();
                 match count {
-                    1 => write.borrow().as_ref().expect("the file's side").send(Some(light)).expect("a listener"),
-                    2 => write.borrow().as_ref().expect("the file's side").send(Some(dark)).expect("a listener"),
+                    1 => write.borrow().as_ref().expect("the file's side").send(Some((light, true))).expect("a listener"),
+                    2 => write.borrow().as_ref().expect("the file's side").send(Some((dark, true))).expect("a listener"),
                     _ => drop(write.take()),
                 }
-                assert_eq!(*shown.borrow(), values(dark), "signal {count}");
+                assert_eq!(*shown.borrow(), values((dark, true)), "signal {count}");
                 Ok(())
             },
             file,
             show,
-            &Notify::new(),
             &Notify::new(),
         ));
         assert_eq!(*told.borrow(), dark.settings().map(|setting| setting.key).collect::<Vec<_>>());
@@ -249,20 +249,19 @@ mod tests {
     fn a_change_is_shown_and_told_once() {
         let light = Appearance { scheme: Scheme::Light, ..Appearance::default() };
         let (write, file) = watch::channel(None);
-        let (show, shown) = watch::channel(values(Appearance::default()));
+        let (show, shown) = watch::channel(values(Said::default()));
         let (write, told) = (RefCell::new(Some(write)), RefCell::new(Vec::new()));
-        let all = Appearance::default().settings().count();
+        let all = values(Said::default()).len();
         run(announce_by(
             async |setting| {
                 told.borrow_mut().push((setting.key, shown.borrow().iter().find(|s| s.key == "color-scheme").map(|s| s.value)));
                 if told.borrow().len() == all {
-                    write.take().expect("the file's side").send(Some(light)).expect("a listener");
+                    write.take().expect("the file's side").send(Some((light, false))).expect("a listener");
                 }
                 Ok(())
             },
             file,
             show,
-            &Notify::new(),
             &Notify::new(),
         ));
         assert_eq!(told.borrow().len(), all + 1);
@@ -271,10 +270,10 @@ mod tests {
 
     #[test]
     fn a_front_end_that_comes_is_told_every_value() {
-        let (write, file) = watch::channel(Some(Appearance::default()));
-        let (show, _shown) = watch::channel(values(Appearance::default()));
+        let (write, file) = watch::channel(Some(Said::default()));
+        let (show, _shown) = watch::channel(values(Said::default()));
         let (write, told, again) = (RefCell::new(Some(write)), RefCell::new(Vec::new()), Notify::new());
-        let all = Appearance::default().settings().count();
+        let all = values(Said::default()).len();
         run(announce_by(
             async |setting| {
                 told.borrow_mut().push(setting.key);
@@ -288,37 +287,54 @@ mod tests {
             file,
             show,
             &again,
-            &Notify::new(),
         ));
         assert_eq!(told.borrow().len(), 2 * all);
     }
 
     #[test]
-    fn a_new_file_of_ours_is_told_under_kde_s_names_again() {
-        let (write, file) = watch::channel(Some(Appearance::default()));
-        let (show, _shown) = watch::channel(values(Appearance::default()));
-        let (write, told, written) = (RefCell::new(Some(write)), RefCell::new(Vec::new()), Notify::new());
-        let all = Appearance::default().settings().count();
-        let theirs = Appearance::default().settings().filter(|setting| setting.namespace.starts_with(KDE)).count();
+    fn kde_s_names_are_there_only_while_our_file_holds_the_look() {
+        let [dark, light] = [Scheme::Dark, Scheme::Light].map(|scheme| Appearance { scheme, ..Appearance::default() });
+        let is_kde = |setting: &&Setting| setting.namespace.starts_with(KDE);
+        // For GTK, the file there or not, what there always was.
+        let others: Vec<Setting> = light.settings().filter(|setting| !is_kde(&setting)).collect();
+        assert_eq!((others.len(), values((light, false)).to_vec()), (16, others));
+        assert_eq!(values((light, true)).to_vec(), light.settings().collect::<Vec<_>>());
+
+        // The file is written; the look changes, then the file; the file is deleted, and the look
+        // changes with it gone. With each, how many are told: of GTK's, then of KDE's.
+        let steps = [((light, false), 16, 0), ((light, true), 0, 93), ((dark, false), 1, 0), ((dark, true), 0, 93), ((light, false), 1, 0), ((light, true), 0, 93)];
+        let (write, file) = watch::channel(Some(steps[0].0));
+        let (show, shown) = watch::channel(values(Said::default()));
+        let (write, told) = (RefCell::new(Some(write)), RefCell::new(Vec::new()));
+        // The step after which `told` has this many.
+        let (mut ends, mut count) = (Vec::new(), 0);
+        for (at, (_, gtk, kde)) in steps.iter().enumerate() {
+            count += gtk + kde;
+            ends.push((count, at));
+        }
         run(announce_by(
             async |setting| {
-                told.borrow_mut().push((setting.namespace, setting.key));
-                match told.borrow().len() {
-                    count if count == all => written.notify_one(),
-                    count if count == all + theirs => drop(write.take()),
-                    _ => {}
+                told.borrow_mut().push(setting);
+                let count = told.borrow().len();
+                let Some(&(_, at)) = ends.iter().rfind(|(end, _)| *end == count) else { return Ok(()) };
+                assert_eq!(*shown.borrow(), values(steps[at].0), "step {at}");
+                match steps.get(at + 1) {
+                    Some(&(next, ..)) => drop(write.borrow().as_ref().expect("the file's side").send(Some(next))),
+                    None => drop(write.take()),
                 }
                 Ok(())
             },
             file,
             show,
             &Notify::new(),
-            &written,
         ));
-        let again = &told.borrow()[all..];
-        assert_eq!(again.len(), theirs);
-        assert!(again.iter().all(|(namespace, _)| namespace.starts_with(KDE)));
-        assert_eq!(again.last().map(|(_, key)| *key), Some("ColorScheme"));
+        let mut told = told.into_inner().into_iter();
+        for (at, (state, gtk, kde)) in steps.into_iter().enumerate() {
+            let now: Vec<Setting> = told.by_ref().take(gtk + kde).collect();
+            assert_eq!((now.len(), now.iter().filter(is_kde).count()), (gtk + kde, kde), "step {at}");
+            assert!(now.iter().all(|setting| values(state).contains(setting)), "step {at}: told what is not so");
+        }
+        assert_eq!(told.count(), 0);
     }
 
     #[test]
@@ -326,8 +342,8 @@ mod tests {
         // The file's side is gone too, so that a failure passed over ends the test, with other words.
         let (write, file) = watch::channel(None);
         drop(write);
-        let (show, _shown) = watch::channel(values(Appearance::default()));
-        let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show, &Notify::new(), &Notify::new()));
+        let (show, _shown) = watch::channel(values(Said::default()));
+        let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show, &Notify::new()));
         assert_eq!(ended, "changes can no longer be signaled: no bus");
     }
 
