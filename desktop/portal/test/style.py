@@ -109,7 +109,7 @@ def main():
             f"[Service]\nType=notify\nNotifyAccess=all\n{said}ExecStopPost=-/usr/bin/systemctl --user stop {SESSION}\n")
         app.write_text(f"[Unit]\nPartOf={SESSION}\nAfter={SESSION}\n[Service]\nType=notify\nNotifyAccess=all\n{said}")
         got = start(f"{program} off")
-        check("off: it makes nothing", got == ("success", "inactive", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH, KDE))), got)
+        check("off: nothing for GTK, and KDE's file all the same", got == ("success", "inactive", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH))) and KDE.is_file(), got)
         got = start(f"{program} on")
         check("on, as it is shipped: both files and the switch are there before the session's apps start", got == ("success", "inactive", "in time", "on") and all(file.is_file() for file in FILES), got)
         check("and the switch names both", SWITCH.exists() and SWITCH.read_text() == "gtk-3.0\ngtk-4.0\n")
@@ -133,7 +133,8 @@ def main():
         got = [choose({"isColoringOtherApps": n % 2 == 0}) for n in range(10)]
         check("however often they change their mind", got == [True, False] * 5 and SWITCH.read_text() == "gtk-3.0\ngtk-4.0\n", got)
         got = start(f"{program} off")
-        check("off again: nothing is left", got == ("success", "inactive", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH, KDE))), got)
+        check("off again: nothing of GTK's is left, and KDE's file stays", got == ("success", "inactive", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH))) and KDE.is_file(), got)
+        KDE.unlink()
         for folder in (*FOLDERS, KDE.parent, KDE.parent.parent):
             folder.rmdir()
         got = start(f"{program} on")
