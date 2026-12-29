@@ -27189,7 +27189,13 @@ class Voice:
                 if self.is_stray:
                     # (speech-dispatcher's own lines of an event: the message's number, the client's, the event.)
                     conn.sendall(b"703-3\r\n703-1\r\n703 CANCELED\r\n")
-                conn.sendall((answer + "\r\n").encode())
+                whole = (answer + "\r\n").encode()
+                # (A long one in two parts, so that the reader's parts do not end where its limit does.)
+                if len(whole) > 512:
+                    conn.sendall(whole[:100])
+                    time.sleep(0.05)
+                    whole = whole[100:]
+                conn.sendall(whole)
         except OSError:
             pass
         finally:
