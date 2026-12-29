@@ -31,6 +31,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 
 FAULT = os.environ.get("ROUGE_BOTH_FAULT", "")
 MIB = 1 << 20
@@ -109,7 +110,7 @@ def t_both_systems(U):
         "ours", "from our list", "from the firmware's list", "same registers", "a direct start would differ",
         "updated: ours", "updated: the other", "back: ours", "back: the other")]
     V = Verdicts({"I21": ["set up", "installed", "the firmware's list after an installation", "keys", *rows,
-                          "c2: the other disk as it was", "bought: refused", "bought: without our entry's other",
+                          "c2: the other disk as it was", "bought: refused", "bought: ours alone in the list",
                           "bought: the stick", "bought: Secure Boot off"]})
     note = lambda key, good, line: (print(f"[I21] {'ok' if good else 'FAIL'} {key}: {line}", flush=True),  # noqa: E731
                                     V.note("I21", key, good, line))
@@ -254,10 +255,14 @@ def t_both_systems(U):
         v = m.start()
         try:
             if keys:
-                p, _ = v.wait([r"Boot in \d", "STAND-IN-END", vmtest.LOGIN], 180)
-                if p == r"Boot in \d":
+                # The row's letter marks it and stops the count; Enter starts it.
+                p, _ = v.wait(["Windows Boot Manager", "STAND-IN-END", vmtest.LOGIN], 180)
+                if p == "Windows Boot Manager":
+                    time.sleep(0.5)
                     v.send(keys)
-            p, _ = v.wait(["STAND-IN-END", vmtest.LOGIN], 180 if not keys else 240)
+                    time.sleep(1)
+                    v.send("\r")
+            p, _ = v.wait(["STAND-IN-END", vmtest.LOGIN], 180)
             person_times.cut(v, "this start is to end in the other system, or in nothing")
             return stand_in_said(v.text()), v.text()
         finally:
@@ -358,7 +363,8 @@ def t_both_systems(U):
         note(f"{c}: a direct start would differ", "04" in differs,
              f"started by our loader itself, as no entry for Windows of ours does: registers that differ: {differs}; {chained}")
         v = up(m)
-        v.run("rm /boot/loader/entries/zz-chain.conf /boot/chain.efi", check=True) if FAULT != "chain" else None
+        if FAULT != "chain":
+            v.run("rm /boot/loader/entries/zz-chain.conf /boot/chain.efi", check=True)
         a = U.image_digest(v)
         ev = []
         staged = U.follow_to(v, "two", ev)
@@ -438,7 +444,7 @@ def t_both_systems(U):
             person_times.cut(v, "nothing is to start")
             m2.stop()
             words = [w.strip() for w in re.sub(r"\x1b\[[0-9;=?]*[A-Za-z]", "\n", text).splitlines() if w.strip()]
-            note("bought: without our entry's other", p is None,
+            note("bought: ours alone in the list", p is None,
                  f"ours alone in the list: no login in 90 s: {p is None}; on the screen: {words[-12:]}")
         step("bought: refused", bought_case)
 
