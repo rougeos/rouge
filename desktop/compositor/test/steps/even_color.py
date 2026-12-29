@@ -191,6 +191,7 @@ def step(hc, renderer, target, work):
             # (It is refused for a while after a window was moved by the keys, but to one pressed in since.)
             x, y, w, h = place(wid)
             do("test_click", x=x + w / 2, y=y + h / 2)
+            do("test_motion", x=1, y=size0[1] - 1)
             p("fullscreen on")
             w, h = hc.wait_for(lambda: (lambda s: s if min(s) > 0 else None)([int(v) for v in p("states").split()[-2:]]), 5) or (300, 200)
             for c in (f"buffer {w} {h}", *fills(DARK, w, h)):

@@ -30868,14 +30868,16 @@ def material_shared(renderer, target, work):
         say(back and shot(False) == clean, f"and drawn again as before: {back}")
 
         # A blur that reads one that waited and got no picture: it reads it without, in that
-        # very frame. Two apart and one over the first, against the two with no material.
+        # very frame. Two apart and one over the first, against the two with no material. The
+        # two have the one even color behind them that a material with no blur has (fill.rs).
         over = opened(200, 160)
         place(over[1], 160, 160)
         for pr, _ in wins:
             pr("material win destroy")
             pr("material win commit")
         assert wait_for(lambda: stats()["materials"] == 1, 3), stats()
-        want = shot(True)
+        inside = lambda png, x, y: [r[x * 4:(x + 200) * 4] for r in png_rgba(png)[2][y:y + 160]]
+        want = inside(shot(True)[0], 160, 160)
         for pr, _ in wins:
             pr("material win rects 0 0 200 160 0")
             pr("material win commit")
@@ -30887,9 +30889,13 @@ def material_shared(renderer, target, work):
         assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
         got = told("picture")["png"]
         drawn, st = frames(ctl) - f0, stats()
-        say([got] == want and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1,
+        is_same = inside(got, 160, 160) == want
+        # (Of the second, which nothing is over: but for its edge.)
+        colors = {bytes(r[x * 4:x * 4 + 3]) for r in inside(got, 540, 90)[10:150] for x in range(10, 190)}
+        even = tuple(16 + v * 239 / 255 for v in EVEN)
+        say(is_same and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1 and len(colors) == 1 and close(tuple(*colors), even, 2),
             f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
-            f"{drawn} frame, the same picture {[got] == want}")
+            f"{drawn} frame, the same picture {is_same}, one of the two {sorted(map(tuple, colors))[:3]}, want {even}")
         told("set_material", on=True, fail_share=False, fail_waiting=False)
         closed([over[0]] + [pr for pr, _ in wins])
         assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
