@@ -19,19 +19,23 @@ An app can have a kind of link of its own, such as `example://` ([D473](../../..
 
 The call is `org.freedesktop.impl.portal.AppChooser.ChooseApplication`, with `content_type` `x-scheme-handler/SCHEME`. Whatever fails ends in "canceled", and nothing opens.
 
-1. **Looked at first, with nothing asked:** the caller is the front end, the app that it names has an id, the kind is well formed and none of `http`, `https`, `mailto` and `file` (web links have their own way), and the bounds below are kept. What the front end offers is not looked at: the app goes by `Links` alone.
+1. **Looked at first, with nothing asked:** the caller is the front end, the app that it names has an id, the link is of the kind that `content_type` names (below), the kind is well formed and none of `http`, `https`, `mailto` and `file` (web links have their own way), and the bounds below are kept. What the front end offers is not looked at: the app goes by `Links` alone.
 2. **The press**, at once, as for a web link: the last key or button press went to the caller, typed letters none. One press is told once, so it opens one link.
 3. **Who asks** has to be a browser: the one the person chose for web links, or the one that the image's list of default apps names for `https`, while the copy of it that runs is the system's. That an app declares web links is not enough, also when it is the only one. The person's choice is read in one function (`persons_browser`).
 4. **A place** among the 4 for browsers' requests.
 5. **Which apps:** `Links(scheme)`, asked for this request. `kind: system`, an error, an unknown word, an app without an id or one twice, too long, too late: nothing opens. An app of which something else does not fit is still named to the person, and cannot be chosen. An entry that is not named for its app is not looked at.
-6. **A kept choice** holds while the chosen app declares the kind with the same id and source, and is the system's copy as it was, or the very same install of the person's. It stays when another app comes to declare the kind, and that one gets nothing. Where it does not hold, the person is asked.
+6. **A kept choice** holds while the chosen app declares the kind with the same id and source, and is the system's copy as it was, or the very same install of the person's. It stays when another app comes to declare the kind, and that one gets nothing. It is a choice for the kind, the same for every browser. Where it does not hold, the person is asked.
 7. **The question:** "Open Example?" for one app, which app for more. Nothing is opened without a yes, and nothing but a yes is kept.
-8. **After a question, `Links` again:** the chosen app has to be what it was.
-9. **The screen** has to be unlocked: before the choice is kept, and last before the answer. Then the entry and the token are answered: the entry with the app's own name, or else one of its entries that declare the kind. The token is the card's for the person's answer, or else the one for the press.
+8. **After a question, `Links` again:** a yes is kept only while the chosen app is what it was, and the screen unlocked.
+9. **Right before the answer, `Links` once more**, also with a kept choice: the app has to be the same by id, source and installation, or the system's copy as it was. **The screen** has to be unlocked, asked last. Then the entry and the token are answered: the entry with the app's own name, or else the first that declares the kind. The token is the card's for the person's answer, or else the one for the press.
 
 A copy of the person's whose install is not recorded cannot be told from any other: it is named, and never chosen.
 
 A kept choice is for one kind of link: an app with two kinds is asked about twice.
+
+**An answer says that the start was begun**, and no more: not that the app is there, or that it took the link.
+
+`last_choice` in the call, and `UpdateChoices`, are not looked at.
 
 ## Bounds
 
@@ -50,7 +54,7 @@ A `Close` of the request ends it, and so does the front end's going: the questio
 
 ## The link
 
-It is in the call's options, and nothing takes it out: it is in no log, error, question or kept record of this program, and the call itself is not held while a request waits. The question has the kind of link, never the link. The log has fixed sentences.
+It is in the call's options. One function looks at it (`is_of_kind`), for web links and apps' own alike: what stands before its first colon has to be the kind that `content_type` names, without regard to capitals. It answers yes or no, and a call with no link, or a link with no kind, is canceled. Nothing else takes the link: it is in no log, error, question or kept record of this program, and the call itself is not held while a request waits. The question has the kind of link, never the link. The log has fixed sentences.
 
 ## What the question card has to do
 

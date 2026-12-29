@@ -169,8 +169,8 @@ class Desk:
     def path(self):
         return f"/org/freedesktop/portal/desktop/request/1_2/t{next(paths)}"
 
-    def arguments(self, path, app=FILM, kind=HTTPS, choices=(LIAR, BROWSER, OTHER), **more):
-        options = {"content_type": GLib.Variant("s", kind), "uri": GLib.Variant("s", ADDRESS), **more}
+    def arguments(self, path, app=FILM, kind=HTTPS, choices=(LIAR, BROWSER, OTHER), link=ADDRESS, **more):
+        options = {"content_type": GLib.Variant("s", kind), **({} if link is None else {"uri": GLib.Variant("s", link)}), **more}
         return GLib.Variant("(ossasa{sv})", (path, app, "", list(choices), options))
 
     def choose(self, app=FILM, front=None, path=None, **more):
@@ -217,8 +217,13 @@ def opens(desk):
     check("another app's press does not count", answer == (CANCELED, {}) and TALK in desk.compositor.pressed, answer)
     quiet()
     desk.press()
-    answer = desk.choose(kind=WEB)
-    check("an http link as an https one", answer[0] == DONE, answer)
+    answer = desk.choose(kind=WEB, link=f"HTTP://{MARKER}.example/")
+    check("an http link as an https one, also with capitals", answer[0] == DONE, answer)
+    for what, link in (("an http link named as an https one", f"http://{MARKER}.example/"), ("a link of another kind", f"{MARKER}:x"), ("a link with no kind", MARKER), ("no link", None)):
+        desk.compositor.asked.clear()
+        desk.press()
+        answer = desk.choose(link=link)
+        check(f"{what}: canceled, and the compositor is not asked", answer == (CANCELED, {}) and not desk.compositor.asked, (answer, desk.compositor.asked))
 
     for what, kind in (("a mail link", "x-scheme-handler/mailto"), ("a file", "text/html"), ("a folder", "inode/directory"), ("a file's address", "x-scheme-handler/file"), ("no kind", "")):
         desk.compositor.asked.clear()
@@ -321,7 +326,7 @@ def limits(desk):
 
 
 def arguments_of_own(app=BROWSER, scheme="example", choices=(TALK,)):
-    return dict(app=app, kind=f"x-scheme-handler/{scheme}", choices=choices, uri=GLib.Variant("s", f"example://{MARKER}?code={MARKER}"))
+    return dict(app=app, kind=f"x-scheme-handler/{scheme}", choices=choices, link=f"{scheme}://{MARKER}?code={MARKER}")
 
 
 def said(name, what, answer):
@@ -366,6 +371,10 @@ def own(desk):
     check("from the person's browser, after a press: rouge-apps is asked, and with no question card nothing opens",
           answer == canceled and desk.compositor.asked == [BROWSER] and service.asked == ["example"], (answer, desk.compositor.asked, service.asked))
     check("the log says that no app was chosen", "opening an app's link: the person did not choose an app" in desk.log())
+    desk.compositor.asked.clear()
+    service.asked.clear()
+    other = desk.choose(**{**arguments(), "link": f"other://{MARKER}"})
+    check("a link of another kind than named: canceled, and nothing is asked", other == canceled and not desk.compositor.asked and not service.asked, (other, service.asked))
     for what, app in (("an app that is no browser", FILM), ("an app that only declares web links", OTHER)):
         answer = link(app)
         check(f"{what}: canceled, and rouge-apps is not asked", answer == canceled and not service.asked, (answer, service.asked))

@@ -4,8 +4,8 @@
 //!
 //! - **Only right after the person's press in that app** (D234, D255): the compositor is asked
 //!   (`links/press.rs`). An app that asked without one is not asked about again for a moment.
-//! - **The address is not read.** The front end has it and hands it on; nothing here looks at it,
-//!   logs it or keeps it.
+//! - **The address is not read**, but for one thing: whether its kind is the one that is named
+//!   (`is_of_kind`). The front end has it and hands it on; nothing here logs or keeps it.
 //! - **Everything else is answered "cancelled"**: files, folders, no press.
 //!
 //! **The question of an app's own link is not drawn yet**, and nothing keeps a choice: [`Real`] says
@@ -218,12 +218,14 @@ impl Links {
             _ => "",
         };
         let is_web = WEB_LINKS.contains(&content_type);
+        let is_fitting = matches!(options.get("uri"), Some(Value::Str(link)) if is_of_kind(link, content_type));
         let own_kind = app::scheme(content_type);
         let is_own_kind = !is_web;
         let waiting = self.requests.count(is_own_kind);
         let reply = Message::method_return(&call.header())?;
         // (The front end gives no id for a program in no sandbox that it cannot name.)
         let is_taken = (is_web || own_kind.is_some())
+            && is_fitting
             && is_app_id(app)
             && !self.requests.contains(&path)
             && waiting < if is_own_kind { MAX_OWN_REQUESTS } else { MAX_REQUESTS }
@@ -270,6 +272,13 @@ impl Links {
             say(format_args!("opening {what} link: {why}"));
         }
     }
+}
+
+/// Whether the link is of the kind that `content_type` names: what stands before its first colon,
+/// without regard to capitals. The one look at a link: nothing of it leaves this.
+fn is_of_kind(link: &str, content_type: &str) -> bool {
+    let kind = content_type.strip_prefix("x-scheme-handler/");
+    kind.zip(link.split_once(':')).is_some_and(|(kind, (scheme, _))| !scheme.is_empty() && scheme.eq_ignore_ascii_case(kind))
 }
 
 /// What the program has of the computer, and in the place of the question card and the store.
@@ -484,6 +493,17 @@ mod tests {
             assert!(!counts(None, Some("a.Only")).await, "not installed");
         });
         std::fs::remove_dir_all(root).expect("removed");
+    }
+
+    #[test]
+    fn a_links_kind_is_the_one_named() {
+        for (link, kind) in [("https://example.org", "https"), ("HTTPS://example.org", "https"), ("Example:x", "example"), ("example:", "example"), ("org.example+a:b:c", "org.example+a")] {
+            assert!(is_of_kind(link, &format!("x-scheme-handler/{kind}")), "{link} {kind}");
+        }
+        for (link, kind) in [("http://example.org", "https"), ("https://example.org", "http"), ("examples:x", "example"), ("example", "example"), ("", "example"), (":x", ""), (" example:x", "example"), ("other:example:x", "example")] {
+            assert!(!is_of_kind(link, &format!("x-scheme-handler/{kind}")), "{link} {kind}");
+        }
+        assert!(!is_of_kind("example:x", "example") && !is_of_kind("text:x", "text/html"));
     }
 
     #[test]
