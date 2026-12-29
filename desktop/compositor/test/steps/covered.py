@@ -41,9 +41,19 @@ def step(hc, renderer, target, work):
     def screens():
         return ask("scale")["outputs"]
 
+    # A session, so that what was open comes back at the next start as at a sign-in.
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+    tools = os.path.join(rt, "bin")
+    os.mkdir(tools)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+
     def begin():
         n[0] += 1
-        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100", "STATE_DIRECTORY": kept}
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100", "STATE_DIRECTORY": kept,
+               "NOTIFY_SOCKET": note.getsockname(), "PATH": tools + ":" + os.environ.get("PATH", "")}
         now["comp"], now["ctl"], now["env"], now["log"] = hc.start(renderer, target, rt, f"wayland-covered-{n[0]}", env, ("--shell-folders", folder))
         for name in listeners:
             pieces[name] = hc.ShellProbe(listeners[name])
@@ -248,3 +258,4 @@ def step(hc, renderer, target, work):
             end()
         for l in listeners.values():
             l.close()
+        note.close()

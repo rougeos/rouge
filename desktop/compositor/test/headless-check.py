@@ -21756,9 +21756,9 @@ def activation(renderer, target, work):
         a("unmap")
         d("unmap")
         check(state() == ([i], [i]) and not byid(i)["attention"], f"{renderer}: it gets the keyboard when there is no other window: {state()} (T511)")
+        gone(p)  # (first: a window that opens would step aside from it, T2589)
         for x in (a, d, b):  # as they were opened: each has its place again
             x("remap")
-        gone(p)
 
         # An app pressed in a window behind opens one: after the button's
         # release, which brings that window forward first.
