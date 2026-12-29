@@ -776,6 +776,14 @@ def g39_microphone(v, user, checks, ev):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
 
+# G24's recording. The app has only what its small test runtime brings
+# (flatpak-repo.sh): the recording comes out of the sandbox through the pipe,
+# and the machine's python3 counts it. pacat says "write() failed: Broken pipe"
+# once head has its bytes and closes the pipe: that is how it ends.
+G24_RECORD = "pacat --record --raw --device=g24-null | head -c 192000"
+G24_COUNT = r'import sys; d = sys.stdin.buffer.read(); print("recorded=%d\nsound=%d" % (len(d), len(d) - d.count(0)))'
+
+
 def t_session():
     """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
     the TEST image, in a VM with a virtio display (software rendering). A
@@ -1291,6 +1299,10 @@ except (ValueError, KeyError, TypeError):
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
         got = dict(l.split("=", 1) for l in o.splitlines() if "=" in l and not l.startswith("rc="))
         ev24.append(f"--- inside the app (rc {rc})\n{o}")
+        rc, o = rcrun(f"timeout 60 {U} flatpak run --command=bash org.rouge.Test.Sound -c '{G24_RECORD}' "
+                      f"| python3 -I -c '{G24_COUNT}'", timeout=90)
+        got |= dict(l.split("=", 1) for l in o.splitlines() if l.startswith(("recorded=", "sound=")))
+        ev24.append(f"--- the app's recording (rc {rc})\n{o}")
         checks24["the server answers the app"] = got.get("info") == "0"
         checks24["the app plays"] = got.get("play") == "0"
         heard = got.get("sound", "").strip()
