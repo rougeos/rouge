@@ -33,7 +33,9 @@ const { bluetoothEntries, bluetoothPick, bluetoothRows, bluetoothShown, bluetoot
 const NAME = "Zebra Crossing";
 const keyboard = fixtureDevice(NAME, "keyboard", { link: "connected", isLastKeyboard: true, battery: 45 });
 const mouse = fixtureDevice("Field Mouse", "mouse");
-const of = (devices, more, power) => bluetoothEntries(bluetoothFixture(devices, more, power));
+const none = { isOffered: false, open: () => {} };
+const offered = { isOffered: true, open: () => {} };
+const of = (devices, more, power) => bluetoothEntries(bluetoothFixture(devices, more, power), none);
 const at = (entries, value) => entries.find((e) => e.value === value);
 const values = (entries) => entries.flatMap((e) => (e.value ? [e.value] : []));
 
@@ -67,7 +69,7 @@ test("switching off says what it leaves, and asks again", () => {
   assert.equal(at(entries, "leaving").isWarning, true);
   assert.ok(at(entries, "off"));
   const asked = [];
-  const pick = bluetoothPick(bluetoothFixture([keyboard], { setOn: (isOn) => asked.push(isOn) }));
+  const pick = bluetoothPick(bluetoothFixture([keyboard], { setOn: (isOn) => asked.push(isOn) }))
   pick("switch");
   pick("off");
   assert.deepEqual(asked, [false, false]);
@@ -94,7 +96,7 @@ test("the switch is held by a switch of the computer's, and before the devices a
 
 test("a press on a row asks for that device, and no menu of another kind forgets one", () => {
   const asked = [];
-  const pick = bluetoothPick(bluetoothFixture([keyboard, mouse], { toggle: (device) => asked.push(device.kind) }));
+  const pick = bluetoothPick(bluetoothFixture([keyboard, mouse], { toggle: (device) => asked.push(device.kind) }))
   pick("device:1");
   pick("drop:0");
   assert.deepEqual(asked, ["mouse", "keyboard"]);
@@ -109,4 +111,17 @@ test("no entry's value holds a device's name, and nothing of Bluetooth writes a 
   const sources = ["useBluetooth.ts", "bluetoothModel.ts", "bluetoothMenu.ts", "bluetoothTile.tsx"].map((file) => join(app, "src", file));
   sources.push(join(kit, "apps/shell-menubar/src/bluetoothStatus.tsx"));
   for (const file of sources) assert.doesNotMatch(readFileSync(file, "utf8"), /\bconsole\.|process\.std(out|err)/, file);
+});
+
+test("the way to Settings ends the menu in every state of it, and only where it is offered", () => {
+  const devices = [bluetoothFixture([]), bluetoothFixture([mouse]), bluetoothFixture([mouse], {}, "off"), bluetoothFixture([mouse], {}, "offBySwitch"),
+    { ...bluetoothFixture([]), shown: { kind: "unknown" }, isOn: undefined, details: undefined }];
+  for (const given of devices) {
+    const last = bluetoothEntries(given, offered).slice(-2);
+    assert.deepEqual([last[0].separator, last[1].value, String(last[1].label)], [true, "settings", "Bluetooth Settings…"]);
+    assert.equal(at(bluetoothEntries(given, none), "settings"), undefined);
+  }
+  const asked = [];
+  bluetoothPick(bluetoothFixture([mouse], { setOn: () => asked.push("switch"), toggle: () => asked.push("device") }), { isOffered: true, open: () => asked.push("open") })("settings");
+  assert.deepEqual(asked, ["open"]);
 });

@@ -6,6 +6,7 @@ import { wifi } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { QuickTile, type QuickTileState } from "./quickTile.tsx";
 import { useWifi } from "./useWifi.ts";
+import { useSettingsRow } from "./useSettingsRow.ts";
 import { wifiEntries, wifiGlyph, wifiPick } from "./wifiMenu.ts";
 import { WifiPassword } from "./wifiPassword.tsx";
 
@@ -28,6 +29,7 @@ export const WifiTile: FC<WifiTileProps> = props => {
   const { toggleRef, isMenuInitiallyOpen, testID } = props;
   const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   const controller = useWifi(isMenuOpen);
+  const settings = useSettingsRow("wifi");
   const { shown, isOn, isBusy, question, setOn } = controller;
   if (shown.kind === "absent") {
     return null;
@@ -52,13 +54,13 @@ export const WifiTile: FC<WifiTileProps> = props => {
         filledIcon={wifiGlyph(shown, isOn)}
         state={state}
         menuLabel={t`Wi-Fi Options`}
-        menu={wifiEntries(controller)}
+        menu={wifiEntries(controller, settings)}
         isMenuInitiallyOpen={isMenuInitiallyOpen}
         toggleRef={toggleRef}
         isFixedWidth
         testID={testID}
         onToggle={() => setOn(!isOn)}
-        onMenu={wifiPick(controller)}
+        onMenu={wifiPick(controller, settings)}
         onMenuOpenChange={setIsMenuOpen}
       />
       {question ? <WifiPassword question={question} anchor={testID} testID={`${testID}-password`} /> : undefined}

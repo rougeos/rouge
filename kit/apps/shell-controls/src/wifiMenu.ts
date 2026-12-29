@@ -6,6 +6,7 @@ import { t } from "@rouge-kit/intl";
 import type { MenuEntry } from "@rouge-kit/components";
 import type { NetworkBars } from "@rouge-kit/system";
 import { menuNote } from "./menuNote.ts";
+import type { SettingsRowController } from "./useSettingsRow.ts";
 import type { WifiController } from "./useWifi.ts";
 import { canJoin, type WifiShown } from "./wifiModel.ts";
 
@@ -21,10 +22,12 @@ export function wifiGlyph(shown: WifiShown, isOn: boolean | undefined): FilledIc
   return isOn === false ? wifiOff : wifiZero;
 }
 
-export function wifiEntries(controller: WifiController): MenuEntry[] {
+export function wifiEntries(controller: WifiController, settings: SettingsRowController): MenuEntry[] {
   const { shown, isOn, rows, failure } = controller;
+  // The way to Settings ends the menu in every state of it.
+  const end: MenuEntry[] = settings.isOffered ? [{ separator: true }, { value: "settings", label: t`Wi-Fi Settings…` }] : [];
   if (shown.kind === "unknown") {
-    return [menuNote("unknown", t.string`Network Status Not Available`)];
+    return [menuNote("unknown", t.string`Network Status Not Available`), ...end];
   }
   // A switch in the computer's own hardware holds Wi-Fi off, whatever was chosen here.
   const isHeldOff = shown.kind === "heldOff";
@@ -50,11 +53,14 @@ export function wifiEntries(controller: WifiController): MenuEntry[] {
       isChecked: row.isJoined,
       isDisabled: !row.isJoined && !canJoin(row),
     })),
+    ...end,
   ];
 }
 
-export const wifiPick = (controller: WifiController) => (value: string): void => {
-  if (value === "switch") {
+export const wifiPick = (controller: WifiController, settings: SettingsRowController) => (value: string): void => {
+  if (value === "settings") {
+    settings.open();
+  } else if (value === "switch") {
     controller.setOn(!controller.isOn);
   } else if (value.startsWith("join:")) {
     const row = controller.rows[Number(value.slice("join:".length))];
