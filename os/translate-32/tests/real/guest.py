@@ -142,11 +142,33 @@ def default(user):
     said(since)
 
 
+TOOLS = "org.rouge.Test.Real"
+
+
+def tools(user):
+    """The command-line programs of suite.sh in an app's sandbox, against what the same app showed on the runner."""
+    print(t32.run(user, f"flatpak remote-add --user --no-gpg-verify real-tools file://{FILES}/repo && "
+                        f"flatpak install --user -y --noninteractive real-tools {TOOLS} 2>&1 | tail -8", timeout=900))
+    print(t32.run(user, f"python3 -I -c {shlex.quote(fg.ALLOW.replace('if not words or ', 'if '))} {TOOLS}"))
+    print(t32.run(user, f"timeout 60 flatpak run --command=bash {TOOLS} -c 'echo ran'"))
+    since = int(time.time())
+    print("switch:", t32.switch(True))
+    print(t32.run(user, f"flatpak run --command=bash {TOOLS} -c 'ls -l /proc/self/fd; uname -m; nproc'"))
+    print(t32.run(user, f"timeout -k 10 2400 flatpak run --command=bash {TOOLS} /usr/share/real/suite.sh /var/data/out", timeout=2600))
+    found = os.path.dirname(sh(f"find /home/{user} -path '*{TOOLS}*' -name shell -path '*/out/*' | head -1")[1])
+    for line in open(f"{FILES}/native.lines"):
+        name = line.split()[0]
+        rc, diff = sh(f"diff {FILES}/native-out/{name} {found}/{name}")
+        print(f"the same: {name}" if not rc else f"NOT THE SAME: {name}\n{diff[:6000]}\n{sh(f'head -c 3000 {found}/{name}.err')[1]}")
+    print(sh(f"cat {found}/pytests.log | tail -30")[1])
+    said(since)
+
+
 def end(user):
     print("switch:", t32.switch(False))
 
 
 if __name__ == "__main__":
     step = {"prepare": prepare, "install": install, "off": off, "console": console, "window": window, "window-end": window_end,
-            "setup7": setup7, "default": default, "end": end}[sys.argv[2]]
+            "setup7": setup7, "default": default, "tools": tools, "end": end}[sys.argv[2]]
     step(sys.argv[1], *sys.argv[3:])

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The host's side of the Wine trial: the accounts test's machine and signed-in person, with this trial in
-place of its part T32. drive.py DISK_WITH_FILES PICTURES [accounts.py's arguments]"""
+place of its part T32. drive.py wine|tools DISK_WITH_FILES PICTURES [accounts.py's arguments]"""
 import atexit
 import importlib.util
 import os
@@ -15,7 +15,7 @@ TESTS = os.path.join(HERE, "..", "..", "..", "tests")
 sys.path.insert(0, TESTS)
 import accounts as acc  # noqa: E402
 
-files, pictures = sys.argv[1], os.path.abspath(sys.argv[2])
+trial, files, pictures = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
 
 
 def part():
@@ -48,6 +48,11 @@ def part():
         acc.qmp(qsock, "screendump", {"filename": os.path.join(pictures, f"{name}.png"), "format": "png"})
 
     step("prepare")
+    if trial == "tools":
+        step("tools", timeout=2800)
+        step("end")
+        b.poweroff()
+        return
     step("install", "REFS", timeout=1500)
     step("off")
     step("console", timeout=3200)
@@ -65,5 +70,5 @@ def part():
 
 
 acc.PARTS["T32"].run = part
-sys.argv = [os.path.join(TESTS, "accounts.py"), *sys.argv[3:], "--parts", "T32"]
+sys.argv = [os.path.join(TESTS, "accounts.py"), *sys.argv[4:], "--parts", "T32"]
 acc.main()
