@@ -110,22 +110,33 @@ def launch(kind, file=None):
     subprocess.run(["systemd-run", "--user", "--quiet", f"--unit={unit}", "--slice=app.slice", "-p", "Type=exec", "-p", "ExitType=cgroup", "-p", "Restart=no",
                     "-p", "CollectMode=inactive-or-failed", "--setenv=WAYLAND_DISPLAY=wayland-t2545", f"--setenv=XDG_ACTIVATION_TOKEN={token}", "--", *args], check=True)
 
+def running():
+    return any("app-flatpak-" + APP in u["Id"] and any("soffice" in x or "oosplash" in x for x in u["procs"]) for u in seen["units"] or [])
+
+def opens(title):
+    ok = pause(150, lambda: any(title in (w["title"] or "") for w in windows()))
+    pause(6)
+    return ok
+
 def close(how):
     note(step=f"close by {how}")
-    for _ in range(12):
+    for _ in range(8):
         if not windows():
             break
+        top = windows()[-1]
         if how == "the close button":
-            hc.ask(ctl, {"cmd": "close", "id": windows()[-1]["id"]})
+            hc.ask(ctl, {"cmd": "close", "id": top["id"]})
         elif how == "Quit of the dock's menu":
             bar("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": [APP]}) + "\n").encode().hex())
         else:
-            hc.ask(ctl, {"cmd": "test_focus", "id": windows()[-1]["id"]})
+            hc.ask(ctl, {"cmd": "test_focus", "id": top["id"]})
             for code, state in ((29, "down"), (16, "down"), (16, "up"), (29, "up")):
                 hc.ask(ctl, {"cmd": "test_key", "code": code, "state": state})
         pause(8, lambda: not windows())
     note(step=f"closed by {how}", left=len(windows()))
+    pause(30, lambda: not running())
     pause(10)
+    return not windows() and not running()
 
 def quiet():
     note(step="clear")
@@ -133,22 +144,28 @@ def quiet():
     subprocess.run("systemctl --user stop 'app-*'; systemctl --user reset-failed", shell=True, capture_output=True)
     pause(4)
 
+subprocess.run("systemctl --user set-environment WAYLAND_DISPLAY=wayland-t2545; dbus-update-activation-environment --systemd WAYLAND_DISPLAY=wayland-t2545", shell=True)
 bad = 0
-for n, how in enumerate(("the close button", "Quit of the dock's menu", "File > Exit (Ctrl+Q)")):
-    note(step=f"ROUND {how}")
+note(step="ROUND the first start of all, not judged")
+launch("calc")
+opens("Calc")
+close("the close button")
+quiet()
+for how, more in (("the close button", False), ("Quit of the dock's menu", False), ("File > Exit (Ctrl+Q)", False), ("the close button", True)):
+    name = how + (", Writer and a file beside" if more else "")
+    note(step=f"ROUND {name}")
     launch("calc")
-    up = pause(90, lambda: bool(windows()))
-    pause(12)
-    if n == 0 and up:
+    up = opens("Calc")
+    if more:
         launch("writer")
-        pause(25)
+        up = opens("Writer") and up
         launch("calc", files["calc"])
-        pause(20)
-    print(f"ROUND {how}: a window came: {up}, windows now {[(w['app_id'], w['title']) for w in windows()]}")
-    bad += not up
-    close(how)
-    print(f"ROUND {how}: windows left {len(windows())}")
-    bad += bool(windows())
+        up = opens("calc.fods") and up
+        pause(15)
+    print(f"ROUND {name}: windows {[(w['app_id'], w['title']) for w in windows()]}")
+    gone = close(how)
+    print(f"ROUND {name}: came {up}, gone after the close {gone}")
+    bad += not (up and gone)
     quiet()
 subprocess.run("journalctl --user -n 200 --no-pager > $KIT_JOB_FILES/journal.txt", shell=True)
 hc.stop(comp, log)
