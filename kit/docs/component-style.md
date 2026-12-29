@@ -109,6 +109,9 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   `min-w-0`, nothing else. A component extends them with what it adds, ``tiwi(Row)`items-center
   gap-2` ``; conflicting utilities resolve by intent. A plain `tiwi.view` is for an element that
   is not a flex container or that wants its content's minimum width.
+- **`grow` or `flex-auto`.** `grow` (and `flex-1`) shares the room without looking at the content;
+  `flex-auto` starts from the content, which is what a box in a `flex-wrap` row needs to take a line
+  of its own when its content does not fit.
 - **Motion names its purpose.** Something that moves takes the standard set's class for what it is
   doing (`motion-appear`, `motion-move`, `motion-resize`, `motion-state`, `motion-follow`,
   `motion-dismiss`, with `-out` for the way away), and something that appears or leaves takes
