@@ -307,6 +307,10 @@ def libraries():
     return sorted(found)
 
 
+def main_pid(unit):
+    return int(subprocess.run(["systemctl", "show", "-P", "MainPID", unit], capture_output=True, text=True).stdout or 0)
+
+
 def screen(unit):
     checks["the screen is up and its user has a service manager"] = (
         until(lambda: subprocess.run(["systemctl", "-q", "is-active", unit]).returncode == 0
@@ -409,6 +413,24 @@ def screen(unit):
     seen["compositor"] |= {"gone_after": gone, "back_after": again, **left(), "units": states(ALL)}
     checks["when the compositor dies, nothing of sound stays"] = (
         pid > 1 and gone is not None and again is not None and nothing())
+
+    # The compositor dies while its user's manager does not answer: the screen is not held back by the stop.
+    manager_pid = int(subprocess.run(["systemctl", "show", "-P", "MainPID", f"user@{me.pw_uid}.service"],
+                                     capture_output=True, text=True).stdout or 0)
+    old = main_pid(unit)
+    hung = None
+    if manager_pid > 1 and old > 1:
+        os.kill(manager_pid, 19)
+        try:
+            began = time.monotonic()
+            os.kill(old, 9)
+            took = until(lambda: main_pid(unit) not in (0, old)
+                         and subprocess.run(["systemctl", "-q", "is-active", unit]).returncode == 0, 30)
+            hung = None if took is None else round(time.monotonic() - began, 3)
+        finally:
+            os.kill(manager_pid, 18)
+    seen["manager stopped"] = {"manager": manager_pid, "screen back after": hung}
+    checks["a manager that does not answer holds the screen back under 5 s"] = hung is not None and hung < 5
 
 
 def person():

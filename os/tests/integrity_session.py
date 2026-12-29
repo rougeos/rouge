@@ -2043,7 +2043,7 @@ def t_screen_voice():
             "sentence is over within 2 s and leaves nothing; asked for "
             "and spoken to as the compositor does it, the first sentence is taken within 1 s, also with cold caches, and "
             "the voice says when each line is over; a start right after a stop wins, and speaks; the compositor "
-            "killed, nothing of sound stays. Then a person signs in on the same machine: their sound starts by itself as "
+            "killed, nothing of sound stays; with the user's manager stopped, the screen killed is back within 5 s. Then a person signs in on the same machine: their sound starts by itself as "
             "before, with a source to record from and the camera's library loaded")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1"),
@@ -2083,7 +2083,7 @@ def t_screen_voice():
         checks["ran to its end"] = False
     finally:
         v.stop()
-    ok = len(checks) >= 39 and all(checks.values())
+    ok = len(checks) >= 41 and all(checks.values())
     record("G50", title, crit, ok, f"took {time.time() - t0:.0f} s\nchecks: {checks}\n" + "\n".join(ev))
 
 
