@@ -27,7 +27,7 @@
 // Or its icon is a drawing in colors (drawn-icons.ts: a folder), as in a table (T2386): it takes no ink,
 // and on a selection in the accent it is its pale one (drawnIconPicture.tsx).
 import type { Icon as IconData } from "@rouge-kit/icons";
-import { native, TemplateList, when, type DecodedImage } from "@rouge-kit/react";
+import { native, TemplateList, when, type DecodedImage, type Offer } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useLayoutEffect, useMemo, useRef, type FC, type ReactNode } from "react";
 import { CellField, EDITING_KEYS, type ItemEdit } from "./cellField.tsx";
@@ -79,6 +79,8 @@ export interface ListItem {
    *  only drawn. */
   readonly badgeLabel?: Text;
   readonly isDisabled?: boolean;
+  /** What a drag of the row carries to another app's window. */
+  readonly offer?: Offer;
 }
 
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
@@ -112,6 +114,7 @@ interface Rec {
   badge: string;
   hasBadge: boolean;
   isSelected: boolean;
+  offer: Offer | null;
   /** The cursor's row, when it draws the list's focus ring (not on a selection in the accent). */
   isCursor: boolean;
   sel: Sel;
@@ -784,6 +787,8 @@ export const List: FC<ListProps> = props => {
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
         isSelected: isOn, sel, band, isCursor, ink,
+        // The one the core has, when it says the same: items made anew at each render bring a new object.
+        offer: old && JSON.stringify(old.rec.offer) === JSON.stringify(it.offer ?? null) ? old.rec.offer : (it.offer ?? null),
       };
       // An app may make its items anew at each render, and a localized title is always a new object.
       // The record holds the finished text: an equal one is the one the core has, and is not sent.
@@ -828,6 +833,7 @@ export const List: FC<ListProps> = props => {
             $sel={v.sel}
             role="option"
             testID={`${testID}-${r.key}`}
+            offer={field === undefined ? r.offer : undefined}
             aria-label={r.name}
             aria-selected={r.isSelected}
             aria-disabled={v.isDisabled}

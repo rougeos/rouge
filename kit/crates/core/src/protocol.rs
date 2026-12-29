@@ -292,6 +292,8 @@ pub mod listen {
     pub const SELECTION: u32 = 262144;
     /// A press of the pointer held still on the node ([`super::Event::LongPress`]).
     pub const LONG_PRESS: u32 = 524288;
+    /// Something dragged from outside the window is let go over the node ([`super::Event::Drop`]).
+    pub const DROP: u32 = 1048576;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -1034,6 +1036,16 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         before: Option<String>,
         input: u64,
+    },
+    /// Something dragged from outside the window was let go over a node that takes it (its `takes`
+    /// prop): `files`, their paths as [`crate::launch::Launch::Open`] gives them, or `text`.
+    #[serde(rename = "drop")]
+    Drop {
+        id: NodeId,
+        #[serde(serialize_with = "crate::launch::given_paths", skip_serializing_if = "Vec::is_empty")]
+        files: Vec<std::ffi::OsString>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
     },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).

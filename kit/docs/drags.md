@@ -232,6 +232,23 @@ group (a sidebar's section). Where it would go is `kit_core::reorder`, which kno
 sidebar. The rows are of one height. A keyboard and a screen reader have what the app puts in the
 row's menu (Move Up, Move Down).
 
+## Out of the window
+
+A drag that another app can take (T1627) is not a `draggable`: the system runs it, from the press's
+travel on, with a picture of the element under the pointer.
+
+```tsx
+<List items={files.map((f) => ({ id: f.path, title: f.name, offer: { files: [f.path] } }))} />
+<View offer={{ text: note.body }} />
+<View takes={["files", "text"]} onDrop={(dropped) => open(dropped.files)} />
+```
+
+- An offer is set before the press: the app's code is not asked as the drag starts, so it offers what
+  it knew when it drew.
+- It is copied and read only. Escape ends it; let go over nothing that takes it, nothing happens.
+- A drop on the window the drag came from is not taken.
+- An app in a sandbox does not yet read a file it is given.
+
 ## What it does not cover
 
 - **Neighbors making room** (reordering a list, a tab strip, the dock): they move when the app
