@@ -44,6 +44,10 @@ config:
   # The same server for an app that is not given the graphics card: the same
   # units, the server's without the devices.
   - install -Dm644 units/rouge-x11@.socket "%{install-root}%{userunitdir}/rouge-x11-nocard@.socket"
-  - grep -v '^BindPaths=' units/rouge-x11@.service > "%{install-root}%{userunitdir}/rouge-x11-nocard@.service"
+  - |
+    # The shell alone: there is no grep here.
+    while IFS= read -r line; do
+      case "${line}" in BindPaths=*) ;; *) printf '%s\n' "${line}" ;; esac
+    done < units/rouge-x11@.service > "%{install-root}%{userunitdir}/rouge-x11-nocard@.service"
   - chmod 644 "%{install-root}%{userunitdir}/rouge-x11-nocard@.service"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
