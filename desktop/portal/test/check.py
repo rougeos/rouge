@@ -408,46 +408,68 @@ def rewritten(bus):
 
 
 def kde_names(bus):
-    """What Qt's and KDE's apps are told."""
+    """What Qt's and KDE's apps are told: only while our file, written by the real writer, holds the look."""
     every = lambda names: bus.call(NAME, SETTINGS, "ReadAll", GLib.Variant("(as)", (names,)))[0]
-    theirs = every([KDE + "*"])
-    check("KDE's names: asked for together, those and no other", len(theirs) == 10 and sum(map(len, theirs.values())) == 93 and all(n.startswith(KDE) for n in theirs), sorted(theirs))
-    check("and everything asked for has them too", {n: v for n, v in every([]).items() if n.startswith(KDE)} == theirs)
-    check("light's window and the scheme's name", (bus.read(WINDOW, "BackgroundNormal"), bus.read(GENERAL, "ColorScheme")) == ("229,229,229", "RougeLight-f0b100"))
+    theirs = lambda: every([KDE + "*"])
+    count = lambda: sum(map(len, theirs().values()))
+    # Not there as the program starts, nor the folders above it.
+    data = bus.work / "home/.local"
+    shutil.rmtree(data, ignore_errors=True)
+    look = data / "share/icons/rouge-look"
+    runtime = bus.work / "gtk"
+    (runtime / "config").mkdir(parents=True, exist_ok=True)
+
+    def write():
+        """The session's writer, as its unit runs it."""
+        (data / "share").mkdir(parents=True, exist_ok=True)
+        environment = {"HOME": str(bus.work / "home"), "XDG_CONFIG_HOME": str(runtime / "config"), "XDG_RUNTIME_DIR": str(runtime)}
+        subprocess.run([bus.program.parent / "rouge-gtk-style", "on"], env=environment, check=True, timeout=10)
+
+    bus.clear()
+    until(lambda: bus.read_all() == DEFAULTS)
+    check("with no file of ours, KDE's names are not known", theirs() == {} and every([]) == DEFAULTS, sorted(theirs()))
+    seen = refused(lambda: bus.read(WINDOW, "BackgroundNormal"))
+    check("nor one of them read", seen is not None and seen[0].endswith("NotFound"), seen)
     with Heard(bus) as heard:
-        bus.put({"colorScheme": "dark"})
-        until(lambda: any(key == "ColorScheme" for _, key, _ in heard.kde))
-        until(lambda: False, 0.25)
-        told = heard.kde[:]
-        check("turned dark: the changed ones are signaled, the scheme's name last", len(told) > 20 and told[-1] == (GENERAL, "ColorScheme", "RougeDark-f0b100"), told[-3:])
-        check("and the answer is dark", bus.read(WINDOW, "BackgroundNormal") == "24,24,24", bus.read(WINDOW, "BackgroundNormal"))
-        bus.put({"colorScheme": "light"})
-        until(lambda: heard.kde[-1:] == [(GENERAL, "ColorScheme", "RougeLight-f0b100")])
-        until(lambda: False, 0.3)
 
-        def written(what):
-            """The writer's file, put in its place with no change of the settings."""
+        def told(what, make, scheme):
             heard.kde.clear()
-            heard.signals.clear()
-            (look / ".new").write_text(f"[General]\n# {what}\n")
-            (look / ".new").rename(look / "kdeglobals")
-            until(lambda: len(heard.kde) >= 93)
-            until(lambda: False, 0.25)
-            check(f"KDE's file of ours {what}: KDE's values told again, and no other", len(heard.kde) == 93 and heard.signals == [], (len(heard.kde), heard.signals))
+            make()
+            until(lambda: heard.kde[-1:] == [(GENERAL, "ColorScheme", scheme)])
+            until(lambda: False, 0.3)
+            check(f"our file {what}: KDE's values are told, the scheme's name last", len(heard.kde) == 93 and heard.kde[-1] == (GENERAL, "ColorScheme", scheme), (len(heard.kde), heard.kde[-1:]))
 
-        # Not there as the program starts, nor the folders above it.
-        data = bus.work / "home/.local"
-        shutil.rmtree(data, ignore_errors=True)
-        look = data / "share/icons/rouge-look"
-        look.mkdir(parents=True)
-        written("in a folder made while it runs")
-        look.rename(look.with_name("gone"))
-        look.mkdir()
-        written("in a folder put in the old one's place")
-        shutil.rmtree(data / "share/icons")
-        look.mkdir(parents=True)
-        written("after the icons folder went and came")
-        shutil.rmtree(data)
+        def silent(what, make):
+            heard.kde.clear()
+            make()
+            until(lambda: count() == 0)
+            until(lambda: False, 0.3)
+            check(f"{what}: KDE's names are not known, and none is told", count() == 0 and heard.kde == [], (count(), len(heard.kde)))
+
+        told("written, in folders made while it runs", write, "RougeLight-f0b100")
+        answer = theirs()
+        check("KDE's names: asked for together, those and no other", len(answer) == 10 and sum(map(len, answer.values())) == 93 and all(n.startswith(KDE) for n in answer), sorted(answer))
+        check("and everything asked for has them too", {n: v for n, v in every([]).items() if n.startswith(KDE)} == answer)
+        check("light's window and the scheme's name", (bus.read(WINDOW, "BackgroundNormal"), bus.read(GENERAL, "ColorScheme")) == ("229,229,229", "RougeLight-f0b100"))
+        silent("turned dark, the file still light", lambda: bus.put({"colorScheme": "dark"}))
+        told("written for dark", write, "RougeDark-f0b100")
+        check("and the answer is dark", bus.read(WINDOW, "BackgroundNormal") == "24,24,24", bus.read(WINDOW, "BackgroundNormal"))
+        silent("the file deleted", lambda: (look / "kdeglobals").unlink())
+        told("written again", write, "RougeDark-f0b100")
+        elsewhere = bus.work / "elsewhere"
+        shutil.copy(look / "kdeglobals", elsewhere)
+
+        def linked():
+            (look / "kdeglobals").unlink()
+            (look / "kdeglobals").symlink_to(elsewhere)
+
+        silent("a link to the same text in its place", linked)
+        told("written over the link", write, "RougeDark-f0b100")
+        silent("its folder moved away", lambda: look.rename(look.with_name("gone")))
+        told("in a folder put in the old one's place", write, "RougeDark-f0b100")
+        silent("the icons folder gone", lambda: shutil.rmtree(data / "share/icons"))
+        told("after the icons folder went and came", write, "RougeDark-f0b100")
+        silent("the data folder gone", lambda: shutil.rmtree(data))
     bus.put({})
     until(lambda: bus.read(APPEARANCE, "color-scheme") == 0)
     for namespace, key in ((GENERAL, "secret-word"), (KDE + "secret-word", "font"), (KDE + "General", "")):
