@@ -19,6 +19,7 @@ import importlib.util
 import json
 import os
 import shlex
+import subprocess
 import sys
 import time
 
@@ -51,9 +52,12 @@ def switch(on):
     return {"rc": rc, "out": out, "registered": os.path.exists(ENTRY)}
 
 
-def run(user, cmd):
+def run(user, cmd, timeout=SECONDS + 60):
     """`cmd` as the person, and as its last line how it ended."""
-    return fg.as_user(user, f"{cmd} 2>&1; echo \"exit $?\"", timeout=SECONDS + 60)[1]
+    try:
+        return fg.as_user(user, f"{cmd} 2>&1; echo \"exit $?\"", timeout=timeout)[1]
+    except subprocess.TimeoutExpired:
+        return f"no end after {timeout} s"
 
 
 def inside(name, *args):
@@ -83,8 +87,12 @@ def install(user, programs):
     if rc:
         raise RuntimeError(f"the app: {out[-1500:]}")
     os.chmod(WORK, 0o755)
+    # The machine has no network, so the account's source from outside would only be waited for. A
+    # second call of this file has a repository with a new key.
+    run(user, "flatpak remote-modify --user --disable flathub")
+    run(user, f"flatpak uninstall --user -y --noninteractive {APP}; flatpak remote-delete --user --force t32")
     added = run(user, f"flatpak remote-add --user --gpg-import={WORK}/repo-dir/key.gpg t32 file://{WORK}/repo-dir/repo")
-    done = run(user, f"flatpak install --user -y --noninteractive t32 {APP}")
+    done = run(user, f"flatpak install --user -y --noninteractive t32 {APP}", timeout=600)
     if not done.endswith("exit 0"):
         raise RuntimeError(f"the install: {added}\n{done}")
 
@@ -104,6 +112,7 @@ def row(user, out):
     out["filter"] = run(user, f"flatpak run --command=bash {APP} -c 'while read -r a b; do "
                               f"[ $a = Seccomp: ] && echo $b; done < /proc/self/status'")
     since = int(time.time())
+    out["installed-at"] = since
     out["off"] = run(user, inside("small"))
     out["start"] = switch(True)
     out["on"] = run(user, inside("small"))
