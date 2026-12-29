@@ -1035,6 +1035,580 @@ impl Comp {
         }
     }
 
+    /// A piece's end of the feed, at its start: the version and the state
+    /// now are its first lines. An earlier end of the same piece is closed.
+    pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
+        self.feed_detach(i);
+        let p = &self.shell[i];
+        let kind = Kind {
+            keys: p.keys,
+            awake: p.awake,
+            launcher: p.launcher.is_some(),
+            restores: p.restores,
+            app_menus: p.app_menus,
+            may_lock: p.may_lock,
+            area: p.area.is_some(),
+            apps: p.apps,
+            ends: p.may_end,
+            switcher: p.switcher.is_some(),
+            words: p.words.is_some(),
+            dock: p.dock.is_some(),
+            questions: p.questions.is_some(),
+            memory: p.memory.is_some(),
+        };
+        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory } = kind;
+        if apps {
+            self.launches_look();
+        }
+        if dock {
+            self.dock_look();
+        }
+        if memory {
+            self.memory_came();
+        }
+        let queue = Queue::new(self.feed_line(kind));
+        let levels = self.lock.is_shut();
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
+        self.feed.conns.insert(i, conn);
+        if keys || awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || words || dock || questions || memory {
+            self.feed_listen(i);
+        }
+        self.feed_flush(i);
+    }
+
+    /// What the piece says is read from now on (T868). The source ends by
+    /// itself once the feed it is for has gone: `close` shuts the socket, which
+    /// wakes it. Nothing removes it, as the loop may have its event in hand.
+    fn feed_listen(&mut self, i: usize) {
+        let Some(c) = self.feed.conns.get_mut(&i) else { return };
+        let generation = c.generation;
+        let source = c.stream.try_clone().map_err(|e| e.to_string()).and_then(|fd| {
+            self.handle
+                .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, _, state: &mut Comp| {
+                    let is_ours = state.feed.conns.get(&i).is_some_and(|c| c.generation == generation);
+                    Ok(if is_ours && state.feed_hear(i) { PostAction::Continue } else { PostAction::Remove })
+                })
+                .map_err(|e| e.to_string())
+        });
+        match source {
+            Ok(_) => c.is_heard = true,
+            Err(e) => tracing::warn!("shell process `{}`: what it says on its feed cannot be read ({e}): no app keeps the screen on", self.shell[i].name()),
+        }
+    }
+
+    /// Reads what the piece said, a turn's at most, and does it; whether it is
+    /// heard further.
+    fn feed_hear(&mut self, i: usize) -> bool {
+        let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.is_heard) else { return false };
+        let generation = c.generation;
+        let why = match c.hear() {
+            Ok(said) => {
+                let mut ends = Vec::new();
+                let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
+                for s in said {
+                    match s {
+                        Said::Level(l) => self.lock_program_level(&l),
+                        Said::Awake(s) => awake.push(s),
+                        Said::Game(s) => self.game_said(s),
+                        Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
+                        Said::Launcher(Ask { view, .. }) => self.feed_launcher_opens(i, view),
+                        Said::LauncherDrawn(LauncherDrawn { n, .. }) => self.launcher_says_drawn(n),
+                        Said::Switcher(RowSaid { switcher: RowWord::Drawn, n, at: None }) => self.switcher_row.kept.draws(n),
+                        Said::Switcher(RowSaid { switcher: RowWord::Choose, n, at: Some(at) }) => self.switcher_row_chosen(n, at),
+                        Said::Words(WordsSaid { words: RowWord::Drawn, n, at: None }) => self.word_list.kept.draws(n),
+                        Said::Words(WordsSaid { words: RowWord::Choose, n, at: Some(at) }) => self.word_list_chosen(n, at),
+                        // (A word with what it does not take says nothing.)
+                        Said::Switcher(_) | Said::Words(_) => {}
+                        Said::Dock(s) => self.dock_said(i, s),
+                        // In the order said, as it is judged by the last press.
+                        Said::Apps(crate::apps::Say::Quit(by, ids)) => self.quit_said(i, generation, by, &ids),
+                        Said::Apps(s) => _ = apps.insert(s),
+                        Said::Restore(s) => restore.push(s),
+                        Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
+                        Said::Hide(s) => self.hide_said(i, s),
+                        Said::Lock(_) => locks = true,
+                        Said::End(o) => ends.push(o),
+                        Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
+                        Said::Joins(j) => self.join_said(crate::leave::Order { piece: i, generation, n: j.n }, j.joins),
+                        Said::Area(s) => self.edge_said(s),
+                        Said::Desktop(s) => self.desktop_said(s),
+                        Said::Method(s) => self.typing_said(s),
+                        Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
+                        // In the order said, as an answer is judged by the last press.
+                        Said::Question(s) => self.question_said(i, s),
+                        Said::Memory(s) => self.memory_said(i, s),
+                    }
+                }
+                self.apps_said(apps);
+                self.restore_said(restore);
+                if !awake.is_empty() {
+                    self.awake_said(awake);
+                }
+                if locks {
+                    self.feed_lock(i);
+                }
+                for EndOrder { end, n } in ends {
+                    match end {
+                        End::Begins => self.end_begins(i, generation, n),
+                        End::Later => self.end_later(i, generation),
+                        End::Back => self.end_is_back(n),
+                    }
+                }
+                return true;
+            }
+            Err(why) => why,
+        };
+        c.is_heard = false;
+        c.heard = Vec::new();
+        let _ = c.stream.shutdown(Shutdown::Read);
+        if !why.is_empty() {
+            let so = if c.awake { ", and no app keeps the screen on" } else { "" };
+            tracing::warn!("shell process `{}` says {why} on its feed: it is not heard any more{so}", self.shell[i].name());
+        }
+        self.feed_unheard(i);
+        self.keep_awake_look();
+        false
+    }
+
+    /// The piece cannot say any more that the desktop's edge goes back: it does.
+    /// (A key may be in hand here, `feed_is_open`, and the edge gives the keyboard
+    /// away.)
+    fn feed_unheard(&self, i: usize) {
+        if self.shell[i].questions.is_some() {
+            self.handle.insert_idle(|state| state.question_over());
+        }
+        if self.shell[i].area.is_some() {
+            self.handle.insert_idle(|state| state.edge_back(edge::Why::Surface));
+        }
+    }
+
+    /// Whether the person wants less motion: of everything the compositor moves.
+    fn motion_said(&mut self, is_reduced: bool) {
+        self.reduced_motion = is_reduced;
+        // (A spinner that stood still turns again.)
+        self.schedule_redraw();
+    }
+
+    /// Whether the person can be told which app keeps the screen on, and stop
+    /// it: the piece for that runs, has read what it was sent, and is heard.
+    /// Not between two of its starts: one that keeps ending is never given up
+    /// (shell.rs), and is away longer than it runs. Each change of this is
+    /// looked at there and then (`keep_awake_look`), and waits for no frame.
+    pub fn awake_is_told(&self) -> bool {
+        self.feed.conns.values().any(|c| c.is_heard && c.is_current)
+    }
+
+    /// Something goes to the piece: it is waited for from now, if what went
+    /// before is read.
+    fn feed_sent(&mut self, i: usize) {
+        let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.awake) else { return };
+        let is_timed = c.unread_since.is_some();
+        if !is_timed || c.has_read_all() {
+            c.unread_since = Some(Instant::now());
+        }
+        if is_timed {
+            return;
+        }
+        let (generation, within) = (c.generation, self.feed.taken_within.unwrap_or(TAKEN_WITHIN));
+        let first = Timer::from_duration(if c.is_current { within } else { TAKEN_LOOK });
+        if self.handle.insert_source(first, move |_, _, state| state.feed_read_look(i, generation, within)).is_err() {
+            (c.unread_since, c.is_current) = (None, false);
+            self.keep_awake_look();
+        }
+    }
+
+    /// Whether the piece has read all it was sent: looked at when it should
+    /// have, and from then on until it has.
+    fn feed_read_look(&mut self, i: usize, generation: u64, within: Duration) -> TimeoutAction {
+        let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.generation == generation) else { return TimeoutAction::Drop };
+        let was = c.is_current;
+        let waited = c.unread_since.map_or(Duration::ZERO, |t| t.elapsed());
+        let next = if c.has_read_all() {
+            (c.unread_since, c.is_current) = (None, true);
+            TimeoutAction::Drop
+        } else if was && waited < within {
+            TimeoutAction::ToDuration(within - waited)
+        } else {
+            c.is_current = false;
+            TimeoutAction::ToDuration(waited.max(TAKEN_LOOK).min(within))
+        };
+        if c.is_current != was {
+            if was {
+                tracing::warn!("shell process `{}` has not read its feed for {within:?}: no app keeps the screen on until it has", self.shell[i].name());
+            }
+            self.keep_awake_look();
+        }
+        next
+    }
+
+    /// The list of what keeps the screen on changed.
+    pub fn feed_awake(&mut self) {
+        if self.feed.conns.values().any(|c| c.awake) {
+            self.feed_update();
+        }
+    }
+
+    /// The piece's end closed (it stopped, or starts again). The repeat of a
+    /// held system key ends with the feed of the piece that took it: a piece
+    /// started again is told no repeat of a press it never saw.
+    /// What it said last is done still.
+    pub fn feed_detach(&mut self, i: usize) {
+        let Some(mut c) = self.feed.conns.remove(&i) else { return };
+        if let Some(t) = c.watch {
+            self.handle.remove(t);
+        }
+        let mut said = Vec::new();
+        for _ in 0..CHUNKS_LEFT {
+            match c.is_heard.then(|| c.hear()) {
+                Some(Ok(more)) if !more.is_empty() => said.extend(more),
+                _ => break,
+            }
+        }
+        close(c.stream);
+        if c.keys {
+            self.key_repeat_stop();
+        }
+        self.feed_unheard(i);
+        if c.dock {
+            self.dock_forget();
+        }
+        if c.memory {
+            self.memory_rests();
+        }
+        // (The panel went with it, the dock, and what lies beside the desktop's area: a word on
+        // those is of no use now.)
+        let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
+        for s in said {
+            match s {
+                Said::Awake(s) => awake.push(s),
+                Said::Game(s) => self.game_said(s),
+                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Hide(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
+                Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
+                Said::Apps(s) => _ = apps.insert(s),
+                Said::Restore(s) => restore.push(s),
+                Said::Lock(_) => locks = true,
+                // (Its feed goes: an order of its ends with it, closing.rs. The question about the paused
+                // apps comes back with the program, paused.rs.)
+                Said::End(_) | Said::Leaves(_) | Said::Joins(_) | Said::Memory(_) => {}
+            }
+        }
+        if c.awake {
+            self.awake_said(awake);
+        }
+        self.apps_said(apps);
+        self.restore_said(restore);
+        if locks {
+            self.feed_lock(i);
+        }
+    }
+
+    /// Whether the piece may have what it asks for: that needs a press of the
+    /// person's on that piece, and one press gives one thing. Else a piece that says
+    /// it again and again would lock the screen each time it has opened. (No press
+    /// goes to the piece for a screen reader's action, which no device made: it does
+    /// not count yet.)
+    pub fn feed_is_pressed(&mut self, i: usize, what: &str) -> bool {
+        let is_pressed = self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c));
+        if !is_pressed {
+            // (No louder, as a piece can say it as often as it likes.)
+            tracing::debug!("shell process `{}` asks for {what} with no press on it", self.shell[i].name());
+        }
+        is_pressed
+    }
+
+    /// The piece's order to open the launcher's panel (the dock's button): as its key. With a
+    /// `view`, that of the panel's own button, which goes to the other one.
+    fn feed_launcher_opens(&mut self, i: usize, view: Option<View>) {
+        if self.feed_is_pressed(i, "the launcher") {
+            match view {
+                Some(view) => self.launcher_goes_to(view, InputTime::now()),
+                None => self.launcher_key(View::Apps, InputTime::now()),
+            }
+        }
+    }
+
+    /// The piece's order to lock.
+    fn feed_lock(&mut self, i: usize) {
+        if self.feed_is_pressed(i, "the lock") {
+            // The lock takes the keyboard, and a key may be in hand here (`feed_is_open`):
+            // it goes where it was going, and the lock comes after it. The press is
+            // taken now, as that key may be the next one. (Refused, it says so in the log.)
+            self.handle.insert_idle(|state| _ = state.lock_order("the shell's menu"));
+        }
+    }
+
+    /// The piece's end is broken while it runs (it closed its end, or the
+    /// compositor cannot wait for it): the feed goes, and the piece lives on
+    /// without one, not started again. If it took the system keys, they are
+    /// the focused client's again from now, said in one line.
+    fn feed_dropped(&mut self, i: usize) {
+        let keys = self.feed.conns.get(&i).is_some_and(|c| c.keys);
+        self.feed_detach(i);
+        if keys {
+            tracing::warn!("shell process `{}`: its feed is closed: the system keys go to the focused window again", self.shell[i].name());
+        }
+    }
+
+    /// Whether piece `i` has a feed open. A feed with the keys whose piece
+    /// closed its end is dropped first (`feed_dropped`, in one line), without
+    /// waiting for a write to find it: a key is then the focused client's.
+    pub fn feed_is_open(&mut self, i: usize) -> bool {
+        if self.feed.conns.get(&i).is_some_and(|c| c.keys && hung_up(&c.stream)) {
+            self.feed_dropped(i);
+        }
+        self.feed.conns.contains_key(&i)
+    }
+
+    /// Every piece's end closed (the compositor's clean exit).
+    pub fn feed_detach_all(&mut self) {
+        let ids: Vec<usize> = self.feed.conns.keys().copied().collect();
+        for i in ids {
+            self.feed_detach(i);
+        }
+    }
+
+    /// For the control socket: the lines built, the key lines built, and
+    /// the pieces with a feed and with the keys.
+    pub fn feed_report(&self) -> serde_json::Value {
+        let mut pieces: Vec<&str> = self.feed.conns.keys().map(|&i| self.shell[i].name()).collect();
+        pieces.sort_unstable();
+        let mut keyed: Vec<&str> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| self.shell[i].name()).collect();
+        keyed.sort_unstable();
+        serde_json::json!({"built": self.feed.built, "keys": self.feed.keys, "pieces": pieces, "keyed": keyed, "windows_made": self.dock.made()})
+    }
+
+    /// A system key the compositor kept (state.rs, `key_input`): a line to
+    /// the piece that took the keys (pieces.rs: one), at once, after the key
+    /// lines before it. With none running, it is lost. True when it was
+    /// queued for an open feed.
+    pub fn feed_key(&mut self, key: SystemKey, repeat: bool) -> bool {
+        let line = serde_json::json!({"key": key.name(), "repeat": repeat}).to_string();
+        let is_shut = self.lock.is_shut();
+        self.feed.keys += 1;
+        let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| i).collect();
+        let (mut queued, mut waits) = (false, false);
+        for i in ids {
+            let Some(c) = self.feed.conns.get_mut(&i) else { continue };
+            if c.queue.push_event(line.clone()) {
+                tracing::warn!("shell process `{}`: it does not read its feed: past {EVENTS_MAX} system keys not yet sent, the oldest are dropped", self.shell[i].name());
+            }
+            // Right after the lock: the piece hears first that it is asked for the levels.
+            if is_shut && !c.levels {
+                (c.queue.is_state_first, waits) = (true, true);
+            } else if c.watch.is_none() {
+                self.feed_flush(i);
+            }
+            queued |= self.feed.conns.contains_key(&i);
+        }
+        if waits {
+            self.feed_update();
+        }
+        if queued && is_shut && !self.lock.rests() {
+            self.lock_program.level_key(key);
+        }
+        queued
+    }
+
+    /// How an app is may have changed (apps.rs), or which windows there are (dock.rs).
+    pub fn feed_apps(&mut self) {
+        self.dock_changed();
+        if self.feed.conns.values().any(|c| c.apps || c.app_menus) {
+            self.feed_update();
+        }
+    }
+
+    /// Which apps come back, or are offered, is another list (restore.rs).
+    pub fn feed_restore(&mut self) {
+        if self.feed.conns.values().any(|c| c.restores) {
+            self.feed_update();
+            // (It is said after a turn of the loop, whose idle would only come with the
+            // next event.)
+            self.loop_signal.wakeup();
+        }
+    }
+
+    /// What an end waits for has changed, or its order is over (closing.rs).
+    pub fn feed_end(&mut self) {
+        if self.feed.conns.values().any(|c| c.ends) {
+            self.feed_update();
+        }
+    }
+
+    /// A line to piece `i`: its order of an end was not taken.
+    pub fn feed_end_refused(&mut self, i: usize) {
+        self.feed_event(i, &serde_json::json!({"end": "refused"}));
+    }
+
+    /// A line of its own to piece `i`, beside its state.
+    pub fn feed_event(&mut self, i: usize, line: &serde_json::Value) {
+        let Some(c) = self.feed.conns.get_mut(&i) else { return };
+        c.queue.push_event(line.to_string());
+        if c.watch.is_none() {
+            self.feed_flush(i);
+        }
+    }
+
+    /// A line to the piece that may order an end, on what was started at the locked screen, with the order's
+    /// number: the piece, and which feed of its. None: there is none.
+    pub fn feed_order(&mut self, line: &serde_json::Value) -> Option<(usize, u64)> {
+        let (&i, c) = self.feed.conns.iter_mut().find(|(_, c)| c.ends)?;
+        c.queue.push_event(line.to_string());
+        let (generation, is_free) = (c.generation, c.watch.is_none());
+        if is_free {
+            self.feed_flush(i);
+        }
+        Some((i, generation))
+    }
+
+    /// Whether the feed `generation` of piece `i` is still there, and its piece's end
+    /// of it open.
+    pub fn feed_stands(&self, i: usize, generation: u64) -> bool {
+        self.feed.conns.get(&i).is_some_and(|c| c.generation == generation && !hung_up(&c.stream))
+    }
+
+    /// Whether the screen can be locked may have changed (check.rs).
+    pub fn feed_can_lock(&mut self) {
+        if self.feed.conns.values().any(|c| c.may_lock) {
+            self.feed_update();
+        }
+    }
+
+    /// The launcher's panel came or went (launcher.rs): the state of the piece
+    /// that has it.
+    pub fn feed_launcher(&mut self) {
+        if self.feed.conns.values().any(|c| c.launcher) {
+            self.feed_update();
+        }
+    }
+
+    /// The choice of an app began, changed or ended (switcher_row.rs).
+    pub fn feed_switcher(&mut self) {
+        if self.feed.conns.values().any(|c| c.switcher) {
+            self.feed_update();
+        }
+    }
+
+    /// The words to choose from changed (word_list.rs).
+    pub fn feed_words(&mut self) {
+        if self.feed.conns.values().any(|c| c.words) {
+            self.feed_update();
+        }
+    }
+
+    /// Whether piece `i` is told of the person's windows now.
+    pub fn feed_has_dock(&self, i: usize) -> bool {
+        self.feed.conns.get(&i).is_some_and(|c| c.dock)
+    }
+
+    /// The list of the person's windows is to be made again now (dock.rs, which says when).
+    pub fn feed_dock(&mut self) {
+        if self.feed.conns.values().any(|c| c.dock) {
+            self.feed_update();
+        }
+    }
+
+    /// The edge of the desktop's area goes in or back, or an ask for it is over
+    /// (edge.rs), or the screen is locked or open again, or another desktop is shown: the state of
+    /// the piece that asks.
+    pub fn feed_area(&mut self) {
+        self.question_look();
+        self.memory_look();
+        if self.feed.conns.values().any(|c| c.area || c.questions || c.keys || c.memory) {
+            self.feed_update();
+        }
+    }
+
+    /// What is paused has changed, or is about to end (paused.rs).
+    pub fn feed_memory(&mut self) {
+        if self.feed.conns.values().any(|c| c.memory) {
+            self.feed_update();
+        }
+    }
+
+    /// The computer woke, or its sleep was called off.
+    pub fn feed_woke(&mut self) {
+        self.feed.wakes += 1;
+        if self.feed.conns.values().any(|c| c.area) {
+            self.feed_update();
+        }
+    }
+
+    /// The launcher's key found no panel ready: a line to that piece, at once
+    /// and in order, as a key's.
+    pub fn feed_launcher_wanted(&mut self) {
+        let line = serde_json::json!({"launcher": "wanted"}).to_string();
+        let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.launcher).map(|(&i, _)| i).collect();
+        for i in ids {
+            let Some(c) = self.feed.conns.get_mut(&i) else { continue };
+            if c.queue.push_event(line.clone()) {
+                tracing::warn!("shell process `{}`: it does not read its feed: past {EVENTS_MAX} lines not yet sent, the oldest are dropped", self.shell[i].name());
+            }
+            if c.watch.is_none() {
+                self.feed_flush(i);
+            }
+        }
+    }
+
+    /// Caps Lock as the keyboard holds it now: a state line, to the pieces
+    /// with the keys, when it changed.
+    pub fn feed_caps_lock(&mut self, on: bool) {
+        if self.feed.caps_lock != on && !self.input_is_taken() {
+            self.feed.caps_lock = on;
+            if self.feed.conns.values().any(|c| c.keys) {
+                self.feed_update();
+            }
+        }
+    }
+
+    /// The keyboard went to `focused`: the mapped window it belongs to (a
+    /// popup's or a subsurface's own) becomes the focus; a surface found to
+    /// be a layer surface (the shell's own, or its popup) leaves it, if it is
+    /// still a mapped window, and so does nobody while an app opens
+    /// (opening.rs); anything else (none, a window not mapped, a
+    /// popup whose root is not found, a surface of no known role) is no
+    /// focus. A window that takes the focus when it maps is in the space by
+    /// then (state.rs, `map_if_ready`: mapped, then focused, then
+    /// `feed_sync`).
+    pub fn feed_focus(&mut self, focused: Option<&WlSurface>) {
+        let now = match focused.map(|s| self.feed_owner(s)) {
+            Some(Owner::Window(w)) => Some(w),
+            Some(Owner::Layer) => self.feed.focus.clone().filter(|f| self.feed_is_mapped(f)),
+            None if self.is_opening() => self.feed.focus.clone().filter(|f| self.feed_is_mapped(f)),
+            Some(Owner::Unknown) | None => None,
+        };
+        if now != self.feed.focus {
+            self.feed.focus = now;
+            self.feed_update();
+        }
+    }
+
+    /// The focus again from the keyboard's (a window mapped again keeps the
+    /// keyboard it had, and no `focus_changed` says so).
+    pub fn feed_sync(&mut self) {
+        let focused = self.seat.get_keyboard().and_then(|k| k.current_focus());
+        self.feed_focus(focused.as_ref());
+    }
+
+    /// A window was unmapped or went: if it had the focus, none has it now
+    /// (until the keyboard goes elsewhere).
+    pub fn feed_gone(&mut self, surface: &WlSurface) {
+        self.app_menu_window_gone(surface);
+        if self.feed.focus.as_ref() == Some(surface) {
+            self.feed.focus = None;
+            self.feed_update();
+        }
+    }
+
+    /// The windows that ask for attention may be others than before: a line
+    /// only if the apps are.
+    pub fn feed_attention(&mut self) {
+        let apps = self.asking();
+        if apps != self.feed.attention {
+            self.feed.attention = apps;
+            self.feed_update();
+        }
+    }
+
     /// The apps whose windows ask for attention, on any desktop.
     fn asking(&self) -> Vec<String> {
         let mut asking: Vec<_> = self
