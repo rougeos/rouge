@@ -8,7 +8,7 @@
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$kit"
-export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-3}
 target=${CARGO_TARGET_DIR:-$kit/target}
 # One build and copy at a time per target folder: checkouts that share a target folder (the git
 # worktrees on the Mac) share release/, and another checkout's build could replace the library
