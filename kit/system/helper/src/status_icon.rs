@@ -10,9 +10,9 @@ use serde_json::{Value as Json, json};
 use tokio::time::timeout;
 use zbus::Connection;
 use zbus::export::serde::de::{self, Deserializer, SeqAccess, Visitor};
-use zbus::message::Body;
+use zbus::message::{Body, Flags, Message};
 use zbus::zvariant::as_value::Deserialize;
-use zbus::zvariant::{Signature, Type};
+use zbus::zvariant::{ObjectPath, Signature, Type};
 
 use crate::artwork::base64;
 use crate::player::clean;
@@ -82,6 +82,24 @@ pub async fn read(conn: &Connection, name: &str, path: &str) -> Answer {
         Ok(Ok(look)) => Answer::Says(look),
         Ok(Err(answer)) => answer,
         Err(_) => Answer::Silent,
+    }
+}
+
+/// Where the icon at `path` has its menu, on the same connection. None for one that has none.
+pub async fn menu(conn: &Connection, name: &str, path: &str) -> Result<Option<String>, Answer> {
+    let said = Icon { conn, name, path }.property("Menu", WORDS).await?;
+    Ok(said.and_then(|body| Some(body.deserialize::<Deserialize<'_, ObjectPath<'_>>>().ok()?.0.to_string())))
+}
+
+/// Gives the app what lets it bring a window forward for the press that it is told of next. No answer is wanted: one
+/// that does not know the call has the press all the same.
+pub async fn give_token(conn: &Connection, name: &str, path: &str, token: &str) {
+    let message = || -> zbus::Result<Message> {
+        let call = Message::method_call(path, "ProvideXdgActivationToken")?.destination(name)?.interface(INTERFACE)?;
+        call.with_flags(Flags::NoReplyExpected)?.build(&(token,))
+    };
+    if let Ok(message) = message() {
+        _ = conn.send(&message).await;
     }
 }
 

@@ -304,7 +304,9 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"closeWindow"}"#).unwrap(), Request::CloseWindow { root: None });
     assert_eq!(Request::decode(r#"{"op":"closeWindow","root":7}"#).unwrap(), Request::CloseWindow { root: Some(7) });
     assert!(Request::decode(r#"{"op":"window"}"#).is_err());
-    assert_eq!(Request::decode(r#"{"op":"activationToken","req":3}"#).unwrap(), Request::ActivationToken { req: 3 });
+    assert_eq!(Request::decode(r#"{"op":"activationToken","req":3}"#).unwrap(), Request::ActivationToken { req: 3, can_open_nothing: false });
+    let maybe = r#"{"op":"activationToken","req":3,"canOpenNothing":true}"#;
+    assert_eq!(Request::decode(maybe).unwrap(), Request::ActivationToken { req: 3, can_open_nothing: true });
     assert!(Request::decode(r#"{"op":"activationToken"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"heldWindows","req":4}"#).unwrap(), Request::HeldWindows { req: 4 });
     assert!(Request::decode(r#"{"op":"heldWindows"}"#).is_err());
