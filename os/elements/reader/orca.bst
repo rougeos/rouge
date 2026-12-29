@@ -2,8 +2,9 @@
 # rouge-screen-reader.service, which nothing starts yet. What it may do and
 # what it speaks through: os/docs/screen-reader.md.
 #
-# One patch of ours (os/patches/orca, with its NOTICE): no remote control over
-# the bus, and no code from the person's folder.
+# Our patches (os/patches/orca, with its NOTICE): no remote control over the
+# bus and no code from the person's folder; a table's size asked again before
+# it is said; a slider's own value text said once.
 #
 # Left out of what it installs: its own unit and its two desktop entries (one
 # starts it at every sign-in), so that the unit of ours is the only way in;
@@ -60,6 +61,7 @@ config:
     for p in .rouge-patches/*.patch; do
       patch -p1 --no-backup-if-mismatch -i "$p"
     done
+    cp .rouge-patches/NOTICE NOTICE.rouge
     rm -r .rouge-patches
     # The help pages need a tool that the build does not have.
     sed -i -e "/^subdir('help')$/d" -e "/^subdir('docs')$/d" meson.build
@@ -77,3 +79,4 @@ config:
     install -Dm644 rouge/rouge-screen-reader.service \
         "%{install-root}%{indep-libdir}/systemd/user/rouge-screen-reader.service"
     install -Dm644 COPYING "%{install-root}%{licensedir}/COPYING"
+    install -Dm644 NOTICE.rouge "%{install-root}%{licensedir}/NOTICE"
