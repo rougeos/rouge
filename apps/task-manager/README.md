@@ -21,6 +21,11 @@ Force Quit asks for confirmation first. It stops the selected copies and
 their helpers, which can lose unsaved changes. When the desktop cannot
 match a helper to one copy, only the group is available.
 
+If a copy stays open, Task Manager follows the desktop’s latest reply for
+that copy. It points to Force Quit while a copy is unresponsive. A reply
+from another copy cannot clear the warning. If the desktop cannot tell
+whether the app is responding, Task Manager says only that it is still open.
+
 The selection tracks the original launches. A sandbox may outlive the
 unit that started it, so both actions use the live units of those launches.
 A new copy opened while the warning is visible must survive.
@@ -44,3 +49,7 @@ other stays open. Cancel a Force Quit warning, then repeat and confirm.
 Check that the selected copy's helpers exit with it. Repeat on the group
 and open a replacement while the warning is visible. Check that the new
 copy and the other account's apps keep running.
+
+Quit a group with one unresponsive copy. Check that the warning goes
+away when that copy responds or exits and that Force Quit still needs
+its own press and confirmation.
