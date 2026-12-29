@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T22:57Z
-blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
+updated: 2026-12-28T23:16Z
+blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
 parent: T118
 ---
 
@@ -266,3 +266,23 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Check all ten kinds, number duplicates once, keep a real device called “Speakers” unchanged and preserve the full name for missing or unknown kinds. Keep the order and selection independent of translation.
 - 2026-12-28T22:57Z Desktop 66 includes Kit’s protected key display (T1984) and Dev Mode reader (T2458). An installed recovery trial remains. Show the key in the window or a dialog, wait for full display before confirmation and end the offer on dismissal.
   - For the signed-in account only, check the capability and distinguish unavailable from Off. The service is planned for image 23. Keyboard layouts and typing methods follow in desktop 67 (T2481, T1922).
+- 2026-12-28T23:01Z Kit confirmed Apps owns the Settings call for desktop 68. The T2492 author will send the branch, commit and change note when published. Use the shared label only for display and keep device identity independent of language.
+- 2026-12-28T23:02Z unblocked: Kit published the shared sound labels for desktop 68. The Settings call and its checks can proceed while T372 and the installed comparison remain open.
+- 2026-12-28T23:02Z started
+- 2026-12-28T23:02Z Starting Settings Sound on kit/t498-sound-names at Kit’s 8fe182cf23 (T2492). Change only the Play Through label. Preserve the raw name as the slider key and the fallback for devices without a name.
+  - Check the rendered label with translated, numbered and literal names. The app selects by device ID where needed. Only the session manager persists node.name.
+- 2026-12-28T23:04Z The formatter at 8fe182cf23 passed all five focused tests. Confirmed the system menu checks numbered headphones in German and a real device named Speakers. The Settings test will use its own running window.
+- 2026-12-28T23:05Z The Play Through row now uses Kit’s soundDeviceName on the Settings branch. The slider keeps the original device name as its key.
+  - The production bundle check now expects German “Kopfhörer 2”, literal “Speakers” and “Rear Panel 2” for a future kind, and the English fallback for an unnamed output.
+  - The diff passed the whitespace check. The Apps coordinator will run the app checks.
+- 2026-12-28T23:06Z Reviewed and pushed fd87a58477 on kit/t498-sound-names for Kit 68. The changes affect the Sound row and its Linux check only. Types, a bundle build, 77 Settings tests, six structure checks and the catalog check passed locally.
+  - Hosted trials 52405070778 on arm64 and 52405096557 on x86_64 are building the native module because no matching Kit build was available. Both will run the new device label checks in the bundled Settings app.
+- 2026-12-28T23:08Z The built Settings catalogs include all ten sound kinds in the seven desktop translations. Ran the Kit-built formatter with English and each catalog, checking numbered outputs, literal Speakers, a display ending in 2 and a future kind. Running raw TypeScript alone omits message IDs and cannot check translations.
+  - An explicit German test uses Kopfhörer 2, but the default language selection in a German session still returns English for Settings. The shell declares seven translations and Settings does not yet declare them. Keep the installed comparison open until the app’s own wording is translated.
+- 2026-12-28T23:09Z Kit included the change in kit/joint-68 at afd4665aa3 pending both runs. Compared the Settings trees and shared formatter with fd87a58477. They match. Kit confirmed that Settings stays in English by default until its own words are translated.
+  - Both Linux jobs are still pending three minutes after dispatch. The Mac has no matching prebuilt module for this branch. Use the pictures from the Linux runs.
+- 2026-12-28T23:15Z Arm64 trial 52405070778 passed 77 Settings tests, five formatter tests and 73 Settings behavior checks. The app read Kopfhörer 2 in German, kept Speakers and Rear Panel 2 intact and showed Device name unknown for a device without a name.
+  - Checked the Sound picture with Speakers, Volume at 40% and Mute off. The command took 408 seconds, including 319 seconds building the module and 25 running Settings.
+- 2026-12-28T23:16Z The x86_64 run 52405096557 also passed all five name tests, 77 Settings tests and 73 behavior checks. All four pictures and four UI trees match arm64 byte for byte.
+  - The command took 460 seconds, including 345 building the native module and 61 running Settings. Sent both results to Kit for desktop 68. The simulated output does not verify a live change on a real device.
+- 2026-12-28T23:16Z blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
