@@ -27,7 +27,7 @@ pub struct Written {
     events: File,
     /// The number of each folder that is watched, and the file that counts there.
     files: Vec<(i32, Option<OsString>)>,
-    /// The kernel took a watch away: from then on nothing here can be told.
+    /// The kernel took a watch away, or the events cannot be read.
     is_lost: Cell<bool>,
 }
 
@@ -64,9 +64,18 @@ impl Written {
                 Ok(n) if n > 0 => is_one |= self.has_ours(&events[..n]),
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => return is_one || self.is_lost.get(),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                _ => return true,
+                _ => {
+                    self.is_lost.set(true);
+                    return true;
+                }
             }
         }
+    }
+
+    /// Did `is_written` find that nothing more can be told here? Then no event comes
+    /// any more either: whoever waits for one has to end.
+    pub fn is_lost(&self) -> bool {
+        self.is_lost.get()
     }
 
     /// `struct inotify_event`, one after the other: the folder's number, what

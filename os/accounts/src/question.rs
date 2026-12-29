@@ -491,9 +491,9 @@ struct Question<'a> {
 
 /// Has `ask` put to the person in front, and waits for its end. `is_gone`: whether
 /// the asker is. `tell` gives it its reply, before the desktop hears that all is over,
-/// and says whether it was there to take it. It is not called for one that is gone.
+/// and says whether it was there to take it.
 pub fn ask(sessions: &Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: &dyn Fn() -> bool, tell: &mut dyn FnMut(Reply) -> bool) {
-    match begin(sessions, world, ask) {
+    match begin(sessions, world, ask, is_gone) {
         Ok(question) => question.run(is_gone, tell),
         Err(reason) => drop(tell(Reply::NotAsked(reason))),
     }
@@ -509,6 +509,15 @@ fn is_there(world: &dyn World, session: &str, uid: u32) -> Result<(), How> {
         Some(true) => Err(How::Locked),
         None => Err(How::Failed),
     }
+}
+
+/// The same, looked at only where `written` says that it may have changed, or `must_look`.
+fn is_still_there(world: &dyn World, written: &Written, session: &str, uid: u32, must_look: bool) -> Result<(), How> {
+    let is_written = written.is_written();
+    if written.is_lost() {
+        return Err(How::Failed);
+    }
+    if is_written || must_look { is_there(world, session, uid) } else { Ok(()) }
 }
 
 /// What the line says of an account. The sign-in name where no other can be shown.
@@ -530,7 +539,7 @@ fn where_to_put(state: &mut State, session: &str, uid: u32, now: Duration) -> Re
     state.takes_questions(|s| s.session == session).ok_or(SCREEN)
 }
 
-fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask) -> Result<Question<'a>, &'static str> {
+fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: &dyn Fn() -> bool) -> Result<Question<'a>, &'static str> {
     let failed = |what: &str, e: String| {
         rouge_peer::log!("question: {what}: {e}");
         FAILED
@@ -543,7 +552,8 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask) -> Result
     // From here on nothing is missed: watched first, looked at then.
     let (seats, all) = world.folders();
     let written = Written::watch(&[(&seats, Some("seat0")), (&all, Some(&session))]).map_err(|e| failed("the login service's files", e.to_string()))?;
-    is_there(&*world, &session, uid).map_err(|how| if how == How::Failed { FAILED } else { SCREEN })?;
+    let why = |how| if how == How::Failed { FAILED } else { SCREEN };
+    is_there(&*world, &session, uid).map_err(why)?;
 
     let mut accounts = world.accounts().map_err(|e| failed("the accounts", e))?;
     accounts.sort_by(|a, b| a.user_name.cmp(&b.user_name));
@@ -583,6 +593,11 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask) -> Result
     }
     let by: Vec<Who> = administrators.iter().take(NAMED).map(|r| (r.uid, r.user_name.clone())).collect();
 
+    // All that took a while. Nothing is put on a screen that was locked or left meanwhile.
+    if is_gone() {
+        return Err(FAILED);
+    }
+    is_still_there(&*world, &written, &session, uid, false).map_err(why)?;
     let mut state = sessions.state();
     let now = world.moment().since_start;
     let out = where_to_put(&mut state, &session, uid, now)?;
@@ -649,8 +664,7 @@ impl Question<'_> {
                 Stage::Confirmed(place) => Some(place),
                 _ => None,
             };
-            let must_look = self.written.is_written() || confirmed.is_some();
-            let there = if must_look { is_there(&*self.world, &self.session, self.uid) } else { Ok(()) };
+            let there = is_still_there(&*self.world, &self.written, &self.session, self.uid, confirmed.is_some());
             return self.ends(match (there, confirmed) {
                 _ if is_gone() => Err(How::Withdrawn),
                 (Err(how), _) => Err(how),
@@ -747,7 +761,7 @@ mod tests {
     use crate::record::sample;
     use std::io::{BufRead, BufReader, Write};
     use std::os::fd::{FromRawFd, OwnedFd, RawFd};
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::thread::JoinHandle;
 
     /// Much longer than anything here takes: a wait for it ends with what it waits for.
@@ -790,9 +804,16 @@ mod tests {
         slow_look: Mutex<()>,
         /// The looks that cost something: files, a program, the accounts.
         looks: AtomicUsize,
+        /// Happens at the next look at the accounts, which is after that at the screen.
+        at_the_accounts: Mutex<Option<fn(&Fake)>>,
         /// Happens at the next look whether somebody is an administrator.
         at_the_last_look: Mutex<Option<fn(&Fake)>>,
+        /// The asker has gone, where a test says it so.
+        is_gone: AtomicBool,
     }
+
+    /// What a question ends with, and what happens to it.
+    type Change = (&'static str, fn(&Fake));
 
     fn tries_in(dir: &std::path::Path, clock: &Clock) -> Tries {
         let clock = clock.clone();
@@ -810,7 +831,8 @@ mod tests {
             Arc::new(Fake {
                 dir, accounts: Mutex::new(accounts), clock, front: Mutex::new(Some((FRONT.into(), KIM))), locked: Mutex::new(Some(false)), tries,
                 checked: Mutex::default(), says: Mutex::default(), gate: Mutex::default(), begun: AtomicUsize::new(0),
-                slow_look: Mutex::default(), looks: AtomicUsize::new(0), at_the_last_look: Mutex::default(),
+                slow_look: Mutex::default(), looks: AtomicUsize::new(0),
+                at_the_accounts: Mutex::default(), at_the_last_look: Mutex::default(), is_gone: AtomicBool::new(false),
             })
         }
         fn passes(&self, time: Duration) {
@@ -828,6 +850,11 @@ mod tests {
         fn locks(&self) {
             *self.locked.lock().unwrap() = Some(true);
             self.writes("sessions/3");
+        }
+        /// The folder is there again at once, as it was.
+        fn loses_a_watch(&self) {
+            std::fs::remove_dir_all(self.dir.join("sessions")).unwrap();
+            std::fs::create_dir(self.dir.join("sessions")).unwrap();
         }
         fn checked(&self) -> Vec<(String, Vec<u8>)> {
             std::mem::take(&mut self.checked.lock().unwrap())
@@ -857,6 +884,9 @@ mod tests {
         }
         fn accounts(&self) -> Res<Vec<Record>> {
             self.looks.fetch_add(1, Ordering::SeqCst);
+            if let Some(happens) = self.at_the_accounts.lock().unwrap().take() {
+                happens(self);
+            }
             Ok(self.accounts.lock().unwrap().clone())
         }
         fn is_administrator(&self, who: &Who) -> bool {
@@ -1475,12 +1505,49 @@ mod tests {
     fn a_question_that_is_over_before_it_is_put_is_not_heard_of() {
         let (desk, mut c) = Desk::new();
         let it = Ask { what: What::Restart, uid: KIM, people: None, thing: None };
-        let question = begin(&desk.sessions, desk.fake.clone(), &it).unwrap();
+        let question = begin(&desk.sessions, desk.fake.clone(), &it, &|| false).unwrap();
         drop(desk.sessions.begin("2"));
         let (mut reply, end) = (None, Instant::now() + HEARD);
         question.run(&|| Instant::now() > end, &mut |r| reply.replace(r).is_none());
         assert_eq!(reply, Some(Reply::NotAsked("screen")));
         c.hears_nothing_more();
+    }
+
+    /// While the accounts were read: nothing is put on a screen that was locked or left
+    /// since, nor for an asker that has gone.
+    #[test]
+    fn what_changes_until_a_question_is_put_is_seen_before() {
+        let changes: [Change; 4] = [
+            ("screen", |f| f.locks()),
+            ("screen", |f| {
+                *f.front.lock().unwrap() = Some((FRONT.into(), 1001));
+                f.writes("seats/seat0");
+            }),
+            ("failed", |f| f.loses_a_watch()),
+            ("failed", |f| f.is_gone.store(true, Ordering::SeqCst)),
+        ];
+        for (reason, change) in changes {
+            let (desk, mut c) = Desk::new();
+            *desk.fake.at_the_accounts.lock().unwrap() = Some(change);
+            let it = Ask { what: What::Restart, uid: KIM, people: None, thing: None };
+            let begun = begin(&desk.sessions, desk.fake.clone(), &it, &|| desk.fake.is_gone.load(Ordering::SeqCst));
+            assert_eq!(begun.err(), Some(reason));
+            assert!(desk.stage().is_none());
+            c.hears_nothing_more();
+        }
+        // The file is written at other moments too.
+        let (desk, mut c) = Desk::new();
+        *desk.fake.at_the_accounts.lock().unwrap() = Some(|f| f.writes("sessions/3"));
+        desk.shown(&mut c);
+    }
+
+    /// Whoever cannot be told of a lock any more does not go on asking.
+    #[test]
+    fn a_question_ends_where_a_lock_would_not_be_seen() {
+        let (desk, mut c) = Desk::new();
+        let (mut asker, _) = desk.shown(&mut c);
+        desk.fake.loses_a_watch();
+        desk.ends(&mut asker, &mut c, declined("failed"), "failed");
     }
 
     /// A change that begins while the yes is handed over takes nothing back.
@@ -1573,13 +1640,29 @@ mod tests {
     }
 
     /// The person's own switch: whoever has gone has nothing switched, and the desktop
-    /// is not to say that it was.
+    /// does not hear that it was answered.
     #[test]
     fn a_yes_for_a_caller_that_has_gone_is_not_taken() {
-        let paul = || Reply::Yes((1000, "paul".into()));
-        let mut end = Err("");
-        assert!(!takes(&mut end, paul(), &|| true) && end.is_err());
-        assert!(takes(&mut end, paul(), &|| false) && end.is_ok_and(|(who, _)| who == (1000, "paul".into())));
+        for goes in [true, false] {
+            let (desk, mut c) = Desk::new();
+            let (sessions, fake) = (desk.sessions.clone(), desk.fake.clone());
+            let asking = std::thread::spawn(move || {
+                let (mut end, is_gone) = (Err(""), || fake.is_gone.load(Ordering::SeqCst));
+                let it = Ask { what: What::AppData, uid: KIM, people: None, thing: None };
+                ask(&sessions, fake.clone(), &it, &is_gone, &mut |reply| takes(&mut end, reply, &is_gone));
+                end.map(|(who, _)| who)
+            });
+            let n = c.hears()["question"].clone();
+            c.says(&json!({"op": "asked", "question": n}), b"");
+            // Place 0 is anna's.
+            assert_eq!(c.approves(&n, 0, RIGHT)["answer"], "right");
+            // After everything else was looked at, so that only the hand-over can see it.
+            *desk.fake.at_the_last_look.lock().unwrap() = goes.then_some(|f| f.is_gone.store(true, Ordering::SeqCst));
+            c.says(&json!({"op": "confirm", "question": n}), b"");
+            assert_eq!(c.hears(), json!({"say": "ended", "question": n, "how": if goes { "withdrawn" } else { "answered" }}));
+            assert_eq!(asking.join().unwrap(), if goes { Err("") } else { Ok((1002, "anna".into())) });
+            assert_eq!(desk.sessions.state().asked.pauses.is_empty(), !goes, "it is a no, but for a yes that was taken");
+        }
         for (reply, reason) in [(Reply::Declined(How::Time), "declined"), (Reply::NotAsked("busy"), "busy"), (Reply::NotAsked(FAILED), FAILED), (Reply::NotAsked(SCREEN), "not_allowed")] {
             let mut end = Err("");
             assert!(takes(&mut end, reply, &|| false));
@@ -1806,9 +1889,8 @@ mod tests {
 
     /// Nothing told the service of any of these: the look at the confirm finds them.
     #[test]
-    #[allow(clippy::type_complexity)]
     fn at_the_confirm_everything_is_looked_at_once_more() {
-        let changes: [(&str, fn(&Fake)); 6] = [
+        let changes: [Change; 6] = [
             ("locked", |f| *f.locked.lock().unwrap() = Some(true)),
             // Another session of theirs, and this one's number at somebody else's.
             ("behind", |f| *f.front.lock().unwrap() = Some(("2".into(), KIM))),

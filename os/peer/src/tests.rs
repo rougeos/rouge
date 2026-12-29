@@ -1346,10 +1346,11 @@ mod at_the_screen {
         }
         // Not known is yes, and from then on: the folder is there again, and is not
         // watched. (Though the first event read is of a file of ours.)
+        assert!(!ours.is_lost());
         sessions.writes("4");
         std::fs::remove_dir_all(&sessions.0).unwrap();
         std::fs::create_dir(&sessions.0).unwrap();
-        assert!(ours.is_written() && ours.is_written() && ours.is_written());
+        assert!(ours.is_written() && ours.is_lost() && ours.is_written() && ours.is_written());
         assert!(Written::watch(&[(Path::new("/no-such-folder"), None)]).is_err());
     }
 

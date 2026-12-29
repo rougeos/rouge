@@ -1193,6 +1193,7 @@ Kim is in front and wants to restart. Marie is signed in too. Kim's program call
 **Known limits:**
 
 - Any program of the person in front, outside a sandbox, can call the services that ask, so it can bring the question up. The pauses bound how often. What the question says is the system's, and names no program.
+- Where a question cannot be put because the screen is locked or there is no administrator, no pause follows, so such a program can have the service look at the screen and at the accounts again and again. The places on each socket bound how often. A pause would answer `busy` where another answer is true.
 - A program of that person's can also draw a picture that looks like the question. The real one will be marked by a key that no program can take, as at the lock. Kit builds that with the question's look (T2380); until then nothing marks it.
 - Until the desktop's half is in an image, `NotAsked`, `screen` is the only answer.
 

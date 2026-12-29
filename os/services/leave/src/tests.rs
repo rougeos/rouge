@@ -806,6 +806,11 @@ fn a_change_of_who_is_in_front_ends_what_was_prepared() {
         assert!(replies(&svc, 1000, true, sent(&preparing(&RESTART))).0.is_empty());
     });
     assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+    // The folder is made anew: nothing would be told any more.
+    let mine = prepared(&svc, &RESTART);
+    std::fs::remove_dir_all(f.dir.join("seats")).unwrap();
+    std::fs::create_dir(f.dir.join("seats")).unwrap();
+    assert!(rest(mine).is_empty());
     // Where the folder cannot be watched nothing is ready.
     std::fs::remove_dir_all(f.dir.join("seats")).unwrap();
     assert_eq!(replies(&svc, 1000, true, sent(&preparing(&RESTART))).0, [failed("unknown")]);
