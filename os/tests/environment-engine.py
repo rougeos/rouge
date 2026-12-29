@@ -11,14 +11,16 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE13; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE13 and EE18 to EE20; one line each, exit 1 when one failed.
 """
+import fcntl
 import glob
 import json
 import os
 import pwd
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -658,6 +660,74 @@ def ee13():
     env_cmd("remove", env)
 
 
+def ee18():
+    """An engine that runs and is slow to answer is not stopped."""
+    env = create("slow", WORK)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ":")
+    pid = engine_pid(env)
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        rc, out = env_cmd("socket", env, timeout=120)
+        kept = alive(pid) is not None
+    finally:
+        if alive(pid):
+            os.kill(pid, signal.SIGCONT)
+    rc2, out2 = env_cmd("run", env, "--", "cat", "MARK-work")
+    check("EE18 a running engine that does not answer is left running", {
+        "the command fails and says so": rc != 0 and "does not answer" in out,
+        "the engine is not stopped": kept,
+        "and goes on": rc2 == 0 and engine_pid(env) == pid,
+    }, {"out": out, "again": out2, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee19():
+    """Starting and removing one environment do not cross."""
+    env = create("locked", WORK)
+    held = os.open(f"{HOME}/config/environments/{env}", os.O_RDONLY)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    got, threads = {}, []
+    for args in (("socket", env), ("remove", env)):
+        threads.append(threading.Thread(target=lambda a=args: got.__setitem__(a[0], env_cmd(*a, timeout=120))))
+    threads[0].start()
+    time.sleep(3)
+    checks = {"a start waits": "socket" not in got and engine_pid(env) is None}
+    threads[1].start()
+    time.sleep(3)
+    checks["a removal too"] = "remove" not in got and os.path.isdir(f"{HOME}/config/environments/{env}")
+    os.close(held)
+    for t in threads:
+        t.join(120)
+    checks["both end, and nothing is left"] = (got.get("remove", (1,))[0] == 0 and engine_pid(env) is None
+                                              and not os.path.lexists(f"{HOME}/config/environments/{env}"))
+    check("EE19 a start and a removal wait for each other", checks, got)
+    env_cmd("stop", env)
+
+
+def ee20():
+    """What another ID wrote in the runtime folder, and a folder named twice."""
+    env = create("twice", WORK, WORK)
+    engine_socket(env)
+    rc, out = env_cmd("run", env, "--", "cat", "MARK-work")
+    env_cmd("stop", env)
+    theirs = f"{RUNTIME}/rouge-environments/run-{env}/theirs"
+    os.mkdir(theirs)
+    write(f"{theirs}/file", "x")
+    first, group = (int(next(l for l in open(f) if l.startswith(f"{USER}:")).split(":")[1])
+                    for f in ("/etc/subuid", "/etc/subgid"))
+    os.chown(f"{theirs}/file", first, group)
+    os.chown(theirs, first, group)
+    os.chmod(theirs, 0o700)
+    rc2, out2 = env_cmd("remove", env)
+    check("EE20 a folder named twice runs, and remove deletes what another ID owns", {
+        "it runs": rc == 0 and out.splitlines()[-1:] == ["x"],
+        "removed": rc2 == 0,
+        "nothing of it is left": not os.path.lexists(f"{RUNTIME}/rouge-environments/run-{env}")
+        and not os.path.lexists(f"{HOME}/config/environments/{env}"),
+    }, {"run": out, "remove": out2})
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -707,6 +777,9 @@ def main():
         guard("EE11", lambda: ee11(other))
         guard("EE12", lambda: ee12(other))
         guard("EE13", ee13)
+        guard("EE18", ee18)
+        guard("EE19", ee19)
+        guard("EE20", ee20)
     finally:
         cleanup()
     print(f"{len(FAILED)} failed: {', '.join(FAILED)}" if FAILED else "all passed")
