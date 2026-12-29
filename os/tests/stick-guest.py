@@ -276,8 +276,12 @@ def text_mode():
     """Whether terminal 1 shows its letters. vcs1 holds them also while the
     terminal is in graphics mode, as a killed compositor leaves it until the
     login service puts it back: KDGETMODE must say KD_TEXT (0)."""
-    with open("/dev/tty1", "rb") as tty:
+    # O_NOCTTY: a test with no terminal of its own must not get this one.
+    tty = os.open("/dev/tty1", os.O_RDONLY | os.O_NOCTTY | os.O_CLOEXEC)
+    try:
         return int.from_bytes(fcntl.ioctl(tty, 0x4B3B, bytes(4)), sys.byteorder) == 0
+    finally:
+        os.close(tty)
 
 
 def screen():
@@ -295,11 +299,6 @@ def screen():
     say("no user service manager", classes == ["user-light"] and manager != "active",
         f"sessions of the screens' user: {classes}; user@{uid}: {manager}")
     print(f"{ID} screen ready", flush=True)
-
-
-def text_started():
-    """When the unit of the text without a screen last started, "" for never."""
-    return sh("systemctl", "show", "-P", "ExecMainStartTimestampMonotonic", "rouge-setup-screen-failed.service").stdout.strip()
 
 
 def text_started():
