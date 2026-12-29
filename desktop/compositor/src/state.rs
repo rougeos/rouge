@@ -466,6 +466,8 @@ pub struct Comp {
     pub scroll_speed: crate::scroll::Speed,
     /// The fingers on a row of desktops.
     pub swipe: Option<crate::swipe::Swipe>,
+    /// The finger scroll in progress, for the swipe from the edge (edge_swipe.rs).
+    pub edge_swipe: Option<crate::edge_swipe::Held>,
     /// What the protocol's steps left out of the last scroll sent (scroll.rs).
     pub scroll_rest: crate::scroll::Rest,
     /// The glide after a flick for apps of other toolkits, and whose it is
@@ -770,6 +772,7 @@ impl Comp {
             grips_show: false,
             scroll_speed: Default::default(),
             swipe: None,
+            edge_swipe: None,
             scroll_rest: Default::default(),
             glides: Default::default(),
             glide_of: Default::default(),

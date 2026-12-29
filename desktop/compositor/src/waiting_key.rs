@@ -7,7 +7,8 @@
 //! - **Which surface**: the question's, once it is drawn; the banners' is the one whose namespace the
 //!   piece's file gives (`banners = …`, pieces.rs), of that piece's process that runs now.
 //! - **What the piece hears**: a line of its own on its feed, `{"waiting":"question"}`, `"banner"` or
-//!   `"nothing"`. It puts the focus on the first control there, or opens the column.
+//!   `"nothing"`. It puts the focus on the first control there, or opens the column. (The column's
+//!   piece is told `"nothing"` for two fingers from the touchpad's edge too: edge_swipe.rs.)
 //! - **The key is kept**: no client is sent it, and it is no press of the person's on a question. What
 //!   counts there as an answer is as without it (questions.rs).
 //! - **Again**: the keyboard goes back to the window that had it; from a banner or the column (edge.rs)

@@ -64,6 +64,13 @@ impl Backend {
         matches!(self, Backend::Udev(u) if u.is_shift_down.get())
     }
 
+    /// Where the rightmost of two fingers on that touchpad is (devices.rs): never, with none.
+    pub fn finger_from_right(&self, device: &str) -> Option<f64> {
+        let Backend::Udev(u) = self else { return None };
+        let fd = u.open_devices.borrow().iter().find(|(name, _)| name == device)?.1;
+        crate::devices::finger_from_right(fd)
+    }
+
     /// Whether they are open, with the screen ours: always, with none.
     pub fn has_input(&self) -> bool {
         match self {
