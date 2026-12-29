@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-29T01:33Z
+updated: 2026-12-29T01:58Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -215,3 +215,9 @@ What is missing:
   - To repair: a desktop could still be told to open when the person at the sign-in screen had left in that moment. It is that person's own desktop and their password was right, but it is not what we promise.
   - To try: at the end of a change the one set of rules for the screen decides whether the sign-in screen is stopped, and no longer the account service too.
   - Smaller points and four tests that judged too little are repaired with it.
+- 2026-12-29T01:58Z The points of both outside readers are repaired; the repeated tests still run, then it is committed.
+  - At the end of a change the rules for the screen decide alone whether the sign-in screen is stopped, and nothing else changes the screen until they have. That took a line out instead of adding one, and it also covers a third person who has come forward meanwhile.
+  - A desktop is told to open only while somebody waits at the sign-in screen, looked at right before.
+  - The memory limit counts desktops and no longer everybody who is signed in: a small computer keeps nobody out because somebody is signed in from afar.
+  - Checked: 467 tests of the account service passed, and the source checks. Two of the new tests could fail by chance on a busy machine; that is repaired, and they are run thirty times.
+  - Left: the test with the real sign-in screen in between has not run yet. It runs on a hosted machine after the push.

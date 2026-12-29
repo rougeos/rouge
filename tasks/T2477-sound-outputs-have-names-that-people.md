@@ -5,7 +5,7 @@ status: in-progress
 owner: t2299-microphone
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:28Z
+updated: 2026-12-29T01:58Z
 parent: T498
 ---
 
@@ -46,3 +46,4 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
 - 2026-12-29T00:02Z The first run of the choice in an image is red in G24: the check compared the answer with pactl's error line joined to it. The reading is being repaired.
 - 2026-12-29T00:28Z On an image (run 52414390223): alone the digital output is taken, a connected screen comes before it, also after it was unplugged and plugged in again, and the person's own choice wins.
   - The names that people know are in the twenty-third joint branch; its full run is their first image.
+- 2026-12-29T01:58Z In the twenty-third joint branch's second full run (52427324947); its rows were green in the first one.

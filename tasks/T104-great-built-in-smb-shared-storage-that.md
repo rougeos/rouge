@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-29T01:37Z
+updated: 2026-12-29T01:56Z
 ---
 
 ## Goal
@@ -158,10 +158,13 @@ The work, in the coordinator's reading:
   - In the service: a shutdown is held while something is not saved, and calls are ended by force only when it is certain at that moment that nothing waits. Tests first, each seen red.
   - Next: the service's own trial on the machine, then the guest test.
 - 2026-12-29T01:13Z The four open points of the service are written and committed locally, each with a test that fails without it. The service's older trial on the machine has passed whole with them; the new checks are running on the final program.
-  - The machine also corrected one step: a new password that the system cannot use, because a program waits for everything to be sent, is told at once and not after a while.
+  - The machine also corrected one step in how a new password is answered.
   - Next: the guest test on an image with the service laid over it.
 - 2026-12-29T01:30Z The coordinator has read the four points and approved them with two changes. Both are written and committed locally, each with a test that fails without it: what is not saved yet holds a shutdown only for whoever is at the screen, and a process that cannot be read counts as one that still has the folder.
   - On the machine the switch between two people was right in both directions.
   - Now: the elements are built again from the committed state, for the guest test.
 - 2026-12-29T01:37Z The service's new checks on the machine, on the final program: all right, the switch between two people at the screen included. The elements are built from the committed state, and their paths and sources pass the checks.
   - Next: the older trial once more on the final program, then the guest test on a freshly started machine.
+- 2026-12-29T01:56Z The guest test has run its first half on an image with the elements laid over it. It found two faults in the service, both repaired and committed locally, each with a test that fails without the repair: an address of four numbers with a port was refused, and what waits for a server was shown as not known after half a minute when a second share had been open.
+  - Nothing that an app had been told was saved got lost in it.
+  - Now: the elements once more from the committed state, then both halves on a freshly started machine.

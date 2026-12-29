@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T01:42Z
+updated: 2026-12-29T02:00Z
 parent: T178
 ---
 
@@ -93,3 +93,9 @@ Nothing that is in use today is known to have lost a file.
   - Waiting longer only moves the fault to a copy that pauses longer.
   - What stays: the warning under 10 GB and under 2 GB, and the finished rule that a full folder gets whatever room is left on the disk.
   - New, and asked of the Files app: a copy that cannot fit is not begun. That is the most likely way in which a disk fills up.
+- 2026-12-29T01:59Z The tests of the finished rule on real file systems are green on hosted machines (run 52426617711, commit 40effe82d2, all three parts). The rule waits for the twenty-fourth joint branch.
+- 2026-12-29T01:59Z The room kept back for the last moment is given up. In 17 of 18 rounds it kept every file that was saved after it was handed over; in one a slow copy took it.
+  - Spec 26 says what was tried and why it cannot keep its promise: from outside, a copy that pauses looks like one that was refused. That is one commit of words, not pushed yet.
+  - The answer today is the desktop's warning under 10 GiB and under 2 GiB. The rule that gives a full folder the disk's last room stays, and its root tests are green (run 52426617711).
+- 2026-12-29T02:00Z Spec 26 says what was tried and why it was left out: in 17 of 18 rounds no save after the spare arrived lost its file, in one the copy took it. The rounds with a copy that tries again gave no figure, and one save a second was never tried.
+  - Pushed with the rule on base/full-folder, for the twenty-fourth.
