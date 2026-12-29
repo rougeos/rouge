@@ -1,8 +1,8 @@
 // The question when memory runs out (T2487), a part of the desktop's one program. Its surface is made
-// right after the program's first pictures (useMemoryQuestion.ts) with nothing in it, since to make one when
-// it is needed would take the memory that is missing; its size never changes, for the same reason. The compositor leaves it out
-// of the picture until there is a question, and dims the screen under it then
-// (desktop/compositor/docs/memory-line.md).
+// right after the program's first pictures (useMemoryQuestion.ts) with nothing in it, since to make one
+// when it is needed would take the memory that is missing; its size never changes, for the same reason.
+// The compositor leaves it out of the picture until there is a question, and dims the screen under it
+// then (desktop/compositor/docs/memory-line.md).
 //
 // The compositor shows it, and counts the half second in which no press counts, from when it takes the
 // keyboard. So it takes the keyboard once its picture is there: to draw it can take long just then.
