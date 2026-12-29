@@ -7,7 +7,7 @@
 // can draw, from larger text to more space, and starts on the one that fits its density.
 import { createContext, useState } from "react";
 import { controller } from "@rouge-kit/react";
-import { beside, landing, settled, sideOf, type Box, type Point, type Side } from "./arrangement.ts";
+import { beside, landing, neighbor, settled, sideOf, type Box, type Point, type Side } from "./arrangement.ts";
 
 export type Rotation = 0 | 90 | 180 | 270;
 
@@ -31,8 +31,9 @@ export interface ScreensController {
   /** Where a screen would land if it were let go at a place. */
   readonly landingOf: (id: string, at: Point) => Point;
   readonly move: (id: string, at: Point) => void;
+  /** Where a screen stands, as it is said: on a side of a screen that it touches. */
+  readonly standsOf: (id: string) => { readonly side: Side; readonly beside: ScreenInfo };
   readonly setSide: (id: string, side: Side) => void;
-  readonly sideOfMain: (id: string) => Side;
   readonly setStep: (id: string, step: number) => void;
   readonly setRotation: (id: string, rotation: Rotation) => void;
   readonly setMain: (id: string) => void;
@@ -81,14 +82,19 @@ export const useScreens = controller(function useScreens(): ScreensController {
   const boxWith = (id: string) => boxes.find((b) => b.id === id)!;
   const landingOf = (id: string, at: Point) => landing({ ...boxWith(id), ...at }, boxes.filter((b) => b.id !== id));
 
+  const neighborOf = (id: string) => neighbor(boxWith(id), boxes, boxWith(mainId));
+
   return {
     screens, mainId, boxes, landingOf,
     move: (id, at) => change(id, (s) => ({ ...s, ...landingOf(id, at) })),
+    standsOf: (id) => {
+      const other = neighborOf(id);
+      return { side: sideOf(boxWith(id), other), beside: screens.find((s) => s.id === other.id)! };
+    },
     setSide: (id, side) => {
-      const { x, y } = beside(boxWith(id), boxWith(mainId), side);
+      const { x, y } = beside(boxWith(id), neighborOf(id), side);
       change(id, (s) => ({ ...s, ...landingOf(id, { x, y }) }));
     },
-    sideOfMain: (id) => sideOf(boxWith(id), boxWith(mainId)),
     setStep: (id, step) => change(id, (s) => ({ ...s, step })),
     setRotation: (id, rotation) => change(id, (s) => ({ ...s, rotation })),
     setMain: (id) => {

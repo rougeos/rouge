@@ -401,6 +401,7 @@ The owner, 2026-12-29: "let's go for a mix of A and C. But it will reconfigure b
 
 - **Several screens**: the arrangement, with the main screen under it; then a list of the screens, each gone into for its size, position, rotation, what it shows, brightness, refresh rate and color; then what all of them share.
 - **One screen**: no arrangement and no main screen; its settings are on the page.
+- A screen's place is said by a screen that it touches ("Right of 27-inch Monitor"): the main one where it touches it. The list and Position say the same.
 - **The size** is five small pictures of the screen (fewer where it has fewer sizes).
 - The pictures and the arrangement show the wallpaper chosen in Appearance. Today that is a drawn stand-in, until there are photo files.
 

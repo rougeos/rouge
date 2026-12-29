@@ -45,7 +45,7 @@ export const strings = {
   ownWindows: "Its Own Windows",
   sameAs: (name: string) => `The Same as ${name}`,
   isMain: "Main screen",
-  besideMain: (side: string, name: string) => `${side} ${name}`,
+  beside: (side: string, name: string) => `${side} ${name}`,
   // Appearance.
   light: "Light",
   dark: "Dark",

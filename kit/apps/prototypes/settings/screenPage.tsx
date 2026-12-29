@@ -91,7 +91,7 @@ export const ScreenPage: FC<ScreenPageProps> = props => {
         const b = screens.boxes[i]!;
         const k = Math.min(52 / b.w, 36 / b.h);
         return (
-          <SectionRow key={s.id} label={s.name} detail={s.id === main.id ? strings.isMain : strings.besideMain(strings.sides[screens.sideOfMain(s.id)], main.name)}
+          <SectionRow key={s.id} label={s.name} detail={s.id === main.id ? strings.isMain : strings.beside(strings.sides[screens.standsOf(s.id).side], screens.standsOf(s.id).beside.name)}
             testID={`${testID}-list-${s.id}`} onPress={() => onShow(s.id)}
             picture={<Thumb role="none"><ScreenPicture w={b.w * k} h={b.h * k} points={b.w} wallpaper={wallpaper} accent={accent} isDark={isDark} hasWindows={false} hasDock={s.id === main.id} /></Thumb>} />
         );

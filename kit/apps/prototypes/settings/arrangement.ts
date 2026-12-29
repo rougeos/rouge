@@ -81,6 +81,13 @@ export const settled = (boxes: readonly Box[], firstId: string): readonly Box[] 
   });
 };
 
+/** The screen that a box is said to stand beside: one that it touches, the main screen where it touches
+ *  it, and else the one of them nearest to the main screen. */
+export const neighbor = (box: Box, others: readonly Box[], main: Box): Box => {
+  const far = (o: Box) => (o.x + o.w / 2 - main.x - main.w / 2) ** 2 + (o.y + o.h / 2 - main.y - main.h / 2) ** 2;
+  return others.filter((o) => o.id !== box.id && touch(box, o)).sort((a, b) => far(a) - far(b))[0] ?? main;
+};
+
 /** On which side of `o` a box stands. */
 export const sideOf = (box: Box, o: Box): Side =>
   box.x >= o.x + o.w ? "right" : box.x + box.w <= o.x ? "left" : box.y >= o.y + o.h ? "below" : "above";

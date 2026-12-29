@@ -42,6 +42,7 @@ export const ScreenRows: FC<ScreenRowsProps> = props => {
   const system = useSystem();
   const main = screens.screens.find((s) => s.id === screens.mainId)!;
   const isMain = screen.id === main.id;
+  const stands = screens.standsOf(screen.id);
   const mirrorKey = `screen.${screen.id}.mirror`;
   const own = (id: string) => (
     <SettingRow setting={placedOf(id).setting} values={values} isMarked={markedId === id} testID={`${testID}-${id}`} onChange={onChange} onOpenApp={() => {}} />
@@ -54,7 +55,7 @@ export const ScreenRows: FC<ScreenRowsProps> = props => {
       </SectionRow>
       {!isMain && (
         <SectionRow label={strings.position} isLabelOfControl testID={`${testID}-position`}>
-          <Select label={strings.position} value={screens.sideOfMain(screen.id)} options={SIDES.map((side) => ({ value: side, label: strings.besideMain(strings.sides[side], main.name) }))} testID={`${testID}-position-select`}
+          <Select label={strings.position} value={stands.side} options={SIDES.map((side) => ({ value: side, label: strings.beside(strings.sides[side], stands.beside.name) }))} testID={`${testID}-position-select`}
             onChange={(side) => screens.setSide(screen.id, side as (typeof SIDES)[number])} />
         </SectionRow>
       )}

@@ -170,11 +170,12 @@ const Tabs = tiwi(Row)`
 `;
 
 // At the top of the window, at its end (owner, 2026-12-29: "it's going to be at the top instead of
-// above the sidebar.").
+// above the sidebar."). The header is 28 points high on the line of the window's buttons, so the
+// field is the small one, with 4 points above it and 4 to its right.
 const HeaderSearch = tiwi.view`
   w-[220px]
   shrink-0
-  -mr-1.5
+  -mr-2
 `;
 
 const PageScroll = tiwi.scroll`
@@ -380,7 +381,7 @@ export const Settings: FC<SettingsProps> = props => {
   ) : <view role="none" />;
 
   const search = (
-    <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size={isHome ? "large" : "regular"} variant={isHome ? "base" : "light"} testID={`${testID}-search`}
+    <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size={isHome ? "large" : "small"} variant={isHome ? "base" : "light"} testID={`${testID}-search`}
       onChange={(q) => { setQuery(q); setMark(undefined); }} onSubmit={() => { if (hits[0]) { open(hits[0].placed.setting.id); } }} />
   );
 
