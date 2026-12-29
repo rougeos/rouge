@@ -11,7 +11,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rouge_portal::app::is_app_id;
+use rouge_portal::{app::is_app_id, files::text};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::inotify;
 use rustix::process::{Pid, PidfdFlags, pidfd_open};
@@ -23,6 +23,10 @@ use super::Event;
 
 /// How deep under `app.slice` a scope is looked for: in it, or in a slice of an app's own.
 const DEPTH: u8 = 3;
+/// What Flatpak writes of an instance is a few KB. Its folder can be written to by any program of the
+/// person's, and all of this is read on the thread that everything else waits for.
+const INFO_MAX: u64 = 256 * 1024;
+const INSTANCES_MAX: usize = 4096;
 
 pub struct Places {
     /// The person's `app.slice`.
@@ -78,13 +82,16 @@ fn is_populated(events: &Path) -> bool {
     fs::read_to_string(events).is_ok_and(|text| text.lines().any(|line| line == "populated 1"))
 }
 
-/// None where the person's `app.slice` cannot be read: which apps run is then not known, which is
-/// not that none does.
+/// None where the person's `app.slice` cannot be read, or there are more instances than there can be:
+/// which apps run is then not known, which is not that none does.
 pub fn running(places: &Places) -> Option<BTreeMap<String, Signs>> {
     let mut apps = BTreeMap::new();
     fs::read_dir(&places.slice).ok()?;
     scopes(&places.slice, DEPTH, &mut apps);
-    for instance in fs::read_dir(&places.instances).into_iter().flatten().flatten() {
+    for (n, instance) in fs::read_dir(&places.instances).into_iter().flatten().flatten().enumerate() {
+        if n == INSTANCES_MAX {
+            return None;
+        }
         let Some((app, pid)) = instance_of(&instance.path()) else { continue };
         if is_alive(pid) {
             apps.entry(app).or_insert_with(Signs::default).pids.push(pid);
@@ -126,10 +133,10 @@ fn app_of(unit: &str) -> Option<String> {
 
 /// The app and the process of one instance. None for a runtime's, which is no app.
 fn instance_of(folder: &Path) -> Option<(String, Pid)> {
-    let info = fs::read_to_string(folder.join("info")).ok()?;
+    let info = text(&folder.join("info"), INFO_MAX).ok()?;
     let mut lines = info.lines().skip_while(|line| *line != "[Application]").skip(1).take_while(|line| !line.starts_with('['));
     let app = lines.find_map(|line| line.strip_prefix("name="))?;
-    let pid = fs::read_to_string(folder.join("pid")).ok()?.trim().parse().ok().and_then(Pid::from_raw)?;
+    let pid = text(&folder.join("pid"), 32).ok()?.trim().parse().ok().and_then(Pid::from_raw)?;
     is_app_id(app).then(|| (app.to_owned(), pid))
 }
 
