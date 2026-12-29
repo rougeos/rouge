@@ -956,7 +956,14 @@ def alone(kind, serial):
     say(f"alone-{kind}-file", "ann: writes a file there", person(ANN, "big", f"{p}/rested.bin", mb)[1])
     t = time.monotonic()
     word(f"alone-{kind}", a)
-    wait(lambda: whether(of(ANN, "disks", a)) == "safe", 30)
+
+    def is_safe():
+        # A rest that was given up is announced again, and the desktop answers each time. (ext4's
+        # journal writes a moment after the last writing was, so a first try can meet that.)
+        if rests(a)[1] == "soon":
+            person(ANN, "word", f"{a}-p1")
+        return whether(of(ANN, "disks", a)) == "safe"
+    wait(is_safe, 30)
     say(f"alone-{kind}-safe", "the disk, with nothing done",
         f"{whether(of(ANN, 'disks', a))}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}")
     say(f"alone-{kind}-after", "seconds from the file's end to that", f"{time.monotonic() - t:.1f}")
