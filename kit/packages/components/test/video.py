@@ -11,7 +11,12 @@ tone. The sound goes to a sound server started for this check, which says who pl
 - at: a place asked for while the file opens is gone to;
 - refused: a file of no kind is unsupported, one that is not there unreadable;
 - changed: another file ends the sound of the one before and lets it go;
-- closed: the window's close does, and the app goes on.
+- closed: the window's close does, and the app goes on;
+- colors: patches of known numbers are the colors that they must be, by the matrix and range that the
+  file names, or by its lines where it names none;
+- turned, pixels: a clip with a turn in its tag stands as it says, one with pixels twice as wide as
+  high is seen so;
+- silent: a sound server that goes away in the middle leaves the picture playing.
 
 Linux, in the headless session, on the GPU painter (a software one there), the only one that draws
 surfaces. It needs GStreamer, `gst-launch-1.0` and PulseAudio (tests/ci/setup-fedora.sh).
@@ -54,6 +59,68 @@ def make(folder, name, width, height):
     subprocess.run(["gst-launch-1.0", "-q", *line.split()], cwd=folder, check=True, timeout=60)
 
 
+# Patches of Y, Cb and Cr, side by side. By BT.601 and BT.709, and by the two ranges, each is another color.
+PATCHES = ((120, 90, 180), (140, 60, 100), (100, 180, 90), (180, 110, 140))
+BT601, BT709 = (0.299, 0.114), (0.2126, 0.0722)
+# Each clip: its name, its size, what its caps say to the muxer (None: no colors named), and what it is.
+COLORED = (
+    ("limited601.webm", 320, 240, "2:4:5:1", BT601, False),
+    ("full601.webm", 320, 240, "1:4:5:1", BT601, True),
+    ("limited709.webm", 320, 240, "2:3:5:1", BT709, False),
+    ("full709.webm", 320, 240, "1:3:5:1", BT709, True),
+    ("unnamed480.webm", 640, 480, None, BT601, False),
+    # GStreamer's own rule would take this one for BT.709.
+    ("unnamed640.webm", 480, 640, None, BT601, False),
+    ("unnamed720.webm", 960, 720, None, BT709, False),
+)
+# Quarters of a picture: top left, top right, bottom left, bottom right.
+QUARTERS = (RED, GREEN, BLUE, GRAY)
+# Each clip with a turn: what stands where, read the same way.
+TURNED = (
+    ("rotate-90", (2, 0, 3, 1)),
+    ("rotate-180", (3, 2, 1, 0)),
+    ("rotate-270", (1, 3, 0, 2)),
+    ("flip-rotate-0", (1, 0, 3, 2)),
+)
+CLIPS = [c[0] for c in COLORED] + [f"{turn}.mp4" for turn, _ in TURNED] + ["pixels.mkv"]
+
+
+def rgb(patch, matrix, is_full):
+    """The color of one Y, Cb and Cr."""
+    (y, cb, cr), (kr, kb) = patch, matrix
+    if not is_full:
+        y, cb, cr = (y - 16) * 255 / 219, (cb - 128) * 255 / 224 + 128, (cr - 128) * 255 / 224 + 128
+    r, b = y + 2 * (1 - kr) * (cr - 128), y + 2 * (1 - kb) * (cb - 128)
+    g = (y - kr * r - kb * b) / (1 - kr - kb)
+    return tuple(min(max(round(v), 0), 255) for v in (r, g, b))
+
+
+def launch(folder, line):
+    subprocess.run(["gst-launch-1.0", "-q", *line.split()], cwd=folder, check=True, timeout=60)
+
+
+def make_others(folder):
+    """The clips of CLIPS, a second of one picture each, without sound."""
+    for name, width, height, colorimetry, _, _ in COLORED:
+        band = width // len(PATCHES)
+        planes = [b"".join(bytes([p[i]]) * (band // (1 if i == 0 else 2)) for p in PATCHES) * (height // (1 if i == 0 else 2)) for i in range(3)]
+        with open(os.path.join(folder, "pictures"), "wb") as f:
+            f.write(b"".join(planes) * FPS)
+        # After the encoder the caps say what the muxer is to write: the numbers stay as they are.
+        caps = f"capssetter join=true caps=video/x-vp8,colorimetry=(string){colorimetry}" if colorimetry else \
+            f"capssetter replace=true caps=video/x-vp8,width={width},height={height},framerate={FPS}/1"
+        launch(folder, f"filesrc location=pictures ! rawvideoparse width={width} height={height} format=i420 framerate={FPS}/1 "
+                       f"! vp8enc deadline=1 min-quantizer=0 max-quantizer=4 ! {caps} ! webmmux ! filesink location={name}")
+    width, height = 320, 240
+    with open(os.path.join(folder, "pictures"), "wb") as f:
+        top, bottom = (bytes(a) * (width // 2) + bytes(b) * (width // 2) for a, b in (QUARTERS[:2], QUARTERS[2:]))
+        f.write((top * (height // 2) + bottom * (height // 2)) * FPS)
+    raw = f"filesrc location=pictures ! rawvideoparse width={width} height={height} format=rgb framerate={FPS}/1 ! videoconvert"
+    for turn, _ in TURNED:
+        launch(folder, f"{raw} ! video/x-raw,format=I420 ! vp9enc deadline=1 target-bitrate=3000000 ! taginject tags=image-orientation={turn} ! vp9parse ! mp4mux ! filesink location={turn}.mp4")
+    launch(folder, f"{raw} ! video/x-raw,format=I420 ! vp8enc deadline=1 target-bitrate=3000000 ! capssetter join=true caps=video/x-vp8,pixel-aspect-ratio=(fraction)2/1 ! matroskamux ! filesink location=pixels.mkv")
+
+
 class Sound:
     """A PulseAudio of this check's own, which plays into nothing."""
 
@@ -61,6 +128,11 @@ class Sound:
         self.socket = os.path.join(folder, "pulse")
         self.env = {"PULSE_SERVER": "unix:" + self.socket, "PULSE_RUNTIME_PATH": os.path.join(folder, "pulse-run")}
         self.log = open(os.path.join(folder, "pulse.log"), "w")
+        self.start()
+
+    def start(self):
+        if os.path.exists(self.socket):
+            os.remove(self.socket)
         self.p = subprocess.Popen(
             ["pulseaudio", "-n", "--daemonize=no", "--exit-idle-time=-1", "--use-pid-file=false",
              "-L", "module-null-sink", "-L", f"module-native-protocol-unix socket={self.socket}"],
@@ -152,11 +224,43 @@ def loaded(pid):
 def start(folder, sound):
     with open(os.path.join(folder, "package.json"), "w") as f:
         json.dump({"name": "video-check", "type": "module", "kit": {"id": "com.rougeos.test.Video", "runsWithoutWindow": True, "playsSound": True}}, f)
-    env = dict(sound.env, VIDEO_DIR=folder, GST_REGISTRY=os.path.join(folder, "registry.bin"))
+    env = dict(sound.env, VIDEO_DIR=folder, VIDEO_CLIPS=",".join(CLIPS), GST_REGISTRY=os.path.join(folder, "registry.bin"))
     a = App(bundle=BUNDLE, size="560x480", n=0, painter="gpu", cwd=folder, env=env)
     a.wait_first_frame(60)
     a.wait_sockets()
     return a
+
+
+def stand(a, places, want, off=45, seconds=5):
+    """Whether these places of the box come to have these colors."""
+    last = []
+
+    def is_there():
+        box, colors = seen(a, places)
+        last[:] = [colors]
+        return box[2:] == [400, 300] and all(near(c, w, off) for c, w in zip(colors, want))
+    return within(seconds, is_there), (want, last)
+
+
+def judge_others(a):
+    """The clips of CLIPS, in their order."""
+    for name, width, height, _, matrix, is_full in COLORED:
+        a.inspect.act("open-next")
+        # The picture's place in the box of 400 by 300, and the middle of each patch.
+        scale = min(400 / width, 300 / height)
+        places = [(int(200 + (i - 1.5) * width / 4 * scale), 150) for i in range(4)]
+        is_shown, last = stand(a, places, [rgb(p, matrix, is_full) for p in PATCHES], off=6)
+        check(f"video.colors.{name.split('.')[0]}", is_shown, last)
+    for turn, order in TURNED:
+        a.inspect.act("open-next")
+        left, top, width, height = (87, 0, 225, 300) if turn in ("rotate-90", "rotate-270") else (0, 0, 400, 300)
+        places = [(left + width * x // 4, top + height * y // 4) for y in (1, 3) for x in (1, 3)]
+        is_shown, last = stand(a, places, [QUARTERS[i] for i in order])
+        check(f"video.turned.{turn}", is_shown, last)
+    a.inspect.act("open-next")
+    # 640 by 240 as it is seen: 400 by 150, from 75 down.
+    is_shown, last = stand(a, ((100, 112), (300, 112), (100, 187), (300, 187), (200, 40), (200, 260)), (*QUARTERS, BLACK, BLACK))
+    check("video.pixels.shape", is_shown, last)
 
 
 def judge(a, folder, sound):
@@ -214,13 +318,26 @@ def judge(a, folder, sound):
     a.inspect.act("open-missing")
     check("video.refused.unreadable", says(a, "state", "unreadable"), out(a, "state"))
 
+    judge_others(a)
+
     a.inspect.act("open-at")
     ready = says(a, "state", "ready")
     is_shown, last = shows(a, MAGENTA)
     check("video.at.place", ready and is_shown and says(a, "position", "3.50"), (last, out(a, "position")))
 
     a.inspect.act("play")
-    playing = within(5, lambda: number(a, "position") > 3.6 and sound.streams())
+    going = within(5, lambda: number(a, "position") > 3.6 and sound.streams())
+    sound.stop()
+    # A color lasts a second: two on, another is there.
+    on = within(8, lambda: number(a, "position") > 5.2 or out(a, "state") == "ended")
+    is_shown, last = shows(a, ORANGE)
+    check("video.silent.server-gone", bool(going) and on and is_shown and out(a, "state") in ("ready", "ended"), (bool(going), out(a, "state"), out(a, "position"), last))
+
+    # A server again, and the file again, which finds it.
+    sound.start()
+    a.inspect.act("open-wide")
+    a.inspect.act("play")
+    playing = within(5, lambda: out(a, "state") == "ready" and number(a, "position") > 0.3 and sound.streams())
     had = (bool(playing), held(pid, wide))
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
     stack = [tree]
@@ -242,6 +359,7 @@ def main():
     try:
         make(folder, "wide.webm", 640, 240)
         make(folder, "tall.webm", 120, 240)
+        make_others(folder)
         with open(os.path.join(folder, "noise.webm"), "wb") as f:
             f.write(bytes((i * 2654435761 >> 24) & 255 for i in range(65536)))
         sound = Sound(folder)

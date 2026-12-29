@@ -1,13 +1,17 @@
 //! Plays a video file into a surface, with the system's GStreamer (docs/proposals/video-playback.md).
 //!
 //! Nothing of GStreamer is loaded until the first [`Player::open`]. GStreamer keeps sound and picture
-//! together by the clock of the sound output. Pictures go to the surface from its own threads, in
-//! memory, as BGRA. What may decode them is [`decoders::ALLOWED`].
+//! together by the clock of the sound output; where no sound can be played, the system's clock paces
+//! the pictures. Pictures go to the surface from its own threads: a video chip's as the dmabufs that
+//! the decoder made, the others in memory as NV12 ([`chip`], [`form`]). What may decode them is
+//! [`decoders::ALLOWED`].
 //!
 //! Linux only: elsewhere this crate is empty.
 #![cfg(target_os = "linux")]
 
+mod chip;
 mod decoders;
+mod form;
 mod gst;
 
 use std::ffi::{CStr, CString, c_void};
@@ -19,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use gst::{Gst, Ptr};
-use kit_core::surface::{Alpha, Frame, FrameHandle, Layer, SurfaceHold};
+use kit_core::surface::{Alpha, Form, Frame, FrameHandle, Layer, PixelShape, SurfaceHold, Turn};
 
 /// Where a file is, as far as the player can say. Whether it plays or is paused is the caller's doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,8 +39,35 @@ pub enum State {
     Unreadable,
 }
 
+/// How a file is decoded, for the checks and for a look at a machine.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Way {
+    /// The element that makes the pictures: `vp9dec`, `vah264dec`.
+    pub decoder: String,
+    /// The pictures are the video chip's dmabufs, and no processor copies them.
+    pub is_dmabuf: bool,
+}
+
 /// The sound as it falls due, for the checks: mono samples and their rate.
 pub type Heard = Box<dyn Fn(&[f32], u32) + Send + Sync>;
+
+/// For the checks, on a machine without a video chip: the chip's way is taken for any decoder, its sink
+/// taking `caps`. Set before a file is opened.
+#[cfg(feature = "test-hooks")]
+pub fn take_chip_way(caps: Option<&'static CStr>) {
+    *AS_CHIPS.lock().unwrap() = caps;
+}
+
+#[cfg(feature = "test-hooks")]
+static AS_CHIPS: Mutex<Option<&CStr>> = Mutex::new(None);
+
+/// What the chip's sink takes, when the chip's way is to be taken whatever the decoder gives.
+fn forced_chip_caps() -> Option<&'static CStr> {
+    #[cfg(feature = "test-hooks")]
+    return *AS_CHIPS.lock().unwrap();
+    #[cfg(not(feature = "test-hooks"))]
+    None
+}
 
 /// One open file. Dropping it ends it: the sound stops and the file is closed.
 pub struct Player {
@@ -55,6 +86,8 @@ struct Shared {
     gst: &'static Gst,
     pipeline: Ptr,
     bus: Ptr,
+    /// The file's number, to begin it again.
+    fd: i32,
     hold: Arc<dyn SurfaceHold>,
     told: Box<dyn Fn(State) + Send + Sync>,
     /// Held while the pipeline's state is changed, so that nothing starts one that has failed.
@@ -67,6 +100,22 @@ struct Shared {
     size: AtomicU64,
     /// Where the checks take the sound instead of the speakers (`Player::open_heard`).
     heard: Option<Heard>,
+    /// What was made behind the decoder's pads, to be taken out when the file is begun again.
+    made: Mutex<Vec<Ptr>>,
+    /// Whether the caller last asked for playing.
+    is_wanted_playing: AtomicBool,
+    /// While the file is begun again, the first pictures are not shown: they are not of where it was.
+    is_hidden: AtomicBool,
+    /// The surface has refused a dmabuf, or the chip's way failed: pictures go through memory.
+    is_memory_only: AtomicBool,
+    /// The dmabuf way is in use.
+    is_dmabuf: AtomicBool,
+    /// The decoder's name.
+    decoder: Mutex<String>,
+    /// The colours that the file names, in GStreamer's word for them.
+    colorimetry: Mutex<Option<String>>,
+    /// As the file's tag says it.
+    turn: Mutex<Turn>,
 }
 
 // SAFETY: GStreamer's objects may be called from any thread.
@@ -106,6 +155,15 @@ impl Player {
             gst,
             pipeline,
             bus,
+            fd: file.as_raw_fd(),
+            made: Mutex::default(),
+            is_wanted_playing: AtomicBool::new(false),
+            is_hidden: AtomicBool::new(false),
+            is_memory_only: AtomicBool::new(false),
+            is_dmabuf: AtomicBool::new(false),
+            decoder: Mutex::default(),
+            colorimetry: Mutex::default(),
+            turn: Mutex::default(),
             hold,
             told,
             gate: Mutex::new(()),
@@ -121,6 +179,8 @@ impl Player {
         let source = shared.add("fdsrc")?;
         shared.set(source, c"fd", &file.as_raw_fd().to_string());
         let decode = shared.add("decodebin")?;
+        // These two stay when the file is begun again.
+        shared.made.lock().unwrap().clear();
         // SAFETY: two elements of this pipeline, and callbacks whose data outlives it (`Shared::drop`).
         unsafe {
             if (gst.gst_element_link)(source, decode) == 0 {
@@ -136,6 +196,9 @@ impl Player {
             on(c"no-more-pads", no_more_pads as *const c_void);
             (gst.gst_element_set_state)(pipeline, gst::STATE_PAUSED);
         }
+        // Posted to the player's thread.
+        let bus = BusRef::new(gst, bus);
+        shared.hold.when_refused(Box::new(move || bus.post(c"refused")));
         let inner = Arc::new(Inner { shared, _file: file });
         let theirs = inner.clone();
         let bus_thread = std::thread::Builder::new().name("kit-video".to_string()).spawn(move || theirs.shared.listen());
@@ -143,10 +206,12 @@ impl Player {
     }
 
     pub fn play(&self) {
+        self.inner.shared.is_wanted_playing.store(true, Ordering::SeqCst);
         self.inner.shared.change(gst::STATE_PLAYING);
     }
 
     pub fn pause(&self) {
+        self.inner.shared.is_wanted_playing.store(false, Ordering::SeqCst);
         self.inner.shared.change(gst::STATE_PAUSED);
     }
 
@@ -158,11 +223,7 @@ impl Player {
             return;
         }
         shared.is_sought.store(true, Ordering::SeqCst);
-        // Every seek flushes: without it old pictures come first, and a paused one never returns.
-        let flags = gst::SEEK_FLUSH | gst::SEEK_ACCURATE;
-        let at = (seconds.max(0.0) * 1e9) as i64;
-        // SAFETY: this player's pipeline.
-        unsafe { (shared.gst.gst_element_seek_simple)(shared.pipeline, gst::FORMAT_TIME, flags, at) };
+        shared.go_to(seconds);
     }
 
     /// Where playing is, in seconds, once ready.
@@ -175,10 +236,17 @@ impl Player {
         self.inner.shared.query(self.inner.shared.gst.gst_element_query_duration)
     }
 
-    /// The picture's width and height in pixels, once one was shown.
+    /// The width and height that the picture is seen at, turned and with its pixels' shape, once one
+    /// was shown.
     pub fn size(&self) -> Option<(u32, u32)> {
         let size = self.inner.shared.size.load(Ordering::SeqCst);
         (size != 0).then_some(((size >> 32) as u32, size as u32))
+    }
+
+    /// How the file is being decoded.
+    pub fn way(&self) -> Way {
+        let shared = &*self.inner.shared;
+        Way { decoder: shared.decoder.lock().unwrap().clone(), is_dmabuf: shared.is_dmabuf.load(Ordering::SeqCst) }
     }
 }
 
@@ -206,6 +274,7 @@ impl Shared {
         }
         // SAFETY: as above.
         unsafe { (self.gst.gst_bin_add)(self.pipeline, element) };
+        self.made.lock().unwrap().push(element);
         Ok(element)
     }
 
@@ -213,6 +282,54 @@ impl Shared {
         let value = CString::new(value).expect("a value");
         // SAFETY: a property that the element has, given as text.
         unsafe { (self.gst.gst_util_set_object_arg)(element, property.as_ptr(), value.as_ptr()) };
+    }
+
+    /// The pipeline goes to `seconds`. Under the gate.
+    fn go_to(&self, seconds: f64) {
+        // Every seek flushes: without it old pictures come first, and a paused one never returns.
+        let flags = gst::SEEK_FLUSH | gst::SEEK_ACCURATE;
+        let at = (seconds.max(0.0) * 1e9) as i64;
+        // SAFETY: this player's pipeline.
+        unsafe { (self.gst.gst_element_seek_simple)(self.pipeline, gst::FORMAT_TIME, flags, at) };
+    }
+
+    /// Begins the file again where it was, on the player's own thread: the sound output is tried anew, and
+    /// the way of the pictures chosen anew.
+    fn begin_again(&self) {
+        let at = self.query(self.gst.gst_element_query_position);
+        let _gate = self.gate.lock().unwrap();
+        if self.is_over.load(Ordering::SeqCst) {
+            return;
+        }
+        let gst = self.gst;
+        self.is_hidden.store(true, Ordering::SeqCst);
+        // SAFETY: this player's pipeline and bus; the streaming threads have ended once it is at rest,
+        // and only then are its elements taken out.
+        unsafe {
+            (gst.gst_element_set_state)(self.pipeline, gst::STATE_NULL);
+            loop {
+                // What the run that ended had still to say of its failing.
+                let message = (gst.gst_bus_pop_filtered)(self.bus, gst::MESSAGE_ERROR);
+                if message.is_null() {
+                    break;
+                }
+                (gst.gst_mini_object_unref)(message.cast());
+            }
+            let made = self.made.lock().unwrap().clone();
+            self.take_out(&made);
+            self.has_picture.store(false, Ordering::SeqCst);
+            self.has_sound.store(false, Ordering::SeqCst);
+            self.is_dmabuf.store(false, Ordering::SeqCst);
+            libc::lseek(self.fd, 0, libc::SEEK_SET);
+            (gst.gst_element_set_state)(self.pipeline, gst::STATE_PAUSED);
+            (gst.gst_element_get_state)(self.pipeline, std::ptr::null_mut(), std::ptr::null_mut(), 10_000_000_000);
+        }
+        self.is_hidden.store(false, Ordering::SeqCst);
+        self.go_to(at.unwrap_or(0.0));
+        if self.is_wanted_playing.load(Ordering::SeqCst) {
+            // SAFETY: as above.
+            unsafe { (gst.gst_element_set_state)(self.pipeline, gst::STATE_PLAYING) };
+        }
     }
 
     fn change(&self, state: i32) {
@@ -239,11 +356,7 @@ impl Shared {
     }
 
     fn post(&self, what: &CStr) {
-        // SAFETY: the structure goes to the message, and the message to the bus.
-        unsafe {
-            let message = (self.gst.gst_message_new_application)(std::ptr::null_mut(), (self.gst.gst_structure_new_empty)(what.as_ptr()));
-            (self.gst.gst_bus_post)(self.bus, message);
-        }
+        post(self.gst, self.bus, what);
     }
 
     /// From a streaming thread: nothing more is shown or started, and the player's thread says why.
@@ -262,6 +375,9 @@ impl Shared {
     /// The player's thread: what the pipeline says, until the player is dropped.
     fn listen(&self) {
         let mut state = State::Opening;
+        // Once for a failure after the file was playing: a sound server that goes away ends the pipeline,
+        // and a new one is silent.
+        let mut has_tried_again = false;
         let gst = self.gst;
         loop {
             // SAFETY: waits for a message, which is unreferenced below.
@@ -281,6 +397,13 @@ impl Shared {
                             self.end();
                             self.tell(&mut state, State::Unsupported);
                         }
+                        b"refused" => {
+                            // Said for each picture refused; the first is heeded.
+                            if !self.is_memory_only.swap(true, Ordering::SeqCst) && self.is_dmabuf.load(Ordering::SeqCst) {
+                                eprintln!("kit: video: a dmabuf was refused, the pictures go through memory");
+                                self.begin_again();
+                            }
+                        }
                         _ => is_done = true,
                     }
                 }
@@ -295,8 +418,21 @@ impl Shared {
                     };
                     // One that follows a refusal is that refusal's.
                     let was_refused = self.is_over.load(Ordering::SeqCst);
-                    self.end();
-                    self.tell(&mut state, if is_of_kind || was_refused { State::Unsupported } else { State::Unreadable });
+                    // The chip's way may fail where memory would not, at any time.
+                    let is_chips = self.is_dmabuf.load(Ordering::SeqCst) && !self.is_memory_only.load(Ordering::SeqCst);
+                    let is_later = matches!(state, State::Ready | State::Ended) && !has_tried_again;
+                    if !was_refused && (is_chips || is_later) {
+                        if is_chips {
+                            self.is_memory_only.store(true, Ordering::SeqCst);
+                            eprintln!("kit: video: the video chip's way failed, the pictures go through memory");
+                        } else {
+                            has_tried_again = true;
+                        }
+                        self.begin_again();
+                    } else {
+                        self.end();
+                        self.tell(&mut state, if is_of_kind || was_refused { State::Unsupported } else { State::Unreadable });
+                    }
                 }
                 gst::MESSAGE_EOS => {
                     self.change(gst::STATE_PAUSED);
@@ -334,10 +470,20 @@ impl Drop for Shared {
 }
 
 /// Which element may be tried for a stream: one of the list, and no other.
-unsafe extern "C" fn autoplug_select(_bin: Ptr, _pad: Ptr, _caps: Ptr, factory: Ptr, data: Ptr) -> i32 {
+unsafe extern "C" fn autoplug_select(_bin: Ptr, _pad: Ptr, caps: Ptr, factory: Ptr, data: Ptr) -> i32 {
     // SAFETY: the data is the player's `Shared`; the name is ours to free.
     unsafe {
-        let gst = (*data.cast::<Shared>()).gst;
+        let shared = &*data.cast::<Shared>();
+        let gst = shared.gst;
+        // What the file names, as its stream says it on the way to a decoder. A decoder's own word, further
+        // on, is filled in by GStreamer's rule where the file names nothing.
+        let kind = gst.kind(caps);
+        if kind.starts_with("video/x-")
+            && kind != "video/x-raw"
+            && let Some(named) = gst.string((gst.gst_caps_get_structure)(caps, 0), c"colorimetry")
+        {
+            *shared.colorimetry.lock().unwrap() = Some(named);
+        }
         let name = (gst.gst_object_get_name)(factory);
         let is_allowed = CStr::from_ptr(name).to_str().is_ok_and(|name| decoders::ALLOWED.contains(&name));
         (gst.g_free)(name.cast());
@@ -381,7 +527,10 @@ unsafe extern "C" fn pad_added(_bin: Ptr, pad: Ptr, data: Ptr) {
         kind
     };
     let made = match kind.as_str() {
-        "video/x-raw" if !shared.has_picture.swap(true, Ordering::SeqCst) => shared.picture_way(pad),
+        "video/x-raw" if !shared.has_picture.swap(true, Ordering::SeqCst) => {
+            *shared.decoder.lock().unwrap() = shared.maker(pad);
+            shared.picture_way(pad)
+        }
         "audio/x-raw" if !shared.has_sound.swap(true, Ordering::SeqCst) => shared.sound_way(pad),
         _ => Ok(()),
     };
@@ -391,14 +540,115 @@ unsafe extern "C" fn pad_added(_bin: Ptr, pad: Ptr, data: Ptr) {
 }
 
 impl Shared {
+    /// The name of the element whose pad the decoder's bin shows here.
+    fn maker(&self, pad: Ptr) -> String {
+        let gst = self.gst;
+        // SAFETY: a pad of the pipeline's; each object that is asked for is ours to unreference.
+        unsafe {
+            let inner = (gst.gst_ghost_pad_get_target)(pad);
+            if inner.is_null() {
+                return String::new();
+            }
+            let element = (gst.gst_pad_get_parent_element)(inner);
+            (gst.gst_object_unref)(inner);
+            if element.is_null() {
+                return String::new();
+            }
+            let name = (gst.gst_object_get_name)((gst.gst_element_get_factory)(element));
+            let text = CStr::from_ptr(name).to_string_lossy().into_owned();
+            (gst.g_free)(name.cast());
+            (gst.gst_object_unref)(element);
+            text
+        }
+    }
+
+    /// Whether whoever is behind the pad can give its pictures as dmabufs.
+    fn gives_dmabufs(&self, pad: Ptr) -> bool {
+        let gst = self.gst;
+        // SAFETY: a pad of the pipeline's; the caps and their text are ours to free.
+        unsafe {
+            let caps = (gst.gst_pad_query_caps)(pad, std::ptr::null_mut());
+            if caps.is_null() {
+                return false;
+            }
+            let text = (gst.gst_caps_to_string)(caps);
+            let has = CStr::from_ptr(text).to_string_lossy().contains("memory:DMABuf");
+            (gst.g_free)(text.cast());
+            (gst.gst_mini_object_unref)(caps);
+            has
+        }
+    }
+
     fn picture_way(&self, pad: Ptr) -> Result<(), String> {
+        let forced = forced_chip_caps();
+        if !self.is_memory_only.load(Ordering::SeqCst) && (forced.is_some() || self.gives_dmabufs(pad)) && chip::get().is_some() {
+            let queue = self.picture_queue()?;
+            // A buffer that waits here is one that the decoder cannot use.
+            for (limit, value) in [(c"max-size-buffers", "3"), (c"max-size-bytes", "0"), (c"max-size-time", "0")] {
+                self.set(queue, limit, value);
+            }
+            let sink = self.add("appsink")?;
+            self.set(sink, c"sync", "true");
+            self.set(sink, c"enable-last-sample", "false");
+            self.set(sink, c"caps", &forced.unwrap_or(chip::CAPS).to_string_lossy());
+            self.listen_to(sink, gst::SinkCallbacks {
+                eos: None,
+                new_preroll: Some(preroll_picture),
+                new_sample: Some(new_picture),
+                new_event: 0,
+                propose_allocation: Some(propose),
+                spare: [0; 6],
+            });
+            self.is_dmabuf.store(true, Ordering::SeqCst);
+            if self.join(pad, &[queue, sink]).is_ok() {
+                return Ok(());
+            }
+            // The decoder cannot give such pictures for this stream after all: the way through memory.
+            self.is_dmabuf.store(false, Ordering::SeqCst);
+            self.take_out(&[queue, sink]);
+        }
+        let queue = self.picture_queue()?;
         let convert = self.add("videoconvert")?;
         let format = self.add("capsfilter")?;
-        self.set(format, c"caps", "video/x-raw,format=BGRA");
+        // The planes as the renderer takes them: it makes the colours, and nothing here does.
+        self.set(format, c"caps", "video/x-raw,format=NV12");
         let sink = self.add("appsink")?;
         self.set(sink, c"sync", "true");
-        self.listen_to(sink, gst::SinkCallbacks { eos: None, new_preroll: Some(preroll_picture), new_sample: Some(new_picture), spare: [0; 8] });
-        self.join(pad, &[self.add("queue")?, convert, format, sink])
+        self.listen_to(sink, gst::SinkCallbacks {
+            eos: None,
+            new_preroll: Some(preroll_picture),
+            new_sample: Some(new_picture),
+            new_event: 0,
+            propose_allocation: None,
+            spare: [0; 6],
+        });
+        self.join(pad, &[queue, convert, format, sink])
+    }
+
+    /// The first element of the pictures' way. The tags that pass it tell how the picture is turned, ahead of
+    /// the pictures that they are for.
+    fn picture_queue(&self) -> Result<Ptr, String> {
+        let queue = self.add("queue")?;
+        let data = (&raw const *self).cast_mut().cast::<c_void>();
+        // SAFETY: the pad of an element of this pipeline, whose data outlives it.
+        unsafe {
+            let first = (self.gst.gst_element_get_static_pad)(queue, c"sink".as_ptr());
+            (self.gst.gst_pad_add_probe)(first, gst::PAD_PROBE_EVENT_DOWNSTREAM, passing, data, std::ptr::null_mut());
+            (self.gst.gst_object_unref)(first);
+        }
+        Ok(queue)
+    }
+
+    /// Takes these of the elements that were made out of the pipeline, stopped.
+    fn take_out(&self, elements: &[Ptr]) {
+        self.made.lock().unwrap().retain(|made| !elements.contains(made));
+        for &element in elements {
+            // SAFETY: an element of this pipeline, which lets it go.
+            unsafe {
+                (self.gst.gst_element_set_state)(element, gst::STATE_NULL);
+                (self.gst.gst_bin_remove)(self.pipeline, element);
+            }
+        }
     }
 
     fn sound_way(&self, pad: Ptr) -> Result<(), String> {
@@ -408,12 +658,43 @@ impl Shared {
             self.set(format, c"caps", "audio/x-raw,format=F32LE,channels=1");
             let sink = self.add("appsink")?;
             self.set(sink, c"sync", "true");
-            self.listen_to(sink, gst::SinkCallbacks { eos: None, new_preroll: None, new_sample: Some(new_sound), spare: [0; 8] });
+            self.listen_to(sink, gst::SinkCallbacks {
+                eos: None,
+                new_preroll: None,
+                new_sample: Some(new_sound),
+                new_event: 0,
+                propose_allocation: None,
+                spare: [0; 6],
+            });
             way.extend([format, sink]);
             return self.join(pad, &way);
         }
-        way.push(self.add("pulsesink")?);
+        way.push(self.speakers()?);
         self.join(pad, &way)
+    }
+
+    /// The sound output, tried before it is used. Where no sound server is reached (none runs, or the app
+    /// may not play sound), the sound is thrown away at the pace of the system's clock, which then paces
+    /// the pictures.
+    fn speakers(&self) -> Result<Ptr, String> {
+        let gst = self.gst;
+        // SAFETY: a new element of nobody's yet, given to the pipeline or let go.
+        unsafe {
+            let output = (gst.gst_element_factory_make)(c"pulsesink".as_ptr(), std::ptr::null());
+            if !output.is_null() {
+                // It connects to the server on the way to READY.
+                if (gst.gst_element_set_state)(output, gst::STATE_READY) != 0 {
+                    (gst.gst_bin_add)(self.pipeline, output);
+                    self.made.lock().unwrap().push(output);
+                    return Ok(output);
+                }
+                (gst.gst_element_set_state)(output, gst::STATE_NULL);
+                (gst.gst_object_unref)(output);
+            }
+        }
+        let silent = self.add("fakesink")?;
+        self.set(silent, c"sync", "true");
+        Ok(silent)
     }
 
     fn listen_to(&self, sink: Ptr, callbacks: gst::SinkCallbacks) {
@@ -471,21 +752,132 @@ impl Shared {
         value.max(0) as u32
     }
 
+    /// The form of a sample's picture of `height` lines.
+    fn form(&self, structure: Ptr, height: u32) -> Form {
+        let (mut wide, mut high) = (1, 1);
+        // SAFETY: a structure that the caller holds. One without the field leaves both as they are.
+        unsafe { (self.gst.gst_structure_get_fraction)(structure, c"pixel-aspect-ratio".as_ptr(), &mut wide, &mut high) };
+        let pixel = match (u32::try_from(wide), u32::try_from(high)) {
+            (Ok(wide @ 1..), Ok(high @ 1..)) => PixelShape { wide, high },
+            _ => PixelShape::default(),
+        };
+        let color = form::color(self.colorimetry.lock().unwrap().as_deref(), height);
+        Form { turn: *self.turn.lock().unwrap(), pixel, color }
+    }
+
+    fn keep_size(&self, (width, height): (u32, u32)) {
+        self.size.store(u64::from(width) << 32 | u64::from(height), Ordering::SeqCst);
+    }
+
     fn show(&self, sample: Ptr) {
+        let is_shown = !self.is_over.load(Ordering::SeqCst) && !self.is_hidden.load(Ordering::SeqCst);
+        if self.is_dmabuf.load(Ordering::SeqCst) {
+            let Some(chip) = chip::get() else { return };
+            if sample.is_null() {
+                return;
+            }
+            if !is_shown {
+                // SAFETY: ours.
+                unsafe { (self.gst.gst_mini_object_unref)(sample) };
+                return;
+            }
+            // SAFETY: the sample is handed over; its caps are read while it is held.
+            let seen = unsafe {
+                let structure = (self.gst.gst_caps_get_structure)((self.gst.gst_sample_get_caps)(sample), 0);
+                chip::show(self.gst, chip, sample, &*self.hold, |height| self.form(structure, height))
+            };
+            match seen {
+                Some(seen) => self.keep_size(seen),
+                None => self.post(c"refused"),
+            }
+            return;
+        }
         self.read(sample, |structure, data| {
-            let (width, height) = (self.number(structure, c"width"), self.number(structure, c"height"));
-            if width == 0 || height == 0 || self.is_over.load(Ordering::SeqCst) {
+            let (width, height) = (self.number(structure, c"width") as usize, self.number(structure, c"height") as usize);
+            // GStreamer's own layout of NV12: rows of a multiple of four bytes, an even number of luma rows.
+            let (stride, rows) = (width.next_multiple_of(4), height.next_multiple_of(2));
+            // The renderer takes even sizes only: an odd last row or column is left out.
+            let (width, height) = (width & !1, height & !1);
+            if width == 0 || height == 0 || !is_shown || data.len() < stride * rows * 3 / 2 {
                 return;
             }
-            let stride = data.len() / height as usize;
-            if stride < width as usize * 4 {
-                return;
-            }
-            self.size.store(u64::from(width) << 32 | u64::from(height), Ordering::SeqCst);
-            let handle = FrameHandle::Bgra { data, stride: stride as u32 };
-            self.hold.present(Layer::Main, Frame { handle, width, height, alpha: Alpha::Opaque }, None);
+            let form = self.form(structure, height as u32);
+            self.keep_size(form.seen(width as u32, height as u32));
+            let (luma, chroma) = data.split_at(stride * rows);
+            let handle = FrameHandle::Nv12 { luma, luma_stride: stride as u32, chroma, chroma_stride: stride as u32 };
+            self.hold.present(Layer::Main, Frame { handle, width: width as u32, height: height as u32, alpha: Alpha::Opaque, form }, None);
         });
     }
+}
+
+/// The bus, for a caller that may outlive the player: it holds a reference of its own.
+struct BusRef {
+    gst: &'static Gst,
+    bus: Ptr,
+}
+
+// SAFETY: a bus may be posted to and given back from any thread.
+unsafe impl Send for BusRef {}
+unsafe impl Sync for BusRef {}
+
+impl BusRef {
+    fn new(gst: &'static Gst, bus: Ptr) -> BusRef {
+        // SAFETY: a live bus.
+        unsafe { (gst.gst_object_ref)(bus) };
+        BusRef { gst, bus }
+    }
+
+    fn post(&self, what: &CStr) {
+        post(self.gst, self.bus, what);
+    }
+}
+
+impl Drop for BusRef {
+    fn drop(&mut self) {
+        // SAFETY: the reference of `new`.
+        unsafe { (self.gst.gst_object_unref)(self.bus) };
+    }
+}
+
+fn post(gst: &Gst, bus: Ptr, what: &CStr) {
+    // SAFETY: the structure goes to the message, and the message to the bus.
+    unsafe {
+        let message = (gst.gst_message_new_application)(std::ptr::null_mut(), (gst.gst_structure_new_empty)(what.as_ptr()));
+        (gst.gst_bus_post)(bus, message);
+    }
+}
+
+/// An event on its way into the pictures' queue.
+unsafe extern "C" fn passing(_pad: Ptr, info: *mut gst::ProbeInfo, data: Ptr) -> i32 {
+    // SAFETY: the data is the player's `Shared`; the probe's data is an event, which GStreamer holds.
+    unsafe {
+        let shared = &*data.cast::<Shared>();
+        let gst = shared.gst;
+        let event = (*info).data.cast::<gst::Event>();
+        if CStr::from_ptr((gst.gst_event_type_get_name)((*event).type_)).to_bytes() == b"tag" {
+            let mut tags = std::ptr::null_mut();
+            (gst.gst_event_parse_tag)(event, &mut tags);
+            let mut value = std::ptr::null_mut();
+            if (gst.gst_tag_list_get_string)(tags, c"image-orientation".as_ptr(), &mut value) != 0 {
+                if let Some(turn) = form::turn(&CStr::from_ptr(value).to_string_lossy()) {
+                    *shared.turn.lock().unwrap() = turn;
+                }
+                (gst.g_free)(value.cast());
+            }
+        }
+    }
+    gst::PAD_PROBE_OK
+}
+
+unsafe extern "C" fn propose(_sink: Ptr, query: Ptr, data: Ptr) -> i32 {
+    // SAFETY: the data is the player's `Shared`; the query is the sink's.
+    unsafe {
+        let shared = &*data.cast::<Shared>();
+        if let Some(chip) = chip::get() {
+            chip::propose(shared.gst, chip, query);
+        }
+    }
+    1
 }
 
 /// The picture a paused pipeline waits with: after opening, and after a seek while paused.

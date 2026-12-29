@@ -1,7 +1,9 @@
 # Playing a video file (T1749)
 
 A study. Stages 1 to 3 are built (T2627: `kit.playsSound`, `crates/video` and its check, `tests/play.rs`;
-T2632: `useVideo` and `<Video>`, [video.md](../video.md)); the proof at the end came before them. "Read" means read in the source at our pins,
+T2632: `useVideo` and `<Video>`, [video.md](../video.md)), and of stage 4 the code (T2636: the dmabuf way,
+`Frame::form` with the colors, the turn and the pixel's shape, silence without a sound server), not yet
+tried on a machine with a decoder; the proof at the end came before them. "Read" means read in the source at our pins,
 "measured" means the proof's run, "believed" means neither.
 
 ## The recommendation
