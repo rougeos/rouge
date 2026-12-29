@@ -89,7 +89,7 @@ class Computer:
         elif command[0] == "networkctl":
             return "".join(f"2 {c} ether routable configured\n" for c in CARDS)
         elif command[0] == "ip":
-            if command[2:4] == ("address", "flush"):
+            if command[1:3] == ("address", "flush"):
                 self.dirty.discard(command[-1])
                 if self.nm[command[-1]] != "unmanaged":
                     self.nm[command[-1]] = "disconnected"
@@ -252,8 +252,21 @@ class Word(unittest.TestCase):
         w.main(["cable"])
         self.pc.units[w.NETWORKD] = "failed"    # killed: its addresses stay
         self.pc.units["NetworkManager.service"] = "inactive"    # and NetworkManager starts anew
+        self.pc.ran.clear()
         w.main(["present"])
         self.assert_back()
+        flushed = [i for i, x in enumerate(self.pc.ran) if "address flush" in x]
+        self.assertLess(max(flushed), self.pc.ran.index("systemctl --no-block start NetworkManager.service"),
+                        "clean before NetworkManager sees them")
+
+    def test_a_network_manager_on_its_way_is_not_taken_for_a_stopped_one(self):
+        w.main(["cable"])
+        self.pc.units["NetworkManager.service"] = "activating"
+        self.pc.ran.clear()
+        with self.assertRaises(SystemExit):
+            w.main(["present"])
+        self.assertFalse([x for x in self.pc.ran if x.startswith("ip ")])
+        self.assertTrue(os.path.exists(w.TAKEN))
 
     # ---- The way back is owed until it has happened ----
 
@@ -428,10 +441,10 @@ class Word(unittest.TestCase):
                     self.pc.count, self.pc.kill_at = 0, k
                     try:
                         w.main(what)
-                        is_killed = False
                     except (Killed, SystemExit):
                         pass
-                    self.pc.kill_at = None
+                    # No command of that number: every one has had its turn.
+                    is_killed, self.pc.kill_at = self.pc.count >= k, None
                     if then == ["back"]:
                         self.clock += w.LIMIT
                     if os.path.exists(w.WORD) or os.path.exists(w.TRIAL) or os.path.exists(w.TAKEN):
