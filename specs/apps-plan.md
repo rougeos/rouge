@@ -22,6 +22,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
+Recover build space from the six finished test disks approved by the lead coordinator (T2601). Keep the test evidence and compare actual free space before and after removal because disk copies can share storage.
+
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
 After Kit updates the shared license and notice checks in T2563, align the first-party app manifests and license file with [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md) in T2565. Verify the notices with Kit. Keep this out of the desktop 70 and image 25 builds already in progress.
