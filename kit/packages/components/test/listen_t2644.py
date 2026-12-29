@@ -96,6 +96,9 @@ def question(how):
         if how == "alone":
             step("one thing asked alone, with warnings", lambda: q.service.ask(Q.question("2", kind="alone", maker="not_confirmed", risks=["maker-not-confirmed"], permissions=[{"word": "microphone", "on": False, "reason": "For calls"}])), 4)
             press(N, "Control-Command-N", (CTRL, LOGO), 3)
+        elif how == "plain":
+            token = q.token()
+            step("a plain question of an app that runs, asked for by a press", lambda: q.service.ask(Q.question("2", token, running=True)), 5)
         elif how == "asked":
             token = q.token()
             step("a question with warnings, asked for by a press", lambda: q.service.ask(Q.question("2", token, **risks)), 5)
@@ -258,7 +261,7 @@ def installer(how):
         comp.wait(10)
 
 
-PLACES = {"question-alone": lambda: question("alone"), "question-unasked": lambda: question("unasked"), "question-asked": lambda: question("asked"), "column": column, "dock": dock,
+PLACES = {"question-plain": lambda: question("plain"), "question-alone": lambda: question("alone"), "question-unasked": lambda: question("unasked"), "question-asked": lambda: question("asked"), "column": column, "dock": dock,
           **{f"installer-{h}": (lambda h=h: installer(h)) for h in ("keys", "nokeys", "failed")},
           **{f"{c}-{n}": (lambda c=c, v=v: choice(c, v)) for c in ("table", "list", "grid") for n, v in (("none", ""), ("one", "cedar"), ("two", "bravo,delta"))}}
 

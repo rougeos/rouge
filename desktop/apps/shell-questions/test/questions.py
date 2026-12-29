@@ -615,7 +615,7 @@ def without_the_keyboard():
             time.sleep(0.5)
             assistive(True)
             again = Client(q.d.pid())
-            is_read = bool(wait_for(lambda: again.find("Open New App", 16), 5))
+            is_read = bool(wait_for(lambda: any(n["name"].startswith("Open New App") for n in again.walk()), 5))
             time.sleep(1.0)
         check("questions.heard.nothing-as-a-reader-comes-later", is_read and later.count == 0, {"read": is_read, "announced": later.count})
         reader = again
@@ -745,16 +745,22 @@ def heard():
         moves = [told(lambda: q.d.key(TAB), name) for name in controls[1:]]
         check("questions.heard.each-control-at-tab", [m[-1:] for m in moves] == [[name] for name in controls[1:]], {"told": moves})
 
+        def card():
+            return next((n for n in reader.walk() if n["name"].startswith("Open New App")), None)
+
         def described():
-            """The card's words in one text, as the client has it."""
-            return next((n["name"] for n in reader.walk() if "The app calls itself" in n["name"]), None)
+            """What the card's name holds after its title, a sentence a space apart."""
+            dialog = card()
+            # (The walk reads a name as the bus prints it, its new lines as two signs.)
+            return dialog and " ".join(re.sub("[\u2068\u2069]|\\\\u206[89]", "", dialog["name"]).split("\\n")[1:])
 
         def once(warning):
-            """That the dialog has no description, and `warning` stands in one text the client is told."""
-            dialog = reader.find("Open New App", 16)
+            """That the card has no description, and its name holds `warning` and every text of the card's that has
+            it, so that a reader says it with the name alone."""
+            dialog = card()
             about = dialog and reader.prop(dialog["path"], "Accessible", "Description")
-            having = [n["name"] for n in reader.walk() if warning in n["name"]]
-            return about == "(<''>,)" and len(having) == 1, {"description": about, "told in": having}
+            drawn = [n["name"] for n in reader.walk() if warning in n["name"] and n["path"] != dialog["path"]]
+            return about == "(<''>,)" and dialog["name"].count(warning) == 1 and all(t in dialog["name"] for t in drawn), {"description": about, "name": dialog["name"], "drawn": drawn}
 
         about, surfaces = described(), [n["name"] for n in reader.walk() if n["depth"] == 1]
         check("questions.heard.whose-question-it-is", bool(about) and about == "From Flathub. Published by mail.example, confirmed. The app calls itself Mail." and bool(surfaces) and set(surfaces) == {"Desktop"},
@@ -764,12 +770,7 @@ def heard():
         # is said to be packaged by the source, on one line and with no publisher; a verified maker is named; where
         # the service does not say, or calls the maker confirmed and names nobody, nothing is said of the maker.
         # The switches start as the service says, on here.
-        def texts():
-            """The card's drawn words, as the app's own tree has them: a reader is not told these."""
-            def walk(node):
-                return [re.sub("[\u2068\u2069]", "", str(node.get("label") or "")), *(t for child in node.get("children") or [] for t in walk(child))]
-            return walk(q.d.node("question-card") or {})
-
+        texts = lambda: [re.sub("[\u2068\u2069]", "", n["name"]) for n in reader.walk()]
         both = [{"word": "files", "on": True}, {"word": "notifications", "on": True}]
         cases = [
             ("packaged", {"is_packaged_by_source": True, "source": "Flatport"}, ["Packaged by Flatport"]),
@@ -788,7 +789,7 @@ def heard():
                 time.sleep(1.0)
                 with open(os.path.join(saved, f"question-maker-{case}.png"), "wb") as f:
                     f.write(ask(q.d.ctl, {"cmd": "picture"})["png"])
-            said_of_it = [t for t in seen if (t.startswith(("From ", "Packaged by ", "Published by ")) or "confirmed" in t.lower()) and "The app calls itself" not in t]
+            said_of_it = [t for t in seen if t.startswith(("From ", "Packaged by ", "Published by ")) or "confirmed" in t.lower()]
             check(f"questions.maker.{case}-is-shown", came and said_of_it == lines, {"lines": said_of_it, "texts": seen})
             heard_as = " ".join([*(f"{line}." for line in lines), "The app calls itself Mail."])
             check(f"questions.maker.{case}-is-heard", came and about == heard_as, {"description": about})
@@ -800,7 +801,7 @@ def heard():
         q.service.ask(question("2", q.token(), maker="not_confirmed", publisher=None, risks=["maker-not-confirmed", "unknown-source"], source="", name_from="app"))
         came = q.comes() and q.shown("2")
         about = wait_for(described, 5)
-        check("questions.heard.what-is-warned-of", came and about == "The publisher of this app isn\u2019t confirmed. Where this app comes from isn\u2019t known. Its ID is org.example.Mail. The app calls itself Mail.", {"description": about})
+        check("questions.heard.what-is-warned-of", came and about == "The publisher of this app isn\u2019t confirmed. Where this app comes from isn\u2019t known. Its ID is org.example.Mail. The app calls itself Mail.", {"name": about})
         check("questions.heard.a-warning-is-told-once", *once("Where this app comes from"))
         # A name that holds words of ours: all that is said before it is ours, and says whose the name is.
         q.service.ask(None)
@@ -809,27 +810,29 @@ def heard():
         came = q.comes() and q.shown("3")
         about = wait_for(described, 5)
         check("questions.heard.a-name-is-said-as-the-app-s-own", came and bool(about)
-              and about == "The publisher of this app isn\u2019t confirmed. From Flathub. The app calls itself Mail. Published by example.org, confirmed.", {"description": about})
+              and about == "The publisher of this app isn\u2019t confirmed. From Flathub. The app calls itself Mail. Published by example.org, confirmed.", {"name": about})
 
-        # A copy is open: the note about files is told with the card, and announced once as its switch brings
-        # it back.
+        # A copy is open: the note about files is a text of the card's, of which a reader says it with the card,
+        # and it is announced once as its switch brings it back.
         q.service.ask(None)
         q.goes()
         note = "This app can use your files the next time you open it."
-        noted = lambda e: [sum(kind in l and note in l for l in e.lines) for kind in ("PropertyChange ('accessible-description'", "Announcement")]
+        shown = "can use your files the next time you open it."
+        noted = lambda e: said(e.lines).count(note)
+        drawn = lambda: any(shown in n["name"] for n in reader.walk())
         with reader.events() as e:
             q.service.ask(question("4", q.token(), running=True))
             came = q.comes() and q.shown("4")
             time.sleep(1.5)
-        at_first, with_it = noted(e), wait_for(described, 5)
+        at_first, with_it = noted(e), drawn()
         with reader.events() as e:
             q.d.key(SPACE)
             time.sleep(1.0)
-            without = described()
+            without = drawn()
             q.d.key(SPACE)
             time.sleep(1.0)
-        check("questions.heard.the-note-as-it-comes", came and bool(with_it) and with_it.endswith(f" {note} The app calls itself Mail.") and bool(without) and note not in without
-              and (at_first, noted(e)) == ([0, 0], [0, 1]), {"as the card comes": at_first, "as it comes back": noted(e), "description": with_it, "without files": without})
+        check("questions.heard.the-note-as-it-comes", came and with_it and not without and (at_first, noted(e)) == (0, 1),
+              {"as the card comes": at_first, "as it comes back": noted(e), "drawn": with_it, "without files": without})
 
         # An answer that was not saved.
         q.service.next["Answer"] = "refuse"
@@ -840,8 +843,9 @@ def heard():
             time.sleep(0.1)
         q.d.key(SPACE)
         failed = bool(wait_for(lambda: q.d.node("question-failed"), 5))
-        about = wait_for(lambda: (described() or "").startswith("Not saved. Try again. From Flathub.") and described(), 5)
-        check("questions.heard.what-was-not-saved", failed and bool(about), {"failed": failed, "description": described()})
+        # The failure is announced as an alert of its own; the card's name stays as it was, so nothing says it all again.
+        alert = wait_for(lambda: any(n["name"] == "Not saved. Try again." for n in reader.walk()), 5)
+        check("questions.heard.what-was-not-saved", failed and bool(alert) and "Not saved" not in (described() or ""), {"failed": failed, "alert": bool(alert), "name": described()})
     except (LookupError, RuntimeError) as e:
         check("questions.heard.run", False, {"error": str(e)})
     finally:
