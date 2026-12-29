@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T09:55Z
+updated: 2026-12-29T11:41Z
 parent: T1546
 priority: high
 ---
@@ -102,3 +102,4 @@ Until you delete the file, any program on your Mac can read it, agents included.
   - The source checks pass; the script's rehearsal with throwaway keys ran through.
   - Run 52495570169 rehearses sealing, signing and refusing on the branch.
   - Then: the landing, an image signed by the new keys, the test PC. The old keys go last.
+- 2026-12-29T11:41Z Waits for its rehearsal run, which builds the images with throwaway keys. A fault of the tool on Linux is repaired and goes up when that run has ended.

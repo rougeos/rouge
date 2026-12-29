@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T10:52Z
+updated: 2026-12-29T12:19Z
 parent: T826
 ---
 
@@ -26,3 +26,6 @@ It waits for dev mode's switch and for the network of each person's apps (T2143)
 
 - 2026-12-29T10:33Z started
 - 2026-12-29T10:52Z The first piece is written: a command that makes, runs, stops, lists and removes an environment, its engine seeing only the environment's folders in the person's network. Its test against real Podman is running.
+- 2026-12-29T12:17Z The first piece is built and tested on a Linux machine against real rootless Podman, and its element builds. It is a local commit for the coordinator to read. Rename, changing folders and the interface for apps are the next pieces.
+- 2026-12-29T12:19Z The first piece is written, read and right: environments with a name, an image and folders, made and used by a command. The engine of each sees the system and that environment's folders, nothing else of the person's, and does not start without the person's network.
+  - Tried with real containers on a build machine, not on an image yet. Next: the engine gets a user namespace of its own, and then it goes with the image after 27.

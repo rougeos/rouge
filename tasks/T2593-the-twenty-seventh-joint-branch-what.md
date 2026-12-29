@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T11:05Z
+updated: 2026-12-29T12:00Z
 ---
 
 ## Goal
@@ -19,3 +19,5 @@ The twenty-seventh image of the base brings the desktop's 71st build and what th
 ## Log
 
 - 2026-12-29T11:05Z started
+- 2026-12-29T11:44Z The wait helper is merged and the desktop's pin is at its 71st build; sources fetched. Source checks and element resolution next.
+- 2026-12-29T12:00Z Source checks pass (one timing test failed once on a busy machine and passed alone) and both architectures resolve. No image built; the hosted run is next.

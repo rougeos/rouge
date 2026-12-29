@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T10:36Z
+updated: 2026-12-29T11:44Z
 parent: T1600
 ---
 
@@ -19,12 +19,17 @@ Two things to weigh first: that way also puts the address right, which would und
 
 ## Done when
 
-- [ ] What happens to a mirror that a person has set is decided and written down
-- [ ] A test shows a changed key reaching an account that had the old one, with its apps still updating and a switched-off source still off
-- [ ] The check for keys near their end covers Flathub's, and says when to act
+- [x] What happens to a mirror that a person has set is decided and written down
+- [x] A test shows a changed key reaching an account that had the old one, with its apps still updating and a switched-off source still off
+- [x] The check for keys near their end covers Flathub's, and says when to act
 
 ## Log
 
 - 2026-12-28T19:14Z Flatport's keys now reach accounts that exist with a system update (T1600, c679471ad). The same way is there for Flathub's.
 - 2026-12-29T10:32Z started
 - 2026-12-29T10:36Z Rule proposed and built: only Flathub's key is put right at sign-in, at any address; the entry is never written, so a mirror, a filter and the switch stay, and an account whose key is the image's is left alone.
+- 2026-12-29T11:43Z Committed locally, not pushed: a test with throwaway keys shows the new key reaching an account that had the old one, the switch and the address kept, the app updated; red without the change. The key check names the last day for the new key.
+- 2026-12-29T11:43Z checked: A test shows a changed key reaching an account that had the old one, with its apps still updating and a switched-off source still off
+- 2026-12-29T11:43Z checked: The check for keys near their end covers Flathub's, and says when to act
+- 2026-12-29T11:43Z checked: What happens to a mirror that a person has set is decided and written down
+- 2026-12-29T11:44Z Read, and right. A mirror stays: a system update changes only Flathub's key in an account, never its address, filter or switch (D459). It goes with image 27.
