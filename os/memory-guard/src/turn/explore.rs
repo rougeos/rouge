@@ -1,10 +1,9 @@
-//! Every order of events up to a depth, over a kernel and managers of the
-//! test's own, with what must hold checked after each step. A state that was
+//! Every order of events up to a depth, over a kernel of the test's own, with what must hold checked after each step. A state that was
 //! reached before is not gone on from.
 
 use super::*;
 use crate::cgroups::{Kernel, Unit};
-use crate::guard::{Answer, Guard, Heard, Manager, Verb};
+use crate::guard::Guard;
 use crate::rule::MIB;
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
@@ -149,42 +148,6 @@ impl Kernel for Kern {
     fn set_aside(&self, _: &str) {}
 }
 
-#[derive(Clone, Default)]
-struct Mgr {
-    /// Words told and not answered: number, verb, unit.
-    asked: Vec<(u64, Verb, usize)>,
-    heard: Vec<Heard>,
-    /// The last word told of each unit, which is what its manager ends with.
-    last: [Option<Verb>; 2],
-    told: usize,
-    /// The number of the last word of each unit, and of the last answered.
-    latest: [u64; 2],
-    answered: [u64; 2],
-}
-
-impl Manager for Mgr {
-    fn tell(&mut self, _: u32, verb: Verb, units: Vec<(u64, String)>) {
-        if DIED.get() {
-            return;
-        }
-        for (word, name) in units {
-            let i = PATHS.iter().position(|p| p.ends_with(&name)).unwrap();
-            self.asked.push((word, verb, i));
-            self.last[i] = Some(verb);
-            self.told += 1;
-            self.latest[i] = word;
-            // No more than two of a unit's words are still on their way.
-            while self.asked.iter().filter(|a| a.2 == i).count() > 2 {
-                let old = self.asked.iter().position(|a| a.2 == i).unwrap();
-                self.asked.remove(old);
-            }
-        }
-    }
-    fn heard(&mut self) -> Vec<Heard> {
-        std::mem::take(&mut self.heard)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Ev {
     GoOn,
@@ -195,10 +158,6 @@ enum Ev {
     Room,
     /// Time passes, in milliseconds.
     Wait(u64),
-    /// A manager answers the oldest word of a unit.
-    Done(usize),
-    Gone(usize),
-    Lost(usize),
     NoRead(usize),
     ReadsOnce(usize),
     NoWrite(usize),
@@ -210,15 +169,15 @@ enum Ev {
 }
 
 fn events() -> Vec<Ev> {
-    let mut all = vec![Ev::GoOn, Ev::Short, Ev::Room, Ev::Wait(400), Ev::Wait(1100), Ev::Wait(4800), Ev::Wait(6000), Ev::Wait(31_000), Ev::Die(0), Ev::Die(1), Ev::Die(2)];
+    let mut all = vec![Ev::GoOn, Ev::Short, Ev::Room, Ev::Wait(400), Ev::Wait(1100), Ev::Wait(4800), Ev::Wait(6000), Ev::Wait(61_000), Ev::Die(0), Ev::Die(1), Ev::Die(2)];
     for i in 0..2 {
-        all.extend([Ev::End(i), Ev::Release(i), Ev::Done(i), Ev::Gone(i), Ev::Lost(i), Ev::NoRead(i), Ev::ReadsOnce(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i)]);
+        all.extend([Ev::End(i), Ev::Release(i), Ev::NoRead(i), Ev::ReadsOnce(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i)]);
     }
     all
 }
 
 struct World {
-    core: Core<Mgr, Kern>,
+    core: Core<Kern>,
     at: u64,
     short: bool,
     /// What is being pushed out, and the round it began in.
@@ -237,7 +196,7 @@ impl World {
         for g in &mut fake.group {
             *g = Group { there: true, populated: true, ..Group::default() };
         }
-        let guard = Guard::new(Kern(RefCell::new(fake)), Mgr::default());
+        let guard = Guard::new(Kern(RefCell::new(fake)));
         World { core: Core::new(guard), at: 1000, short: false, pushing: None, let_go: [false; 2], released: [0; 2], ended: [false; 2], held: 0 }
     }
 
@@ -264,14 +223,13 @@ impl World {
             }
         }
         let calls: Vec<(Who, Option<Call>)> = call.into_iter().map(|(w, c)| (w, Some(c))).collect();
-        let told = self.core.guard.manager.told;
         self.fake().did.clear();
         self.core.walk.busy = self.pushing.is_some();
         let (at, available) = (self.at(), if self.short { 400 } else { 4000 } * MIB);
         let turn = self.core.turn(at, fired, &calls, || Some(Reading { available, swap_total: 8000 * MIB, swap_free: 8000 * MIB, ..Reading::default() }));
         let did = self.fake().did.clone();
         let dead = self.fake().dead;
-        let idle = did.is_empty() && self.core.guard.manager.told == told && calls.is_empty();
+        let idle = did.is_empty() && calls.is_empty();
 
         if let (Ev::End(i), Some(reply)) = (ev, turn.replies.first().cloned().flatten()) {
             if reply.get("error").is_none() {
@@ -294,11 +252,6 @@ impl World {
         if dead {
             return Ok(());
         }
-        let new = self.core.guard.manager.told - told;
-        let m = &self.core.guard.manager;
-        if m.asked.iter().rev().take(new).any(|a| a.1 == Verb::Freeze && (self.let_go[a.2] || self.at < self.released[a.2])) {
-            return Err("its manager told to freeze after go on, an end or a sign-out");
-        }
         let round = self.core.guard.round.load(Ordering::Acquire);
         self.pushing = self.pushing.take().filter(|p| p.0 == round);
         if let Some(units) = self.push_of(turn.stop_reclaim, turn.reclaim.as_deref()) {
@@ -312,11 +265,8 @@ impl World {
         for i in 0..2 {
             self.ended[i] &= groups[i].populated || self.core.guard.ends(IDS[i]);
         }
-        if self.core.guard.units().iter().map(index).any(|i| groups[i].there && !groups[i].frozen && !self.core.guard.starting(IDS[i]) && !groups[i].no_read) {
+        if self.core.guard.units().iter().map(index).any(|i| groups[i].there && !groups[i].frozen && !groups[i].no_read) {
             return Err("shown as paused though its file does not say so");
-        }
-        if self.core.guard.units().iter().map(index).any(|i| groups[i].there && self.core.guard.manager.last[i] == Some(Verb::Thaw) && !self.core.guard.starting(IDS[i])) {
-            return Err("shown as paused though its manager was last told to thaw it");
         }
         if let Some((_, units)) = &self.pushing {
             if units.iter().any(|i| groups[*i].there && (!groups[*i].frozen || self.let_go[*i] || self.at < self.released[*i])) {
@@ -351,10 +301,6 @@ impl World {
             if g.there && g.frozen && !listed {
                 return Err("frozen and not in the list");
             }
-            let m = &self.core.guard.manager;
-            if g.there && !g.no_read && m.latest[i] > m.answered[i] && !self.core.guard.holds_id(IDS[i]) {
-                return Err("forgotten before its manager answered");
-            }
         }
         Ok(())
     }
@@ -386,22 +332,6 @@ impl World {
             }
             Ev::Wait(ms) => {
                 self.at += ms;
-                self.turn(false, None, ev)?;
-            }
-            Ev::Done(i) | Ev::Gone(i) | Ev::Lost(i) => {
-                let m = &mut self.core.guard.manager;
-                let Some(n) = m.asked.iter().position(|a| a.2 == i) else { return Ok(false) };
-                let (word, ..) = m.asked.remove(n);
-                let answer = match ev {
-                    Ev::Done(_) => Answer::Done,
-                    Ev::Gone(_) => Answer::Gone,
-                    _ => Answer::Lost,
-                };
-                m.heard.push(Heard { uid: UIDS[i], word, answer });
-                if answer != Answer::Lost {
-                    m.answered[i] = m.answered[i].max(word);
-                }
-                self.at += 10;
                 self.turn(false, None, ev)?;
             }
             Ev::NoRead(i) | Ev::ReadsOnce(i) | Ev::NoWrite(i) | Ev::NoKill(i) | Ev::Empty(i) | Ev::Vanish(i) => {
@@ -437,24 +367,15 @@ impl World {
         DIED.set(false);
         let mut fake = self.fake().clone();
         (fake.fuse, fake.dead) = (None, false);
-        let mut guard = Guard::new(Kern(RefCell::new(fake)), self.core.guard.manager.clone());
-        guard.manager.heard.clear();
-        guard.manager.asked.clear();
+        let mut guard = Guard::new(Kern(RefCell::new(fake)));
         let _ = guard.recover(self.at());
         self.core = Core::new(guard);
-        // Words that the dead service had under way are lost with it.
-        for i in 0..2 {
-            if !self.core.guard.holds_id(IDS[i]) {
-                let m = &mut self.core.guard.manager;
-                m.answered[i] = m.latest[i];
-            }
-        }
         (self.pushing, self.held, self.let_go, self.released, self.ended) = (None, 0, [false; 2], [0; 2], [false; 2]);
         Ok(())
     }
 
     /// When failures stop and time passes, all that is wanted running is,
-    /// in its file and in its manager, and nothing is left over.
+    /// and nothing is left over.
     fn settles(&self) -> Result<(), &'static str> {
         let mut w = self.copy();
         for g in &mut w.fake().group {
@@ -468,18 +389,11 @@ impl World {
             for g in &mut w.fake().group {
                 g.populated &= !g.dead || g.frozen;
             }
-            for i in 0..2 {
-                w.step(Ev::Done(i))?;
-                w.step(Ev::Done(i))?;
-            }
-            w.step(Ev::Wait(31_000))?;
+            w.step(Ev::Wait(61_000))?;
         }
         let f = w.fake();
         if f.group.iter().any(|g| g.there && g.frozen) {
             return Err("left frozen for good");
-        }
-        if (0..2).any(|i| f.group[i].there && w.core.guard.manager.last[i] == Some(Verb::Freeze)) {
-            return Err("its manager is left holding it frozen");
         }
         if f.list.as_deref().is_some_and(|l| !l.is_empty()) || !w.core.guard.idle() {
             return Err("something is kept for good");
@@ -490,16 +404,8 @@ impl World {
     fn fingerprint(&self) -> u64 {
         let mut h = DefaultHasher::new();
         let f = self.fake();
-        let m = &self.core.guard.manager;
-        let mut words: Vec<u64> = m.asked.iter().map(|a| a.0).chain(self.core.guard.words()).collect();
-        words.sort_unstable();
-        words.dedup();
-        let rank: BTreeMap<u64, usize> = words.iter().enumerate().map(|(i, w)| (*w, i)).collect();
         (f.group, &f.list, f.fuse).hash(&mut h);
-        m.asked.iter().map(|a| (rank[&a.0], a.1 == Verb::Freeze, a.2)).collect::<Vec<_>>().hash(&mut h);
-        m.last.map(|v| v.map(|v| v == Verb::Freeze)).hash(&mut h);
-        [0, 1].map(|i| m.latest[i] > m.answered[i]).hash(&mut h);
-        self.core.fingerprint(self.at(), &rank).hash(&mut h);
+        self.core.fingerprint(self.at()).hash(&mut h);
         let left = |t: u64| t.saturating_sub(self.at);
         (self.short, self.pushing.as_ref().map(|p| &p.1), self.let_go, self.ended, left(self.held), self.released.map(left)).hash(&mut h);
         h.finish()
@@ -574,6 +480,6 @@ fn every_order_from_a_pause() {
 /// Deeper, with one person's unit only.
 #[test]
 fn every_order_for_one_unit() {
-    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::Done(1) | Ev::Gone(1) | Ev::Lost(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1))).collect();
+    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1))).collect();
     must_hold(&[Ev::Short], &one, 5);
 }

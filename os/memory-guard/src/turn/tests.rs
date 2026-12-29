@@ -4,28 +4,18 @@
 use super::*;
 use crate::cgroups::fake::{self, file, unit};
 use crate::cgroups::MOST_UNITS;
-use crate::guard::Verb;
 use crate::rule::MIB;
-
-struct Quiet;
-
-impl Manager for Quiet {
-    fn tell(&mut self, _: u32, _: Verb, _: Vec<(u64, String)>) {}
-    fn heard(&mut self) -> Vec<crate::guard::Heard> {
-        Vec::new()
-    }
-}
 
 const A: &str = "app.slice/a.scope";
 const B: &str = "app.slice/b.scope";
 const C: &str = "app.slice/c.scope";
 
-fn core(name: &str, units: &[&str]) -> Core<Quiet> {
+fn core(name: &str, units: &[&str]) -> Core {
     let tree = fake::tree(name);
     for u in units {
         unit(&tree, 1000, u, 10);
     }
-    Core::new(Guard::new(Host { tree, list: crate::cgroups::test_dir(name).join("frozen") }, Quiet))
+    Core::new(Guard::new(Host { tree, list: crate::cgroups::test_dir(name).join("frozen") }))
 }
 
 fn ms(n: u64) -> Duration {
@@ -40,7 +30,7 @@ fn me(call: Call) -> [(Who, Option<Call>); 1] {
     [(Who::Person { uid: 1000, session: "1".into() }, Some(call))]
 }
 
-fn frozen(c: &Core<Quiet>, path: &str) -> String {
+fn frozen(c: &Core, path: &str) -> String {
     file(&c.guard.kernel.tree, 1000, path, "cgroup.freeze")
 }
 
@@ -52,13 +42,13 @@ fn ending_the_last_unit_does_not_freeze_it_again() {
     let t = c.turn(ms(2000), true, &me(Call::End(id)), || panic!("old figures, or new ones in the same turn"));
     assert!(!c.guard.paused());
     assert!(t.stop_reclaim && t.reclaim.is_none());
-    assert!(t.wait <= ms(1000), "the manager has a second to thaw it in");
+    // Thawed, then killed, in the turn of the order.
+    assert_eq!((file(&c.guard.kernel.tree, 1000, A, "cgroup.kill").as_str(), frozen(&c, A).as_str()), ("1", "0"));
     // The dying unit still has its processes, and room is not back yet.
     assert!(c.turn(ms(2100), false, &[], || low(400)).reclaim.is_none());
     assert!(!c.guard.paused());
-    // Ended when its manager had its time, and not paused again.
     assert!(c.turn(ms(3100), false, &[], || low(400)).reclaim.is_none());
-    assert_eq!((file(&c.guard.kernel.tree, 1000, A, "cgroup.kill").as_str(), frozen(&c, A).as_str()), ("1", "0"));
+    assert_eq!(frozen(&c, A), "0");
 }
 
 #[test]
@@ -77,14 +67,14 @@ fn going_on_pauses_again_only_on_a_new_reading_under_half_the_limit() {
 }
 
 /// Person 1000 with A and B, person 1001 with C, all paused.
-fn two_people(name: &str) -> Core<Quiet> {
+fn two_people(name: &str) -> Core {
     let mut c = core(name, &[A, B]);
     unit(&c.guard.kernel.tree, 1001, C, 10);
     c.turn(ms(1000), false, &[], || low(400));
     c
 }
 
-fn others(c: &Core<Quiet>) -> String {
+fn others(c: &Core) -> String {
     file(&c.guard.kernel.tree, 1001, C, "cgroup.freeze")
 }
 
@@ -93,7 +83,7 @@ fn only_the_account_service_releases_and_it_does_nothing_else() {
     let mut c = two_people("release-who");
     let t = c.turn(ms(1100), false, &me(Call::Release(1001)), || None);
     assert_eq!(t.replies[0], Some(server::error("NotAllowed")));
-    assert!(t.released.is_empty() && !t.stop_reclaim);
+    assert!(t.signed_out.is_empty() && !t.stop_reclaim);
     assert_eq!(others(&c), "1");
     for call in [Call::Resume, Call::End(1), Call::Watch { more: false }] {
         let t = c.turn(ms(1200), false, &[(Who::Accounts, Some(call))], || None);
@@ -107,7 +97,7 @@ fn a_release_thaws_that_person_only_and_the_last_one_ends_the_pause() {
     let mut c = two_people("release");
     let release = |uid| [(Who::Accounts, Some(Call::Release(uid)))];
     let t = c.turn(ms(1100), false, &release(1000), || None);
-    assert_eq!(t.released, [(0, 1000)]);
+    assert_eq!(t.signed_out, [1000]);
     assert_eq!((frozen(&c, A), frozen(&c, B), others(&c)), ("0".into(), "0".into(), "1".into()));
     assert!(c.guard.paused());
     // What is pushed out begins again, with the rest only.
@@ -196,12 +186,12 @@ fn a_list_left_behind_is_thawed_and_a_damaged_one_kept_aside() {
     let (tree, list) = (c.guard.kernel.tree.root.clone(), c.guard.kernel.list.clone());
     let text = std::fs::read_to_string(&list).unwrap() + "not a line\n";
     std::fs::write(&list, &text).unwrap();
-    let mut next = Guard::new(Host { tree: crate::cgroups::Tree { root: tree }, list: list.clone() }, Quiet);
+    let mut next = Guard::new(Host { tree: crate::cgroups::Tree { root: tree }, list: list.clone() });
     next.recover(ms(2000)).unwrap();
     assert_eq!(frozen(&c, A), "0");
     assert_eq!(std::fs::read_to_string(list.with_extension("bad")).unwrap(), text);
     // One that is there and cannot be read is not written over.
-    std::fs::remove_file(&list).unwrap();
+    assert!(!list.exists(), "all of it is thawed");
     std::fs::create_dir(&list).unwrap();
     assert!(next.recover(ms(3000)).is_err());
 }
@@ -218,8 +208,7 @@ fn a_stop_tries_a_thaw_that_failed_once_more() {
     std::fs::write(&file_of, "1\n").unwrap();
     c.guard.settle(ms(1200));
     assert_eq!(frozen(&c, A), "0");
-    // Its manager has not answered: the list keeps it for the next start.
-    assert!(std::fs::read_to_string(&c.guard.kernel.list).unwrap().contains(A));
+    assert!(!c.guard.kernel.list.exists(), "nothing is left to thaw");
 }
 
 #[test]

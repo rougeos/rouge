@@ -17,27 +17,29 @@ The traces in `src/rule/` are readings recorded in trials; the unit tests replay
 
 ## Pausing
 
-Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every signed-in person is frozen, largest first: by its `cgroup.freeze`, then through the person's service manager (`FreezeUnit`). Never a slice. Units that appear while paused are frozen the same way. 512 of a person's at most.
+Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every signed-in person is frozen, largest first, by its `cgroup.freeze` alone: the person's service manager is told nothing. Never a slice. Units that appear while paused are frozen the same way. 512 of a person's at most.
 
-`src/guard.rs` keeps one table. An entry says what is wanted of a unit (paused, running or ended) and what is known of it (its file, its group, the last word to its manager and whether that was answered). "Go on", an end, a sign-out and an answer change only these; one function compares them and does what is next.
+`src/guard.rs` keeps one table. An entry says what is wanted of a unit (paused, running or ended) and what is known of it (its file, its group). "Go on", an end and a sign-out change only what is wanted; one function compares the two and does what is next.
 
 | Wanted | What is done until it is so |
 | --- | --- |
-| paused | Its file written, its manager told. One that its manager will not freeze is starting: let get on, 5 s at a time, 30 s in all |
-| running | Its file thawed and its manager told, tried again after 5 s where that failed |
-| ended | Its manager thaws it first (1 s at most; at once on "go on" or a sign-out), so that a unit with a fixed name can be started again; then `cgroup.kill`. A kill that fails leaves it running, and an empty group is not killed |
+| paused | Its file written |
+| running | Its file thawed, tried again after 5 s where that failed |
+| ended | Its file thawed, then `cgroup.kill`. A kill that fails leaves it running, and an empty group is not killed |
 
-A unit leaves the table when its group is gone, or when its file reads thawed and its manager has answered the thaw.
+A unit leaves the table when its group is gone, or when it is not wanted paused and its file reads thawed.
+
+A service manager does not know that a unit is paused, so it does not refuse to stop or restart one: the unit is then ended after its stop timeout, with no chance to save. Whoever stops an app in an orderly way has it thawed first, as End, a sign-out (`Release`) and the guard's own end do.
 
 The list in `/run/rouge-memory/frozen` is the table, written before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out. A list that cannot be read is not written over; one with a damaged line is kept beside it as `frozen.bad`.
 
-Each person's manager is told by a small process of its own (`rouge-memory tell UID`), which runs wholly as that person, with 8 MiB for its data, first in line for the out of memory killer, 5 s for a line and 20 s for a batch. The guard reads nothing from a person's bus. (It does load libsystemd, to ask logind about sessions.)
+The guard speaks to no person's bus. (It loads libsystemd to ask logind about sessions.)
 
 ## Pushing memory out
 
 Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit that gives nothing back, by its own figures against what zram took, is left. While memory is short and units are paused, it is tried again. The state says `enough: false` only while memory is still short (under 1 GiB available) and pushing out cannot help just now: no swap is left to spare, or a walk over these very units, less than 30 s ago, got nothing back from any.
 
-`src/turn/explore.rs` tries every order of events, to a depth, over a kernel and managers of the test's own, and checks after each what must hold.
+`src/turn/explore.rs` tries every order of events, to a depth, over a kernel of the test's own, and checks after each what must hold.
 
 ## What pausing adds
 
@@ -85,16 +87,15 @@ The service runs as root. Only watching it has no capability, writes nothing but
 | It keeps | Why |
 | --- | --- |
 | `CAP_DAC_OVERRIDE` | `cgroup.freeze`, `cgroup.kill` and `memory.reclaim` of a person's units are that person's files |
-| `CAP_SETUID`, `CAP_SETGID` | The process that speaks to a person's manager becomes that person, for good |
 
-Its loop runs before ordinary programs (`SCHED_FIFO` 1, set by the unit; the threads that talk to managers and push memory out do not). A loop that spun would take one processor, of which the kernel keeps 5 % for everything else.
+Its loop runs before ordinary programs (`SCHED_FIFO` 1, set by the unit; the thread that pushes memory out does not). A loop that spun would take one processor, of which the kernel keeps 5 % for everything else.
 
 Who can reach the desktop's socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader is closed before anything is read. The account service's socket is apart, so that no one stands in front of a sign-out there. Refusals are logged once in a hundred. A program that connects without end does not keep the loop awake: after eight callers were turned away in one go, the desktop's socket is not looked at for 50 ms; the account service's socket and the open connections go on.
 
 | From | To it | Through it |
 | --- | --- | --- |
 | A hostile app (sandboxed) | Nothing: no socket. It can use memory until the guard pauses, as any app can | Nothing |
-| A hostile program of the person | It can fill its own control groups with units and links. Paths are opened from the person's manager's folder downwards with `openat2`, following no link and crossing no mount; a unit is acted on only while its control group is the one that was listed; the walk is bounded in depth and in number. A unit's name is data: an argument of a D-Bus call, never part of a command line, and only an app's id from it goes to the journal. What answers in a bus's place is read by that person's own process alone: it can fill or stop that one and no other. A bus that does not answer delays the telling of its own person only, and delays no freezing | By D183 it is the person: it can thaw its own units, and it can act as the session's leader only by being it |
+| A hostile program of the person | It can fill its own control groups with units and links. Paths are opened from the person's manager's folder downwards with `openat2`, following no link and crossing no mount; a unit is acted on only while its control group is the one that was listed; the walk is bounded in depth and in number. A unit's name is data: it is never part of a command line, and only an app's id from it goes to the journal | By D183 it is the person: it can thaw its own units, and it can act as the session's leader only by being it |
 | Another person's program | Their connections are their own session's | It sees one line with a size for other people, never a name. `End` refuses a unit that is not the caller's. `Resume` thaws everybody's: that is the one thing it can do to another person, and it pauses again if memory stays short |
 
 When it cannot tell, it refuses the caller and pauses nothing: a reading that fails is not a shortage, and a list that cannot be written freezes nothing.

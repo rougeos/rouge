@@ -5,7 +5,7 @@
 
 use crate::cgroups::{Host, Kernel};
 use crate::cgroups::Unit;
-use crate::guard::{self, Guard, Manager};
+use crate::guard::{self, Guard};
 use crate::journal::{self, Journal};
 use crate::reclaim;
 use crate::rule::{Event, Judge, Over, Reading};
@@ -32,8 +32,8 @@ pub struct Walk {
 }
 
 #[derive(Clone)]
-pub struct Core<M, K = Host> {
-    pub guard: Guard<M, K>,
+pub struct Core<K = Host> {
+    pub guard: Guard<K>,
     judge: Judge,
     journal: Journal,
     swept: Duration,
@@ -56,9 +56,8 @@ pub struct Core<M, K = Host> {
 pub struct Turn {
     /// An answer for each call that has one now, in the calls' order.
     pub replies: Vec<Option<Value>>,
-    /// Who is signing out, each with the index of the call: that answer
-    /// waits until their manager has heard.
-    pub released: Vec<(usize, u32)>,
+    /// Who is signing out: their connections are closed.
+    pub signed_out: Vec<u32>,
     pub stop_reclaim: bool,
     /// Units whose memory to push out.
     pub reclaim: Option<Vec<Unit>>,
@@ -68,8 +67,8 @@ pub struct Turn {
     pub wait: Duration,
 }
 
-impl<M: Manager, K: Kernel> Core<M, K> {
-    pub fn new(guard: Guard<M, K>) -> Self {
+impl<K: Kernel> Core<K> {
+    pub fn new(guard: Guard<K>) -> Self {
         let zero = Duration::ZERO;
         Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default() }
     }
@@ -82,7 +81,7 @@ impl<M: Manager, K: Kernel> Core<M, K> {
     /// `fired`: the pressure trigger did. `read` is asked for a reading only
     /// when a look is due.
     pub fn turn(&mut self, at: Duration, fired: bool, calls: &[(Who, Option<Call>)], read: impl FnOnce() -> Option<Reading>) -> Turn {
-        let mut turn = Turn { replies: Vec::new(), released: Vec::new(), stop_reclaim: false, reclaim: None, enough: true, wait: Duration::ZERO };
+        let mut turn = Turn { replies: Vec::new(), signed_out: Vec::new(), stop_reclaim: false, reclaim: None, enough: true, wait: Duration::ZERO };
         let was = self.guard.paused();
         self.guard.tick(at);
         if fired {
@@ -131,7 +130,7 @@ impl<M: Manager, K: Kernel> Core<M, K> {
                     // journal have to see that it arrived.
                     note!("uid {uid} is signing out: theirs is thawed and left alone");
                     self.guard.release(*uid, at);
-                    turn.released.push((index, *uid));
+                    turn.signed_out.push(*uid);
                     done(Over::SignedOut, self.guard.paused());
                     Some(json!({"parameters": {}}))
                 }
@@ -184,7 +183,7 @@ impl<M: Manager, K: Kernel> Core<M, K> {
         // The push: stopped where one of its units is no longer there to be
         // pushed, and begun with what is, also while short, unless a walk
         // found just now that they give nothing.
-        let units = self.guard.frozen();
+        let units = self.guard.units();
         let mut ids: Vec<u64> = units.iter().map(|u| u.id).collect();
         ids.sort_unstable();
         // With fewer units than the walk found nothing new can be given.
@@ -216,9 +215,9 @@ impl<M: Manager, K: Kernel> Core<M, K> {
     }
 
     #[cfg(test)]
-    pub fn fingerprint(&self, at: Duration, rank: &std::collections::BTreeMap<u64, usize>) -> String {
+    pub fn fingerprint(&self, at: Duration) -> String {
         let ago = |t: Duration| at.saturating_sub(t).min(BELIEVED).as_millis();
-        format!("{}|{}|{:?} {} {} {} {} {} {:?}", self.guard.fingerprint(at, rank), self.judge.fingerprint(at), self.figures, self.available, self.no_swap, ago(self.swept), ago(self.pushed), ago(self.calm), self.pushing)
+        format!("{}|{}|{:?} {} {} {} {} {} {:?}", self.guard.fingerprint(at), self.judge.fingerprint(at), self.figures, self.available, self.no_swap, ago(self.swept), ago(self.pushed), ago(self.calm), self.pushing)
     }
 }
 

@@ -131,8 +131,8 @@ def t_memory():
 MG1_CHECKS = """
 account signed-in image-pausing-files image-pauses desktop-keeps-memory oomd-later shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
 shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
-paused-and-listed frozen-not-ended says-pausing loop-first-in-line manager-answers manager-refuses-a-stop
-pushed-out rename-refused others-stay-paused held-ready held-answered enough-at-first enough-in-the-end
+paused-and-listed frozen-not-ended says-pausing loop-first-in-line manager-answers
+pushed-out rename-refused held-ready held-answered enough-at-first enough-in-the-end
 password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
 stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
 """.split()
@@ -144,8 +144,8 @@ def t_memory_guard():
     crit = ("as the image has it, rouge-memory pauses, keeps the desktop 700 MiB and systemd-oomd acts later; without "
             "the drop-ins, as an image without the desktop, it watches with no capability and no socket, writes to the "
             "journal when it would pause apps and freezes nothing; pausing, a program that takes all memory is paused and not ended, "
-            "the person's manager answers and refuses to stop it, its memory is pushed out and its group cannot be "
-            "renamed, another person's programs do not end the pause, a password is checked in under 5 s, End gives its "
+            "the person's manager answers, its memory is pushed out and its group cannot be "
+            "renamed, a password is checked in under 5 s, End gives its "
             "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "
             "when the service is killed or stopped, and a sign-out while paused ends in under 10 s")
     d = overlay("MG1")

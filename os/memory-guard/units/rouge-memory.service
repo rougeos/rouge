@@ -6,7 +6,7 @@
 # desktop (os/memory-guard/README.md).
 #
 # It runs as root, not as a user of its own: pausing means writing files of
-# people's control groups and speaking to their service managers.
+# people's control groups.
 [Unit]
 Description=Memory guard
 After=dev-zram0.swap
@@ -29,11 +29,8 @@ RuntimeDirectoryPreserve=yes
 OOMScoreAdjust=-900
 MemoryMax=64M
 MemorySwapMax=0
-# Its loop, the thread that pushes memory out, and for each person whose
-# manager has something to be told a thread and the process that speaks to
-# that person's bus (so that one that does not answer holds up that person
-# only): room for many people signed in at once.
-TasksMax=64
+# Its loop and the thread that pushes memory out, with room.
+TasksMax=8
 UMask=0077
 CapabilityBoundingSet=
 AmbientCapabilities=
