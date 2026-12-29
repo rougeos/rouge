@@ -1,0 +1,58 @@
+// Every page and state of the installer on the canvas, over a fake of its controller. The disks are made up.
+import { entry } from "@rouge-kit/canvas";
+import { WindowFrame } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
+import { fake, Fakes } from "@rouge-kit/react";
+import type { InstallerDisk, InstallState } from "@rouge-kit/system/installer";
+import { DiskRow } from "./diskRow.tsx";
+import { Installer } from "./installer.tsx";
+import { InstallerPage as Page } from "./installerPage.tsx";
+import { useInstaller, type InstallerPage } from "./useInstaller.ts";
+
+//
+// Constants.
+//
+
+const OPTIONS = { group: "Desktop/Installer", size: [768, 648], padding: 24, background: "sunken" } as const;
+
+const disk = (id: number, more: Partial<InstallerDisk>): InstallerDisk =>
+  ({ id, model: "Empty disk", serial: `S${id}`, sizeBytes: 512_000_000_000, verdict: "erase", holds: [], note: undefined, ...more });
+
+const WINDOWS = disk(12, { model: "Disk with other systems", verdict: "erase_named", holds: ["windows", "linux"], sizeBytes: 1_000_000_000_000 });
+const SHARED = disk(15, { verdict: "erase_shared", holds: ["lvm"], note: { code: "set", names: { kind: "LVM" }, sentence: "" } });
+const SMALL = disk(13, { model: "Small stick", verdict: "not_offered", sizeBytes: 16_000_000_000, note: { code: "too_small", names: { needed_bytes: "64000000000" }, sentence: "" } });
+
+const running = (more: Partial<InstallState>): InstallState =>
+  ({ state: "running", plan: undefined, step: "copying", percent: undefined, note: undefined, isDiskUntouched: false, shouldStartWindows: false, ...more });
+
+const plan = (one: InstallerDisk) => ({ plan: "1", disk: one, windows: [], shouldStartWindows: false });
+
+//
+// Entries.
+//
+
+const page = (title: string, shown: InstallerPage) => entry(title, () => (
+  <Fakes fakes={[fake(useInstaller, () => ({ page: shown, choosing: undefined, choose: () => {}, back: () => {}, start: () => {}, restart: () => {} }))]}>
+    <Installer />
+  </Fakes>
+), OPTIONS);
+
+export const Looking = page("Looking", { is: "looking" });
+export const Lost = page("The service does not answer", { is: "lost" });
+export const Refused = page("Refused: no security chip", { is: "refused", note: { code: "no_chip", names: {}, sentence: "" }, shouldStartWindows: false });
+export const Welcome = page("First page, then the disks", { is: "disks", disks: [disk(11, {}), WINDOWS, SHARED, SMALL], hasChanged: false, note: undefined, shouldStartWindows: false });
+// The page behind the first one, which a picture cannot press its way to.
+export const Disks = entry("The disks", () => (
+  <WindowFrame title={t`Install Rouge`} width={720} height={600}>
+    <Page testID="installer-disks" title={t`Where should Rouge go?`}>
+      {[disk(11, {}), WINDOWS, SHARED, SMALL].map(one => <DiskRow key={one.id} disk={one} isBusy={false} onChoose={() => {}} />)}
+    </Page>
+  </WindowFrame>
+), OPTIONS);
+export const Blocked = page("A disk that needs more first", { is: "blocked" });
+export const Question = page("The last question", { is: "confirm", plan: plan(WINDOWS), isStarting: false });
+export const Shared = page("The last question: a disk of a set", { is: "confirm", plan: plan(SHARED), isStarting: false });
+export const Checking = page("Checking the stick", { is: "running", state: running({ step: "checking", percent: 40 }) });
+export const Copying = page("Copying", { is: "running", state: running({}) });
+export const Installed = page("Installed", { is: "ended", state: running({ state: "installed", step: undefined, shouldStartWindows: true }) });
+export const Failed = page("Failed after the disk was erased", { is: "ended", state: running({ state: "failed", step: undefined, note: { code: "copying", names: {}, sentence: "" } }) });
