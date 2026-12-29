@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T13:05Z
-blocked: Repeat the Files keyboard route with the desktop 72 binaries, then listen on the first image with D478 speech. Check the new Linux list role, Shift selection, folder counts, the Back shortcut and focus.
+updated: 2026-12-29T14:17Z
+blocked: Waiting for Kit T2623 and the installed T2423 reader. Recheck Shift selection, folder counts, Back, Rename and focus with actual speech.
 parent: T118
 ---
 
@@ -83,3 +83,12 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-29T13:05Z Kit T2607 is in the desktop 72 candidate at 98b52d0e38. Checked the two revised Files test lines against IconGrid. Linux exposes the view as a list with options and macOS keeps the grid.
   - Kit’s Orca 50.3 trial heard the name and position on entry and arrow presses, and the selected segment on Space. Extending with Shift is still silent. Repeat the actual Files route with the matching desktop build and retain the one-row and five-row counts.
 - 2026-12-29T13:05Z blocked: Repeat the Files keyboard route with the desktop 72 binaries, then listen on the first image with D478 speech. Check the new Linux list role, Shift selection, folder counts, the Back shortcut and focus.
+- 2026-12-29T14:10Z unblocked: Desktop 72 is on main. Its Files, Kit, desktop and package trees match the pushed joint revision. The T2607 Linux list and option roles are ready for an Orca keyboard check.
+- 2026-12-29T14:10Z Repeat the hosted arm64 keyboard route on desktop 72, including Shift selection and one-row and five-row folders after Back. The job has its own seat, generated files and no speech server. Installed speech remains separate.
+- 2026-12-29T14:10Z Hosted arm64 job 52538113108 is using the matching native module from 52532393984. It verifies the Files and Kit tree IDs and both package manifests against 5d1470103d before launch.
+- 2026-12-29T14:16Z Desktop 72 on hosted arm64, job 52538113108. The two Files walks completed 36 and 17 steps in 119 and 71 seconds. Captured Orca speech requests on an isolated seat, with generated files and no speech server.
+  - Large Icons announced Home, three items and Study when selected and on return by Tab. Right announced Readme.txt. Shift+Left selected both items in Files and AT-SPI but Orca said nothing. Left alone announced Change.
+  - Orca reported three rows on both first visits to the one-file folder and on all three visits to the five-file folder. It got one row right on a later visit. Back by Ctrl+[ and the toolbar worked. Alt+Left stayed on Echo. Rename and Escape both announced the expected item.
+- 2026-12-29T14:16Z blocked: Waiting for the installed reader with D478 speech in T2423. Listen for multi-selection in Large Icons, folder counts after navigation, Back, Rename and focus in the shipping app.
+- 2026-12-29T14:17Z Kit opened T2623 for Shift selection and the stale counts in five of six folder visits. Repeat both routes when that change lands.
+- 2026-12-29T14:17Z blocked: Waiting for Kit T2623 and the installed T2423 reader. Recheck Shift selection, folder counts, Back, Rename and focus with actual speech.
