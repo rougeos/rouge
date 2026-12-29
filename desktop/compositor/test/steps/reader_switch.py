@@ -60,10 +60,11 @@ def bus_with(hc):
             return [member for member, unit, _ in self.orders[since:] if unit == UNIT]
 
         def serve(self, conn):
-            # (A compositor that ends with something of ours unread resets the connection.)
+            # (A compositor that ends with something of ours unread resets the connection, and one that has ended
+            # takes no answer.)
             try:
                 self.talks(conn)
-            except ConnectionResetError:
+            except ConnectionError:
                 pass
 
         def talks(self, conn):
