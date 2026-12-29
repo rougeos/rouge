@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T15:00Z
+updated: 2026-12-29T18:39Z
 ---
 
 ## Goal
@@ -134,3 +134,7 @@ The dialog's look goes to the owner (its pictures are of 2026-12-29).
 - 2026-12-29T11:54Z assigned: kit-coordinator
 - 2026-12-29T14:08Z The question about a disk in use names its app on main now (72nd, 5d1470103d). Left: files, ports and devices in the framework's own error dialog.
 - 2026-12-29T15:00Z The trial with real disks (T2031, stage B) ran on the desktop's 71st version. It saw a disk ejected although the person had said no in the app's question and closed the window by hand: that is the fault repaired in the 72nd. To be seen again on image 28. A second finding, the app's question behind Files, is T2630.
+- 2026-12-29T18:38Z Tried on image 28 by the Apps coordinator, in a virtual machine on arm64 (T2031): the fault of the trial before is gone.
+  - After Cancel in the app's question and its window closed by hand, twice, no new eject was asked and the disk stayed mounted for 45 seconds. The desktop said that nothing uses it any more, and waited.
+  - Left: files, ports and devices in the framework's own error dialog.
+- 2026-12-29T18:39Z Correction: the trial on image 28 was run by the OS coordinator's side; the Apps coordinator read its pictures, times, journal and disk events.
