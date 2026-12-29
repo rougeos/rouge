@@ -413,6 +413,8 @@ def step(hc, renderer, target, work):
         f5()
         hc.wait_for(lambda: bus.of(since)[2:] == ["RestartUnit"])
 
+        say(all(unit == UNIT for _, unit, _ in bus.orders), "on the open desktop nothing but the reader's unit is ordered")
+
         # The lock. The stop is ordered as the screen locks, and nothing is started under it.
         since = len(bus.orders)
         hc.told_to(ctl, {"cmd": "lock"})
@@ -424,6 +426,8 @@ def step(hc, renderer, target, work):
         on = reads(True)
         time.sleep(0.5)
         say(off and on and bus.of(since) == ["StopUnit"], f"at the locked screen the keys change the wish and start nothing: {off}, {on}, {bus.of(since)}")
+        voice = ("StartUnit", "speech-dispatcher.socket", "replace")
+        say(hc.wait_for(lambda: voice in bus.orders), f"and the voice's socket is started for what is said there: {bus.orders[since:]}")
         hc.told_to(ctl, {"cmd": "unlock"})
         say(hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "open") and ordered(since, "StopUnit", "RestartUnit"),
             f"the unlock starts it again: {bus.of(since)}")

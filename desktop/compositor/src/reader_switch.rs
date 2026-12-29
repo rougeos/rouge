@@ -130,6 +130,10 @@ impl Switch {
         self.is_enabled
     }
 
+    pub fn is_nobodys(&self) -> bool {
+        self.is_nobodys
+    }
+
     pub fn is_on(&self) -> bool {
         self.is_wanted && !self.is_given_up
     }
@@ -222,6 +226,7 @@ impl Comp {
         if was != is_on {
             tracing::info!("the screen reader is {}", if is_on { "on" } else { "off" });
             self.feed_update();
+            self.voice_says_reader();
         }
         self.reader_switch_settle();
     }

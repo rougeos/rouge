@@ -27095,6 +27095,121 @@ KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm;'", (*range(16, 26), *range(30, 39),
 BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER, CAPS = 14, 28, 1, 29, 42, 125, 58
 
 
+class Voice:
+    """The voice's stand-in (voice.rs): a server that speaks its protocol (SSIP) and keeps every byte that it is
+    told (`told`). `mode`: ok; hang (takes the connection and no more); drip (an answer a byte at a time, for
+    ever); close; nonsense; flood; no (every request refused)."""
+
+    def __init__(self, path):
+        self.path, self.mode, self.conns, self.held = path, "ok", [], threading.Event()
+        self.held.set()
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        self.listener.listen(8)
+        threading.Thread(target=self.accepts, daemon=True).start()
+
+    def accepts(self):
+        while True:
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            one = {"mode": self.mode, "asked": [], "texts": [], "bytes": bytearray(), "came": time.monotonic(), "gone": None, "conn": conn}
+            self.conns.append(one)
+            threading.Thread(target=self.serve, args=(one,), daemon=True).start()
+
+    def serve(self, one):
+        conn, mode = one["conn"], one["mode"]
+
+        def lines():
+            left = b""
+            while got := conn.recv(4096):
+                one["bytes"] += got
+                *whole, left = (left + got).split(b"\n")
+                yield from whole
+
+        try:
+            if mode == "close":
+                conn.close()
+                return
+            if mode == "hang":
+                for _ in lines():  # it reads to see the other end go, and answers nothing
+                    pass
+                return
+            text = None
+            for line in lines():
+                line = line.decode(errors="replace").removesuffix("\r")
+                if text is not None:
+                    if line != ".":
+                        text.append(line[1:] if line.startswith("..") else line)
+                        continue
+                    one["texts"].append("\n".join(text))
+                    text, answer = None, "225-7\r\n225 OK MESSAGE QUEUED"
+                else:
+                    one["asked"].append(line)
+                    if mode == "drip":
+                        while True:
+                            conn.sendall(b"2")
+                            time.sleep(0.3)
+                    if mode == "nonsense":
+                        conn.sendall(b"hello there\r\n")
+                        continue
+                    if mode == "flood":
+                        while True:
+                            conn.sendall(b"200-x\r\n" * 10000)
+                    if line == "SPEAK":
+                        self.held.wait(5)
+                        text, answer = [], "230 OK RECEIVING DATA"
+                    else:
+                        answer = "208 OK"
+                    if mode == "no":
+                        text, answer = None, "514 ERR"
+                conn.sendall((answer + "\r\n").encode())
+        except OSError:
+            pass
+        finally:
+            one["gone"] = time.monotonic()
+
+    def told(self):
+        return b"".join(bytes(c["bytes"]) for c in self.conns)
+
+    def texts(self):
+        return [t for c in self.conns for t in c["texts"]]
+
+    def asked(self, word):
+        return sum(a == word for c in self.conns for a in c["asked"])
+
+    def drop(self):
+        """Every connection ends, as a server that is started again."""
+        for c in self.conns:
+            try:
+                c["conn"].shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def close(self):
+        self.listener.close()
+        self.drop()
+
+
+def never_said(voice, log, secrets):
+    """What a secret or a system's question left where it may not be (kit/docs/proposals/speech-before-sign-in.md,
+    "The list a test checks", rows 1, 2 and 8 to 11): [] for nothing. `secrets`: the markers, typed in a field or
+    the name of an app that asks. `voice`: the stand-in, with all that it was told; `log`: the compositor's, whole.
+    No marker or a piece of one in either, no letter of one said by itself, and not the number of its characters."""
+    told = voice.told().decode(errors="replace").lower()
+    words = [w for text in voice.texts() for w in re.split(r"[^\w]+", text.lower())]
+    found = []
+    for n, secret in enumerate(secrets):
+        secret = secret.lower()
+        pieces = {secret[i:i + 4] for i in range(max(1, len(secret) - 3))}
+        found += [f"marker {n} told to the voice" for p in pieces if p in told][:1]
+        found += [f"marker {n} in the log" for p in pieces if p in log.lower()][:1]
+        found += [f"a letter of marker {n} by itself" for w in words if len(w) == 1 and w in secret][:1]
+        found += [f"the length of marker {n} said" for w in words if w == str(len(secret))][:1]
+    return found
+
+
 def told_to(ctl, req):
     """A request that has to be taken: a step does not go on without it."""
     answer = ask(ctl, req)

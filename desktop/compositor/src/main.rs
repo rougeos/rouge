@@ -156,6 +156,7 @@ mod unused;
 mod udev;
 mod waiting;
 mod waiting_key;
+mod voice;
 mod wallpaper;
 mod way;
 mod word_list;

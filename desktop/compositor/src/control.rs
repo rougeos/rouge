@@ -128,6 +128,8 @@
 //!   {"cmd":"unlock"}    opened again: refused where a password would, which is
 //!                       everywhere but in a compositor started open (`--start`)
 //!                       or for the check
+//!   {"cmd":"voice_say","text":"…","lang":"de"}  for the check: the sentence said by the voice (voice.rs);
+//!                       answers `said`
 //!   {"cmd":"lock_state"}  `reader` (the screen reader on or off; null: no keys for it); its `stage` (open, locking, locked, opening), whether
 //!                       that it is locked was `shown`, whether the session is
 //!                       `in_front`, and whether it `may_open` once by itself.
@@ -331,6 +333,9 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    /// For the check: a sentence for the voice (voice.rs), as the screens' own will come. Answers `said`: whether
+    /// the screen and the reader were such that it is.
+    VoiceSay { text: String, #[serde(default)] lang: String },
     /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
     /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
     TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
@@ -1113,6 +1118,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
+        Request::VoiceSay { text, lang } => json!({"ok": true, "said": state.voice_say(&text, &lang)}),
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),
             "reader": state.reader_switch.is_enabled().then(|| state.reader_switch.is_on()),
@@ -1280,6 +1286,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestTyping { .. }
             | Request::TestLock { .. }
             | Request::TestLockMove { .. }
+            | Request::VoiceSay { .. }
             | Request::TestStall { .. }
             | Request::TestTopHeld { .. }
             | Request::TestRadius { .. }

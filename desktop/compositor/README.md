@@ -643,6 +643,10 @@ shares no build with the renderer.
   again. The image has no such unit yet. **Where nobody is signed in** (the sign-in screen, the
   setup of a new computer) the keys change the wish alone: off at the start, in memory only, no
   unit; the lock's line says it (`"reader"`).
+- **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
+  at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
+  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). So far "Screen reader on" and "off";
+  the screens' sentences follow. A voice that is missing or wrong costs silence alone.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a

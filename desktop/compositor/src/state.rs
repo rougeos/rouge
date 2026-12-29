@@ -266,6 +266,8 @@ pub struct Comp {
     /// The screen reader's keys (reader.rs).
     pub reader: crate::reader::Reader,
     pub reader_switch: crate::reader_switch::Switch,
+    /// The words that are said where no reader runs (voice.rs).
+    pub voice: crate::voice::Voice,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
@@ -685,6 +687,7 @@ impl Comp {
             game: crate::game::Game::default(),
             reader: crate::reader::Reader::default(),
             reader_switch: crate::reader_switch::Switch::default(),
+            voice: crate::voice::Voice::default(),
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
@@ -2227,6 +2230,8 @@ impl Comp {
         let is_taken = is_locked || is_asked;
         // The screen reader is to be turned on or off (reader_switch.rs).
         let mut switches_reader = false;
+        // Control alone went down: what is said stops (voice.rs).
+        let mut hushes = false;
         // The key that locks; and what a key did to the password.
         let mut is_lock = false;
         let mut typed = Did::Nothing;
@@ -2252,6 +2257,7 @@ impl Comp {
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
+            hushes = matches!(first, Some(keysyms::KEY_Control_L | keysyms::KEY_Control_R)) && !(held.alt || held.logo || held.shift);
             // A press on a dark screen only lights it (unused.rs), and runs no command. At the
             // lock it is the password's first letter too.
             // The screen reader's keys, before all but the terminals': also on a dark screen,
@@ -2388,6 +2394,9 @@ impl Comp {
         });
         if let Some((sym, modifiers)) = heard {
             self.reader.says(code.raw(), pressed, sym, modifiers, is_readers);
+        }
+        if hushes {
+            self.voice_cancel();
         }
         if switches_reader {
             self.reader_switch_toggle();
