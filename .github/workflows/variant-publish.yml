@@ -155,15 +155,16 @@ jobs:
         REFUSED_IDENTITY: is not accepted
       run: |
         set -o pipefail
-        k="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$k/private" "$k/public"
-        : > "$k/private/passphrase"
-        skopeo generate-sigstore-key --output-prefix "$k/private/key" --passphrase-file "$k/private/passphrase" > /dev/null
-        cp "$k/private/key.pub" "$k/public/"
+        k="$RUNNER_TEMP/dev-sign"
+        os/tools/dev-keys --rehearse "$k" > /dev/null
         own="localhost:5000/rouge-$VARIANT-dev"
-        verify() { sudo -E os/tools/dev-publish verify "$1" "$DIGEST" --keys "$k/public"; }
+        verify() { sudo -E os/tools/dev-publish verify "$1" "$DIGEST" --roots "$k/public/os/files/image-policy/TEST-dev-roots.pem"; }
         if verify "$own" > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
         grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
-        sign() { os/tools/dev-publish sign "$1" "$SHA" "$k/private/key.private" "$k/private/passphrase" "$DIGEST"; }
+        sign() {
+          os/tools/dev-publish sign "$1" "$SHA" "$k/github/dev-image-signing/DEV_SIGN_KEY" \
+            "$k/public/os/files/image-policy/TEST-dev-sign.crt" "$DIGEST"
+        }
         sign "$own" | tee out/sign.txt
         verify "$own" | tee -a out/sign.txt
         # A computer refuses the other kind's image (D449): signed by the same
@@ -187,7 +188,7 @@ jobs:
         sign localhost:5000/other/rouge-dev | tee -a out/sign.txt
         carry "localhost:5000/other/rouge-dev:$SHA" "localhost:5000/other/rouge-$VARIANT-dev:$SHA"
         refused "localhost:5000/other/rouge-$VARIANT-dev" "an image signed for rouge-dev, asked for as rouge-$VARIANT-dev"
-        rm -rf "$k/private"
+        rm -rf "$k"/github* "$k"/root-*
         os/tools/dev-publish variant-steps "$own" "$VARIANT" | tee -a out/sign.txt
         os/tools/dev-publish public "$own@$DIGEST" | tee -a out/sign.txt
         for i in 1 2; do
