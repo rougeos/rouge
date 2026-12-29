@@ -162,8 +162,10 @@ struct Asked {
     /// The connections of who gave the order, and of the windows that it named.
     giver: Vec<ClientId>,
     of: HashSet<ClientId>,
-    /// The number of the last press that was looked at, and what those since the order were on: something
-    /// that may be a window of the order's, or what is not.
+    /// The window that had the keyboard at the order.
+    had: Option<Window>,
+    /// The number of the last press that was looked at, and whether one since the order was on the order's
+    /// own (its windows and who gave it, which may still have taken the person elsewhere) or on what is not.
     press: u64,
     is_touched: bool,
     is_left: bool,
@@ -418,6 +420,7 @@ impl Comp {
         Asked {
             giver,
             of: of.iter().filter_map(client_id).collect(),
+            had: self.switch_front(),
             press: self.activation.presses.number(),
             windows: of.into_iter().map(|w| (w, false)).collect(),
             minimized,
@@ -474,8 +477,7 @@ impl Comp {
         if press != asked.press {
             asked.press = press;
             match self.activation.presses.to() {
-                Some(c) if asked.giver.contains(c) => {}
-                Some(c) if !asked.of.contains(c) => asked.is_left = true,
+                Some(c) if !asked.of.contains(c) && !asked.giver.contains(c) => asked.is_left = true,
                 _ => asked.is_touched = true,
             }
         }
@@ -498,9 +500,13 @@ impl Comp {
         let early: HashSet<ClientId> = asked.waiting.iter().filter(|(_, since)| !is_due(since)).filter_map(|(w, _)| client_id(w)).collect();
         let (mut due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut asked.waiting).into_iter().partition(|(w, _)| client_id(w).is_some_and(|c| !early.contains(&c)));
         asked.waiting = waiting;
-        // (A press that went to no client may have taken the keyboard to another window.)
-        let is_front = || self.switch_front().and_then(|w| client_id(&w)).is_some_and(|c| asked.of.contains(&c));
-        if due.is_empty() || asked.is_left || asked.is_touched && !is_front() {
+        // (A press on the order's own, or one that the compositor took, may have taken the keyboard to another
+        // window: the dock's, to another app.)
+        let is_there = || {
+            let front = self.switch_front();
+            front == asked.had || front.and_then(|w| client_id(&w)).is_some_and(|c| asked.of.contains(&c))
+        };
+        if due.is_empty() || asked.is_left || asked.is_touched && !is_there() {
             return Vec::new();
         }
         due.sort_by_key(|(w, _)| std::cmp::Reverse(used(w)));
