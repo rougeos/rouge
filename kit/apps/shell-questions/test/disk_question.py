@@ -208,14 +208,14 @@ def run():
 
         def middle_of(app, is_dialog):
             def found():
-                every = ask_ok(d.ctl, {"cmd": "windows"})["windows"]
+                every = ask(d.ctl, {"cmd": "windows"})["windows"]
                 if is_dialog:
                     # A probe's dialog names no app: it is the one of its size, with the keyboard.
                     return next((w for w in every if w["focused"] and (w["width"], w["height"]) == (120, 80)), None)
                 of = [w for w in every if w["app_id"] == app]
                 return of[0] if len(of) == 1 else None
             w = wait_for(found, 8, 0.05)
-            assert w, ("no window to press", is_dialog, ask_ok(d.ctl, {"cmd": "windows"})["windows"])
+            assert w, ("no window to press", is_dialog, ask(d.ctl, {"cmd": "windows"})["windows"])
             return round(w["x"] + w["width"] / 2), round(w["y"] + w["height"] / 2)
 
         for name, has_dialog in (("disk.said-no-and-closed-by-hand-ejects-nothing", True),
