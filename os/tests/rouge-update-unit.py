@@ -5,12 +5,17 @@
 
 They run as anybody, with no disk and no network. The program is loaded as it
 is. Nothing of this file is in an image.
+
+The checks of keep-screen take more than half of the time, so they run beside
+all the others, in a process of their own (the argument keep-screen: those
+checks only), and are printed after them.
 """
 import io
 import os
 import sys
 
 PROGRAM = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../files/update/rouge-update")
+TESTS = os.path.realpath(__file__)
 RUN_AS = __name__
 
 # The tests replace the program's functions and constants by name, through
@@ -22,7 +27,7 @@ with open(__file__, "rb") as _f:
     exec(compile(_f.read(), __file__, "exec"), globals())
 
 
-def self_test():
+def self_test(only_keep_screen=False):
     import tempfile
     import threading
     failed = 0
@@ -50,6 +55,13 @@ def self_test():
         except Stop as e:
             return e.code == code
         return False
+
+    if only_keep_screen:
+        self_test_keep_screen(check)
+        return 1 if failed else 0
+    # Its output goes to a file: a full pipe would make it wait for us.
+    beside_said = tempfile.TemporaryFile("w+")
+    beside = subprocess.Popen([sys.executable, "-I", "-B", TESTS, "keep-screen"], stdout=beside_said)
 
     lay = lambda *s: {"layers": [{"size": x} for x in s]}  # noqa: E731
     # What bootc adds up: every layer's size (the 2.1 GB of 2026-12-21).
@@ -353,6 +365,15 @@ def self_test():
     self_test_trial(check, stops)
     self_test_refusal(check)
     self_test_signer(check, stops)
+    ended = beside.wait()
+    with beside_said:
+        beside_said.seek(0)
+        said = beside_said.read()
+    print(said, end="")
+    theirs = sum(line.startswith("FAILED: ") for line in said.splitlines())
+    failed += theirs
+    if ended and not theirs:
+        check("the checks of keep-screen ran to their end", lambda: False)
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
 
@@ -605,7 +626,6 @@ def self_test_failed(check):
         check("failed: and after the wait where this start never is", lambda: fallback(True, False) == ["waited", "acted"])
     self_test_failed_script(check)
     self_test_failed_counter(check)
-    self_test_keep_screen(check)
     self_test_check_partition(check)
     self_test_game(check)
 
@@ -3522,4 +3542,4 @@ def _err(f):
 
 
 if RUN_AS == "__main__":
-    sys.exit(self_test())
+    sys.exit(self_test(sys.argv[1:] == ["keep-screen"]))
