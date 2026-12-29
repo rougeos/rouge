@@ -20,7 +20,8 @@ import {
   type FollowedState, type NetworkBars, type NetworkConnection, type NetworkName, type NetworkSecurity, type NetworkState,
 } from "./networkState.ts";
 import { reread } from "./stateFile.ts";
-import { callService, followService, type CallOptions, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
+import { followAlways } from "./followAlways.ts";
+import { callService, isClosed, type CallOptions, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { callFailureOf, wordOf } from "./serviceEnd.ts";
 import { fieldsOf, listOf, textOf, truthOf } from "./serviceRead.ts";
 import type { OwnSource } from "./sources.ts";
@@ -210,38 +211,48 @@ const ASKING: NearbyNetworks = { kind: "asking" };
 function nearbyOver(look: ServiceMethod<Record<string, never>, NearbyNetworks>): NearbySource {
   const listeners = new Set<() => void>();
   let value = ASKING;
-  let over: AbortController | undefined;
+  /** Ends the look under way, and the tries after one that was closed. */
+  let end: (() => void) | undefined;
 
   const tell = (told: NearbyNetworks) => {
     value = told;
     for (const onChange of [...listeners]) onChange();
   };
 
-  const ask = async () => {
-    if (over !== undefined) return;
-    const mine = new AbortController();
-    over = mine;
-    if (value !== ASKING) tell(ASKING);
-    const result = await followService(look, {}, { signal: mine.signal, onProgress: tell });
-    if (mine.signal.aborted) return;
-    over = undefined;
-    tell({ kind: "ended", reason: endReasonOf(result) });
+  const stop = () => {
+    end?.();
+    end = undefined;
   };
 
+  /** One look. A look that was closed with no answer is made again after a pause (followAlways.ts);
+   *  its end stays told until a list comes. */
+  const ask = () => {
+    if (end !== undefined && value.kind !== "ended") return;
+    stop();
+    const ended = (result: ServiceResult<NearbyNetworks>) => tell({ kind: "ended", reason: endReasonOf(result) });
+    end = followAlways(look, {
+      name: "network.nearby",
+      onValue: tell,
+      onLost: () => {},
+      onNoService: ended,
+      onUnknown: ended,
+      isFinal: (result) => !isClosed(result),
+    });
+    if (value !== ASKING) tell(ASKING);
+  };
   return {
     current: () => value,
     askAgain: () => {
-      if (listeners.size > 0) void ask();
+      if (listeners.size > 0) ask();
     },
     subscribe: (onChange) => {
       // Its own function each time, so that two who pass one and the same are two.
       const listener = () => onChange();
       listeners.add(listener);
-      void ask();
+      ask();
       return () => {
         if (!listeners.delete(listener) || listeners.size > 0) return;
-        over?.abort();
-        over = undefined;
+        stop();
         value = ASKING;
       };
     },
