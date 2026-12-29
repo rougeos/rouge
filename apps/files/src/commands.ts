@@ -37,5 +37,5 @@ export const FILES_KEYMAP = defineShortcuts([
 const FILE_MENU = t({ context: "menu title", note: "Title of the menu containing Close Window." })`File`;
 export const FILES_MENUS: readonly MenuBarMenu[] = [{ title: FILE_MENU, items: [role("close")] }];
 export const BROWSER_MENUS: readonly MenuBarMenu[] = [
-  { title: FILE_MENU, items: [item(NewWindow), item(NewFolder), item(Rename), separator, role("close")] },
+  { title: FILE_MENU, items: [item(NewWindow), item(NewFolder), separator, role("close")] },
 ];
