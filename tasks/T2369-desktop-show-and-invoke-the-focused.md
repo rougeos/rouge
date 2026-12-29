@@ -1,11 +1,11 @@
 ---
 id: T2369
 title: Desktop — Show and invoke the focused Files window’s commands in the menu bar
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t741-commands
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:50Z
+updated: 2026-12-29T00:01Z
 parent: T1709
 ---
 
@@ -27,3 +27,11 @@ Use two Files windows in different folders. New Window should open another visit
 ## Log
 
 - 2026-12-28T12:50Z Kit confirmed that T741 will bring the focused window’s commands to the desktop menu using DBusMenu. T2366 covers the toolbar below it. Check both Files windows on the installed desktop when available.
+- 2026-12-28T23:19Z assigned: t741-commands
+- 2026-12-28T23:23Z started
+- 2026-12-28T23:23Z Read T1709's thread and D80. The owner's words there are about a File menu inside the window, beside Search. D80 puts the focused app's menus in the bar at the top of the screen, and the owner chose that in the canvas, with the menus after the app's name
+  - So the place is settled; how it looks there gets an entry in the canvas for the owner. It is based on kit/joint-68, after T741's list of shortcuts and T2301's rows
+- 2026-12-29T00:01Z First runs on both processors (gh-52409487424 on arm64, gh-52409503371 on x86_64): the menus are in the bar, for a small app and for Files
+  - The titles, the keys, a check that changes while its menu is open, two windows, an app that does not answer and one without menus passed on both. A menu is there 75 ms after the press
+  - Three checks were red on both, each for what the check did itself: it asked for a window in a way that an open menu holds back, it read a mark that menus do not have, and Files' folder was outside Home
+  - Corrected in 9871215d5e, which runs now with the faults: gh-52413231779, gh-52413255120, gh-52413276553

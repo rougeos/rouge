@@ -42,6 +42,7 @@ const UNNAMED = [
   ["shell-menubar/src/focusedAppName.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/systemMenu.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/sessionCover.tsx", "white/90", "on the black cover, white in light and dark"],
+  ["shell-menubar/src/recordingSign.tsx", "white/90", "on the sign's orange or gray, on the bar's black"],
   ["shell-menubar/src/sessionWaitingItem.tsx", "white/90", "on the bar's black, white in light and dark"],
   ["shell-menubar/src/appStatusRest.tsx", "white/90", "on the bar's black, white in light and dark"],
   ["shell-menubar/src/topBar.tsx", "white/90", "on the wallpaper, white in light and dark"],

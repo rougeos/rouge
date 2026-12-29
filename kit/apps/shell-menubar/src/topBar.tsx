@@ -25,6 +25,7 @@ import { BluetoothStatus } from "./bluetoothStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { DesktopDots } from "./desktopDots.tsx";
 import { FocusedAppName } from "./focusedAppName.tsx";
+import { RecordingStatus } from "./recordingStatus.tsx";
 import { SessionWaitingItem } from "./sessionWaitingItem.tsx";
 import { SoundStatus } from "./soundStatus.tsx";
 import { SystemMenu } from "./systemMenu.tsx";
@@ -120,6 +121,7 @@ export const TopBar: FC<TopBarProps> = props => {
         <SessionWaitingItem />
         <DesktopDots />
         <End role="group" aria-label={t`Status`}>
+          <RecordingStatus />
           {status}
           <AppStatusItems />
           <TypingStatus />

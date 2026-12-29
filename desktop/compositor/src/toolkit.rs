@@ -17,8 +17,9 @@
 //!   it. At most `READS` are in progress, `READS_EACH` of them for one app;
 //!   one more is not started, and its client is unknown.
 //! - **What a client gains by a false mark.** It can only lie about itself:
-//!   how far its own content scrolls, and how large its own windows are
-//!   shown (app_scale.rs). For a person who has added a typing method also:
+//!   how far its own content scrolls, how large its own windows are shown
+//!   (app_scale.rs), and whether the release of a first click on it waits a
+//!   moment (first_click.rs). For a person who has added a typing method also:
 //!   it is offered text input, and learns with that when a method is turned
 //!   on or off while it has the keyboard; and with GTK 4's mark its keys come
 //!   as text.

@@ -1,11 +1,11 @@
 ---
 id: T1394
 title: Checks: the desktop's workflow gives its verdict in about 14 minutes, twice what our notes say
-status: queued
-owner: queued: the performance review of the week of 2026-12-28
+status: in-progress
+owner: t061-frost
 area: kit
 created: 2026-12-24
-updated: 2026-12-28T08:31Z
+updated: 2026-12-28T23:18Z
 ---
 
 ## Goal
@@ -56,3 +56,15 @@ More parts mean more machines at once, and each pays for its own start. So measu
 - 2026-12-28T08:31Z For the review, counted over the 200 newest runs of all areas (06:47 to 08:30 UTC on 2026-12-28):
   - The desktop's verdict takes 14 minutes in the middle case, 17 at most; the framework's 19 on a branch, 22 at most. On main the framework's took 40 to 48 from its order, because each waits for the one before it.
   - Of 129 trial jobs that ended, 62 ended red, after 6 minutes in the middle case. Why is not counted yet: a fault found, a check that was wrong, or a script or a compile error that says nothing. That last kind is the one to make cheaper, so it comes first in the review.
+- 2026-12-28T23:09Z assigned: t061-frost
+- 2026-12-28T23:09Z started
+- 2026-12-28T23:09Z Begun as this week's performance review of our checks, on the coordinator's order (#17528).
+  - First a measurement and a table, nothing changed: the joint tree of the 67th, desktop run 52404589084 and kit run 52405068224, both processor types, the waits for a machine apart from the work.
+  - Then the three changes that would save most, for the coordinator's word.
+- 2026-12-28T23:18Z Read so far, from the 45 newest finished runs of each workflow (2026-12-28, 13:40 to 22:52 UTC); nothing is changed yet.
+  - Waiting for a machine is no part of it: 5 s in the middle case, 6 s for 95 of 100 jobs on arm64, 3 s on x86_64.
+  - The framework's ten behaviour shards have drifted apart. The longest is 341 s over an even share in the ten newest runs, 71 s in the oldest one read. Their sum grew by 28 % in the same nine hours, from 7,389 to 9,481 s.
+  - After a new pin of the renderer each branch compiles it again: 535 s for the build and not 295, in 10 of 45 runs. An artifact of the same pin is looked for on main and on the branch itself only.
+  - Of the desktop's 5,870 s of steps on one processor type, 1,765 s are fixed sleeps and 1,341 s pauses between two looks.
+  - 12 of 36 red framework runs had no red line of their own, only lines that were red on three branches or more.
+  - Going: the joint tree's two runs, and four trials on hosted runners of checks run side by side on one machine (gh-52406643360, gh-52406654852, gh-52406666758, gh-52406678946).

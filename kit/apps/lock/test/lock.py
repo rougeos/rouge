@@ -11,6 +11,8 @@ this program; this one holds the program:
 - a key for the volume is followed by its pill, black, at the top of the main display, which goes by itself
   and is not in the picture as somebody sees it again (T2219);
 - the bar has the battery's sign and the network's, and never the network's name (T2219);
+- the bar has the orange sign while a program records, with no word of which, and a gray one while that
+  is not known (T110);
 - a press on the network's sign, and no sooner, lists those near by that the computer has saved, and no other;
   one that is chosen is the desktop's program's to join, and that it was not is said without its name;
 - by the keys alone, Tab goes to its menu, which starts Sleep, Restart and Shut Down through the desktop's
@@ -46,6 +48,7 @@ from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
+from uses import FakeUses  # noqa: E402
 
 BUILT = os.path.join(APP, "dist", "app.mjs")
 BUNDLE = os.path.join(APP, "dist", "check.mjs")  # a copy, which gets an error planted in it
@@ -210,6 +213,7 @@ def run(work, built):
     with open(os.path.join(credentials, "permit"), "w") as f:
         f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 60) * 1e6)}\n")
     accounts = Accounts(os.path.join(work, "accounts"))
+    uses = FakeUses(work)
     networks = Networks(os.path.join(work, "networks"))
     env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", CREDENTIALS_DIRECTORY=credentials,
                ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), KIT_LANG="en")
@@ -273,9 +277,11 @@ def run(work, built):
         saw["after it"] = bool(wait_for(is_seen, SOON))
         return both and saw["the time on the first"] > 300 and saw["white on the other"] < 40 and min(saw["the other's middle"]) > 21 and saw["after it"], saw
 
-    def wakes(pid, seconds):
+    def wakes(pid, seconds, how=None):
         """How often each of the program's threads woke in that time: its name, and its number from the first one's on,
-        as a thread with no name of its own has the one that started it."""
+        as a thread with no name of its own has the one that started it. `how` is given what the first thread's wakes were
+        like: how many came so many ms after the one before, and its page faults, those from the disk and its CPU time
+        meanwhile. (What it sleeps in is not to be read: the program lets no other look into it.)"""
         def count():
             n = collections.Counter()
             for thread in os.listdir(f"/proc/{pid}/task"):
@@ -283,8 +289,25 @@ def run(work, built):
                     said = dict(line.rstrip("\n").split(":\t", 1) for line in f if ":\t" in line)
                     n[f"{said['Name']} +{int(thread) - pid}"] = int(said["voluntary_ctxt_switches"])
             return n
+        def first():
+            with open(f"/proc/{pid}/status") as status, open(f"/proc/{pid}/stat") as stat:
+                n = next(int(line.split()[1]) for line in status if line.startswith("voluntary"))
+                said = stat.read().rpartition(")")[2].split()
+                return n, [int(said[7]), int(said[9]), 10 * (int(said[11]) + int(said[12]))]
         before = count()
-        time.sleep(seconds)
+        if how is None:
+            time.sleep(seconds)
+        else:
+            (last, spent), at = first(), time.monotonic()
+            end, gaps = at + seconds, collections.Counter()
+            while (now := time.monotonic()) < end:
+                n, _ = first()
+                if n > last:
+                    gaps[round((now - at) * 1000)] += n - last
+                    last, at = n, now
+                time.sleep(0.002)
+            how["ms apart"] = dict(gaps.most_common(12))
+            how["faults, from the disk, CPU ms"] = [b - a for a, b in zip(spent, first()[1])]
         return dict(count() - before)
 
     # The time's line, above the middle; the field without its button, light with dark dots; the line
@@ -327,10 +350,11 @@ def run(work, built):
         time.sleep(1)
         frames, p = drawn_frames(), program()
         # (What it draws is under the desktop, and in no frame of the compositor's: so its wakes are counted.)
-        woke = wakes(pid_of_program(), 5)
+        how = {}
+        woke = wakes(pid_of_program(), 5, how)
         if sum(woke.values()) >= 40:
             # Now and then it wakes for some seconds after its start, and then no more (T2471). One that goes on is red.
-            print(f"KNOWN lock.rests-while-open.first: T2471, {sum(woke.values())} wakes in the first 5 s", flush=True)
+            print(f"KNOWN lock.rests-while-open.first: T2471, {sum(woke.values())} wakes in the first 5 s: {woke}; the first thread's: {how}", flush=True)
             woke = wakes(pid_of_program(), 5)
         # As on the image: the session has the accessibility service, which the program looks for.
         address = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress"], capture_output=True, text=True)
@@ -758,6 +782,23 @@ def run(work, built):
             back = wait_for(is_seen, SOON)
             check(f"lock.an-error-in-{how}-ends-it", len(places) == 1 and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
 
+        # The microphone's sign (T110): orange while a program records, whichever it is; as it was for a
+        # moment when the service stops answering, then gray; and gone when nothing records.
+        # (Last: it waits long, and what is typed in the field is not kept for that long.)
+        without = bar()
+        is_orange = lambda b: sum(near(p, (249, 115, 22), 40) for p in b) > 30
+        uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
+        recording = comes(is_orange, "recording")
+        uses.tell(None)
+        time.sleep(2)
+        held = comes(is_orange)
+        gray = bool(wait_for(lambda: is_composed() and not is_orange(bar()) and bar() != without, 10, 0.2))
+        picture("recording-not-known")
+        uses.tell([])
+        over = bool(wait_for(lambda: is_composed() and bar() == without, 40, 0.5))
+        check("lock.the-microphones-sign-is-in-the-bar", recording and held and gray and over,
+              {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over})
+
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()
         check("lock.no-password-in-the-log", not re.search("|".join((PASSWORD, PASSWORD[:6], PASSWORD[:3])), said), {"lines": said.count("\n")})
@@ -768,6 +809,7 @@ def run(work, built):
         except subprocess.TimeoutExpired:
             comp.kill()
         log.close()
+        uses.stop()
         upower.close()
 
 

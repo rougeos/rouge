@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/menuBar.tsx",
     "./overlay": "./src/overlay.ts",
-    "./overlayPill": "./src/overlayPill.tsx"
+    "./overlayPill": "./src/overlayPill.tsx",
+    "./recordingSign": "./src/recordingSign.tsx",
+    "./useRecording": "./src/useRecording.ts"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

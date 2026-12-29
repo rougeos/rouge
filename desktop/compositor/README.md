@@ -68,7 +68,10 @@ shares no build with the renderer.
     keymap of `XKB_DEFAULT_*` holds; when what it says cannot be used, the last one does, with one
     line in the log for each kind of trouble. A computer's keyboard that is taken back (an empty
     layout) is none here too. A keymap that the seat does not take is tried again at the next
-    reading of a source. The person's folder is the only one watched once it is there, and one that
+    reading of a source. A layout without Latin letters (Russian, Greek, Hebrew) comes second in its
+    keymap, after the American one, and is the group that is typed with: other makers' programs find the
+    letters of Control-C and its like in the first (T2376). A key that it leaves empty types what the
+    American one has there. A program is told of no other layout of the person's. The person's folder is the only one watched once it is there, and one that
     cannot be watched is still read at the start (T1824). The check's `ROUGE_KEYBOARD_REFUSE`, with
     test input on, names a file while whose being there no keymap is taken. **It is asked only in a session's start**, which is
     `NOTIFY_SOCKET` set (a `Type=notify` unit): a unit that runs the compositor for the sign-in screen,
@@ -740,7 +743,7 @@ shares no build with the renderer.
   - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
     ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
     `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
-    to 60 s, and at once at a Return.
+    to 5 s, and at once at a Return.
   - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
     for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
     until the next key. While it is checked only Escape is taken.
@@ -776,16 +779,6 @@ shares no build with the renderer.
   - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
     Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
   - Keys are the computer's own layout, for everyone.
-  - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
-    ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
-    `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
-    to 5 s, and at once at a Return.
-  - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
-    for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
-    until the next key. While it is checked only Escape is taken.
-  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
-    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
-    says of it goes nowhere.
 - **From one person's screen to another's** (T2315; `src/between.rs`;
   [between-people-line.md](docs/proposals/between-people-line.md)). The account service alone changes who is in front.
   What it says to a compositor comes on the connection of the check, at any moment, each with a number; the sign-in
@@ -810,6 +803,13 @@ shares no build with the renderer.
     counts but Escape. 1.5 s after the service has begun there is a sign to wait, and before that nothing in the field's
     place. Escape gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The
     connection ends with it, so nothing that comes late has a way in.
+- **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
+  another person's network or device forgotten, one's own app data shown. The account service puts it to the
+  compositor in front, on the connection of the check, and will have the password for it from there. So far there are
+  only the words, and what follows from each: nothing can show a question, so the service is told that the words are not
+  known (`people`, version 1), and one that comes all the same is declined.
+  - Each has a number. An answer that has one is never taken for the lock's.
+  - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
@@ -1085,6 +1085,30 @@ shares no build with the renderer.
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
+- **The first click on an app that draws with GTK 3** (T1683, `src/first_click.rs`; step
+  `first_click_paste`). The one exception to the first click's order (D213): with something copied in
+  another app, the window comes forward as the hand lets go, and its app is sent the release 30 ms
+  later.
+  - Why: an app that pastes at the release asks before it knows of the copy. GTK 3 answers a request
+    for the types twice when the news of a copy comes while it waits for them, and what the app asks
+    for next gets the surplus answer. LibreOffice Writer's Paste button, pressed in a window behind,
+    pasted nothing, or what Writer had copied itself before: 0 of 27 clicks. With the keyboard and the
+    copy 30 ms before the release it pastes the new text. The types alone sent earlier change nothing:
+    GTK 3 looks at an offer once its window has the keyboard.
+  - Which: `src/toolkit.rs` knows GTK 3 by the library that the app's process has mapped, wherever the
+    file is, so in a sandbox too. wxWidgets on GTK 3 is one. Firefox, Chromium and Electron load GTK 3
+    and draw with their own engine, and are not. An app taken for something else, or not known in time,
+    has the release at once, as every app had before.
+  - Only when what is copied is another app's, and the keyboard is not in another window of the same
+    app. Our own apps and the desktop's pieces wait for nothing.
+  - The release has the time at which the hand let go, so two quick clicks are a double click. The wait
+    is the same after a long press, since the keyboard and the copy come at the release.
+  - A key, a button, a scroll, a pinch, and the pointer leaving the window send the release first, and
+    then what came. So do the lock, another person's session, and what the app asks for with the press
+    (a menu, a drag, a move or a resize). It is sent once.
+  - The pointer's movement in the window meanwhile is told after the release, at its latest place:
+    before it, it would be a drag.
+  - What an app may read is as ever ("Security notes", T781): the click is a press in it.
 - **The pointer's cursors** (task T312, D83, [docs/cursors.md](docs/cursors.md)): our set, drawn by
   the painter at the output's scale and asked by name, placed by its hot spot; a shape a client
   names, or a near one of ours (the table there), or the arrow; over our frame's edges their resize
@@ -2441,7 +2465,7 @@ What a client can and cannot do today:
     The method itself stays on. A switch between two methods of fcitx5's does not start it anew.
   - `"isForgettingWords": true` in the same file has what fcitx5 learned removed: it ends (or is killed after
     1 s), its folder of words goes, it starts again, and the compositor takes the word out of the file. That
-    and an account's first file are all that the compositor writes there.
+    and an account's first file are all that the compositor writes there. A file asks once, however often it is read.
   - After three ends within a minute it stays off until the person switches to it again.
   - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
   - The menu bar is told of the list, which is on, and why the keys type plain letters all the same, and says
@@ -2757,7 +2781,8 @@ What a client can and cannot do today:
     end means that nothing is paused. It is opened again after 1 s, then more slowly, or as the
     socket is made; a system with no such socket has no guard.
   - The question to the person is one piece's of the shell. While it is seen, all else is under a
-    plain color and takes no press.
+    plain color and takes no press. A program that does not draw what it is told for 20 s is ended,
+    and the question comes back with the next one.
 - Floods. A client that never reads is disconnected when its store is full, and its windows go in
   the same turn of the loop. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
@@ -3200,6 +3225,15 @@ The scene of this stage (windows and a cursor, no effects) is copies of shared-m
 which pixman does directly, while llvmpipe runs a GL pipeline on the CPU for the same copies.
 This is to be measured again when the compositor draws effects (shadows, blur), where pixman
 may no longer be enough.
+
+### The recording dot
+
+The shell shows that a program records as an orange item in its bar, and where that bar is not seen,
+as a small dot in a surface of the overlay layer with the namespace `recording-dot` (T110). The
+compositor draws that surface only on a screen whose front window is full screen, so that the dot
+goes and the bar's sign is seen in one frame: the shell is told nothing about full screen, and a
+program that draws the dot learns no app's name by it. Another surface of that name is drawn no
+differently. It takes no press.
 
 ## Check
 

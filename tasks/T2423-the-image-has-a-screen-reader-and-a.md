@@ -1,0 +1,75 @@
+---
+id: T2423
+title: The image has a screen reader and a voice
+status: in-progress
+owner: t2423-reader
+area: os
+created: 2026-12-28
+updated: 2026-12-28T17:33Z
+blocked: waiting for the owner's answer
+waiting: the owner
+parent: T1733
+---
+
+## Goal
+
+A person who cannot see the screen cannot use Rouge today. Our apps and the desktop say their names and states over the usual interface, and checks read them there, but the image has nothing that speaks them (specs/02 names Orca and a speech synthesizer as not in the base SDK).
+
+It came up with the question at an app's first start: with a reader on, a person must be able to answer it (T2414). The plan there needs to know which reader it is, how it is started, and how its keys reach it.
+
+A first step is enough: which reader and which voice, what they need that the base does not have, their size, and a proposal for the order of work. It holds back no development image. It belongs before a first release for people.
+
+## Choice
+
+**To decide:** does the first release come with a screen reader? And if it does, which key turns it on?
+
+A screen reader is a program that reads the screen aloud: which button is selected, what a menu offers, the text in a window. A blind person uses the whole computer with it, by the keyboard. macOS, Windows and other Linux desktops have one, and a key turns it on at the very first screen. Rouge has none, and no voice. So today a blind person cannot set up the computer or sign in.
+
+**What you said before:** our apps must be accessible, so each button and text can be read out by such a program (10 and 14 December). Whether we also ship the program was left open.
+
+**First: In the first release, or later?**
+
+- **In the first release:** a blind person can set up the computer, sign in and use our apps. We ship Orca, the reader of most Linux desktops, and with it a voice, eSpeak NG, that speaks about 100 languages. The voice is clear but sounds like a robot, and how good it is differs from language to language. A more natural one can follow. The work is mainly in going through every app of ours and every part of the desktop with it, and repairing them where something is read wrongly.
+- **Later:** the time goes into what everybody sees. But we would have to say openly that a blind person cannot use the first release. And repairing apps when they are finished takes longer than getting it right while they are being written.
+
+**I recommend: in the first release.**
+
+**What it costs:** about 80 MB more on the installed system (of about 3,300), and working time of all three teams. I have no honest number for that time yet. If you say yes, Files and the desktop's menus are gone through first. Then you get the number, and what it does to the date, and can still say "later".
+
+**What you would accept with it:**
+- You said on 14 December that on our system we build such pieces ourselves. This would be an exception: we take Orca as it is, because the one newer reader we found says of itself that it is not ready for daily use.
+- Web pages and other makers' apps are read as well as on other Linux desktops, not better.
+- The licence of eSpeak NG (GPL 3) does not stop us from shipping it. It has one rule for whoever sells a device that lets nobody change its software. We look at that before anybody sells a computer with Rouge on it.
+
+**Second: If yes: which key?**
+
+- **Command+F5**, as on a Mac. People who come from Linux do not know it.
+- **Command+Option+S**, as on GNOME, a widespread Linux desktop. People who come from a Mac do not know it.
+- **Both:** we show Command+F5, and the other works too. Then no app can use either of them for something else.
+
+(On a PC keyboard, Command is the Windows key and Option is Alt.)
+
+**I recommend: both.**
+
+1. In the first release, with both keys
+2. In the first release, with Command+F5 only
+3. In the first release, with Command+Option+S only
+4. Later: the first release has no screen reader
+
+Lean: 1
+
+## Done when
+
+- [ ] The image has a screen reader and a voice that works with no network, both built as elements, and their size is told
+- [ ] A person turns it on by one key at the sign-in screen, on the locked screen and on the desktop, and hears what has the keyboard
+- [ ] It runs outside every app's reach: no app can pose as it, and Kit's coordinator has agreed to what the compositor is told of it (T2414)
+
+## Log
+
+- 2026-12-28T15:45Z started
+- 2026-12-28T15:45Z assigned: t2423-reader
+- 2026-12-28T15:50Z Reading done: newest Orca, speech-dispatcher, eSpeak NG and the base's pinned SDK. The SDK's accessibility library is older than the newest Orca needs. Writing the page.
+- 2026-12-28T15:51Z The page with the proposal, the sizes and an order of work is written and sent to the coordinator. Nothing was built or run.
+- 2026-12-28T15:51Z The page is read. The proposal: Orca with speech-dispatcher and eSpeak NG as the first voice, about 80 MB; the sign-in, setup and locked screens speak for themselves. Whether it is in the first release, and which key turns it on, is asked.
+- 2026-12-28T15:53Z Decided by the lead coordinator, if the owner wants a reader in the first release: sound at the sign-in and setup screens only while the reader is on, and only for the voice; those screens and the locked one speak for themselves; the reader is stopped while the screen is locked. The question on the first release and on the key goes to the owner in the morning.
+- 2026-12-28T17:33Z asked: **To decide:** does the first release come with a screen reader? And if it does, which key turns it on? A screen reader is a program that reads the screen aloud: which button is selected, what a menu offers, the text in a window. A blind person uses the whole computer with it, by the keyboard. macOS, Windows and other Linux desktops have one, and a key turns it on at the very first screen. Rouge has none, and no voice. So today a blind person cannot set up the computer or sign in. **What you said before:** our apps must be accessible, so each button and text can be read out by such a program (10 and 14 December). Whether we also ship the program was left open. **First: In the first release, or later?** - **In the first release:** a blind person can set up the computer, sign in and use our apps. We ship Orca, the reader of most Linux desktops, and with it a voice, eSpeak NG, that speaks about 100 languages. The voice is clear but sounds like a robot, and how good it is differs from language to language. A more natural one can follow. The work is mainly in going through every app of ours and every part of the desktop with it, and repairing them where something is read wrongly. - **Later:** the time goes into what everybody sees. But we would have to say openly that a blind person cannot use the first release. And repairing apps when they are finished takes longer than getting it right while they are being written. **I recommend: in the first release.** **What it costs:** about 80 MB more on the installed system (of about 3,300), and working time of all three teams. I have no honest number for that time yet. If you say yes, Files and the desktop's menus are gone through first. Then you get the number, and what it does to the date, and can still say "later". **What you would accept with it:** - You said on 14 December that on our system we build such pieces ourselves. This would be an exception: we take Orca as it is, because the one newer reader we found says of itself that it is not ready for daily use. - Web pages and other makers' apps are read as well as on other Linux desktops, not better. - The licence of eSpeak NG (GPL 3) does not stop us from shipping it. It has one rule for whoever sells a device that lets nobody change its software. We look at that before anybody sells a computer with Rouge on it. **Second: If yes: which key?** - **Command+F5**, as on a Mac. People who come from Linux do not know it. - **Command+Option+S**, as on GNOME, a widespread Linux desktop. People who come from a Mac do not know it. - **Both:** we show Command+F5, and the other works too. Then no app can use either of them for something else. (On a PC keyboard, Command is the Windows key and Option is Alt.) **I recommend: both.** (1: In the first release, with both keys; 2: In the first release, with Command+F5 only; 3: In the first release, with Command+Option+S only; 4: Later: the first release has no screen reader)

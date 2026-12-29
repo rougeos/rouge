@@ -251,11 +251,12 @@ def step(hc, renderer, target, work):
 
         # Nothing of them moves by itself.
         time.sleep(0.5)
-        drawn = lambda: ask(cmd="frames")["frames"]["drawn"]  # noqa: E731
-        before = drawn()
+        # (A pass that finds nothing to draw wakes the machine as well.)
+        passes = lambda: [ask(cmd="frames")["frames"][k] for k in ("drawn", "empty")]  # noqa: E731
+        before = passes()
         time.sleep(1)
-        after = drawn()
-        say(after == before, f"with all of them there and nothing changing, no frame is drawn: {after - before} in a second")
+        after = passes()
+        say(after == before, f"with all of them there and nothing changing, no frame is drawn or tried: {before}, then {after}")
 
         # What breaks the rules ends the piece that does.
         ends = {}

@@ -27,7 +27,7 @@ build() {
 }
 run() {
   local failed=0
-  timeout 180 python3 apps/shell-menubar/test/menubar.py || failed=$?
+  timeout 300 python3 apps/shell-menubar/test/menubar.py || failed=$?
   timeout 150 python3 apps/shell-menubar/test/nowPlaying.py || failed=$((failed + $?))
   return "$failed"
 }

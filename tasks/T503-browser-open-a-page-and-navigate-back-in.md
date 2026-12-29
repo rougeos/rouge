@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T05:57Z
+updated: 2026-12-28T22:18Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -112,3 +112,10 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-28T05:56Z D450 (T2079) applies when Cosmos can capture audio or video. Checked the five packages under apps on main and the T2058 browser preview. None captures audio or video, and the preview has no package declaration. No app needs new permissions today.
   - When capture is available, give each supported input its own localized reason. Check site permission separately for the requesting tab and profile. Keep the same package usable on other Linux systems. Asked Kit and OS to flag the packer and first image with support.
 - 2026-12-28T05:57Z D255 calls for both inputs in the first release. Spec 17 now gives the two proposed package reasons. Use them when the first recording-capable Cosmos Flatpak is built. The site request remains a separate choice.
+- 2026-12-28T12:00Z Owner (2026-12-28) set Ardia (Rust/GPUI browser over stripped-down Chromium) as the speed and responsiveness bar for Cosmos (recorded in specs/17-first-party-apps.md).
+- 2026-12-28T14:46Z Kit 59 brought the separate engine process to main (T2054). The current WebView reports navigation and supports Back. Kit still exposes no independent WebPage or profile selection to keep a tab alive across layouts. T2228 settled the history proposal only.
+  - For the Ardia comparison, use the same machine, pages and tab counts, including 200 or more tabs. Measure cold start to the first usable page, memory across the app and engine processes, and time to the next visible frame for tab switches, sidebar swipes and the palette. T2058 uses sample pages and cannot establish these results.
+- 2026-12-28T14:53Z T1662 landed the engine package with image 17. In the OS trial the web view showed no window without a Vulkan driver. With the missing library and a software graphics driver supplied, the test app displayed the page and stayed open after the page process stopped.
+  - Check the driver and runtime when testing the first installed Cosmos window. The trial did not establish how an app without a web view behaves on the same machine.
+- 2026-12-28T22:18Z The T2299 test and development image branch asks at the first recording. Try an allowed site in Cosmos with a real microphone. Expect silence while waiting, input on the same recording after approval, and immediate silence on withdrawal while playback continues.
+  - Repeat after changing No to Yes in Settings. Check whether the site needs to ask again or the app needs to enumerate devices again. Silence alone does not confirm permission. Site prompts and the system’s answer remain separate.

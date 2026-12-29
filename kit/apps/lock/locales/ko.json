@@ -105,7 +105,7 @@
       "source": "Restart",
       "where": [
         "src/lockLeave.tsx:106",
-        "src/lockStatus.tsx:124"
+        "src/lockStatus.tsx:135"
       ],
       "state": "draft",
       "translation": "재시동"
@@ -114,7 +114,7 @@
       "source": "Shut Down",
       "where": [
         "src/lockLeave.tsx:106",
-        "src/lockStatus.tsx:125"
+        "src/lockStatus.tsx:136"
       ],
       "state": "draft",
       "translation": "시스템 종료"
@@ -443,7 +443,7 @@
       "source": "Sign In",
       "where": [
         "src/lockPassword.tsx:146",
-        "src/lockScreen.tsx:68"
+        "src/lockScreen.tsx:74"
       ],
       "state": "draft",
       "translation": "로그인"
@@ -451,7 +451,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/lockScreen.tsx:68"
+        "src/lockScreen.tsx:74"
       ],
       "state": "draft",
       "translation": "잠금 화면"
@@ -459,7 +459,7 @@
     "YQsxQBYC": {
       "source": "{$time}, {$date}",
       "where": [
-        "src/lockScreen.tsx:74"
+        "src/lockScreen.tsx:79"
       ],
       "state": "draft",
       "translation": "{$time}, {$date}"
@@ -467,7 +467,7 @@
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [
-        "src/lockStatus.tsx:30"
+        "src/lockStatus.tsx:32"
       ],
       "state": "draft",
       "translation": "배터리 {$level}%, 충전 중"
@@ -475,7 +475,7 @@
     "P9EkMFNh": {
       "source": "Battery {$level}%, on power",
       "where": [
-        "src/lockStatus.tsx:31"
+        "src/lockStatus.tsx:33"
       ],
       "state": "draft",
       "translation": "배터리 {$level}%, 전원 연결됨"
@@ -483,7 +483,7 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/lockStatus.tsx:32"
+        "src/lockStatus.tsx:34"
       ],
       "state": "draft",
       "translation": "배터리 {$level}%"
@@ -491,7 +491,7 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/lockStatus.tsx:34"
+        "src/lockStatus.tsx:36"
       ],
       "state": "draft",
       "translation": "{$level}%"
@@ -499,7 +499,7 @@
     "cM6BAoIE": {
       "source": "{$name} (No Password)",
       "where": [
-        "src/lockStatus.tsx:42"
+        "src/lockStatus.tsx:44"
       ],
       "state": "draft",
       "translation": "{$name}(암호 없음)"
@@ -507,7 +507,7 @@
     "wb3v6BP7": {
       "source": "Looking for Networks…",
       "where": [
-        "src/lockStatus.tsx:43"
+        "src/lockStatus.tsx:45"
       ],
       "state": "draft",
       "translation": "네트워크를 찾는 중…"
@@ -515,7 +515,7 @@
     "NtLnGEYq": {
       "source": "Network Status Not Available",
       "where": [
-        "src/lockStatus.tsx:44"
+        "src/lockStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "네트워크 상태를 알 수 없음"
@@ -523,7 +523,7 @@
     "rdIJQoTR": {
       "source": "No Known Networks",
       "where": [
-        "src/lockStatus.tsx:44"
+        "src/lockStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "알고 있는 네트워크 없음"
@@ -531,7 +531,7 @@
     "gWnCL-T-": {
       "source": "Wi-Fi: Connecting…",
       "where": [
-        "src/lockStatus.tsx:55"
+        "src/lockStatus.tsx:57"
       ],
       "state": "draft",
       "translation": "Wi-Fi: 연결 중…"
@@ -539,7 +539,7 @@
     "xrb3FG7l": {
       "source": "Ethernet: Connected",
       "where": [
-        "src/lockStatus.tsx:56"
+        "src/lockStatus.tsx:58"
       ],
       "state": "draft",
       "translation": "이더넷: 연결됨"
@@ -547,7 +547,7 @@
     "eTvNmg3k": {
       "source": "Wi-Fi: Connected",
       "where": [
-        "src/lockStatus.tsx:57"
+        "src/lockStatus.tsx:59"
       ],
       "state": "draft",
       "translation": "Wi-Fi: 연결됨"
@@ -555,7 +555,7 @@
     "eGHsyvTn": {
       "source": "Wi-Fi: Off",
       "where": [
-        "src/lockStatus.tsx:58"
+        "src/lockStatus.tsx:60"
       ],
       "state": "draft",
       "translation": "Wi-Fi: 꺼짐"
@@ -563,15 +563,31 @@
     "kzelo34L": {
       "source": "Wi-Fi: Not Connected",
       "where": [
-        "src/lockStatus.tsx:59"
+        "src/lockStatus.tsx:61"
       ],
       "state": "draft",
       "translation": "Wi-Fi: 연결 안 됨"
     },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/lockStatus.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "마이크 사용 중"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/lockStatus.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "마이크 사용 여부를 알 수 없음"
+    },
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/lockStatus.tsx:110"
+        "src/lockStatus.tsx:121"
       ],
       "state": "draft",
       "translation": "Wi-Fi"
@@ -579,7 +595,7 @@
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/lockStatus.tsx:119"
+        "src/lockStatus.tsx:130"
       ],
       "state": "draft",
       "translation": "키보드 배열: {$layout}"
@@ -587,7 +603,7 @@
     "NHfDC5II": {
       "source": "Power",
       "where": [
-        "src/lockStatus.tsx:121"
+        "src/lockStatus.tsx:132"
       ],
       "state": "draft",
       "translation": "전원"
@@ -595,7 +611,7 @@
     "57mYwImI": {
       "source": "Sleep",
       "where": [
-        "src/lockStatus.tsx:123"
+        "src/lockStatus.tsx:134"
       ],
       "state": "draft",
       "translation": "잠자기"
@@ -603,7 +619,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/lockStatus.tsx:134"
+        "src/lockStatus.tsx:145"
       ],
       "state": "draft",
       "translation": "시스템"

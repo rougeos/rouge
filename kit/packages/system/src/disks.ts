@@ -126,6 +126,12 @@ export interface Disks {
   /** `noService`: there is no disk service here. It and `unknown` are not "no disks": say that disks
    *  are not available. */
   readonly state: OwnSource<DisksState>;
+  /** Whether a disk can be taken out as it is, for the moment a sentence that says so is drawn: `state`
+   *  can be late, and somebody else may have opened the disk since. The file is read once more, and
+   *  the answer is yes only where it says `safe` with the same `since` as the state that the sentence was
+   *  made from. No service, an older one and a file older than one already read are no yes. Draw
+   *  nothing before the answer, and go on following `state`: this says nothing of the next moment. */
+  readonly isSafeNow: (attachment: string, since: number | undefined) => Promise<boolean>;
   /** Opens a volume, by its `volume`. May take 40 seconds. */
   readonly open: (volume: string, options?: OpenVolumeOptions) => Promise<OpenVolumeResult>;
   /** Ejects a whole disk, by its `attachment`. It has no limit in time: what is left is written
@@ -243,7 +249,7 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     }
     return read;
   };
-  /** The highest `written` that was told. */
+  /** The highest `written` that was told, or read for `isSafeNow`. */
   let newest = 0;
   /** The state as it is told. */
   const tellable = (text: string): DisksState => {
@@ -399,6 +405,12 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
         ? opened(folder, state, volume, opening) : { kind: "notOpened" };
     });
     return answer.kind === "opened" ? answer : undefined;
+  };
+
+  const isSafeNow: Disks["isSafeNow"] = async (attachment, since) => {
+    const read = await readStateOnce({ ...stateFile, read: tellable });
+    const disk = read.kind === "value" ? read.value.disks.find((d) => d.attachment === attachment) : undefined;
+    return disk?.takingOut.now === "safe" && disk.takingOut.since === since;
   };
 
   const open: Disks["open"] = async (volume, { signal, canRest = false } = {}) => {
@@ -576,6 +588,7 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
       name: "disks.state",
       observe: (onValue, onNoService, onUnknown) => follow(onValue, onNoService, onUnknown),
     },
+    isSafeNow,
     open,
     eject,
     keepFor,
