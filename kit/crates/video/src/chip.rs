@@ -164,9 +164,16 @@ mod tests {
 
     const NV12: u32 = 23;
 
+    /// A picture as the surface got it: its format, each plane's file and place, and what it was lent with.
+    struct Got {
+        format: (u32, u64),
+        planes: Vec<(u64, u32, u32)>,
+        lent: Option<Lent>,
+    }
+
     /// Keeps what it is lent.
     #[derive(Default)]
-    struct Keeps(Mutex<Vec<(u32, u64, Vec<(u64, u32, u32)>, Option<Lent>)>>);
+    struct Keeps(Mutex<Vec<Got>>);
 
     fn file_of(fd: i32) -> u64 {
         use std::os::unix::fs::MetadataExt;
@@ -177,7 +184,7 @@ mod tests {
         fn present(&self, _layer: Layer, frame: Frame<'_>, lent: Option<Lent>) {
             let FrameHandle::Dmabuf { fourcc, modifier, planes } = frame.handle else { panic!("not a dmabuf") };
             let planes = planes.iter().map(|p| (file_of(p.fd), p.offset, p.stride)).collect();
-            self.0.lock().unwrap().push((fourcc, modifier, planes, lent));
+            self.0.lock().unwrap().push(Got { format: (fourcc, modifier), planes, lent });
         }
         fn popup(&self, _rect: Option<[f32; 4]>) {}
         fn cursor(&self, _cursor: Cursor) {}
@@ -261,8 +268,8 @@ mod tests {
             let seen = unsafe { show(gst, chip, sample(gst, files, offsets), &hold, form) };
             assert_eq!(seen, Some((64, 32)));
             let mut kept = hold.0.lock().unwrap();
-            let (fourcc, modifier, planes, lent) = kept.pop().expect("a picture");
-            assert_eq!((fourcc, modifier), (0x3231_564e, 0x0100_0000_0000_0002));
+            let Got { format, planes, lent } = kept.pop().expect("a picture");
+            assert_eq!(format, (0x3231_564e, 0x0100_0000_0000_0002));
             let want: Vec<_> = places.iter().map(|&(i, offset)| (inodes[i], offset, 64)).collect();
             assert_eq!(planes, want);
             assert_eq!(open_of(&inodes), count, "lent: the buffer is still there");

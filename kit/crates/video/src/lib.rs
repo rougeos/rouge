@@ -477,10 +477,12 @@ unsafe extern "C" fn autoplug_select(_bin: Ptr, _pad: Ptr, caps: Ptr, factory: P
         let gst = shared.gst;
         // What the file names, as its stream says it on the way to a decoder. A decoder's own word, further
         // on, is filled in by GStreamer's rule where the file names nothing.
-        if !caps.is_null() && gst.kind(caps).starts_with("video/x-") && gst.kind(caps) != "video/x-raw" {
-            if let Some(named) = gst.string((gst.gst_caps_get_structure)(caps, 0), c"colorimetry") {
-                *shared.colorimetry.lock().unwrap() = Some(named);
-            }
+        let kind = gst.kind(caps);
+        if kind.starts_with("video/x-")
+            && kind != "video/x-raw"
+            && let Some(named) = gst.string((gst.gst_caps_get_structure)(caps, 0), c"colorimetry")
+        {
+            *shared.colorimetry.lock().unwrap() = Some(named);
         }
         let name = (gst.gst_object_get_name)(factory);
         let is_allowed = CStr::from_ptr(name).to_str().is_ok_and(|name| decoders::ALLOWED.contains(&name));
