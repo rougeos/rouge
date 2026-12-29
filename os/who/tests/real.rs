@@ -160,6 +160,19 @@ fn a_disk_seen_at_another_place() {
 
 #[test]
 #[ignore = "needs unshare -rm"]
+fn a_disk_after_a_long_mount_list() {
+    // More than a megabyte of mounts, and the disk's line after them.
+    let many = Disk::new("long-list");
+    let name = "n".repeat(200);
+    run(&format!("cd {} && for i in $(seq 3000); do mkdir -p {name}/{name}/$i && mount --bind sub {name}/{name}/$i; done", (many.0).0.display()));
+    let disk = Disk::new("after-the-list");
+    assert!(std::fs::read("/proc/self/mountinfo").unwrap().len() > 1 << 20);
+    let _held = program("f = open(sys.argv[1] + '/sub/a')", &[&(disk.0).0]);
+    assert_eq!(short(&(disk.0).0), [(python(), false)]);
+}
+
+#[test]
+#[ignore = "needs unshare -rm"]
 fn a_mount_of_its_own() {
     let disk = Disk::new("own");
     // As the system mounts a disk: what happens to it is passed on.

@@ -29,8 +29,9 @@ pub struct Max {
 
 pub const MAX: Max = Max { processes: 8192, entries: 200_000 };
 
-/// The most that is read of a mount list, and of any other of these texts.
-const MOUNTS_BYTES: u64 = 1 << 20;
+/// The most that is read of each of these texts but a mount list, which is read whole: one that is cut
+/// hides a disk. Of the others a cut one names less and never another: a control group and a
+/// `.flatpak-info` count by whole lines alone, and what is read of `fdinfo` is in its first lines.
 const TEXT_BYTES: u64 = 1 << 16;
 
 /// The portals hold files for others: an app's document, a drive that an app was given.
@@ -117,7 +118,7 @@ impl Walk {
         if let Some(mounts) = self.mounts.get(&namespace) {
             return Some((mounts.clone(), is_own));
         }
-        let text = read(process, "mountinfo", MOUNTS_BYTES)?;
+        let text = read(process, "mountinfo", u64::MAX)?;
         let mounts: Mounts = Rc::new(text.split(|b| *b == b'\n').filter_map(proc::mount).map(|m| (m.id, m)).collect());
         self.mounts.insert(namespace, mounts.clone());
         Some((mounts, is_own))
@@ -217,7 +218,7 @@ fn who(process: &OwnedFd, app: Option<String>, is_flatpak: bool) -> Who {
 
 pub fn look(folders: &[PathBuf], within: Duration, max: Max) -> Answer {
     let deadline = Instant::now() + within;
-    let own = read(CWD, "/proc/self/mountinfo", MOUNTS_BYTES).unwrap_or_default();
+    let own = read(CWD, "/proc/self/mountinfo", u64::MAX).unwrap_or_default();
     let places = places(folders, &own.split(|b| *b == b'\n').filter_map(proc::mount).collect::<Vec<_>>());
     let is_short = places.len() < folders.len();
     let own_namespace = std::fs::read_link("/proc/self/ns/mnt").ok().map(PathBuf::into_os_string);
@@ -354,7 +355,7 @@ mod tests {
         let folder = folder("ended");
         let child = holder(&folder, 1);
         let process = openat(CWD, format!("/proc/{}", child.id()), OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty()).unwrap();
-        let own = read(CWD, "/proc/self/mountinfo", MOUNTS_BYTES).unwrap();
+        let own = read(CWD, "/proc/self/mountinfo", u64::MAX).unwrap();
         let mounts: Vec<Mount> = own.split(|b| *b == b'\n').filter_map(proc::mount).collect();
         let mut walk = Walk { places: places(std::slice::from_ref(&folder), &mounts), deadline: Instant::now() + Duration::from_secs(10), max: MAX, entries: 0, not_whole: None, own_namespace: None, mounts: HashMap::new() };
         assert!(walk.process(&process).is_holding);

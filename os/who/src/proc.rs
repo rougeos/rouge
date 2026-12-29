@@ -90,11 +90,16 @@ pub fn mapping(line: &[u8]) -> Option<(Dev, PathBuf, bool)> {
     Some((dev, path, perms.get(1) == Some(&b'w') && perms.get(3) == Some(&b's')))
 }
 
+/// The lines that are there to their end: the last one of a text that was cut is left out.
+fn whole_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split_inclusive('\n').filter_map(|line| line.strip_suffix('\n'))
+}
+
 /// The unit of a process, from its `cgroup` file, and the app it is of. In the person's `app.slice`
 /// it is the first unit that is named after an app, so that what an app makes below its own unit does
 /// not name another. Elsewhere the innermost unit, of no app.
 pub fn unit(cgroup: &str, uid: u32) -> (Option<String>, Option<String>) {
-    let Some(group) = cgroup.lines().find_map(|line| line.strip_prefix("0::")) else { return (None, None) };
+    let Some(group) = whole_lines(cgroup).find_map(|line| line.strip_prefix("0::")) else { return (None, None) };
     if let Some((_, below)) = group.split_once(&format!("/user@{uid}.service/app.slice/")) {
         if let Some((unit, app)) = below.split('/').find_map(|unit| Some((unit, app_of(unit)?))) {
             return (Some(unit.to_string()), Some(app));
@@ -107,7 +112,7 @@ pub fn unit(cgroup: &str, uid: u32) -> (Option<String>, Option<String>) {
 /// The dev environment that a Flatpak app was started in, as its `.flatpak-info` records it.
 pub fn environment(info: &str) -> Option<String> {
     let mut section = "";
-    for line in info.lines() {
+    for line in whole_lines(info) {
         if line.starts_with('[') {
             section = line;
         } else if let Some(id) = line.strip_prefix("ROUGE_ENVIRONMENT=").filter(|_| section == "[Environment]") {
@@ -152,8 +157,10 @@ mod tests {
         assert_eq!(of("app.slice/app-org.example.Files.slice/app-org.example.Files@2.service"), some("app-org.example.Files@2.service", Some("org.example.Files")));
         assert_eq!(of("app.slice/app-org.example.Files.service/app-org.example.Bank.service"), some("app-org.example.Files.service", Some("org.example.Files")));
         assert_eq!(of("session.slice/app-org.example.Files.service"), some("app-org.example.Files.service", None));
-        assert_eq!(unit("0::/user.slice/user-1000.slice/session-2.scope", 1000), some("session-2.scope", None));
-        assert_eq!(unit(&format!("{own}/app.slice/app-org.example.Files.service"), 1001).1, None);
+        assert_eq!(unit("0::/user.slice/user-1000.slice/session-2.scope\n", 1000), some("session-2.scope", None));
+        assert_eq!(unit(&format!("{own}/app.slice/app-org.example.Files.service\n"), 1001).1, None);
+        // Cut: no line's end.
+        assert_eq!(unit(&format!("{own}/app.slice/app-org.example.Files.service"), 1000), (None, None));
     }
 
     #[test]
@@ -161,5 +168,6 @@ mod tests {
         assert_eq!(environment("[Application]\nname=a.b\n[Environment]\nROUGE_ENVIRONMENT=9c1e44\n"), Some("9c1e44".into()));
         assert_eq!(environment("[Application]\nROUGE_ENVIRONMENT=9c1e44\n"), None);
         assert_eq!(environment("[Environment]\nROUGE_ENVIRONMENT=../x\n"), None);
+        assert_eq!(environment("[Environment]\nROUGE_ENVIRONMENT=9c1"), None);
     }
 }
