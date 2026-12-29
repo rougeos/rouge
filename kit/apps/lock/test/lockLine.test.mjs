@@ -114,6 +114,7 @@ if (process.argv[2] === "program") {
     const question = {
       number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Ho\u202eme", people: [{ name: "Marie", user: "marie", own: false }], more: 2,
       by: [{ name: "Tom", user: "tom", own: false }, { name: " TOM", user: "tom2", own: false }], moreBy: 1, chosen: 1, typed: 3, caps: true, check: "cannot", until: null, why: "memory",
+      layouts: { names: ["English (US)", "French"], on: 1 },
     };
     const open = { ...STATE, stage: "open" };
     const wrong = [
@@ -126,7 +127,7 @@ if (process.argv[2] === "program") {
       [2, {
         number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Home", people: [{ user: "marie", name: "Marie", isNameShared: false }], morePeople: 2,
         administrators: [{ user: "tom", name: "Tom", isNameShared: true }, { user: "tom2", name: "TOM", isNameShared: true }], moreAdministrators: 1, chosen: 1,
-        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory",
+        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory", layouts: { names: ["English (US)", "French"], on: 1 },
       }],
       [3, undefined],
     ]);

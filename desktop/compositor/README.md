@@ -819,8 +819,9 @@ shares no build with the renderer.
     typing method and no piece of the shell has a key, a press or a scroll meanwhile. The keys for the volume and the
     light work, and so do the one that locks and those for another terminal.
   - **What is typed is in the lock's one block** (`src/password.rs`), for that question and that administrator alone. The
-    program that draws is told how many characters there are, and no other. It is typed with the account's own layout,
-    as at the lock, whatever the person was writing in.
+    program that draws is told how many characters there are, and no other. It begins with the account's own layout,
+    as at the lock, whatever the person was writing in. A person with several is told beside the field which one is on,
+    and Control-Space goes to the next.
   - **Keys and presses count half a second after it is on the screen.** No picture of it within 1.5 s, and it is declined.
   - **It goes at once** at a lock, a sleep, another session in front, or as its picture, its screen or its connection
     goes. Nothing is left of what was typed. A password that is being checked is given up with its connection.
