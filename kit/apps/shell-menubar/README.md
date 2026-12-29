@@ -47,6 +47,21 @@ superseded, and nothing of a refusal's words. The pill and the panel show only w
 Before the status there is a dot for each of the screen's desktops while there are several (T629), from
 the compositor's feed; a press on one goes there.
 
+## The menus of the app in front
+
+After the app's name stand the titles of its window's menus (D80, T2369; `src/appMenus.tsx`, `src/useAppMenus.ts`),
+those that an app of ours gives to `useCommandRegistry`. They are read by a program of their own, and what is chosen runs in
+the window it was shown for or nowhere: [the design](../../docs/proposals/app-commands-on-the-desktop.md), and
+`@rouge-kit/shell-app-menus`. An app without menus, one in a sandbox and one that is not ours have their name alone.
+
+A menu's rows are asked for as it opens. The title is lit at once and the menu comes with its rows, a few milliseconds
+later. One that takes longer than 100 ms says "Loading…", and "Not Answering" if the app does not answer in a second.
+From the system menu the arrows go on to them. The check is `test/app_menus.py`, with an app of its own and with Files; the canvas entry
+is "Menu bar: the app's menus".
+
+Where the bar is short of room the app's name is cut first, then the last titles. They have no other place yet, and go
+under what plays in the middle.
+
 ## The icons of apps
 
 An app from the store that shows a status icon has it at the start of the status (T2301;

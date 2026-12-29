@@ -2,7 +2,8 @@
 //! kit/docs/proposals/app-commands-on-the-desktop.md.
 //!
 //! The shell starts it, writes lines of JSON to its standard input and reads such lines from its
-//! standard output. It ends when its input ends, and when the bus does.
+//! standard output. It ends when its input ends, and when the bus does. A menu that is open as its input ends is closed
+//! in its app first, if that is quick.
 //!
 //! In:
 //! - `{"registered":{"name":":1.42","menus":[{"window":1,"path":"/menu/1"}]}}`: what a program before
@@ -72,6 +73,8 @@ const TELL: Duration = Duration::from_secs(1);
 const REASONS: usize = 100;
 /// What waits to be heard.
 const WAITING: usize = 64;
+/// How long it may take to end once its input has.
+const LEAVE: Duration = Duration::from_millis(200);
 /// The most memory of its own that it may have: past it the program ends, and the shell starts it again. All that
 /// tests/menus.py has it read, up to each limit of a menu, passes with a fifth of it.
 const MOST_MEMORY: u64 = 64 << 20;
@@ -91,6 +94,7 @@ enum Heard {
     Found(u64, Result<Address, &'static str>),
     /// Whether the registrar's name is ours; none if the bus did not say.
     Owned(Option<bool>),
+    InputEnded,
     BusEnded,
 }
 
@@ -125,10 +129,14 @@ async fn serve(group_of: GroupOf) -> ExitCode {
         });
     }
     lines::send(&json!({ "family": "menus", "protocol": PROTOCOL }));
-    let lines_to = tx.clone();
+    let (lines_to, ends) = (tx.clone(), tx.clone());
     input::spawn(
         move |line| serde_json::from_slice(&line).map_or(true, |line| lines_to.blocking_send(Heard::Line(line)).is_ok()),
-        || std::process::exit(0),
+        move || {
+            let _ = ends.try_send(Heard::InputEnded);
+            std::thread::sleep(LEAVE);
+            std::process::exit(0)
+        },
     );
     let registered = Arc::new(Registered::default());
     let mut desk = Desk {
@@ -172,6 +180,13 @@ async fn serve(group_of: GroupOf) -> ExitCode {
             Heard::Moved { name, is_gone } => desk.moved(&name, is_gone),
             Heard::Found(binding, found) => desk.found(binding, found),
             Heard::Owned(is_owned) => desk.owned(is_owned),
+            Heard::InputEnded => {
+                if let Some(menu) = desk.front.take().and_then(|front| front.menu) {
+                    let mut reader = menu.end();
+                    _ = (&mut reader.0).await;
+                }
+                return ExitCode::SUCCESS;
+            }
             Heard::BusEnded => return failed("it ended"),
         }
     }
