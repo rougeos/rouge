@@ -8,6 +8,7 @@ import tempfile
 import time
 
 from integrity_lib import *  # noqa: E402,F401,F403
+from integrity_questions import keys, strokes  # noqa: E402
 import vmtest  # noqa: E402
 
 
@@ -160,6 +161,103 @@ def t_memory_guard():
     bad = [c for c in MG1_CHECKS if checks.get(c) is not True] + [c for c, good in checks.items() if not good]
     record("MG1", "The memory guard: apps are paused and the person chooses", crit, not bad,
            f"failed or not reached: {sorted(set(bad))}\n{out}")
+
+
+def t_memory_question():
+    """MG2: memory runs out under the desktop, with everything as the image
+    ships it (T1622): the question, one app ended by the keyboard, the rest on."""
+    title = "Memory runs out: the desktop asks, the chosen app is ended, the others go on"
+    crit = ("in a 4 GiB machine with a person's desktop, one app takes memory without end: the desktop's question comes "
+            "and lists it beside an app with a window and one without; nothing of the desktop's own is paused; on the "
+            "machine's keyboard its Force Quit ends that app and no other; Resume thaws the rest, whose window is still there")
+    ev, checks = [], {}
+    t0 = time.time()
+
+    def note(text):
+        ev.append(f"[{time.time() - t0:.0f} s] {text}")
+        print(ev[-1], flush=True)
+
+    def check(name, held):
+        checks[name] = bool(held)
+        note(f"check {name}: {bool(held)}")
+
+    def guest(word, timeout=600):
+        return v.run(f"python3 -I /run/mg2/memory-question-guest.py {word} 2>&1", timeout=timeout)
+
+    def until(is_so, seconds, what):
+        """The first state of which IS_SO holds, or the last one, and whether it held."""
+        end = time.time() + seconds
+        while True:
+            try:
+                s = json.loads(guest("state", timeout=90)[1].replace("\r", "").strip().splitlines()[-1])
+                held = bool(is_so(s))
+            except (vmtest.NotRead, ValueError, IndexError, KeyError):
+                s, held = {}, False
+            if held or time.time() > end:
+                note(f"{what}: {'yes' if held else 'NO'}\n    {json.dumps(s)}")
+                return s, held
+            time.sleep(0.5)
+
+    def press_on(target, key):
+        """Tab until the keyboard is on TARGET, then KEY."""
+        for _ in range(8):
+            s, on = until(lambda s: s["focus"] == target, 3, f"the keyboard is on {target}")
+            if on:
+                keys(qsock, *strokes([key]))
+                return True
+            keys(qsock, *strokes(["tab"]))
+        return False
+
+    def of(s, app):
+        """Whether that app's unit is frozen; None where it has no process."""
+        return next((frozen for path, frozen in s["units"].items() if path.endswith(f"app-com.rougeos.{app}@1.service")), None)
+
+    qsock = os.path.join(tempfile.mkdtemp(prefix="mg2-"), "qmp")
+    v = vm(overlay("MG2"), "MG2", memory=4096,
+           extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci", "-device", "usb-kbd",
+                       "-qmp", f"unix:{qsock},server=on,wait=off"])
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/mg2 && chmod 755 /run/mg2", check=True)
+        for name in ("memory-question-guest.py", "first-question-guest.py", "guest_lib.py"):
+            push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), name), f"/run/mg2/{name}")
+        v.run("chmod 644 /run/mg2/*", check=True)
+        rc, out = guest("sign-in")
+        note(out[-600:])
+        check("signed-in", rc == 0)
+        check("desktop-ready", until(lambda s: s["surface"], 120, "the question's surface is made")[1])
+        guest("load")
+        s, came = until(lambda s: s["question"] and {"app com.rougeos.Hog", "app com.rougeos.Window", "app com.rougeos.Idle"} <= set(s["rows"]),
+                        120, "the question lists the three apps")
+        check("asked", came)
+        screendump(qsock, "MG2-question")
+        # mpris-proxy is in app.slice as freedesktop-sdk has it, and Files runs with no window.
+        others = [path for path, frozen in s.get("units", {}).items()
+                  if frozen and not any(n in path for n in ("com.rougeos.Window", "com.rougeos.Idle", "com.rougeos.Hog", "com.rougeos.Files", "mpris-proxy"))]
+        check("nothing-of-the-desktop-paused", came and not others)
+        note(f"paused beside the apps: {others}")
+        # A press that began within half a second of the question does nothing.
+        time.sleep(1.5)
+        pressed = came and press_on("memory-end-app com.rougeos.Hog", "spc")
+        s, ended = until(lambda s: of(s, "Hog") is None, 30, "the chosen app is ended")
+        check("chosen-app-ended", pressed and ended)
+        time.sleep(3)
+        s, waits = until(lambda s: s["question"] and of(s, "Window") is True and of(s, "Idle") is True, 20, "the others wait for an answer")
+        check("others-wait", waits)
+        pressed = press_on("memory-question-confirm", "ret")
+        s, on = until(lambda s: not s["question"] and of(s, "Window") is False and of(s, "Idle") is False and s["windows"] >= 1,
+                      30, "the others go on")
+        check("others-go-on", pressed and on)
+        time.sleep(5)
+        check("window-kept", until(lambda s: of(s, "Window") is False and s["windows"] >= 1, 5, "the window is still there")[1])
+        screendump(qsock, "MG2-after")
+        v.poweroff()
+    except (vmtest.Timeout, vmtest.NotRead, RuntimeError, OSError, KeyError) as e:
+        note(f"the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran-to-its-end"] = False
+    v.stop()
+    record("MG2", title, crit, bool(checks) and all(checks.values()), f"checks: {json.dumps(checks)}\n" + "\n".join(ev))
 
 
 NODE_VERSION = "v26.15.0"   # rouge/nodejs.bst

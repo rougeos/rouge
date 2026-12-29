@@ -236,6 +236,9 @@ GROUPS = {
         # The memory guard only watching and pausing (T1308): one boot of
         # a 4 GiB machine.
         "MG1",
+        # Memory runs out under the desktop (T1622): one boot of a 4 GiB
+        # machine; not yet timed.
+        "MG2",
         # The development door (also records D2): two starts of the dev image.
         "D1",
         # The dev image with no TPM (T260): four starts.
@@ -312,7 +315,7 @@ BY_NAME = {"NW0"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
-RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
+RECORDS = {"MG1": ("MG1",), "MG2": ("MG2",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and

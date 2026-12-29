@@ -94,7 +94,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "SR1": t_sleep_record,
          "G23": t_idle_sleep,
          "G25": t_own_language,
-         "M1": t_memory, "MG1": t_memory_guard}
+         "M1": t_memory, "MG1": t_memory_guard, "MG2": t_memory_question}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G42"] = t_desktop_watch  # a desktop that hangs is ended by its unit's watch and starts again locked (task T2442)
