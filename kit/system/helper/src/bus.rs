@@ -3,6 +3,7 @@
 //! app started before the bus, or while it is restarted, finds it by itself.
 use std::time::Duration;
 
+use rouge_bus::Limits;
 use zbus::Connection;
 
 /// How long the bus has to answer each step.
@@ -10,6 +11,15 @@ const LIMIT: Duration = Duration::from_secs(3);
 /// The pause after a try that failed, doubled at each to the last, as the sound family does.
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
 const LAST_PAUSE: Duration = Duration::from_secs(60);
+
+/// Room for a message's header beside the longest body that a family opens.
+const HEADER: usize = 64 << 10;
+
+/// What a family keeps of what comes on the session's bus, by the longest body it opens of an answer
+/// and of any other message. A message that is past these comes without its body (`rouge_bus::is_cut`).
+pub const fn limits(answer: usize, other: usize, queue: usize) -> Limits {
+    Limits { answer: answer + HEADER, other: other + HEADER, queue }
+}
 
 /// Why a try failed, and what the source says meanwhile.
 #[derive(Debug)]
@@ -25,6 +35,11 @@ pub async fn connection(name: &str, connecting: impl Future<Output = zbus::Resul
         Ok(got) => got.map_err(|e| failure(e.to_string())),
         Err(_) => Err(failure("it does not answer".into())),
     }
+}
+
+/// The connection to the session's bus, which keeps nothing past `limits`.
+pub async fn session(limits: Limits) -> Result<Connection, Failure> {
+    connection("session bus", async move { rouge_bus::connect(limits, ()).await?.build().await }).await
 }
 
 /// A step after the connection, `what` in the reason. With a bus that refuses it, nothing is known.

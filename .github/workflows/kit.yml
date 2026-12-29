@@ -65,6 +65,9 @@ on:
       # The system helper's crate from the base system: who holds a disk (T111).
       - os/who/**
       - '!os/who/**/*.md'
+      # The crate from the base that reads the session's bus, for the helper and the portal (T2521).
+      - os/bus/**
+      - '!os/bus/**/*.md'
   workflow_dispatch:
     inputs:
       fresh:
@@ -263,10 +266,10 @@ jobs:
         kit() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
             kit/apps/tasks/fixture/*) return 0 ;;
-            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md|os/who/*.md) return 1 ;;
+            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md|os/who/*.md|os/bus/*.md) return 1 ;;
             kit/*|package.json|package-lock.json|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
             .github/workflows/kit-mac-module.yml|.github/actions/kit-mac-checks/*|.github/workflows/kit-macos-27.yml|desktop/compositor/protocols/*.xml|desktop/portal/*|os/services/*/*.varlink|os/services/apps/examples.jsonl|os/services/disks/examples.jsonl|os/services/network/examples.jsonl|\
-            os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check|os/who/*) return 0 ;;
+            os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check|os/who/*|os/bus/*) return 0 ;;
           esac
           return 1
         }
@@ -349,7 +352,7 @@ jobs:
           return 1
         }
         debug() { # and the system helper's workspace, which this job's clippy reads (T1374)
-          case "$1" in kit/system/*.rs|kit/system/*Cargo.toml|kit/system/Cargo.lock|kit/system/rust-toolchain.toml|os/who/*.rs|os/who/Cargo.toml) return 0 ;; esac
+          case "$1" in kit/system/*.rs|kit/system/*Cargo.toml|kit/system/Cargo.lock|kit/system/rust-toolchain.toml|os/who/*.rs|os/who/Cargo.toml|os/bus/*.rs|os/bus/Cargo.toml) return 0 ;; esac
           native "$1"
         }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above

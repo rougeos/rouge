@@ -27,7 +27,7 @@ const WORDS: usize = 4096;
 const TITLE: usize = 128;
 /// The longest answer that is opened for the pictures: one of the largest that is taken, and every
 /// smaller one a person's theme could want beside it.
-const PICTURES: usize = 4 << 20;
+pub const PICTURES: usize = 4 << 20;
 /// The longest side of a picture that is taken, in pixels, and of the one that is passed on: the
 /// bar draws 16 points, on a screen of three pixels a point at most.
 const TAKEN: usize = 512;

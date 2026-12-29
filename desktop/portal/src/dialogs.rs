@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use rouge_portal::bus::{BUS, is_from_bus, send};
+use rouge_bus::{BUS, is_from_bus, send};
 use tokio::sync::mpsc;
 use zbus::message::{Builder, Flags, Type};
 use zbus::names::OwnedUniqueName;

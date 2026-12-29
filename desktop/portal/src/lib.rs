@@ -5,5 +5,9 @@
 
 pub mod alive;
 pub mod app;
-pub mod bus;
 pub mod files;
+
+/// What the portal's programs keep of the bus. Files takes 512 KB, and asking it adds some words to an
+/// app's own: less than this leaves for them. The document portal's answer names every document it
+/// has, some 100 bytes each.
+pub const LIMITS: rouge_bus::Limits = rouge_bus::Limits { answer: 8 * 1024 * 1024, other: 511 * 1024, queue: 64 };
