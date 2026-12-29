@@ -76,6 +76,7 @@ mod login;
 mod meet;
 mod mode;
 mod grabs;
+mod dock_move;
 mod painter;
 mod questions;
 mod opening;

@@ -332,6 +332,8 @@ pub struct Comp {
     /// The window a move or resize grab of ours is on (grabs.rs): ended
     /// when that window changes mode, unmaps or goes.
     pub grab_window: Option<Window>,
+    /// A window is moved from the dock (dock_move.rs).
+    pub dock_move: Option<crate::dock_move::DockMove>,
     /// It is held at a side of the screen (carried.rs).
     pub dwell: Option<crate::carried::Dwell>,
     /// A row moved under a drag.
@@ -695,6 +697,7 @@ impl Comp {
             behind: Default::default(),
             pointer_moved: false,
             grab_window: None,
+            dock_move: None,
             dwell: None,
             drag_passed: false,
             client_grab: None,
@@ -2114,6 +2117,8 @@ impl Comp {
         let mut desktop = None;
         // What the key that switches apps asks (switcher.rs).
         let mut switch = None;
+        // What it does to a window that is moved from the dock (dock_move.rs).
+        let mut moves = None;
         // The typing method is switched (typing.rs), and whether by Control-Space.
         let mut turns = None;
         // The window that Alt-F4 is to close (shortcut_key.rs).
@@ -2155,7 +2160,7 @@ impl Comp {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
-            } else if let Some(view) = crate::launcher::view_of_key(first, sym, held).filter(|_| !is_locked && data.launcher_key_kept()) {
+            } else if let Some(view) = crate::launcher::view_of_key(first, sym, held).filter(|_| !is_locked && data.dock_move.is_none() && data.launcher_key_kept()) {
                 launcher = Some(view);
                 KeyFate::Launcher
             } else if let Some(way) = crate::desktops::way_of_key(first, held).filter(|_| !is_locked) {
@@ -2177,6 +2182,10 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
+            } else if data.dock_move.is_some() {
+                let act = crate::dock_move::act_of(sym, held);
+                moves = Some(act);
+                if matches!(act, crate::dock_move::Act::Step(_)) { KeyFate::Moves } else { KeyFate::Dropped }
             } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
                 KeyFate::Dropped
@@ -2234,7 +2243,7 @@ impl Comp {
                     }
                     FilterResult::Intercept(0)
                 }
-                KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked | KeyFate::Typed => FilterResult::Intercept(0),
+                KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked | KeyFate::Typed | KeyFate::Moves => FilterResult::Intercept(0),
                 KeyFate::Forwarded => {
                     if modifier == Some(false)
                         && let Some(c) = &keyed
@@ -2320,6 +2329,15 @@ impl Comp {
         }
         if let Some(act) = switch {
             self.switcher_act(act, number);
+        }
+        match moves {
+            Some(crate::dock_move::Act::Step(by)) => {
+                self.dock_move_step(by);
+                self.key_repeat_start(code, Repeats::Moves(by));
+            }
+            Some(crate::dock_move::Act::PutDown) => self.dock_move_ends(),
+            Some(crate::dock_move::Act::PutBack) => self.dock_move_back(),
+            Some(crate::dock_move::Act::Nothing) | None => {}
         }
         if let Some(is_held) = turns {
             self.typing_switches(is_held);
@@ -2443,7 +2461,7 @@ impl Comp {
         let t = self.handle.insert_source(Timer::from_duration(delay), move |_, _, state: &mut Comp| {
             // Ours still (the same press), or it ends.
             if !state.key_repeat.as_ref().is_some_and(|r| r.code == code && r.since == since)
-                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_) | KeyFate::Typed))
+                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_) | KeyFate::Typed | KeyFate::Moves))
             {
                 return TimeoutAction::Drop;
             }
@@ -2457,6 +2475,7 @@ impl Comp {
             let goes_on = match what {
                 Repeats::System(key) => state.feed_key(key, true),
                 Repeats::Typed(key) => state.typing_repeats(key),
+                Repeats::Moves(by) => state.dock_move_step(by),
             };
             if !goes_on {
                 return TimeoutAction::Drop;
@@ -2606,6 +2625,13 @@ impl Comp {
             && let Some(i) = self.kept_presses.iter().position(|b| *b == button)
         {
             self.kept_presses.remove(i);
+            return;
+        }
+        // A window that is moved from the dock is put down by a press, which does nothing else
+        // (dock_move.rs).
+        if state == smithay::backend::input::ButtonState::Pressed && self.dock_move.is_some() {
+            self.dock_move_ends();
+            self.press_kept(button);
             return;
         }
         // While an app is chosen a press ends the choice, and goes on as any press (one held
@@ -3078,6 +3104,8 @@ pub enum KeyFate {
     Locked,
     /// Kept for a typing method, which is asked about it (typing.rs).
     Typed,
+    /// An arrow that moves a window (dock_move.rs).
+    Moves,
 }
 
 /// The release of `code`, decided from where its press went (`fates`, whose
@@ -3094,7 +3122,7 @@ fn release_decision(
 ) -> (bool, bool) {
     match fates.remove(&code) {
         Some(KeyFate::Vt | KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked) => (true, false),
-        Some(KeyFate::System(_) | KeyFate::Typed) => (true, repeating == Some(code)),
+        Some(KeyFate::System(_) | KeyFate::Typed | KeyFate::Moves) => (true, repeating == Some(code)),
         Some(KeyFate::Forwarded) | None => (false, false),
     }
 }
@@ -3112,6 +3140,7 @@ pub const REPEAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(10)
 enum Repeats {
     System(crate::feed::SystemKey),
     Typed(crate::typing::Key),
+    Moves(Point<i32, Logical>),
 }
 
 /// A held key's repeat: the key, its timer, and when it was pressed

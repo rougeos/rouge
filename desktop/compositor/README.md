@@ -2115,7 +2115,22 @@ What a client can and cannot do today:
     with it, and is minimized no more. It needs a press of the person's on the piece, and each is good for
     one. It does nothing where the key that switches windows would not (the screen is locked, a question of the
     system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
-  - Its other word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
+  - By the same rules it may write `{"move":12}` (T2456, D202, `src/dock_move.rs`): that window comes forward and is
+    moved, with no button held. It asks nothing of the app, so it works for one that has stopped answering. Not
+    for a window that is minimized or full screen: that one has `"fullscreen":true` in the line.
+    - *The pointer goes to the middle of the window's top edge* and has the window as a drag of its title bar has:
+      it lines up, goes to other screens and desktops, and its dialogs go along. It is the one place where the
+      desktop moves the person's pointer. It would else stand in the dock, at the screen's end, from where a
+      window can only go up.
+    - *A press or Return puts it down. Escape puts it back:* its place, its desktop, and maximized if it was. The
+      arrow keys move it by 10 points, with Shift by 1, and nothing holds it at a line then.
+    - *No app gets* the press, its release or any key meanwhile. The keys for the desktops, for sound and light,
+      the lock and another terminal do as ever; every other key does nothing.
+    - *What ends a drag ends it*, and the window stays where it is, in reach: the lock, the session that goes
+      behind, a screen that goes or changes, a window that closes, is minimized or changes its mode.
+    - The window has `"moving":true` in the line while it lasts. The dock's program has a screen reader say that it
+      has begun, and the keys that end it.
+  - Its last word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
     4 s. It needs no press, and is heard once in 10 s.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.

@@ -1,4 +1,4 @@
-//! What the dock is told of the person's windows, and the two words it says back (T780, T2390; feed.rs
+//! What the dock is told of the person's windows, and the three words it says back (T780, T2390; feed.rs
 //! has the feed itself).
 //!
 //! - **Who**: the piece whose file gives a `dock` (`dock = NAMESPACE`, pieces.rs), the layer surface of
@@ -8,8 +8,9 @@
 //!   used last first, as the switcher has them (switcher.rs). `program` in place of `id` for what is no
 //!   app (apps.rs). `front` is there for the one with the keyboard alone, and `"minimized":true` for one
 //!   that is in the dock (minimize.rs), with `"picture":[96,64]`, the size in pixels of the small picture
-//!   there is of it (pictures.rs). Dialogs are their window's and not listed. A window's number is
-//!   never used again.
+//!   there is of it (pictures.rs). `"fullscreen":true` is there for one that is, and `"moving":true` for the
+//!   one that is moved from the dock now (dock_move.rs). Dialogs are their window's and not listed. A
+//!   window's number is never used again.
 //! - **A title is private**, and a claim: cleaned as every string of the feed, cut at `TITLE_MAX`, and in
 //!   no log, no error and no answer of the control socket.
 //! - **When**: the list is made at once as another window is in front, and else `LIST_EVERY` at most,
@@ -21,6 +22,8 @@
 //!   That needs a press of the person's on the piece, one for each (`feed_is_pressed`), and does nothing
 //!   where the key that switches windows would not (`switcher_is_free`: the screen is locked, a question of
 //!   the system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
+//! - **It says** `{"move":12}`, by the same rules: that window comes forward too, and the pointer moves it from
+//!   then on, until a press puts it down (dock_move.rs).
 //! - **It says** `{"dock":"look"}` too, once for each app that could not open: a dock that hides is seen for a
 //!   while (hiding.rs). For one that does not hide it is nothing.
 
@@ -40,6 +43,7 @@ use crate::{
     apps::Which,
     dialogs::root_of,
     feed::title_of,
+    mode::{Mode, mode_of},
     state::{Comp, win_id},
 };
 
@@ -69,6 +73,7 @@ pub struct Dock {
 #[serde(untagged)]
 pub enum Say {
     Bring(Bring),
+    Move(Move),
     Look(Look),
 }
 
@@ -77,6 +82,14 @@ pub enum Say {
 #[serde(deny_unknown_fields)]
 pub struct Bring {
     bring: u64,
+}
+
+/// `{"move":12}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Move {
+    #[serde(rename = "move")]
+    window: u64,
 }
 
 /// `{"dock":"look"}`.
@@ -130,6 +143,12 @@ impl Comp {
             if its_root.as_ref() == Some(&w) {
                 one["front"] = true.into();
             }
+            if matches!(mode_of(&w), Mode::Fullscreen { .. }) {
+                one["fullscreen"] = true.into();
+            }
+            if self.dock_move.as_ref().is_some_and(|m| m.window == w) {
+                one["moving"] = true.into();
+            }
             if self.is_minimized(&w) {
                 one["minimized"] = true.into();
                 if let Some((w, h)) = self.window_pictures.size_of(win_id(&w)) {
@@ -170,21 +189,29 @@ impl Comp {
 
     /// The piece's word.
     pub fn dock_said(&mut self, i: usize, say: Say) {
-        let Say::Bring(Bring { bring }) = say else { return self.hiding_shows() };
+        let (number, is_moved) = match say {
+            Say::Bring(Bring { bring }) => (bring, false),
+            Say::Move(Move { window }) => (window, true),
+            Say::Look(_) => return self.hiding_shows(),
+        };
         if !self.feed_is_pressed(i, "a window") {
             return;
         }
-        let its = |w: &&Window| win_id(w) == bring && w.alive() && root_of(w) == **w;
+        let its = |w: &&Window| win_id(w) == number && w.alive() && root_of(w) == **w;
         let Some(w) = self.windows().find(its).cloned() else {
-            tracing::debug!("the dock asks for window {bring}, which is gone");
+            tracing::debug!("the dock asks for window {number}, which is gone");
             return;
         };
         if !self.switcher_is_free("a window out of the dock") {
-            tracing::debug!("the dock asks for window {bring}, and no window may come forward now");
+            tracing::debug!("the dock asks for window {number}, and no window may come forward now");
             return;
         }
         // (The dock's own menu is open still as a line of it is chosen, and goes with this.)
-        self.switcher_to(&w);
+        if is_moved {
+            self.dock_move_begin(&w);
+        } else {
+            self.switcher_to(&w);
+        }
         self.pointer_recheck = true;
     }
 }
