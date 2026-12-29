@@ -446,7 +446,7 @@ shares no build with the renderer.
   - A card that refuses that commit is asked once more with an empty one, which is black: a start is not lost for a picture.
   - Not done: a fade from the picture; the picture on a second screen.
   - `test/early-check.py` checks it on virtual cards, where every buffer that the card shows is read and the
-    kernel counts the commits beside it; a step of the workflow's `scanout` job.
+    kernel counts the commits beside it; a step of the workflow's `starts` job.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the

@@ -85,6 +85,7 @@ hooks! {
     SwitcherMs = "ROUGE_COMPOSITOR_TEST_SWITCHER_MS",
     TakenMs = "ROUGE_COMPOSITOR_TEST_TAKEN_MS",
     ToolkitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS",
+    ToolkitWaitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_WAIT_MS",
     TypedMs = "ROUGE_COMPOSITOR_TEST_TYPED_MS",
     WallpaperPartMs = "ROUGE_COMPOSITOR_TEST_WALLPAPER_PART_MS",
     // How long a second of unused.rs's times is.

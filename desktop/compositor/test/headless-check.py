@@ -573,6 +573,11 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
     false: without the desktop's (`no_corners` says when)."""
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
+    # What an app is built with is waited for 100 ms, and on a busy machine it comes later now and then: the
+    # app is then unknown for good, and is offered no text input (T1394). Only the steps that hold the
+    # reading up have that limit.
+    if "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS" not in env:
+        env.setdefault("ROUGE_COMPOSITOR_TEST_TOOLKIT_WAIT_MS", "5000")
     if "NOTIFY_SOCKET" not in (extra_env or {}):
         env.pop("NOTIFY_SOCKET", None)
     log = open(os.path.join(rt, name + ".log"), "w")
@@ -36357,7 +36362,15 @@ def main():
             SLEPT.update(fixed=0.0, poll=0.0)
             DECODED.update(n=0, s=0.0)
             n0, t0 = len(failures), time.monotonic()
-            step(r, a.target, work) if r else step(a.target)
+            try:
+                step(r, a.target, work) if r else step(a.target)
+            except BaseException:
+                # It ends the run, and the compositors' logs go with their folder (T1394).
+                logs = [os.path.join(folder, f) for folder, _, files in os.walk(work) for f in files if f.endswith(".log")]
+                for path in sorted(logs, key=os.path.getmtime)[-2:]:
+                    with open(path, errors="replace") as f:
+                        print(f"--- the end of {os.path.relpath(path, work)}:", *(line.rstrip()[:300] for line in f.readlines()[-60:]), sep="\n", flush=True)
+                raise
             # What the step left is finalized now, so that a traceback from
             # it is counted in this step (watch_unseen).
             gc.collect()

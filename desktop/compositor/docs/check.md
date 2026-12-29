@@ -17,7 +17,12 @@ A new step is a file of its own in `test/steps/`, with its time in it; the head 
 
 `--only STEP,...` runs some steps; `--shard K/N` runs the K-th of N parts of the (renderer, step)
 pairs, shared out by each step's measured time (`STEP_SECONDS` in the script, or `SECONDS` in a
-step's file; every pair is in exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
+step's file; every pair is in exactly one part). `--slices S` runs the part in S slices at once, each a
+process of its own with its own folder, compositors and sockets (T1394): a step waits far more than it
+works, and four slices kept a runner's four processors 15 to 45 % busy. The steps in `QUIET`, which hold one
+time of a frame against another, run by themselves after the slices, for company makes them red. So a step that
+judges a small difference of times goes into `QUIET`. A slice that ends before its end is red as a whole
+(`FAIL slice 3/8.2 ended early, in gles stuck`), whatever it had passed until then. Each step prints its time, with its fixed sleeps, its polling pauses and the
 pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
 from. A traceback that Python prints without raising (from a finalizer or a thread) is printed
 whole and fails the step it came in, so a real one cannot pass unseen beside every check passing
@@ -595,7 +600,9 @@ of a finger move its content by 60 once multiplied by its factor, as do 20 made 
 of a point, down and across; a wheel's click and a continuous source are untouched; widgets beside
 Quick's library are Qt Widgets, but not with its controls or the web engine; the mixed and the
 unmarked ones are unknown, and sent what they were before. Then with each read held for a second
-(`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`, test input only): the window waits its 100 ms and no longer,
+(`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`, test input only): the window waits its 100 ms and no longer
+(every other step waits up to 5 s, `ROUGE_COMPOSITOR_TEST_TOOLKIT_WAIT_MS`: on a busy machine an app
+whose reading took longer was offered no text input),
 the control socket answers meanwhile, the client stays unknown once the answer is in, and 40 such
 clients at once all get their window.
 
