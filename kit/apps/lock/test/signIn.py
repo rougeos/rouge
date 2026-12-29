@@ -334,7 +334,8 @@ def run(work):
         picture("one-typed")
         typed(PASSWORD[3:6])
         six = bool(wait_for(is_seen, 5, 0.01)) and dots()
-        check("sign-in.a-dot-for-each-letter", empty < 6 and three > 18 and abs(six - 2 * three) <= 8, {"dark in the field": [empty, three, six]})
+        said = json.dumps(inspect.tree(), ensure_ascii=False).count("•")
+        check("sign-in.a-dot-for-each-letter-drawn-and-none-said", empty < 6 and three > 18 and abs(six - 2 * three) <= 8 and said == 0, {"dark in the field": [empty, three, six], "said": said})
         keys(ESCAPE)
 
         # The longest name (greeter.py), of letters that are one to whoever reads them, and five units of a JavaScript text.
