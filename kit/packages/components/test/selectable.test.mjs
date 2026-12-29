@@ -370,6 +370,8 @@ function heard(t, { platform = "linux", mode = "multiple", takes = true } = {}) 
   t.after(() => Object.defineProperty(process, "platform", { value: real, configurable: true }));
   const said = [];
   t.mock.method(m.native, "say", (_, words) => said.push(words.replace(/[\u2068\u2069]/g, "")));
+  // A press gives the list the focus: there is no window here to give it in.
+  t.mock.method(m.native, "focus", () => {});
   let s;
   const Probe = () => {
     s = m.useSelectable({
