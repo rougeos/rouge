@@ -771,7 +771,12 @@ MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
              "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session",
              "G27": "G27: two people signed in at once, each with a desktop",
              "G44": "G44: the sign-in screen's look over its plain cover",
-             "G45": "G45: from one person's locked screen to the other's, with two real desktops"}
+             "G45": "G45: from one person's locked screen to the other's, with two real desktops",
+             "G37": "G37: fcitx5 in the image types Korean and pinyin",
+             "NC1": "NC1 and NC5 to NC10: a cable under systemd-networkd with the image's files",
+             "NC2": "NC2: the same with a switch and an address server that are slow",
+             "NC4": "NC4, NC10b and NC11: odd and damaged answers, and networkd killed under load",
+             "NC12": "NC12: the service's half on a cable whose router is away for 3 minutes"}
 
 
 def cmd_test(args):
