@@ -23,7 +23,9 @@ Settings and the sound menu share device names as of desktop 68 (T2492). On an i
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
 
-Try Kit’s section changes (T1630) with the Storage gauge and the automatic app updates switch (T802, T852). Check that a screen reader announces a changed save status once and keeps focus on the switch. Repeated readings of the same status should stay quiet.
+Once Kit’s section changes (T1630) reach main, check the Sound output note (T498) and the automatic updates switch (T852) with a screen reader. Announce a pending or failed change once. Keep focus on the control and keep repeated readings, volume percentages and the return to ordinary help text quiet. Make Check Again one action and keep the arrow on rows that open another page.
+
+In the next Settings design round (T372, T802), use one section part for the Storage gauge, legend and explanation, and another for battery history. Check the spacing and search highlight with and without an adjacent row.
 
 Desktop 66 lets the signed-in person change their password (T2446). On image 23, try a disposable account, sign out and check that only the new password works (T2447). Check which actions each account allows (T2406, T2424). Show Dev Mode only for the signed-in person when the service offers it (T2458). Distinguish an unknown state from Off.
 

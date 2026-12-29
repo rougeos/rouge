@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T03:11Z
+updated: 2026-12-29T04:18Z
 blocked: Waiting for an installed image with both T2477 and desktop 68 to compare sound outputs and change a live setting on a clean install. T372 design review is still open.
 parent: T118
 ---
@@ -294,3 +294,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T03:11Z Desktop 68 landed the shared sound names in c768688d63 (T2492). Compared Settings and the formatter on main at fbf812412d with fd87a58477. They match, including the output checks. The displayed name uses soundDeviceName, and the slider still uses the device name as its key.
   - On an image with T2477 and desktop 68, compare the menu and Settings with two outputs of the same kind and a device named Speakers.
 - 2026-12-29T03:11Z blocked: Waiting for an installed image with both T2477 and desktop 68 to compare sound outputs and change a live setting on a clean install. T372 design review is still open.
+- 2026-12-29T04:18Z Reviewed Kit’s T1630 handoff at b8c1c9b5a5. The section changes are still on a branch. Sound already uses the Output section note for pending and failed changes. After landing, give that section isStatus and keep the changing volume percentage in the row’s value.
+  - Kit’s Linux accessibility checks cover a note appearing, repeating, changing and clearing. Verify those transitions with a screen reader in Settings. Keep the current installed image check separate.
