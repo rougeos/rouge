@@ -25,6 +25,7 @@ import { BluetoothStatus } from "./bluetoothStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { DesktopDots } from "./desktopDots.tsx";
 import { FocusedAppName } from "./focusedAppName.tsx";
+import { GameStatus } from "./gameStatus.tsx";
 import { RecordingStatus } from "./recordingStatus.tsx";
 import { SessionWaitingItem } from "./sessionWaitingItem.tsx";
 import { SoundStatus } from "./soundStatus.tsx";
@@ -124,6 +125,7 @@ export const TopBar: FC<TopBarProps> = props => {
           <RecordingStatus />
           {status}
           <AppStatusItems />
+          <GameStatus />
           <TypingStatus />
           <BluetoothStatus />
           <WifiStatus />

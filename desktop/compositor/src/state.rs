@@ -250,6 +250,8 @@ pub struct Comp {
     pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
     pub awake: crate::awake::Awake,
+    /// The game in front (game.rs).
+    pub game: crate::game::Game,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
@@ -653,6 +655,7 @@ impl Comp {
             held_screens: Default::default(),
             manager: Default::default(),
             awake,
+            game: crate::game::Game::default(),
             apps: Default::default(),
             space,
             popups: PopupManager::default(),

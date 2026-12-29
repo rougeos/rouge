@@ -148,6 +148,10 @@
 //!   No app keeps the screen on either until the piece has read its first
 //!   state, nor once something sent has waited `TAKEN_WITHIN` for it to read,
 //!   until it has read all: what it shows is not what is.
+//! - **The game in front** (T1961, game.rs): the same piece has, from the first time that game mode
+//!   is on for an app until that app has quit, `"game":{"id":"org.example.Game","on":true,"stopped":false}`:
+//!   whether it is on now, and whether the person has turned it off for that app. It says
+//!   `{"game":"stop","id":"…"}` or `{"game":"allow","id":"…"}`, for one act of the person's.
 //! - **How each app is** (T662, apps.rs): for a piece whose file also says
 //!   `apps = yes`, the state line carries two lists, whole at each change:
 //!   `"apps":[{"id":"org.example.Mail","windows":2,"answers":true}]`, every app
@@ -548,7 +552,7 @@ impl Conn {
                 // What another piece may say is no word of this one's.
                 let is_its = |s: &Said| match s {
                     Said::Level(_) => self.keys,
-                    Said::Awake(_) => self.awake,
+                    Said::Awake(_) | Said::Game(_) => self.awake,
                     Said::Launcher(_) | Said::LauncherDrawn(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
                     Said::Words(_) => self.words,
@@ -760,6 +764,8 @@ enum Said {
     Level(LevelIs),
     /// Of a piece with `awake = yes` (awake.rs).
     Awake(Say),
+    /// Of the same (game.rs).
+    Game(crate::game::Say),
     /// Of the piece that has the launcher (launcher.rs).
     Launcher(Ask),
     LauncherDrawn(LauncherDrawn),
@@ -1084,6 +1090,7 @@ impl Comp {
                     match s {
                         Said::Level(l) => self.lock_program_level(&l),
                         Said::Awake(s) => awake.push(s),
+                        Said::Game(s) => self.game_said(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
                         Said::Launcher(Ask { view, .. }) => self.feed_launcher_opens(i, view),
                         Said::LauncherDrawn(LauncherDrawn { n, .. }) => self.launcher_says_drawn(n),
@@ -1252,6 +1259,7 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
+                Said::Game(s) => self.game_said(s),
                 Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
@@ -1783,6 +1791,9 @@ impl Comp {
             v["awake"] = self.awake.list();
             if let Some(until) = self.awake.until() {
                 v["awakeUntil"] = until.into();
+            }
+            if let Some(told) = self.game.told() {
+                v["game"] = told;
             }
         }
         if launcher {

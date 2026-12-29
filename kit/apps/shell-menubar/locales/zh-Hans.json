@@ -277,6 +277,30 @@
       "state": "draft",
       "translation": "桌面 {$number}"
     },
+    "dCEcob-q": {
+      "source": "Game Mode is on",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "游戏模式已开启"
+    },
+    "Z_v2W-RK": {
+      "source": "Game Mode is off",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "游戏模式已关闭"
+    },
+    "J6qa-xyJ": {
+      "source": "Game Mode",
+      "where": [
+        "src/gameStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "游戏模式"
+    },
     "FvwIfE9k": {
       "source": "Now Playing: {$title}",
       "where": [

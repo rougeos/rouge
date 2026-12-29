@@ -52,6 +52,7 @@ mod finished;
 mod first_click;
 mod foreign;
 mod frames;
+mod game;
 mod glide;
 mod globals;
 mod greet;

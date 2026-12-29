@@ -1957,6 +1957,29 @@ shares no build with the renderer.
     - 1,024 such requests at once from one client; one more, and an id that is no app's, count for
       nothing. An app in a sandbox is not offered this.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
+- **Game mode** (T1961, D441, `src/game.rs`): while a game is in front and full screen, the base's unit
+  `rouge-game@<the app's unit>.service` runs, which gives the game more of the computer
+  ([spec 34](../../specs/34-session.md), section 10). The compositor starts and stops it, by the person's
+  service manager on the session's bus.
+  - **Which app.** One in a Flatpak sandbox whose entry has the category `Game`, with its window in front, full
+    screen and in sight: not behind the lock, nor with another session in front. The id is the sandbox's, and
+    the unit is the one that the window's program connected from. For an app of X11, whose connection comes from
+    its server's unit (`rouge-x11@….service`), it is the app's own with the same name. A launcher counts for
+    what it starts. No app can ask for the mode.
+  - **It is on when the service manager says that the unit is active**, not when it was asked for. A start that
+    failed is not tried again until the window has left the front or full screen and come back.
+  - **It ends** 2 s after the game is no longer in front and full screen, so that a glance at something else does
+    not take it away. It ends at once when the person turns it off, when the game's connection goes, and when
+    another game takes its place. The unit ends by itself with the game's own, and with the session.
+  - On each new connection to the bus, a unit that nobody wants now is stopped. The connection is made at the first
+    game, and is tried again after 1 s, up to a minute apart.
+  - It is on only while the person can be told of it and turn it off, as an app that keeps the screen on (above):
+    while the piece with `awake = yes` runs and has read what it was sent.
+  - The piece's state line carries `"game":{"id":"org.example.Chess","on":true,"stopped":false}` from the first
+    time it is on until the app has quit. It says back `{"game":"stop","id":"…"}` or `{"game":"allow","id":"…"}`.
+    A stop holds until the person allows it again or the app's last connection has gone.
+  - While it is on the game keeps the screen on, and is in the list of the apps that do. A stop there ends that
+    alone.
 - **The menus of the app in front** (T741, `src/app_menus.rs`; the design is
   `kit/docs/proposals/app-commands-on-the-desktop.md`). An app can say where on the session bus a window's menus are,
   by KDE's `org_kde_kwin_appmenu_manager`, as Qt 6 does. Nothing shows them yet: they stay in the window.
@@ -2155,6 +2178,9 @@ What a client can and cannot do today:
     in one turn of the loop at most.
   - A unit's name is read from the kernel for the process that connected, held by a descriptor
     meanwhile (`SO_PEERPIDFD`), so a process number used again names nobody.
+- **Game mode** (T1961, `src/game.rs`) takes from everyone else for one app, so no app can ask for it, and it is
+  never on unseen (above). The app is named by its sandbox, the category is read from its installed entry, and the unit
+  from the kernel. The most that the piece's word can do is turn it off, or on again for a game in front.
 - **Where an app's menus are** (T741, `src/app_menus.rs`) is told to the one piece with `app_menus = yes`, of the window
   in front alone, and to no app.
   - An app in a sandbox cannot give one yet: it is not offered the interface, which is the owner's to rule on
