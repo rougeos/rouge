@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-29T23:02Z
+updated: 2026-12-29T23:20Z
 ---
 
 ## Goal
@@ -83,3 +83,5 @@ The OS side of (b): the libraries the list finds missing, and building the rende
 - 2026-12-29T21:14Z Coordinator: read and accepted for image 31. The desktop loop can now build the menu bar, the lock and other apps of the image from a checkout, also from work that is not pushed.
   - A change was on screen 15 seconds after the command on an arm64 virtual machine; a build that fails leaves the machine as it was.
 - 2026-12-29T23:02Z Adding the framework's native module to the desktop loop: self-test first, then a trial on a Mac VM.
+- 2026-12-29T23:17Z Native module is in the desktop loop (branch base/desktop-loop). Mac VM trial with a kit run's module: desktop and Task Manager up with it; --undo gave back the image's (same hash).
+- 2026-12-29T23:20Z The native module is in the loop too (f425fa1d28 on base/desktop-loop), read and accepted for image 31. Tried with a run of CI on an arm64 virtual machine: the desktop came up, Task Manager opened, and going back restored the image's file. The desktop's and the apps' coordinators have the command.

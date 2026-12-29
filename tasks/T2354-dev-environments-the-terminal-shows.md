@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T22:54Z
+updated: 2026-12-29T23:20Z
 parent: T826
 ---
 
@@ -47,3 +47,4 @@ It waits for the environments, and for the answer whether we build zmx, which ne
 - 2026-12-29T22:54Z Coordinator: the repairs are read and accepted (base/env-sessions 1f3db0e7bd). The session holder's loop was rewritten, so it goes to a second reading by both outside harnesses before it lands.
   - The test of 35 parts passes on an x86_64 image. It still needs a machine prepared for it, so it is not yet one of the image's regular checks; that is the next piece.
   - Not shown yet: our Terminal attached to such a session.
+- 2026-12-29T23:20Z Second round of review points: repaired in the holder, the service and the engine's life, with 17 new cargo rows red before and green after on arm64; image rows EE36 to EE38 written, x86_64 run next.

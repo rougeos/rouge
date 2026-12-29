@@ -1,12 +1,11 @@
 ---
 id: T2564
 title: Licensing (D477): switch os/ services and tools to GPL-3.0-only
-status: queued
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:01Z
-blocked: Waits for image 29 on main (T2622), which has the change
+updated: 2026-12-29T23:17Z
 ---
 
 ## Goal
@@ -21,9 +20,9 @@ Once Kit lands the shared `settings-notices.toml` / `notices.py` / `spdx.py` upd
 
 ## Done when
 
-- [ ] Every Rouge-authored LICENSE file and Cargo.toml under os/ declares GPL-3.0-only
-- [ ] External GPL, LGPL, and MPL files and patches remain strictly separate with their own NOTICE and license texts (never mixed into Rouge-authored files)
-- [ ] settings-notices.toml, os/tools/check-sources, and os/tools/own-elements license-texts pass with the D477 split
+- [x] Every Rouge-authored LICENSE file and Cargo.toml under os/ declares GPL-3.0-only
+- [x] External GPL, LGPL, and MPL files and patches remain strictly separate with their own NOTICE and license texts (never mixed into Rouge-authored files)
+- [x] settings-notices.toml, os/tools/check-sources, and os/tools/own-elements license-texts pass with the D477 split
 
 ## Log
 
@@ -34,3 +33,11 @@ Once Kit lands the shared `settings-notices.toml` / `notices.py` / `spdx.py` upd
   - the services' interface files (.varlink), and only those, are MIT OR Apache-2.0, each with a line that says so; the programs behind them are GPL-3.0-only; what is loaded into the kernel keeps MIT OR GPL-2.0-only (D438).
 - 2026-12-29T08:56Z Owner (2026-12-29) explicitly confirmed os/**/*.varlink interface schema files stay MIT OR Apache-2.0 (with SPDX headers) while service implementations become GPL-3.0-only and kernel-loaded code like os/system-programs/rule.bpf.c stays MIT OR GPL-2.0-only (D438).
 - 2026-12-29T19:01Z blocked: Waits for image 29 on main (T2622), which has the change
+- 2026-12-29T23:17Z checked: Every Rouge-authored LICENSE file and Cargo.toml under os/ declares GPL-3.0-only
+- 2026-12-29T23:17Z checked: External GPL, LGPL, and MPL files and patches remain strictly separate with their own NOTICE and license texts (never mixed into Rouge-authored files)
+- 2026-12-29T23:17Z checked: settings-notices.toml, os/tools/check-sources, and os/tools/own-elements license-texts pass with the D477 split
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29: our own programs under os/ are GPL-3.0-only, the services' interface files stay MIT OR Apache-2.0, and what is loaded into the kernel keeps its own terms. The source checks hold the split.
