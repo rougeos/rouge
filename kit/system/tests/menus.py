@@ -1182,6 +1182,13 @@ def declared_menus():
     later = desk.rest()
     report((titles(got), titles(then), later) == (["Declared"], TOP, []), "its-own-are-never-mixed", f"{got}, {then}, {later}")
 
+    # Bound again while its own are shown: they stay until the new reading answers; the declared ones if it has none.
+    a.tell({"take": "org.example.Again"})
+    again = desk.front(103, client, "org.example.Again")
+    later = desk.rest()
+    gone = desk.front(103, client, other.name)
+    report((titles(again), later, titles(gone)) == (TOP, [], ["Declared"]), "its-own-stay-when-bound-again", f"{again}, {later}, {gone}")
+
     a.tell({"slow": 1500})
     got = desk.front(104, client, a.name)
     then = desk.top(104)
@@ -1217,6 +1224,16 @@ def declared_menus():
     report([state_of(g) for g in got] == ["none"] * 2
            and said == [f"rouge-menus: {app_id}: {PACKAGE_FILE}: a command has exactly one of `shortcut` and `action`: left out"],
            "a-broken-file-is-left-out", f"{got}, {said}")
+    write(os.path.join(image, app_id + ".json"), "[]")
+    os.remove(file)
+    before = os.path.getsize(log)
+    desk.front(112, client)
+    with open(log) as f:
+        f.seek(before)
+        said = f.read().splitlines()
+    report(said == [f"rouge-menus: {app_id}: {os.path.join(image, app_id + '.json')}: the file is an object: left out"],
+           "a-broken-image-file-is-named", said)
+    os.remove(os.path.join(image, app_id + ".json"))
     desk.end(), a.end(), other.end()
 
     def check(*args):

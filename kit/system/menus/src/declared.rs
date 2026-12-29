@@ -213,6 +213,7 @@ impl Check<'_> {
             return None;
         };
         let has = |name: &str| modifiers.contains(&name);
+        let is_alt_alone = has("Alt") && !has("Control");
         let are_modifiers = modifiers.iter().enumerate().all(|(i, m)| ["Control", "Alt", "Shift"].contains(m) && !modifiers[..i].contains(m));
         let f = key.strip_prefix('F').and_then(|n| n.parse::<u8>().ok().filter(|f| (1..=12).contains(f) && n == f.to_string()));
         let is_key = f.is_some() || KEYS.contains(key) || matches!(key.as_bytes(), [b'A'..=b'Z' | b'0'..=b'9']);
@@ -220,7 +221,7 @@ impl Check<'_> {
             self.broke(at, "a shortcut is `Control`, `Alt` and `Shift`, each once, then one key of the list");
         } else if f.is_none() && !has("Control") && !has("Alt") {
             self.broke(at, "a shortcut needs `Control` or `Alt` unless its key is `F1` to `F12`");
-        } else if (modifiers == ["Alt"] && (*key == "Tab" || f == Some(4)))
+        } else if (is_alt_alone && (*key == "Tab" || f == Some(4)))
             || (has("Control") && has("Alt") && (f.is_some() || *key == "Delete"))
         {
             self.broke(at, "a shortcut is one of the desktop's own");
@@ -304,12 +305,26 @@ pub fn languages(env: impl Fn(&str) -> Option<String>) -> Vec<String> {
     said("LANGUAGE").unwrap_or(locale).split(':').map(base).filter(|tag| !tag.is_empty()).collect()
 }
 
+/// For Chinese with no script in its tag: the one that its region is written in.
+fn script(tag: &str) -> Option<&'static str> {
+    let mut parts = tag.split('-');
+    if !parts.next()?.eq_ignore_ascii_case("zh") {
+        return None;
+    }
+    let region = parts.next().unwrap_or_default();
+    if region.len() == 4 {
+        return None;
+    }
+    let is_traditional = ["TW", "HK", "MO"].iter().any(|r| region.eq_ignore_ascii_case(r));
+    Some(if is_traditional { "zh-Hant" } else { "zh-Hans" })
+}
+
 /// The text of the person's language, else of that language without its region, else English.
 fn said<'t>(titles: &'t Titles, languages: &[String]) -> &'t str {
     let of = |wanted: &str| titles.iter().find(|(tag, _)| tag.eq_ignore_ascii_case(wanted)).map(|(_, text)| text);
     languages
         .iter()
-        .find_map(|tag| of(tag).or_else(|| of(tag.split('-').next().unwrap_or(tag))))
+        .find_map(|tag| of(tag).or_else(|| script(tag).and_then(of)).or_else(|| of(tag.split('-').next().unwrap_or(tag))))
         .or_else(|| of("en"))
         .map_or("", String::as_str)
 }
@@ -484,14 +499,14 @@ mod tests {
         let of = |keys: &[&str]| rules(&file(vec![command(keys)])).first().copied();
         for good in [
             &["Control", "A"][..], &["Alt", "0"], &["F1"], &["Shift", "F12"], &["Control", "Alt", "Shift", "Z"], &["Alt", "Control", "plus"],
-            &["Control", "Tab"], &["Alt", "Shift", "Tab"], &["Control", "F4"], &["Alt", "F3"], &["Control", "Delete"], &["Control", "Shift", "Q"],
+            &["Control", "Tab"], &["Control", "F4"], &["Alt", "F3"], &["Control", "Delete"], &["Control", "Shift", "Q"],
             &["Control", "bracketright"],
         ] {
             assert_eq!(of(good), None, "{good:?}");
         }
         for (bad, rule) in [
             (&["A"][..], "needs"), (&["Shift", "A"], "needs"), (&["Tab"], "needs"),
-            (&["Alt", "Tab"], "own"), (&["Alt", "F4"], "own"), (&["Control", "Alt", "F1"], "own"), (&["Control", "Alt", "Delete"], "own"),
+            (&["Alt", "Tab"], "own"), (&["Alt", "F4"], "own"), (&["Alt", "Shift", "Tab"], "own"), (&["Shift", "Alt", "F4"], "own"), (&["Control", "Alt", "F1"], "own"), (&["Control", "Alt", "Delete"], "own"),
             (&["Control", "Alt", "Shift", "F7"], "own"), (&["Control", "Q"], "Quit"),
             (&["Command", "A"], "list"), (&["Control", "Control", "A"], "list"), (&["Control", "a"], "list"), (&["Control", "Escape"], "list"),
             (&["Control", "Return"], "list"), (&["Control", "space"], "list"), (&["Control", "BackSpace"], "list"), (&["F0"], "list"),
@@ -545,6 +560,12 @@ mod tests {
         for (wanted, got) in [(&["fr-CA"][..], "Q"), (&["fr-ca"], "Q"), (&["fr-BE"], "F"), (&["fr"], "F"), (&["es"], "E"), (&["es", "de-AT"], "D"), (&[], "E")] {
             assert_eq!(text(wanted), got, "{wanted:?}");
         }
+        let titles: Titles = [("en", "E"), ("zh", "Z"), ("zh-Hant", "T"), ("zh-Hans", "S")].map(|(a, b)| (a.into(), b.into())).into();
+        for (wanted, got) in [("zh-TW", "T"), ("zh-HK", "T"), ("zh-MO", "T"), ("zh-CN", "S"), ("zh-SG", "S")] {
+            assert_eq!(said(&titles, &[wanted.to_string()]), got, "{wanted}");
+        }
+        let bare: Titles = [("en", "E"), ("zh", "Z")].map(|(a, b)| (a.into(), b.into())).into();
+        assert_eq!(said(&bare, &["zh-TW".to_string()]), "Z");
     }
 
     /// Both of the document's examples, read whole: every row, gray if it is a command.

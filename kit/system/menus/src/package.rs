@@ -22,23 +22,26 @@ pub struct Declared {
 }
 
 /// The declared menus of `app`, whose build's files are at `files`, where that is known: the package's file wins over
-/// the one in `image`. None for an app with no file, and the rule that its file breaks for one that is left out.
-pub fn find(app: &str, files: Option<&Path>, image: &Path) -> Result<Option<Declared>, &'static str> {
+/// the one in `image`. None for an app with no file; for one whose file is left out, that file's name and the rule.
+pub fn find(app: &str, files: Option<&Path>, image: &Path) -> Result<Option<Declared>, (String, &'static str)> {
+    let name = format!("{app}.json");
+    let in_image = || image.join(&name).display().to_string();
     let package = match files {
-        Some(files) => beneath(files, PACKAGE_FILE)?,
+        Some(files) => beneath(files, PACKAGE_FILE).map_err(|rule| (PACKAGE_FILE.to_string(), rule))?,
         None => None,
     };
-    let bytes = match package {
-        Some(bytes) => bytes,
-        None => match beneath(image, &format!("{app}.json"))? {
-            Some(bytes) => bytes,
+    let (bytes, is_package) = match package {
+        Some(bytes) => (bytes, true),
+        None => match beneath(image, &name).map_err(|rule| (in_image(), rule))? {
+            Some(bytes) => (bytes, false),
             None => return Ok(None),
         },
     };
     // The entry that Flatpak exported for that build, beside its files. One that cannot be read is none.
     let entry = files.and_then(Path::parent).and_then(|build| beneath(build, &format!("export/share/applications/{app}.desktop")).ok()?);
     let entry = entry.map(|bytes| Entry::read(&bytes));
-    let menus = declared::check(&bytes, entry.as_ref(), false).map_err(|broken| broken[0].rule)?;
+    let menus = declared::check(&bytes, entry.as_ref(), false)
+        .map_err(|broken| (if is_package { PACKAGE_FILE.to_string() } else { in_image() }, broken[0].rule))?;
     Ok(Some(Declared { menus, entry }))
 }
 
@@ -103,9 +106,13 @@ mod tests {
             self.0.join("image").join(format!("{APP}.json"))
         }
 
+        fn named(&self) -> Result<Option<Declared>, (String, &'static str)> {
+            find(APP, Some(&self.0.join("build/files")), &self.0.join("image"))
+        }
+
         /// The first title, or the rule.
         fn find(&self) -> Result<Option<String>, &'static str> {
-            let found = find(APP, Some(&self.0.join("build/files")), &self.0.join("image"))?;
+            let found = self.named().map_err(|(_, rule)| rule)?;
             Ok(found.map(|found| found.menus.rows(&[], found.entry.as_ref())[0]["title"].as_str().unwrap().to_string()))
         }
     }
@@ -129,10 +136,13 @@ mod tests {
         assert_eq!(at.find(), Ok(Some("Edit".into())));
         std::fs::write(at.package(), "{").unwrap();
         assert_eq!(at.find(), Err("the file is not JSON in UTF-8"));
+        assert_eq!(at.named().err().unwrap().0, PACKAGE_FILE);
         std::fs::remove_file(at.package()).unwrap();
         assert_eq!(at.find(), Ok(Some("Image".into())));
         std::fs::remove_dir_all(at.0.join("build")).unwrap();
         assert_eq!(at.find(), Ok(Some("Image".into())));
+        std::fs::write(at.image(), "{").unwrap();
+        assert_eq!(at.named().err().unwrap().0, at.image().display().to_string());
     }
 
     #[test]

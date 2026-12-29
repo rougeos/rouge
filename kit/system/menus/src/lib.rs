@@ -473,7 +473,7 @@ impl Desk {
         let Some(front) = self.front.as_mut().filter(|front| front.menu.is_some() || front.looking.is_some()) else { return };
         front.let_go();
         // (What is declared and shown stays as it is.)
-        if front.shown().is_some() || self.show_declared() {
+        if self.show_declared(false) {
             return;
         }
         self.bindings += 1;
@@ -492,26 +492,31 @@ impl Desk {
         let files = kit_artwork::process::app_files(app, instance);
         match package::find(app, files.as_deref(), &self.image) {
             Ok(declared) => declared.map(Arc::new),
-            Err(rule) => {
-                self.say_once(format!("{app}: {}: {rule}: left out", package::PACKAGE_FILE));
+            Err((file, rule)) => {
+                self.say_once(format!("{app}: {file}: {rule}: left out"));
                 None
             }
         }
     }
 
     /// The declared menus of the window in front are what is shown, under their own number: told if they were not
-    /// shown. False if it has none.
-    fn show_declared(&mut self) -> bool {
+    /// shown. False if it has none. `is_later`: the app's own of before are shown, and stay until the new reading of
+    /// its own says that it has no menu.
+    fn show_declared(&mut self, is_later: bool) -> bool {
         let Some(front) = self.front.as_mut() else { return false };
         let Some(declared) = &front.declared else { return false };
-        if front.shown().is_none() {
+        if let Some(instead) = front.shown() {
+            if !is_later {
+                instead.tell_untold();
+            }
+        } else {
             let rows = declared.menus.rows(&self.languages, declared.entry.as_ref());
             if rows.is_empty() {
                 return false;
             }
             self.bindings += 1;
             let instead = Instead::new(front.window, self.bindings, rows);
-            instead.tell_top();
+            instead.tell_top(is_later);
             (front.binding, front.instead) = (self.bindings, Some(instead));
         }
         true
@@ -558,7 +563,8 @@ impl Desk {
         let Some(front) = &self.front else { return };
         let choice = self.choice(front);
         // (The declared menus first: a binding is never lower than one told before.)
-        let is_declared = self.show_declared();
+        let is_own_shown = front.instead.as_ref().is_some_and(Instead::is_over);
+        let is_declared = self.show_declared(is_own_shown && choice.is_ok());
         self.bindings += 1;
         let (conn, group_of, tx, binding) = (self.conn.clone(), self.group_of, self.tx.clone(), self.bindings);
         let front = self.front.as_mut().expect("it is there");
@@ -590,8 +596,11 @@ impl Desk {
                 };
                 front.menu = Some(Menu::read(self.conn.clone(), address, Begins::Closed, front.line(), tell));
             }
-            Err(why) if front.shown().is_none() => self.nothing(Some(why)),
-            Err(_) => {}
+            Err(why) => {
+                if !self.show_declared(false) {
+                    self.nothing(Some(why));
+                }
+            }
         }
     }
 

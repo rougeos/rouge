@@ -17,6 +17,8 @@ struct Gate {
     open: BTreeSet<i64>,
     /// The app's own, which wait until those are closed.
     waiting: Option<Json>,
+    /// The declared top menus, while the app's own of before are still shown: told if the new reading has no menu.
+    untold: Option<Json>,
 }
 
 pub struct Instead {
@@ -55,33 +57,52 @@ impl Instead {
                 }
                 if !has_menu && line["state"] != "silent" {
                     gate.waiting = None;
+                    if let Some(top) = gate.untold.take() {
+                        lines::send(&top);
+                    }
                     return;
                 }
                 if !gate.open.is_empty() {
                     gate.waiting = Some(line.clone());
                     return;
                 }
-                gate.is_over = true;
+                (gate.is_over, gate.untold) = (true, None);
             }
             lines::send(line);
         })
     }
 
-    fn tell(&self, more: Json) {
+    fn line_of(&self, more: Json) -> Json {
         let mut line = json!({ "window": self.window, "binding": self.binding, "state": "ready" });
         for (name, value) in more.as_object().into_iter().flatten() {
             line[name] = value.clone();
         }
-        lines::send(&line);
+        line
     }
 
-    /// The top menus, without their items, as an app's are told.
-    pub fn tell_top(&self) {
+    fn tell(&self, more: Json) {
+        lines::send(&self.line_of(more));
+    }
+
+    /// The top menus, without their items, as an app's are told. `is_later`: once the app's own are known to have none.
+    pub fn tell_top(&self, is_later: bool) {
         let mut items = self.rows.clone();
         items.iter_mut().filter_map(Json::as_object_mut).for_each(|item| {
             item.remove("items");
         });
-        self.tell(json!({ "items": items }));
+        let line = self.line_of(json!({ "items": items }));
+        if is_later {
+            lock(&self.gate).untold = Some(line);
+        } else {
+            lines::send(&line);
+        }
+    }
+
+    /// The top menus that waited are told now, if they did.
+    pub fn tell_untold(&self) {
+        if let Some(line) = lock(&self.gate).untold.take() {
+            lines::send(&line);
+        }
     }
 
     /// What the person asked of these menus. A press is refused: nothing presses a declared row yet.
