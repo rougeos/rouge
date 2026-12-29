@@ -122,11 +122,19 @@ class Column:
         x, y, w, h = (self.d.node("menu-bar-clock") or {}).get("bounds", (0, 0, 0, 0))
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(x + w / 2), "y": round(y + h / 2)})
 
+    def edge_rests(self):
+        """Whether the edge is not on its way: a press on the column while it is goes past what is read."""
+        width = lambda: ask(self.d.ctl, {"cmd": "desktop_corners"})["desktop_corners"]["area"]["width"]
+        was = width()
+        time.sleep(0.05)
+        return width() == was
+
     def is_in(self):
-        return bool(wait_for(lambda: self.d.node("control-center") and near(self.beside(), (0, 0, 0), 3), 5, 0.05))
+        """That the column is there and has come to rest."""
+        return bool(wait_for(lambda: self.d.node("control-center") and near(self.beside(), (0, 0, 0), 3) and self.edge_rests(), 5, 0.05))
 
     def is_back(self):
-        return bool(wait_for(lambda: self.d.node("control-center") is None and not near(self.beside(), (0, 0, 0), 3), 5, 0.05))
+        return bool(wait_for(lambda: self.d.node("control-center") is None and not near(self.beside(), (0, 0, 0), 3) and self.edge_rests(), 5, 0.05))
 
     def focused_in_column(self):
         """The id of the column's element that has the focus."""
