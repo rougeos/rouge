@@ -127,15 +127,33 @@ def run(desktop):
         try:
             reader = Client(desktop.pid())
             names = {"one", "two", "three", "behind"}
-            showing = lambda: {n["name"] for n in reader.walk() if n["name"] in names and SHOWING in n["states"]}
+
+            def row():
+                """The apps in the row's surface, each path with its name and whether it is told as showing. All of
+                the program's surfaces have one name there, and the menu bar's names the app in front."""
+                surfaces = []
+                for n in reader.walk():
+                    if n["depth"] == 1:
+                        surfaces.append([])
+                    if n["depth"] > 0:
+                        surfaces[-1].append(n)
+                of = next((s for s in surfaces if any(n["name"] == "Switch Apps" for n in s)), [])
+                return {n["path"]: (n["name"], SHOWING in n["states"]) for n in of if n["name"] in names}
+
+            showing = lambda: {name for name, is_showing in row().values() if is_showing}
             before = showing()
-            desktop.key(META, "press")
-            desktop.key(TAB)
-            wait_for(lambda: now()["shown"], 5, 0.01)
-            while_seen = wait_for(showing, 5)
-            desktop.key(META, "release")
+            with reader.events() as events:
+                desktop.key(META, "press")
+                desktop.key(TAB)
+                wait_for(lambda: now()["shown"], 5, 0.01)
+                wait_for(lambda: showing() == names, 5)
+                apps = row()
+                desktop.key(META, "release")
+            # Told as each comes on the screen, not there as showing while the row is still off it.
+            came = {apps[path][0] for path in (line.split(":")[0] for line in events.lines if "'showing', 1" in line) if path in apps}
+            while_seen = {name for name, is_showing in apps.values() if is_showing}
             gone = wait_for(lambda: not showing(), 5)
-            check("switcher.heard", before == set() and while_seen == names and gone, f"told to be showing before it, while it is seen, and none after: {before}, {while_seen}, {gone}")
+            check("switcher.heard", before == set() and while_seen == names and came == names and gone, f"told to be showing before it, as it comes, while it is seen, and none after: {before}, {came}, {while_seen}, {gone}")
         finally:
             assistive(False)
     finally:
