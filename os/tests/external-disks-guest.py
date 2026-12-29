@@ -930,12 +930,14 @@ ALONE = {"vfat": ("RFAT", "fsck.fat -n %s", 20), "exfat": ("REXF", "fsck.exfat -
 
 
 def alone_make(kind, serial):
-    """A new stick for it. ext4 keeps owners: its top folder is ann's."""
+    """A new stick for it. ext4 keeps owners: its top folder is ann's. And it is
+    made whole at once: else the kernel writes its tables behind the first openings,
+    and the disk comes to rest only when that is done (about 25 s here)."""
     d = disk_of(serial)
     wait(lambda: os.path.exists(f"/dev/{d}1"))
     label = ALONE[kind][0]
     mkfs = {"vfat": f"mkfs.vfat -n {label}", "exfat": f"mkfs.exfat -L {label}",
-            "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid}"}.get(kind)
+            "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid},lazy_itable_init=0,lazy_journal_init=0"}.get(kind)
     if mkfs:  # NTFS comes from another computer, with its file system
         rc, o = sh(f"{mkfs} /dev/{d}1")
         say(f"alone-{kind}-made", "the file system", f"{rc} {o[-200:] if rc else ''}")
