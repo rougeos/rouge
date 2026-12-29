@@ -562,7 +562,9 @@ impl Comp {
     /// The person pressed it with the pointer: the keys are its own now, where they were not.
     pub fn asking_takes_keys(&mut self) {
         let is_counted = self.asking_counts();
-        let Some(stand) = self.asking.stand.as_ref().filter(|s| is_counted && s.has_input && !s.has_keys) else { return };
+        if !is_counted || !self.asking.stand.as_ref().is_some_and(|s| s.has_input && !s.has_keys) {
+            return;
+        }
         tracing::info!("the question is pressed, and has the keys from now");
         // What was typed goes to its app.
         if !self.typing.is_going_on {
