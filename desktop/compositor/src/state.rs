@@ -925,8 +925,9 @@ impl Comp {
     }
 
     /// **The one way a surface gets the keyboard:** none does while the screen is
-    /// locked, whoever asks (lock.rs), or a question for an administrator stands (administrator.rs); and while a layer surface holds it
-    /// exclusively, that one does, and the window it was for has it after.
+    /// locked, whoever asks (lock.rs), or a question for an administrator stands
+    /// (administrator.rs); and while a layer surface holds it exclusively, that
+    /// one does, and the window it was for has it after.
     pub fn give_keyboard(&mut self, to: Option<WlSurface>, serial: Serial) {
         if self.input_is_taken() && to.is_some() {
             return;
