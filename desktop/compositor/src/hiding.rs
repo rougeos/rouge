@@ -273,7 +273,7 @@ impl Comp {
     /// Whether it is out now, by all that brings it, keeps it and sends it away.
     pub fn hiding_rule(&mut self) {
         let Some(l) = self.hiding.dock.clone() else { return };
-        if self.lock.is_shut() || self.mode_front_fullscreen(self.surface_screen(l.wl_surface())) {
+        if self.input_is_taken() || self.mode_front_fullscreen(self.surface_screen(l.wl_surface())) {
             self.hiding.looks_until = None;
             return self.hiding_goes(true);
         }
@@ -314,7 +314,7 @@ impl Comp {
     pub fn hiding_shows(&mut self) {
         let now = Instant::now();
         let Some(l) = &self.hiding.dock else { return };
-        let is_covered = self.lock.is_shut() || self.mode_front_fullscreen(self.surface_screen(l.wl_surface()));
+        let is_covered = self.input_is_taken() || self.mode_front_fullscreen(self.surface_screen(l.wl_surface()));
         if is_covered || self.hiding.looked.is_some_and(|at| now.duration_since(at) < LOOK_EVERY) {
             tracing::debug!("the dock is not shown for its piece's word: {}", if is_covered { "it would not be seen" } else { "it was, a moment ago" });
             return;

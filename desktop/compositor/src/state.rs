@@ -242,6 +242,8 @@ pub struct Comp {
     pub translate: crate::translate::Translate,
     /// What the screen does when nobody uses the machine (unused.rs).
     pub unused: crate::unused::Unused,
+    /// Which windows under our bar are dark, by their picture (top_edge.rs).
+    pub tops: crate::top_edge::Tops,
     /// Screens that left while dark (held_screens.rs).
     pub held_screens: crate::held_screens::HeldScreens,
     /// Who started us, as a unit (session.rs).
@@ -647,6 +649,7 @@ impl Comp {
             shortcut_key: Default::default(),
             translate: Default::default(),
             unused: crate::unused::Unused::new(),
+            tops: Default::default(),
             held_screens: Default::default(),
             manager: Default::default(),
             awake,
@@ -933,10 +936,11 @@ impl Comp {
     }
 
     /// **The one way a surface gets the keyboard:** none does while the screen is
-    /// locked, whoever asks (lock.rs); and while a layer surface holds it
-    /// exclusively, that one does, and the window it was for has it after.
+    /// locked, whoever asks (lock.rs), or a question for an administrator stands
+    /// (administrator.rs); and while a layer surface holds it exclusively, that
+    /// one does, and the window it was for has it after.
     pub fn give_keyboard(&mut self, to: Option<WlSurface>, serial: Serial) {
-        if self.lock.is_shut() && to.is_some() {
+        if self.input_is_taken() && to.is_some() {
             return;
         }
         if let Some(layer) = to.as_ref().and_then(|to| self.kept_from(to)) {
@@ -986,7 +990,7 @@ impl Comp {
     /// exclusively, the screen is locked, or an app is being chosen. The window that would have it waits
     /// (`focus_return`).
     pub fn keyboard_is_kept(&self) -> bool {
-        self.lock.is_shut() || self.exclusive_layer().is_some() || self.switching().is_some()
+        self.input_is_taken() || self.exclusive_layer().is_some() || self.switching().is_some()
     }
 
     /// Give the keyboard to a layer surface, remembering who had it, so that it
@@ -996,7 +1000,7 @@ impl Comp {
     pub fn focus_layer(&mut self, surface: &WlSurface) {
         self.switcher_cancel();
         let kb = self.seat.get_keyboard().unwrap();
-        if !self.lock.is_shut() && kb.current_focus().as_ref() != Some(surface) {
+        if !self.input_is_taken() && kb.current_focus().as_ref() != Some(surface) {
             self.focus_return = self.keyboard_had();
             self.opening_ends();
             self.give_keyboard(Some(surface.clone()), smithay::utils::SERIAL_COUNTER.next_serial());
@@ -1085,7 +1089,7 @@ impl Comp {
         }
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
-        if self.lock.is_shut() {
+        if self.input_is_taken() {
             // Nobody has it, and who does next is seen as the lock opens.
         } else if let Some(l) = self.exclusive_layer() {
             // The launcher keeps it, also in a menu of its own; what lies beside
@@ -1133,7 +1137,7 @@ impl Comp {
     /// what a press does to windows, menus, the launcher and the edge is not
     /// reached (`button_does`), nor is a scroll or a gesture (scroll.rs).
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
-        if self.lock.is_shut() {
+        if self.input_is_taken() {
             return self.lock_program_under(pos);
         }
         let screen = self.screen_at(pos);
@@ -1641,8 +1645,8 @@ impl Comp {
     fn follows_menu(&self, root: &WlSurface, client: &ClientId, pressed: Serial) -> Option<Result<(), &'static str>> {
         let left = self.menu_left.as_ref().filter(|m| m.bar == *root)?;
         let presses = &self.activation.presses;
-        Some(if self.lock.is_shut() {
-            Err("after a menu: the screen is locked")
+        Some(if self.input_is_taken() {
+            Err("after a menu: the screen is locked, or a question stands")
         } else if self.is_opening() {
             Err("after a menu: an app opens")
         } else if self.exclusive_layer().is_some() {
@@ -2093,7 +2097,8 @@ impl Comp {
         }
         // Before the key is routed: the bar is given the keyboard, and the key then goes to it
         // as any key, with a serial it can open its menu with.
-        if pressed && self.is_menu_key(code) {
+        let is_kept_back = pressed && self.asking_keeps_key();
+        if pressed && !is_kept_back && self.is_menu_key(code) {
             self.menu_key_pressed();
         }
         // The panel that waits for its picture has this key.
@@ -2136,6 +2141,10 @@ impl Comp {
         // progress (drag.rs) and is nobody else's.
         let mut ends_drag = false;
         let is_locked = self.lock.is_shut();
+        // It is typed for a question for an administrator (administrator.rs), or on nothing while one stands and
+        // for a moment after.
+        let is_asked = self.asking.has_input() || is_kept_back;
+        let is_taken = is_locked || is_asked;
         // The key that locks; and what a key did to the password.
         let mut is_lock = false;
         let mut typed = Did::Nothing;
@@ -2160,10 +2169,10 @@ impl Comp {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
-            } else if let Some(view) = crate::launcher::view_of_key(first, sym, held).filter(|_| !is_locked && data.dock_move.is_none() && data.launcher_key_kept()) {
+            } else if let Some(view) = crate::launcher::view_of_key(first, sym, held).filter(|_| !is_taken && data.dock_move.is_none() && data.launcher_key_kept()) {
                 launcher = Some(view);
                 KeyFate::Launcher
-            } else if let Some(way) = crate::desktops::way_of_key(first, held).filter(|_| !is_locked) {
+            } else if let Some(way) = crate::desktops::way_of_key(first, held).filter(|_| !is_taken) {
                 desktop = Some(way);
                 KeyFate::Dropped
             } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym)
@@ -2175,14 +2184,15 @@ impl Comp {
                 data.lock_program.any_key(None);
                 turns = Some(true);
                 KeyFate::Locked
-            } else if is_locked {
+            } else if is_locked || is_asked && !crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 let one = [keysym.modified_sym()];
                 let xkb = keysym.xkb().lock().unwrap();
                 // Several at once, on some layouts. Read in place: a copy of them
                 // would stay behind in memory.
                 // SAFETY: the state is not kept.
                 let all = unsafe { xkb.state() }.key_get_syms(code);
-                typed = data.lock_key(if all.len() > 1 { all } else { &one }, held);
+                let syms = if all.len() > 1 { all } else { &one };
+                typed = if is_locked { data.lock_key(syms, held) } else { data.asking_key(syms, held) };
                 KeyFate::Locked
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
@@ -2326,7 +2336,11 @@ impl Comp {
         if ends_drag {
             self.drag_escape();
         }
-        self.lock_typed(typed);
+        if is_asked {
+            self.asking_typed(typed);
+        } else {
+            self.lock_typed(typed);
+        }
         // Last: they may move the keyboard, which the next key then follows.
         if let Some(view) = launcher {
             self.switcher_cancel();
@@ -2516,6 +2530,9 @@ impl Comp {
         }
         // A press on a dark screen only lights it (unused.rs).
         let only_lights = is_down && self.unused.only_lights;
+        if is_down {
+            self.asking_pointed();
+        }
         if only_lights && !self.lock.is_shut() {
             self.button_is_down(button);
             return self.press_kept(button);
@@ -2523,19 +2540,20 @@ impl Comp {
         // Locked: known to be held, and nobody's but the locked screen's
         // (lock_program.rs). The release of one pressed before is nobody's either
         // (lock.rs), and one pressed now is let go after the lock without a word
-        // to anybody.
-        if self.lock.is_shut() {
+        // to anybody. The same while a question for an administrator stands.
+        if self.input_is_taken() {
+            let is_shut = self.lock.is_shut();
             let is_its = self.buttons_down.contains(&button) && !self.kept_presses.contains(&button);
             self.buttons_down.retain(|b| *b != button);
             self.kept_presses.retain(|b| *b != button);
             if is_down {
                 self.button_is_down(button);
-                if !only_lights {
+                if is_shut && !only_lights {
                     self.between_wakes();
                 }
                 if only_lights || !self.lock_program_press(button, time) {
                     self.press_kept(button);
-                    if !only_lights {
+                    if is_shut && !only_lights {
                         self.between_press();
                     }
                 }
@@ -3531,6 +3549,7 @@ impl CompositorHandler for Comp {
                     self.session_commit(&window, true);
                 }
             }
+            self.top_commit(&window);
         }
         self.popups.commit(surface);
         self.finished_commit(surface);
@@ -3690,6 +3709,7 @@ impl Comp {
         self.session_window_leaves(window);
         self.picture_ends(window);
         self.way_ends(window);
+        self.top_forget(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             // What it kept for the stuck look goes with its picture (S4);
             // its next first place is judged again.
@@ -3785,7 +3805,7 @@ impl Comp {
     /// layer surface, else nobody while an app opens (opening.rs), else a
     /// window (`next_window`), else nothing.
     pub fn keyboard_to_top(&mut self) {
-        if self.lock.is_shut() {
+        if self.input_is_taken() {
             // Who had it has it again, or the next one (`window_back`).
         } else if let Some(l) = self.exclusive_layer() {
             self.focus_layer(&l);
@@ -3828,7 +3848,7 @@ impl Comp {
     /// gone, back too, or on to the top (T441).
     pub fn keyboard_after_menu(&mut self, root: Option<WlSurface>, had: Option<WlSurface>) {
         // The menu ends as the screen is locked: who had it is known (lock.rs).
-        if self.lock.is_shut() {
+        if self.input_is_taken() {
             return;
         }
         let is_exclusive = self.exclusive_layer().is_some();

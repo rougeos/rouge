@@ -237,7 +237,7 @@ impl crate::state::Comp {
         let Some(pointer) = self.seat.get_pointer() else { return (None, None) };
         if pointer.current_focus().is_none() {
             // (On a locked screen there is no window under it.)
-            let hit = (!self.lock.is_shut()).then(|| self.window_hit(pointer.current_location()));
+            let hit = (!self.input_is_taken()).then(|| self.window_hit(pointer.current_location()));
             let l = look(match hit {
                 Some(crate::decorations::WinHit::Frame(_, crate::decorations::Part::Edges(e))) => for_edges(e),
                 _ => "default",

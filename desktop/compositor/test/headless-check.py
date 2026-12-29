@@ -13208,6 +13208,9 @@ def scale_ways(renderer, target, work):
             # pixels (D205). The bar's last row is unbroken on both sides of
             # the title, the content on the next.
             pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+            # (It says it is light: by its first rows, dark at the left and bright at the
+            # right, its bar would be either; T1534.)
+            pc("shape appearance 0")
             pc("decoration server")
             pc("frame 500")
             c = byid(ctl, c["id"]) if c else None
@@ -13263,6 +13266,7 @@ def scale_ways(renderer, target, work):
         # D205), the bar's last row is unbroken on both sides of the title,
         # and the content starts on the next.
         pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+        pc("shape appearance 0")
         pc("decoration server")
         pc("frame 500")
         c = byid(ctl, c["id"]) if c else None
@@ -13505,6 +13509,8 @@ def scale_follow(renderer, target, work):
             # (No title: the test painter's is solid and has no line.)
             pr, w = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa fractional")
             pr("title")
+            # (It says it is light, as in scale_ways.)
+            pr("shape appearance 0")
             pr("decoration server")
             pr("frame 500")
             seen, faults, ref = [], [], None
@@ -19898,7 +19904,7 @@ def desktop_corners(renderer, target, work):
             check(locked and not any(close(c, (0, 0, 0)) for c in corner(lk)),
                   f"{name}: the lock's cover is whole: locked {locked}, the screen's corners {corner(lk)} (T431)")
             ask(ctl, {"cmd": "unlock"})
-            opened = stage_is(ctl, "open")
+            opened = lock_opened(ctl)
             _, _, un = pic(ctl)
             check(opened and close(pixel(un, 0, top), (0, 0, 0)) and close(pixel(un, pw - 1, ph - 1), (0, 0, 0)),
                   f"{name}: after the lock opens the corners are there: open {opened}, {pixel(un, 0, top)}, {pixel(un, pw - 1, ph - 1)} (T431)")
@@ -26472,6 +26478,12 @@ def stage_is(ctl, want, timeout=4):
     return bool(wait_for(lambda: lock_state(ctl)["stage"] == want, timeout, 0.02))
 
 
+def lock_opened(ctl):
+    """Whether it is open, and the screen has a frame without the lock. (It opens by the clock, not
+    with a frame: until the next one is drawn, the picture is the move's last.)"""
+    return stage_is(ctl, "open") and bool(wait_for(lambda: lock_state(ctl)["seen"] == 0, 4, 0.02))
+
+
 def lock_start(renderer, target, rt, name, permit=None, extra_env=None, extra_args=("--no-shell-folders",), how="locked"):
     """A compositor that starts as on a screen (T1360): locked, but for a
     permission to open once. `permit`: for how many seconds that is good, or
@@ -26560,7 +26572,8 @@ class Accounts:
     administrator (administrator-lines.jsonl), of that version, and says so; with `others`
     that it can bring another person forward. `words` has what the compositor said of
     them, each with its connection; `say` says one, on the connection that said `people`
-    last. `greets` is said right after each `people`."""
+    last. `greets` is said right after each `people`. `approved` has each password for a
+    question, after its line: the test answers it, or does not."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
     READY = b'{"answer":"ready"}\n'
@@ -26575,7 +26588,7 @@ class Accounts:
         self.admits, self.takes, self.says, self.first = True, 0.0, "its answer", self.READY
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
-        self.came, self.asked, self.answered, self.conns = 0, [], [], []
+        self.came, self.asked, self.answered, self.conns, self.approved = 0, [], [], [], []
         self.start()
 
     def start(self):
@@ -26655,6 +26668,9 @@ class Accounts:
                     self.speaker = s
                     if self.greets:
                         self.say(**self.greets)
+                return True
+            if self.knows and asks["op"] == "approve":
+                self.approved.append((asks, read(asks["length"])))
                 return True
             n = asks["length"] if asks["op"] == ("check" if self.people is None else "signin") else 0
         except (ValueError, KeyError, TypeError):

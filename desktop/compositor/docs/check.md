@@ -244,6 +244,13 @@ What the bar is behind them has a step of its own (T828, `bar_grounds`), over pl
 windows' fill over the blur, light, dark and tinted, with neither the window's content nor its
 shadow in it; the opaque color with the blur off, and the wallpaper's even color under the fill
 when the blur fails and past its caps, where 32 apps' own materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
+Whether that bar is dark for an app that says nothing has one too (T1534, `bar_tone`), by pictures and by the
+`windows` report's `top`: a light and a dark app, each known after one read of its first rows; a change while it runs,
+and two a second apart; nothing read while it draws below those rows, nor while it draws there without a pause, when
+the bar stays; one that opens white and turns dark; one that is dark below its first rows only; an app that stays
+light though the setting is dark; an app that says what it is and one with its own header, never read; one hidden and
+shown again; and, with the card's renderer, no answer at all: the bar has the setting's tone, frames go on, and it
+is asked again.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
 controls are current; the buttons at the place asked; the corners cut and the shadow around; a
