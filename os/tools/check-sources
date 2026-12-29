@@ -110,6 +110,8 @@ CHECKS = [
     check("unit tests of the stick's text without a screen", ["python3", "-B", "os/tests/test_setup_screen_failed.py"]),
     # Every part of the accounts test has its row in the table (T1498).
     check("every part of the accounts test has a row in its table", ["python3", "-B", "os/tests/accounts.py", "check"]),
+    # And of the updates test (T2583).
+    check("every part of the updates test has a row in its table", ["python3", "-B", "os/tests/updates.py", "check"]),
     # What main may take from a branch's run instead of compiling it (T1491).
     check("self-test of os/tools/kit-module", PY + ["os/tools/kit-module", "self-test"]),
     # Which cache entries are deleted (T2107).
