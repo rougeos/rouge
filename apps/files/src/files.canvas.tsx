@@ -3,6 +3,7 @@ import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, realOf } from "@rouge-kit/react";
 import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import { renameTarget } from "./folderRows.ts";
 import { useFileEdits } from "./useFileEdits.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
@@ -159,13 +160,11 @@ const SampleFiles: FC<SampleFilesProps> = props => {
       return navigation;
     }),
     fake(useFileEdits, ({ path, selected }, listing, navigation, byName) => {
-      const single = selected.length === 1 ? byName.get(selected[0]) : undefined;
       const canCreate = !editing && !!listing && !listing.error;
-      const canRename = !editing && (single?.kind === "file" || single?.kind === "directory");
       const child = (name: string) => path ? `${path}/${name}` : name;
       return {
         canCreate,
-        canRename,
+        canRename: canCreate && !!renameTarget(byName, selected),
         editing,
         isSaving: false,
         problem: undefined,
@@ -174,9 +173,13 @@ const SampleFiles: FC<SampleFilesProps> = props => {
           setEditing("newFolder");
           return true;
         },
-        beginRename() {
-          if (!canRename) return false;
-          setEditing(single);
+        beginRename(keys = selected) {
+          const target = renameTarget(byName, keys);
+          if (!canCreate || !target) {
+            return false;
+          }
+          navigation.select(keys);
+          setEditing(target);
           return true;
         },
         cancel: () => setEditing(undefined),
