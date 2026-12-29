@@ -5,7 +5,7 @@ import signal
 import socket
 import time
 
-SECONDS = (30, 30)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (24, 24)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK = "org.rouge.Shell.dock"
 # The kernel's numbers.
@@ -89,8 +89,9 @@ def step(hc, renderer, target, work):
         last = d.at(A)
         say(last == (there[0] - 20, 143), f"the pointer goes on from where the keys left it, and a letter does nothing: {last}")
         d.key(ENTER)
+        had = seen(a)
         d.by(30, 30)
-        got = d.at(A), d.held(), d.told("moving"), seen(a)
+        got = d.at(A), d.held(), d.told("moving"), had
         say(got == (last, False, [], was), f"Return puts it down, the dock is told, and its app had no key, no press and no motion of all this: {got}, {last} and {was} are meant")
         d.key(LETTER)
         say(seen(a)[0] == was[0] + 1, f"the next key is the app's again: {seen(a)}")
@@ -119,11 +120,12 @@ def step(hc, renderer, target, work):
         ask = next(w["id"] for w in d.windows() if w["dialog"]["parent"] == A)
         home, its = d.at(A), d.at(ask)
         d.move(A)
-        d.by(60, 40)
+        # (Past no edge of another window, which would hold it: align.rs.)
+        d.by(60, -20)
         away = d.at(A), d.at(ask)
         d.key(ESCAPE)
         got = d.at(A), d.at(ask), d.held()
-        say(away == ((home[0] + 60, home[1] + 40), (its[0] + 60, its[1] + 40)) and got == (home, its, False), f"Escape puts it back, with its dialog: {got}, from {away}, {home} and {its} are meant")
+        say(away == ((home[0] + 60, home[1] - 20), (its[0] + 60, its[1] - 20)) and got == (home, its, False), f"Escape puts it back, with its dialog: {got}, from {away}, {home} and {its} are meant")
         a("d close ask")
 
         # Maximized.

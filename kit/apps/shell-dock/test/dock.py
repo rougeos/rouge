@@ -492,7 +492,7 @@ def as_it_ships():
         labels = [r.get("label") for r in rows]
         check("dock.its-menu-offers-force-quit", labels == ["Move Window", "Force Quit", "Keep in Dock"], {"rows": labels, "menu": {k: top.get(k) for k in ("bounds", "label")}})
         at = lambda: next(((w["x"], w["y"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["focused"] and w["app_id"] == NOTES), None)  # noqa: E731
-        told = lambda: [n.get("label") for n in within(d.tree() or {}) if n.get("role") == "status"]  # noqa: E731
+        told = lambda: [n["label"] for n in within(d.tree() or {}) if n.get("role") == "status" and n.get("label")]  # noqa: E731
         picked = d.pick(rows, "Move Window")
         said = wait_for(told, 5, 0.02)
         x, y = at() or (0, 0)
