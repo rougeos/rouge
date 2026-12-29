@@ -7,8 +7,8 @@
     {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["an",true],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["zt",6,"fit"],["zt",6,1.5,[1.5,2.5]],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["cp",5],["rv",4],["ff",1,7],["fp",1,8],["pi",1,9],["hd",10],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
   ],
   "counts": {
-    "events": 55,
-    "examples": 113,
+    "events": 56,
+    "examples": 114,
     "fields": 334,
     "kinds": 13,
     "listen": 20,
@@ -17,6 +17,9 @@
     "words": 124
   },
   "events": {
+    "accent": [
+      {"t":"accent"}
+    ],
     "action": [
       {"early":"shown","id":7,"n":1,"t":"action"},
       {"id":7,"n":1,"t":"action"}
@@ -255,7 +258,8 @@
       "#abc",
       "#aabbcc",
       "#aabbccdd",
-      {"d":"#000000","l":"#ffffff"}
+      {"d":"#000000","l":"#ffffff"},
+      {"a":"accent-ink","d":"#000000","l":"#ffffff"}
     ],
     "style::values::CornerSmoothing": [0.6],
     "style::values::Insets": [[1.0,2.0],[1.0,2.0,3.0,4.0],["50%",null],[null,null,0.0,0.0],true,false],

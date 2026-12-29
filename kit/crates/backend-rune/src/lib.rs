@@ -18,7 +18,7 @@ macro_rules! eprintln {
     ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
 }
 
-mod accent;
+pub mod accent;
 mod activation;
 mod app_size;
 mod arc;

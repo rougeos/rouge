@@ -24,12 +24,24 @@ static STAND_IN: Mutex<Option<Color>> = Mutex::new(None);
 /// The accent in light when a view of the program first ran.
 static FIRST: OnceLock<Color> = OnceLock::new();
 
+fn chosen() -> Option<Color> {
+    let stand_in = *STAND_IN.lock().unwrap();
+    stand_in.or_else(of_the_desktop)
+}
+
 /// Takes the accent as it is now.
 pub(crate) fn read() {
-    let chosen = *STAND_IN.lock().unwrap();
-    if accent::choose(chosen.or_else(of_the_desktop)) {
+    if accent::choose(chosen()) {
         crate::emit(Event::Accent);
     }
+}
+
+/// Any thread: the accent in light, for what an app draws in code. Its first render comes before the
+/// first view has taken the accent, and is what the first frame shows: until then the desktop is asked
+/// here. That waits no longer than the window does, which asks the same worker for light and dark.
+pub fn now() -> Color {
+    let asked = if FIRST.get().is_none() { chosen() } else { None };
+    accent::within(asked, accent::now)
 }
 
 #[cfg(target_os = "linux")]

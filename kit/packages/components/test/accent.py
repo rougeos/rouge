@@ -13,9 +13,9 @@ each with its left half in the class `bg-accent` and its right in the color that
   (`window`), a shell surface (`bar`), an app that has only the bus that Flatpak's proxy gives a
   sandboxed one (`sandboxed`), and the desktop's own program (`desktop`). The window's and the bar's
   `useAccent` never gave another;
-- `accent.follows.sandboxed`: and the sandboxed one follows a change;
-- `accent.late`: the portal answers after 4 s: the window is shown before that, in ours, and then has the
-  chosen one. Nothing waits for the answer;
+- `accent.follows.sandboxed.*`: and the sandboxed one follows a change;
+- `accent.late`: the portal answers after 4 s: the window is shown before that, in ours (for light or for
+  dark, which is not known either), and then has the chosen one. Nothing waits for the answer;
 - `accent.none`: a portal with no settings: ours;
 - `accent.painter.*`: the desktop's painter under our compositor, with a window's close control shown:
   its set is named by the accent and the control is in it (`first`); another one chosen comes in
@@ -43,7 +43,8 @@ BUNDLE = os.path.join(HERE, "app", "dist", "accent.mjs")
 SHELL = os.path.join(KIT, "apps", "shell")
 PORTAL = os.path.join(KIT, "tests", "lib", "fake_portal.py")
 STATE = os.path.join(RUN, "fake-portal.json")
-OURS, BLUE, RED, GREEN = "#f0b100", "#2b7fff", "#fb2c36", "#00c950"
+OURS, OURS_IN_DARK = "#f0b100", "#d08700"
+BLUE, RED, GREEN = "#2b7fff", "#fb2c36", "#00c950"
 # What the rule makes of the green for dark (crates/core/tests/accent.rs has the rule's own checks).
 GREEN_IN_DARK = "#08b849"
 LATE_S = 4
@@ -165,9 +166,12 @@ def first_frame(work):
         w = window(env={"DBUS_SESSION_BUS_ADDRESS": "unix:path=" + path})
         try:
             drawn("sandboxed", w, [BLUE])
-            write_state({"scheme": 2, "accent": RED})
-            is_red, told = settled(lambda: in_window(w), [RED, RED], 5)
-            check("accent.follows.sandboxed", is_red, told)
+            # (The first may come while the program still reads its other settings one by one, from a stand-in
+            # that answers every 50 ms.)
+            for color in (RED, GREEN):
+                write_state({"scheme": 2, "accent": color})
+                is_in, told = settled(lambda: in_window(w), [color, color], 5)
+                check(f"accent.follows.sandboxed.{'red' if color == RED else 'green'}", is_in, told)
         finally:
             w.stop()
     finally:
@@ -180,7 +184,8 @@ def late(work):
     w = window()
     try:
         shown_after = time.time() - began
-        in_ours, before = settled(lambda: in_window(w), [OURS, OURS], 1)
+        before = in_window(w)
+        in_ours = before in ([rgb(OURS), rgb(OURS)], [rgb(OURS_IN_DARK), rgb(OURS)])
         in_blue, after = settled(lambda: in_window(w), [BLUE, BLUE], LATE_S + 5)
         check("accent.late", shown_after < LATE_S and in_ours and in_blue and w.inspect.call("accent") == {"now": BLUE, "first": OURS},
               {"shown after s": round(shown_after, 2), "before": before, "after": after})

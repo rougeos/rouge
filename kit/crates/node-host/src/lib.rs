@@ -63,11 +63,11 @@ pub fn is_command_logo() -> bool {
     is_our_desktop() && !kit_core::backend::is_control_chosen()
 }
 
-/// JavaScript thread: the accent in light, `#rrggbb`: the person's, or ours until the desktop has said
-/// it (`accent` tells a change).
+/// JavaScript thread: the accent in light, `#rrggbb`: the person's, or ours where the desktop gives
+/// none (`accent` tells a change).
 #[napi]
 pub fn accent() -> String {
-    let c = kit_core::accent::now();
+    let c = kit_backend_rune::accent::now();
     format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
 }
 

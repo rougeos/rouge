@@ -15,6 +15,7 @@ import { ProgressBar } from "./progressBar.tsx";
 import { RadioGroup } from "./radioGroup.tsx";
 import { Row } from "./row.tsx";
 import { Slider } from "./slider.tsx";
+import { Spinner } from "./spinner.tsx";
 import { Switch } from "./switch.tsx";
 import { TextInput } from "./textInput.tsx";
 import { WindowControl } from "./windowControl.tsx";
@@ -166,7 +167,7 @@ const Sheet: FC = () => (
 const PictureOfSheet: FC<PictureOfSheetProps> = props => {
   const { accent, appearance } = props;
   const scale = useDisplayScale();
-  const [picture, setPicture] = useState<DecodedImage>();
+  const [picture, setPicture] = useState<DecodedImage | string>();
 
   useEffect(() => {
     let isShown = true;
@@ -174,8 +175,8 @@ const PictureOfSheet: FC<PictureOfSheetProps> = props => {
       // The sheet is opaque: blue and red change places, and no more.
       const rgba = Uint8Array.from(pixels, (_, i) => pixels[i % 4 === 0 ? i + 2 : i % 4 === 2 ? i - 2 : i]!);
       const made = decodedImage({ width, height, rgba });
-      if (isShown && made.kind === "decoded") setPicture(made.image);
-    });
+      if (isShown) setPicture(made.kind === "decoded" ? made.image : made.kind);
+    }).catch(error => isShown && setPicture(`Not drawn: ${error}`));
     return () => {
       isShown = false;
     };
@@ -183,7 +184,9 @@ const PictureOfSheet: FC<PictureOfSheetProps> = props => {
 
   return (
     <Place role="image" aria-label={`${accent}, ${appearance}`} style={{ w: SHEET.width, h: SHEET.height }}>
-      {picture && <Image source={{ pixels: picture }} isDecorative style={{ w: SHEET.width, h: SHEET.height }} />}
+      {picture === undefined ? <Spinner label="Drawing" /> : typeof picture === "string" ? <Second>{picture}</Second> : (
+        <Image source={{ pixels: picture }} isDecorative style={{ w: SHEET.width, h: SHEET.height }} />
+      )}
     </Place>
   );
 };
