@@ -13,3 +13,8 @@ ExecStartPre=/usr/bin/install -d -m 0700 -o rouge-setup -g rouge-setup /run/roug
 SocketUser=rouge-setup
 SocketMode=0600
 RemoveOnStop=yes
+# A burst of calls never closes it, and a start that fails costs one try a caller (os/docs/service.md).
+TriggerLimitIntervalSec=0
+FlushPending=yes
+PollLimitIntervalSec=1s
+PollLimitBurst=50

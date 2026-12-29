@@ -2058,6 +2058,8 @@ def t_screen_voice():
             r = json.loads(o.strip().splitlines()[-1])
             checks.update({f"{label}: {k}": x is True for k, x in r["checks"].items()})
             ev.append(f"--- {label}  [{time.time() - t0:.0f} s]\n" + json.dumps(r["seen"])[:8000])
+            if "journal" in r["seen"].get("manager stopped", {}):
+                ev.append(r["seen"]["manager stopped"]["journal"])
         except (ValueError, IndexError, KeyError, TypeError, AttributeError):
             checks[f"{label}: the guest ran to its end"] = False
             ev.append(f"--- {label}: no result from the guest:\n{o[-3000:]}")

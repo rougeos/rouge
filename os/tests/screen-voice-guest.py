@@ -430,6 +430,13 @@ def screen(unit):
         finally:
             os.kill(manager_pid, 18)
     seen["manager stopped"] = {"manager": manager_pid, "screen back after": hung}
+    if hung is None or hung >= 5:
+        seen["manager stopped"]["journal"] = subprocess.run(
+            ["journalctl", "-b", "--no-pager", "-o", "short-monotonic", "--since", "-25s"],
+            capture_output=True, text=True).stdout[-5000:]
+    # What comes after meets the screen as it was: its manager answers again and it has settled.
+    until(lambda: ctl("show-environment")[0] == 0, 30)
+    time.sleep(5)
     checks["a manager that does not answer holds the screen back under 5 s"] = hung is not None and hung < 5
 
 
@@ -439,6 +446,9 @@ def person():
         own("pactl", "info")[0] == 0 and until(lambda: any(s.startswith("alsa_input") for s in sources()), 20) is not None)
     time.sleep(2)
     seen.update(sources=sources(), libraries=libraries(), target=states((TARGET,))[TARGET])
+    if not any(s.startswith("alsa_input") for s in seen["sources"]):
+        seen["no card"] = subprocess.run(["sh", "-c", "loginctl list-sessions --no-legend; loginctl seat-status seat0 | head -20; "
+                                          "getfacl -p /dev/snd/controlC0"], capture_output=True, text=True).stdout[-2000:]
     checks["a person has a source to record from and the camera's library, on the same machine"] = (
         "v4l2" in seen["libraries"] and seen["target"] == "inactive")
     # At the lock the compositor asks for the voice's socket alone, as before.

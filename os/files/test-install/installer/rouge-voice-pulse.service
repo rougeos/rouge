@@ -12,9 +12,11 @@ Environment=HOME=/run/rouge-voice XDG_RUNTIME_DIR=/run/rouge-voice
 Environment=PIPEWIRE_CONFIG_DIR=/usr/share/pipewire
 ExecStart=/usr/bin/pipewire-pulse
 PrivateDevices=yes
+PrivateNetwork=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
+ReadOnlyPaths=/run
 ReadWritePaths=/run/rouge-voice
 ProtectHome=yes
 PrivateTmp=yes

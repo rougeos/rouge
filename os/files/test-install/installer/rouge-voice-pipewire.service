@@ -16,10 +16,13 @@ DeviceAllow=char-alsa rw
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
+ReadOnlyPaths=/run
 ReadWritePaths=/run/rouge-voice
 ProtectHome=yes
 PrivateTmp=yes
 ProtectKernelTunables=yes
+# Not PrivateNetwork: cards that come and go are told by udev over netlink.
+BindReadOnlyPaths=/sys
 ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictNamespaces=yes
