@@ -377,8 +377,37 @@ def checks(n):
     n.keep("banners-critical")
     n.power(State=1, WarningLevel=1)
     check("notices.power-takes-the-battery-notice-down", bool(wait_for(lambda: not n.banners("battery"), 5)), {"banners": [b["id"] for b in n.banners()]})
+    x, y, w, h = n.card_on_screen(n.banners("spaceOut")[0])
+    card = lambda: ask(d.ctl, {"cmd": "picture", "rect": [x, y, w, h]})["png"]
     n.space(free=50_000_000_000)
-    check("notices.room-takes-the-space-notice-down", bool(wait_for(lambda: not n.banners() and not n.has_surface(), 5)), {"banners": [b["id"] for b in n.banners()]})
+    is_down, leaving = bool(wait_for(lambda: not n.banners(), 5, 0.002)), []
+    while n.has_surface() and len(leaving) < 1000:
+        leaving.append(card())
+    check("notices.room-takes-the-space-notice-down", is_down and not n.has_surface(), {"banners": [b["id"] for b in n.banners()]})
+
+    # The last one leaves whole: where its first line is still seen, so is its last (T2495).
+    time.sleep(0.3)
+    bare = png_rows(card(), h)
+    seen = lambda rows, row: max(abs(a - b) for a, b in zip(pixel(rows, w // 2, row), pixel(bare, w // 2, row)))
+    ends = []
+    for png in dict.fromkeys(leaving):
+        rows = png_rows(png, h)
+        ends.append((seen(rows, 6), seen(rows, h - 7)))
+    check("notices.the-last-one-leaves-whole", any(top > 24 for top, _ in ends) and all(foot > top / 2 for top, foot in ends if top > 24), {"head, foot": ends, "pictures": len(leaving)})
+
+    # From the moment it leaves, a press where it was reaches what is under it: a window's title bar.
+    n.title_bar_twice(n.windows()[0]["x"] + n.windows()[0]["width"] // 2)
+    under = n.windows()[0]
+    n.space(free=310_000_000)
+    came = n.comes("spaceOut")
+    n.space(free=50_000_000_000)
+    is_down = wait_for(lambda: not n.banners(), 5, 0.002)
+    for _ in range(2):
+        n.click(x + w // 2, under["y"] + 10)
+    is_leaving = n.has_surface()
+    is_reached = wait_for(lambda: n.windows()[0]["maximized"] != under["maximized"], 1.5)
+    check("notices.a-press-where-one-leaves-reaches-the-window-under", bool(came and is_down) and is_leaving and under["maximized"] and bool(is_reached), {"leaving": is_leaving, "was": under, "windows": n.windows()})
+    wait_for(lambda: not n.has_surface(), 5)
 
     said = json.dumps(d.node("menu-bar-clock"))
     check("notices.the-clock-says-there-is-something-new", "new notifications" in said, {"clock": said})
