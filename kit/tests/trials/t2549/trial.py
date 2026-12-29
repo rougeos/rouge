@@ -56,6 +56,12 @@ start(APP, "--calc")
 shows("calc", "Calc")
 start(APP, "--writer")
 shows("calc+writer", "Writer")
+# (A window with a dialog is not asked: LibreOffice's own dialogs of a first start go first.)
+for w in hc.ask(ctl, {"cmd": "windows"})["windows"]:
+    if w["app_id"] == "soffice":
+        hc.ask(ctl, {"cmd": "close", "id": w["id"]})
+time.sleep(5)
+shows("dialogs-closed")
 # Quit of the dock's menu on Calc, by a press on the dock.
 for state in ("press", "release"):
     hc.ask(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 30, "state": state})
