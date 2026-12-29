@@ -698,8 +698,9 @@ impl Comp {
                     Some(l) if n <= l.n => l.said = l.said.max(n),
                     _ => self.lock_program.fault = Some("has drawn what it was not told"),
                 },
+                // (As at the lock, not by the press that opened a menu. The same for no.)
                 Say::Submit(Now::Now) if self.asking.has_input() => {
-                    if self.lock_program_may_ask().is_some() {
+                    if self.lock_program_may_ask().is_some_and(|p| !p.has_opened) {
                         self.asking_typed(Did::Ask);
                     }
                 }
@@ -737,7 +738,7 @@ impl Comp {
                     }
                 }
                 Say::Answer(Answer::No) if self.asking.has_input() => {
-                    if self.lock_program_may_ask().is_some() {
+                    if self.lock_program_may_ask().is_some_and(|p| !p.has_opened) {
                         self.asking_typed(Did::Emptied);
                     }
                 }

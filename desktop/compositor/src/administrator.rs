@@ -578,7 +578,8 @@ impl Comp {
 
     fn asking_sends(&mut self, asks: String) {
         let Some(what) = self.asking.what() else { return };
-        let late = |state: &mut Comp| state.asking_goes(Why::Cannot, "there was no answer in time");
+        // (Also where the question is over by then: nothing else ends the wait for its answer.)
+        let late = |state: &mut Comp| state.asking_gives_up("there was no answer in time");
         if !self.accounts_ask(HOLDER, what, asks, self.check.limit(LIMIT), late) {
             self.asking_gives_up("the password for a question cannot be sent");
         }

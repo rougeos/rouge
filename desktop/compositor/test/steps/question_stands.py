@@ -17,6 +17,8 @@ NAME = "com.rougeos.Lock.question"
 GREEN, BLOCK = (32, 192, 64), (300, 80)
 ON_IT, BESIDE = (100, 50), (700, 500)
 SPACE = 57
+# How long the answer to a password may take here.
+LIMIT_S = 3
 
 
 def step(hc, renderer, target, work):
@@ -31,7 +33,8 @@ def step(hc, renderer, target, work):
     os.mkdir(config, 0o700)
     with open(os.path.join(config, "keyboard.json"), "w") as f:
         f.write('{"methods":[{"layout":"fr"}]}')
-    with hc.lock_draws(renderer, target, rt, "wayland-question-stands", right, {"ROUGE_SHORTCUT_KEY_FOLDER": config}) as (c, born):
+    env = {"ROUGE_SHORTCUT_KEY_FOLDER": config, "ROUGE_COMPOSITOR_TEST_CHECK_MS": str(LIMIT_S * 1000)}
+    with hc.lock_draws(renderer, target, rt, "wayland-question-stands", right, env) as (c, born):
         q = Question(hc, c, born, say)
         q.service()
         q.program()
@@ -288,6 +291,17 @@ def answers(hc, c, q, say, asks, secret):
     say(hc.wait_for(lambda: not q.state("stands"), 2) and q.is_gone(), "an answer that says that it is over takes it away")
     q.ended(m, "time")
 
+    # An answer that never comes: while it stands, and where the service has ended it.
+    for is_over in (False, True):
+        n, came = q.stands(ask), a.came
+        q.types("vex")
+        c.press(hc.ENTER)
+        q.until(check="checking")
+        if is_over:
+            q.ended(n, "time")
+        ok = hc.wait_for(lambda: a.came == came + 1 and c.can_lock(), LIMIT_S + 3)
+        say(ok and q.is_gone(), f"with no answer in time the connection ends, {'also of a question that is over' if is_over else 'and the question with it'}: {a.came - came}")
+
 
 def presses(hc, c, q, say, asks, secret):
     """What the program says counts after a press that it was sent, and after a key that it was told."""
@@ -340,9 +354,15 @@ def presses(hc, c, q, say, asks, secret):
     say(q.until(check="checking") and len(a.approved) == sent + 1, "which may be the button")
     q.puts(answer="wrong", question=n, seconds=0)
     q.until(check="wrong")
+    q.types("vex")
+    sent, said = len(a.approved), len(q.words())
     q.click()
-    q.d.says({"menu": "open"})
+    q.d.says({"menu": "open"}, {"submit": "now"})
     hc.wait_for(lambda: c.program()["menu"], 2)
+    q.click()
+    q.d.says({"menu": "open"}, {"answer": "no"})
+    time.sleep(0.2)
+    say(len(a.approved) == sent and len(q.words()) == said and q.state("stands"), f"the press that opens its menu is neither Return nor no: {q.words()[said:]}")
     c.press(hc.ESCAPE)
     say(hc.wait_for(lambda: not c.program()["menu"], 2) and q.state("stands"), "Escape closes its menu first")
     q.click()
@@ -369,7 +389,7 @@ def locks(hc, c, q, say, ask, right, secret):
         event("away")
         event("front")
 
-    for what, does in [("the key that locks", by_key), ("another session in front", away), ("a sleep", lambda: event("sleep"))]:
+    for what, does in [("the key that locks", by_key), ("another session in front", away), ("a sleep", lambda: event("sleep")), ("nobody using it", lambda: event("unused"))]:
         n = q.stands(ask)
         q.types(secret)
         does()

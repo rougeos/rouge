@@ -795,9 +795,14 @@ impl Lock {
     /// still be on its way: for these few milliseconds what is seen can have an
     /// older time on it, and nothing of the desktop.
     pub fn unchanged(&mut self, screen: ScreenId) {
-        for f in [&mut self.calm, &mut self.bare, &mut self.question] {
+        for f in [&mut self.calm, &mut self.bare] {
             f.queued(screen);
             f.on_screen(screen);
+        }
+        // (That one says so itself, where it has the question.)
+        if !self.question.made || self.question.queued & screen.bit() == 0 {
+            self.question.queued(screen);
+            self.question.on_screen(screen);
         }
         self.say();
     }
@@ -906,14 +911,14 @@ impl Comp {
     /// Something happens to the lock. Never from inside a grab, or while a key is
     /// looked at (state.rs, `key_input`).
     pub fn lock_on(&mut self, event: Event, by: &str) {
-        // Before anything else: a question for an administrator does not outlast these, also where it stays open.
-        if matches!(event, Event::Sleep | Event::Away | Event::Order) {
-            self.asking_locks(by);
-        }
         // A session that started open locks at a sleep where it could be opened again.
         if event == Event::Sleep && self.lock.start == Start::Open && !self.lock.is_shut() && !self.can_lock() {
             tracing::warn!("the screen stays open at a sleep: the password cannot be checked now, so nothing could open it again");
             return;
+        }
+        // Whatever locks it: before anything else, as a question for an administrator does not outlast that.
+        if self.lock.stage.after(event).is_shut() {
+            self.asking_locks(by);
         }
         // After a sleep it opens once the next one cannot pass it by.
         if event == Event::Right && self.lock.is_unheld && self.lock.is_shut() {
@@ -1688,6 +1693,29 @@ mod tests {
         assert!(l.is_said());
         l.on(Event::Front, Instant::now(), SEC);
         assert!(!l.is_said());
+    }
+
+    #[test]
+    fn a_question_is_seen_once_the_first_frame_with_it_is_on_the_screen() {
+        let mut l = at(Stage::Open, Start::Locked);
+        let screen = ScreenId::FIRST;
+        l.question_is_made(true);
+        l.queued(screen);
+        // The next scene comes to the same while that frame is still on its way.
+        l.unchanged(screen);
+        assert!(!l.question_is_seen(screen));
+        l.on_screen(screen);
+        assert!(l.question_is_seen(screen));
+        l.unchanged(screen);
+        assert!(l.question_is_seen(screen));
+        // One more, in the place of the same picture.
+        l.question_comes();
+        l.question_is_made(true);
+        l.unchanged(screen);
+        assert!(l.question_is_seen(screen));
+        l.question_is_made(false);
+        l.unchanged(screen);
+        assert!(!l.question_is_seen(screen));
     }
 
     #[test]

@@ -325,7 +325,7 @@ enum Request {
     /// system that has none of dead keys. Answers whether it types already, how many were started and
     /// asked, what waits, and what it still owes.
     TestTyping { added: Option<bool>, list: Option<Vec<crate::typing::Method>>, #[serde(default)] without_sequences: bool, on: Option<bool>, method: Option<crate::typing::Method>, how: Option<crate::small_method::How>, saves_ms: Option<u64> },
-    /// For the check: `event` sleep, away or front.
+    /// For the check: `event` sleep, away, front or unused.
     TestLock { event: String },
     /// For the check: a move of the lock stands with so much of the lock there (`at`, 0 to 1), or goes on
     /// from its start (null). `refused`: there is no memory for its picture.
@@ -1361,7 +1361,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 "sleep" => crate::lock::Event::Sleep,
                 "away" => crate::lock::Event::Away,
                 "front" => crate::lock::Event::Front,
-                _ => return (json!({"ok": false, "error": "event is sleep, away or front"}), None),
+                "unused" => crate::lock::Event::Unused,
+                _ => return (json!({"ok": false, "error": "event is sleep, away, front or unused"}), None),
             };
             state.lock_on(event, "the check");
             // As where a screen is taken back: its next frame is a whole one.
