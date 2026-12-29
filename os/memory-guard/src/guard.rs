@@ -93,6 +93,9 @@ pub struct Guard<K = Host> {
     asked: BTreeMap<u32, Option<Duration>>,
     /// Ended in this pause: not paused again by it. Until its group is gone.
     ended: BTreeMap<Key, Unit>,
+    /// Asked to end because memory was short: not asked twice. Until its
+    /// group is gone.
+    asked_to_end: BTreeMap<Key, Unit>,
     /// The table has changed since the list was written; and whether that it
     /// cannot be written was said.
     unsaved: bool,
@@ -104,7 +107,8 @@ pub struct Guard<K = Host> {
 impl<K: Kernel> Guard<K> {
     pub fn new(kernel: K) -> Self {
         let (table, leaving, asked, ended) = Default::default();
-        Guard { kernel, table, leaving, asked, ended, looks: 0, unsaved: false, unwritable: false, round: Arc::default() }
+        let asked_to_end = BTreeMap::new();
+        Guard { kernel, table, leaving, asked, ended, asked_to_end, looks: 0, unsaved: false, unwritable: false, round: Arc::default() }
     }
 
     pub fn paused(&self) -> bool {
@@ -207,7 +211,46 @@ impl<K: Kernel> Guard<K> {
         let kernel = &self.kernel;
         self.leaving.retain(|uid, until| *until > at && !kernel.slice_gone(*uid));
         self.ended.retain(|_, u| !kernel.is_frozen(u).is_err_and(|e| is_gone(&e)));
+        self.asked_to_end.retain(|_, u| !kernel.is_frozen(u).is_err_and(|e| is_gone(&e)));
         self.run(at, false);
+    }
+
+    /// Ask to end what of our system apps has no window and no work to lose
+    /// (D225, point 3), before anything is paused. `is_windowless`: what the
+    /// person's desktop says of a unit's name; what it does not say has a
+    /// window. Returns those that were asked.
+    pub fn ask_windowless_to_end(&mut self, at: Duration, is_windowless: impl Fn(u32, &str) -> bool) -> Vec<Unit> {
+        self.tick(at);
+        let mut found = Vec::new();
+        for uid in self.kernel.people() {
+            if !self.may_pause(uid) {
+                continue;
+            }
+            for u in self.kernel.units(uid) {
+                let key = (uid, u.id);
+                if self.kernel.is_system_app(&u) && is_windowless(uid, u.name()) && !self.table.contains_key(&key) && !self.asked_to_end.contains_key(&key) && self.kernel.is_frozen(&u).is_ok_and(|f| !f) {
+                    found.push(u);
+                }
+            }
+        }
+        if found.is_empty() {
+            return found;
+        }
+        let Some(working) = self.kernel.with_work() else {
+            note!("the list of work under way could not be read: nothing is asked to end");
+            return Vec::new();
+        };
+        found.retain(|u| {
+            let is_idle = self.kernel.processes(u).is_ok_and(|all| !all.iter().any(|p| working.contains(p)));
+            is_idle && self.kernel.ask_to_end(u).map_err(|e| note!("uid {}: an app without a window could not be asked to end: {e}", u.uid)).is_ok()
+        });
+        self.asked_to_end.extend(found.iter().map(|u| ((u.uid, u.id), u.clone())));
+        found
+    }
+
+    /// Which of those still have a process and a desktop that can be asked.
+    pub fn still_there(&self, units: &[Unit]) -> bool {
+        units.iter().any(|u| self.may_pause(u.uid) && self.kernel.populated(u).is_ok_and(|p| p))
     }
 
     /// Go on: thaw everything.
@@ -265,8 +308,6 @@ impl<K: Kernel> Guard<K> {
     /// New entries for what runs, in the list before anything is frozen, so
     /// that a crash leaves nothing frozen that the list does not hold.
     fn add(&mut self, at: Duration) {
-        // D225, point 3 (stage two): a system app that the compositor says
-        // has no window is ended here, before anything is asked.
         let mut added = Vec::new();
         for uid in self.kernel.people() {
             if !self.may_pause(uid) {
@@ -501,6 +542,6 @@ impl<K> Guard<K> {
         let rel = |t: Duration| t.saturating_sub(at).as_millis();
         let table: Vec<String> = self.table.iter().map(|(k, e)| format!("{k:?} {:?} {:?} {:?} {:?} {} {} {:?}", e.wish, e.killed.map(|t| rel(t + LINGERS)), e.frozen, e.processes, e.held_until.saturating_sub(self.looks), rel(e.retry), e.next.map(rel))).collect();
         let asked: Vec<_> = self.asked.iter().map(|(u, t)| (*u, t.map(rel))).collect();
-        format!("{table:?}{:?}{asked:?}{:?}{}{}", self.leaving.iter().map(|(u, t)| (*u, rel(*t))).collect::<Vec<_>>(), self.ended.keys(), self.unsaved, self.unwritable)
+        format!("{table:?}{:?}{asked:?}{:?}{:?}{}{}", self.leaving.iter().map(|(u, t)| (*u, rel(*t))).collect::<Vec<_>>(), self.ended.keys(), self.asked_to_end.keys(), self.unsaved, self.unwritable)
     }
 }

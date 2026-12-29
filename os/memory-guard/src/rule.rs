@@ -65,6 +65,16 @@ const DEAF_LOOK: Duration = Duration::from_millis(100);
 /// shows less than 4096 MiB (the trials' 4 GiB machine: 3885) and is well
 /// over. `pausing/system/rouge-memory-small.service` has the same figure.
 pub const PAUSE_MEMORY: u64 = GO_ROOM + PAUSE_ROOM;
+/// An app of ours without a window that was asked to end has this long
+/// before the pause goes on without it (D225, point 3). (Measured: see the
+/// README.)
+pub const END_WITHIN: Duration = Duration::from_secs(1);
+/// And only while room stays: falling this far since the ask, the pause does
+/// not wait any longer. Under `ASK_ROOM` nothing is asked at all.
+pub const END_FALL: u64 = 128 * MIB;
+pub const ASK_ROOM: u64 = PAUSE_ROOM / 2;
+/// How often it is looked at meanwhile.
+pub const END_LOOK: Duration = Duration::from_millis(20);
 /// The next look after one that failed: soon where memory was short lately.
 const AFTER_FAILURE: Duration = Duration::from_secs(10);
 const AFTER_FAILURE_SHORT: Duration = Duration::from_secs(1);

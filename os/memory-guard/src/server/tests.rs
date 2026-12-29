@@ -208,3 +208,18 @@ fn a_watcher_that_does_not_read_is_left_one_word_and_then_told_the_newest() {
     let last: Value = serde_json::from_slice(last).unwrap();
     assert_eq!(last["parameters"]["units"].as_array().unwrap().len(), 200);
 }
+
+#[test]
+fn a_watching_connection_may_say_what_has_no_window_and_nothing_else() {
+    let (mut server, path) = server();
+    let mut watch = UnixStream::connect(&path).unwrap();
+    watch.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true}\0").unwrap();
+    assert_eq!(server.serve(Duration::ZERO, person).len(), 1);
+    assert_eq!(server.windowless(), [(1000, Vec::new())]);
+    watch.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Windowless\",\"parameters\":{\"units\":[\"app-com.rougeos.Files.service\"]},\"oneway\":true}\0").unwrap();
+    assert!(server.serve(Duration::ZERO, person).is_empty(), "nothing to answer");
+    assert_eq!(server.windowless(), [(1000, vec!["app-com.rougeos.Files.service".to_string()])]);
+    watch.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Resume\"}\0").unwrap();
+    server.serve(Duration::ZERO, person);
+    assert!(server.windowless().is_empty() && server.watchers().is_empty(), "closed, and its word with it");
+}

@@ -15,7 +15,7 @@ fn core(name: &str, units: &[&str]) -> Core {
     for u in units {
         unit(&tree, 1000, u, 10);
     }
-    let mut core = Core::new(Guard::new(Host { tree, list: crate::cgroups::test_dir(name).join("frozen") }));
+    let mut core = Core::new(Guard::new(Host { tree, list: crate::cgroups::test_dir(name).join("frozen"), apps: Default::default() }));
     core.watching = vec![1000, 1001];
     core
 }
@@ -188,7 +188,7 @@ fn a_list_left_behind_is_thawed_and_a_damaged_one_kept_aside() {
     let (tree, list) = (c.guard.kernel.tree.root.clone(), c.guard.kernel.list.clone());
     let text = std::fs::read_to_string(&list).unwrap() + "not a line\n";
     std::fs::write(&list, &text).unwrap();
-    let mut next = Guard::new(Host { tree: crate::cgroups::Tree::at(tree), list: list.clone() });
+    let mut next = Guard::new(Host { tree: crate::cgroups::Tree::at(tree), list: list.clone(), apps: Default::default() });
     next.recover(ms(2000)).unwrap();
     assert_eq!(frozen(&c, A), "0");
     assert_eq!(std::fs::read_to_string(list.with_extension("bad")).unwrap(), text);
@@ -342,7 +342,7 @@ fn unwritable(c: &Core, name: &str, is: bool) {
 fn a_stop_that_cannot_thaw_all_ends_with_an_error() {
     let mut c = core("stop-fails", &[A]);
     c.turn(ms(1000), false, &[], || low(400));
-    let next = |c: &Core| Guard::new(Host { tree: crate::cgroups::Tree::at(c.guard.kernel.tree.root.clone()), list: c.guard.kernel.list.clone() });
+    let next = |c: &Core| Guard::new(Host { tree: crate::cgroups::Tree::at(c.guard.kernel.tree.root.clone()), list: c.guard.kernel.list.clone(), apps: Default::default() });
     unwritable(&c, "cgroup.freeze", true);
     assert!(crate::service::thaw_all(&mut next(&c), ms(1)).is_err());
     assert!(c.guard.kernel.list.exists(), "for the next try");
@@ -436,4 +436,168 @@ fn where_it_only_watches_nothing_is_paused() {
     let t = c.turn(ms(2000), false, &me(Call::Watch { more: false }), || low(400));
     assert_eq!(t.replies[0], Some(json!({"parameters": server::state(false, &[], 1000, true)})));
     assert!(!c.guard.paused());
+}
+
+// What has no window goes first (D225, point 3).
+
+use crate::apps::{Apps, Signal};
+use std::cell::RefCell;
+use std::io::{Read as _, Write as _};
+
+thread_local!(static ASKED: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) });
+
+fn asked() -> Vec<u32> {
+    ASKED.with(|a| a.borrow().clone())
+}
+
+const FILES: &str = "app.slice/app-com.rougeos.Files.service";
+const NAME: &str = "app-com.rougeos.Files.service";
+/// Files' main program, a child of the manager, and a helper of it.
+const MAIN: u32 = 70;
+const HELPER: u32 = 71;
+
+/// A login service that says `reply` to each caller.
+fn login(name: &str, reply: &'static str) -> std::path::PathBuf {
+    let socket = crate::cgroups::test_dir(name).join("login");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || {
+        for s in listener.incoming() {
+            let mut s = s.unwrap();
+            let mut call = [0; 256];
+            let _ = s.read(&mut call);
+            let _ = s.write_all(reply.as_bytes());
+        }
+    });
+    socket
+}
+
+const NO_WORK: &str = "{\"error\":\"io.systemd.Login.NoSuchInhibitor\"}\0";
+
+/// A person with Files, and one app of somebody else's; the desktop says that
+/// Files has no window.
+fn with_files(name: &str, work: &'static str) -> Core {
+    let mut c = core(name, &[A]);
+    let tree = &c.guard.kernel.tree;
+    let files = unit(tree, 1000, FILES, 80);
+    std::fs::write(files.join("cgroup.procs"), format!("{MAIN}\n{HELPER}\n")).unwrap();
+    fake::process(tree, MAIN, 1000, 0, 5);
+    fake::process(tree, HELPER, MAIN, 0, 5);
+    let record: Signal = |pid, is_still_its| {
+        assert!(is_still_its());
+        ASKED.with(|a| a.borrow_mut().push(pid));
+        Ok(())
+    };
+    c.guard.kernel.apps = Apps { units: vec![NAME.into()], login: login(name, work), signal: record };
+    c.watching = vec![1000];
+    c.windowless = vec![(1000, vec![NAME.into()])];
+    c
+}
+
+fn ends(c: &Core) {
+    let events = fake::dir(&c.guard.kernel.tree, 1000, FILES).join("cgroup.events");
+    std::fs::write(events, "populated 0\nfrozen 0\n").unwrap();
+}
+
+#[test]
+fn an_app_without_a_window_is_asked_to_end_and_nothing_is_paused_if_that_is_enough() {
+    let mut c = with_files("wl-enough", NO_WORK);
+    let t = c.turn(ms(1000), false, &[], || low(1000));
+    assert_eq!(asked(), [MAIN], "its main program alone");
+    assert!(!c.guard.paused() && t.reclaim.is_none() && t.wait <= END_LOOK);
+    assert_eq!((frozen(&c, A).as_str(), frozen(&c, FILES).as_str()), ("0", "0"));
+    // Still there: looked at again, still nothing paused, not asked twice.
+    c.turn(ms(1100), false, &[], || low(990));
+    assert!(!c.guard.paused() && asked() == [MAIN]);
+    ends(&c);
+    c.turn(ms(1200), false, &[], || low(1100));
+    c.turn(ms(3000), false, &[], || low(1100));
+    assert!(!c.guard.paused() && frozen(&c, A) == "0");
+    assert_eq!(file(&c.guard.kernel.tree, 1000, FILES, "cgroup.kill"), "", "asked, not killed");
+}
+
+#[test]
+fn where_ending_it_is_not_enough_the_pause_follows_at_once() {
+    let mut c = with_files("wl-short", NO_WORK);
+    c.turn(ms(1000), false, &[], || low(1000));
+    assert!(!c.guard.paused());
+    ends(&c);
+    c.turn(ms(1050), false, &[], || low(1000));
+    assert!(c.guard.paused() && frozen(&c, A) == "1");
+}
+
+#[test]
+fn one_that_does_not_end_in_time_is_paused_with_the_rest_and_not_asked_again() {
+    let mut c = with_files("wl-slow", NO_WORK);
+    c.turn(ms(1000), false, &[], || low(1000));
+    c.turn(ms(1999), false, &[], || low(1000));
+    assert!(!c.guard.paused());
+    c.turn(ms(2000), false, &[], || low(1000));
+    assert!(c.guard.paused() && frozen(&c, A) == "1" && frozen(&c, FILES) == "1");
+    c.turn(ms(2100), true, &me(Call::Resume), || None);
+    c.turn(ms(2300), false, &[], || low(400));
+    assert!(c.guard.paused(), "no second wait for it");
+    assert_eq!(asked(), [MAIN]);
+}
+
+#[test]
+fn room_that_falls_fast_is_not_waited_over() {
+    let mut c = with_files("wl-fast", NO_WORK);
+    c.turn(ms(1000), false, &[], || low(1000));
+    assert!(!c.guard.paused());
+    c.turn(ms(1020), false, &[], || low(1000 - 129));
+    assert!(c.guard.paused());
+}
+
+#[test]
+fn with_hardly_any_room_left_nothing_is_asked() {
+    let mut c = with_files("wl-none", NO_WORK);
+    c.turn(ms(1000), false, &[], || low(511));
+    assert!(c.guard.paused() && asked().is_empty() && frozen(&c, FILES) == "1");
+}
+
+/// Pauses at once and asks nobody: what every case below must do.
+fn pauses_and_asks_nothing(mut c: Core) {
+    c.turn(ms(1000), false, &[], || low(1000));
+    assert!(c.guard.paused() && asked().is_empty());
+    assert_eq!(frozen(&c, FILES), "1");
+}
+
+#[test]
+fn what_the_desktop_does_not_say_has_a_window() {
+    let mut c = with_files("wl-window", NO_WORK);
+    c.windowless = vec![(1000, Vec::new())];
+    pauses_and_asks_nothing(c);
+    let mut c = with_files("wl-silent", NO_WORK);
+    c.windowless = Vec::new();
+    pauses_and_asks_nothing(c);
+    // One watching connection of two says nothing of it.
+    let mut c = with_files("wl-two", NO_WORK);
+    c.windowless.push((1000, Vec::new()));
+    pauses_and_asks_nothing(c);
+    // Another person's desktop has no say.
+    let mut c = with_files("wl-other", NO_WORK);
+    c.windowless = vec![(1001, vec![NAME.into()]), (1000, Vec::new())];
+    pauses_and_asks_nothing(c);
+}
+
+#[test]
+fn only_an_app_on_the_images_list_is_asked() {
+    let mut c = with_files("wl-theirs", NO_WORK);
+    c.guard.kernel.apps.units = vec!["app-com.rougeos.Settings.service".into()];
+    pauses_and_asks_nothing(c);
+}
+
+#[test]
+fn an_app_with_a_line_of_work_under_way_is_passed_over() {
+    pauses_and_asks_nothing(with_files("wl-work", "{\"parameters\":{\"context\":{\"What\":[\"shutdown\"],\"PID\":{\"pid\":71}}}}\0"));
+    pauses_and_asks_nothing(with_files("wl-unread", "{\"error\":\"io.systemd.Login.Other\"}\0"));
+    pauses_and_asks_nothing(with_files("wl-mute", ""));
+    pauses_and_asks_nothing(with_files("wl-nopid", "{\"parameters\":{\"context\":{\"What\":[\"shutdown\"]}}}\0"));
+}
+
+#[test]
+fn another_programs_line_does_not_hold_it() {
+    let mut c = with_files("wl-elsewhere", "{\"parameters\":{\"context\":{\"PID\":{\"pid\":5}}},\"continues\":true}\0{\"parameters\":{\"context\":{\"PID\":{\"pid\":6}}}}\0");
+    c.turn(ms(1000), false, &[], || low(1000));
+    assert!(!c.guard.paused() && asked() == [MAIN]);
 }

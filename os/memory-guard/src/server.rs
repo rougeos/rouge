@@ -36,7 +36,11 @@ pub enum Call {
     End(u64),
     Resume,
     Release(u32),
+    /// The units of the caller's that have no window.
+    Windowless(Vec<String>),
 }
+/// The most names of one `Windowless`.
+const WINDOWLESS_MAX: usize = 16;
 
 pub fn parse(message: &[u8]) -> Option<Call> {
     let v: Value = serde_json::from_slice(message).ok()?;
@@ -45,6 +49,11 @@ pub fn parse(message: &[u8]) -> Option<Call> {
         "Watch" => Some(Call::Watch { more: v.get("more").and_then(Value::as_bool).unwrap_or(false) }),
         "End" => number("id").map(Call::End),
         "Resume" => Some(Call::Resume),
+        "Windowless" => {
+            let units = v.get("parameters")?.get("units")?.as_array()?;
+            let names: Option<Vec<String>> = units.iter().map(|u| u.as_str().map(String::from)).collect();
+            names.filter(|n| n.len() <= WINDOWLESS_MAX).map(Call::Windowless)
+        }
         "Release" => number("uid").and_then(|u| u32::try_from(u).ok()).map(Call::Release),
         _ => None,
     }
@@ -87,6 +96,8 @@ pub struct Connection {
     stream: UnixStream,
     pub who: Who,
     watching: bool,
+    /// What it said last with `Windowless`.
+    windowless: Vec<String>,
     sent: Option<Value>,
     input: Vec<u8>,
     since: Duration,
@@ -223,11 +234,16 @@ impl Server {
             c.flush();
             c.read(at);
             while let Some(message) = c.next(at) {
+                let call = parse(&message);
                 if c.watching {
+                    // The one thing a watching connection may still say.
+                    if let Some(Call::Windowless(units)) = call {
+                        c.windowless = units;
+                        continue;
+                    }
                     c.dead = true;
                     break;
                 }
-                let call = parse(&message);
                 c.watching = matches!(call, Some(Call::Watch { more: true }));
                 calls.push((i, call));
             }
@@ -253,7 +269,7 @@ impl Server {
         if same >= PER_SESSION || open.count() >= MOST || stream.set_nonblocking(true).is_err() {
             return false;
         }
-        self.connections.push(Connection { id: { self.taken += 1; self.taken }, stream, who, watching: false, sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });
+        self.connections.push(Connection { id: { self.taken += 1; self.taken }, stream, who, watching: false, windowless: Vec::new(), sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });
         true
     }
 
@@ -275,6 +291,15 @@ impl Server {
     pub fn watchers(&self) -> Vec<u32> {
         let of = |c: &Connection| match c.who {
             Who::Person { uid, .. } if c.watching && !c.dead => Some(uid),
+            _ => None,
+        };
+        self.connections.iter().filter_map(of).collect()
+    }
+
+    /// What each watching desktop says has no window.
+    pub fn windowless(&self) -> Vec<(u32, Vec<String>)> {
+        let of = |c: &Connection| match c.who {
+            Who::Person { uid, .. } if c.watching && !c.dead => Some((uid, c.windowless.clone())),
             _ => None,
         };
         self.connections.iter().filter_map(of).collect()

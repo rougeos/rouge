@@ -1,5 +1,6 @@
 //! The service's one loop.
 
+use crate::apps::Apps;
 use crate::cgroups::{Host, Kernel, Tree};
 use crate::guard::Guard;
 use crate::journal::{self, Journal};
@@ -30,7 +31,7 @@ fn pausing() -> std::io::Result<Pausing> {
     let (Some(desktop), Some(accounts)) = (sockets.next(), sockets.next()) else { unreachable!("one for each name") };
     session::load();
     let wake = Arc::new(sys::event()?);
-    let mut guard = Guard::new(host());
+    let mut guard = Guard::new(Host { apps: Apps::of_the_image(), ..host() });
     // What a run that crashed left frozen goes on first. A list that cannot
     // be read ends the start: nothing is paused over it.
     guard.recover(sys::now())?;
@@ -39,7 +40,7 @@ fn pausing() -> std::io::Result<Pausing> {
 }
 
 fn host() -> Host {
-    Host { tree: Tree::default(), list: LIST.into() }
+    Host { tree: Tree::default(), list: LIST.into(), apps: Apps::default() }
 }
 
 /// Thaw what the list holds: what the unit runs after the service stops,
@@ -151,6 +152,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             .unzip();
         p.core.walk = Walk { busy: p.reclaim.busy(), found: p.reclaim.found() };
         p.core.watching = p.server.watchers();
+        p.core.windowless = p.server.windowless();
         let turn = p.core.turn(at, fired, &calls, || read(&sources, &mut unread));
         if turn.stop_reclaim {
             p.reclaim.stop();

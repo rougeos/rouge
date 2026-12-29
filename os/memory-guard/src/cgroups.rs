@@ -2,6 +2,7 @@
 //! that person's to write, so a path there is opened from the person's own
 //! folder downwards, following no link and crossing no mount.
 
+use crate::apps::{self, Apps};
 use crate::names;
 use crate::procs::Stat;
 use rouge_peer::PEOPLE;
@@ -306,6 +307,18 @@ pub trait Kernel {
     /// The person's service manager, if it can be read.
     fn manager(&self, uid: u32) -> Option<(u32, Stat)>;
     fn kill(&self, unit: &Unit) -> io::Result<()>;
+    /// Whether the unit is one of our own system apps, by its place and name.
+    fn is_system_app(&self, _unit: &Unit) -> bool {
+        false
+    }
+    /// The processes with work under way; None where that is not known.
+    fn with_work(&self) -> Option<Vec<u32>> {
+        None
+    }
+    /// Ask the unit's main program to end.
+    fn ask_to_end(&self, _unit: &Unit) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
     /// Whether the person's slice is known to be gone, not only not seen.
     fn slice_gone(&self, uid: u32) -> bool;
     /// The list of what is paused, if there is one.
@@ -320,6 +333,7 @@ pub trait Kernel {
 pub struct Host {
     pub tree: Tree,
     pub list: PathBuf,
+    pub apps: Apps,
 }
 
 impl Kernel for Host {
@@ -352,6 +366,20 @@ impl Kernel for Host {
     }
     fn kill(&self, u: &Unit) -> io::Result<()> {
         self.tree.kill(u.uid, &u.path, u.id)
+    }
+    fn is_system_app(&self, u: &Unit) -> bool {
+        u.path.strip_prefix("app.slice/").is_some_and(|name| self.apps.units.iter().any(|a| a == name))
+    }
+    fn with_work(&self) -> Option<Vec<u32>> {
+        apps::with_work(&self.apps.login)
+    }
+    fn ask_to_end(&self, u: &Unit) -> io::Result<()> {
+        // The main program alone, the child of the person's manager: it ends
+        // its own helpers, and how it ends is what the manager judges.
+        let (manager, _) = self.tree.manager(u.uid).ok_or(io::ErrorKind::NotFound)?;
+        let is_main = |pid: u32| self.tree.stat(pid).is_some_and(|s| s.parent == manager);
+        let pid = self.processes(u)?.into_iter().find(|p| is_main(*p)).ok_or(io::ErrorKind::NotFound)?;
+        (self.apps.signal)(pid, &|| is_main(pid) && self.processes(u).is_ok_and(|all| all.contains(&pid)))
     }
     fn slice_gone(&self, uid: u32) -> bool {
         fs::metadata(self.tree.root.join(format!("user.slice/user-{uid}.slice"))).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)

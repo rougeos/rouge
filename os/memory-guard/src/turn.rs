@@ -8,7 +8,7 @@ use crate::cgroups::Unit;
 use crate::guard::{self, Guard};
 use crate::journal::{self, Journal};
 use crate::reclaim;
-use crate::rule::{Event, Judge, Over, Reading, Watch};
+use crate::rule::{Event, Judge, Over, Reading, Watch, ASK_ROOM, END_FALL, END_LOOK, END_WITHIN};
 use crate::server::{self, Call};
 use crate::session::Who;
 use serde_json::{json, Value};
@@ -55,6 +55,19 @@ pub struct Core<K = Host> {
     pub walk: Walk,
     /// So is this: whose desktop watches.
     pub watching: Vec<u32>,
+    /// And this, one entry for each watching connection: the units its
+    /// desktop says have no window.
+    pub windowless: Vec<(u32, Vec<String>)>,
+    /// What was asked to end and is waited for before the pause.
+    ending: Option<Ending>,
+}
+
+#[derive(Clone)]
+struct Ending {
+    since: Duration,
+    /// Under this much room the wait is over.
+    floor: u64,
+    units: Vec<Unit>,
 }
 
 /// What a turn leaves for the caller to do, in this order.
@@ -75,7 +88,7 @@ pub struct Turn {
 impl<K: Kernel> Core<K> {
     pub fn new(guard: Guard<K>) -> Self {
         let zero = Duration::ZERO;
-        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, only_watches: None, walk: Walk::default(), watching: Vec::new() }
+        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, only_watches: None, walk: Walk::default(), watching: Vec::new(), windowless: Vec::new(), ending: None }
     }
 
     /// Whether the pressure trigger is listened to.
@@ -124,6 +137,9 @@ impl<K: Kernel> Core<K> {
                     Err(guard::Refusal::NotYours) => server::error("NotAllowed"),
                     Err(guard::Refusal::Failed) => server::error("Failed"),
                 }),
+                // Comes only on a watching connection, where nothing is
+                // answered: the server keeps it.
+                (Who::Person { .. }, Some(Call::Windowless(_))) => Some(server::error("InvalidCall")),
                 (Who::Person { .. }, Some(Call::Resume)) => {
                     // Also with nothing paused: what waits to be ended is
                     // ended at once.
@@ -157,7 +173,7 @@ impl<K: Kernel> Core<K> {
 
         // Nothing is judged in the turn of an order: the figures are from
         // before it.
-        let looked = !ordered && self.judge.due(at, fired);
+        let looked = !ordered && (self.ending.is_some() || self.judge.due(at, fired));
         if looked {
             let reading = read();
             self.available = reading.map_or(u64::MAX, |r| r.available);
@@ -179,6 +195,8 @@ impl<K: Kernel> Core<K> {
                 self.swept = at;
                 self.guard.sweep(at);
             }
+        } else if looked && self.waits(at, room, share) {
+            // What has no window goes first.
         } else if let Some(why) = self.judge.why(at, room, share).filter(|_| looked && !was) {
             // A pause that found nothing leaves the journal's state alone.
             began = self.guard.pause(at);
@@ -222,6 +240,9 @@ impl<K: Kernel> Core<K> {
             turn.replies[index] = Some(json!({"parameters": server::state(paused, &self.guard.units(), uid, turn.enough)}));
         }
         turn.wait = self.judge.wait(at);
+        if self.ending.is_some() {
+            turn.wait = turn.wait.min(END_LOOK);
+        }
         if let Some(due) = self.guard.deadline() {
             turn.wait = turn.wait.min(due.saturating_sub(at));
         }
@@ -229,6 +250,38 @@ impl<K: Kernel> Core<K> {
             turn.wait = turn.wait.min(SWEEP);
         }
         turn
+    }
+
+    /// Whether the pause waits for an app without a window to end: one that
+    /// was asked a moment ago, or is asked now.
+    fn waits(&mut self, at: Duration, room: u64, share: Option<f64>) -> bool {
+        if let Some(e) = &self.ending {
+            let is_over = at.saturating_sub(e.since) >= END_WITHIN || room < e.floor;
+            if is_over || !self.guard.still_there(&e.units) {
+                if is_over && self.guard.still_there(&e.units) {
+                    note!("an app without a window has not ended in time: the pause does not wait for it");
+                }
+                self.ending = None;
+            }
+        }
+        if self.judge.why(at, room, share).is_none() {
+            return false;
+        }
+        if self.ending.is_none() && room >= ASK_ROOM {
+            let said = &self.windowless;
+            let is_windowless = |uid: u32, name: &str| {
+                let mut theirs = said.iter().filter(|s| s.0 == uid).peekable();
+                theirs.peek().is_some() && theirs.all(|s| s.1.iter().any(|u| u == name))
+            };
+            let units = self.guard.ask_windowless_to_end(at, is_windowless);
+            if !units.is_empty() {
+                let ids: Vec<String> = units.iter().map(|u| crate::names::for_journal(u.name())).collect();
+                note!("memory is short: asked to end what has no window: {}", ids.join(", "));
+                let floor = ASK_ROOM.max(room.saturating_sub(END_FALL));
+                self.ending = Some(Ending { since: at, floor, units });
+            }
+        }
+        self.ending.is_some()
     }
 
     #[cfg(test)]

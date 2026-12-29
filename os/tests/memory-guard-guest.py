@@ -26,6 +26,9 @@ import time
 
 GUARD = "/run/rouge/memory"
 ACCOUNTS = "/run/rouge/memory-accounts"
+# Files' unit (os/elements/apps/files.bst), a system app that may run with no
+# window.
+FILES = "app-com.rougeos.Files.service"
 NAME = "com.rougeos.MemoryGuard."
 # What rouge/memory-pausing.bst installs under /usr/lib/systemd, and what of it
 # is a drop-in: masked under /run, the image is as one without the desktop.
@@ -69,14 +72,15 @@ def leader(where):
     """Writes each state it is told to where/state, the first one of each
     pause to where/first too, with what was available then, and makes the calls it
     finds in where/order, the answer to where/answer. While where/hold is
-    there it stays away from the socket."""
+    there it stays away from the socket. The units in where/windowless are
+    said, on the watching connection, to have no window (D225, point 3)."""
 
     def put(name, text):
         with open(f"{where}/{name}.new", "w") as f:
             f.write(text)
         os.replace(f"{where}/{name}.new", f"{where}/{name}")
 
-    watch, orders, buf, paused = None, None, b"", False
+    watch, orders, buf, paused, windowless = None, None, b"", False, []
     while True:
         try:
             if os.path.exists(f"{where}/hold"):
@@ -90,7 +94,15 @@ def leader(where):
             if watch is None:
                 watch, orders = connect(), connect()
                 send(watch, "Watch", more=True)
-                buf = b""
+                buf, windowless = b"", []
+            try:
+                with open(f"{where}/windowless") as f:
+                    said = json.load(f)
+            except (OSError, ValueError):
+                said = []
+            if said != windowless:
+                windowless = said
+                watch.sendall(json.dumps({"method": NAME + "Windowless", "parameters": {"units": said}, "oneway": True}).encode() + b"\0")
             if select.select([watch], [], [], 0.2)[0]:
                 got = watch.recv(65536)
                 if not got:
@@ -357,6 +369,99 @@ class Test:
         pid = self.wait(running, 10)
         return run("grep", "-E", "^Cap(Eff|Bnd)", f"/proc/{pid}/status")[1]
 
+    def windowless(self, units):
+        """What the stand-in for the desktop says has no window."""
+        with open(f"{DIR}/{USER}/windowless.new", "w") as f:
+            json.dump(units, f)
+        os.replace(f"{DIR}/{USER}/windowless.new", f"{DIR}/{USER}/windowless")
+        time.sleep(1)
+
+    def fill_to_the_limit(self, since):
+        """Apps that each take a little, until the guard asks an app to end or
+        pauses. With swap off the room is what is available."""
+        units = []
+        first = meminfo("MemAvailable") - 1150
+        if first > 0:
+            units.append(self.app(f"Near{len(units)}", LOAD, "fill", str(first), "--rate", "1000", "--seed", "31"))
+            self.wait(lambda: meminfo("MemAvailable") < 1200, 30)
+        while len(units) < 40:
+            time.sleep(1)
+            if self.state().get("paused") or "asked to end" in journal(since):
+                break
+            units.append(self.app(f"Near{len(units)}", LOAD, "fill", "12", "--rate", "100", "--seed", str(32 + len(units))))
+        return units
+
+    def a_system_app_without_a_window(self):
+        """D225, point 3: Files, running with no window as at a sign-in, ends
+        before anything is paused; with a window, or with work under way, it
+        is paused like any app."""
+        run("swapoff", "-a", timeout=120)
+        first = f"{DIR}/{USER}/first"
+
+        def files():
+            return self.user("show", "-P", "ActiveState", FILES)[1]
+
+        def start_files():
+            rc, out = self.user("start", FILES, timeout=60)
+            time.sleep(10)
+            self.check(f"files-runs-{len(self.checks)}", files() == "active", f"{rc} {out[-200:]} {files()} {self.of(FILES, 'memory.current')}")
+
+        def over(units, since):
+            self.stop(*units)
+            self.order("Resume")
+            self.wait(lambda: self.state().get("paused") is False and not self.frozen(), 30)
+            time.sleep(6)
+
+        # With a window: the stand-in does not name it.
+        start_files()
+        self.windowless([])
+        since = int(time.time())
+        units = self.fill_to_the_limit(since)
+        got = self.wait(lambda: self.paused_with(FILES), 20)
+        self.check("with-a-window-not-ended", got and files() == "active" and "asked to end" not in journal(since),
+                   f"{got}; {files()}; {journal(since)[-300:]}")
+        over(units, since)
+
+        # Without one, but with a line in the list of work under way, taken by a
+        # process of its unit.
+        self.windowless([FILES])
+        run("systemd-run", "-q", "--unit=mg1-line", "--collect", "systemd-inhibit", "--what=shutdown", "--mode=block-weak",
+            "--why=mg1", "sleep", "600")
+        # The line's process is the one that took it: moved into Files' unit, as
+        # root can, to stand for work of Files' own.
+        holder = self.wait(lambda: run("pgrep", "-f", "^systemd-inhibit .*--why=mg1")[1], 10)
+        with open(f"{self.group(FILES)}/cgroup.procs", "w") as f:
+            f.write(holder.split()[0])
+        since = int(time.time())
+        units = self.fill_to_the_limit(since)
+        got = self.wait(lambda: self.paused_with(FILES), 20)
+        self.check("with-work-not-ended", got and files() == "active" and "asked to end" not in journal(since),
+                   f"{got}; {files()}; {journal(since)[-300:]}")
+        over(units, since)
+        run("systemctl", "stop", "mg1-line")
+        self.user("restart", FILES, timeout=60)
+        time.sleep(10)
+
+        # Without one and without work: another program's line does not hold it.
+        run("systemd-run", "-q", "--unit=mg1-line", "--collect", "systemd-inhibit", "--what=shutdown", "--mode=block-weak",
+            "--why=mg1", "sleep", "600")
+        held = int(self.of(FILES, "memory.current") or 0) >> 20
+        if os.path.exists(first):
+            os.unlink(first)
+        since = int(time.time())
+        units = self.fill_to_the_limit(since)
+        gone = self.wait(lambda: files() == "inactive", 10)
+        time.sleep(8)
+        self.check("windowless-ends-first", gone and self.state().get("paused") is False and not self.frozen()
+                   and not os.path.exists(first) and files() == "inactive",
+                   f"Files held {held} MiB, now {files()} (result {self.user('show', '-P', 'Result', FILES)[1]}, "
+                   f"restarts {self.user('show', '-P', 'NRestarts', FILES)[1]}), available {meminfo('MemAvailable')} MiB, "
+                   f"{self.state()}; {journal(since)[-300:]}")
+        over(units, since)
+        run("systemctl", "stop", "mg1-line")
+        run("swapon", "-a", timeout=60)
+        run("systemctl", "start", "dev-zram0.swap")
+
     def sign_in(self):
         rc, out = run("rouge-accounts", "signin", USER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
         self.check("signed-in", rc == 0, out[-200:])
@@ -435,8 +540,8 @@ class Test:
         missing = [f for f in DROP_INS + [f"system/{u}" for u in SOCKETS] if not os.path.isfile(f"/usr/lib/systemd/{f}")]
         self.check("image-pausing-files", not missing, f"missing under /usr/lib/systemd: {missing}")
         status = self.capabilities()
-        # CAP_DAC_OVERRIDE (1).
-        self.check("image-pauses", cmdline().split()[-1:] == ["pause"] and status.split()[1::2] == ["0000000000000002"] * 2
+        # CAP_DAC_OVERRIDE (1) and CAP_KILL (5).
+        self.check("image-pauses", cmdline().split()[-1:] == ["pause"] and status.split()[1::2] == ["0000000000000022"] * 2
                    and os.path.exists(GUARD) and os.path.exists(ACCOUNTS), f"{cmdline()} {status}")
         kept = self.user("show", "-P", "MemoryMin", "session.slice")[1]
         later = self.user("show", "-P", "ManagedOOMMemoryPressureDurationUSec", "app.slice")[1]
@@ -464,7 +569,7 @@ class Test:
         rc, out = pausing(True)
         self.user("daemon-reload")
         status = self.capabilities()
-        self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["0000000000000002"] * 2, f"{out} {status}")
+        self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["0000000000000022"] * 2, f"{out} {status}")
         watching = self.wait(lambda: self.state().get("paused") is False, 20)
         self.check("leader-answered", watching, str(self.state()))
         self.check("root-refused", closed_to_us(GUARD), "a program of root's on the desktop's socket")
@@ -472,6 +577,9 @@ class Test:
         roots = there is not None and there.st_mode & 0o777 == 0o600 and there.st_uid == 0
         self.check("accounts-socket-roots-own", roots and closed_to_us(ACCOUNTS),
                    f"mode {there.st_mode & 0o777:o}, owner {there.st_uid}" if there else "missing")
+
+        self.part("a system app of ours without a window")
+        self.a_system_app_without_a_window()
 
         # Three quarters of the machine's memory beside what the system has,
         # which leaves well over a GiB to have. (Three of 30 % each left less
