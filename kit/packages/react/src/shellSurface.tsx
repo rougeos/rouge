@@ -10,7 +10,7 @@ import { newSurface } from "./displayScale.ts";
 import type { CompiledStyle } from "./elements.ts";
 import type { HostNode } from "./reconciler.ts";
 import { ReservedSurfaces, type ReservedSurface } from "./reservedSurfaces.ts";
-import { mountSurface, SurfaceContext } from "./surfaces.ts";
+import { mountShellSurface, SurfaceContext } from "./surfaces.ts";
 
 //
 // Props.
@@ -82,7 +82,7 @@ export const ShellSurface: FC<ShellSurfaceProps> = props => {
   // What the backend tells of it reaches the components in it.
   const element = useRef<HostNode>(null);
   const [surface] = useState(newSurface);
-  useLayoutEffect(() => (element.current ? mountSurface(element.current.id, surface) : undefined), [surface]);
+  useLayoutEffect(() => (element.current ? mountShellSurface(element.current.id, surface) : undefined), [surface]);
 
   // The part it is in keeps its space while the part is away (part.tsx).
   const reserved = useContext(ReservedSurfaces);

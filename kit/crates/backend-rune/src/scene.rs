@@ -245,6 +245,9 @@ fn learn(f: &PaintFrame<'_>) {
         return;
     }
     let drawn = !f.adapter().is_some_and(|a| software(&a.get_info()));
+    // A check's: a picture that moves on a machine with no GPU (apps/lock/test/drawn.py).
+    #[cfg(feature = "test-hooks")]
+    let drawn = drawn || std::env::var_os("KIT_TEST_SCENES").is_some();
     DRAWN.store(if drawn { 1 } else { 2 }, Relaxed);
     if drawn && let Some(h) = crate::HANDLE.get() {
         h.update_if(|_h: &mut crate::host::Host, _tx: &mut rune::Tx| true);

@@ -24,7 +24,7 @@ import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
 import { forgetRecoveryKeys, type RecoveryKey } from "./recoveryKey.ts";
-import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
+import { elementOf, surfaceOf, type Surface, hasShellSurfaces } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
@@ -218,6 +218,11 @@ export function presentedIn(windowId: string, { signal }: { readonly signal?: Ab
 
 const handedAnswers = new Map<number, (isHanded: boolean) => void>();
 
+/** A no of the renderer's is asked again after this pause, for this long from the first ask: less than
+ *  the second the compositor waits for the locked screen (docs/shell-surfaces.md). */
+const HANDED_AGAIN_MS = 30;
+const HANDED_WITHIN_MS = 400;
+
 /**
  * Whether every `<ShellSurface>` that is shown has given the display server its picture with what this
  * turn changed. Unlike `presentedIn` and `notifyOnNextCommit` it says nothing of the screen: the display
@@ -227,7 +232,11 @@ const handedAnswers = new Map<number, (isHanded: boolean) => void>();
  * Call it in the turn that makes the change, before or after it, or in an effect of what is to be drawn.
  * With nothing left to change it is answered as soon as that is known.
  *
- * `isHanded` is false when a surface went before it had, and in an app that has none.
+ * The renderer can say no of a surface that is there and draws, for one while it still waits for the
+ * display server's word to draw again. So a no is asked again here, with a pause, until the answer is
+ * yes or 400 ms have gone by since the first ask. `isHanded` is false when it is still no then: a
+ * surface that cannot be drawn, or one that went. An app with no surface, or one that is taken down,
+ * is told no at once.
  */
 export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
   const { mounted } = thread;
@@ -235,9 +244,17 @@ export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
   return new Promise((resolve) => {
     // As in `presentedIn`: the question goes in the batch of what this turn changed.
     reconciler.updateContainer(mounted.element, mounted.root, null, () => {
-      handedAnswers.set(++lastAsk, (isHanded) => resolve({ isHanded }));
-      ops.push(["hd", lastAsk]);
-      scheduleFlush();
+      const since = performance.now();
+      const isTakenDown = () => thread.mounted !== mounted || mounted.down !== "no" || !hasShellSurfaces();
+      const ask = () => {
+        handedAnswers.set(++lastAsk, (isHanded) => {
+          if (isHanded || isTakenDown() || performance.now() - since + HANDED_AGAIN_MS > HANDED_WITHIN_MS) return resolve({ isHanded });
+          setTimeout(() => (isTakenDown() ? resolve({ isHanded: false }) : ask()), HANDED_AGAIN_MS);
+        });
+        ops.push(["hd", lastAsk]);
+        scheduleFlush();
+      };
+      ask();
     });
   });
 }
