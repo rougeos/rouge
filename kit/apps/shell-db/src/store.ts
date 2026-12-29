@@ -72,7 +72,7 @@ export interface StoreOptions {
   /** The files that a table may be behind, by name. The name starts the file's lines in the log. */
   readonly files: Readonly<Record<string, FileSpec>>;
   /** Opens a file, but for one above `newest`, which is left as it is (`LiveDb.open`'s `newestVersion`). */
-  readonly open: (path: string, newest: number) => Promise<Sqlite | { readonly reason: "newer" }>;
+  readonly open: (path: string, newest: number) => Promise<Sqlite | { readonly reason: "newer" | "noRoom" }>;
   /** `setTimeout`, and what calls it off. */
   readonly later: (run: () => void, ms: number) => () => void;
   readonly log: (line: string) => void;
@@ -163,7 +163,8 @@ async function openFile(name: string, { path, version }: FileSpec, tables: reado
   const openSound = async () => {
     const file = await open(path, version);
     if ("reason" in file) {
-      log(`[${name}] the file is of a newer version and is left as it is, ${inMemory(name)}`);
+      const why = file.reason === "newer" ? "is of a newer version" : "cannot be kept first, for lack of room,";
+      log(`[${name}] the file ${why} and is left as it is, ${inMemory(name)}`);
       return undefined;
     }
     try {
