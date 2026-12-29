@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """TEMPORARY (T2644): what Orca says, with its keys from our compositor, at the places of the second round."""
-import importlib.util, os, signal, subprocess, sys, tempfile, time, traceback
+import importlib.util, os, shutil, signal, subprocess, sys, tempfile, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -23,6 +23,7 @@ def heard_keys():
 def done(w):
     print(f"READER {w.place}: KeyEvent signals so far {heard_keys()}", flush=True)
     w.end()
+    shutil.copy(w.debug, os.path.join(O.OUT, f"{w.place}.debug.log"))
 
 
 def walker(w, key):
