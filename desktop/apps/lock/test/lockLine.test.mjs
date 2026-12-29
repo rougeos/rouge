@@ -148,6 +148,21 @@ if (process.argv[2] === "program") {
     assert.deepEqual(early.saw.map(s => s.question.hasKeys), [undefined]);
   });
 
+  test("each question of the base system's lines is one that is told whole (T2530)", async () => {
+    const examples = readFileSync(new URL("../../../compositor/test/reauthentication-lines.jsonl", import.meta.url), "utf8").split("\n").filter(l => l !== "").map(l => JSON.parse(l));
+    const asks = examples.map(e => e.to_compositor).filter(l => l?.say === "ask");
+    // As the compositor tells them to this program (administrator.rs, `told`).
+    const WHAT = { reauthenticate: "reauthenticate", unlock: "unlock", command_line: "commandLine", ssh_agent: "sshAgent" };
+    const SURE = { catalogue: "catalogue", app_says: "appSays", not_known: "notKnown" };
+    const told = asks.map((ask, i) => ({
+      number: String(i + 1), screen: "eDP-1", what: WHAT[ask.what] ?? "else", app: { id: ask.sure === "not_known" ? null : ask.app, sure: SURE[ask.sure] }, keys: true,
+      thing: null, people: [], more: 0, by: ask.by, moreBy: 0, chosen: 0, typed: 0, caps: false, check: "ready", until: ask.seconds ?? null, why: null,
+    }));
+    const { saw } = await run([line({ lock: 1 }), ...told.map((question, i) => line({ ...STATE, n: i + 1, stage: "open", question }))]);
+    assert.equal(asks.length, 8);
+    assert.deepEqual(saw.map(s => [s.question.what, s.question.app.sure]), told.map(q => [q.what, q.app.sure]));
+  });
+
   test("of several that come together the newest whole one is told and answered, and what was typed meanwhile counts", async () => {
     const text = line({ lock: 1 }) + line(STATE) + line({ ...STATE, n: 2, typed: 1 }) + line({ ...STATE, n: 3 }) + line({ key: "down" }) + line({ ...STATE, n: 4, stage: "ajar" });
     const { saw, said } = await run([text, line({ ...STATE, n: 5 })]);

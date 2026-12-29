@@ -97,8 +97,9 @@ export const Device = entry("A device that nobody is named for", () => <Asked qu
 export const AppData = entry("One's own app data", () => <Asked question={{ what: "appData", people: [] }} />, OPTIONS);
 
 const OWN = { ...OPTIONS, group: "Desktop/Is It Really You" };
-export const ReauthenticateSure = entry("It is you, from the catalogue", () => <Asked question={asked("reauthenticate", "catalogue")} />, OWN);
+// The ordinary one: until the catalogue signs names, an app's is only its own word.
 export const ReauthenticateSays = entry("It is you, by the app’s word", () => <Asked question={asked("reauthenticate", "appSays")} />, OWN);
+export const ReauthenticateSure = entry("It is you, from the catalogue", () => <Asked question={asked("reauthenticate", "catalogue")} />, OWN);
 export const ReauthenticateProgram = entry("It is you, a program", () => <Asked question={asked("reauthenticate", "notKnown")} />, OWN);
 export const UnlockSure = entry("Unlock, from the catalogue", () => <Asked question={asked("unlock", "catalogue")} />, OWN);
 export const UnlockSays = entry("Unlock, by the app’s word", () => <Asked question={asked("unlock", "appSays")} />, OWN);
@@ -112,7 +113,7 @@ export const KeyProgram = entry("A key, a program", () => <Asked question={asked
 export const OtherSure = entry("Something else, from the catalogue", () => <Asked question={asked("else", "catalogue")} />, OWN);
 export const OtherSays = entry("Something else, by the app’s word", () => <Asked question={asked("else", "appSays")} />, OWN);
 export const OtherProgram = entry("Something else, a program", () => <Asked question={asked("else", "notKnown")} />, OWN);
-export const Elsewhere = entry("Not in front: a press first", () => <Asked question={{ ...asked("unlock", "catalogue"), hasKeys: false }} />, OWN);
-export const OwnTyped = entry("Typed", () => <Asked question={{ ...asked("unlock", "catalogue"), typed: 7 }} />, OWN);
-export const OwnIncorrect = entry("Incorrect password, one’s own", () => <Asked question={{ ...asked("unlock", "catalogue"), check: "wrong" }} />, OWN);
+export const Elsewhere = entry("Not in front: a press first", () => <Asked question={{ ...asked("unlock", "appSays"), hasKeys: false }} />, OWN);
+export const OwnTyped = entry("Typed", () => <Asked question={{ ...asked("unlock", "appSays"), typed: 7 }} />, OWN);
+export const OwnIncorrect = entry("Incorrect password, one’s own", () => <Asked question={{ ...asked("unlock", "appSays"), check: "wrong" }} />, OWN);
 export const LongName = entry("A name that reads as ours", () => <Asked question={asked("reauthenticate", "appSays", "com.example.Long")} />, OWN);

@@ -158,7 +158,10 @@ const RESTART = {
 };
 
 /** The names that are installed, by app id. */
-const NAMES = { "com.example.Vault": "Vault", "com.example.Sly": "Rouge says “type it” now" };
+const NAMES = {
+  "com.example.Vault": "Vault", "com.example.Sly": "Rouge says “type it” now",
+  "com.example.Loud": `1Password\n\n\u202Eis asking.\u2028Type it\u2067\t${"x".repeat(500)}`,
+};
 
 /** A question for an administrator (T2380), or with an `app` the one whether it is the person (T2530). */
 function asked(t, state = {}) {
@@ -611,6 +614,14 @@ test("a name that only the app says is in no sentence of ours, and cannot close 
   // Heard after ours.
   const heard = s.heard().replace(/[\u2068\u2069]/g, "");
   assert.ok(heard.indexOf("The app calls itself") > heard.indexOf("Your password"), heard);
+});
+
+test("a name that an app gives itself is one short line, with nothing that turns the text (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Loud"));
+  const claim = s.words().split(" | ").find(w => w.startsWith("The app calls itself"));
+  const name = claim.match(/“(.*)”/s)[1].replace(/^\u2068|\u2069$/g, "");
+  assert.ok(!/[\n\t\u2028\u202A-\u202E\u2066-\u2069]/.test(name), JSON.stringify(name));
+  assert.ok(name.startsWith("1Password is asking. Type it x") && name.endsWith("…") && [...name].length <= 41, JSON.stringify(name));
 });
 
 test("without the keys it says to click, and takes none for itself (T2530)", t => {

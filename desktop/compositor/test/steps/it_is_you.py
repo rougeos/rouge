@@ -56,6 +56,9 @@ def step(hc, renderer, target, work):
             behind(hc, c, q, say, unlock, mine, other, secret)
             typing_on(hc, c, q, say, unlock, other)
             whose(hc, c, q, say, asks, unlock, mine, window)
+            with open(os.path.join(os.path.dirname(LINES), "administrator-lines.jsonl"), encoding="utf-8") as f:
+                admin = next(l["to_compositor"] for l in map(json.loads, f) if l.get("to_compositor", {}).get("say") == "ask")
+            replaced(hc, c, q, say, unlock, admin, mine, secret)
             locks(hc, c, q, say, unlock, mine, other, right, secret)
             not_whole(q, say, unlock)
             logged = c.logged()
@@ -225,11 +228,62 @@ def behind(hc, c, q, say, ask, mine, other, secret):
     q.ends(n)
 
     # Ended by the service without ever having the keys: nothing of the person's typing is lost.
+    # (Its time is up; the app gives it up; a word that is not known here.)
+    for how in ("time", "withdrawn", "asker"):
+        n = q.stands(ask)
+        had = other.keys()
+        q.ends(n, how)
+        gone = q.is_gone()
+        say(gone and other.has(*codes(hc, TYPED)) and q.words()[-1] == {"op": "asked", "question": n}, f"one that never had the keys ends ({how}), with no word of it: what is typed on stays the window's: {other.keys() - had}")
+
+
+def replaced(hc, c, q, say, ask, admin, mine, secret):
+    """An administrator's question ends an app's: the service says that it has ended, then asks."""
+    a = c.accounts
+    part = secret[:6]
+    mine.focus()
     n = q.stands(ask)
-    had = other.keys()
-    q.ends(n, "time")
-    hc.wait_for(lambda: not q.state("stands"), 2, 0.005)
-    say(other.has(*codes(hc, TYPED)), f"one that never had the keys ends: what is typed on stays the window's: {other.keys() - had}")
+    c.type(part)
+    q.until(typed=len(part))
+    q.ends(n, "behind")
+    m = q.stands(admin)
+    got = q.told().get("what"), q.told().get("typed"), not hc.found_in(c.comp.pid, part)
+    say(got == ("restart", 0, True), f"what was typed for the app's is gone before the administrator's takes a key: {got}")
+    hc.press(c.ctl, hc.ESCAPE)
+    q.says({"op": "decline", "question": m, "why": "person"})
+    q.ends(m)
+
+    # While the password of the app's is checked, with Return held down across the change.
+    mine.focus()
+    n = q.stands(ask)
+    c.type(secret)
+    q.until(typed=len(secret))
+    sent = len(a.approved)
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.ENTER, "state": "press"})
+    assert hc.wait_for(lambda: len(a.approved) > sent, 2, 0.01), "Return sends nothing"
+    sent += 1
+    q.ends(n, "behind")
+    m = next(q.numbers)
+    q.puts(**{**admin, "question": m})
+    time.sleep(0.2)
+    had = mine.keys()
+    c.type("vex")
+    time.sleep(0.1)
+    got = q.d.answers() and not q.told(), q.words()[-1], mine.keys() - had
+    say(got == (True, {"op": "asked", "question": n}, 0), f"the administrator's is not declined while that answer is still to come, and shows nothing yet; what is typed is nobody's: {got}")
+    q.puts(answer="right", question=n)
+    shown = hc.wait_for(lambda: q.told().get("number") == str(m), 3, 0.01) and q.until(number=str(m)) and q.says({"op": "asked", "question": m})
+    say(shown and hc.wait_for(lambda: q.state("counts"), 3, 0.02), f"then it is shown, and the yes for the app's is no yes: {q.words()[-2:]}")
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.ENTER, "state": "release"})
+    time.sleep(0.2)
+    say(len(a.approved) == sent and q.until(typed=0) and q.state("stands"), f"Return let go sends nothing, and its field has nothing: {len(a.approved) - sent}, {q.told().get('typed')}")
+    c.type(part)
+    hc.press(c.ctl, hc.ENTER)
+    ok = hc.wait_for(lambda: len(a.approved) > sent, 2, 0.01)
+    say(ok and a.approved[-1] == ({"op": "approve", "question": m, "by": 0, "length": len(part)}, part.encode()), f"and what goes for it is what was typed for it: {a.approved[-1][0]}")
+    q.puts(answer="right", question=m)
+    say(q.says({"op": "confirm", "question": m}) and q.is_gone(), f"which is its yes: {q.words()[-1]}")
+    q.ends(m, "answered")
 
 
 def typing_on(hc, c, q, say, ask, other):

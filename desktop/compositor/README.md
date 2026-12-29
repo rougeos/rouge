@@ -873,6 +873,9 @@ shares no build with the renderer.
     window's program came through and never by what the window says of itself. Else the keys go on to the window that
     had them until the person presses the card; the pointer is the question's either way, and so is every key that
     would move the keyboard or a window. A program outside a sandbox is never in front.
+  - An administrator's question ends an app's: the service says `ended`, then asks. Where the password for the
+    app's is still with the service, the administrator's waits for that answer, which counts for nothing, and is
+    shown then; meanwhile what is typed is nobody's.
   - All else is as for an administrator's.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is

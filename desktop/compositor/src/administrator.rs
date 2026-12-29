@@ -275,6 +275,8 @@ pub struct Asking {
     stand: Option<Stand>,
     /// It ended, and not by the person: since when no key was pressed (`asking_keeps_key`).
     quiet: Option<Instant>,
+    /// The number of the last app's question whose password was sent.
+    sent_of_an_app: Option<u64>,
 }
 
 /// A question that is shown, and what the person has done about it.
@@ -439,7 +441,20 @@ impl Comp {
         if !is_in_time {
             return Err("the answer for a question came too late");
         }
-        self.asking_on(Event::Answered(question, answer))
+        self.asking_on(Event::Answered(question, answer))?;
+        // The answer was for the one before the one that waits for it.
+        let waits = self.asking.stand.is_none() && matches!(&self.asking.question, Some((ask, At::Sent)) if ask.question != question);
+        match waits {
+            true => self.asking_shows(),
+            false => Ok(()),
+        }
+    }
+
+    /// Whether the question is an administrator's, and the line waits for the answer to an app's before it.
+    fn asking_waits_for_an_apps(&mut self) -> bool {
+        let is_administrators = self.asking.question.as_ref().is_some_and(|(ask, _)| ask.sure.is_none());
+        let runs = (HOLDER.line)(self).runs().and_then(|what| what.question());
+        is_administrators && runs.is_some() && runs == self.asking.sent_of_an_app
     }
 
     /// Something happens to the question, and what follows from that. Err: the connection is to end, and why.
@@ -476,6 +491,11 @@ impl Comp {
         // Near the press that it comes from, as a rule.
         let has_program = self.shell.iter().any(|p| p.lock);
         let near = std::iter::once(self.pointer_screen()).chain(self.screens.ids()).find(|s| has_program && self.asking_can_be_on(*s));
+        // The service ends an app's question for an administrator's. Where the app's password is still with it, the
+        // next one waits for that answer, which is for no other, and is shown then (`asking_answered`).
+        if seconds.is_some() && self.asking_waits_for_an_apps() {
+            return Ok(());
+        }
         // A password can be typed, and be sent: the answer to one before it is not still to come.
         let has_field = self.password.is_there() && (HOLDER.line)(self).runs().is_none();
         if let (Some(seconds), Some(screen), true) = (seconds, near, has_field) {
@@ -721,6 +741,7 @@ impl Comp {
 
     fn asking_sends(&mut self, asks: String) {
         let Some(what) = self.asking.what() else { return };
+        self.asking.sent_of_an_app = self.asking.question.as_ref().and_then(|(ask, _)| ask.sure.map(|_| ask.question));
         // (Also where the question is over by then: nothing else ends the wait for its answer.)
         let late = |state: &mut Comp| state.asking_gives_up("there was no answer in time");
         if !self.accounts_ask(HOLDER, what, asks, self.check.limit(LIMIT), late) {
@@ -850,6 +871,9 @@ mod tests {
         }
         let count = |what| heard.iter().filter(|h| **h == what).count();
         assert_eq!((count("ask"), count("ended"), count("answer")), (8, 9, 7));
+        // A word for how one ended that is not known here ends it all the same.
+        let later = serde_json::from_str(r#"{"say":"ended","question":7,"how":"asker"}"#).unwrap();
+        assert!(matches!(later, Said::Question(Word::Ended { question: 7, how: How::Else })));
     }
 
     #[test]

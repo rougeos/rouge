@@ -364,16 +364,18 @@ def run(work, bus):
         # (That events are seen at all is what the check above shows.)
         check("question.typing-puts-nothing-on-the-bus", not any(traces.values()) and "\u2022" not in bus.since(0), {"events": {where: len(e) for where, e in traces.items()}})
 
-        # Whether it is them (T2530): no window of the asking app is in front, so a press comes first.
-        own = {"what": "unlock", "app": "com.example.Vault", "by": [{**ADA, "own": True}]}
+        # Whether it is them (T2530): no window of the asking app is in front, so a press comes first. First as it is
+        # for now: the app's name is only its own word.
+        own = {"what": "reauthenticate", "app": "com.example.Vault", "by": [{**ADA, "own": True}]}
+        claim = "The app calls itself “Vault Keeper”. Only the app says so."
         mark = bus.mark()
-        accounts.puts(**own, sure="catalogue")
+        accounts.puts(**own, sure="app_says")
         accounts.says("asked")
         counts()
-        ok, saw = says(title="Unlock with Your Password?", field="Your password", line="Click here to type your password.", dots=0)
+        ok, saw = says(title="Is It Really You?", field="Your password", line="Click here to type your password.", dots=0)
         picture("whether-it-is-you")
-        check("question.whether-it-is-you-says-who-asks", ok and "Vault Keeper" in saw["drawn"] and "asks for your password to unlock." in saw["drawn"] and "It never sees your password." in saw["drawn"], saw)
-        heard = {what: bus.hears(mark, sentence) for what, sentence in (("the title", "Unlock with Your Password?"), ("what is wanted", "“Vault Keeper” asks for your password to unlock."), ("the press", "Click here to type your password."))}
+        check("question.a-name-that-is-only-the-apps-word-is-said-so", ok and "An app wants to check that it is you." in saw["drawn"] and claim in saw["drawn"] and "com.example.Vault" in saw["drawn"] and "It never sees your password." in saw["drawn"], saw)
+        heard = {what: bus.hears(mark, sentence) for what, sentence in (("the title", "Is It Really You?"), ("what is wanted", "An app wants to check that it is you."), ("whose word", claim), ("the press", "Click here to type your password."))}
         click(20, H // 2)
         keys("v")
         time.sleep(0.5)
@@ -385,6 +387,7 @@ def run(work, bus):
         ok, saw = says(line="", dots=2, can=True)
         check("question.a-press-on-the-card-gives-it-the-keys", took and ok and saw["spoken dots"] == 0, saw)
         heard["the field"] = bus.hears(mark, "Your password")
+        check("question.a-reader-hears-who-asks-and-what-is-wanted", all(heard.values()) and "\u2022" not in bus.since(0), {what: was for what, was in heard.items() if not was} or bus.announced(mark)[:4])
         n = len(accounts.passwords)
         click(*middle("question-confirm"))
         sent = bool(wait_for(lambda: len(accounts.passwords) > n, 5, 0.01)) and accounts.passwords[-1] == b"vw"
@@ -392,16 +395,13 @@ def run(work, bus):
         check("question.the-persons-own-password-is-sent", sent and accounts.says("confirm") and is_gone(), {"sent": sent, "said": accounts.heard[-1]})
         accounts.ended("answered")
 
-        # One whose name is only its word.
-        mark = bus.mark()
-        accounts.puts(**{**own, "what": "reauthenticate"}, sure="app_says")
+        # Later, with a name that the computer is sure of.
+        accounts.puts(**{**own, "what": "unlock"}, sure="catalogue")
         accounts.says("asked")
         counts()
-        claim = "The app calls itself “Vault Keeper”. Only the app says so."
-        ok, saw = says(title="Is It Really You?")
-        picture("whether-it-is-you-app-says")
-        check("question.a-name-that-is-only-the-apps-word-is-said-so", ok and "An app wants to check that it is you." in saw["drawn"] and "com.example.Vault" in saw["drawn"] and bus.hears(mark, claim), saw)
-        check("question.a-reader-hears-who-asks-and-what-is-wanted", all(heard.values()) and "\u2022" not in bus.since(0), {what: was for what, was in heard.items() if not was} or bus.announced(mark)[:4])
+        ok, saw = says(title="Unlock with Your Password?", line="Click here to type your password.")
+        picture("whether-it-is-you-catalogue")
+        check("question.a-sure-name-is-in-the-sentence", ok and "“Vault Keeper” asks for your password to unlock." in saw["drawn"].replace("\u2068", "").replace("\u2069", "") and "calls itself" not in saw["drawn"], saw)
         click(*middle("question-cancel"))
         no, gone = accounts.says("decline", why="person"), is_gone()
         accounts.ended("declined")

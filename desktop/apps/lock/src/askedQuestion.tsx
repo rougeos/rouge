@@ -29,6 +29,8 @@ import { waitMessage } from "./waitMessage.ts";
 
 /** The `testID` of the element that has all the others in it. */
 const ROOM = "question";
+/** How much of an app's name is drawn, in characters. It is its own text, and may be as long as it likes. */
+const NAME_MAX = 40;
 const [ADMINISTRATOR, CANCEL, CONFIRM] = ["question-administrator", "question-cancel", "question-confirm"] as const;
 
 function titleOf({ what }: Question): Text {
@@ -112,6 +114,13 @@ function cannotMessage(why: string | undefined, name: string): Text {
     case "not_administrator": return t`${name} is no longer an administrator.`;
     default: return t`The password cannot be checked now.`;
   }
+}
+
+/** What an app is called, as one short line that cannot close our quotes; by its id where it says nothing. */
+function appNameOf(installed: string | undefined, id: string | undefined): string {
+  const name = [...(cleaned(installed ?? "").replace(/\s+/g, " ").trim() || id || "")];
+  const kept = name.length > NAME_MAX ? `${name.slice(0, NAME_MAX).join("").trimEnd()}…` : name.join("");
+  return isolated(kept.replace(/["“”„‟«»「」『』＂〝〞〟ʺˮ˝″]/g, "'"));
 }
 
 //
@@ -245,8 +254,7 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
   // With an app that asks, the password is the person's own, and nobody is to be chosen.
   const isOwn = app !== undefined;
   const { name: installed } = useAskingName(app?.id);
-  // One that says nothing of itself that can be seen is called by its id.
-  const appName = isolated((cleaned(installed ?? "").trim() || app?.id || "").replace(/["“”„‟«»「」『』＂]/g, "'"));
+  const appName = appNameOf(installed, app?.id);
   const name = calledName(administrators[chosen]!);
   const isChecking = check === "checking";
   const { left, isUnknown } = useWait(until, true);
