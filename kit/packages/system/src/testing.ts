@@ -1108,6 +1108,7 @@ export interface FakeQuestion {
   readonly source: string;
   readonly maker: "ours" | "confirmed" | "not_confirmed";
   readonly publisher?: string;
+  readonly is_packaged_by_source?: boolean;
   readonly risks: readonly string[];
   readonly running: boolean;
   readonly token?: string;
