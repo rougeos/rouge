@@ -68,7 +68,7 @@ def step(hc, renderer, target, work):
             early(hc, c, q, say, unlock, window)
             elsewhere(hc, c, q, say, unlock, window)
             not_whole(q, say, unlock)
-            nobody(hc, c, q, say, unlock, window)
+            nobody(hc, c, q, say, unlock, window, [c.win, *probes])
             logged = c.logged()
             found = [n for n in ("Paul", secret[:6], secret[6:]) if n in logged]
             # (What an app is called is in other lines of the log: that of the sandbox that it came through.)
@@ -596,13 +596,14 @@ def elsewhere(hc, c, q, say, ask, window):
     time.sleep(1)
 
 
-def nobody(hc, c, q, say, ask, window):
-    """Nobody had the keyboard as it came, and a window came meanwhile. (Last: it minimizes every window.)"""
+def nobody(hc, c, q, say, ask, window, others):
+    """Nobody had the keyboard as it came, and a window came meanwhile. (Last: it takes every window away.)"""
     stranger = {**ask, "app": "com.example.Stranger"}
-    for _ in q.windows():
-        hc.press(c.ctl, KEY_M, held=(hc.SUPER,))
-        time.sleep(0.2)
-    assert not any(w["focused"] for w in q.windows()), f"a window has the keyboard: {q.windows()}"
+    for p in others:
+        p("unmap")
+    time.sleep(0.3)
+    focused = lambda: [(w["id"], w["mapped"]) for w in q.windows() if w["focused"]]
+    assert not focused(), f"a window has the keyboard: {focused()}"
     n = q.stands(stranger)
     new = window("444444")
     q.ends(n, "time")
