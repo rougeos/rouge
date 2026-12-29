@@ -278,7 +278,10 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
   const fieldLabel = isOwn ? t`Your password` : t`Password for ${name}`;
   const layout = layouts ? names[layouts.on] : undefined;
   const marked = highlight === undefined ? undefined : calledName(administrators[Number(highlight)]!);
-  useHeard(title, description, unseen, more);
+  // Nothing is heard of one until it is known whether it has the keys: a reader may break off what was said
+  // for what comes right after, and the first words would be lost.
+  const isKnown = hasKeys !== undefined;
+  useHeard(...(isKnown ? [title, description, unseen, more] : []));
   // Where the keys are, in words.
   useHeard(
     !hasKeys ? undefined
@@ -288,10 +291,10 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
     : keys.stop === CONFIRM ? asButton(confirm)
     : fieldLabel,
   );
-  useHeard(message);
-  useHeard(layout === undefined ? undefined : t`Keyboard Layout: ${layout}`);
+  useHeard(isKnown ? message : undefined);
+  useHeard(!isKnown || layout === undefined ? undefined : t`Keyboard Layout: ${layout}`);
   // An app's own words come last, after ours that say whose they are.
-  useHeard(claimed);
+  useHeard(isKnown ? claimed : undefined);
 
   return (
     <Layout role="none" testID={ROOM}>

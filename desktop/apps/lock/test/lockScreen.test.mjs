@@ -624,6 +624,15 @@ test("without the keys it says to click, and takes none for itself (T2530)", t =
   assert.ok(!s.words().includes("Click here"), s.words());
 });
 
+test("nothing is heard of one until it is known whether it has the keys, and then all of it in one go (T2530)", t => {
+  const s = asked(t, { ...asking("unlock", "appSays"), hasKeys: undefined });
+  assert.equal(s.heard(), "");
+  s.now({ ...asking("unlock", "appSays"), hasKeys: false });
+  for (const said of ["Unlock with Your Password?", "An app asks for your password to unlock.", "Click here to type your password.", "The app calls itself"]) {
+    assert.ok(s.heard().includes(said), `${said}: ${s.heard()}`);
+  }
+});
+
 test("its field has nothing of what is typed but that something is", t => {
   const s = asked(t);
   assert.deepEqual([s.host("question-field").value, s.host("question-field").secure, s.host("question-confirm").disabled], ["", true, true]);
