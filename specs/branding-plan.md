@@ -1,8 +1,10 @@
 # The Branding part's plan, in order
 
-**Working plan, updated 2026-12-28.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
+**Working plan, updated 2026-12-29.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
 
 ## First review
+
+- **Website licenses (T2567).** Apply [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md) to the website and preview tool. Check the license shown to readers in the footer, decision archive and designs in review.
 
 - **Home (T1645).** The third round made the OS look like three apps. Open on the complete desktop, including the menu bar, with the whole computer in view. Let visitors arrange windows, see which app has the microphone, follow an agent working independently and go back an update without losing their work. Show what belongs to each person on a shared machine.
 - **Cosmos (T1663).** The owner asked for different styles side by side. Compare the openings at the same size, with a way to open each at full size. Back and Forward are already in the preview app (T2350).
