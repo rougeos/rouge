@@ -4,7 +4,7 @@ Dedicated marketing canvas entries that render **real first-party apps and nativ
 over deterministic, localized `<Fakes>` fixtures for the public website (`web/`).
 
 This package sets `"kit": { "isListedInCanvas": false }` in `package.json` so `kit-canvas` omits
-these entries from default workspace discovery while `kit-canvas snapshot kit/apps/website-shots`
+these entries from default workspace discovery while `kit-canvas snapshot tools/website-shots`
 renders them directly.
 
 ## Regenerating website screenshots
@@ -15,7 +15,7 @@ From `web/`:
 npm run shots:generate
 ```
 
-That runs `kit/apps/canvas/dev/snapshot-mac kit/apps/website-shots --scale 2` (or `kit-canvas snapshot`
+That runs `kit/apps/canvas/dev/snapshot-mac tools/website-shots --scale 2` (or `kit-canvas snapshot`
 on Linux), converts the light and dark Retina renders into optimized assets under
 `web/public/shots/<locale>/`, and updates the typed manifest at `web/src/shots/manifest.ts`.
 

@@ -1,7 +1,7 @@
 // The Tasks app's layout in the canvas's windows (T150), from the trees of the snapshots of
-// apps/tasks:
+// tools/tasks:
 //
-//   node apps/tasks/test/layout.mjs <snapshot folder>
+//   node ../tools/tasks/test/layout.mjs <snapshot folder>
 //
 // In every window with a sidebar and a task list that shows a row: the sidebar's first row is
 // level with the first row inside the panels (a task, a grouped list's first header, or the

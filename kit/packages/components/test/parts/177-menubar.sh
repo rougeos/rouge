@@ -1,4 +1,4 @@
-# The menu bar as it ships, in the desktop's one program (apps/shell-menubar, T430, in apps/shell,
+# The menu bar as it ships, in the desktop's one program (desktop/apps/shell-menubar, T430, in desktop/apps/shell,
 # T809): shown along the top, 28 high, its height
 # reserved, never the keyboard; the focused app's name following a fake feed, the clock following
 # the session's zone and the battery from a stand-in of the power service (T2223), each read as words
@@ -11,8 +11,8 @@
 # build machine, a developer's), and menubar.py says in one FAIL line when there is none.
 part menubar 9
 build() {
-  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
-  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry ../shell-menubar/test/app/level.tsx --css src/app.css \
+  (cd "$kit/../desktop/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
+  (cd "$kit/../desktop/apps/shell" && timeout 120 node "$cli" build --entry ../shell-menubar/test/app/level.tsx --css src/app.css \
     --out ../shell-menubar/test/app/dist/level.mjs) || return
   if { [ -x "$kit/target/addon/kit-system" ] && [ -x "$kit/target/addon/kit-system-fake-player" ] &&
     [ -x "$kit/target/addon/kit-system-fake-power" ]; } ||
@@ -27,7 +27,7 @@ build() {
 }
 run() {
   local failed=0
-  timeout 300 python3 apps/shell-menubar/test/menubar.py || failed=$?
-  timeout 150 python3 apps/shell-menubar/test/nowPlaying.py || failed=$((failed + $?))
+  timeout 300 python3 ../desktop/apps/shell-menubar/test/menubar.py || failed=$?
+  timeout 150 python3 ../desktop/apps/shell-menubar/test/nowPlaying.py || failed=$((failed + $?))
   return "$failed"
 }

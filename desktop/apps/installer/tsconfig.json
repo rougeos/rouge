@@ -1,4 +1,4 @@
 {
-  "extends": "../../tsconfig.json",
+  "extends": "../../../kit/tsconfig.json",
   "include": ["src"]
 }

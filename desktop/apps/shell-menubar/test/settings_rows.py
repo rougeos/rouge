@@ -17,7 +17,7 @@ Linux, in the headless session: python3 settings_rows.py. Exit status: the numbe
 import os, re, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-menubar", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from kitapp import App, find  # noqa: E402

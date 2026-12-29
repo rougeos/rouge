@@ -1,7 +1,7 @@
 # The bar's center as a real shell piece (T555)
 
 **State: partly built** (T555). The bar's center shows the Caps Lock pill
-(`apps/shell-menubar/src/barCenter.tsx`); what is playing waits for the owner's word on its look.
+(`desktop/apps/shell-menubar/src/barCenter.tsx`); what is playing waits for the owner's word on its look.
 
 The kit coordinator read it on 2026-12-22, and the rulings are written in. The design
 the center draws is settled (T194, T313: `apps/prototypes/desktop/barCenter.*`, its rules in

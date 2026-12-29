@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
-  "description": "The dock (T780): the launcher's button, the apps a person keeps and the others that run, along the bottom of the screen, a part of the desktop's one program (kit/apps/shell)",
+  "description": "The dock (T780): the launcher's button, the apps a person keeps and the others that run, along the bottom of the screen, a part of the desktop's one program (desktop/apps/shell)",
   "exports": {
     ".": "./src/dock.tsx"
   },

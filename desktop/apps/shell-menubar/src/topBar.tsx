@@ -6,7 +6,7 @@
 // dot for each desktop while there are several (T629).
 //
 // Only what is true is drawn: an app whose menus are not known has its name alone. The clock opens the Control
-// Center (apps/shell-controls), where the compositor can make room.
+// Center (desktop/apps/shell-controls), where the compositor can make room.
 //
 // With one of its menus open, Left and Right go along them, the clock's Control Center among them, and
 // round at the ends (T1790). What opens nothing is passed by.

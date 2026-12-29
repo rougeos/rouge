@@ -22,7 +22,7 @@ const STAND_INS = {
   "./folderItems.ts": "export const MOST_ITEMS = 60; export const followFolder = (path, onReading) => { queueMicrotask(() => onReading({ kind: 'read', count: 0, items: [] })); return { end: () => {} }; };",
 };
 // React is a dependency of the components, not of this folder.
-const components = createRequire(new URL("../../../packages/components/package.json", import.meta.url));
+const components = createRequire(new URL("../../../../kit/packages/components/package.json", import.meta.url));
 const react = pathToFileURL(components.resolve("react")).href;
 registerHooks({
   resolve: (name, context, next) => {

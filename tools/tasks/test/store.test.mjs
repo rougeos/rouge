@@ -40,7 +40,7 @@ const rows = (db, folder, filter = "all", search = "", view = "all") => {
 const groups = (rs) => rs.map((r) => `${GROUPS[r.grp]}${r.waiting ? "?" : ""}:${r.tid ?? r.file}`);
 const areas = (db, folder) => db.raw.all(AREAS_SQL, [folder]).map((a) => `${a.aid}=${a.name}/${a.open}`);
 // tools/task sits outside kit/: a copy of kit/ alone names it with TASK_TOOL.
-const TOOL = process.env.TASK_TOOL ?? new URL("../../../../tools/task", import.meta.url).pathname;
+const TOOL = process.env.TASK_TOOL ?? new URL("../../task", import.meta.url).pathname;
 
 test("the fixture module is the fixture folder", () => {
   assert.equal(readFileSync(new URL("../src/fixture-files.ts", import.meta.url), "utf8"), moduleText());

@@ -3,7 +3,7 @@
 //!
 //! - **What it shows** is the picture that the person has chosen (chosen.rs), and without one the
 //!   desktop's gradient (`GRADIENT`), the colors that the background program drew
-//!   (kit/apps/shell-background) and mixed as kit's renderer mixes them, in sRGB: that program over
+//!   (desktop/apps/shell-background) and mixed as kit's renderer mixes them, in sRGB: that program over
 //!   ours shows the same picture.
 //! - **One picture for a pass**, at exactly its pixels, never made for a frame. Only the
 //!   renderer's copy is kept: the card's on OpenGL ES, pixman's own.

@@ -3,7 +3,7 @@
 shows it, and to its arrival on the app's JavaScript thread, over a copy of the real
 tasks/ folder, quiet and busy. Linux, in a tests/lib/session.sh session (key_delay.sh starts one).
 
-    apps/tasks/test/key_delay.sh [--cases quiet,busy,...] [--keys N] [--out FILE]
+    ../tools/tasks/test/key_delay.sh [--cases quiet,busy,...] [--keys N] [--out FILE]
 
 The keys go through the compositor, one `wtype` run a key; a key's time is the start of its run, so
 every delay here is an upper bound by wtype's own start (a few milliseconds). Each
@@ -31,7 +31,7 @@ the frames' update and encode times, and the app's log lines about files read.
 import argparse, json, os, random, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "kit"))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from key_phases import SEND_EVERY_KEY, Collector, phases, seen, spread  # noqa: E402

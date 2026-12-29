@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
-const kit = join(app, "../..");
+const kit = join(app, "..", "..", "..", "kit");
 // Inside the components' package (gitignored by node_modules), so `react` resolves.
 mkdirSync(join(kit, "packages/components/node_modules"), { recursive: true });
 const dir = mkdtempSync(join(kit, "packages/components/node_modules", ".test-"));
@@ -61,8 +61,8 @@ test("no entry's value holds a network's name, and nothing of Wi-Fi writes a log
   for (const e of entries) {
     assert.ok(!String(e.value ?? "").includes(NAME) && !String(e.value ?? "").includes(row.name.bytes), "a name in a value");
   }
-  const sources = ["apps/shell-controls/src/useWifi.ts", "apps/shell-controls/src/wifiModel.ts", "apps/shell-controls/src/wifiMenu.ts",
-    "apps/shell-controls/src/wifiTile.tsx", "apps/shell-menubar/src/wifiStatus.tsx", "packages/system/src/network.ts", "packages/system/src/networkState.ts"];
+  const sources = ["../desktop/apps/shell-controls/src/useWifi.ts", "../desktop/apps/shell-controls/src/wifiModel.ts", "../desktop/apps/shell-controls/src/wifiMenu.ts",
+    "../desktop/apps/shell-controls/src/wifiTile.tsx", "../desktop/apps/shell-menubar/src/wifiStatus.tsx", "packages/system/src/network.ts", "packages/system/src/networkState.ts"];
   for (const file of sources) {
     assert.doesNotMatch(readFileSync(join(kit, file), "utf8"), /\bconsole\.|process\.std(out|err)/, file);
   }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """How the program that draws the locked screen comes and goes with it, as it ships, under our compositor (T2220;
-apps/lock/src/useLockMove.ts). The compositor's own check (desktop/compositor/test/steps/lock_moves.py) holds how
+../desktop/apps/lock/src/useLockMove.ts). The compositor's own check (desktop/compositor/test/steps/lock_moves.py) holds how
 much of the desktop is seen; this one holds the program, by where the password field's left end is:
 
 - as the screen opens the program's picture grows and blurs, and as it locks it comes back to its place, from the
@@ -15,14 +15,14 @@ The compositor's part of the move is held at its end, where the program's pictur
 so its background stands still but for the moves. Our compositor's binary as for the locked screen's check (lock.py).
 Linux:
 
-    python3 apps/lock/test/moves.py
+    python3 ../desktop/apps/lock/test/moves.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, shutil, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-APP = os.path.join(KIT, "apps", "lock")
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
+APP = os.path.join(KIT, "..", "desktop", "apps", "lock")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, start, stop, wait_for  # noqa: E402

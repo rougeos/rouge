@@ -1,5 +1,5 @@
 // The words that a typing method offers for what the person is typing (T1922, D263): a part of the
-// desktop's one program (apps/shell). The compositor has the keys, the words and the place
+// desktop's one program (desktop/apps/shell). The compositor has the keys, the words and the place
 // (desktop/compositor, typing.rs and word_list.rs); this draws them (kit/docs/shell-surfaces.md, "The
 // list of words").
 //

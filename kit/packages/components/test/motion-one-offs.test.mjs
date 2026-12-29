@@ -71,17 +71,17 @@ const KEPT = {
 
   // The bar's overlay, on the now-playing motion (T344). The owner, 2026-12-21: "0.3s is the right
   // duration, with bounce 0.15 and 50% overlap".
-  "kit/apps/shell-menubar/src/overlay.ts": ["bounce: 0.15"],
-  "kit/apps/shell-menubar/src/overlayPill.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
+  "desktop/apps/shell-menubar/src/overlay.ts": ["bounce: 0.15"],
+  "desktop/apps/shell-menubar/src/overlayPill.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
 
   // The bar's now playing (T555): the prototype's motion (T313, below) as the owner settled it
   // again on the real bar. The owner, 2026-12-27, of its last round: "Yes. Good."
-  "kit/apps/shell-menubar/src/barFillet.tsx": ["spring-smooth", "transition"],
-  "kit/apps/shell-menubar/src/nowPlaying.ts": ["bounce: 0.15"],
-  "kit/apps/shell-menubar/src/nowPlayingArtwork.tsx": ["duration-150", "ease-in-out", "transition"],
-  "kit/apps/shell-menubar/src/nowPlayingExpanded.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
-  "kit/apps/shell-menubar/src/nowPlayingItem.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring={…}", "transition"],
-  "kit/apps/shell-menubar/src/nowPlayingNewSong.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring-smooth", "spring-smooth", "transition", "transition"],
+  "desktop/apps/shell-menubar/src/barFillet.tsx": ["spring-smooth", "transition"],
+  "desktop/apps/shell-menubar/src/nowPlaying.ts": ["bounce: 0.15"],
+  "desktop/apps/shell-menubar/src/nowPlayingArtwork.tsx": ["duration-150", "ease-in-out", "transition"],
+  "desktop/apps/shell-menubar/src/nowPlayingExpanded.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
+  "desktop/apps/shell-menubar/src/nowPlayingItem.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring={…}", "transition"],
+  "desktop/apps/shell-menubar/src/nowPlayingNewSong.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring-smooth", "spring-smooth", "transition", "transition"],
 
   // The now-playing panel and its notch version, settled in T313, with the choices its entries offer.
   "kit/apps/prototypes/desktop/nowPlaying.ts": ["bounce: 0", "bounce: 0", "bounce: 0.15"],
@@ -114,7 +114,7 @@ const KEPT = {
   "kit/apps/prototypes/desktop/desktop.tsx": ["enter-delay-40"],
   // The same wait in the product: the Control Center's content, behind the desktop's edge, which
   // the compositor moves (T1732; design/notifications.md, section 15).
-  "kit/apps/shell-controls/src/columnPlace.tsx": ["enter-delay-40"],
+  "desktop/apps/shell-controls/src/columnPlace.tsx": ["enter-delay-40"],
   // The liquid pill of T226, set aside for the now-playing motion (T344) and kept as a prototype.
   "kit/apps/prototypes/desktop/liquidOverlay.tsx": ["duration-100", "ease-out", "transition"],
   // The lock screen's leaving at sign-in and its coming back at a lock, as long as its page's knob
@@ -132,7 +132,7 @@ const KEPT = {
   "kit/apps/prototypes/dock/windowMiniature.tsx": ["enter-delay-250", "enter-scale"],
   // The time and the date as somebody sees the locked screen again: a fade where they are, in the 300 ms
   // that the gold's scene brings them in (T2220; design/lock-screen.md, section 4).
-  "kit/apps/lock/src/lockScreen.tsx": ["duration-300", "enter-fade"],
+  "desktop/apps/lock/src/lockScreen.tsx": ["duration-300", "enter-fade"],
   // The window animations, a page of kinds and curves to choose from (T146, T183).
   "kit/apps/prototypes/windows/motion.ts": ["bounce: 0", "bounce: 0.1", "bounce: 0.15", "bounce: 0.3"],
 };

@@ -1,10 +1,10 @@
-# The music of a person who goes behind another person's desktop is paused (apps/shell, T2489), under our
+# The music of a person who goes behind another person's desktop is paused (desktop/apps/shell, T2489), under our
 # compositor, with stand-in players on a private bus. UNJUDGED without the compositor's binary, which every
 # shard fetches.
 part music-behind 8
 # (The stand-ins as for app-icons, whose part says where they are from.)
 build() {
-  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
+  (cd "$kit/../desktop/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
   if [ -x "$kit/target/addon/kit-system-fake-player" ] || [ -x "$kit/../desktop/system/target/release/kit-system-fake-player" ]; then
     :
   elif command -v cargo >/dev/null; then
@@ -13,4 +13,4 @@ build() {
     echo "music-behind: no stand-ins of the system helper and no cargo to build them"
   fi
 }
-run() { timeout 200 python3 apps/shell/test/music.py; }
+run() { timeout 200 python3 ../desktop/apps/shell/test/music.py; }

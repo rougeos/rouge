@@ -6,7 +6,7 @@
 // pill keeps its shape, so there are never two.
 //
 // The bar's middle draws it (BarCenter), and the locked screen, which is a program of its own
-// (apps/lock, T2219). So nothing of the bar is imported here.
+// (desktop/apps/lock, T2219). So nothing of the bar is imported here.
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CrossFade } from "@rouge-kit/components";

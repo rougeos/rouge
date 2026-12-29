@@ -1,5 +1,5 @@
 // The Control Center (T1732, T1599): the column the clock opens at the end of the screen, a part of
-// the desktop's one program (apps/shell). Its look is design/notifications.md, section 15.
+// the desktop's one program (desktop/apps/shell). Its look is design/notifications.md, section 15.
 //
 // The compositor moves the desktop's edge and shows this surface beside it (T1731). The surface is
 // made once and stays drawn, empty while the column is shut; its content comes at the word that the

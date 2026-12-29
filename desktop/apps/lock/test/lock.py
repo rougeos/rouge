@@ -36,14 +36,14 @@ as for the painter's check (packages/components/test/painter.py): KIT_COMPOSITOR
 target/compositor/rouge-compositor; without one the part prints UNJUDGED, except on arm64 in the
 workflow, where a missing one is a FAIL. Linux:
 
-    python3 apps/lock/test/lock.py
+    python3 ../desktop/apps/lock/test/lock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import base64, collections, contextlib, glob, json, os, platform, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-APP = os.path.join(KIT, "apps", "lock")
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
+APP = os.path.join(KIT, "..", "desktop", "apps", "lock")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402

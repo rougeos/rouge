@@ -11,7 +11,7 @@ Linux, in the headless session: python3 card_menu.py. Exit status: the number of
 import os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, results_folder, screenshot  # noqa: E402
 from checks import check, failures  # noqa: E402

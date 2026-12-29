@@ -1,5 +1,5 @@
 // The launcher (T972, D99): one panel in the middle of the display, with the installed apps under a
-// large search field, or the list of shortcuts in their place (T741). A part of the desktop's one program (apps/shell, T809). How it is built is in
+// large search field, or the list of shortcuts in their place (T741). A part of the desktop's one program (desktop/apps/shell, T809). How it is built is in
 // kit/docs/proposals/launcher.md.
 //
 // The panel is always mounted and always drawn. The compositor keeps it off the screen, and shows it

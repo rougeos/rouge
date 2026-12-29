@@ -60,7 +60,7 @@ build)
   # Built beside the stages below, giving way to them: the job ends 18 to 27 s earlier (T1127, docs/ci.md).
   # Its output is in its log and comes after theirs.
   # The stand-ins go with it: the test jobs have no cargo, the notices' check drives the first three
-  # (apps/shell-notices) and the menu bar's the player and the app with an icon (apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
+  # (desktop/apps/shell-notices) and the menu bar's the player and the app with an icon (desktop/apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
   # which installs its programs by name (os/elements/desktop/system.bst).
   stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd ../desktop/system && cargo build --release --locked -q \
     && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,power,player} ../../kit/target/addon/ && ls -la ../../kit/target/addon/" >/dev/null 2>&1 &
@@ -143,7 +143,7 @@ unit-rust)
 behaviour)
   setup
   stage components "bash packages/components/test/behaviour.sh" || failed=1
-  stage tasks "bash apps/tasks/test/behaviour.sh" || failed=1
+  stage tasks "bash ../tools/tasks/test/behaviour.sh" || failed=1
   stage worker "bash apps/canvas/test/worker.sh" || failed=1
   ;;
 behaviour-*)
@@ -157,7 +157,7 @@ behaviour-*)
   # What this shard ran, for the guard job (tests/ci/shards.py check).
   echo "$shard $parts" >"$KIT_CI_LOGS/shard.txt"
   [ -z "$comp" ] || stage components "bash packages/components/test/behaviour.sh --only $comp" || failed=1
-  [ -z "$tasks" ] || stage tasks "bash apps/tasks/test/behaviour.sh" || failed=1
+  [ -z "$tasks" ] || stage tasks "bash ../tools/tasks/test/behaviour.sh" || failed=1
   [ -z "$worker" ] || stage worker "bash apps/canvas/test/worker.sh" || failed=1
   ;;
 pictures)

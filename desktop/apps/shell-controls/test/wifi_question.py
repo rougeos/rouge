@@ -2,9 +2,9 @@
 """The question for a network's password at the bar's item and the column's tile (T1897), in the desktop's
 own shell surfaces under our compositor: with "Show Password" on, a press on the window beside it closes it
 (while it is open the keyboard is its own, and leaves it only with it), and after a lock it is closed or back at dots; opened again it starts as dots. The Wi-Fi is made up
-(apps/shell/test/app/wifiQuestion.tsx). The compositor's binary as for the column's check. Linux:
+(../desktop/apps/shell/test/app/wifiQuestion.tsx). The compositor's binary as for the column's check. Linux:
 
-    python3 apps/shell-controls/test/wifi_question.py [bar] [column]
+    python3 ../desktop/apps/shell-controls/test/wifi_question.py [bar] [column]
 
 With no place named, both.
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
@@ -27,7 +27,7 @@ class Traced(column.Desktop):
 
 
 column.Desktop = Traced
-column.BUNDLE = os.path.join(column.KIT, "apps", "shell", "dist", "wifiQuestion.mjs")
+column.BUNDLE = os.path.join(column.KIT, "..", "desktop", "apps", "shell", "dist", "wifiQuestion.mjs")
 # The key's code for a letter.
 LETTER = 30
 

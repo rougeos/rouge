@@ -24,18 +24,18 @@ ours whose windows say what has run in them (packages/components/test/app/export
   its New Window cannot be chosen, and by the keys it does nothing. `files.closed`: with the window in front closed,
   the menu is the other one's.
 
-The desktop is the launcher's commands' (apps/shell-launcher/test/commands.py), and so is what is needed for it. Linux:
+The desktop is the launcher's commands' (../desktop/apps/shell-launcher/test/commands.py), and so is what is needed for it. Linux:
 
-    python3 apps/shell-menubar/test/app_menus.py
+    python3 ../desktop/apps/shell-menubar/test/app_menus.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, re, signal, sys, tempfile, time
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 FILES = os.path.join(KIT, "..", "apps", "files")
-sys.path.insert(0, os.path.join(KIT, "apps", "shell-launcher", "test"))
+sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-launcher", "test"))
 from commands import ONCE, QUIET_S, WRITER, Commands, Writer, missing_for_commands, settled  # noqa: E402 (it sets the paths to the rest)
 from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402

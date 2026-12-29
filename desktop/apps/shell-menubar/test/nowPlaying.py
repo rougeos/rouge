@@ -1,6 +1,6 @@
 """What plays, in the middle of the menu bar (T555), under the headless session's compositor (sway).
 
-The bar as it ships (apps/shell), its system helper on a private session bus with a stand-in player
+The bar as it ships (../desktop/apps/shell), its system helper on a private session bus with a stand-in player
 (kit-system-fake-player):
 
 - with no player there is no item; a song playing is in the bar by name, and as paused once paused;
@@ -21,7 +21,7 @@ bar around a camera housing is exactly as tall as the housing, with the level af
 bar the level is after the title; its bars are as tall as their numbers, and dots while paused; and
 with another song the item, the artist and the level move to their places over several frames (T338).
 
-    python3 apps/shell-menubar/test/nowPlaying.py     # after building the bar and test/app/level.tsx
+    python3 ../desktop/apps/shell-menubar/test/nowPlaying.py     # after building the bar and test/app/level.tsx
 """
 import json, os, shutil, signal, socket, subprocess, sys, tempfile, time, traceback
 

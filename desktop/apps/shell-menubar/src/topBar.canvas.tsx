@@ -50,9 +50,9 @@ import { NowPlayingSource } from "./nowPlayingSource.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
 import { NOW_PLAYING_COVERS, NOW_PLAYING_PANEL, nowPlayingElapsed, nowPlayingPanelBox, type NowPlaying } from "./nowPlaying.ts";
 // The prototype's own item and panel, beside the bar's in the entry that compares them (T555).
-import { NowPlayingIndicator as PrototypeItem } from "../../prototypes/desktop/nowPlayingIndicator.tsx";
-import { NowPlayingPanel as PrototypePanel } from "../../prototypes/desktop/nowPlayingPanel.tsx";
-import { NOW_PLAYING_GROW as PROTOTYPE_GROW, NOW_PLAYING_TRACKS, type NowPlayingTrack } from "../../prototypes/desktop/nowPlaying.ts";
+import { NowPlayingIndicator as PrototypeItem } from "../../../../kit/apps/prototypes/desktop/nowPlayingIndicator.tsx";
+import { NowPlayingPanel as PrototypePanel } from "../../../../kit/apps/prototypes/desktop/nowPlayingPanel.tsx";
+import { NOW_PLAYING_GROW as PROTOTYPE_GROW, NOW_PLAYING_TRACKS, type NowPlayingTrack } from "../../../../kit/apps/prototypes/desktop/nowPlaying.ts";
 
 //
 // Types.

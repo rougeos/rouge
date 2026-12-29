@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
-  "description": "The row of apps shown while one is chosen with Command-Tab (T2208), a part of the desktop's one program (kit/apps/shell)",
+  "description": "The row of apps shown while one is chosen with Command-Tab (T2208), a part of the desktop's one program (desktop/apps/shell)",
   "exports": {
     ".": "./src/switcher.tsx"
   },

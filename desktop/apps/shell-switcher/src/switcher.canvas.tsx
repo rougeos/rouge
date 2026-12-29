@@ -5,8 +5,8 @@ import { entry } from "@rouge-kit/canvas";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
 import { Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { WallpaperField } from "../../prototypes/materials/wallpaperField.tsx";
-import { WALLPAPERS } from "../../prototypes/materials/wallpaper-tint.ts";
+import { WallpaperField } from "../../../../kit/apps/prototypes/materials/wallpaperField.tsx";
+import { WALLPAPERS } from "../../../../kit/apps/prototypes/materials/wallpaper-tint.ts";
 import { SwitcherRow } from "./switcherRow.tsx";
 import type { SwitchItem } from "./switchItems.ts";
 

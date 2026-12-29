@@ -31,7 +31,7 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   nothing in it once it is away (T2430); what is in the panel is showing while it is open alone, and it is
   told so once each time (T2524);
 - a paste puts into the panel's field what an app copied, and what was copied in the field (T2429);
-- with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
+- with a launcher that throws each time (test/app/faults.tsx of ../desktop/apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
 The apps are desktop entries in a folder made for the run, read by the system helper (desktop/system), as
@@ -40,7 +40,7 @@ it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. 
 built with the feature test-hooks, as the suite's is: another takes the machine's own apps for the
 image's. Linux:
 
-    python3 apps/shell-launcher/test/launcher.py
+    python3 ../desktop/apps/shell-launcher/test/launcher.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import glob, json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
@@ -60,8 +60,8 @@ os.write(os.open({noted!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), (jso
 """
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-SHELL = os.path.join(KIT, "apps", "shell")
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
+SHELL = os.path.join(KIT, "..", "desktop", "apps", "shell")
 for folder in (os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", "components", "test")):
     sys.path.insert(0, folder)
 from atspi import Client  # noqa: E402

@@ -16,7 +16,7 @@ import json, os, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
-KIT = os.path.dirname(os.path.dirname(APP))
+KIT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(APP))), "kit")
 STANDIN = os.path.join(os.path.dirname(KIT), "os", "tests", "installer-standin.py")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find  # noqa: E402

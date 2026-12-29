@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { setLanguage } from "@rouge-kit/intl";
 import { widestTimes } from "../src/widestTimes.ts";
 
-const RUN = join(dirname(fileURLToPath(import.meta.url)), "../../../tests/run");
+const RUN = join(dirname(fileURLToPath(import.meta.url)), "../../../../kit/tests/run");
 mkdirSync(RUN, { recursive: true });
 const CATALOGS = mkdtempSync(join(RUN, "widest-"));
 after(() => rmSync(CATALOGS, { recursive: true, force: true }));

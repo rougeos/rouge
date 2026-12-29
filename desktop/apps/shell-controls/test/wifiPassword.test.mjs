@@ -12,7 +12,7 @@ import { act, create as render } from "react-test-renderer";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const app = fileURLToPath(new URL("..", import.meta.url));
-const kit = join(app, "../..");
+const kit = join(app, "..", "..", "..", "kit");
 // Inside the components' package (gitignored by node_modules), so `react` resolves.
 mkdirSync(join(kit, "packages/components/node_modules"), { recursive: true });
 const dir = mkdtempSync(join(kit, "packages/components/node_modules", ".test-"));

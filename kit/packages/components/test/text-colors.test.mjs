@@ -30,7 +30,7 @@ function files(dir, out = []) {
   return out;
 }
 
-const SOURCES = ["kit/packages/components/src", "kit/packages/canvas/src", "kit/apps", "apps"].flatMap((d) => files(join(root, d)));
+const SOURCES = ["kit/packages/components/src", "kit/packages/canvas/src", "kit/apps", "desktop/apps", "tools/tasks", "tools/website-shots", "apps"].flatMap((d) => files(join(root, d)));
 
 /** The names the theme gives a text: its text colors, then its colors. */
 const NAMES = new Set([...readFileSync(join(root, "kit/design/theme.css"), "utf8").matchAll(/^\s*--(?:text-)?color-([a-z0-9-]+):/gm)].map((m) => m[1]));

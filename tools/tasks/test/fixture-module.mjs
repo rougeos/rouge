@@ -2,7 +2,7 @@
 // The canvas's copy of the fixture folder (fixture/*.md) as a module, src/fixture-files.ts: the
 // canvas is bundled and cannot read the folder beside its source. Run after changing a fixture
 // file; test/store.test.mjs fails while the module and the folder differ.
-//   node apps/tasks/test/fixture-module.mjs [--check]
+//   node ../tools/tasks/test/fixture-module.mjs [--check]
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const text = moduleText();
   if (process.argv.includes("--check")) {
     const same = readFileSync(out, "utf8") === text;
-    if (!same) { console.error("src/fixture-files.ts is out of date: node apps/tasks/test/fixture-module.mjs"); process.exit(1); }
+    if (!same) { console.error("src/fixture-files.ts is out of date: node ../tools/tasks/test/fixture-module.mjs"); process.exit(1); }
   } else writeFileSync(out, text);
 }

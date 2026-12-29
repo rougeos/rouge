@@ -47,16 +47,16 @@ Which app a window is of is said to the compositor by the check (`test_units`), 
 manager here; for Force Quit a stand-in for one is on a bus of its own (desktop/system/fake-units). An app may
 take 1.2 s to open before it takes long, and has 500 ms to answer.
 
-The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py), so the compositor's binary as
+The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py), so the compositor's binary as
 there: without one all of it is UNJUDGED, except where the workflow requires one. Linux:
 
-    python3 apps/shell-dock/test/dock.py
+    python3 ../desktop/apps/shell-dock/test/dock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import glob, json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from kitapp import App, find  # noqa: E402

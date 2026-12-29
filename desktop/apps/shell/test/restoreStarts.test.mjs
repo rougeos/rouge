@@ -1,7 +1,7 @@
 // The rules of starting the last session's apps (restoreStarts.ts), with a made-up feed, made-up
 // runs and a clock of the test's own.
 //
-//     node --test apps/shell/test/restoreStarts.test.mjs
+//     node --test ../desktop/apps/shell/test/restoreStarts.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
 import { restoreStarts } from "../src/restoreStarts.ts";

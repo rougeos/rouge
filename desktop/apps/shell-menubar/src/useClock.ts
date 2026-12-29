@@ -3,7 +3,7 @@
 // computer wakes in another minute than it showed.
 //
 // The zone is the session's as the platform reads it (TZ, else /etc/localtime), given as minutes
-// east of UTC at that time, as the Tasks app gives it (apps/tasks/src/format.ts), so that a canvas
+// east of UTC at that time, as the Tasks app gives it (tools/tasks/src/format.ts), so that a canvas
 // entry shows a fixed time in a fixed zone. A change of the machine's zone while the bar runs is
 // seen when it starts again: the platform reads the zone once.
 import { controller } from "@rouge-kit/react";

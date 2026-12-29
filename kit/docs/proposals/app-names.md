@@ -6,7 +6,7 @@
 The kit coordinator accepted it as the direction on 2026-12-23, with the rulings of section 8.
 Section 10 says what was built otherwise than written here, and gives the numbers section 9 asks for.
 Step 1 of T613 named every app the image ships in the bar's own table
-(`apps/shell-menubar/src/focusedAppName.tsx`). This note is how the table goes.
+(`desktop/apps/shell-menubar/src/focusedAppName.tsx`). This note is how the table goes.
 
 **How claims are marked.**
 - **(R)** read in our files at the commit this was written on.

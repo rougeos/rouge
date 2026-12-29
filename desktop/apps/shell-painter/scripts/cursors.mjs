@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SET = join(here, "..", "..", "..", "design", "cursors", "ours");
+const SET = join(here, "..", "..", "..", "..", "kit", "design", "cursors", "ours");
 const OUT = join(here, "..", "src", "cursorSet.ts");
 
 // The inks the set uses, by the colour its SVGs write.

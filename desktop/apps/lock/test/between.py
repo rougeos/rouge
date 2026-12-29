@@ -14,14 +14,14 @@ holds what is asked and answered, and when a key counts; this one holds the prog
 The account service is a stand-in, with the words of desktop/compositor/docs/proposals/between-people-line.md.
 Our compositor's binary as for the locked screen's check (lock.py). Linux:
 
-    python3 apps/lock/test/between.py
+    python3 ../desktop/apps/lock/test/between.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import contextlib, json, os, re, shutil, socket, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-APP = os.path.join(KIT, "apps", "lock")
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
+APP = os.path.join(KIT, "..", "desktop", "apps", "lock")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, start, stop, wait_for  # noqa: E402

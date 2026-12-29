@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
-const addon = process.env.KIT_ADDON ?? fileURLToPath(new URL("../../../target/addon/kit_node_host.node", import.meta.url));
+const addon = process.env.KIT_ADDON ?? fileURLToPath(new URL("../../../../kit/target/addon/kit_node_host.node", import.meta.url));
 const needsAddon = { skip: !existsSync(addon) && "no native module here" };
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });

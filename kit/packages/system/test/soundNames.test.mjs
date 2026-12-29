@@ -1,5 +1,5 @@
 // The name of a sound output or input as it is shown (src/soundNames.ts, T2492), from what the helper
-// writes. Its words in another language are checked in the menu (apps/shell-controls/test/sound_menu.py).
+// writes. Its words in another language are checked in the menu (desktop/apps/shell-controls/test/sound_menu.py).
 // Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";

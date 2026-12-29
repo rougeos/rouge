@@ -1,4 +1,4 @@
-// The compositor's feed to the desktop's one program (kit/apps/shell), read once for the process:
+// The compositor's feed to the desktop's one program (desktop/apps/shell), read once for the process:
 // what the parts' controllers watch outside the tree (kit/docs/app-structure.md). The menu bar's are
 // useFocusedApp and useBarCenter.
 //

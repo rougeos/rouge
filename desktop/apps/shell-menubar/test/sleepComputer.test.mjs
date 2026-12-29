@@ -23,7 +23,7 @@ if (process.argv[2] === "program") {
     process.exit(0);
   });
 } else {
-  const helper = fileURLToPath(new URL("../../../packages/system/test/fakeHelper.mjs", import.meta.url));
+  const helper = fileURLToPath(new URL("../../../../kit/packages/system/test/fakeHelper.mjs", import.meta.url));
 
   /** Sleeps with a compositor that says `canLock`, and `locked` after its order if `isSaid`. What
    *  happened, in order, and how long the program's sleep took. */

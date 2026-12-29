@@ -10,7 +10,7 @@ as a capital until a space finishes it.
   turns it on, and the window has the keyboard again;
 - `typing-item.felt`: a letter is on the screen as soon with the method on as without it, also straight
   after a Return, where it waits until the app has read that;
-- `typing-item.words`: with pinyin on, a letter brings the list of words (apps/shell-words) under the
+- `typing-item.words`: with pinyin on, a letter brings the list of words (../desktop/apps/shell-words) under the
   caret, nine of them with the first one marked, and more letters change it without its ever going;
 - `typing-item.word`: the arrow marks the next one, a press on the third writes it, the list goes, and the
   window has the keyboard still;
@@ -26,19 +26,19 @@ as a capital until a space finishes it.
 
 KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
 
-    python3 apps/shell-menubar/test/typing_item.py   # after building the desktop's program and test/app/shell.tsx
+    python3 ../desktop/apps/shell-menubar/test/typing_item.py   # after building the desktop's program and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import contextlib, json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
 from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
 for app in ("shell-launcher", "shell-switcher"):
-    sys.path.insert(0, os.path.join(KIT, "apps", app, "test"))
+    sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", app, "test"))
 from kitapp import CLI, NODE, RUN, App, Inspect, InspectError, find, inspect_path  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
@@ -47,7 +47,7 @@ from painter import pixel, png_rows  # noqa: E402
 from launcher import SHOWING, assistive, blur_behind  # noqa: E402
 from switcher import Window  # noqa: E402
 
-PROGRAM = os.path.join(KIT, "apps", "shell")
+PROGRAM = os.path.join(KIT, "..", "desktop", "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
 STAND_IN = os.path.join(KIT, "..", "desktop", "compositor", "test", "engine-stand-in.py")
 SCREEN = (1000, 700)

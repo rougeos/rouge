@@ -6,9 +6,9 @@ import { test } from "node:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileCatalogs } from "../../../packages/cli/node/catalogs.mjs";
+import { compileCatalogs } from "../../../../kit/packages/cli/node/catalogs.mjs";
 
-const KIT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+const KIT = join(dirname(fileURLToPath(import.meta.url)), "../../../../kit");
 
 /** The program and every package of ours that it depends on, by their `package.json`s. */
 function packagesOfProgram(dir, found = new Set()) {
@@ -17,7 +17,7 @@ function packagesOfProgram(dir, found = new Set()) {
   for (const name of Object.keys(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).dependencies ?? {})) {
     if (!name.startsWith("@rouge-kit/")) continue;
     const short = name.slice("@rouge-kit/".length);
-    packagesOfProgram(join(KIT, short.startsWith("shell-") ? "apps" : "packages", short), found);
+    packagesOfProgram(join(KIT, short.startsWith("shell-") ? "../desktop/apps" : "packages", short), found);
   }
   return found;
 }
@@ -26,7 +26,7 @@ const framework = readdirSync(join(KIT, "packages"))
   .map((name) => join(KIT, "packages", name))
   .filter((dir) => existsSync(join(dir, "package.json")));
 
-for (const program of ["apps/shell", "apps/lock"]) {
+for (const program of ["../desktop/apps/shell", "../desktop/apps/lock"]) {
   test(`no text of ${program} or the framework is missing or out of date in a language it declares`, () => {
     const app = join(KIT, program);
     compileCatalogs({ app, packages: [...new Set([...packagesOfProgram(app), ...framework])] });

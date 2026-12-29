@@ -1,6 +1,6 @@
 // The rules of the system's question (questionFlow.ts), with a made-up service, feed and clock.
 //
-//     node --test apps/shell-questions/test/questionFlow.test.mjs
+//     node --test ../desktop/apps/shell-questions/test/questionFlow.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
 import { IN_SIGHT, JUDGE_WAIT, REPLY_WAIT, isAsking, questionFlow } from "../src/questionFlow.ts";

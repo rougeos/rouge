@@ -4,12 +4,12 @@ in the desktop's own shell surfaces under our compositor. The network is chosen 
 by the keys. In the bar also from the menu reached by the keys alone, the system menu's key and then Right:
 before anything on the bar was pressed, and after (T1790). The question then stays, a letter typed and
 Return answer it, and Escape and a press elsewhere close it, with the keyboard back where it was. Without a
-window too, as after the first sign in. The Wi-Fi is made up (apps/shell/test/app/wifiQuestionStays.tsx): it
+window too, as after the first sign in. The Wi-Fi is made up (../desktop/apps/shell/test/app/wifiQuestionStays.tsx): it
 joins with whatever was typed, and with nothing typed the question stands. In the bar also with the menu's
 loss of the keyboard heard late, as the question is asked for or once it is open (KIT_TEST_LATE_LEAVE, the
 checks' build): it does not close for that. The compositor's binary as for the column's check. Linux:
 
-    python3 apps/shell-controls/test/wifi_question_stays.py
+    python3 ../desktop/apps/shell-controls/test/wifi_question_stays.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, sys
@@ -32,7 +32,7 @@ class Traced(column.Desktop):
 
 EXTRA = dict(pair.split("=", 1) for pair in os.environ.get("WIFI_QUESTION_ENV", "").split() if pair)
 column.Desktop = Traced
-column.BUNDLE = os.path.join(column.KIT, "apps", "shell", "dist", "wifiQuestionStays.mjs")
+column.BUNDLE = os.path.join(column.KIT, "..", "desktop", "apps", "shell", "dist", "wifiQuestionStays.mjs")
 
 
 class Question:

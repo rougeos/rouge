@@ -25,13 +25,13 @@ desktop's one program under our compositor, `rouge-menus` as it ships, a bus of 
 
 The desktop is the launcher's check's (launcher.py), and so is what is needed for it. Linux:
 
-    python3 apps/shell-launcher/test/commands.py
+    python3 ../desktop/apps/shell-launcher/test/commands.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import contextlib, json, os, signal, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (HERE, os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", "components", "test")):
     sys.path.insert(0, folder)
 from kitapp import App, line_call  # noqa: E402

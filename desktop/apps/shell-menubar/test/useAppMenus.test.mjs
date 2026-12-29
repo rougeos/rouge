@@ -1,6 +1,6 @@
 // The menus of the app in front, as the bar's controller opens and closes them (src/useAppMenus.ts, T2369): one at a
 // time, what is said of one that takes its time, and a choice in the menus that are drawn. The module that has the
-// menus is a stand-in; it has checks of its own (apps/shell-app-menus/test).
+// menus is a stand-in; it has checks of its own (desktop/apps/shell-app-menus/test).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -13,7 +13,7 @@ import { act, create as render } from "react-test-renderer";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const app = fileURLToPath(new URL("..", import.meta.url));
-const kit = join(app, "../..");
+const kit = join(app, "..", "..", "..", "kit");
 // Inside the components' package (gitignored by node_modules), so `react` resolves.
 mkdirSync(join(kit, "packages/components/node_modules"), { recursive: true });
 const dir = mkdtempSync(join(kit, "packages/components/node_modules", ".test-"));

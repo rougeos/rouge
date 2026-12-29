@@ -4,7 +4,7 @@ macOS's own three buttons against the boxes of the tree, real presses and drags 
 macOS only, with a display (the macOS test VM); the native module built (crates/node-host/
 build-addon.sh) and `npm ci` run in kit/.
 
-    [MAC_WINDOW_WORK=DIR] python3 apps/tasks/test/mac_window.py [--full-screen] [--double-click]
+    [MAC_WINDOW_WORK=DIR] python3 ../tools/tasks/test/mac_window.py [--full-screen] [--double-click]
 
 Two windows, each opened with `--title-bar hidden`:
 
@@ -28,7 +28,7 @@ failures.
 import json, os, re, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "kit"))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import inspect_path, line_call  # noqa: E402
 
@@ -242,7 +242,7 @@ def app_window_checks(work, double_click, full_screen):
 
 
 def tasks_checks(work):
-    app = os.path.join(KIT, "apps", "tasks")
+    app = os.path.join(KIT, "..", "tools", "tasks")
     bundle = os.path.join(work, "tasks.mjs")
     build("src/main.tsx", "src/app.css", bundle, app)
     w = Win(work, "tasks", bundle, "1100x640", {"TASKS_DIR": os.path.join(app, "fixture"), "TZ": "UTC"})

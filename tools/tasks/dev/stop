@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Closes the Tasks app that dev/open started (Linux).
-#   kit/apps/tasks/dev/stop
+#   tools/tasks/dev/stop
 set -euo pipefail
-kit=$(cd "$(dirname "$0")/../../.." && pwd)
+kit=$(cd "$(dirname "$0")/../../../kit" && pwd)
 state=${TASKS_STATE:-$(dirname "$kit")/build/tasks-app}
 pidfile=$state/tasks.pid
 if [[ -f $pidfile ]] && pid=$(cat "$pidfile") && kill -0 "$pid" 2>/dev/null; then

@@ -1,4 +1,4 @@
-# The desktop's own notices in the desktop's one program under our compositor (apps/shell-notices,
+# The desktop's own notices in the desktop's one program under our compositor (desktop/apps/shell-notices,
 # T1781): each made to happen, its banner, the column, the lock and Do Not Disturb, over the system
 # helper's stand-ins. UNJUDGED without the compositor's binary, which every shard fetches.
 part notices 3
@@ -6,7 +6,7 @@ part notices 3
 # checkout's own build (desktop/system/target/release); with neither, they are built here where cargo is,
 # and notices.py says in one FAIL line when there are none.
 build() {
-  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
+  (cd "$kit/../desktop/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
   if [ -x "$kit/target/addon/kit-system-fake-helper" ] || [ -x "$kit/../desktop/system/target/release/kit-system-fake-helper" ]; then
     :
   elif command -v cargo >/dev/null; then
@@ -15,4 +15,4 @@ build() {
     echo "notices: no stand-ins of the system helper and no cargo to build them"
   fi
 }
-run() { timeout 280 python3 apps/shell-notices/test/notices.py; }
+run() { timeout 280 python3 ../desktop/apps/shell-notices/test/notices.py; }

@@ -27,15 +27,15 @@ for com.rougeos.Permissions:
   is no answer; the desktop shows blurred behind it;
 - with long texts on a screen of 360 x 480, the card, its warnings and both buttons are in sight.
 
-The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py).
+The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py).
 
-    python3 apps/shell-questions/test/questions.py
+    python3 ../desktop/apps/shell-questions/test/questions.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, re, signal, socket, struct, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Announced, Client, said  # noqa: E402

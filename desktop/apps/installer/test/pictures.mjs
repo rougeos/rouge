@@ -1,6 +1,6 @@
 // What a person can read on the installer's pages, from the canvas's pictures of them:
 //
-//   node apps/installer/test/pictures.mjs <pictures of apps/installer> [scale]
+//   node ../desktop/apps/installer/test/pictures.mjs <pictures of desktop/apps/installer> [scale]
 //
 // A checkbox has its words beside it, a list shows what is chosen, and no sentence is cut off at the
 // page's edge. The names in the accessibility tree say none of that: on 2026-12-29 the box that agrees
@@ -8,7 +8,7 @@
 // number of failed checks.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readPng } from "../../../packages/components/test/picture.mjs";
+import { readPng } from "../../../../kit/packages/components/test/picture.mjs";
 
 const [folder, scaleArg = "2"] = process.argv.slice(2);
 const scale = Number(scaleArg);

@@ -8,7 +8,7 @@ const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 // (Of the commands package its notation alone: the rest of it draws.)
 const { outputFiles } = await build({
   entryPoints: [at("../src/commandsOf.ts")], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent", external: ["bun:*"],
-  alias: { "@rouge-kit/commands": at("../../../packages/commands/src/notation.ts") },
+  alias: { "@rouge-kit/commands": at("../../../../kit/packages/commands/src/notation.ts") },
 });
 const { commandsOf } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`);
 

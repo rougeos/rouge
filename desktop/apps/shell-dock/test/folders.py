@@ -21,7 +21,7 @@ A folder that may not be read is in the plain tests alone (folderItems.test.mjs)
 
 The compositor's binary as for the dock's check. Linux:
 
-    python3 apps/shell-dock/test/folders.py
+    python3 ../desktop/apps/shell-dock/test/folders.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, shutil, sqlite3, struct, sys, time, zlib
@@ -61,7 +61,7 @@ class Folders(Dock):
             text = f.read()
         assert text.count(HELPER) == 1, f"the bundle names the picture helper {text.count(HELPER)} times"
         with open(bundle, "w") as f:
-            f.write(text.replace(HELPER, os.path.join(KIT, "apps", "shell-dock", "test", "pictureStandIn.py")))
+            f.write(text.replace(HELPER, os.path.join(KIT, "..", "desktop", "apps", "shell-dock", "test", "pictureStandIn.py")))
 
         def prepare(desktop):
             for id, kind in ((READER, "text/plain"), (FILES, "inode/directory"), (MAIL, "application/pdf")):

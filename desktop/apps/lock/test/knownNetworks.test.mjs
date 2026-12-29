@@ -16,7 +16,7 @@ const dir = mkdtempSync(join(app, "node_modules", ".test-"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 const SYSTEM = `
-  export { isUnconnected } from ${JSON.stringify(fileURLToPath(new URL("../../../packages/system/src/networkState.ts", import.meta.url)))};
+  export { isUnconnected } from ${JSON.stringify(fileURLToPath(new URL("../../../../kit/packages/system/src/networkState.ts", import.meta.url)))};
   export const network = { state: {} };
   export const now = { state: { kind: "unknown" }, nearby: { kind: "asking" }, read: [] };
   const read = (what, value) => (now.read.push(what), value);

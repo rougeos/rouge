@@ -10,7 +10,7 @@ import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { BOUNDS, serveFolders } from "../src/foldersService.ts";
 import { threadsMade } from "./threadsMade.mjs";
-import { dockFolders, isInDock, keepInDock } from "../../../packages/system/src/dockFolders.ts";
+import { dockFolders, isInDock, keepInDock } from "../../../../kit/packages/system/src/dockFolders.ts";
 
 const until = async (is, what) => {
   for (const end = Date.now() + 5000; Date.now() < end; await sleep(10)) {

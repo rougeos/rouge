@@ -12,16 +12,16 @@ painter; gles, on llvmpipe in the container).
 Linux, from kit/, after behaviour.sh's builds (the native module) and the compositor's (its binary
 and its examples):
 
-    python3 apps/shell-menubar/test/frame_cost.py --compositor DIR   # DIR: the compositor's target
+    python3 ../desktop/apps/shell-menubar/test/frame_cost.py --compositor DIR   # DIR: the compositor's target
                                                                      # folder (checked or release)
 
 It prints one line a case, and a summary in JSON."""
 import argparse, json, os, shutil, signal, socket, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 # The program that draws the bar (T809): its declaration, and where it is built.
-PROGRAM = os.path.join(KIT, "apps", "shell")
+PROGRAM = os.path.join(KIT, "..", "desktop", "apps", "shell")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 SIZE, SCALE = (2560, 1600), 1.75
 POINTS = (round(SIZE[0] / SCALE), round(SIZE[1] / SCALE))

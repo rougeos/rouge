@@ -1,7 +1,7 @@
 // The rules of the dialog of a disk that cannot be ejected (diskFlow.ts), with a made-up file, look,
 // compositor and clock.
 //
-//     node --test apps/shell-questions/test/diskFlow.test.mjs
+//     node --test ../desktop/apps/shell-questions/test/diskFlow.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
 import { IN_SIGHT, LET_GO, LOOK_AGAIN, diskFlow } from "../src/diskFlow.ts";

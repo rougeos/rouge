@@ -14,7 +14,7 @@ at scale 1 and 2:
 - a set named while serving: the compositor switches to it; five at once: the fifth in ten seconds
   refused on our side, with no protocol error.
 
-Then the desktop's own painter (apps/shell-painter), started as the shell starts it, at scale 1
+Then the desktop's own painter (../desktop/apps/shell-painter), started as the shell starts it, at scale 1
 and 2: it names its set; the light line on the window's edge is one ring, on every side and round
 every corner, clear inside and outside it (T828); the three controls are the accent, each a step
 darker, and grey when inactive; a title has ink; none of its pieces is refused; its shadows, asked exactly as the compositor asks them for a
@@ -37,7 +37,7 @@ missing one is a FAIL.
 
 Linux:
 
-    python3 packages/components/test/painter.py     # after building test/app/painter.tsx and apps/shell-painter
+    python3 packages/components/test/painter.py     # after building test/app/painter.tsx and ../desktop/apps/shell-painter
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, math, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time, zlib
@@ -51,7 +51,7 @@ from compositor import SIZE, COMPOSITOR, ask, wait_for, start, stop, rss_of  # n
 from checks import check, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "painter.mjs")
-APP = os.path.join(KIT, "apps", "shell-painter")
+APP = os.path.join(KIT, "..", "desktop", "apps", "shell-painter")
 APP_BUNDLE = os.path.join(APP, "dist", "app.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 BLUE, RED, NAVY = (0x20, 0x60, 0xC0), (0xE0, 0x30, 0x30), (0x10, 0x20, 0x40)

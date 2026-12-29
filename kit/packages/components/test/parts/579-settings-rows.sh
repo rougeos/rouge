@@ -2,7 +2,7 @@
 # the page, and a press asks for that page (T2533).
 part settings-rows 1
 build() {
-  (cd "$kit/apps/shell-menubar/test/app" && timeout 120 node "$cli" build --entry settingsRows.tsx --css ../../../shell/src/app.css --out dist/settingsRows.mjs) || return
+  (cd "$kit/../desktop/apps/shell-menubar/test/app" && timeout 120 node "$cli" build --entry settingsRows.tsx --css ../../../shell/src/app.css --out dist/settingsRows.mjs) || return
   if [ -x "$kit/target/addon/kit-system" ] || [ -x "$kit/../desktop/system/target/release/kit-system" ]; then
     :
   elif command -v cargo >/dev/null; then
@@ -11,4 +11,4 @@ build() {
     echo "settings-rows: no system helper and no cargo to build it"
   fi
 }
-run() { timeout 300 python3 apps/shell-menubar/test/settings_rows.py; }
+run() { timeout 300 python3 ../desktop/apps/shell-menubar/test/settings_rows.py; }

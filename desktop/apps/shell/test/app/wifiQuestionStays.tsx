@@ -1,5 +1,5 @@
 // The bar and the column as the desktop's program has them, over a made-up Wi-Fi: one network that asks
-// for its password, and is joined with whatever was typed (apps/shell-controls/test/wifi_question_stays.py,
+// for its password, and is joined with whatever was typed (desktop/apps/shell-controls/test/wifi_question_stays.py,
 // T2389). The service itself is at a fixed place of the system, where a check cannot stand in for it.
 // With WIFI_QUESTION_LATE the choice takes 50 ms, and the menu goes and the question comes after that.
 import { useState } from "react";

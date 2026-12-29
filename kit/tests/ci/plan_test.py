@@ -140,9 +140,9 @@ class ShortPath(unittest.TestCase):
             said = plan_of(files)
             self.assertEqual((said.get("apps"), said["kit"], said["x86_64"], said["macos"]), ("true", "true", "false", "false"), files)
         for files in (["apps/files/src/a.ts", "kit/crates/core/src/lib.rs"], ["apps/files/src/a.ts", "package-lock.json"],
-                      ["kit/apps/tasks/src/a.ts"], ["os/elements/a.bst", "apps/files/src/a.ts"], ["tasks/T1-x.md"],
+                      ["tools/tasks/src/a.ts"], ["os/elements/a.bst", "apps/files/src/a.ts"], ["tasks/T1-x.md"],
                       # Markdown that is code to kit(): the Tasks app's fixture, which its parts draw.
-                      ["kit/apps/tasks/fixture/tasks/T1-a.md"], ["apps/files/src/a.ts", "kit/apps/tasks/fixture/tasks/T1-a.md"]):
+                      ["tools/tasks/fixture/tasks/T1-a.md"], ["apps/files/src/a.ts", "tools/tasks/fixture/tasks/T1-a.md"]):
             self.assertNotIn("apps", plan_of(files), files)
         self.assertNotIn("apps", plan_of(["apps/files/src/a.ts"], event="workflow_dispatch"))
         self.assertNotIn("apps", plan_of(["apps/files/src/a.ts"], message="all of it [x86_64]"))
@@ -194,7 +194,7 @@ class AppsReaders(unittest.TestCase):
         names = sorted(n for n in os.listdir(APPS) if os.path.isdir(os.path.join(APPS, n)))
         self.assertIn("files", names)
         listed = self.listed()
-        tracked = subprocess.run(["git", "ls-files", "-z", "--", "kit", "tools"], cwd=root, capture_output=True, text=True)
+        tracked = subprocess.run(["git", "ls-files", "-z", "--", "kit", "tools", "desktop/apps"], cwd=root, capture_output=True, text=True)
         files = [f for f in tracked.stdout.split("\0") if f.endswith((".py", ".sh", ".mjs", ".js", ".ts", ".tsx", ".json"))
                  and not f.startswith("kit/docs/") and f != "kit/tests/ci/plan_test.py"]
         self.assertGreater(len(files), 500)
@@ -211,7 +211,7 @@ class AppsReaders(unittest.TestCase):
         for line in ('cd "$kit/../apps/files"', 'open(f"{REPO}/apps/settings/src/x")', 'for d in ("kit", "apps"):',
                      'join(kit, "../apps")', '"include": ["../apps/*/src"]', 'os.path.join(KIT, "..", "apps", "files")'):
             self.assertTrue(reads_apps(line, names), line)
-        for line in ('os.path.join(KIT, "apps", "tasks")', "kit/apps/files", "/usr/lib/rouge/apps/files", "# apps/files",
+        for line in ('os.path.join(KIT, "..", "tools", "tasks")', "kit/apps/files", "/usr/lib/rouge/apps/files", "# apps/files",
                      "// As apps/files does"):
             self.assertFalse(reads_apps(line, names), line)
 

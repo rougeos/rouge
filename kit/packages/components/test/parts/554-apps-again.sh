@@ -1,5 +1,5 @@
 # The apps of the last session started again by the desktop's one program under our compositor
-# (apps/shell, T1806): after a sign-out, with one gone and one that ends, one that runs
+# (desktop/apps/shell, T1806): after a sign-out, with one gone and one that ends, one that runs
 # already, with the program killed between, with the setting off, with one opened by hand before
 # the call comes, with Shift held, and the offer's Open and Not Now. UNJUDGED without the compositor's binary, which every shard
 # fetches.
@@ -8,7 +8,7 @@ part apps-again 1
 # (target/addon), or a checkout's own build (desktop/system/target/release); with neither, it is built here
 # where cargo is, and apps_again.py says in one FAIL line when there is none.
 build() {
-  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
+  (cd "$kit/../desktop/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
   (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry restoreWindows.tsx --css app.css --out dist/restoreWindows.mjs) || return
   if [ -x "$kit/target/addon/kit-system-fake-units" ] || [ -x "$kit/../desktop/system/target/release/kit-system-fake-units" ]; then
     :
@@ -18,4 +18,4 @@ build() {
     echo "apps-again: no stand-in of the service manager and no cargo to build it"
   fi
 }
-run() { timeout 600 python3 apps/shell/test/apps_again.py; }
+run() { timeout 600 python3 ../desktop/apps/shell/test/apps_again.py; }

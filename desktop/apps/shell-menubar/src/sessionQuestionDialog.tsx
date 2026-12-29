@@ -1,7 +1,7 @@
 // The question before a session ends, and what stands in the way of an end or of a sleep (T2200,
 // T933). One dialog that changes, never a second on top of it. A title asks only where a button
 // answers it; where nothing can be done now, it says so. One that wants an administrator's password is the
-// locked screen's program's to draw (T2380, apps/lock).
+// locked screen's program's to draw (T2380, desktop/apps/lock).
 import type { FC } from "react";
 import { Column, Dialog } from "@rouge-kit/components";
 import { plural, select, t } from "@rouge-kit/intl";

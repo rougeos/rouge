@@ -23,18 +23,18 @@ And the apps' (T1832), given by a stand-in for the portal's receiver on its sock
   also where the desktop's program started again in between;
 - a screen reader is told of the first, whose surface comes with it, and of the next.
 
-The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py). The services are the
+The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py). The services are the
 system helper's own stand-ins, on buses of this check's: kit-system-fake-helper, -fake-units and
 -fake-power (desktop/system; taken from target/addon, or from cargo's release folder). The compositor's binary as for the painter's;
 without one all of it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL.
 
-    python3 apps/shell-notices/test/notices.py
+    python3 ../desktop/apps/shell-notices/test/notices.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import glob, importlib.util, json, os, re, select, shutil, signal, socket, sqlite3, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Client, said  # noqa: E402

@@ -3,8 +3,8 @@
 # runs on until stop-mac. It can be open at the same time as the canvas: it has its own pid file,
 # log and inspect socket, and reuses the canvas's toolchain, packages and native module.
 #
-#   kit/apps/tasks/dev/open-mac [--dir PATH] [--background] [--size WxH]
-#   kit/apps/tasks/dev/stop-mac
+#   tools/tasks/dev/open-mac [--dir PATH] [--background] [--size WxH]
+#   tools/tasks/dev/stop-mac
 #
 # The folder defaults to the tasks/ folder of the main checkout (the first entry of
 # `git worktree list`, as tools/task finds it). --background opens the window without taking
@@ -15,8 +15,8 @@
 # (apps/canvas/dev/mac-env.sh): tasks.pid and the inspect socket in run/, the log tasks.log, the
 # bundle in tasks/.
 set -euo pipefail
-source "$(dirname "$0")/../../canvas/dev/mac-env.sh"
-APP=$KIT/apps/tasks
+source "$(dirname "$0")/../../../kit/apps/canvas/dev/mac-env.sh"
+APP=$KIT/../tools/tasks
 
 dir=""
 size=1100x720
@@ -39,7 +39,7 @@ dir=$(cd "$dir" && pwd)
 
 pidfile=$MAC_RUN/tasks.pid
 if [[ -f $pidfile ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-  mdie "the Tasks app is already open (kit/apps/tasks/dev/stop-mac first)"
+  mdie "the Tasks app is already open (tools/tasks/dev/stop-mac first)"
 fi
 
 # build-mac runs `npm ci` when the lock file changed, which replaces the packages a running
@@ -55,7 +55,7 @@ fi
 out=$KIT_MAC_BUILD/tasks$MAC_KEY
 mkdir -p "$out"
 cd "$KIT"
-node packages/cli/node/cli.mjs build --entry apps/tasks/src/main.tsx --css apps/tasks/src/app.css --out "$out/app.mjs" >&2
+node packages/cli/node/cli.mjs build --entry ../tools/tasks/src/main.tsx --css ../tools/tasks/src/app.css --out "$out/app.mjs" >&2
 
 export RUNE_CPU_FIRST=off
 $background && export RUNE_OPEN_INACTIVE=1
@@ -74,4 +74,4 @@ for _ in $(seq 150); do
   sleep 0.1
 done
 mlog "Tasks open, showing $dir"
-mlog "log: $log; inspect: $KIT_INSPECT; close with kit/apps/tasks/dev/stop-mac"
+mlog "log: $log; inspect: $KIT_INSPECT; close with tools/tasks/dev/stop-mac"

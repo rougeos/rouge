@@ -20,7 +20,7 @@ the session's first windows are. On each renderer (pixman, gles):
   workflow, else in tests/results). Once the first window is closed, the other has the
   keyboard and its first frame on the screen, and the strip names nobody.
 
-And the desktop's program (apps/shell) as the one piece, on pixman: READY=1 waits for the space of
+And the desktop's program (../desktop/apps/shell) as the one piece, on pixman: READY=1 waits for the space of
 every surface that its declaration names (`reservingSurfaces`), each known to the compositor by the
 name in the piece's file (T780).
 

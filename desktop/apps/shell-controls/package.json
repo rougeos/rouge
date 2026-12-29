@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
-  "description": "The Control Center (T1732): the column the clock opens at the end of the screen, a part of the desktop's one program (kit/apps/shell)",
+  "description": "The Control Center (T1732): the column the clock opens at the end of the screen, a part of the desktop's one program (desktop/apps/shell)",
   "exports": {
     ".": "./src/controlCenter.tsx",
     "./edge": "./src/useDesktopEdge.ts",

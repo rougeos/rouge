@@ -23,13 +23,13 @@ program's feed puts the key `memory` in the state lines, and keeps the program's
 
 Which press counts is the compositor's to judge, and its own check. The desktop is the launcher's check's.
 
-    python3 apps/shell-questions/test/memory.py
+    python3 ../desktop/apps/shell-questions/test/memory.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, signal, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from assistive import assistive  # noqa: E402

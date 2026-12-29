@@ -18,18 +18,18 @@ file as `kit-react shell-piece` writes it. How the compositor moves the edge is 
   server's output; with no power service and no sound server their bars are not there, and the
   battery's tile is not there with no UPower.
 
-The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py), the power and sound
-stand-ins the menu bar's (apps/shell-menubar/test/menubar.py). The compositor's binary as for the
+The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py), the power and sound
+stand-ins the menu bar's (../desktop/apps/shell-menubar/test/menubar.py). The compositor's binary as for the
 painter's (painter.py); without one all of it is UNJUDGED, except on arm64 in the workflow, where a
 missing one is a FAIL. Linux:
 
-    python3 apps/shell-controls/test/column.py
+    python3 ../desktop/apps/shell-controls/test/column.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, re, select, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-menubar", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402

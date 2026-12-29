@@ -1,5 +1,5 @@
 """An app that is left with neither a window nor an icon in the bar (T486), in the desktop's one program
-under our compositor, with the stand-ins of the icons' check (apps/shell-menubar/test/appIcons.py). For
+under our compositor, with the stand-ins of the icons' check (../desktop/apps/shell-menubar/test/appIcons.py). For
 now the program only says in its log which it would end (src/watchLeftApps.ts), and so nothing is ended.
 
 - `left.said`: an app whose window has gone is named, by its id and its start;
@@ -9,7 +9,7 @@ now the program only says in its log which it would end (src/watchLeftApps.ts), 
   the others, which ran meanwhile, are never named;
 - `left.nothing-is-ended`: the service manager was told nothing, and all of them run.
 
-    python3 apps/shell/test/left.py     # after building apps/shell
+    python3 ../desktop/apps/shell/test/left.py     # after building ../desktop/apps/shell
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, re, sys, time

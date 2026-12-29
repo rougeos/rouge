@@ -11,7 +11,7 @@ Linux, in the headless session: python3 bluetooth_tile.py. Exit status: the numb
 import os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find  # noqa: E402
 from checks import check, failures  # noqa: E402

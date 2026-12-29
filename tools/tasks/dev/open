@@ -2,8 +2,8 @@
 # Opens the Tasks app on this Linux machine's desktop session (its Wayland display), over a folder
 # of task files, and returns: the app runs on until dev/stop.
 #
-#   kit/apps/tasks/dev/open [--dir PATH] [--size WxH]
-#   kit/apps/tasks/dev/stop
+#   tools/tasks/dev/open [--dir PATH] [--size WxH]
+#   tools/tasks/dev/stop
 #
 # The folder defaults to the tasks/ folder of the main checkout of the repository this is run from
 # (the first entry of `git worktree list`, as tools/task finds it). Builds the app's bundle first;
@@ -12,7 +12,7 @@
 # Its pid file and log are in TASKS_STATE (default: build/tasks-app beside kit/).
 set -euo pipefail
 app=$(cd "$(dirname "$0")/.." && pwd)
-kit=$(cd "$app/../.." && pwd)
+kit=$(cd "$app/../../kit" && pwd)
 state=${TASKS_STATE:-$(dirname "$kit")/build/tasks-app}
 log() { printf '[tasks] %s\n' "$*" >&2; }
 die() { log "$*"; exit 1; }
@@ -39,11 +39,11 @@ dir=$(cd "$dir" && pwd)
 mkdir -p "$state"
 pidfile=$state/tasks.pid
 if [[ -f $pidfile ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-  die "the app is already open (kit/apps/tasks/dev/stop first)"
+  die "the app is already open (tools/tasks/dev/stop first)"
 fi
 
 cd "$kit"
-node packages/cli/node/cli.mjs build --entry apps/tasks/src/main.tsx --css apps/tasks/src/app.css --out "$state/app.mjs" >&2
+node packages/cli/node/cli.mjs build --entry ../tools/tasks/src/main.tsx --css ../tools/tasks/src/app.css --out "$state/app.mjs" >&2
 rm -f "$state/inspect.sock"
 TASKS_DIR=$dir KIT_TITLE=Tasks KIT_INSPECT=$state/inspect.sock \
   nohup node packages/cli/node/cli.mjs start --bundle "$state/app.mjs" --size "$size" --title-bar hidden > "$state/tasks.log" 2>&1 < /dev/null &
@@ -54,4 +54,4 @@ for _ in $(seq 100); do
   sleep 0.1
 done
 log "open, showing $dir"
-log "log: $state/tasks.log; inspect: $state/inspect.sock; close with kit/apps/tasks/dev/stop"
+log "log: $state/tasks.log; inspect: $state/inspect.sock; close with tools/tasks/dev/stop"

@@ -43,7 +43,7 @@ const fixture = (db: LiveDb) => {
   loadFiles(db, EMPTY, {});
 };
 
-const FAKE = "What is fake: the folder is the app's fixture (kit/apps/tasks/fixture/, sixteen made-up tasks and a list of four areas, roles instead of names) loaded into the entry's database as the app loads a real folder; the time is fixed at 6:00 PM UTC; nothing watches a folder here (the app run with dev/open does).";
+const FAKE = "What is fake: the folder is the app's fixture (tools/tasks/fixture/, sixteen made-up tasks and a list of four areas, roles instead of names) loaded into the entry's database as the app loads a real folder; the time is fixed at 6:00 PM UTC; nothing watches a folder here (the app run with dev/open does).";
 
 // The canvas has no folder to write to: Send Answer says so instead of writing.
 const noWriting = () => Promise.reject(new Error(t.string`The canvas does not write files: open the app with dev/open to answer.`));

@@ -19,14 +19,14 @@ for the user manager that runs its unit:
 
 KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
 
-    python3 apps/shell-menubar/test/menu_key.py   # after building the bar, test/app/shell.tsx and launches.tsx
+    python3 ../desktop/apps/shell-menubar/test/menu_key.py   # after building the bar, test/app/shell.tsx and launches.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, shutil, signal, subprocess, sys, tempfile, time
 from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
@@ -36,7 +36,7 @@ from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from launchers import Installed  # noqa: E402
 from launches import Manager, owner_pid  # noqa: E402
 
-PROGRAM = os.path.join(KIT, "apps", "shell")
+PROGRAM = os.path.join(KIT, "..", "desktop", "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
 SCREEN = (1200, 800)
 ESC, ENTER, CTRL, KEY_A, KEY_B, HOME = 1, 28, 29, 30, 48, 102

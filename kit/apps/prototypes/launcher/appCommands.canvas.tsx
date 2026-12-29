@@ -1,6 +1,6 @@
 // Two ways to an app's commands without its menus, put to the owner (T741): the launcher finds them
 // beside the apps, and a panel of its own lists every shortcut. The panels are the launcher's own
-// (kit/apps/shell-launcher), over the desktop prototype. The commands are those of the Files window
+// (desktop/apps/shell-launcher), over the desktop prototype. The commands are those of the Files window
 // behind, so a command that is picked runs there, and the menu bar shows where it is.
 //
 // The way from a real app to the launcher is not built: here the list is read from the window's
@@ -14,10 +14,10 @@ import {
 import { Button, Column, Row } from "@rouge-kit/components";
 import { addKeyListener, fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { LauncherPanel } from "../../shell-launcher/src/launcherPanel.tsx";
-import { ShortcutsPanel } from "../../shell-launcher/src/shortcutsPanel.tsx";
-import { useAppCommands, type AppCommand, type AppCommandsController } from "../../shell-launcher/src/useAppCommands.ts";
-import { useLauncherApps, type LauncherApp } from "../../shell-launcher/src/useLauncherApps.ts";
+import { LauncherPanel } from "../../../../desktop/apps/shell-launcher/src/launcherPanel.tsx";
+import { ShortcutsPanel } from "../../../../desktop/apps/shell-launcher/src/shortcutsPanel.tsx";
+import { useAppCommands, type AppCommand, type AppCommandsController } from "../../../../desktop/apps/shell-launcher/src/useAppCommands.ts";
+import { useLauncherApps, type LauncherApp } from "../../../../desktop/apps/shell-launcher/src/useLauncherApps.ts";
 import { Desktop } from "../desktop/desktop.tsx";
 import {
   AsColumns, AsGallery, AsIcons, BringAllToFront, FILES_KEYMAP, FILES_MENUS, FilesHelp, NewWindow, ShowPathBar, ShowStatusBar,

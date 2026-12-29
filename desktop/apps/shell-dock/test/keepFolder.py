@@ -18,7 +18,7 @@ folders. That neither holds the dock's own thread is judged in foldersService.te
 Not here: that an app in a sandbox does not reach the socket, which needs the image; the bounds one by one,
 and what is mounted in Home (foldersService.test.mjs).
 
-    python3 apps/shell-dock/test/keepFolder.py
+    python3 ../desktop/apps/shell-dock/test/keepFolder.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import base64, json, os, signal, subprocess, sys, threading, time
@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from folders import COMPOSITOR, FILES, FOLDER, KEPT, KIT, Folders, check, copy_of, failures, wait_for, within, write  # noqa: E402
 from launcher import NODE  # noqa: E402
 
-ASK = os.path.join(KIT, "apps", "shell-dock", "test", "askDock.mjs")
+ASK = os.path.join(KIT, "..", "desktop", "apps", "shell-dock", "test", "askDock.mjs")
 # No log may have them.
 SECRET, ODD = "Projects/Été surprise".encode(), b"Projects/bytes \xff\xfe"
 CROWD = 400

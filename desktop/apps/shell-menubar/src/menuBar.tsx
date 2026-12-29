@@ -1,6 +1,6 @@
 // The menu bar, an early version (T430): a black band along the top edge of the screen, above the
 // windows, with its space kept free of them, never taking the keyboard. A part of the desktop's one
-// program (apps/shell, T809), which mounts it; its look is the
+// program (desktop/apps/shell, T809), which mounts it; its look is the
 // Desktop prototype's black bar (apps/prototypes/desktop/desktop.tsx, T133), which the owner tried
 // in the canvas. What it shows is in topBar.tsx.
 //

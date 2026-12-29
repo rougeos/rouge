@@ -9,7 +9,7 @@ in the desktop's one program under our compositor, with stand-in players on a pr
   paused before its time to answer (2 s) is over;
 - `music.nothing-starts-again`: back in front no player is told anything, and behind once more none either.
 
-    python3 apps/shell/test/music.py     # after building apps/shell
+    python3 ../desktop/apps/shell/test/music.py     # after building ../desktop/apps/shell
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, signal, subprocess, sys, time

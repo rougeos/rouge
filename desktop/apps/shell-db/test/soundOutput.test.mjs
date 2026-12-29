@@ -16,7 +16,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const stand = mkdtempSync(join(tmpdir(), "t1864-sound-"));
 const plan = join(stand, "plan.json");
-process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("../../../packages/system/test/fakeHelper.mjs", import.meta.url));
+process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("../../../../kit/packages/system/test/fakeHelper.mjs", import.meta.url));
 process.env.FAKE_HELPER_PLAN = plan;
 process.env.FAKE_HELPER_LOG = join(stand, "log.txt");
 const say = (then, ...values) => writeFileSync(plan, JSON.stringify({ sound: { then, lines: [{ protocol: 1, family: "sound" }, ...values] } }));

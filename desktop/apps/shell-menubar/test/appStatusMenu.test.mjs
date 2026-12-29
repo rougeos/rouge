@@ -8,7 +8,7 @@ const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 // (Of the components the rows of an app's menu alone: the rest of it draws.)
 const { outputFiles } = await build({
   entryPoints: [at("../src/appStatusMenu.ts")], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent", external: ["bun:*"],
-  alias: { "@rouge-kit/components": at("../../../packages/components/src/app-menu-entries.ts"), "@rouge-kit/commands": at("../../../packages/commands/src/notation.ts") },
+  alias: { "@rouge-kit/components": at("../../../../kit/packages/components/src/app-menu-entries.ts"), "@rouge-kit/commands": at("../../../../kit/packages/commands/src/notation.ts") },
 });
 const { appStatusMenu } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`);
 

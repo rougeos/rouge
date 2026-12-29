@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // This checkout's tools/task (the main checkout's may be older than the branch under test).
-const TOOL = fileURLToPath(new URL("../../../../tools/task", import.meta.url));
+const TOOL = fileURLToPath(new URL("../../task", import.meta.url));
 
 const at = (iso) => Date.parse(iso) / 1000;
 

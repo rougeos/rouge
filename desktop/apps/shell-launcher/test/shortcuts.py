@@ -17,7 +17,7 @@ of its two views the panel is to show is the compositor's, and its own check's (
 
 Linux:
 
-    python3 apps/shell-launcher/test/shortcuts.py
+    python3 ../desktop/apps/shell-launcher/test/shortcuts.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, signal, statistics, sys, time

@@ -4,7 +4,7 @@ the whole way from what the guard says to the order that it gets.
 
 - the program's first frame is told, and the launcher is made with nobody asking, although the compositor
   shows nothing of the question's surface; the launcher also in a program that makes such a surface with its
-  first picture (apps/shell/test/app/faults.tsx);
+  first picture (../desktop/apps/shell/test/app/faults.tsx);
 - the question is in the middle of the main screen, which is dimmed around it, and no picture of the screen is
   dimmed without the question in it;
 - a press in the first half second orders nothing, and one after it does;
@@ -18,14 +18,14 @@ the whole way from what the guard says to the order that it gets.
 What the program alone does is memory.py's; what an app that is paused is sent is the compositor's own check
 (test/steps/paused.py), whose guard this is.
 
-    python3 apps/shell-questions/test/memoryGuarded.py
+    python3 ../desktop/apps/shell-questions/test/memoryGuarded.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, signal, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-for folder in ((KIT, "tests", "lib"), (KIT, "packages", "components", "test"), (KIT, "apps", "shell-launcher", "test"), (KIT, "..", "desktop", "compositor", "test", "steps")):
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
+for folder in ((KIT, "tests", "lib"), (KIT, "packages", "components", "test"), (KIT, "..", "desktop", "apps", "shell-launcher", "test"), (KIT, "..", "desktop", "compositor", "test", "steps")):
     sys.path.insert(0, os.path.join(*folder))
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402

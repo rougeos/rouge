@@ -4,7 +4,7 @@ read back through our inspect interface. The heart of it is the watch: with the 
 tools/task changes the folder and every change must show, with no frame drawing a broken file or
 a half-updated task.
 
-    apps/tasks/test/behaviour.sh     # builds the app, starts a session, runs this
+    ../tools/tasks/test/behaviour.sh     # builds the app, starts a session, runs this
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 TASK_TOOL names tools/task (default: beside kit/).
@@ -12,7 +12,7 @@ TASK_TOOL names tools/task (default: beside kit/).
 import json, os, re, shutil, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "kit"))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, centre, find, pointer, screenshot, window_rect  # noqa: E402

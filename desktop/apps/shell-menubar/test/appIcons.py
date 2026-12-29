@@ -42,13 +42,13 @@ The compositor's binary is KIT_COMPOSITOR, or target/compositor/rouge-compositor
 part is UNJUDGED, or a FAIL where the workflow leaves `required` beside it. The stand-ins are the build
 job's (target/addon) or a checkout's own (../desktop/system/target/release).
 
-    python3 apps/shell-menubar/test/appIcons.py     # after building apps/shell
+    python3 ../desktop/apps/shell-menubar/test/appIcons.py     # after building ../desktop/apps/shell
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, re, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402

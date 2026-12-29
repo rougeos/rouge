@@ -25,13 +25,13 @@ The compositor's binary as for the painter's (painter.py); without one all of it
 on arm64 in the workflow, where a missing one is a FAIL. kit-system-fake-units (desktop/system; from
 target/addon or cargo's release folder) and the test app (packages/components/test/app/shell.tsx) are built before. Linux:
 
-    python3 apps/shell/test/apps_again.py
+    python3 ../desktop/apps/shell/test/apps_again.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import glob, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402

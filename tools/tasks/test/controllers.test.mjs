@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h } from "react";
 import { act, create } from "react-test-renderer";
-import { styleCompilerEsbuild } from "../../../packages/style/src/plugins.mjs";
+import { styleCompilerEsbuild } from "../../../kit/packages/style/src/plugins.mjs";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 

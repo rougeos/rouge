@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
-const kit = join(app, "../..");
+const kit = join(app, "..", "..", "..", "kit");
 // Inside the components' package (gitignored by node_modules), so `react` resolves.
 mkdirSync(join(kit, "packages/components/node_modules"), { recursive: true });
 const dir = mkdtempSync(join(kit, "packages/components/node_modules", ".test-"));
@@ -109,7 +109,7 @@ test("no entry's value holds a device's name, and nothing of Bluetooth writes a 
   assert.ok(entries.some((e) => String(e.label).includes(NAME)));
   for (const value of values([...entries, ...entries.flatMap((e) => e.submenu ?? [])])) assert.ok(!value.includes(NAME), "a name in a value");
   const sources = ["useBluetooth.ts", "bluetoothModel.ts", "bluetoothMenu.ts", "bluetoothTile.tsx"].map((file) => join(app, "src", file));
-  sources.push(join(kit, "apps/shell-menubar/src/bluetoothStatus.tsx"));
+  sources.push(join(kit, "../desktop/apps/shell-menubar/src/bluetoothStatus.tsx"));
   for (const file of sources) assert.doesNotMatch(readFileSync(file, "utf8"), /\bconsole\.|process\.std(out|err)/, file);
 });
 

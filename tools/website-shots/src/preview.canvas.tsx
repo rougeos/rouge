@@ -1,7 +1,7 @@
 import { entry } from "@rouge-kit/canvas";
 import { decodedImage, fake, Fakes, type DecodedImage } from "@rouge-kit/react";
-import { Preview } from "../../../../apps/preview/src/preview.tsx";
-import { useDocument, type DocumentController } from "../../../../apps/preview/src/useDocument.ts";
+import { Preview } from "../../../apps/preview/src/preview.tsx";
+import { useDocument, type DocumentController } from "../../../apps/preview/src/useDocument.ts";
 import { resolveShotLocale } from "./locale.ts";
 
 //

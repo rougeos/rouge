@@ -690,7 +690,7 @@ const result = await keepInDock(path, !isKept);
 - What is told is what the person keeps. A folder that is moved or renamed stays in it, and is out of the dock
   until there is one at its path again. Two changes close together may be told as one.
 - The desktop's own program serves it, over a socket of its own in the person's runtime folder
-  (`com.rougeos.Dock`, `kit/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a
+  (`com.rougeos.Dock`, `desktop/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a
   sandbox has no service there.
 
 ## External disks (`@rouge-kit/system/disks`)

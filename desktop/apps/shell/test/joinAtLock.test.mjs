@@ -19,7 +19,7 @@ const STAND_INS = {
     export const watchJoin = listener => { chosen = listener; };
     export const sayJoins = (end, number) => said.push(end + " " + number);`,
   "@rouge-kit/system": `
-    export { isUnconnected } from ${JSON.stringify(fileURLToPath(new URL("../../../packages/system/src/networkState.ts", import.meta.url)))};
+    export { isUnconnected } from ${JSON.stringify(fileURLToPath(new URL("../../../../kit/packages/system/src/networkState.ts", import.meta.url)))};
     export const asked = [];
     export const now = {};
     export const network = {

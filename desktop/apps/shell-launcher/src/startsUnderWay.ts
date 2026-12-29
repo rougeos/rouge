@@ -1,5 +1,5 @@
 // The apps that the person's press is starting and that have not answered yet. The program's own
-// start of the last session's apps (apps/shell, startAppsAgain.ts) takes that answer instead of
+// start of the last session's apps (desktop/apps/shell, startAppsAgain.ts) takes that answer instead of
 // starting such an app a second time: until its unit is seen, nothing else says that it is coming.
 //
 // An answer that the app was not started is told on: how each app is (@rouge-kit/shell-app-states) says

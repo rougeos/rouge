@@ -1,5 +1,5 @@
 // The dock (T780): along the bottom of the screen, a part of the desktop's one program
-// (apps/shell). Its look is the one settled with the owner on 2026-12-28 in the prototypes
+// (desktop/apps/shell). Its look is the one settled with the owner on 2026-12-28 in the prototypes
 // (apps/prototypes/dock); what it does is in kit/docs/proposals/app-states.md too.
 //
 // Its surface is as wide as the screen and taller than the dock, for the name over an icon; presses

@@ -11,16 +11,16 @@ client as the piece); here is the program:
 - the desktop shows blurred behind it, and with the compositor's blur off it is opaque;
 - a screen reader is told that its apps are showing while it is seen (T2524).
 
-The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py), so the compositor's binary as
+The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py), so the compositor's binary as
 there: without one all of it is UNJUDGED, except where the workflow requires one. Linux:
 
-    python3 apps/shell-switcher/test/switcher.py
+    python3 ../desktop/apps/shell-switcher/test/switcher.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Client  # noqa: E402

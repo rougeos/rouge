@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
-import { Files } from "../../../../apps/files/src/files.tsx";
-import type { FolderEntry } from "../../../../apps/files/src/folderCache.ts";
-import { useFolder } from "../../../../apps/files/src/useFolder.ts";
-import { useWindowState } from "../../../../apps/files/src/useWindowState.ts";
-import type { WindowState } from "../../../../apps/files/src/windowState.ts";
+import { Files } from "../../../apps/files/src/files.tsx";
+import type { FolderEntry } from "../../../apps/files/src/folderCache.ts";
+import { useFolder } from "../../../apps/files/src/useFolder.ts";
+import { useWindowState } from "../../../apps/files/src/useWindowState.ts";
+import type { WindowState } from "../../../apps/files/src/windowState.ts";
 import { resolveShotLocale } from "./locale.ts";
 
 //

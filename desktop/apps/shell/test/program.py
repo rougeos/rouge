@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The desktop's one program (T809; docs/proposals/desktop-program.md): what happens to the others,
 and to the windows, when something in it fails. What the menu bar shows is its own check's
-(apps/shell-menubar/test/menubar.py).
+(../desktop/apps/shell-menubar/test/menubar.py).
 
 With a test build that fails on demand (test/app/faults.tsx: the menu bar as it ships, and a second
 part), under the headless session's compositor (sway), a tiled window under the bar:
@@ -30,14 +30,14 @@ Our compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR,
 target/compositor/rouge-compositor; without one that half prints UNJUDGED, except on arm64 in the
 workflow, where a missing one is a FAIL. Linux, in the shard's sway session:
 
-    python3 apps/shell/test/program.py
+    python3 ../desktop/apps/shell/test/program.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-SHELL = os.path.join(KIT, "apps", "shell")
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
+SHELL = os.path.join(KIT, "..", "desktop", "apps", "shell")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, CLI, NODE, find, window_rect  # noqa: E402

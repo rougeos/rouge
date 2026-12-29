@@ -1,14 +1,14 @@
 // The locked screen as its program draws it against the approved design (T2218), from the canvas's
 // pictures of both:
 //
-//   node apps/lock/test/pictures.mjs <pictures of apps/lock> <pictures of apps/prototypes> [scale]
+//   node ../desktop/apps/lock/test/pictures.mjs <pictures of desktop/apps/lock> <pictures of apps/prototypes> [scale]
 //
 // The time, the day, the person, the field and what is under it, and the background, in light and
 // dark: every pixel but the bar's corner, whose signs are the program's own (T2219 adds what opens).
 // The gold is in both as the machine draws it: without a graphics card that is its plain form. The exit
 // status is the number of failed checks.
 import { join } from "node:path";
-import { readPng } from "../../../packages/components/test/picture.mjs";
+import { readPng } from "../../../../kit/packages/components/test/picture.mjs";
 
 const [ours, approved, scaleArg = "2"] = process.argv.slice(2);
 const scale = Number(scaleArg);

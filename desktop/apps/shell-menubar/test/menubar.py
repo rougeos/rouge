@@ -1,4 +1,4 @@
-"""The menu bar (T430), started as it ships, in the desktop's one program (apps/shell, T809) and from
+"""The menu bar (T430), started as it ships, in the desktop's one program (../desktop/apps/shell, T809) and from
 its declaration, under the headless session's compositor (sway), with an ordinary window beside it (the shell part's test
 window, test/app/shell.tsx in the components' tests):
 
@@ -78,18 +78,18 @@ window, test/app/shell.tsx in the components' tests):
 The words are read from the inspect interface's tree, which holds a shell surface's content
 (docs/backend.md, "The inspect interface").
 
-The program's bundle is apps/shell/dist/app.mjs, the system helper the build job's (beside the
+The program's bundle is ../desktop/apps/shell/dist/app.mjs, the system helper the build job's (beside the
 native module) or desktop/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of it with
 another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
 headless session:
 
-    python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
+    python3 ../desktop/apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import contextlib, errno, fcntl, json, os, re, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
@@ -100,13 +100,13 @@ from shell import colour_at, log_tail, near, output_size, pixels, shown_surface,
 from upower import FAKE_POWER, UPower  # noqa: E402
 from uses import FakeUses  # noqa: E402
 
-PROGRAM = os.path.join(KIT, "apps", "shell")
+PROGRAM = os.path.join(KIT, "..", "desktop", "apps", "shell")
 # The apps the image ships with a window (os/elements/apps/files.bst, os/elements/kit/play.bst),
 # by their folder. The bar shows each by the name its declaration gives (T613).
 REPO = os.path.dirname(KIT)
 SHIPPED = [
     os.path.join(REPO, "apps", "files"),
-    os.path.join(KIT, "apps", "tasks"),
+    os.path.join(KIT, "..", "tools", "tasks"),
     os.path.join(KIT, "apps", "demo"),
     os.path.join(KIT, "apps", "prototypes", "messages"),
 ]

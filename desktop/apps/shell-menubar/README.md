@@ -1,6 +1,6 @@
 # The menu bar
 
-A part of the desktop's one program (T430; `kit/apps/shell`, T809): the black band along the top of
+A part of the desktop's one program (T430; `desktop/apps/shell`, T809): the black band along the top of
 the screen. The compositor starts that program from its piece file (`kit/docs/shell-surfaces.md`),
 and `src/menuBar.tsx` is what it mounts. What the bar shows is in
 `src/topBar.tsx`; the middle of the bar, the overlay of a system change, in `src/barCenter.tsx`
@@ -55,7 +55,7 @@ the compositor's feed; a press on one goes there.
 
 After the app's name stand the titles of its window's menus (D80, T2369; `src/appMenus.tsx`, `src/useAppMenus.ts`),
 those that an app of ours gives to `useCommandRegistry`. They are read by a program of their own, and what is chosen runs in
-the window it was shown for or nowhere: [the design](../../docs/proposals/app-commands-on-the-desktop.md), and
+the window it was shown for or nowhere: [the design](../../../kit/docs/proposals/app-commands-on-the-desktop.md), and
 `@rouge-kit/shell-app-menus`. An app without menus, one in a sandbox and one that is not ours have their name alone.
 
 A menu's rows are asked for as it opens. The title is lit at once and the menu comes with its rows, a few milliseconds
@@ -89,7 +89,7 @@ had one goes into the menu. The helper takes 4 icons of an app, and 32 in all.
 A person with a typing method (Korean; T1922) or a second layout (T2485) has an item for it before Bluetooth
 (`src/typingStatus.tsx`): two or three letters of the layout, or the method's own letter, and on a press all of
 them with a check on the one that is on. Two layouts of one code have their number behind it (US₁, US₂). The compositor says which there are and which is on (`typing` on the feed;
-[shell-surfaces.md](../../docs/shell-surfaces.md)), so the item is true whichever way it was changed. A layout's
+[shell-surfaces.md](../../../kit/docs/shell-surfaces.md)), so the item is true whichever way it was changed. A layout's
 name comes in English, and is shown in the bar's language where the system has a translation
 (`keyboardLayouts` of `@rouge-kit/system`). It is dimmed while the keys type plain letters all the same.
 Everyone else has no such item. Its check is `test/typing_item.py`; its canvas entries are in

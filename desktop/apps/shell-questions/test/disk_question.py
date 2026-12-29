@@ -14,15 +14,15 @@
   copy done, the dialog says that nothing uses the disk, and only a press ejects it;
 - Escape closes the dialog with no eject, and a disk pulled out takes its dialog with it.
 
-The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py).
+The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py).
 
-    python3 apps/shell-questions/test/disk_question.py
+    python3 ../desktop/apps/shell-questions/test/disk_question.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, socket, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402

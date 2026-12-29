@@ -1,5 +1,5 @@
 // The row of apps while one is chosen with Command-Tab (T2208, D264): a part of the desktop's one
-// program (apps/shell). The compositor has the key, the order and the choice (desktop/compositor,
+// program (desktop/apps/shell). The compositor has the key, the order and the choice (desktop/compositor,
 // switcher.rs and switcher_row.rs); this draws them.
 //
 // The surface is there only while the feed tells of a choice. The compositor keeps it off the

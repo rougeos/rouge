@@ -11,7 +11,7 @@ and with its software painter, with 40 apps and with 500, each with an icon of i
 
 Prints one line a figure; it judges nothing (launcher.py does). Linux:
 
-    python3 apps/shell-launcher/test/timing.py [--renderer pixman|gles] [--apps 40,500]"""
+    python3 ../desktop/apps/shell-launcher/test/timing.py [--renderer pixman|gles] [--apps 40,500]"""
 import argparse, os, random, statistics, struct, sys, time, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

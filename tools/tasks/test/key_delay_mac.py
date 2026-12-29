@@ -5,7 +5,7 @@ the inspect interface and each key's frame phases sent by the renderer's interac
 macOS only, with a display (the macOS test VM); the native module built (crates/node-host/
 build-addon.sh) and `npm ci` run in kit/.
 
-    [KEY_DELAY_WORK=DIR] python3 apps/tasks/test/key_delay_mac.py [--cases quiet,long,busy,busy-long,fast] [--keys N]
+    [KEY_DELAY_WORK=DIR] python3 ../tools/tasks/test/key_delay_mac.py [--cases quiet,long,busy,busy-long,fast] [--keys N]
 
 The window must be the frontmost and its field under the pointer: before each click and each run
 of keys the script checks that the window at that point is its own and that the app is the
@@ -15,7 +15,7 @@ repeat is not measured here: posted keys do not repeat.
 import argparse, json, os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "kit"))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 import key_delay as kd  # noqa: E402

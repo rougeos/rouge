@@ -18,15 +18,15 @@ after the time it has had since: the stop counts as no time.
 The cases run side by side, three at a time, each with a compositor and a folder of its own; the one
 that keeps every processor busy runs last and alone.
 
-    python3 apps/shell/test/hung.py
+    python3 ../desktop/apps/shell/test/hung.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures. Without
 our compositor's binary it prints UNJUDGED, except on arm64 in the workflow (program.py's rule)."""
 import concurrent.futures, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-SHELL = os.path.join(KIT, "apps", "shell")
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
+SHELL = os.path.join(KIT, "..", "desktop", "apps", "shell")
 sys.path.insert(0, HERE)
 from program import BUNDLE, CLI, COMPOSITOR, HEIGHT, NODE, ask, check as verdict, failures, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import APP_ID, BUNDLE as WINDOW, App  # noqa: E402

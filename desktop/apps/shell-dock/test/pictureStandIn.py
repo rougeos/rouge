@@ -4,7 +4,7 @@ these checks: the open file it is given, a PNG with 8 bits a channel and no inte
 for, by the helper's own answer. Any other file is `unsupported`, and half a PNG is `damaged`."""
 import json, os, sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "tests", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "..", "kit", "tests", "lib"))
 from pixels import png_rows  # noqa: E402
 
 

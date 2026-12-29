@@ -24,17 +24,17 @@ Control-Escape opens the first. The app here has no menus of its own (app_menus.
   place ("2 of 4") and what has the focus; and the bar's item says that it opens something and that it is
   open.
 
-The desktop is the column's check's (apps/shell-controls/test/column.py); without the compositor's binary all
+The desktop is the column's check's (../desktop/apps/shell-controls/test/column.py); without the compositor's binary all
 of it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. Linux:
 
-    python3 apps/shell-menubar/test/bar_walk.py
+    python3 ../desktop/apps/shell-menubar/test/bar_walk.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-sys.path.insert(0, os.path.join(KIT, "apps", "shell-controls", "test"))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
+sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-controls", "test"))
 import column  # noqa: E402 (it sets the paths to the rest)
 from column import DOWN, ESC, LEFT, RIGHT, TAB, TILES, Column, ask_ok, check, failures, wait_for, writes  # noqa: E402
 from atspi import Client  # noqa: E402

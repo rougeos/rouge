@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
-const kit = join(app, "../..");
+const kit = join(app, "..", "..", "..", "kit");
 // Inside the components' package (gitignored by node_modules), so `react` resolves.
 mkdirSync(join(kit, "packages/components/node_modules"), { recursive: true });
 const dir = mkdtempSync(join(kit, "packages/components/node_modules", ".test-"));

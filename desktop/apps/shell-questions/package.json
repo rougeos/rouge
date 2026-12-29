@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
-  "description": "The system's question about what an app may do (T1734), put to the person at the app's first start: a part of the desktop's one program (kit/apps/shell)",
+  "description": "The system's question about what an app may do (T1734), put to the person at the app's first start: a part of the desktop's one program (desktop/apps/shell)",
   "exports": {
     ".": "./src/questions.tsx",
     "./memory": "./src/memoryQuestion.tsx"
