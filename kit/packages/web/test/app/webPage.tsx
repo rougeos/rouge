@@ -45,7 +45,7 @@ const App: FC = () => {
       <Place>
         <WebView src={process.env.WEB_START ?? "about:blank"} testID="page" onStateChange={setState} />
       </Place>
-      <TextInput testID="field" value={text} onChangeText={setText} />
+      <TextInput label="Field" testID="field" value={text} onChange={setText} />
       <Readout testID="out-title" role="status" aria-label={`out-title=${state.title}`}>{`title=${state.title}`}</Readout>
       <Readout testID="out-field" role="status" aria-label={`out-field=${text}`}>{`field=${text}`}</Readout>
     </Page>
