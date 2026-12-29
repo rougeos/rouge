@@ -18,9 +18,12 @@
           "installed": 1798027200,
           "others": [],
           "open": [],
-          "restart": false
+          "restart": false,
+          "has_data": "no"
         }
       ],
+      "kept": [],
+      "kept_left_out": 0,
       "image_apps": "not-known",
       "shared_disk": 24908800,
       "sources": [

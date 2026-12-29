@@ -3,10 +3,11 @@
 use crate::flatpak::{self, Act, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
+use crate::data::{self, Has};
 use crate::{bus, changed, framework, languages, reasons, records, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
-use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, ReadAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -37,6 +38,8 @@ pub struct Apps {
     /// The sockets of rouge-apps-rules and rouge-apps-bus.
     pub rules: PathBuf,
     pub bus: PathBuf,
+    /// The second half's, which also says what apps have data (data.rs).
+    pub place: PathBuf,
     /// rouge-apps-names.
     pub helper: PathBuf,
     /// The list of the ids kept for the system.
@@ -61,6 +64,7 @@ impl Apps {
             folders: Folders::of_image(),
             rules: sockets.join("rules"),
             bus: sockets.join("bus"),
+            place: sockets.join("place"),
             helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
             reserved: reserved::LIST.into(),
             settings: settings::LIST.into(),
@@ -383,6 +387,23 @@ impl Apps {
     /// `list`, with something done between the look for the marks and the
     /// reading of what they are of: a change then, in a test.
     pub fn list_and(&self, meanwhile: &dyn Fn()) -> Result<ListAnswer, Reason> {
+        self.listed(None, meanwhile)
+    }
+
+    /// One app, read now: installed, or removed with its data kept.
+    pub fn read(&self, id: &str) -> Result<ReadAnswer, Reason> {
+        let mut all = self.listed(Some(id), &|| {})?;
+        let (app, kept) = (all.apps.pop(), all.kept.pop());
+        match (&app, &kept) {
+            // The system's may have it, and they cannot be read.
+            (None, None) if all.image_apps != "known" => Err(Reason::Failed),
+            (None, None) => Err(Reason::UnknownApp),
+            _ => Ok(ReadAnswer { app, kept }),
+        }
+    }
+
+    /// `List`, of all apps or of the one that is named.
+    fn listed(&self, only: Option<&str>, meanwhile: &dyn Fn()) -> Result<ListAnswer, Reason> {
         // Before anything is read: a change while this reads gives a mark that
         // is older than the answer, and the reader asks again.
         let known = sources::of_image(&self.folders);
@@ -437,9 +458,11 @@ impl Apps {
         let running = running.unwrap_or_default();
         let (ours, theirs) = (current(&account), current(image.as_deref().unwrap_or_default()));
         let ids: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
-        let apps = ids
+        let is_asked = |id: &str| only.is_none_or(|one| one == id);
+        let mut apps: Vec<App> = ids
             .iter()
             .copied()
+            .filter(|id| is_asked(id))
             .map(|id| {
                 let (app, place) = match ours.get(id) {
                     Some(app) => (*app, Place::Account),
@@ -483,6 +506,7 @@ impl Apps {
                     open,
                     // Nothing seen is not nothing open.
                     restart: if open_mark.is_err() { Err("not-known") } else { restart },
+                    has_data: "not-known",
                 }
             })
             .collect();
@@ -502,8 +526,22 @@ impl Apps {
             })
             .collect();
         // The service's own home, where the folders of the apps are.
-        let kept = records::kept(&records, &self.home, &ids);
-        Ok(ListAnswer { apps, kept, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
+        let mut kept = records::kept(&records, &self.home, &ids);
+        kept.retain(|k| is_asked(&k.id));
+        let asked = apps.iter().map(|a| a.id.clone()).chain(kept.iter().map(|k| k.id.clone())).collect();
+        let data = data::ask(&self.place, asked);
+        let has_data = |id: &str| match data.get(id) {
+            Some(Has::Yes) => "yes",
+            Some(Has::No | Has::NoFolder) => "no",
+            Some(Has::NotKnown) | None => "not-known",
+        };
+        apps.iter_mut().for_each(|a| a.has_data = has_data(&a.id));
+        // One whose folder the person deleted is gone.
+        kept.retain(|k| data.get(&k.id) != Some(&Has::NoFolder));
+        kept.iter_mut().for_each(|k| k.has_data = has_data(&k.id));
+        let kept_left_out = kept.len().saturating_sub(records::KEPT_MAX) as u64;
+        kept.truncate(records::KEPT_MAX);
+        Ok(ListAnswer { apps, kept, kept_left_out, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
     }
 
     pub fn look(&self, id: &str, source: &str) -> Result<LookAnswer, Reason> {

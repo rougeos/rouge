@@ -104,7 +104,10 @@ type App (
   # app declares (the web engine, say) than the one installed.
   restart: ?bool,
   # not-known
-  restart_missing: ?string
+  restart_missing: ?string,
+  # Whether the app's folder, ~/apps/<id>, has data: yes, no, not-known.
+  # Never taken for no when it is not-known.
+  has_data: string
 )
 
 # An app that was removed and whose data is kept. Its record is in its folder,
@@ -122,7 +125,9 @@ type Kept (
   # When it was removed.
   removed: int,
   # Every branch it had, as App and Other gave them.
-  branches: []KeptBranch
+  branches: []KeptBranch,
+  # yes, no, not-known
+  has_data: string
 )
 
 type KeptBranch (branch: string, source: string, installation: string)
@@ -330,6 +335,8 @@ method List() -> (
   apps: []App,
   # Removed, with their data kept. None of them is in `apps`.
   kept: []Kept,
+  # How many more are kept than `kept` has. Read answers about each.
+  kept_left_out: int,
   # Whether the system's own apps could be read. If not, those that only it
   # has are not in `apps`.
   # known, not-known
@@ -359,6 +366,10 @@ method List() -> (
   # not-known
   sources_mark_missing: ?string
 )
+
+# One app, read now: `app` when it is installed, `kept` when it was removed
+# and its data is kept. UnknownApp when it is neither.
+method Read(id: string) -> (app: ?App, kept: ?Kept)
 
 # Asks the source.
 method Look(id: string, source: string) -> (

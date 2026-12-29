@@ -53,6 +53,7 @@ pub enum Call {
     Look { id: String, source: String },
     Access { id: String },
     About { id: String },
+    Read { id: String },
     Refresh { source: String, more: bool },
     Change(Ask),
     Cancel { job: String },
@@ -273,6 +274,7 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
     let source = |source: String| if is_source_name(&source) { Ok(source) } else { Err(BadCall::Malformed) };
     match method {
         "List" => object::<Nothing>(parameters).map(|_| Call::List),
+        "Read" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Read { id: id(p.id)? })),
         "Look" => object::<AppOfSource>(parameters).and_then(|p| Ok(Call::Look { id: id(p.id)?, source: source(p.source)? })),
         "Access" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Access { id: id(p.id)? })),
         "About" => object::<OneApp>(parameters).and_then(|p| Ok(Call::About { id: id(p.id)? })),
@@ -369,6 +371,8 @@ pub struct App {
     pub open: Vec<Open>,
     /// Whether one of them is not the installed one.
     pub restart: Or<bool>,
+    /// Whether its folder has data: `yes`, `no`, or `not-known`.
+    pub has_data: &'static str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -424,6 +428,7 @@ impl Serialize for App {
         m.serialize_entry("others", &self.others)?;
         m.serialize_entry("open", &self.open)?;
         or_missing!(m, "restart" => self.restart);
+        m.serialize_entry("has_data", &self.has_data)?;
         m.end()
     }
 }
@@ -474,6 +479,15 @@ impl Serialize for SourceState {
     }
 }
 
+/// One app, as `Read` answers: in one of the two.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct ReadAnswer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<App>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<KeptApp>,
+}
+
 /// An app that was removed and whose data is kept.
 #[derive(Debug, PartialEq, Eq)]
 pub struct KeptApp {
@@ -483,6 +497,8 @@ pub struct KeptApp {
     pub icon: Or<String>,
     pub removed: u64,
     pub branches: Vec<KeptBranch>,
+    /// `yes`, `no`, or `not-known`.
+    pub has_data: &'static str,
 }
 
 impl Serialize for KeptApp {
@@ -493,6 +509,7 @@ impl Serialize for KeptApp {
         or_missing!(m, "name" => self.name, "icon" => self.icon);
         m.serialize_entry("removed", &self.removed)?;
         m.serialize_entry("branches", &self.branches)?;
+        m.serialize_entry("has_data", &self.has_data)?;
         m.end()
     }
 }
@@ -508,6 +525,8 @@ pub struct KeptBranch {
 pub struct ListAnswer {
     pub apps: Vec<App>,
     pub kept: Vec<KeptApp>,
+    /// How many more are kept than `kept` has.
+    pub kept_left_out: u64,
     /// Whether the image's apps could be read: `known`, or `not-known`.
     pub image_apps: &'static str,
     pub shared_disk: Or<u64>,
@@ -522,6 +541,7 @@ impl Serialize for ListAnswer {
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("apps", &self.apps)?;
         m.serialize_entry("kept", &self.kept)?;
+        m.serialize_entry("kept_left_out", &self.kept_left_out)?;
         m.serialize_entry("image_apps", &self.image_apps)?;
         or_missing!(m, "shared_disk" => self.shared_disk);
         m.serialize_entry("sources", &self.sources)?;
@@ -1164,17 +1184,18 @@ mod tests {
             others: vec![Other { branch: "beta".into(), source: "flathub".into(), installation: Ok("1f-3".into()) }],
             open: vec![Open { commit: Ok("b".into()), version: Err("not-known"), date: Ok(7), count: 2 }],
             restart: Ok(true),
+            has_data: "yes",
         };
         let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched"), mark: Ok("0c".into()) };
-        let kept = KeptApp { id: "org.example.Old".into(), name: Ok("Old".into()), icon: Err("not-given"), removed: 9, branches: vec![KeptBranch { branch: "stable".into(), source: "flathub".into(), installation: "ab".into() }] };
+        let kept = KeptApp { id: "org.example.Old".into(), name: Ok("Old".into()), icon: Err("not-given"), removed: 9, branches: vec![KeptBranch { branch: "stable".into(), source: "flathub".into(), installation: "ab".into() }], has_data: "not-known" };
         assert_eq!(
-            text(answer(&ListAnswer { apps: vec![app], kept: vec![kept], image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()), sources_mark: Ok("0b".into()) }, false).unwrap()),
+            text(answer(&ListAnswer { apps: vec![app], kept: vec![kept], kept_left_out: 2, image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()), sources_mark: Ok("0b".into()) }, false).unwrap()),
             concat!(
                 r#"{"parameters":{"apps":[{"id":"org.example.Editor","name":"Editor","version_missing":"not-given","source":"flathub","commit":"c","#,
                 r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked","date":9,"installation":"1f-2","installed":8,"#,
                 r#""others":[{"branch":"beta","source":"flathub","installation":"1f-3"}],"open":[{"commit":"b","version_missing":"not-known","date":7,"count":2}],"#,
-                r#""restart":true}],"kept":[{"id":"org.example.Old","name":"Old","icon_missing":"not-given","removed":9,"#,
-                r#""branches":[{"branch":"stable","source":"flathub","installation":"ab"}]}],"image_apps":"known","shared_disk":7,"#,
+                r#""restart":true,"has_data":"yes"}],"kept":[{"id":"org.example.Old","name":"Old","icon_missing":"not-given","removed":9,"#,
+                r#""branches":[{"branch":"stable","source":"flathub","installation":"ab"}],"has_data":"not-known"}],"kept_left_out":2,"image_apps":"known","shared_disk":7,"#,
                 r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched","mark":"0c"}],"open_mark":"0a","sources_mark":"0b"}}"#
             )
         );
@@ -1344,6 +1365,7 @@ mod tests {
             others: vec![],
             open: vec![],
             restart: if is_given { Ok(false) } else { Err("not-known") },
+            has_data: "yes",
         };
         let other = |is_given: bool| Other { branch: "beta".into(), source: "s".into(), installation: if is_given { Ok("1-1".into()) } else { Err("not-recorded") } };
         let open = |is_given: bool| {
@@ -1371,7 +1393,7 @@ mod tests {
             mark: mark(is_given),
         };
         let brought = |partial: bool| Brought { id: "b".into(), branch: "1".into(), download: 1, disk: 1, partial };
-        let list = |is_given: bool| ListAnswer { apps: vec![], kept: vec![], image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![], open_mark: mark(is_given), sources_mark: mark(is_given) };
+        let list = |is_given: bool| ListAnswer { apps: vec![], kept: vec![], kept_left_out: 0, image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![], open_mark: mark(is_given), sources_mark: mark(is_given) };
         let permission = |is_full: bool| Permission {
             kind: PermissionKind::Folder,
             name: "~/x".into(),
@@ -1445,9 +1467,11 @@ mod tests {
             icon: if is_given { Ok("/i".into()) } else { Err("not-given") },
             removed: 1,
             branches: vec![],
+            has_data: "no",
         };
         code.insert("Kept".into(), seen(&[json(&kept(true)), json(&kept(false))]));
         code.insert("KeptBranch".into(), seen(&[json(&KeptBranch { branch: "b".into(), source: "s".into(), installation: "i".into() })]));
+        code.insert("Read>".into(), seen(&[json(&ReadAnswer { app: Some(app(true)), kept: None }), json(&ReadAnswer { app: None, kept: Some(kept(true)) })]));
         code.insert("Job".into(), seen(&jobs.map(|j| json(&j))));
         code.insert("Watch>".into(), seen(&[json(&watch(true)), json(&watch(false))]));
         for method in ["Settings>", "SetUpdates>"] {
@@ -1465,8 +1489,9 @@ mod tests {
         let end = || json(&Part::End { end: End::Done });
         code.insert("Text>".into(), seen(&[json(&Part::Text { size: 1, bytes: "eA==".into() }), end()]));
         code.insert("Art>".into(), seen(&[end()].into_iter().chain(pictures().map(|picture| json(&Part::Picture { picture }))).collect::<Vec<_>>()));
-        let calls: [(&str, &[&str]); 15] = [
+        let calls: [(&str, &[&str]); 16] = [
             ("List", &[]),
+            ("Read", &["id"]),
             ("Look", &["id", "source"]),
             ("Access", &["id"]),
             ("About", &["id"]),
@@ -1503,6 +1528,7 @@ mod tests {
             };
             let name = match with(None).unwrap_or_else(|e| panic!("{call}: {e:?}")) {
                 Call::List => "List",
+                Call::Read { .. } => "Read",
                 Call::Look { .. } => "Look",
                 Call::Access { .. } => "Access",
                 Call::About { .. } => "About",

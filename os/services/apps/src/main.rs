@@ -18,6 +18,7 @@ mod bus;
 mod callers;
 mod catalogue;
 mod changed;
+mod data;
 mod failure;
 mod flatpak;
 mod framework;

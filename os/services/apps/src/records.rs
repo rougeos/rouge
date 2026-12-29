@@ -29,8 +29,8 @@ pub const COPY_DIR: &str = "rouge-records";
 const COPY: &str = "index.json";
 const RECORD_MAX: usize = 64 << 10;
 const COPY_MAX: usize = 4 << 20;
-/// How many kept apps `List` says.
-const KEPT_MAX: usize = 200;
+/// How many kept apps `List` says; it says how many more there are.
+pub const KEPT_MAX: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -199,10 +199,10 @@ fn of_account<'a>(apps: &Apps, account: &'a [Installed]) -> Option<BTreeMap<Stri
 /// The record of an app that is installed, from what Flatpak says of it and
 /// what was known before: of an install that is the same, its identifier and
 /// date stay.
-fn installed(apps: &Apps, id: &str, branches: &[&Installed], known: Option<&Record>) -> Io<Record> {
+fn installed(apps: &Apps, id: &str, branches: &[&Installed], known: [Option<&Record>; 2]) -> Io<Record> {
     let branch = |i: &&Installed| -> Io<Branch> {
         let (mark, born) = install_of(&apps.folder(&i.piece)).map_err(Error::other)?;
-        let known = known.and_then(|r| r.branches.iter().find(|b| b.branch == i.piece.branch && b.flatpak == mark));
+        let known = known.iter().flatten().flat_map(|r| &r.branches).find(|b| b.branch == i.piece.branch && b.flatpak == mark);
         let (installation, installed) = match known {
             Some(b) => (b.installation.clone(), b.installed),
             None => (random()?, born),
@@ -213,7 +213,7 @@ fn installed(apps: &Apps, id: &str, branches: &[&Installed], known: Option<&Reco
     let name = current.and_then(|i| names::clean(i.name.as_deref()?));
     Ok(Record {
         id: id.into(),
-        name: name.or_else(|| known.and_then(|r| r.name.clone())),
+        name: name.or_else(|| known.iter().flatten().find_map(|r| r.name.clone())),
         icon: None,
         state: State::Installed,
         removed: None,
@@ -232,26 +232,30 @@ pub fn cut_removals(apps: &Apps, home: &Path, account: &[Installed]) -> Vec<Stri
 }
 
 /// Brings the records up to what is installed, and the copy up to the records.
-/// A record that says removed stays for as long as its install is there: that
-/// is `cut_removals`' to finish.
+/// `account` is a whole list that was read: what it does not have is not
+/// installed. A record that says removed stays for as long as its install is
+/// there: that is `cut_removals`' to finish. An app whose record cannot be
+/// read or written keeps its place in the copy, and so its identifier.
 pub fn sync(apps: &Apps, home: &Path, account: &[Installed]) {
     let Some(ours) = of_account(apps, account) else { return };
+    let Ok(image) = apps.in_image() else { return };
     let known = copy(&apps.account);
     let mut all = All::new();
     for (id, branches) in &ours {
-        let there = load(home, id);
-        let before = there.as_ref().or_else(|| known.get(id));
-        let new = match installed(apps, id, branches, before) {
+        let (there, copied) = (load(home, id), known.get(id));
+        let new = match installed(apps, id, branches, [there.as_ref(), copied]) {
             Ok(new) => new,
             Err(e) => {
                 rouge_peer::log!("rouge-apps: no record of {id}: {e}");
+                all.extend(copied.map(|r| (id.clone(), r.clone())));
                 continue;
             }
         };
+        let before = there.as_ref().or(copied);
         let is_cut = before.is_some_and(|r| r.state == State::Removed && new.branches.iter().any(|b| r.branches.iter().any(|o| o.flatpak == b.flatpak)));
         // The person deleted the folder of an install that had its record:
         // none is made again.
-        let is_deleted = !folder(home, id).exists() && known.get(id).is_some_and(|k| k.branches.iter().any(|o| new.branches.iter().any(|b| b.flatpak == o.flatpak)));
+        let is_deleted = !folder(home, id).exists() && copied.is_some_and(|k| k.branches.iter().any(|o| new.branches.iter().any(|b| b.flatpak == o.flatpak)));
         let record = match before {
             Some(before) if is_cut => before.clone(),
             _ => new,
@@ -259,17 +263,36 @@ pub fn sync(apps: &Apps, home: &Path, account: &[Installed]) {
         if !is_deleted && there.as_ref() != Some(&record) {
             if let Err(e) = save(home, &record) {
                 rouge_peer::log!("rouge-apps: the record of {id} is not written: {e}");
+                all.insert(id.clone(), copied.cloned().unwrap_or(record));
                 continue;
             }
         }
         all.insert(id.clone(), record);
     }
-    // What was removed and has its folder still.
+    // What is not installed and has its folder still.
+    let is_here: BTreeSet<&str> = account.iter().chain(&image).filter(|i| i.piece.kind == Kind::App).map(|i| i.piece.id.as_str()).collect();
     let folders = std::fs::read_dir(home.join("apps")).into_iter().flatten().flatten().filter_map(|f| f.file_name().into_string().ok());
     for id in folders.filter(|id| !ours.contains_key(id)) {
-        if let Some(record) = load(home, &id).filter(|r| r.state == State::Removed) {
-            all.insert(id, record);
+        let Some(mut record) = load(home, &id) else { continue };
+        if record.state == State::Installed {
+            // Uninstalled without the service. Only an install that the copy
+            // knew was here: a restored account has its records before it has
+            // its installation, and the copy lies in that.
+            let was_here = !is_here.contains(id.as_str()) && known.get(&id).is_some_and(|k| k.state == State::Installed);
+            if !was_here {
+                continue;
+            }
+            (record.state, record.removed) = (State::Removed, Some(now()));
+            // No removal of ours was cut: an install that comes later stays.
+            record.branches.iter_mut().for_each(|b| b.flatpak.clear());
+            if let Err(e) = save(home, &record) {
+                rouge_peer::log!("rouge-apps: the record of {id} does not say that it is removed: {e}");
+                // Tried again at the next start, as it was known.
+                all.extend(known.get(&id).map(|r| (id.clone(), r.clone())));
+                continue;
+            }
         }
+        all.insert(id, record);
     }
     if let Err(e) = save_copy(&apps.account, &all) {
         rouge_peer::log!("rouge-apps: the copy of the records is not written: {e}");
@@ -282,11 +305,16 @@ pub fn sync(apps: &Apps, home: &Path, account: &[Installed]) {
 pub fn removing(apps: &Apps, home: &Path, id: &str, account: &[Installed]) -> Option<Record> {
     let branches = of_account(apps, account)?.remove(id)?;
     let known = load(home, id).or_else(|| copy(&apps.account).remove(id));
-    let written = installed(apps, id, &branches, known.as_ref()).and_then(|before| {
+    // A folder that the person deleted is not made again: nothing of theirs
+    // is left to be said as kept.
+    let folder = folder(home, id);
+    if !is_folder(&folder) {
+        return None;
+    }
+    let written = installed(apps, id, &branches, [known.as_ref(), None]).and_then(|before| {
         let mut record = before.clone();
         (record.state, record.removed) = (State::Removed, Some(now()));
         let current = branches.iter().find(|i| i.is_current).or(branches.first());
-        let folder = made(home, id)?;
         record.icon = current.and_then(|i| {
             let of = InstalledIcon { id: id.into(), place: Place::Account, commit: i.commit.clone() };
             let (kind, bytes) = catalogue::icon(apps, 128, &of).or_else(|| catalogue::icon(apps, 64, &of))?;
@@ -312,13 +340,13 @@ pub fn kept(all: &All, home: &Path, installed: &BTreeSet<&str>) -> Vec<KeptApp> 
     let text = |t: &Option<String>| -> Or<String> { t.clone().ok_or("not-given") };
     all.values()
         .filter(|r| r.state == State::Removed && !installed.contains(r.id.as_str()))
-        .take(KEPT_MAX)
         .map(|r| KeptApp {
             id: r.id.clone(),
             name: text(&r.name),
             icon: text(&r.icon.as_ref().map(|i| folder(home, &r.id).join(i).to_string_lossy().into_owned())),
             removed: r.removed.unwrap_or_default(),
             branches: r.branches.iter().map(|b| KeptBranch { branch: b.branch.clone(), source: b.source.clone(), installation: b.installation.clone() }).collect(),
+            has_data: "not-known",
         })
         .collect()
 }

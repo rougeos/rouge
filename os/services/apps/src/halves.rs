@@ -16,6 +16,7 @@ use crate::failure::{is_offline, of_network, reason};
 use crate::flatpak::{self, Act, Error, Half, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Transaction, Watcher};
 use crate::framework::{self, TooOld};
 use crate::landlock::{shut_in, Access};
+use crate::data::{self, Has};
 use crate::lock;
 use crate::open;
 use crate::permissions;
@@ -27,7 +28,7 @@ use crate::wire::{Ask, Reason};
 use crate::worker::{next, words, Limits};
 use rouge_peer::{read_message, write_message};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{ErrorKind, Write};
 use std::net::Shutdown;
 use std::os::fd::AsRawFd;
@@ -68,6 +69,8 @@ pub enum Task {
     /// Brings the apps' records up to what is installed, and finishes the
     /// removals that were cut.
     Records,
+    /// Which of these apps have data (data.rs).
+    Data { ids: BTreeSet<String> },
     /// `keeps_pulls`: a second half is still to come.
     Clean { keeps_pulls: bool },
 }
@@ -91,6 +94,7 @@ pub enum Word {
     Cleaned,
     /// `is_removed`: a removal that was cut is made now.
     Recorded { is_removed: bool },
+    Data(BTreeMap<String, Has>),
     Failed(Reason, Option<TooOld>),
 }
 
@@ -788,6 +792,7 @@ pub fn answer(s: &mut UnixStream, apps: &Apps, home: &Path, half: Half) -> Resul
         (Half::Pull, Task::Pull(ask)) => pull(apps, &ask, &say).map_or_else(failed, Word::Pulled),
         (Half::Place, Task::Place(parts)) => place(apps, home, &parts).unwrap_or_else(failed),
         (Half::Place, Task::Records) => record(apps, home).unwrap_or_else(failed),
+        (Half::Place, Task::Data { ids }) => Word::Data(data::of_all(home, &ids)),
         (Half::Place, Task::Remove { id, installations }) => remove(apps, home, &id, &installations).unwrap_or_else(failed),
         (Half::Place, Task::Leftovers { id }) => leftovers(apps, home, &id).unwrap_or_else(failed),
         (Half::Place, Task::Clean { keeps_pulls }) => clean(apps, keeps_pulls).map_or_else(failed, |()| Word::Cleaned),

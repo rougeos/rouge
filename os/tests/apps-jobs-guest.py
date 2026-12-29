@@ -254,13 +254,17 @@ def records_of_apps(s, note, publish, do, install, apps, guard, starts):
     def remove():
         return do("Remove", {"id": RECORDED, "installations": guard(apps().get(RECORDED, {}))})["row"].get("step")
 
+    def read():
+        return s.one("Read", {"id": RECORDED})
+
     published = publish(1, RECORDED)
     fg.as_user(user, f"rm -rf {folder}")
     end = do("Install", install(RECORDED))["row"].get("step")
     first, listed = record(), apps().get(RECORDED, {})
     was = identifiers()
     note("an installed app has its record, with the identifier that List gives", published[0] == 0 and end == "done"
-         and f'id = "{RECORDED}"' in first and 'state = "installed"' in first and len(was) == 1 and listed.get("installation") == was[0], (published, end, first, listed))
+         and f'id = "{RECORDED}"' in first and 'state = "installed"' in first and len(was) == 1 and listed.get("installation") == was[0]
+         and listed.get("has_data") == "no", (published, end, first, listed))
 
     paths = f"{file} $XDG_DATA_HOME/../app.toml"
     tried = starts(RECORDED, f"for f in {paths}; do [ -e $f ] && echo seen $f; done; for f in {paths}; do echo forged > $f; done 2> /dev/null; echo done")[1]
@@ -271,10 +275,12 @@ def records_of_apps(s, note, publish, do, install, apps, guard, starts):
     note("an update keeps the identifier", published[0] == 0 and end == "done" and identifiers() == was, (published, end, record()))
 
     fg.as_user(user, f"mkdir -p {folder}/data; echo mine > {folder}/data/mine")
+    answer = read()
+    note("Read says of the one app that it has data", answer[0].get("app", {}).get("has_data") == "yes" and "kept" not in answer[0], answer)
     end = remove()
     gone, listed = record(), kept().get(RECORDED, {})
     note("a removed app's record says so, and List gives it among the kept ones", end == "done" and 'state = "removed"' in gone and identifiers() == was
-         and [b.get("installation") for b in listed.get("branches", [])] == was and listed.get("name") and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, gone, listed))
+         and [b.get("installation") for b in listed.get("branches", [])] == was and listed.get("name") and listed.get("has_data") == "yes" and read()[0].get("kept", {}).get("has_data") == "yes" and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, gone, listed))
 
     end = do("Install", install(RECORDED))["row"].get("step")
     again = identifiers()
@@ -297,6 +303,9 @@ def records_of_apps(s, note, publish, do, install, apps, guard, starts):
          and apps().get(RECORDED, {}).get("installation") in identifiers() and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, made.state))
     end = remove()
     fg.as_user(user, f"rm -rf {folder}")
+    answer, listed = read(), kept()
+    note("a kept app whose folder the person deleted is gone at once", end == "done" and RECORDED not in listed
+         and (answer[1] or "").endswith(".UnknownApp"), (end, answer, listed))
     s.restart()
 
 

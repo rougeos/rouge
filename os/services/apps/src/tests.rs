@@ -5,6 +5,7 @@
 use crate::apps::Apps;
 use crate::bus::Allowed;
 use crate::callers::{Callers, Who};
+use crate::data::{self, Has};
 use crate::changed;
 use crate::flatpak::arch;
 use crate::flatpak::Half;
@@ -22,6 +23,7 @@ use crate::Service;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -237,7 +239,7 @@ fn account(address: &str) -> Apps {
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     order(&folders, "");
     let rules = rules(&dir);
-    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), person: root().join("none"), account: dir, home: fresh("home"), image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
+    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), person: root().join("none"), account: dir, home: fresh("home"), image: root().join("none"), folders, rules, bus: root().join("none"), place: root().join("none"), helper: built("rouge-apps-names") }
 }
 
 /// The image's order of the sources, which has to be there: its lines.
@@ -2896,6 +2898,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
             Task::Leftovers { id } => format!("leftovers {id}"),
             Task::Clean { keeps_pulls } => format!("clean {keeps_pulls}"),
             Task::Records => "records".into(),
+            Task::Data { .. } => "data".into(),
         };
         // Asked at each start: counted, and not in the list of what a job asks.
         if let Task::Records = task {
@@ -4867,4 +4870,169 @@ fn a_record_is_text_that_reads_back() {
     std::fs::remove_dir_all(apps.account.join(records::COPY_DIR)).unwrap();
     halves::record(&apps, &apps.home).unwrap();
     assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0);
+}
+
+/// The person deleted the folder, then removes the app: nothing of theirs is
+/// there to keep, so no folder is made and none is said as kept.
+#[test]
+fn a_removal_makes_no_folder_that_the_person_deleted() {
+    let (_source, apps) = with_editor();
+    let folder = apps.home.join("apps").join(EDITOR);
+    std::fs::remove_dir_all(&folder).unwrap();
+    remove_editor(&apps);
+    assert!(!folder.exists());
+    assert!(apps.list().unwrap().kept.is_empty());
+}
+
+/// Uninstalled by the `flatpak` command: kept, and an install that the person
+/// makes the same way afterwards is not taken away.
+#[test]
+fn an_app_uninstalled_without_the_service_is_kept() {
+    let (_source, apps) = with_editor();
+    let installed_as = record_of(&apps, EDITOR).unwrap().branches[0].installation.clone();
+    by_hand(&apps, &format!("uninstall --user -y --noninteractive {EDITOR}"));
+    halves::record(&apps, &apps.home).unwrap();
+    let record = record_of(&apps, EDITOR).unwrap();
+    assert_eq!((record.state, record.removed.is_some()), (State::Removed, true));
+    let kept = apps.list().unwrap().kept.remove(0);
+    assert_eq!((kept.id.as_str(), kept.branches[0].installation.as_str()), (EDITOR, installed_as.as_str()));
+    by_hand(&apps, &format!("install --user -y --noninteractive {SOURCE} {EDITOR}"));
+    assert_eq!(halves::record(&apps, &apps.home), Ok(Word::Recorded { is_removed: false }));
+    assert!(installed(&apps).contains(EDITOR));
+}
+
+/// A restored account has its records and not yet its installation, nor the
+/// copy that lies in it: nothing is said to be removed.
+#[test]
+fn a_record_without_its_installation_stays_installed() {
+    let (_source, apps) = with_editor();
+    by_hand(&apps, &format!("uninstall --user -y --noninteractive {EDITOR}"));
+    std::fs::remove_dir_all(apps.account.join(records::COPY_DIR)).unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(record_of(&apps, EDITOR).unwrap().state, State::Installed);
+}
+
+/// A record that cannot be written costs the copy nothing.
+#[test]
+fn a_record_that_cannot_be_written_keeps_its_identifier() {
+    let (_source, apps) = with_editor();
+    let before = records::copy(&apps.account);
+    let folder = apps.home.join("apps").join(EDITOR);
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::os::unix::fs::symlink(fresh("elsewhere"), &folder).unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(records::copy(&apps.account), before);
+}
+
+// ---- whether an app has data (data.rs)
+
+fn data_of(home: &Path, id: &str) -> Has {
+    data::of(home, id, data::LIMITS, Instant::now() + data::LIMITS.time)
+}
+
+#[test]
+fn what_counts_as_an_apps_data() {
+    let home = fresh("data");
+    let at = home.join("apps/a.b.C");
+    assert_eq!(data_of(&home, "a.b.C"), Has::NoFolder);
+    // As an app's folder is after a start in which it saved nothing.
+    sh(&home, "mkdir -p apps/a.b.C/{data,config,.local/state,sandbox,reserved,cache,tmp,home/apps,home/config,home/user}; cd apps/a.b.C; echo r > app.toml; echo i > icon.svg; echo c > cache/c; echo t > tmp/t; mkdir data/empty");
+    assert_eq!(data_of(&home, "a.b.C"), Has::No);
+    for file in ["data/d", "config/c", ".local/state/s", "home/notes", "home/apps/x", "home/config/x", "reserved/r", "data.set-aside", "home/user.set-aside/f"] {
+        sh(&at, &format!("mkdir -p $(dirname {file}); echo x > {file}"));
+        assert_eq!(data_of(&home, "a.b.C"), Has::Yes, "{file}");
+        std::fs::remove_file(at.join(file)).unwrap();
+    }
+    // A folder of its own in its home counts, though empty.
+    std::fs::remove_dir(at.join("home/user.set-aside")).unwrap();
+    assert_eq!(data_of(&home, "a.b.C"), Has::No);
+    std::fs::create_dir(at.join("home/Documents")).unwrap();
+    assert_eq!(data_of(&home, "a.b.C"), Has::Yes);
+}
+
+/// A link is data itself, and what it leads to is never looked at.
+#[test]
+fn the_walk_follows_no_link() {
+    let home = fresh("data-links");
+    sh(&home, "mkdir -p apps elsewhere/data full; echo x > elsewhere/data/f; echo x > full/f");
+    std::os::unix::fs::symlink(home.join("elsewhere"), home.join("apps/a.b.C")).unwrap();
+    assert_eq!(data_of(&home, "a.b.C"), Has::NotKnown);
+    sh(&home, "mkdir -p apps/a.b.D/data");
+    std::os::unix::fs::symlink(home.join("full"), home.join("apps/a.b.D/home")).unwrap();
+    // The link in the home's place: something that is there.
+    assert_eq!(data_of(&home, "a.b.D"), Has::Yes);
+}
+
+#[test]
+fn a_walk_that_reaches_its_end_or_cannot_read_says_not_known() {
+    let home = fresh("data-limits");
+    sh(&home, "mkdir -p apps/a.b.C/data/1/2/3");
+    let limits = |entries, depth| data::Limits { entries, depth, ..data::LIMITS };
+    let end = Instant::now() + Duration::from_secs(60);
+    for (entries, depth, end, has) in [(100, 32, end, Has::No), (2, 32, end, Has::NotKnown), (100, 1, end, Has::NotKnown), (100, 32, Instant::now(), Has::NotKnown)] {
+        assert_eq!(data::of(&home, "a.b.C", limits(entries, depth), end), has, "{entries} {depth}");
+    }
+    let closed = home.join("apps/a.b.C/data");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o0)).unwrap();
+    // Root reads it all the same.
+    if std::fs::read_dir(&closed).is_err() {
+        assert_eq!(data_of(&home, "a.b.C"), Has::NotKnown);
+    }
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(data::of_all(&home, &["../a".to_string(), "..".to_string()].into()).is_empty());
+}
+
+/// A second half of the test's own, at the socket that `apps` asks.
+fn second_half(apps: &mut Apps) {
+    let socket = fresh("sockets").join("place");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    apps.place = socket;
+    let home = apps.home.clone();
+    let other = account("none");
+    std::thread::spawn(move || {
+        for s in listener.incoming() {
+            let _ = halves::answer(&mut s.unwrap(), &other, &home, Half::Place);
+        }
+    });
+}
+
+#[test]
+fn list_and_read_say_whether_there_is_data() {
+    let (_source, mut apps) = with_editor();
+    let has = |apps: &Apps| apps.list().unwrap().apps.remove(0).has_data;
+    // Nobody to ask.
+    assert_eq!(has(&apps), "not-known");
+    second_half(&mut apps);
+    assert_eq!(has(&apps), "no");
+    let folder = apps.home.join("apps").join(EDITOR);
+    sh(&folder, "mkdir data; echo d > data/d");
+    assert_eq!(has(&apps), "yes");
+    let read = apps.read(EDITOR).unwrap();
+    assert_eq!((read.app.map(|a| a.has_data), read.kept), (Some("yes"), None));
+    remove_editor(&apps);
+    let read = apps.read(EDITOR).unwrap();
+    assert_eq!((read.app, read.kept.map(|k| k.has_data)), (None, Some("yes")));
+    assert_eq!(apps.list().unwrap().kept[0].has_data, "yes");
+    assert_eq!(apps.read("org.example.None"), Err(Reason::UnknownApp));
+    // The person deletes the folder: gone, with no start of the service.
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert!(apps.list().unwrap().kept.is_empty());
+    assert_eq!(apps.read(EDITOR), Err(Reason::UnknownApp));
+}
+
+/// More than `List` says are counted, not dropped without a word.
+#[test]
+fn kept_apps_beyond_the_most_are_counted() {
+    let apps = account("none");
+    let mut all = records::All::new();
+    for n in 0..records::KEPT_MAX + 3 {
+        let id = format!("org.example.N{n:03}");
+        std::fs::create_dir_all(apps.home.join("apps").join(&id)).unwrap();
+        all.insert(id.clone(), Record { id, name: None, icon: None, state: State::Removed, removed: Some(1), branches: vec![] });
+    }
+    let dir = apps.account.join(records::COPY_DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("index.json"), serde_json::to_vec(&all).unwrap()).unwrap();
+    let list = apps.list().unwrap();
+    assert_eq!((list.kept.len(), list.kept_left_out), (records::KEPT_MAX, 3));
 }

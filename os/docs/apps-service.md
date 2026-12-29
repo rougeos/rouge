@@ -9,6 +9,7 @@ Four calls change nothing for an app:
 | Call | What it answers | Uses the network |
 | --- | --- | --- |
 | `List()` | the apps installed, and the sources | no |
+| `Read(id)` | one of them, or one removed with its data kept | no |
 | `Look(id, source)` | one app of a source, as it would be installed now | yes |
 | `Access(id)` | what an installed app gets here now, and what it asks for and is refused | no |
 | `About(id)` | who an installed app is from: what the question at its first start says of it | no |
@@ -149,7 +150,17 @@ For an app with `in_image: true`, `update` is true only when the source has some
 
 **`installation`** is made at the install, stays through updates, and is another one after a reinstall. An app that was installed from a terminal has one too. Give it back to `Update` and `Remove` as it is, and do not keep it: it can change without a reinstall when an account is restored or copied to another disk, and changes once when the record of an app that was there before records is made. The answer is then `Changed`: read `List` again. It is in the app's record, `~/apps/<id>/app.toml`.
 
-**`kept`** beside `apps` has the apps that were removed and whose data is kept: `id`, `name`, `icon` (the path of the file kept in the app's folder), `removed`, and `branches`, each with its `branch`, `source` and `installation` as they were. An app that is installed again is in `apps` and not here. It does not say yet whether there is data, and a folder that the person deletes leaves this list at the service's next start.
+**`kept`** beside `apps` has the apps that were removed and whose data is kept: `id`, `name`, `icon` (the path of the file kept in the app's folder), `removed`, `has_data`, and `branches`, each with its `branch`, `source` and `installation` as they were. An app that is installed again is in `apps` and not here. An app that was uninstalled without the service (the `flatpak` command) comes into the list at the service's next start. At most 200 are given; `kept_left_out` says how many more there are, and `Read` answers about each.
+
+**`has_data`**, of an installed and of a kept app, is about its folder `~/apps/<id>` alone:
+
+- `yes`: something is in it besides the record, the kept picture, `cache`, `tmp`, folders with no file beneath them, and the empty folders `apps`, `config` and `user` in the app's home. An empty folder of its own in that home counts.
+- `no`: nothing of that, or there is no folder.
+- `not-known`: it could not be read, the folder is a link, the walk came to its end (20,000 entries an app, 32 folders deep, 2 seconds for one answer), or `rouge-apps-place` was busy putting an app in place. Never take it for `no`.
+
+No link is followed. The service does not see `~/apps`; it asks `rouge-apps-place`, which reads names and kinds only.
+
+**`Read(id)`** reads one app now: `app`, as in `List`, when it is installed, or `kept` when it was removed and its data is kept. `UnknownApp` when it is neither, also once a kept app's folder is deleted.
 
 Only Flatpak apps are listed. Files, Settings and the other parts of the desktop are not.
 
