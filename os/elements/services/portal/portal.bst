@@ -63,6 +63,9 @@ sources:
   path: files/services/portal/rouge-portals.conf
   directory: image
 - kind: local
+  path: files/services/portal/50-rouge-one-command.conf
+  directory: image
+- kind: local
   path: files/license-texts/collect
   directory: license-texts
 - kind: local
@@ -102,6 +105,7 @@ config:
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" desktop/portal/target/release/rouge-portal desktop/portal/target/release/rouge-gtk-style desktop/portal/target/release/rouge-portal-notices
   - install -Dm644 -t "%{install-root}%{userunitdir}" desktop/portal/units/rouge-portal.service desktop/portal/units/rouge-portal-gtk-style.service desktop/portal/units/rouge-portal-gtk-style.path desktop/portal/units/rouge-portal-notices.service desktop/portal/units/rouge-portal-notices.socket
+  - install -Dm644 image/50-rouge-one-command.conf "%{install-root}%{userunitdir}/rouge-portal.service.d/50-rouge-one-command.conf"
   - install -d "%{install-root}%{userunitdir}/graphical-session.target.wants"
   - ln -s ../rouge-portal.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal.service"
   - ln -s ../rouge-portal-gtk-style.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-gtk-style.service"

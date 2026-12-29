@@ -55,8 +55,11 @@ def no_desktop():
 
 
 def unasked_frozen():
-    """Whether their app is frozen; None where it has no process."""
-    uid = pwd.getpwnam(NOBODY).pw_uid
+    """Whether their app is frozen; None where it has no process, or before they have an account."""
+    try:
+        uid = pwd.getpwnam(NOBODY).pw_uid
+    except KeyError:
+        return None
     group = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{unit('Nobody')}"
     try:
         with open(f"{group}/cgroup.freeze") as f:
