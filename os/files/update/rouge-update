@@ -1172,10 +1172,11 @@ def odd_entries(folder):
 
 
 def empty_and_spare(folder, name):
-    """Whether our entry `name` of the loader's folder holds nothing and is
-    surely neither the running version's nor the kept one's: other entries of
-    ours name the version that runs and one more. An empty file names none,
-    so with fewer it may be either's, and stays."""
+    """Whether our entry `name` of the loader's folder holds nothing and may
+    go: another entry of ours names the version that runs. An empty file
+    starts nothing and says nothing, so nothing is lost with it, even where it
+    was the kept version's (what a power cut can leave); left there, no update
+    and no going back would come until a person stepped in."""
     if folder != ENTRIES:
         return False  # a staged one goes at the next start
     try:
@@ -1186,7 +1187,25 @@ def empty_and_spare(folder, name):
         running = running_files()
     except (OSError, ValueError):
         return False
-    return running in named and len(named) >= 2
+    return running in named
+
+
+NO_KEPT = ("The start entry of the previous version was empty and was moved aside: going back is not possible until "
+           "the next update has come.")
+
+
+def no_kept_note():
+    """NO_KEPT where an empty entry of ours lies aside and the loader's
+    entries name no second version any more, else None."""
+    aside = os.path.join(os.path.dirname(ENTRIES), ASIDE)
+    try:
+        empty = any(n.lower().startswith("bootc_") and not os.path.getsize(os.path.join(aside, n))
+                    for n in os.listdir(aside))
+        if not empty or len({e["files"] for e in boot_entries(ENTRIES)}) >= 2:
+            return None
+    except OSError:
+        return None
+    return NO_KEPT
 
 
 def set_aside_entries():
@@ -1218,6 +1237,9 @@ def set_aside_entries():
             what = "an empty start entry" if ours else "not a start entry of this system"
             say(4, f"{text(name)} in {folder} is {what} and kept the system's state from being read; it was moved "
                    f"to {aside}, nothing was deleted")
+    note = moved and no_kept_note()
+    if note:
+        say(4, note)
     return moved
 
 
@@ -3151,7 +3173,8 @@ def run_back(records=None):
         rec, unwritten = None, str(e)[:TEXT_MAX]
     said = decide_back(dep, queued, rec["set_aside"] if rec else None, rec.get("also_set_aside", ()) if rec else ())
     if said:
-        raise Stop(*said)
+        note = dep["kept"] is None and no_kept_note()
+        raise Stop(said[0], f"{said[1]}\n{note}" if note else said[1])
     r, s, k = dep["running"], dep["staged"], dep["kept"]
     ready_bundle(k)
     if rec is not None:
@@ -3477,9 +3500,10 @@ def run_status(as_json, busy, records=None):
                     boot=boot_bundle(),
                     withdrawal=withdrawal_shown((dep["running"] or {}).get("files")))
     print(json.dumps(v, indent=1, sort_keys=True) if as_json else status_text(v), flush=True)
-    moved = None if as_json else aside_line()
-    if moved:
-        print(moved, flush=True)
+    if not as_json:
+        for line in (aside_line(), no_kept_note()):
+            if line:
+                print(line, flush=True)
 
 
 def lock_busy(path):

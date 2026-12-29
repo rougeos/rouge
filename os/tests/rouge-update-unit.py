@@ -3618,8 +3618,9 @@ def self_test_strangers(check):
 
 
 def self_test_empty_entries(check):
-    """An empty entry of ours: moved only when it is surely neither the
-    running version's nor the kept one's; and what status says of those moved."""
+    """An empty entry of ours: moved once another names the version that runs;
+    what status says of those moved, and `back` where no second version is
+    left."""
     import contextlib
     import tempfile
     run, kept = "a" * 128, "b" * 128
@@ -3627,12 +3628,12 @@ def self_test_empty_entries(check):
     def entry(files):
         return f"title x\nversion 1\nuki /EFI/Linux/bootc/bootc_composefs-{files}.efi\n"
 
-    for what, there, odd, answers, gone in (
-            ("beside the running and the kept one", [run, kept], "", False, True),
-            ("beside the running one only (it may be the kept one's)", [run], "", False, False),
-            ("beside the kept one only (it may be the running one's)", [kept], "", False, False),
-            ("with one byte in it", [run, kept], "x", False, False),
-            ("where bootc answers", [run, kept], "", True, False)):
+    for what, there, odd, answers, gone, noted in (
+            ("beside the running and the kept one", [run, kept], "", False, True, False),
+            ("beside the running one only", [run], "", False, True, True),
+            ("beside the kept one only (it may be the running one's)", [kept], "", False, False, False),
+            ("with one byte in it", [run, kept], "x", False, False, False),
+            ("where bootc answers", [run, kept], "", True, False, False)):
         with tempfile.TemporaryDirectory() as d:
             entries = os.path.join(d, "entries")
             os.mkdir(entries)
@@ -3652,12 +3653,28 @@ def self_test_empty_entries(check):
             try:
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     _ok(bootc_status)
-                    line = aside_line()
+                    line, note = aside_line(), no_kept_note()
                 check(f"empty entry {what}: {'moved' if gone else 'left'}",
                       lambda: os.path.exists(empty) != gone)
                 check(f"empty entry {what}: status {'names it' if gone else 'says nothing'}",
                       lambda: (line is not None and line.endswith(": bootc_x-9.conf")
                                and os.path.join(d, "entries.aside") in line) if gone else line is None)
+                check(f"empty entry {what}: {'says no going back until an update' if noted else 'no such word'}",
+                      lambda: note == (NO_KEPT if noted else None))
+                if noted:
+                    status = {"status": {"booted": {"image": {"imageDigest": "sha256:" + "c" * 64},
+                                                    "composefs": {"verity": run}}}}
+                    globals()["bounded"] = lambda *a, **k: (0, json.dumps(status).encode(), b"")
+
+                    class Records_:
+                        def write(self, rec):
+                            pass
+
+                    Records_.read = lambda self: (empty_record(), None)
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        said = _err(lambda: run_back(Records_()))
+                    check("empty entry: back with one entry left answers in our words",
+                          lambda: said == "There is no previous version on this computer to go back to.\n" + NO_KEPT)
             finally:
                 globals().update(was)
 
