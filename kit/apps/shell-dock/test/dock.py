@@ -22,6 +22,9 @@
   is moved and closed so by the pointer alone (T1680);
 - Move Window in the menu moves the window of one that does not answer, by the keys, and Escape puts it back;
   meanwhile a status for a screen reader says so, and which keys end it (T2456);
+- while Option is held, Quit is Force Quit (T2541): as it goes down and up with the menu open, and as the menu
+  opens with it down; a screen reader is told of it on the row with the keys. Force Quit ends every unit of the
+  app and asks no window, also of one that has its question of unsaved work open, or no window;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
   or Dismiss is picked in its menu; so is one whose start is refused, which never gets a unit;
 - one that the question of its first start kept closed says why, and nothing where the person closed that;
@@ -1169,12 +1172,128 @@ def quits():
         manager.stop()
 
 
+ALT, END, ENTER = 56, 107, 28
+
+
+def forces():
+    """Force Quit in Quit's place while Option is held (T2541)."""
+    if FAKE_UNITS is None:
+        check("dock.option", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
+        return
+    CHAT, CHAT_STARTED, MAIL_STARTED, HELPER = "org.example.Chat", "9" * 32, "7" * 32, "e" * 32
+    helper_unit = f"app-flatpak-{NOTES}-4242.scope"
+    manager, d = Manager(FAKE_UNITS), None
+    closes = lambda window: int(window.say("pings").split()[3])  # noqa: E731
+    row = lambda id: d.node(f"dock-{id}-place-menu-quit") or {}  # noqa: E731
+    says = lambda id, label: bool(wait_for(lambda: row(id).get("label") == label, 5, 0.02))  # noqa: E731
+    size = lambda id: (d.node(f"dock-{id}-place-menu") or {}).get("bounds")  # noqa: E731
+
+    def helper(active):
+        manager.step({"unit": helper_unit, "active": active, "sub": "running" if active == "active" else "dead", "start": HELPER, "job": 0, "result": "success", "code": 0, "status": 0})
+
+    def choose(id):
+        """With Option held, a press of the pointer on the row: what it said at the press."""
+        d.key(ALT, "press")
+        shown = says(id, "Force Quit")
+        d.press(f"{id}-place-menu-quit")
+        wait_for(lambda: d.node(f"dock-{id}-place-menu") is None, 5, 0.02)
+        d.key(ALT, "release")
+        return shown
+
+    try:
+        for id, start in ((NOTES, STARTED), (CHAT, CHAT_STARTED), (MAIL, MAIL_STARTED)):
+            manager.tells(id, start)
+        helper("active")
+        assistive(True)
+        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
+        d.install(CHAT, "Chat")
+        d.is_there()
+        wait_for(lambda: d.row() == KEPT, 10)
+
+        # One that ignores a request to close, and has a process beside it in a unit of its own.
+        notes = d.open(NOTES)
+        d.comes(NOTES, "Running")
+        d.menu(NOTES)
+        was = (says(NOTES, "Quit"), size(NOTES))
+        d.key(ALT, "press")
+        held = (says(NOTES, "Force Quit"), size(NOTES))
+        d.key(ALT, "release")
+        let_go = (says(NOTES, "Quit"), size(NOTES))
+        check("dock.option-changes-quit-while-the-menu-is-open", was[0] and held[0] and let_go[0] and was[1] == held[1] == let_go[1], {"before": was, "held": held, "let_go": let_go})
+        d.away(NOTES)
+        d.key(ALT, "press")
+        d.menu(NOTES)
+        opened = says(NOTES, "Force Quit")
+        d.key(ALT, "release")
+        after = says(NOTES, "Quit")
+        check("dock.option-held-as-the-menu-opens", opened and after, {"opened_with_it": opened, "after_it": after, "row": row(NOTES).get("label")})
+        d.away(NOTES)
+
+        d.menu(NOTES)
+        d.key(END)
+        client = Client(d.pid())
+        focused = lambda: [n["name"] for n in client.walk() if 12 in n["states"]]  # noqa: E731
+        on_quit = bool(wait_for(lambda: focused()[-1:] == ["Quit"], 5))
+        with client.events() as ev:
+            d.key(ALT, "press")
+            on_force = bool(wait_for(lambda: focused()[-1:] == ["Force Quit"], 5))
+            time.sleep(0.5)
+        told = [line for line in ev.lines if "accessible-name" in line]
+        check("dock.option-is-heard-on-the-row-with-the-keys", on_quit and on_force and bool(told), {"on_quit": on_quit, "on_force_quit": on_force, "told": told[:3], "focused": focused()})
+        d.key(ALT, "release")
+        d.away(NOTES)
+
+        d.menu(NOTES)
+        shown = choose(NOTES)
+        both = manager.hears(STARTED), manager.hears(HELPER)
+        time.sleep(0.5)
+        check("dock.force-quit-under-option-asks-no-window", shown and both[0] and closes(notes) == 0, {"shown": shown, "asked_to_close": closes(notes), "the_manager_was_told": manager.called})
+        check("dock.force-quit-ends-every-unit-of-the-app", all(both), {"app": both[0], "beside_it": both[1], "the_manager_was_told": manager.called})
+        notes.close()
+        helper("inactive")
+        manager.tells(NOTES, STARTED, "inactive")
+
+        # One with a question of unsaved work open: ended, with nothing asked.
+        mail = d.open(MAIL)
+        d.comes(MAIL, "Running")
+        before = {w["id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"]}
+        mail.say("d open question 120 80 cc2222 over=main")
+        asking = wait_for(lambda: {w["id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"]} - before, 5, 0.02)
+        d.menu(MAIL)
+        shown = choose(MAIL)
+        ended = manager.hears(MAIL_STARTED)
+        check("dock.force-quit-with-a-question-open", bool(asking) and shown and ended and closes(mail) == 0, {"asking": bool(asking), "shown": shown, "ended": ended, "asked_to_close": closes(mail)})
+        mail.close()
+
+        # One with no window, by the keys.
+        chat = d.open(CHAT)
+        d.comes(CHAT, "Running")
+        chat.say("drop-main")
+        wait_for(lambda: not [w for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == CHAT], 5)
+        d.menu(CHAT)
+        quit_first = says(CHAT, "Quit")
+        d.key(END)
+        d.key(ALT, "press")
+        shown = says(CHAT, "Force Quit")
+        d.key(ENTER)
+        d.key(ALT, "release")
+        ended = manager.hears(CHAT_STARTED)
+        check("dock.force-quit-of-an-app-with-no-window-by-the-keys", quit_first and shown and ended, {"quit_first": quit_first, "shown": shown, "ended": ended})
+    except (LookupError, RuntimeError) as e:
+        check("dock.option.run", False, {"error": str(e)})
+    finally:
+        if d is not None:
+            d.stop("forces")
+        assistive(False)
+        manager.stop()
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} dock: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits):
+    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits, forces):
         part()
     return len(failures)
 

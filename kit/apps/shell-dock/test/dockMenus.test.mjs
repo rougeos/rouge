@@ -78,3 +78,10 @@ test("a long name is cut in its middle, by whole characters", () => {
   assert.equal(Array.from(row.label).length, 60);
   assert.ok(row.label.startsWith("aaa") && row.label.endsWith("a😀.pdf") && row.label.includes("…"));
 });
+
+test("Quit has Force Quit as its alternate (T2541)", () => {
+  const quit = appMenu({ name: "Notes", isKept: true, isSystem: false, windows: [] }, "running").at(-1);
+  assert.equal(quit.value, "quit");
+  assert.equal(quit.alternate.value, "quitByForce");
+  assert.equal(quit.alternate.isDestructive, true);
+});

@@ -1,7 +1,8 @@
 // What a secondary press on an app in the dock offers, and the words for how the app is (T780): its
 // windows, each brought forward by its line, the one in front checked and a minimized one named as such.
 // Move Window is for the one used last, also of an app that does not answer (T2456, D202).
-// Quit is the last line of one that runs (T2501), as far from the others as it can be. With no window there is
+// Quit is the last line of one that runs (T2501), as far from the others as it can be, and Force Quit while
+// Option is held (T2541). With no window there is
 // none for a part of the system: such a one goes on unseen by design (D85, D225).
 // One that is slow to open, does not answer or ended by a fault says so in its menu's first line. And
 // what a folder offers, and lists where it is shown as a menu (T774); and the dock's own menu.
@@ -36,7 +37,7 @@ const TITLE_MAX = 60;
 export function appMenu({ name, isKept, isSystem, windows }: Pick<DockApp, "name" | "isKept" | "isSystem" | "windows">, condition: DockCondition): MenuEntry[] {
   const kept: MenuEntry[] = [{ separator: true }, { value: "keep", label: t`Keep in Dock`, isChecked: isKept }];
   const move: MenuEntry[] = windows.some(canMove) ? [{ value: "move", label: t`Move Window` }] : [];
-  const quit: MenuEntry[] = windows.length > 0 || !isSystem ? [{ separator: true }, { value: "quit", label: t`Quit` }] : [];
+  const quit: MenuEntry[] = windows.length > 0 || !isSystem ? [{ separator: true }, { value: "quit", label: t`Quit`, alternate: { value: "quitByForce", label: t`Force Quit`, isDestructive: true } }] : [];
   if (condition === "running" && windows.length > 0) {
     const lines = windows.map((window): MenuEntry => ({ value: `${WINDOW_VALUE}${window.window}`, label: lineOfWindow(window, name), isChecked: window.isInFront }));
     return [...lines, ...(move.length > 0 ? [{ separator: true } as const, ...move] : []), ...kept, ...quit];
