@@ -106,6 +106,26 @@ impl Kernel for Real {
         read_bounded(&format!("/proc/{pid}/mountinfo"), max)
     }
 
+    fn read_info(&self, pid: i32, max: usize) -> io::Result<Vec<u8>> {
+        use std::os::unix::fs::OpenOptionsExt;
+        // `root` is the kernel's link to the process's own root; the file under
+        // it is taken only where it is one itself, so that nothing there can
+        // point out of that root or hold this thread.
+        let f = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(format!("/proc/{pid}/root/.flatpak-info"))?;
+        if !f.metadata()?.is_file() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "not a file"));
+        }
+        let mut buf = Vec::with_capacity(512);
+        f.take((max as u64).saturating_add(1)).read_to_end(&mut buf)?;
+        if buf.len() > max {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "longer than the bound"));
+        }
+        Ok(buf)
+    }
+
     fn cgroup_id(&self, path: &str) -> io::Result<u64> {
         use std::os::unix::fs::MetadataExt;
         let root = std::fs::symlink_metadata("/sys/fs/cgroup")?;

@@ -25,6 +25,7 @@ struct Fake {
     cgroup: io::Result<Vec<u8>>,
     ids: HashMap<String, u64>,
     mounts: io::Result<Vec<u8>>,
+    info_file: Option<Vec<u8>>,
     calls: RefCell<Vec<String>>,
     max_asked: RefCell<Option<usize>>,
 }
@@ -36,7 +37,7 @@ fn e(code: i32) -> io::Error {
 impl Fake {
     fn new(infos: Vec<io::Result<Info>>, cgroup: &str) -> Fake {
         let ids = [(APP, 10u64), (OTHER, 11), ("/system.slice/foo.service", 12)].iter().map(|(p, i)| (p.to_string(), *i)).collect();
-        Fake { infos: RefCell::new(infos), cgroup: Ok(format!("0::{cgroup}\n").into_bytes()), ids, mounts: Ok(HOST_MOUNTS.into()), calls: RefCell::default(), max_asked: RefCell::default() }
+        Fake { infos: RefCell::new(infos), cgroup: Ok(format!("0::{cgroup}\n").into_bytes()), ids, mounts: Ok(HOST_MOUNTS.into()), info_file: None, calls: RefCell::default(), max_asked: RefCell::default() }
     }
 }
 
@@ -67,6 +68,9 @@ impl Kernel for Fake {
             Ok(b) => Ok(b.clone()),
             Err(x) => Err(e(x.raw_os_error().unwrap_or(libc::EIO))),
         }
+    }
+    fn read_info(&self, _: i32, _: usize) -> io::Result<Vec<u8>> {
+        self.info_file.clone().ok_or_else(|| e(libc::ENOENT))
     }
     fn cgroup_id(&self, path: &str) -> io::Result<u64> {
         self.calls.borrow_mut().push(format!("id {path}"));
@@ -106,6 +110,30 @@ fn a_process_by_its_number_has_both_signs_checked() {
     assert_eq!(r.reason(), "in an app's sandbox and in no app's scope");
     // Ended before it was looked at.
     assert!(crate::of_pidfd(&Fake::new(vec![], APP), Ok(()), Ok(())).is_err());
+}
+
+// What polkit names for a sandboxed app is its bus proxy: in the app's scope,
+// with the app's file in its root and no mount. Taken for a process named by
+// number alone, and only where the file names the scope's app.
+#[test]
+fn an_apps_bus_proxy_is_the_app_when_named_by_number() {
+    const SCOPE: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-org.example.Editor-7.scope";
+    let k = |file: Option<&str>| {
+        let mut k = Fake::new((0..8).map(|_| info(4242, 1000, 10)).collect(), SCOPE);
+        k.ids.insert(SCOPE.into(), 10);
+        k.info_file = file.map(Into::into);
+        k
+    };
+    let its = "[Application]\nname=org.example.Editor\nruntime=x\n\n[Instance]\n";
+    let c = crate::of_pidfd(&k(Some(its)), Ok(()), Ok(())).unwrap();
+    assert_eq!(c.class(), "sandbox");
+    // A socket's caller is judged as before.
+    assert!(crate::confirm(&k(Some(its)), Ok(()), &c).is_err());
+    for other in [None, Some(""), Some("name=org.example.Editor\n"), Some("[Application]\nname=org.example.Other\n"),
+                  Some("[Application]\nruntime=x\n[Instance]\nname=org.example.Editor\n")] {
+        let r = crate::of_pidfd(&k(other), Ok(()), Ok(())).unwrap_err();
+        assert_eq!(r.reason(), "in an app's scope and in no app's sandbox", "{other:?}");
+    }
 }
 
 // Row 1. A process number reused before it is named (T113, Astra 6.3): the

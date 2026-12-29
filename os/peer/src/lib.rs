@@ -125,6 +125,8 @@ pub const CGROUP_MAX: usize = 4096;
 
 /// The longest `/proc/PID/mountinfo` read; a real one is 10 to 20 KB.
 pub const MOUNTS_MAX: usize = 1 << 20;
+/// The most of an app's `.flatpak-info` that is read.
+const INFO_MAX: usize = 64 * 1024;
 
 /// A checked caller. Made only by [`caller`]: a service cannot make one
 /// from a number it read somewhere else, so it cannot take a [`Slot`] for a
@@ -234,6 +236,13 @@ pub fn caller(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
 /// it here. The number is turned into a descriptor first, and everything is read
 /// while that descriptor still names the same process. The one who told the
 /// number is what says that it is this process.
+///
+/// One more is taken than by [`caller`]: what polkit names for a sandboxed
+/// app's call is the app's bus proxy. It is in the app's scope, and Flatpak
+/// gives it `/.flatpak-info` as a file in its root and not as a mount. So in an
+/// app's scope, with no mount, that file is read and has to name the same app.
+/// This needs a caller that may look into the process (root with
+/// `CAP_SYS_PTRACE`).
 pub fn process(pid: u32) -> Result<Caller, Refused> {
     let pidfd = sys::pidfd_open(pid).map_err(|e| refuse(format!("the process has ended or cannot be seen ({e})")))?;
     of_pidfd(&sys::Real, pidfd.try_clone(), Ok(pidfd))
@@ -243,7 +252,7 @@ pub(crate) fn of_pidfd<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, again: io:
     let pidfd = pidfd.map_err(|e| refuse(format!("no descriptor of the process ({e})")))?;
     let a = k.info(&pidfd).map_err(|e| refuse(format!("the process has ended or cannot be seen ({e})")))?;
     let c = decide(k, Ok(Cred { uid: a.euid, pid: a.pid }), Ok(pidfd))?;
-    confirm(k, again, &c)?;
+    confirm_as(k, again, &c, true)?;
     Ok(c)
 }
 
@@ -291,6 +300,10 @@ pub(crate) trait Kernel {
     fn read_cgroup(&self, pid: i32, max: usize) -> io::Result<Vec<u8>>;
     /// `/proc/PID/mountinfo`, at most `max` bytes (an error if longer).
     fn read_mounts(&self, pid: i32, max: usize) -> io::Result<Vec<u8>>;
+    /// `/proc/PID/root/.flatpak-info`, a file and no link, at most `max` bytes.
+    fn read_info(&self, _pid: i32, _max: usize) -> io::Result<Vec<u8>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
     /// The ID of the control group at `path` (its inode in cgroupfs).
     fn cgroup_id(&self, path: &str) -> io::Result<u64>;
 }
@@ -343,6 +356,19 @@ fn group_of<K: Kernel>(k: &K, pidfd: &K::Pidfd, a: Info) -> Result<String, Refus
 /// first check found; one without the other is refused. The pidfd is asked
 /// for again (it is of the process that connected, whenever it is asked).
 pub(crate) fn confirm<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, c: &Caller) -> Result<(), Refused> {
+    confirm_as(k, pidfd, c, false)
+}
+
+/// Whether `list`, a `.flatpak-info`, is the app `id`'s: the `name` of its
+/// `[Application]` part.
+fn names_app(list: &[u8], id: &str) -> bool {
+    let Ok(text) = std::str::from_utf8(list) else { return false };
+    let mut lines = text.lines().skip_while(|l| *l != "[Application]").skip(1).take_while(|l| !l.starts_with('['));
+    lines.find_map(|l| l.strip_prefix("name=")) == Some(id)
+}
+
+/// [`confirm`]; with `may_be_proxy`, also the bus proxy of an app (see [`process`]).
+fn confirm_as<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, c: &Caller, may_be_proxy: bool) -> Result<(), Refused> {
     let pidfd = pidfd.map_err(|e| refuse(format!("the kernel gave no pidfd for the peer ({e})")))?;
     let a = k.info(&pidfd).map_err(|e| refuse(format!("the caller has ended or cannot be seen ({e})")))?;
     if a.pid <= 0 || a.euid != c.uid {
@@ -355,7 +381,16 @@ pub(crate) fn confirm<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, c: &Caller)
     if (b.pid, b.euid) != (a.pid, a.euid) {
         return Err(refuse("the caller changed while it was checked"));
     }
+    let is_proxy = || match &c.kind {
+        Kind::User { sandbox: Sandbox::Flatpak { app_id } } if may_be_proxy => {
+            let named = k.read_info(a.pid, INFO_MAX).is_ok_and(|text| names_app(&text, app_id));
+            // Read by number too.
+            named && k.info(&pidfd).is_ok_and(|b| (b.pid, b.euid) == (a.pid, a.euid))
+        }
+        _ => false,
+    };
     match (c.is_sandboxed(), mark) {
+        (true, false) if is_proxy() => Ok(()),
         (true, false) => Err(refuse("in an app's scope and in no app's sandbox")),
         (false, true) => Err(refuse("in an app's sandbox and in no app's scope")),
         _ => Ok(()),

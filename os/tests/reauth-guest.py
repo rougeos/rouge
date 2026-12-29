@@ -273,6 +273,17 @@ def run():
         """A person's app may ask again 5 s after a question of its ended without a yes."""
         time.sleep(6)
 
+    # What polkit names for the app's call: its bus proxy.
+    hold = Asking(p.A, ACTION)
+    a.hears(0, limit=30, say="ask")
+    for pid in out(f"pgrep -u {uid} -f xdg-dbus-proxy").split():
+        fact("reauth: a bus proxy of the person's: group, mount of the mark, file of the mark",
+             out(f"cat /proc/{pid}/cgroup; grep -c ' /.flatpak-info ' /proc/{pid}/mountinfo; "
+                 f"stat -c '%F %s' /proc/{pid}/root/.flatpak-info; grep -m3 -E '^\\[|^name=' /proc/{pid}/root/.flatpak-info"))
+    out(person(p.A, f"flatpak kill {APP}") + " 2>&1")
+    hold.ended()
+    pause()
+
     # Yes.
     it, n = asks("yes")
     line = a.hears(n, limit=30, say="ask").get("heard", {})
