@@ -132,6 +132,8 @@ CHECKS = [
           linux="needs Linux (seal-image refuses a Mac's architecture)"),
     # The comparison of a unit's locks with its process (test G22, T1692).
     check("self-test of os/tests/unit-locks-guest.py", PY + ["os/tests/test_unit_locks.py"]),
+    # The wait that the scripts inside a test's machine share (T2587).
+    check("self-test of os/tests/guest_lib.py's wait", PY + ["os/tests/test_guest_lib.py"]),
     # A wait takes the attempt asked for, and says when a rerun was never
     # queued (T2110), over recorded answers.
     check("self-test of os/tools/ci-wait", PY + ["os/tools/ci-wait", "self-test"]),
