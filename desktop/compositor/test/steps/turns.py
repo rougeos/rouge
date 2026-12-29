@@ -76,7 +76,7 @@ def in_order(hc, path, ctl, say):
 
         def shown():
             rows = hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2]
-            seen[:] = [hc.pixel(rows, at["x"] + 100, at["y"] + 75)]
+            seen[:] = [hc.pixel(rows, at["x"] + 30, at["y"] + 30)]  # (away from the pointer in the middle)
             return hc.close(seen[0], color)
         last = hc.wait_for(shown)
         end = time.monotonic() + 10
