@@ -159,7 +159,8 @@ for that app (D454): the word `reached` in
   such an app runs, and then looks once a second.
 - **Not reached:** a device that uses an `fe80::` address; a second person's app
   on a port that another person's already has; a server that waits for data
-  before it takes a connection (`TCP_DEFER_ACCEPT`).
+  before it takes a connection (`TCP_DEFER_ACCEPT`), or that writes and closes at
+  once: who took the connection can then no longer be told, so it is refused.
 - **A port is the computer's too.** While it is offered, a program of the
   computer's gets it on the loopback and on other addresses, but cannot take it
   on all addresses at once.
