@@ -46,6 +46,13 @@ const Failed = tiwi.text`
   whitespace-normal
 `;
 
+// Read by assistive technology alone: a status is announced as it is added.
+const Said = tiwi.view`
+  absolute
+  w-px
+  h-px
+`;
+
 //
 // Component.
 //
@@ -68,6 +75,8 @@ export const MemoryQuestionDialog: FC<MemoryQuestionDialogProps> = props => {
   return (
     <Dialog title={t`Your Computer Is Out of Memory`} description={description} confirmLabel={t`Resume`} isWide shouldFocusButtons hasOwnSurface testID="memory-question" onConfirm={onResume}>
       <Lists role="none">
+        {apps.map(({ id, name, isEnding }) => (isEnding ? <Said key={id} role="status" aria-label={t`Quitting ${name}…`} /> : undefined))}
+        {stage !== "asking" ? <Said key={stage} role="status" aria-label={description} /> : undefined}
         {apps.length > 0 ? (
           <Section>
             {apps.map(app => <PausedAppRow key={app.id} app={app} onEnd={onEnd} />)}

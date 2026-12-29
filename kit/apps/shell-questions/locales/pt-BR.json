@@ -70,7 +70,7 @@
     "rgmciOxW": {
       "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
       "where": [
-        "src/memoryQuestionDialog.tsx:58"
+        "src/memoryQuestionDialog.tsx:66"
       ],
       "state": "draft",
       "translation": "Tudo está em pausa e nada foi perdido. Só as outras pessoas com a sessão iniciada podem encerrar o que ocupa a memória."
@@ -78,7 +78,7 @@
     "pkj3YOIX": {
       "source": "That was not enough. Force quit one more app to make room. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:60"
+        "src/memoryQuestionDialog.tsx:68"
       ],
       "state": "draft",
       "translation": "Não foi suficiente. Force o encerramento de mais um app para liberar memória. O que você não salvou nele será perdido."
@@ -86,7 +86,7 @@
     "tNVCsSor": {
       "source": "There is room again. Resume, or force quit one more app. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:62"
+        "src/memoryQuestionDialog.tsx:70"
       ],
       "state": "draft",
       "translation": "Há memória de novo. Retome ou force o encerramento de mais um app. O que você não salvou nele será perdido."
@@ -94,7 +94,7 @@
     "tclnygJU": {
       "source": "Everything is paused, and nothing is lost. Force quit an app to make room. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:64"
+        "src/memoryQuestionDialog.tsx:72"
       ],
       "state": "draft",
       "translation": "Tudo está em pausa e nada foi perdido. Force o encerramento de um app para liberar memória. O que você não salvou nele será perdido."
@@ -102,7 +102,7 @@
     "2tZi7uqd": {
       "source": "Your Computer Is Out of Memory",
       "where": [
-        "src/memoryQuestionDialog.tsx:68"
+        "src/memoryQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "O computador está sem memória"
@@ -110,15 +110,23 @@
     "v39wLoyT": {
       "source": "Resume",
       "where": [
-        "src/memoryQuestionDialog.tsx:68"
+        "src/memoryQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "Retomar"
     },
+    "ewJdeArt": {
+      "source": "Quitting {$name}…",
+      "where": [
+        "src/memoryQuestionDialog.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "Encerrando {$name}…"
+    },
     "wRGlSCzP": {
       "source": "Other People’s Apps",
       "where": [
-        "src/memoryQuestionDialog.tsx:77"
+        "src/memoryQuestionDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "Apps de outras pessoas"
@@ -126,7 +134,7 @@
     "FNg0Ra4j": {
       "source": "Only they can quit them.",
       "where": [
-        "src/memoryQuestionDialog.tsx:77"
+        "src/memoryQuestionDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "Só elas podem encerrá-los."
@@ -134,7 +142,7 @@
     "OJhdWWEF": {
       "source": "That did not work. Try again.",
       "where": [
-        "src/memoryQuestionDialog.tsx:80"
+        "src/memoryQuestionDialog.tsx:90"
       ],
       "state": "draft",
       "translation": "Não funcionou. Tente novamente."
@@ -148,7 +156,7 @@
         "other": "{$windowCount} windows"
       },
       "where": [
-        "src/pausedAppRow.tsx:41"
+        "src/pausedAppRow.tsx:37"
       ],
       "state": "draft",
       "translation": {
@@ -163,7 +171,7 @@
     "Jsx3fZup": {
       "source": "In the background",
       "where": [
-        "src/pausedAppRow.tsx:41"
+        "src/pausedAppRow.tsx:37"
       ],
       "state": "draft",
       "translation": "Em segundo plano"
@@ -171,7 +179,7 @@
     "6rfFGff3": {
       "source": "Quitting…",
       "where": [
-        "src/pausedAppRow.tsx:42"
+        "src/pausedAppRow.tsx:38"
       ],
       "state": "draft",
       "translation": "Encerrando…"
@@ -179,15 +187,23 @@
     "5gOw-DZl": {
       "source": "Force Quit {$name}",
       "where": [
-        "src/pausedAppRow.tsx:47"
+        "src/pausedAppRow.tsx:49"
       ],
       "state": "draft",
       "translation": "Forçar encerramento de {$name}"
     },
+    "wP70B1Vi": {
+      "source": "{$detail}, {$value}",
+      "where": [
+        "src/pausedAppRow.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "{$detail}, {$value}"
+    },
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/pausedAppRow.tsx:47"
+        "src/pausedAppRow.tsx:49"
       ],
       "state": "draft",
       "translation": "Forçar encerramento"

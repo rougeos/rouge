@@ -70,7 +70,7 @@
     "rgmciOxW": {
       "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
       "where": [
-        "src/memoryQuestionDialog.tsx:58"
+        "src/memoryQuestionDialog.tsx:66"
       ],
       "state": "draft",
       "translation": "모든 앱이 일시 정지되었으며 손실된 내용은 없습니다. 메모리를 차지하는 앱은 로그인한 다른 사람만 종료할 수 있습니다."
@@ -78,7 +78,7 @@
     "pkj3YOIX": {
       "source": "That was not enough. Force quit one more app to make room. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:60"
+        "src/memoryQuestionDialog.tsx:68"
       ],
       "state": "draft",
       "translation": "아직 메모리가 부족합니다. 앱을 하나 더 강제 종료하여 메모리를 확보하십시오. 그 앱에서 저장하지 않은 내용은 손실됩니다."
@@ -86,7 +86,7 @@
     "tNVCsSor": {
       "source": "There is room again. Resume, or force quit one more app. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:62"
+        "src/memoryQuestionDialog.tsx:70"
       ],
       "state": "draft",
       "translation": "메모리가 확보되었습니다. 계속하거나 앱을 하나 더 강제 종료하십시오. 그 앱에서 저장하지 않은 내용은 손실됩니다."
@@ -94,7 +94,7 @@
     "tclnygJU": {
       "source": "Everything is paused, and nothing is lost. Force quit an app to make room. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:64"
+        "src/memoryQuestionDialog.tsx:72"
       ],
       "state": "draft",
       "translation": "모든 앱이 일시 정지되었으며 손실된 내용은 없습니다. 앱을 강제 종료하여 메모리를 확보하십시오. 그 앱에서 저장하지 않은 내용은 손실됩니다."
@@ -102,7 +102,7 @@
     "2tZi7uqd": {
       "source": "Your Computer Is Out of Memory",
       "where": [
-        "src/memoryQuestionDialog.tsx:68"
+        "src/memoryQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "컴퓨터의 메모리가 부족합니다"
@@ -110,15 +110,23 @@
     "v39wLoyT": {
       "source": "Resume",
       "where": [
-        "src/memoryQuestionDialog.tsx:68"
+        "src/memoryQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "계속"
     },
+    "ewJdeArt": {
+      "source": "Quitting {$name}…",
+      "where": [
+        "src/memoryQuestionDialog.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "{$name} 종료 중…"
+    },
     "wRGlSCzP": {
       "source": "Other People’s Apps",
       "where": [
-        "src/memoryQuestionDialog.tsx:77"
+        "src/memoryQuestionDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "다른 사람의 앱"
@@ -126,7 +134,7 @@
     "FNg0Ra4j": {
       "source": "Only they can quit them.",
       "where": [
-        "src/memoryQuestionDialog.tsx:77"
+        "src/memoryQuestionDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "해당 사용자만 종료할 수 있습니다."
@@ -134,7 +142,7 @@
     "OJhdWWEF": {
       "source": "That did not work. Try again.",
       "where": [
-        "src/memoryQuestionDialog.tsx:80"
+        "src/memoryQuestionDialog.tsx:90"
       ],
       "state": "draft",
       "translation": "완료하지 못했습니다. 다시 시도하십시오."
@@ -148,7 +156,7 @@
         "other": "{$windowCount} windows"
       },
       "where": [
-        "src/pausedAppRow.tsx:41"
+        "src/pausedAppRow.tsx:37"
       ],
       "state": "draft",
       "translation": {
@@ -161,7 +169,7 @@
     "Jsx3fZup": {
       "source": "In the background",
       "where": [
-        "src/pausedAppRow.tsx:41"
+        "src/pausedAppRow.tsx:37"
       ],
       "state": "draft",
       "translation": "백그라운드에서 실행 중"
@@ -169,7 +177,7 @@
     "6rfFGff3": {
       "source": "Quitting…",
       "where": [
-        "src/pausedAppRow.tsx:42"
+        "src/pausedAppRow.tsx:38"
       ],
       "state": "draft",
       "translation": "종료 중…"
@@ -177,15 +185,23 @@
     "5gOw-DZl": {
       "source": "Force Quit {$name}",
       "where": [
-        "src/pausedAppRow.tsx:47"
+        "src/pausedAppRow.tsx:49"
       ],
       "state": "draft",
       "translation": "{$name} 강제 종료"
     },
+    "wP70B1Vi": {
+      "source": "{$detail}, {$value}",
+      "where": [
+        "src/pausedAppRow.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "{$detail}, {$value}"
+    },
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/pausedAppRow.tsx:47"
+        "src/pausedAppRow.tsx:49"
       ],
       "state": "draft",
       "translation": "강제 종료"
