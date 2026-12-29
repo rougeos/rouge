@@ -315,23 +315,16 @@ fn pause(hellos: &VecDeque<Instant>, now: Instant) -> Duration {
 }
 
 /// Has the pieces painted again whenever another accent is chosen. The person may try several in a
-/// row: what is said after a pause is the accent as it is by then, and the words that came meanwhile
-/// have nothing left to say, so they hold up no later one.
+/// row: what is said after a pause is the accent as it is by then.
 fn follow_accent(link: Arc<Link>) {
     static WATCH: OnceLock<rune::DesktopSettingWatch> = OnceLock::new();
     WATCH.get_or_init(|| {
         crate::accent::follow(move || {
-            let to_say = || {
-                crate::accent::read();
-                let (set, said) = link.set.lock().unwrap().clone();
-                (name_in_accent(&set) != said).then_some(set)
-            };
-            if to_say().is_none() {
-                return;
-            }
             let pause = pause(&link.hellos.lock().unwrap(), Instant::now());
             std::thread::sleep(pause);
-            if let Some(set) = to_say()
+            crate::accent::read();
+            let (set, said) = link.set.lock().unwrap().clone();
+            if name_in_accent(&set) != said
                 && let Err(why) = hello(&link, &set)
             {
                 eprintln!("kit: painter: the accent's pieces: {why}");

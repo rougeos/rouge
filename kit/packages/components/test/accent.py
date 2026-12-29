@@ -20,8 +20,7 @@ each with its left half in the class `bg-accent` and its right in the color that
 - `accent.painter.*`: the desktop's painter under our compositor, with a window's close control shown:
   its set is named by the accent and the control is in it (`first`); another one chosen comes in
   (`follows`); of six chosen in a row the last one does, by the same painter, with no more names than the
-  protocol lets it say (`many`), and one chosen after them waits for its own pause alone (`after`).
-  UNJUDGED without the compositor's binary (painter.py).
+  protocol lets it say (`many`). UNJUDGED without the compositor's binary (painter.py).
 
 Linux, in the headless session:
 
@@ -230,8 +229,6 @@ def painter(work):
             write_state({"scheme": 2, "accent": color})
             time.sleep(0.4)
         shown("many", BLUE, 15)
-        write_state({"scheme": 2, "accent": RED})
-        shown("after", RED, 8)
     finally:
         stop(comp, log, log_path, "compositor-accent.log")
 
