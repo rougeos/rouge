@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 mode, name = sys.argv[1], sys.argv[2]
 me = pwd.getpwnam(name)
@@ -519,7 +520,7 @@ try:
     person() if mode == "person" else screen(sys.argv[3])
 except Exception as e:  # noqa: BLE001
     checks["the test ran to its end"] = False
-    seen["error"] = f"{type(e).__name__}: {e}"
+    seen["error"] = f"{type(e).__name__}: {e} at {traceback.extract_tb(e.__traceback__)[-4:]}"
 finally:
     if mode != "person":
         ctl("stop", TARGET)

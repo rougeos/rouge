@@ -38,7 +38,7 @@ config:
   - install -Dm644 rouge-session@.service "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service"
   # The sign-in screen and what puts it on the screen (T1306).
   - install -Dm755 rouge-screen "%{install-root}%{sessiondir}/rouge-screen"
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer rouge-screen-word.service rouge-screen-word.timer rouge-terminal@.service rouge-session-ended@.service rouge-screen-ended.service rouge-screen-ended.path
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer rouge-screen-word.service rouge-screen-word.timer rouge-terminal@.service rouge-session-ended@.service rouge-screen-ended.service rouge-screen-ended.path rouge-voice-over@.service
   - install -d "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants"
   - ln -s ../rouge-screen.timer "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants/rouge-screen.timer"
   - ln -s ../rouge-screen-word.timer "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants/rouge-screen-word.timer"
@@ -60,6 +60,7 @@ config:
       install -Dm644 50-rouge-voice.conf "%{install-root}%{indep-libdir}/systemd/user/$u.d/50-rouge-voice.conf"
     done
   - install -Dm644 60-rouge-voice.conf "%{install-root}%{indep-libdir}/systemd/user/wireplumber.service.d/60-rouge-voice.conf"
+  - install -Dm644 70-rouge-voice.conf "%{install-root}%{indep-libdir}/systemd/user/speech-dispatcher.service.d/70-rouge-voice.conf"
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/user" rouge-voice.target rouge-voice-asked.service
   - |
     for u in rouge-greeter rouge-setup; do

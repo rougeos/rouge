@@ -98,4 +98,5 @@ reserved rouge-test
 reserved rouge-translate-32
 reserved rouge-update
 reserved rouge-voice
+reserved rouge-voice-over
 reserved rouge-zram-setup

@@ -1,0 +1,23 @@
+# The voice of a screen before sign-in, ended late (task T2650): %i is that screen's user. The screen's unit
+# asks for this only when its own call to the user's service manager did not get through in time. The call
+# here waits for a manager that does not answer, and is made again until it gets through. Nothing waits for
+# this unit, so no screen is held back by it.
+[Unit]
+Description=End the voice of a screen before sign-in
+# A user with no service manager has no voice to end, and one that fails at once is given up on.
+ConditionPathExists=/run/user/%i/systemd/private
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=oneshot
+User=%i
+Environment=XDG_RUNTIME_DIR=/run/user/%i
+ExecStart=/usr/bin/systemctl --user --no-block stop rouge-voice.target
+Restart=on-failure
+RestartSec=1
+TimeoutStartSec=30
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

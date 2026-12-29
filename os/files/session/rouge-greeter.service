@@ -42,7 +42,8 @@ NotifyAccess=main
 ExecStart=/usr/libexec/rouge-compositor --start locked --cursor-theme /usr/share/icons/rouge
 # Sound that the compositor asked for does not outlive it (T2650). 849 is this user's number.
 # A manager that does not answer holds the screen back 2 s at most, 3 s if the call will not end.
-ExecStopPost=-/usr/bin/timeout -k 1 2 /usr/bin/env XDG_RUNTIME_DIR=/run/user/849 /usr/bin/systemctl --user --no-block stop rouge-voice.target
+# Where the call does not get through, a unit of its own makes it later (rouge-voice-over@.service).
+ExecStopPost=-+/usr/bin/sh -c '/usr/bin/timeout -k 1 2 /usr/bin/setpriv --reuid=849 --regid=849 --clear-groups /usr/bin/env XDG_RUNTIME_DIR=/run/user/849 /usr/bin/systemctl --user --no-block stop rouge-voice.target || /usr/bin/systemctl start --no-block rouge-voice-over@849.service'
 Restart=always
 RestartSec=200ms
 RestartSteps=5

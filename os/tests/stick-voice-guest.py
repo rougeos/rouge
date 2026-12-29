@@ -273,7 +273,7 @@ def main():
         r = own("systemctl", "--no-ask-password", verb, unit)
         answers[f"{verb} {unit}"] = [shown(unit, "LoadState"), r.returncode, r.stderr.strip()[-90:]]
     say("the same user is refused every unit and verb", all(
-        load == "loaded" and code != 0 and re.search("Access denied|authentication required", text)
+        load == "loaded" and code != 0 and re.search(r"Access denied|authentication required|polkit\.service is masked", text)
         for load, code, text in answers.values()) and nothing() and active("rouge-voice.socket") and active(SCREEN)
         and not active("polkit.service"), json.dumps(answers))
 

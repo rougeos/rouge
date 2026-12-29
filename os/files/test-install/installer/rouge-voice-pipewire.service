@@ -13,6 +13,9 @@ TimeoutStopSec=2
 # HOME is empty and root's. XDG_RUNTIME_DIR says where the sockets are; nothing is written there.
 Environment=HOME=/usr/share/rouge/voice/empty XDG_RUNTIME_DIR=/run/rouge-voice
 Environment=PIPEWIRE_CONFIG_DIR=/usr/share/pipewire
+# The server locks a file beside each of its sockets. The folder is root's, so root makes the two files;
+# the server only opens them.
+ExecStartPre=+/usr/bin/touch /run/rouge-voice/pipewire-0.lock /run/rouge-voice/pipewire-0-manager.lock
 ExecStart=/usr/bin/pipewire
 DevicePolicy=closed
 DeviceAllow=char-alsa rw
