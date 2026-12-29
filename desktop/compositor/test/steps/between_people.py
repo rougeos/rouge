@@ -117,7 +117,7 @@ def person(hc, renderer, target, rt, say):
         a.start()
         ok = known()
         first = a.words[0][1] if a.words else None
-        say(ok and first == {"op": "people", "version": 1, "shown": True}, f"it says `people` first, and that it is in front with a frame: {first}, after {time.monotonic() - began:.1f} s")
+        say(ok and first == {"op": "people", "version": 2, "shown": True}, f"it says `people` first, and that it is in front with a frame: {first}, after {time.monotonic() - began:.1f} s")
 
         # In front, open.
         say(l.says([("no", 1), ("no", 1)], l.word("get_ready", 1, picked=True), l.word("open", 1)) and c.stage() == "open", f"in front neither `get_ready` nor `open` fits: {l.got}")

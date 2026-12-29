@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { t, useLocale } from "@rouge-kit/intl";
 import { controller } from "@rouge-kit/react";
 import { chooseInAppMenu, type AppMenu } from "@rouge-kit/shell-app-menus";
-import { askForLock, askForReader, goToLauncherView, watchCanLock, watchReader } from "@rouge-kit/shell-feed";
+import { askForDockKeys, askForLock, askForReader, goToLauncherView, watchCanLock, watchReader } from "@rouge-kit/shell-feed";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
 import { commandsOf } from "./commandsOf.ts";
 import { frontMenus, watchFrontMenus } from "./frontMenus.ts";
@@ -59,6 +59,7 @@ export interface AppCommandsController {
 /** The one that shows the apps in the same panel, which stays. */
 export const LAUNCHER_COMMAND = "desktop.launcher";
 const LOCK_COMMAND = "desktop.lock";
+const DOCK_COMMAND = "desktop.dock";
 const READER_COMMAND = "desktop.screenReader";
 
 //
@@ -103,6 +104,7 @@ export const useAppCommands = controller(function useAppCommands(): AppCommandsC
   const desktopCommands = useMemo(() => [
     desktopCommand(LAUNCHER_COMMAND, t.string`Launcher`, "Meta+Space"),
     desktopCommand("desktop.shortcuts", t.string`Shortcuts`, "Meta+?"),
+    desktopCommand(DOCK_COMMAND, t.string`Go to the Dock`, "Ctrl+F3"),
     ...(canLock ? [desktopCommand(LOCK_COMMAND, t.string`Lock Screen`, "Ctrl+Meta+Q")] : []),
     ...(isReaderOn === undefined ? [] : [desktopCommand(READER_COMMAND, t.string`Screen Reader`, "Meta+F5", isReaderOn)]),
   ], [canLock, isReaderOn, language]);
@@ -112,6 +114,8 @@ export const useAppCommands = controller(function useAppCommands(): AppCommandsC
       void chooseInAppMenu(command.menu, Number(command.id));
     } else if (command.id === LAUNCHER_COMMAND) {
       goToLauncherView("apps");
+    } else if (command.id === DOCK_COMMAND) {
+      askForDockKeys();
     } else if (command.id === LOCK_COMMAND) {
       askForLock();
     } else if (command.id === READER_COMMAND) {

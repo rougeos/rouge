@@ -1105,7 +1105,8 @@ def another_id(manager, d, groups):
         manager.tells(NOTES, start, "inactive" if says is None else "failed", result, code, status)
         # (Its launch may be told for 10 s yet: a mark takes its place at once, and none leaves it.)
         told = d.comes(NOTES, says, 12) if says else not wait_for(lambda: d.is_marked(NOTES), 2, 0.05)
-        marked = d.is_marked(NOTES)
+        # (The tree says how it is before the picture need have the mark.)
+        marked = bool(wait_for(lambda: d.is_marked(NOTES), 2, 0.02)) if says else d.is_marked(NOTES)
         check(f"dock.{name}", asked and is_counted and bool(told) and marked == (says is not None),
               {"asked": asked, "window_counted": is_counted, "said": d.said(NOTES), "marked": marked})
         if says is None:

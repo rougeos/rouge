@@ -59,6 +59,8 @@ export const ConfirmPage: FC<ConfirmPageProps> = props => {
       {diskHolds(disk).map((words, place) => <Detail key={place}>{words}</Detail>)}
       <Line><Tr>Everything on this disk will be deleted. This cannot be undone.</Tr></Line>
       {disk.note ? <Line>{noteWords(disk.note)}</Line> : undefined}
+      {plan.willSetKeys ? <Line><Tr>This computer's start-up keys will be set too. It then starts only software that it trusts, Rouge among it. You can change that later in the computer's own settings.</Tr></Line> : undefined}
+      {plan.isSecureBootOff ? <Line><Tr>This computer trusts Rouge already, but Secure Boot is switched off. Switch it on in the computer's own settings to protect how it starts.</Tr></Line> : undefined}
       {plan.warnings.map(warning => <Line key={warning.code}>{warningWords(warning)}</Line>)}
       {isShared ? <Checkbox isChecked={isAgreed} testID="installer-agree" onChange={setIsAgreed}>{t`Erase it, although other disks can lose data`}</Checkbox> : undefined}
     </InstallerPage>

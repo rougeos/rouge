@@ -38,9 +38,9 @@ use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
 
 use kit_core::NodeId;
 use kit_core::protocol::Kind;
-use kit_core::surface::{self as ks, Alpha, Caret, Frame, FrameHandle, Input, Layer, Lent, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
-use rune::native_surface::{ByteFrame, ColorInfo, Format};
-use rune::{Align, El, Ime, ImePurpose, NativeSurface, SurfaceFit, Tx, el};
+use kit_core::surface::{self as ks, Alpha, Caret, Form, Frame, FrameHandle, Input, Layer, Lent, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use rune::native_surface::{ByteFrame, ColorInfo, Format, Matrix, Orient};
+use rune::{Align, El, Ime, ImePurpose, NativeSurface, SampleAspect, SurfaceFit, Tx, VideoFrame, el};
 
 use crate::HANDLE;
 use crate::view::Host;
@@ -356,6 +356,9 @@ impl RuneSurface {
     }
 }
 
+/// Whom a hold tells that a dmabuf could not be shown ([`SurfaceHold::when_refused`]).
+type Refused = OnceLock<Box<dyn Fn() + Send + Sync>>;
+
 /// A producer's hold on a surface, for as long as the surface says that it is this one's.
 struct Hold {
     surface: Arc<RuneSurface>,
@@ -363,6 +366,8 @@ struct Hold {
     /// Used up when one of its pictures could not be shown: a producer may go on with such ones, and a line for
     /// each would be written while the window draws.
     complaint: Arc<Once>,
+    /// Whom to tell that a dmabuf could not be shown ([`SurfaceHold::when_refused`]).
+    refused: Arc<Refused>,
     /// The producer's buffers already known, one list a layer. They go with the hold: whoever ends it does not
     /// wait for one that the graphics card is taking in, and that one goes too.
     #[cfg(target_os = "linux")]
@@ -375,6 +380,7 @@ impl Hold {
             surface,
             number,
             complaint: Arc::new(Once::new()),
+            refused: Arc::default(),
             #[cfg(target_os = "linux")]
             imports: Default::default(),
         }
@@ -406,17 +412,26 @@ impl SurfaceHold for Hold {
             #[cfg(target_os = "macos")]
             FrameHandle::IoSurface(ptr) => macos::ready(ptr, lent),
             FrameHandle::Bgra { data, stride } => ready_bytes(data, stride, frame.width, frame.height),
+            FrameHandle::Nv12 { luma, luma_stride, chroma, chroma_stride } => {
+                ready_nv12([(luma, luma_stride), (chroma, chroma_stride)], [frame.width, frame.height], frame.form)
+            }
             #[cfg(target_os = "linux")]
             FrameHandle::Dmabuf { fourcc, modifier, planes } => {
                 let mut imports = self.imports[(layer == Layer::Popup) as usize].lock().unwrap();
-                linux::ready(&mut imports, fourcc, modifier, planes, [frame.width, frame.height], lent, self.complaint.clone())
+                let tells = (self.complaint.clone(), self.refused.clone());
+                linux::ready(&mut imports, fourcc, modifier, planes, [frame.width, frame.height], frame.form, lent, tells)
             }
             #[allow(unreachable_patterns)]
             _ => Err("this platform cannot show that kind of frame".to_string()),
         };
-        let Some(shown) = ready.map_or_else(|e| Some(Err(e)), |ready| self.has(|s| s.show(layer, ready, frame.alpha, t0))) else { return };
+        let form = frame.form;
+        let Some(shown) = ready.map_or_else(|e| Some(Err(e)), |ready| self.has(|s| s.show(layer, ready, frame.alpha, form, t0))) else { return };
         if let Err(e) = shown {
             complain(&self.complaint, &e);
+            #[cfg(target_os = "linux")]
+            if matches!(frame.handle, FrameHandle::Dmabuf { .. }) {
+                tell(&self.refused);
+            }
         }
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         push_capped(&mut self.surface.state.lock().unwrap().stats.present_ms, ms);
@@ -456,6 +471,10 @@ impl SurfaceHold for Hold {
         self.change(|st| std::mem::replace(&mut st.caret, caret) != caret);
     }
 
+    fn when_refused(&self, tell: Box<dyn Fn() + Send + Sync>) {
+        let _ = self.refused.set(tell);
+    }
+
     fn clear(&self) {
         self.has(|s| s.main.clear());
     }
@@ -487,7 +506,7 @@ enum Ready {
 }
 
 impl RuneSurface {
-    fn show(&self, layer: Layer, ready: Ready, alpha: Alpha, arrived: std::time::Instant) -> Result<(), String> {
+    fn show(&self, layer: Layer, ready: Ready, alpha: Alpha, form: Form, arrived: std::time::Instant) -> Result<(), String> {
         let target = if layer == Layer::Main { &self.main } else { &self.popup };
         target.set_premultiplied(alpha == Alpha::Premultiplied);
         let id = {
@@ -502,13 +521,74 @@ impl RuneSurface {
             }
             id
         };
+        // A picture that is turned, or whose pixels are not square, says so to the renderer, which draws it
+        // turned and fits it by the size it is seen at: no pixel is moved for it.
+        let is_plain = form.turn == ks::Turn::default() && form.pixel.wide == form.pixel.high;
         match ready {
-            Ready::Bytes(frame) => target.push_bytes(frame, id),
+            Ready::Bytes(frame) if is_plain => target.push_bytes(frame, id),
+            Ready::Bytes(frame) => push_formed(target, VideoFrame::builder_from_bytes(frame, id), form),
             #[cfg(target_os = "macos")]
             Ready::Buffer(frame) => target.push(frame, id),
             #[cfg(target_os = "linux")]
-            Ready::Card(frame) => target.push_dmabuf(frame, id),
+            Ready::Card(frame) if is_plain => target.push_dmabuf(frame, id),
+            #[cfg(target_os = "linux")]
+            Ready::Card(frame) => push_formed(target, VideoFrame::builder_from_gpu(rune::native_surface::GpuFrame::from_dmabuf(frame), id), form),
         }
+    }
+}
+
+fn push_formed(target: &NativeSurface, frame: Result<rune::VideoFrameBuilder, rune::FrameError>, form: Form) -> Result<(), String> {
+    let pixel = SampleAspect::new(form.pixel.wide, form.pixel.high).map_err(|e| e.to_string())?;
+    let frame = frame.and_then(|f| f.sample_aspect(pixel).orient(orient(form.turn))).map_err(|e| e.to_string())?;
+    target.push_video_frame(&frame.build());
+    Ok(())
+}
+
+/// The renderer's word for a turn.
+fn orient(turn: ks::Turn) -> Orient {
+    match (turn.quarters % 4, turn.is_mirrored) {
+        (0, false) => Orient::UP,
+        (1, false) => Orient::ROTATE_90_CW,
+        (2, false) => Orient::ROTATE_180,
+        (_, false) => Orient::ROTATE_270_CW,
+        (0, true) => Orient::FLIP_H,
+        (1, true) => Orient::TRANSVERSE,
+        (2, true) => Orient::FLIP_V,
+        (_, true) => Orient::TRANSPOSE,
+    }
+}
+
+/// The renderer's words for a YCbCr picture's colours. Its transfer stays sRGB ([`ks::YuvColor::transfer`]).
+fn color_info(color: ks::YuvColor) -> ColorInfo {
+    let matrix = match color.matrix {
+        ks::Matrix::Bt601 => Matrix::Bt601,
+        ks::Matrix::Bt709 => Matrix::Bt709,
+        ks::Matrix::Bt2020 => Matrix::Bt2020,
+    };
+    ColorInfo { matrix, ..ColorInfo::default() }
+}
+
+/// The two planes without the space after their rows.
+fn ready_nv12(planes: [(&[u8], u32); 2], [w, h]: [u32; 2], form: Form) -> Result<Ready, String> {
+    let row = w as usize;
+    let packed = |(data, stride): (&[u8], u32), rows: usize| -> Result<Vec<u8>, String> {
+        let mut packed = Vec::with_capacity(row * rows);
+        for y in 0..rows {
+            let start = y * stride as usize;
+            packed.extend_from_slice(data.get(start..start + row).ok_or("frame shorter than its size")?);
+        }
+        Ok(packed)
+    };
+    let planes = [packed(planes[0], h as usize)?, packed(planes[1], h as usize / 2)?];
+    let format = if form.color.is_full_range { Format::Nv12Full } else { Format::Nv12Video };
+    Ok(Ready::Bytes(ByteFrame { width: w, height: h, format, color: color_info(form.color), planes }))
+}
+
+/// A dmabuf that could not be shown: its producer may go another way.
+#[cfg(target_os = "linux")]
+fn tell(refused: &Refused) {
+    if let Some(tell) = refused.get() {
+        tell()
     }
 }
 
@@ -715,7 +795,7 @@ mod macos {
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
-    use rune::native_surface::linux::{Dmabuf, DmabufBuffer, DmabufPlane};
+    use rune::native_surface::linux::{DRM_FORMAT_NV12, DRM_FORMAT_P010, Dmabuf, DmabufBuffer, DmabufPlane};
     use std::fs::File;
     use std::os::fd::{BorrowedFd, OwnedFd};
     use std::os::unix::fs::MetadataExt;
@@ -771,15 +851,30 @@ mod linux {
         }
     }
 
-    pub(super) fn ready(imports: &mut Imports, fourcc: u32, modifier: u64, planes: &[ks::DmabufPlane], size: [u32; 2], lent: Option<Lent>, complaint: Arc<Once>) -> Result<Ready, String> {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn ready(
+        imports: &mut Imports,
+        fourcc: u32,
+        modifier: u64,
+        planes: &[ks::DmabufPlane],
+        size: [u32; 2],
+        form: Form,
+        lent: Option<Lent>,
+        (complaint, refused): (Arc<Once>, Arc<Refused>),
+    ) -> Result<Ready, String> {
         let buffer = imports.buffer(fourcc, modifier, planes, size)?;
         // No fence: the engine hands a frame over once its own drawing into it has finished.
         // The renderer calls this when it has read the frame, and drops it uncalled for a frame that it
         // never drew: `lent` goes with it either way.
-        let frame = Dmabuf::new(buffer).on_read(move |read| {
+        let dmabuf = Dmabuf::new(buffer);
+        // Said of a YCbCr picture only (NV12, P010): an RGB one keeps what the renderer takes it for.
+        let is_yuv = matches!(fourcc, DRM_FORMAT_NV12 | DRM_FORMAT_P010);
+        let dmabuf = if is_yuv { dmabuf.with_color(color_info(form.color)).with_full_range(form.color.is_full_range) } else { dmabuf };
+        let frame = dmabuf.on_read(move |read| {
             drop(lent);
             if let Err(e) = read {
                 complain(&complaint, &format!("not read: {e}"));
+                tell(&refused);
             }
         });
         // Said once: what the pack and a first trial on a card need to know.
@@ -813,7 +908,7 @@ mod linux {
             let (lent, back) = channel::<()>();
             let planes = [ks::DmabufPlane { fd: f.as_raw_fd(), offset: 0, stride }];
             let handle = FrameHandle::Dmabuf { fourcc: 0x3432_5241, modifier: 0, planes: &planes };
-            hold.present(layer, Frame { handle, width: 64, height: 64, alpha: Alpha::Premultiplied }, Some(Box::new(lent)));
+            hold.present(layer, Frame { handle, width: 64, height: 64, alpha: Alpha::Premultiplied, form: Default::default() }, Some(Box::new(lent)));
             back
         }
 
@@ -859,11 +954,14 @@ mod linux {
             assert!(!is_back(&popup), "but not that of the other layer");
             s.popup(None);
             assert!(is_back(&popup), "hidden");
+            let (refused, refusals) = channel::<()>();
+            s.when_refused(Box::new(move || _ = refused.send(())));
             assert!(is_back(&show(&s, &file, Layer::Main, 1)), "one that cannot be shown is back at once");
+            assert_eq!(refusals.try_iter().count(), 1, "and its producer hears that it was a dmabuf");
             assert!(!is_back(&second), "and changes nothing");
             let (lent, back) = channel::<()>();
             let handle = FrameHandle::Bgra { data: &[0; 4], stride: 4 };
-            s.present(Layer::Main, Frame { handle, width: 1, height: 1, alpha: Alpha::Premultiplied }, Some(Box::new(lent)));
+            s.present(Layer::Main, Frame { handle, width: 1, height: 1, alpha: Alpha::Premultiplied, form: Default::default() }, Some(Box::new(lent)));
             assert!(is_back(&back) && is_back(&second), "memory is copied within the call");
         }
 
@@ -1169,7 +1267,7 @@ mod tests {
         hold.cursor(ks::Cursor::Text);
         hold.caret(CARET);
         for layer in [Layer::Main, Layer::Popup] {
-            hold.present(layer, Frame { handle: FrameHandle::Bgra { data: &[0; 4], stride: 4 }, width: 1, height: 1, alpha: Alpha::Opaque }, None);
+            hold.present(layer, Frame { handle: FrameHandle::Bgra { data: &[0; 4], stride: 4 }, width: 1, height: 1, alpha: Alpha::Opaque, form: Default::default() }, None);
         }
     }
 

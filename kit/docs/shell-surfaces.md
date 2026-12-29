@@ -597,6 +597,18 @@ keyboard goes back (desktop/compositor/src/menu_key.rs).
 - `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
 - The column's own controller is `desktop/apps/shell-controls/src/useDesktopEdge.ts`.
 
+## The dock's keyboard
+
+Control-F3 gives the dock the keyboard (T2613). The piece is the one with `dock` in its piece file, and its surface
+stays `keyboard="never"`: the compositor gives it the keyboard and then the key, and says so in the state line
+(`dockKeys`, a number that is another each time; absent where the dock does not have it). It stays through the dock's
+own menus and cards (desktop/compositor/src/dock_keys.rs).
+
+- `watchDockKeys(listener)` and `dockKeysNow()` of `@rouge-kit/shell-feed` tell the number.
+- `leaveDock()` gives the keyboard back, after what was opened by the keyboard; nothing where the dock has none.
+- `askForDockKeys()` asks for it, from the launcher, on a press of its own.
+- Escape, the key again and a press elsewhere are the compositor's, and need nothing of the piece.
+
 ## The system's question
 
 The piece that declares `questionSurface` (its piece file: `questions = <the app's id>.<name>`) puts
