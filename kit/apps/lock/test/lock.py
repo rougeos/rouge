@@ -36,7 +36,7 @@ workflow, where a missing one is a FAIL. Linux:
     python3 apps/lock/test/lock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import base64, collections, contextlib, glob, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import base64, collections, contextlib, glob, json, os, platform, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -54,8 +54,9 @@ MESSAGE = "Caps Lock is on"
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
-# The program's own memory at rest, open, where software draws.
-OWN_MEMORY_MB = 1000
+# The most the program may hold as its own at rest, open, where software draws: about a fifth above what hosted runners
+# measured (121 to 140 MB on x86_64, 190 to 194 on arm64). Raised only with the reason said.
+OWN_MEMORY_MB = 170 if platform.machine() == "x86_64" else 230
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm", (*range(16, 26), *range(30, 39), *range(44, 51))))
 ESCAPE, ENTER, CAPS = 1, 28, 58
 COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
