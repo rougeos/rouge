@@ -29,9 +29,10 @@ use smithay::{
 
 use crate::{
     decorations::BAR,
-    desktops::{DesktopId, Going},
+    desktops::DesktopId,
     grabs::MoveGrab,
     mode::{Ask, Mode, mode_of, saved_of},
+    row::Going,
     state::{Comp, win_id},
 };
 
