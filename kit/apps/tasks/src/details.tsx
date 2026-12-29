@@ -61,6 +61,7 @@ const Head = tiwi(Column)`
 `;
 
 const Title = tiwi.text`
+  select-text
   w-full
   whitespace-normal
   text-lg
@@ -89,6 +90,11 @@ const StatusText = tiwi.text`
   text-secondary
 `;
 
+// The task's id and status: the one of the line's texts a person copies from.
+const Identity = tiwi(StatusText)`
+  select-text
+`;
+
 // After the status: a priority task's flag and the word, quiet whatever the status's color.
 const Priority = tiwi(Row)`
   items-center
@@ -111,6 +117,7 @@ const Notice = tiwi(Row)`
 `;
 
 const NoticeText = tiwi.text`
+  select-text
   grow
   w-0
   whitespace-normal
@@ -147,6 +154,7 @@ const Label = tiwi.text`
 `;
 
 const Value = tiwi.text`
+  select-text
   grow
   w-0
   whitespace-normal
@@ -176,6 +184,7 @@ const Raw = tiwi.view`
 `;
 
 const RawText = tiwi.text`
+  select-text
   w-full
   whitespace-normal
   font-mono
@@ -232,7 +241,7 @@ export const Details: FC<DetailsProps> = props => {
         <Title role="heading" testID={`${testID}-title`}>{task.title ?? ""}</Title>
         <StatusLine role="none" $mark={mark} testID={`${testID}-status`} aria-label={[status, ...extra, ...rank].join(", ")}>
           <Icon icon={MARKS[mark]} size={14} />
-          <StatusText>{[task.tid, status, ...extra].join(" · ")}</StatusText>
+          <Identity testID={`${testID}-id`}>{[task.tid, status, ...extra].join(" · ")}</Identity>
           {task.priority ? (
             <Priority role="none" testID={`${testID}-priority`}><Icon icon={flag} size={12} /><StatusText><Tr>Priority</Tr></StatusText></Priority>
           ) : null}
@@ -241,7 +250,7 @@ export const Details: FC<DetailsProps> = props => {
       {task.blocked ? (
         <Notice role="status" testID={`${testID}-blocked`}>
           <NoticeIcon role="none"><Icon icon={circlePause} size={14} /></NoticeIcon>
-          <NoticeText><Tr>Blocked: {task.blocked}</Tr></NoticeText>
+          <NoticeText testID={`${testID}-blocked-text`}><Tr>Blocked: {task.blocked}</Tr></NoticeText>
         </Notice>
       ) : null}
       {isUnassigned ? (

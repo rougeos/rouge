@@ -30,6 +30,7 @@ await build({
       export { useTaskDetails } from "./src/useTaskDetails.ts";
       export { useTaskAnswer } from "./src/useTaskAnswer.ts";
       export { useNewTask } from "./src/useNewTask.ts";
+      export { useCopyText } from "./src/useCopyText.ts";
       export { createSchema, loadFiles } from "./src/store.ts";
       export { FIXTURE_FILES } from "./src/fixture-files.ts";
       export { fake, realOf, Fakes } from "@rouge-kit/react";
@@ -52,7 +53,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "app.mjs")).href);
 
-const CONTROLLERS = { useTaskFolder: m.useTaskFolder, useTaskList: m.useTaskList, useTaskDetails: m.useTaskDetails, useTaskAnswer: m.useTaskAnswer, useNewTask: m.useNewTask };
+const CONTROLLERS = { useTaskFolder: m.useTaskFolder, useTaskList: m.useTaskList, useTaskDetails: m.useTaskDetails, useTaskAnswer: m.useTaskAnswer, useNewTask: m.useNewTask, useCopyText: m.useCopyText };
 const NOW = new Date("2026-12-16T18:00:00Z");
 const refuse = () => Promise.reject(new Error("the test does not write"));
 
