@@ -407,7 +407,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`, in the pin from `904cb592`) | by hand on both processor types, until the framework follows the person's choice | T1796 |
 | A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`, in the pin from `9171de1b`): the window or surface pressed takes what is queued, and builds a changed view, before the press is read | behaviour `shell-menus.at-once`, which failed now and then without it; the measure is presses timed to the menu's close (none of 840 lost, 10 of 840 without it) | T1592 |
 | A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`, in the pin from `af924499`): in a runtime that borrows its state, the focus sync writes the runtime's focus over the fields' `focused` flags before it reads them | behaviour `overlay-surfaces`, `os.surface.field` (`secret`, `row`, `tab`, `plain`), red without it | T2043 |
-| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`, in the pin from `0c146d16`; `activating-press-every-button.patch`): `El::waits_on_activating_press`; on such an element no focus, caret, selection, arming or pressed look follows that press, and a link under it still acts | behaviour `first-click` (`first-click.*`; of the last one, `first-click.late.secondary`), macOS `os.mac.activating-press.*`. Without the first three kit does not build (`view.rs`) | T2210, T2327 |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`, in the pin from `0c146d16`, and `activating-press-every-button.patch`, `135e97c8`, in the pin from `41ee00b6`): `El::waits_on_activating_press`; on such an element no focus, caret, selection, arming or pressed look follows that press, and a link under it still acts | behaviour `first-click` (`first-click.*`; of the last one, `first-click.late.secondary`), macOS `os.mac.activating-press.*`. Without the first three kit does not build (`view.rs`) | T2210, T2327 |
 | A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`, in the pin from `72a15706`): a Hangul letter breaks as a Latin letter does, so a line is broken inside a word only where the word alone is wider than it and the text may be cut anywhere | behaviour `korean-lines` (`korean-lines.words`, `.latin`, `.area-words` and more), red without it; `.chinese`, `.chinese-comma` and `.japanese` hold without and with it | T2236 |
 | A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`, in the pin from `d4f2f2dd`): a copy written after the pointer or the keyboard left the surface of the last press is not dropped | behaviour `edit-menu.surface.pointer-leaves`, red without it | T2293 |
 | Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`, in the pin from `f110fd92`): their next movement does not take the view back to where they took it | unit test `renderer_faults::fingers_go_on_from_where_an_app_scrolled`, and behaviour `zoom-jump` (`zoom.jump.scrolled …`, "jumped"), red without it | T1118 |
@@ -468,6 +468,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`, in the pin from `f69051a1`) | behaviour `notices` (`notices.heard.the-first`), `questions` (`questions.heard.one-that-comes-by-itself`, `.nothing-of-one-that-goes-at-once`) and `several-surfaces` (`several.display.its-words-once`), red without it | T2431 |
 | With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`, in the pin from `91a69c6a`) | behaviour `place-keys`, red without it | T1797 |
 | A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`, in the pin from `04443baa`) | behaviour `row-menu` and `row-menu-sidebar` (`*.client.show-menu.*`), red without it | T2195 |
+| A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`, in the pin from `41ee00b6`) | behaviour `accent`, red without it | T1530 |
 
 ## Worth offering upstream
 
@@ -548,7 +549,7 @@ This is the renderer's part of the running list of patches that their own projec
 | The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`) | with `command-is-logo` | the switch has no other user today |
 | A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`) | yes | a press could be taken by what a change not yet drawn had already taken away; no change of interface |
 | A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`) | yes | a popup whose element is applied again as built takes focus back from a moved field, or drops it; `AppDriver` gains one method with a default |
-| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, `activating-press-order.patch`, `0c146d16`, and `activating-press-every-button.patch`) | yes | an option, off by default: any app that would not move a caret or delete something with the click that brings its window forward needs the renderer to hold that press back |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, `activating-press-order.patch`, `0c146d16`, and `activating-press-every-button.patch`, `135e97c8`) | yes | an option, off by default: any app that would not move a caret or delete something with the click that brings its window forward needs the renderer to hold that press back |
 | A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`) | yes | what Korean readers expect of any app; a tailoring UAX #14 names |
 | A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`) | yes | a plain fault: a menu's Copy loses what was copied when the pointer leaves the menu at once |
 | Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`) | with the free pan | it repairs our own `El::free_pan`; upstream has none |
@@ -610,6 +611,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`) | yes | a surface that is shown for what it says, as a notification is, is never heard |
 | With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`) | yes | Ctrl+Q was not Ctrl+Q in Greek, Hebrew or Bulgarian, whose Q key types an ASCII mark |
 | A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`) | yes | a plain gap: the action is on the node and no adapter offers it to the system |
+| A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`) | yes | a plain gap: the call leaves out every structure, so a program of layer surfaces hears of no other accent |
 
 ## The patches
 
@@ -3443,8 +3445,8 @@ size.
 - **Unchanged**: every element that does not ask; touches, keys, secondary presses, hover and the wheel.
 - **Tests**: none in the renderer. `packages/components/test/first_click.py`, `first-click.*`.
 - **Upstream**: not reported.
-- **In the pin** since 2026-12-28: `0c146d16`, under `72a15706` (tag `pin-2026-12-28b`). The last one: not yet; `135e97c8` on `04443baa`, the fork's
-  branch `t2327-right-press`.
+- **In the pin** since 2026-12-28: `0c146d16`, under `72a15706` (tag `pin-2026-12-28b`).
+  The last one since 2026-12-29: `135e97c8` (in `41ee00b6`, tag `pin-2026-12-29a`), on `04443baa`.
 
 ### A line of Korean breaks at its spaces (T2236)
 
@@ -3680,3 +3682,21 @@ size.
 - **Upstream**: a candidate, as a rule to agree on.
 - **In the pin** since 2026-12-28: `04443baa` (tag `pin-2026-12-28i`), on `00f47828`.
 
+### A followed desktop setting may be a color (T1530)
+
+- **What**: `desktop-setting-color.patch`, in `rune-host`'s `desktop_settings.rs`.
+  `DesktopSetting` has one more kind, `Color`, and the value of `accent-color` (a structure of three
+  doubles from 0 to 1) is handed over as it. It is read by the parser that `system_accent` has, so
+  what that one refuses is not delivered.
+- **Why**: `system_accent()` has the desktop's accent and its windows are drawn again when it
+  changes, but a layer surface is not, and a program with no window (the painter) hears nothing.
+  `desktop_setting` is the call for that, and left out every structure.
+- **Unchanged**: who follows no key, or another one. `DesktopSetting` is `#[non_exhaustive]`, so no
+  match on it stops compiling. The renderer matches on it nowhere but in its own accessors, which
+  answer None for a color as for any other kind. Its own reading of the accent is as before.
+- **What could notice**: a follower of a key whose value is a structure of three doubles in that
+  range, which was told nothing and is now told a color. The one such key of the portal is this one.
+- **To take it out**: `accent.rs` of the backend then hears of no change while an app runs.
+- **Tests**: none in the renderer. In the framework: behaviour `accent`, red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `41ee00b6` (tag `pin-2026-12-29a`), on `135e97c8`.
