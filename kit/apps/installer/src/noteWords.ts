@@ -10,7 +10,11 @@ export function noteWords({ code, names }: InstallerNote): Text {
     case "chip_unusable": return t`This computer's security chip does not work with Rouge.`;
     case "chip_of_windows": return t`This computer's security chip does not work with Rouge. Do not clear the chip: a drive of Windows in this computer would be locked.`;
     case "not_uefi": return t`This computer starts in an old way. Switch it to UEFI in its own settings.`;
-    case "low_memory": return t`This computer has too little memory: Rouge needs ${formatSize(Number(names.needed_bytes))}, and it has ${formatSize(Number(names.memory_bytes))}.`;
+    case "low_memory": {
+      const needed = formatSize(Number(names.needed_bytes));
+      const memory = formatSize(Number(names.memory_bytes));
+      return t`This computer has too little memory: Rouge needs ${needed}, and it has ${memory}.`;
+    }
     case "source": return t`This stick is damaged. Make a new one.`;
     // Why a disk is not offered.
     case "unreadable": return t`This disk cannot be read.`;
@@ -19,7 +23,10 @@ export function noteWords({ code, names }: InstallerNote): Text {
     case "partition": return t`This is a part of a disk, not a whole one.`;
     case "kind": return t`This is not a plain disk.`;
     case "sector_size": return t`Rouge cannot use a disk of this kind.`;
-    case "too_small": return t`This disk is too small: Rouge needs ${formatSize(Number(names.needed_bytes))}.`;
+    case "too_small": {
+      const needed = formatSize(Number(names.needed_bytes));
+      return t`This disk is too small: Rouge needs ${needed}.`;
+    }
     case "read_only": return t`This disk is write-protected.`;
     case "in_use": return t`This disk is in use.`;
     case "firmware_raid": return t`The computer's firmware made this disk part of a RAID set.`;

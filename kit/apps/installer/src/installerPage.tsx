@@ -31,10 +31,12 @@ const Title = tiwi.text`
   text-primary
 `;
 
-const Body = tiwi(Column)`
+// What a page says scrolls where the screen is too low; its title and buttons stay.
+const Body = tiwi.scroll`
+  flex
+  flex-col
   flex-1
   gap-3
-  overflow-y-auto
 `;
 
 const Buttons = tiwi(Row)`
