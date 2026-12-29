@@ -4,8 +4,9 @@
 // as one that starts again takes a moment.
 import { followService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 
-const FIRST_PAUSE_MS = 1000;
-const LAST_PAUSE_MS = 30_000;
+/** The pauses of whoever asks a service again. */
+export const FIRST_PAUSE_MS = 1000;
+export const LAST_PAUSE_MS = 30_000;
 const STEADY_MS = 60_000;
 
 /** Why there is nothing to ask: no such service here, or none for this app. */
@@ -25,8 +26,10 @@ export interface Follower<T> {
   readonly onValue: (value: T) => void;
   /** The subscription is over: what it told may be so no longer. Then one of the two below. */
   readonly onLost: () => void;
-  readonly onNoService: () => void;
-  readonly onUnknown: () => void;
+  readonly onNoService: (result: ServiceResult<T>) => void;
+  readonly onUnknown: (result: ServiceResult<T>) => void;
+  /** An end after which it is not asked again; with none, every end is asked again. */
+  readonly isFinal?: (result: ServiceResult<T>) => boolean;
   /** How a subscription is made: `followService`, or a stand-in's. */
   readonly follow?: typeof followService;
 }
@@ -34,7 +37,7 @@ export interface Follower<T> {
 /** Follows until the returned function is called. */
 export function followAlways<T>(
   subscription: ServiceMethod<Record<string, never>, T>,
-  { name, onValue, onLost, onNoService, onUnknown, follow = followService }: Follower<T>,
+  { name, onValue, onLost, onNoService, onUnknown, isFinal, follow = followService }: Follower<T>,
 ): () => void {
   const over = new AbortController();
   let pauseMs = FIRST_PAUSE_MS;
@@ -47,13 +50,14 @@ export function followAlways<T>(
     if (over.signal.aborted) return;
     onLost();
     if (isAway(result)) {
-      onNoService();
+      onNoService(result);
     } else {
-      onUnknown();
+      onUnknown(result);
       const reason = reasonOf(result);
       if (reason !== lastReason) process.stderr.write(`kit-system: ${name}: not told by its service (${reason}); asked for again\n`);
       lastReason = reason;
     }
+    if (isFinal?.(result)) return;
     if (performance.now() - startedAt > STEADY_MS) pauseMs = FIRST_PAUSE_MS;
     retry = setTimeout(ask, pauseMs);
     pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
