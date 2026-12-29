@@ -642,7 +642,7 @@ shares no build with the renderer.
   A reader that does not stay up is started 5 times in 60 s at most, then it is off until asked
   again. The image has no such unit yet. **Where nobody is signed in** (the sign-in screen, the
   setup of a new computer) the keys change the wish alone: off at the start, in memory only, no
-  unit; the lock's line says it (`"reader"`).
+  unit; while it is on the lock's line says so (`"reader": true`).
 - **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
   at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
   socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). So far "Screen reader on" and "off";

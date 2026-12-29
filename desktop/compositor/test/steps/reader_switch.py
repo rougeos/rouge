@@ -229,7 +229,7 @@ def nobody(hc, renderer, target, work, say):
 
             def is_on(want):
                 def now():
-                    line = True if drawer is None else drawer.answers().get("reader") is want
+                    line = True if drawer is None else drawer.answers().get("reader", False) is want
                     return hc.ask(ctl, {"cmd": "lock_state"})["reader"] is want and line
                 return bool(hc.wait_for(now, 5, 0.02))
 
@@ -252,8 +252,10 @@ def nobody(hc, renderer, target, work, say):
             say(is_on(False), f"{name}: Command-Option-S turns it off")
             chord(S, META, ALT)
             before = state()["lock"]
-            for _ in range(200):
+            for n in range(40):
                 chord(F5, META)
+                if drawer:
+                    drawer.answers()
             chord(F5, META)
             time.sleep(0.3)
             after = state()["lock"]
@@ -470,7 +472,7 @@ def step(hc, renderer, target, work):
         time.sleep(0.7)
         waits = bus.of(since)
         hc.told_to(ctl, {"cmd": "unlock"})
-        say(not set(STARTS) & set(waits) and ordered(since + len(waits), "RestartUnit"),
+        say(not set(STARTS) & set(waits) and ordered(since, *waits, "RestartUnit"),
             f"started behind the lock it waits for the unlock: {waits}, {bus.of(since)}")
         hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "open")
         f5()

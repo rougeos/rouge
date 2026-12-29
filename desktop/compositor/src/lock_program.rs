@@ -14,7 +14,7 @@
 //!   is ever in it, only how many there are, and no more than the field shows (`lock::DOTS_MAX`).
 //!   At the sign-in screen the state has four fields more (greet.rs, `Who`): the `people`, who is
 //!   `chosen`, the `step` of a sign-in that runs, and `why` the last one came to nothing.
-//!   `reader` says whether the screen reader is on, wherever its two keys count (reader_switch.rs).
+//!   While the screen reader is on the state has `reader`: true (reader_switch.rs).
 //! - **It says** `{"drawn":N}` once its pictures of the state N are committed, on every output;
 //!   `{"submit":"now"}`, which is Return; `{"choose":"tom"}`, by the sign-in name; `{"menu":"open"}`
 //!   and `{"menu":"closed"}`. The second to the fourth count after a press that it was sent, one for
@@ -173,8 +173,8 @@ struct Told {
     join: Option<&'static str>,
     /// How many keys it was sent: a state to draw for each, so that one that hangs with them is seen to be late.
     keys: u64,
-    /// Whether the screen reader is on. None: there are no keys for it here.
-    reader: Option<bool>,
+    /// Whether the screen reader is on.
+    reader: bool,
     /// At the sign-in screen.
     who: Option<Who>,
     /// The question for an administrator, as `Comp::asking_told` says it.
@@ -215,8 +215,8 @@ impl Told {
         if let Some(join) = self.join {
             line["join"] = json!(join);
         }
-        if let Some(reader) = self.reader {
-            line["reader"] = reader.into();
+        if self.reader {
+            line["reader"] = true.into();
         }
         if let Some(who) = &self.who {
             who.add_to(&mut line);
@@ -982,7 +982,7 @@ impl Comp {
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let moves = !self.reduced_motion && !self.backend.is_pixman();
         let keys = self.lock_program.keys;
-        let reader = self.reader_switch.is_enabled().then(|| self.reader_switch.is_on());
+        let reader = self.reader_switch.is_on();
         if stage == Stage::Open {
             // (Its picture is there as the next lock begins, which has the account's own.)
             let layout = self.layouts.own().name.clone();
@@ -1336,7 +1336,7 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, reader: None, who: None, question: None };
+        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, reader: false, who: None, question: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "moves": true, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90, "keys": 7});
         assert_eq!(told.line(3), is);
         // How the password that counts was set goes on as the service said it.
@@ -1515,7 +1515,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, reader: None, who: None, question: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, reader: false, who: None, question: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;
