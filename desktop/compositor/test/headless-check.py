@@ -8584,6 +8584,7 @@ def session_ready(renderer, target, work):
     case("ready-window", [f"{probe} --connect {os.path.join(rt, 'o-window.sock')}"], window_alone)
 
     # (p) It lets go of that program alone, and not of one that keeps space, whose zone is still to come.
+    # The program's window opens behind the other's and is covered: no frame has anything new for it.
     def window_beside(ready, lines, ctl, cenv, t0, name):
         keeps = other = None
         try:
