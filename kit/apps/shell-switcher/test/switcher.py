@@ -7,7 +7,8 @@ client as the piece); here is the program:
   before the app in front selected, and it says which apps those are;
 - a further Tab moves the selection, a press on an app brings it, and the release leaves no row;
 - a tap shows none;
-- how long after the Tab the row is on the screen, over several times (MEASURE).
+- how long after the Tab the row is on the screen, over several times (MEASURE);
+- the desktop shows blurred behind it, and with the compositor's blur off it is opaque.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py), so the compositor's binary as
 there: without one all of it is UNJUDGED, except where the workflow requires one. Linux:
@@ -23,7 +24,7 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "s
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-from launcher import BUNDLE, Desktop  # noqa: E402
+from launcher import BUNDLE, Desktop, blur_behind, find  # noqa: E402
 
 META, TAB = 125, 15
 TIMES = 20
@@ -37,10 +38,10 @@ if not os.path.exists(PROBE):
 class Window:
     """The compositor's test client with one window of the app `name`."""
 
-    def __init__(self, desktop, name):
+    def __init__(self, desktop, name, size=(300, 200), color="3355aa"):
         self.p = subprocess.Popen([PROBE], env=dict(os.environ, **desktop.ours, PROBE_CONTROL=desktop.ctl),
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-        self.say(f"toplevel 300 200 3355aa app={name}")
+        self.say(f"toplevel {size[0]} {size[1]} {color} app={name}")
 
     def say(self, line):
         self.p.stdin.write(line + "\n")
@@ -103,6 +104,22 @@ def run(desktop):
         if took:
             print(f"MEASURE switcher.tab-to-row ms, the key held 150 ms before it may show: least {took[0]}, median {took[len(took) // 2]}, "
                   f"most {took[-1]}; later than 180: {sum(t > 180 for t in took)} of {len(took)}; all {took}", flush=True)
+
+        # The desktop shows blurred behind it (T2491), here a window of blocks of color. Over the apps is room.
+        opened.append(Window(desktop, "behind", (1100, 700), "02000000"))
+        wait_for(lambda: front() == "behind", 10)
+        desktop.key(META, "press")
+        desktop.key(TAB)
+        wait_for(lambda: now()["shown"], 5, 0.01)
+        wait_for(lambda: desktop.node("switcher-behind"), 5)
+        behind = next(w for w in ask(desktop.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "behind")
+        # (The surface has the same name as the row in it.)
+        x, y, w, h = find({"children": desktop.node("switcher")["children"]}, "switcher")["bounds"]
+        top = (SCREEN_HEIGHT - SURFACE) / 2 + y
+        is_behind = behind["x"] <= x and behind["x"] + behind["width"] >= x + w and behind["y"] <= top
+        is_blurred, how = blur_behind(desktop, "switcher", [x, y, w, h, 18], (x, top), 8)
+        check("switcher.desktop-blurred-behind", is_behind and is_blurred, {"window": behind, **how})
+        desktop.key(META, "release")
     finally:
         for window in opened:
             window.close()
