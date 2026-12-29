@@ -472,6 +472,8 @@ struct Checking {
 
 enum Heard {
     Unit(Message),
+    /// The service manager came or went.
+    Manager,
     Gone(String),
     Ended(String, u64),
     Call(Message),
@@ -493,6 +495,8 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
         .ok_or_else(|| zbus::Error::Failure("the service manager does not say what changes".into()))?;
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(SYSTEMD)?.interface("org.freedesktop.DBus.Properties")?.member("PropertiesChanged")?;
     let mut changes = MessageStream::for_match_rule(rule.path(UNIT_PATH)?.arg(0, SERVICE)?.build(), &bus, Some(4096)).await?;
+    let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
+    let mut managers = MessageStream::for_match_rule(rule.arg(0, SYSTEMD)?.build(), &bus, Some(8)).await?;
     // The calls, before the name is taken and so before anyone calls; and last, as the bus's
     // socket is not read while this short queue is full. The loop below only takes from it.
     let rule = MatchRule::builder().msg_type(Type::MethodCall).build();
@@ -544,6 +548,9 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
             if let Poll::Ready(said) = Pin::new(&mut changes).poll_next(cx) {
                 return Poll::Ready(said.map(|m| m.map(Heard::Unit)));
             }
+            if let Poll::Ready(said) = Pin::new(&mut managers).poll_next(cx) {
+                return Poll::Ready(said.map(|m| m.map(|_| Heard::Manager)));
+            }
             for (name, left) in &mut watched {
                 if let Poll::Ready(said) = Pin::new(left).poll_next(cx) {
                     return Poll::Ready(said.map(|m| m.map(|_| Heard::Gone(name.clone()))));
@@ -580,6 +587,15 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
                 if noted.main_is(now) {
                     _ = tell.send(Told(String::new(), Change::AllGone));
                 }
+            }
+            // A manager that starts again tells of changes only once it is asked again. Who is let in stays:
+            // their leaving is the bus's to tell.
+            Heard::Manager => {
+                if let Some(checking) = &mut checking {
+                    checking.mains.insert(0);
+                }
+                let bus = bus.clone();
+                tokio::spawn(async move { within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &())).await });
             }
             Heard::Gone(name) => {
                 watched.remove(&name);

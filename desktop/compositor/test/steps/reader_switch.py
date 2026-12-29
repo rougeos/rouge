@@ -32,6 +32,9 @@ def string(b, s):
     return pad(b, 4) + struct.pack("<I", len(s)) + s.encode() + b"\0"
 
 
+STARTS = ("StartUnit", "RestartUnit")
+
+
 def bus_with(hc):
     class ManagerBus(hc.LoginBus):
         def __init__(self, path):
@@ -40,6 +43,8 @@ def bus_with(hc):
             self.does, self.state = "active", "inactive"
             # The order, of those two, that is not answered until `release`.
             self.holds, self.held = None, []
+            # The order that is refused once, for a reason that passes.
+            self.refuses = None
             super().__init__(path)
 
         def of(self, since=0):
@@ -99,10 +104,14 @@ def bus_with(hc):
                     reply("v", string(b"\x01s\0\0", self.state))
                 elif member == "Get" and words[1:] == ["Job"]:
                     reply("v", pad(b"\x04(uo)\0", 8) + string(struct.pack("<I", 0), "/"))
-                elif member in ("StartUnit", "StopUnit"):
+                elif member in STARTS + ("StopUnit",) and self.refuses == member:
+                    self.orders.append((member, words[0], words[1]))
+                    self.refuses = None
+                    self.message(3, [*back, (4, "s", "org.freedesktop.DBus.Error.NoReply")], conn=conn)
+                elif member in STARTS + ("StopUnit",):
                     self.orders.append((member, words[0], words[1]))
                     def done(reply=reply, member=member, back=back):
-                        if member == "StartUnit" and self.does == "missing":
+                        if member in STARTS and self.does == "missing":
                             self.message(3, [*back, (4, "s", "org.freedesktop.systemd1.NoSuchUnit")], conn=conn)
                             return
                         reply("o", string(b"", "/org/freedesktop/systemd1/job/1"))
@@ -242,6 +251,7 @@ def step(hc, renderer, target, work):
         opts = lambda: chord(S, META, ALT)
         typed = lambda: chord(A)
         ordered = lambda since, *members: hc.wait_for(lambda: bus.of(since)[:len(members)] == list(members), timeout=5)
+        started = lambda since: sum(member in STARTS for member in bus.of(since))
         on_disk = lambda: json.load(open(kept))["isOn"] if os.path.exists(kept) else None
         reads = lambda want: hc.wait_for(lambda: bar.reader() is want, timeout=5)
 
@@ -253,7 +263,7 @@ def step(hc, renderer, target, work):
 
         since = len(bus.orders)
         seen = f5()
-        say(seen == [] and ordered(since, "StartUnit") and bus.orders[since] == ("StartUnit", UNIT, "replace") and reads(True),
+        say(seen == [] and ordered(since, "RestartUnit") and bus.orders[since] == ("RestartUnit", UNIT, "replace") and reads(True),
             f"Command-F5 starts the unit, and the app gets no F5: {seen}, {bus.orders[since:]}")
         say(hc.wait_for(lambda: on_disk() is True), f"and the choice is kept: {on_disk()}")
         since = len(bus.orders)
@@ -261,7 +271,7 @@ def step(hc, renderer, target, work):
         say(seen == [] and ordered(since, "StopUnit") and reads(False) and hc.wait_for(lambda: on_disk() is False),
             f"Command-Option-S stops it, and the app gets no S: {seen}, {bus.of(since)}, {on_disk()}")
         since = len(bus.orders)
-        say(opts() == [] and ordered(since, "StartUnit"), f"and starts it: {bus.of(since)}")
+        say(opts() == [] and ordered(since, "RestartUnit"), f"and starts it: {bus.of(since)}")
 
         other = (chord(F5), chord(S, META), chord(F5, META, SHIFT), chord(S, META, ALT, CTRL))
         say(all(len(k) == 2 for k in other) and reads(True), f"F5 alone, and the keys with other modifiers, are the app's: {other}")
@@ -276,25 +286,36 @@ def step(hc, renderer, target, work):
         freed = typed()
         say(seen == [] and freed == [f"{A}+", f"{A}-"] and reads(False),
             f"Command-F5 turns it off under its grab, and keys reach the app before the unit has stopped: {seen}, {freed}")
+        bus.call("GrabKeyboard")
+        hc.ask(ctl, {"cmd": "windows"})
+        told, still = len(bus.events), typed()
+        say(still == [f"{A}+", f"{A}-"] and len(bus.events) == told, f"what it asks for on its way out is given to nobody: {still}, {len(bus.events) - told} keys told")
         f5(), f5(), f5()
         time.sleep(0.5)
         say(bus.of(since) == ["StopUnit"], f"while that order is under way no other is given: {bus.of(since)}")
         bus.release()
-        say(ordered(since, "StopUnit", "StartUnit") and reads(True), f"and then the last wish holds: {bus.of(since)}")
+        say(ordered(since, "StopUnit", "RestartUnit") and reads(True), f"and then the last wish holds: {bus.of(since)}")
         time.sleep(0.5)
-        say(bus.of(since) == ["StopUnit", "StartUnit"], f"with one order of each: {bus.of(since)}")
+        say(bus.of(since) == ["StopUnit", "RestartUnit"], f"with one order of each: {bus.of(since)}")
         f5()
         hc.wait_for(lambda: on_disk() is False)
         time.sleep(0.3)
-        bus.holds, since = "StartUnit", len(bus.orders)
+        bus.holds, since = "RestartUnit", len(bus.orders)
         f5()
         hc.wait_for(lambda: bus.held)
         f5(), f5()  # off and on again, while the start is under way
         hc.ask(ctl, {"cmd": "windows"})
         bus.release()
-        say(ordered(since, "StartUnit", "StopUnit", "StartUnit") and reads(True),
-            f"off and on again, while a start is under way, stops the reader and starts it anew: {bus.of(since)}")
+        say(ordered(since, "RestartUnit", "RestartUnit") and reads(True),
+            f"off and on again, while a start is under way, starts the reader anew: {bus.of(since)}")
         time.sleep(0.5)
+
+        # A stop that the manager did not take.
+        bus.refuses, since = "StopUnit", len(bus.orders)
+        f5()
+        say(ordered(since, "StopUnit", "StopUnit") and reads(False), f"a stop that fails is ordered again: {bus.of(since)}")
+        f5()
+        hc.wait_for(lambda: bus.of(since)[2:] == ["RestartUnit"])
 
         # The lock. The stop is ordered as the screen locks, and nothing is started under it.
         since = len(bus.orders)
@@ -308,7 +329,7 @@ def step(hc, renderer, target, work):
         time.sleep(0.5)
         say(off and on and bus.of(since) == ["StopUnit"], f"at the locked screen the keys change the wish and start nothing: {off}, {on}, {bus.of(since)}")
         hc.told_to(ctl, {"cmd": "unlock"})
-        say(hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "open") and ordered(since, "StopUnit", "StartUnit"),
+        say(hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "open") and ordered(since, "StopUnit", "RestartUnit"),
             f"the unlock starts it again: {bus.of(since)}")
         hc.told_to(ctl, {"cmd": "lock"})
         hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "locked")
@@ -317,11 +338,11 @@ def step(hc, renderer, target, work):
         hc.told_to(ctl, {"cmd": "unlock"})
         hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "open")
         time.sleep(0.7)
-        say("StartUnit" not in bus.of(since) and reads(False), f"turned off at the locked screen it stays off after it: {bus.of(since)}")
+        say(not started(since) and reads(False), f"turned off at the locked screen it stays off after it: {bus.of(since)}")
 
         since = len(bus.orders)
         bar.says("on")
-        say(ordered(since, "StartUnit") and reads(True), f"the shell's piece turns it on: {bus.of(since)}")
+        say(ordered(since, "RestartUnit") and reads(True), f"the shell's piece turns it on: {bus.of(since)}")
         since = len(bus.orders)
         bar.says("off")
         say(ordered(since, "StopUnit") and reads(False), f"and off: {bus.of(since)}")
@@ -331,7 +352,7 @@ def step(hc, renderer, target, work):
         with open(kept + ".new", "w") as f:
             f.write('{"isOn": true}\n')
         os.rename(kept + ".new", kept)
-        say(ordered(since, "StartUnit") and reads(True), f"a write of the settings' helper turns it on: {bus.of(since)}")
+        say(ordered(since, "RestartUnit") and reads(True), f"a write of the settings' helper turns it on: {bus.of(since)}")
 
         since = len(bus.orders)
         bus.turns("failed")
@@ -341,7 +362,7 @@ def step(hc, renderer, target, work):
         ends(comp)
         since = len(bus.orders)
         comp, ctl, app, bar = begins("wayland-reader-switch-again")
-        say(ordered(since, "StartUnit") and reads(True), f"on is kept over a restart, and the reader starts with it: {bus.of(since)}")
+        say(ordered(since, "RestartUnit") and reads(True), f"on is kept over a restart, and the reader starts with it: {bus.of(since)}")
         ends(comp)
         since = len(bus.orders)
         comp, ctl, app, bar = begins("wayland-reader-switch-locked", "--start", "locked")
@@ -349,7 +370,7 @@ def step(hc, renderer, target, work):
         time.sleep(0.7)
         waits = bus.of(since)
         hc.told_to(ctl, {"cmd": "unlock"})
-        say("StartUnit" not in waits and ordered(since + len(waits), "StartUnit"),
+        say(not set(STARTS) & set(waits) and ordered(since + len(waits), "RestartUnit"),
             f"started behind the lock it waits for the unlock: {waits}, {bus.of(since)}")
         hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "open")
         f5()
@@ -366,15 +387,15 @@ def step(hc, renderer, target, work):
         for n, does in enumerate(("fails", "missing"), 1):
             bus.does, since = does, len(bus.orders)
             f5()
-            off = hc.wait_for(lambda: bar.reader() is False and bus.of(since).count("StartUnit") == 5, timeout=20)
+            off = hc.wait_for(lambda: bar.reader() is False and started(since) == 5, timeout=20)
             time.sleep(1.5)
-            starts = bus.of(since).count("StartUnit")
+            starts = started(since)
             say(off and starts == 5 and gave_up() == n and on_disk() is True,
                 f"a unit that {does}: 5 starts, then off with one line in the log, the choice kept: {starts}, {gave_up()}, {on_disk()}")
             say(typed() == [f"{A}+", f"{A}-"], f"and the desktop goes on ({does})")
         bus.does, since = "active", len(bus.orders)
         f5()
-        say(ordered(since, "StartUnit") and reads(True), f"asked again it is started again: {bus.of(since)}")
+        say(ordered(since, "RestartUnit") and reads(True), f"asked again it is started again: {bus.of(since)}")
     finally:
         bus.release()
         for app in apps:

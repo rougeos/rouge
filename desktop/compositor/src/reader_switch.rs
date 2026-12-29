@@ -6,9 +6,9 @@
 //!   or of the person's is looked at before them. While the screen is locked, and while a question
 //!   for an administrator stands, they work too.
 //! - **The compositor alone starts and stops** `rouge-screen-reader.service` at the person's service
-//!   manager (StartUnit and StopUnit, mode `replace`), on a thread of its own, one order at a time,
-//!   the newest wish last. A wish of off that came between two orders is still given: off and on
-//!   again starts the reader anew.
+//!   manager (mode `replace`), on a thread of its own, one order at a time, the newest wish last. On
+//!   is RestartUnit, so that off and on again ends a reader that hangs, however quick the keys were (a
+//!   StartUnit takes back a stop that waits). A stop that the manager did not take is given again.
 //! - **Off** forgets at once all that the reader asked for, without the bus, takes nothing more from
 //!   it, and then stops the unit.
 //! - **Locked**, the unit is stopped, and started again once the screen is open if the reader is on.
@@ -64,6 +64,7 @@ use crate::{
     login::{in_time, next_of},
     shortcut_key::{FileId, object_and_id},
     state::Comp,
+    test_hooks::{self, Hook},
 };
 
 const NAME: &str = "screen-reader.json";
@@ -76,6 +77,7 @@ const SYSTEMD: &str = "org.freedesktop.systemd1";
 const PATH: &str = "/org/freedesktop/systemd1";
 const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 const UNIT_IFACE: &str = "org.freedesktop.systemd1.Unit";
+const NO_SUCH_UNIT: &str = "org.freedesktop.systemd1.NoSuchUnit";
 
 /// So many starts in `WITHIN`, and no more.
 const STARTS: usize = 5;
@@ -228,6 +230,11 @@ pub fn start(state: &mut Comp, folder: Option<std::ffi::OsString>) -> io::Result
     };
     // The keys work also where the choice cannot be kept.
     state.reader_switch.is_enabled = true;
+    // Off until it is said to be on, also for a reader that runs from before. (The check of the reader's
+    // keys has a reader and no unit.)
+    if test_hooks::var_os(Hook::ReaderPid).is_none() {
+        state.reader.shuts(true);
+    }
     let (tell, told) = channel();
     state
         .handle
@@ -257,10 +264,7 @@ fn read(file: &Path) -> Option<(bool, FileId)> {
 /// Writes the choice: whole, under the folder's lock as the settings' helper takes it, what else
 /// the file says kept. The file that was made.
 fn keep(folder: &Path, is_on: bool) -> io::Result<Option<FileId>> {
-    match std::fs::create_dir(folder) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
-        _ => {}
-    }
+    std::fs::create_dir_all(folder)?;
     let held = File::open(folder)?;
     held.lock()?;
     let file = folder.join(NAME);
@@ -299,7 +303,11 @@ fn follows(folder: &Path, tell: &Sender<(bool, u64)>, writes: &mpsc::Receiver<(b
             last = number;
             match keep(folder, is_on) {
                 Ok(id) => seen = id,
-                Err(e) => tracing::warn!("{NAME} is not written: {e}"),
+                Err(e) => {
+                    tracing::warn!("{NAME} is not written: {e}");
+                    // What it still says is no word of another's.
+                    seen = read(&file).map(|(_, id)| id);
+                }
             }
         } else if let Some((is_on, id)) = read(&file)
             && seen != Some(id)
@@ -337,6 +345,8 @@ struct Known {
     must_stop: bool,
     /// We stopped the unit, and have not started it since.
     is_stopped: bool,
+    /// We started the unit, and no off came since: one that runs may stay.
+    is_ours: bool,
     starts: VecDeque<Instant>,
     /// Since our last start the unit has not been seen down.
     is_started: bool,
@@ -351,8 +361,9 @@ impl Known {
             self.starts.clear();
             self.not_before = None;
         } else {
-            self.must_stop = true;
+            (self.is_ours, self.is_started) = (false, false);
         }
+        self.must_stop = !wish.0;
         self.wish = wish;
     }
 
@@ -395,8 +406,8 @@ fn serve(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<Wish>, St
             while let Err(e) = follow(&tell, &mut wishes, &mut known).await {
                 tracing::debug!("the service manager is not there for the screen reader: {e}");
                 known.is_down(e.to_string());
-                // With nothing to run, nothing is tried until the next wish.
-                if !known.wish.0 {
+                // With nothing to run and nothing to stop, nothing is tried until the next wish.
+                if !known.wish.0 && !known.must_stop {
                     let Some(newer) = wishes.recv().await else { return };
                     known.takes(newer);
                 } else {
@@ -440,11 +451,14 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
         while let Ok(newer) = wishes.try_recv() {
             known.takes(newer);
         }
-        if std::mem::take(&mut known.must_stop) && !known.is_stopped {
-            // (Kept until it has been given: the connection may go.)
-            known.must_stop = true;
-            _ = order(&bus, "StopUnit").await?;
-            (known.must_stop, known.is_stopped, known.is_started, look) = (false, true, false, None);
+        if known.must_stop {
+            if !known.is_stopped
+                && let Err(why) = order(&bus, "StopUnit").await?
+                && why != NO_SUCH_UNIT
+            {
+                return Err(zbus::Error::Failure(why));
+            }
+            (known.must_stop, known.is_stopped, look) = (false, true, None);
             continue;
         }
         let is_due = known.not_before.is_none_or(|at| at <= Instant::now());
@@ -454,9 +468,9 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
                 continue;
             }
             known.is_stopped = false;
-            match order(&bus, "StartUnit").await? {
+            match order(&bus, if known.is_ours { "StartUnit" } else { "RestartUnit" }).await? {
                 Ok(()) => {
-                    (known.is_started, known.not_before) = (true, None);
+                    (known.is_started, known.is_ours, known.not_before) = (true, true, None);
                     look = Some(Instant::now());
                 }
                 Err(why) => known.is_down(why),
@@ -502,7 +516,7 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
     }
 }
 
-/// StartUnit or StopUnit. The inner error: the manager says no.
+/// The inner error: the manager says no, and the name of why.
 async fn order(bus: &Connection, member: &str) -> zbus::Result<Result<(), String>> {
     match in_time(bus.call_method(Some(SYSTEMD), PATH, Some(MANAGER), member, &(UNIT, "replace"))).await? {
         Ok(_) => Ok(Ok(())),
@@ -567,7 +581,7 @@ mod tests {
             known.takes(switch.moves(false).unwrap());
         }
         assert_eq!(known.wish, (true, 5));
-        assert!(known.must_stop, "an off between two orders is forgotten: a reader that hangs stays");
+        assert!(!known.must_stop && !known.is_ours, "an off between two orders is forgotten: a reader that hangs stays");
     }
 
     #[test]
