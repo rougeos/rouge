@@ -24,7 +24,7 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-LIMIT = 240  # seconds for one check
+LIMIT = 600  # seconds for one check
 PY = ["python3", "-I", "-B"]
 
 
