@@ -5,7 +5,7 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T07:42Z
+updated: 2026-12-29T07:49Z
 parent: T775
 ---
 
@@ -86,3 +86,10 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-29T07:41Z OS saw Return start Rename twice after Shift-Tab twice from a folder selected in Projects. The focus mark appeared by Favorites. Down moved the sidebar to Home. Check the actual target and command scopes against the combined desktop 70 code.
 - 2026-12-29T07:42Z In SplitView the focus order is divider, sidebar, then the columns. From the second column Shift-Tab twice reaches the sidebar. With Projects open it has no selected favorite, so the ring shows at its edge. Down selects Home, matching the test PC pictures.
   - The Files toolbar registers Return for the whole window. That lets the sidebar start Rename on the selected folder. Checking the command scope and one more Shift-Tab to reach the divider.
+- 2026-12-29T07:45Z Reproduced with real Kit command scopes and a selected item on desktop 70 sources. Before the change, all three test cases ran Rename with focus in the sidebar, in List, Large Icons and Columns.
+  - Desktop 67 and 70 use the same window-wide handler. The older T2426 trial focused the divider directly, skipping both the sidebar and keyboard traversal.
+- 2026-12-29T07:45Z The installed check now passes. From column two in Projects, Shift-Tab three times draws a narrow ring around the divider. Return hides the sidebar and returns focus to Read Me.md. Down selects Second.txt in the same folder. I checked all three pictures.
+  - Shift-Tab twice reaches Favorites. Return should not start Rename there. The different focus indicators are hard to tell apart.
+- 2026-12-29T07:47Z Moved Rename into the existing file listing’s focus scope, leaving the item menu free to rename its own row. All three new regressions now pass. The Linux check walks backward by keyboard to the first column, Favorites and the divider, then checks Return and Down.
+  - All 58 focused Files tests, TypeScript and six Kit structure checks passed under the shared Apps lock. Python syntax and git diff checks passed. The Linux keyboard sequence and installed check of the fix remain for integration.
+- 2026-12-29T07:49Z I checked the command change and moved the seven Files changes onto the Settings branch for the next pair of Linux trials. T2560 covers the shared Sidebar focus cue when no favorite matches.

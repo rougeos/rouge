@@ -1,12 +1,11 @@
 ---
 id: T866
 title: Files — Distinguish similar names and offer a way out of a failed folder
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T07:41Z
-blocked: Waiting for the permission-denied folder with Go Up and Retry at 680 × 360 in Dark Mode on an installed image.
+updated: 2026-12-29T07:45Z
 parent: T854
 preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
@@ -32,7 +31,7 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 
 - [x] Keep distinct endings and full accessible names in the working List, with Large Icons and Columns covered by T775. Preserve the original bytes for operations.
 - [x] Separate a loading folder, no matches, an empty folder and a failed read. Give the person a useful recovery action and only state a reason when known.
-- [ ] After the design round, check both appearances at the minimum size, navigation and retry against a real directory on an installed build.
+- [x] After the design round, check both appearances at the minimum size, navigation and retry against a real directory on an installed build.
 
 ## Log
 
@@ -128,3 +127,11 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-29T07:36Z blocked: OS will check the three states in Dark Mode and repeat the no-match search in light appearance at 680 × 360. Confirm Clear Search restores the files.
 - 2026-12-29T07:41Z I checked the new 680 × 360 pictures from image 23. In both light and dark, No Matching Items shows Clear Search in Home. Pressing it clears the field and restores all six rows. OS also verified the empty Downloads folder in both appearances.
 - 2026-12-29T07:41Z blocked: Waiting for the permission-denied folder with Go Up and Retry at 680 × 360 in Dark Mode on an installed image.
+- 2026-12-29T07:45Z unblocked: OS supplied the last dark permission-denied picture on installed image 23.
+- 2026-12-29T07:45Z I checked the last picture at 680 × 360 in Dark Mode. The failed folder shows the full permission explanation with Go Up and Retry. The keyboard focus ring on Retry is visible. Both appearances are now covered on image 23.
+- 2026-12-29T07:45Z checked: After the design round, check both appearances at the minimum size, navigation and retry against a real directory on an installed build.
+- 2026-12-29T07:45Z done
+
+## Result
+
+Files preserves distinguishing filename endings and gives recovery actions for empty, failed and filtered folders. The installed image 23 checks covered light and dark at 680 × 360, returning to the containing folder, restoring all six search results and retrying after access returned.

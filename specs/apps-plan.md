@@ -2,7 +2,7 @@
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 
-**Next installed checks.** Verify keyboard focus in a nested folder (T776), recovery in Dark Mode (T866) and the Rename context menu on an image with desktop 70 (T2536). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+**Next installed checks.** Check New Window with overlapping Files windows (T1709), the Rename context menu on desktop 70 (T2536) and Return while Favorites has focus (T776). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -89,9 +89,9 @@ Use the [short CI path](../kit/docs/ci.md#a-change-to-our-apps-alone) for eligib
 
 The combined image through 21 pins Files and Settings to Kit 64 and includes the compositor repair (T2391, T2432). Open Files from the launcher. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
 
-Each Files window kept its own sidebar width through sign-out on desktop 64 (T875, T822). In a nested folder in Columns, focus the divider and press Return to hide the sidebar. Check that Down selects the next file in that folder (T776, T2426). The toolbar button keeps focus when pressed. Compare a document beside a folder in Large Icons (T1126).
+Each Files window kept its own sidebar width through sign-out on desktop 64 (T875, T822). In a nested folder on image 23, Return on the divider hid the sidebar and Down selected the next file in that folder (T776, T2426). The toolbar button keeps focus when pressed. Keep Return from renaming a file while Favorites has focus. Kit tracks the similar focus marks on Favorites and the divider in T2560. Compare a document beside a folder in Large Icons (T1126).
 
-On image 23 at 680 × 360, Files showed the empty folder and Clear Search restored all six Home items in light and dark appearances. In light appearance, Retry opened the folder when access returned and Go Up selected the folder just left (T866, T951). Check the permission-denied folder in Dark Mode. Cover List (T871), Large Icons and Columns (T2440).
+On image 23 at 680 × 360, Files showed the empty folder and the full permission error with both recovery buttons in light and dark appearances. Clear Search restored all six Home items in both. In light appearance, Retry opened the folder when access returned and Go Up selected the folder just left (T866, T951). Cover List (T871), Large Icons and Columns (T2440).
 
 Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
 
