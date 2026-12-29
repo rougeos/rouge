@@ -10,6 +10,8 @@ The screen reader, Orca, reads the desktop aloud. Three screens must speak witho
 - The three screens speak for themselves, only while the reader is on, and never a letter of a password.
 - Command-F5 and Command-Option-S turn the reader on and off there too.
 - The program that draws is told how many characters a password has, at most 13, and nothing more.
+- While a password is typed at the lock, one mark is heard when the field fills and one when it empties, none for each
+  character (section 4).
 
 **A gap in the third point.** The code starts the two keys in a person's session only (`desktop/compositor/src/main.rs`, line 779), not at sign-in or in setup. So that is the first piece below.
 
@@ -84,6 +86,35 @@ Other systems: an [Orca developer wrote in 2016](https://lists.w3.org/Archives/P
 
 **Programs of the person, while locked.** The voice is the person's, so any of their programs outside a sandbox can use it. It can silence the lock (the trial's second client had "cancel all" accepted), speak false sentences, or put its own socket in place and receive our words. Asking the voice for others' messages was answered "not implemented". So the words hold nothing secret, and speech is help, never a guarantee.
 
+### The list a test checks
+
+Asked for by the base's coordinator. "The voice" is the compositor's, at the lock and at sign-in. "The reader" is Orca, on
+the open desktop, and in setup if it runs there.
+
+| # | Where a secret is typed or shown | The voice | The reader |
+| --- | --- | --- | --- |
+| 1 | The lock's field, for the password or the recovery key | never; one mark as it fills, one as it empties | does not run |
+| 2 | Sign-in's field, for either | never; one mark a character | does not run |
+| 3 | The question for an administrator's password | silent: the desktop is open | the question and the field's name, never what is typed or how much |
+| 4 | Settings, Password: current, new, repeated | silent | the field's name and its dots, never a letter |
+| 5 | Wi-Fi's password, in Settings and in the menu bar | silent | as 4 |
+| 6 | First setup's password and its repetition | as 2, if the voice speaks there | as 4 |
+| 7 | A new recovery key, shown in Settings or in setup | never | only when the person goes to it, never by itself |
+
+| # | A question of the system | The voice | The reader |
+| --- | --- | --- | --- |
+| 8 | Restart, Shut Down or another person, asked at the lock or at sign-in | reads it, as drawn | does not run |
+| 9 | An app that asks for a permission, or the warning before an app's first start | never: neither it, nor the app's name, nor that one waits | reads it on the open desktop |
+| 10 | A full disk, or memory that runs out, with the apps' names | never | as 9 |
+| 11 | A notification, or its number | never | as 9 |
+
+**How a test checks it.** Each row that the voice must not read gets a marker of its own: a word typed in the field, or
+the name of the app that asks. The step puts it there with the reader on, locks where the row says so, and then reads all
+that the stand-in voice was told and all of the compositor's log. No marker may be there, no letter of one by itself, and
+no number of characters. At the lock the marks are counted too: two, however long the password. The rows of the reader are
+checked the same way on the accessibility bus. A new field for a secret, or a new question, gets its row in the change that
+adds it.
+
 ## 5. When the voice is missing, hangs or crashes
 
 - Unlocking, signing in and setup never wait for it.
@@ -122,7 +153,8 @@ Without that patch, the second sentence never sounded (job `gh-52594745778`). No
 
 ## Open
 
-- Per-character marks at the lock (section 4).
+- Row 7: a person who cannot see needs the new recovery key read to them, and a program of theirs on the accessibility bus
+  can hear it then ([the password field](password-field.md), 4).
 - Should sign-in remember that the reader was on, after a restart, and carry it into the session signed into? It needs the base: nobody signed in has nowhere to keep it today.
 - Setup and installer: keep "they speak for themselves", or run Orca there?
 - A person's own speed and voice at the lock (T2604).
