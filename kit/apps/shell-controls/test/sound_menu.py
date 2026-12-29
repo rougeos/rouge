@@ -16,6 +16,7 @@ test/app/soundMenu.tsx, over the system helper and its stand-in sound server
 - `sound-menu.tile`: the tile says the output in use; a press mutes, and both say so.
 - `sound-menu.tile-menu`: the tile's chevron opens the same menu.
 - `sound-menu.settings`: with Settings installed the menu ends in its row.
+- `sound-menu.settings-press`: a press on it asks Settings for its page on sound, and for no other.
 - `sound-menu.names`: in German, a socket of the computer has the German word for its kind, with its
   number, and what has a name of its own keeps it, also one named "Speakers" (T2492).
 - `sound-menu.tile-name`: the tile names the output in use the same way.
@@ -32,7 +33,7 @@ from kitapp import App, find  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
 from reading import node  # noqa: E402
-from menubar import HELPER, HELPERS, STANDIN, entry, sound_control, sound_state, writes  # noqa: E402
+from menubar import HELPER, HELPERS, STANDIN, sound_control, sound_state, settings_env, settings_stand_in, writes  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "soundMenu.mjs")
 # The menu gives its trigger its own testID (PressableContext).
@@ -41,16 +42,15 @@ ROW = MENU + "-"
 
 
 class Run:
-    def __init__(self, has_settings=False, has_server=True, language="en"):
+    def __init__(self, has_server=True, language="en"):
         self.sound = sound_state()
         if not has_server:
             open(os.path.join(self.sound, "no-server"), "w").close()
         self.image = tempfile.mkdtemp(prefix="sound-menu-image-")
-        if has_settings:
-            entry(self.image, "com.rougeos.Settings", "Settings")
         self.a = App(bundle=BUNDLE, size="800x600", env={
             "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": self.sound,
-            "KIT_LANG": language, "KIT_SYSTEM_IMAGE": self.image, "FLATPAK_SYSTEM_DIR": os.path.join(self.image, "flatpak")})
+            "KIT_LANG": language, "KIT_SYSTEM_IMAGE": self.image, "FLATPAK_SYSTEM_DIR": os.path.join(self.image, "flatpak"),
+            **settings_env(self.image)})
         self.a.wait_first_frame()
         self.a.wait_sockets()
         self.a.inspect.idle(5)
@@ -166,12 +166,16 @@ def menu_checks():
 
 
 def settings_checks():
-    r = Run(has_settings=True)
+    r = Run()
     try:
         wait_for(lambda: r.has(ITEM), 40)
-        r.open()
-        shown = wait_for(lambda: r.has(ROW + "settings"), 40)
-        check("sound-menu.settings", bool(shown) and r.label(ROW + "settings") == "Sound Settings…", r.label(ROW + "settings"))
+        with settings_stand_in(r.image) as heard:
+            r.open()
+            shown = wait_for(lambda: r.has(ROW + "settings"), 40)
+            check("sound-menu.settings", bool(shown) and r.label(ROW + "settings") == "Sound Settings…", r.label(ROW + "settings"))
+            click(r.a, ROW + "settings")
+            wait_for(heard, 40)
+            check("sound-menu.settings-press", heard() == ["rouge-settings:sound"], heard())
     finally:
         r.stop()
 

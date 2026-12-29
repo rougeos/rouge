@@ -5,9 +5,9 @@ import { entry } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
 import { fake, Fakes } from "@rouge-kit/react";
 import { useBattery, type KnownBattery } from "@rouge-kit/shell-db/battery";
+import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
 import { tiwi } from "@rouge-kit/style";
 import { BatteryStatus } from "./batteryStatus.tsx";
-import { useBatterySettings } from "./useBatterySettings.ts";
 
 //
 // Constants.
@@ -47,7 +47,7 @@ const Case: FC<CaseProps> = props => {
   const { battery } = props;
   return (
     <Preview>
-      <Fakes fakes={[fake(useBattery, () => ({ battery })), fake(useBatterySettings, () => ({ isOffered: true, open: () => undefined }))]}>
+      <Fakes fakes={[fake(useBattery, () => ({ battery })), fake(useSettingsRow, () => ({ isOffered: true, open: () => undefined }))]}>
         <Screen role="none">
           <BatteryStatus isMenuInitiallyOpen />
         </Screen>

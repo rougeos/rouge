@@ -4,6 +4,7 @@ import type { FC } from "react";
 import { Menu, type MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { menuNote } from "@rouge-kit/shell-controls/menuNote";
+import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
 import { StatusItem } from "./statusItem.tsx";
 import { useAppName } from "./useAppName.ts";
 import { useFocusedApp } from "./useFocusedApp.ts";
@@ -52,6 +53,7 @@ function lettersOf(typing: TypingState): string {
 export const TypingStatus: FC<TypingStatusProps> = props => {
   const { isMenuInitiallyOpen } = props;
   const { typing, choose } = useTyping();
+  const settings = useSettingsRow("keyboard");
   const { app } = useFocusedApp();
   const { name: appName } = useAppName(app?.appId);
   if (typing === undefined) {
@@ -61,16 +63,21 @@ export const TypingStatus: FC<TypingStatusProps> = props => {
   // (Nothing is said of a password: it is asked for in every language alike.)
   const notes: MenuEntry[] = typing.plain === "app" && appName !== undefined ? [menuNote("plain", t.string`${appName} Can’t Take ${name}`), { separator: true }] : [];
   const label = t`Keyboard, ${name}`;
+  const entries: MenuEntry[] = [
+    ...notes,
+    ...typing.methods.map((method, at): MenuEntry => ({ value: String(at), label: wordsOf(method).name, isChecked: at === typing.on })),
+    ...(settings.isOffered ? [{ separator: true } as const, { value: "settings", label: t`Keyboard Settings…` }] : []),
+  ];
 
   return (
     <Menu
       label={label}
-      entries={[...notes, ...typing.methods.map((method, at): MenuEntry => ({ value: String(at), label: wordsOf(method).name, isChecked: at === typing.on }))]}
+      entries={entries}
       align="end"
       isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-typing"
       trigger={<StatusItem label={label} icon={lettersOf(typing)} isFaint={typing.plain !== undefined} testID="menu-bar-typing-item" />}
-      onAction={(value) => choose(typing.methods[Number(value)])}
+      onAction={(value) => value === "settings" ? settings.open() : choose(typing.methods[Number(value)])}
     />
   );
 };
