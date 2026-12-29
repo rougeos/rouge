@@ -109,7 +109,10 @@ pub fn judge(list: &[Entry], call: &Call, caller: impl FnOnce(u32) -> Result<Cal
         return Err("polkit would take the yes of another");
     }
     let entry = list.iter().find(|e| e.action == call.action).ok_or("an action that is not on the list")?;
-    let caller = caller(call.pid).map_err(|_| "who called cannot be told")?;
+    let caller = caller(call.pid).map_err(|e| {
+        rouge_peer::log!("whether it is them, for uid {}: {e}", call.uid);
+        "who called cannot be told"
+    })?;
     if caller.uid() != call.uid {
         return Err("a program of another user called");
     }
