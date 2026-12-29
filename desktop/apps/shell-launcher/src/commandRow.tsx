@@ -8,7 +8,7 @@
 // its name and its keys alike.
 import type { FC, RefObject } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
-import { formatShortcut } from "@rouge-kit/commands";
+import { formatShortcut, KEY_WORDS } from "@rouge-kit/commands";
 import { check } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
@@ -76,7 +76,9 @@ export const CommandRow: FC<CommandRowProps> = props => {
   const { command, app, isSelected, rowRef, testID, onRun } = props;
   const { name, isChecked, isDisabled } = command;
   const place = command.place.join(" › ");
-  const keys = command.shortcut && formatShortcut(command.shortcut);
+  const written = command.shortcut && formatShortcut(command.shortcut);
+  // What is heard calls the key what the desktop calls it, however it is written on the row.
+  const keys = written?.replaceAll(String(KEY_WORDS.Super), String(t({ context: "key" })`Command`));
   const inMenus = place && keys ? t`${place}, ${keys}` : place || keys;
   const inApp = app && t`In ${app.name}`;
   // (`aria-checked` of an option says that it is the selected one.)
@@ -97,7 +99,7 @@ export const CommandRow: FC<CommandRowProps> = props => {
       <Name role="none" $disabled={isDisabled}>{name}</Name>
       <Place role="none" $selected={isSelected}>{app ? place || inApp : ""}</Place>
       {app && isChecked ? <Icon icon={check} size={16} /> : null}
-      {keys ? <Keys role="none" $selected={isSelected} $disabled={isDisabled}>{keys}</Keys> : null}
+      {written ? <Keys role="none" $selected={isSelected} $disabled={isDisabled}>{written}</Keys> : null}
     </ResultRow>
   );
 };

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T14:04Z
+updated: 2026-12-29T15:18Z
 parent: T2423
 ---
 
@@ -51,3 +51,25 @@ It starts when the base has said how the reader and the voice are started and sp
 - 2026-12-29T14:01Z reader-repairs-3: started the last round on kit/t2603-reader-keys.
 - 2026-12-29T14:02Z reader-repairs-3: the changes are pushed to kit/t2603-reader-keys. Hosted checks follow.
 - 2026-12-29T14:04Z reader-switch: the two keys, the start and stop of the unit, the stop at the lock and the kept choice are built (kit/t2603-reader-switch). Checks are next, on hosted runners.
+- 2026-12-29T14:20Z reader-repairs-3: a real Orca 50.3 with libatspi 2.60.8 registered and got its keys on a hosted arm64 runner (gh-52538029890). It sent 464 key strokes of the 512 allowed. The reading of the interface's properties is answered as unknown and libatspi goes on.
+- 2026-12-29T14:26Z reader-switch: the first hosted arm64 run had 732 unit tests and every other key, lock and shell step green. The new step had a race of its own with the compositor's write, now repaired (aef3aa868f). Runs on both processors, and the runs that take each rule out, are under way.
+- 2026-12-29T14:37Z reader-repairs-3: done on kit/t2603-reader-keys (9c20bea881), not landed.
+  - Jobs gh-52539903038 (arm64) and gh-52539917148 (x86_64): screen_reader 0 failed, 733 unit tests passed, clippy clean with and without the check's features, 16 key, lock, shell and dock steps 0 failed.
+  - Jobs gh-52536786467 and gh-52539932972: each new check seen red with its change taken out.
+  - Not run: the desktop workflow, an image build.
+- 2026-12-29T14:37Z The last repairs of the first part are done and read by the coordinator (kit/t2603-reader-keys). 733 unit tests and 31 lines of the check pass on both processors.
+  - The real reader, Orca 50.3, was tried against it: Insert and T reached the reader and not the app, plain keys and Control reached both.
+  - It asks for 464 combinations of keys at its start. The limit was 512 and is 4096 now.
+  - Left before it lands: both parts together, the base's own check of the caller in place of our draft, and a try on an image with the reader's unit.
+- 2026-12-29T14:37Z assigned: kit-coordinator
+- 2026-12-29T15:16Z reader-switch: the second part is done on kit/t2603-reader-switch (76261485a0), not landed.
+  - x86_64 (gh-52541025462): 732 unit tests, clippy clean both ways, the new step 30 checks, screen_reader and 18 other key, lock and shell steps 0 failed.
+  - arm64: gh-52538154668 (the other steps 0 failed) and gh-52546268399 (unit, clippy, the new step, screen_reader).
+  - Each new rule was taken out once and seen by the checks, nine in all (gh-52541011992).
+  - The launcher's and the shortcuts list's parts: 93 passed, 0 failed (gh-52548342874).
+  - Not run: the desktop and kit workflows, an image, a real unit or reader, a real keyboard.
+- 2026-12-29T15:18Z The second part is built and read by the coordinator (kit/t2603-reader-switch): Command-F5 and Command-Option-S turn the reader on and off.
+  - The compositor starts and stops the reader's unit itself, one order at a time, and the newest wish wins. Locking stops it; unlocking starts it again if it is on.
+  - Off frees the keyboard at once, before the unit has stopped. A reader that keeps ending is tried 5 times in a minute and is then off.
+  - Both parts are joined for the 74th build (kit/joint-74). Running now: the checks on both processors, the real reader once more, and the last outside reading.
+  - Left after that: what is said and shown when it is turned off, its page in Settings (T2604), and speech at sign-in, setup and the lock.

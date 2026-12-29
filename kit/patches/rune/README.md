@@ -456,6 +456,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca | T1122 |
 | A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `system-menu-key` (from a menu of the bar), `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build (`launches.rs`) | T1191 |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca | T1213 |
+| A box that only arranges is a generic container, which readers skip (`generic-boxes.patch`, `ecfb01a3`) | behaviour `assistive` (`assistive.boxes.unnamed`, the stored trees) and conformance `a11y.tree-unchanged` | T2612 |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`, in the pin from `be2f9afa`) | behaviour `main` (`caret.frames-a-cycle`), which fails without it | T520 |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `be2f9afa`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca | T1226 |
@@ -602,6 +603,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`) | yes | with the row places it stands on |
 | A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`) | yes | an overlay has the call already |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`) | yes | a plain fault: a long list was said to have one item |
+| A box that only arranges is a generic container (`generic-boxes.patch`, `ecfb01a3`) | yes | every keyed box was read as a panel |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`) | yes | fewer wakes, nothing to see |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`) | yes | the system's own tables tell theirs so |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`) | yes | a plain fault: a screen reader goes on saying the count it first read |
@@ -3761,3 +3763,16 @@ child. `El::flex_basis_auto` after it gives `flex: g 1 auto`, which is what `fle
 checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 
 - **In the pin** since 2026-12-29: `fd8ee54f` (tag `pin-2026-12-29d`), on `692dc33d`.
+
+### Accessibility: a box that only arranges is a generic container (T2612)
+
+- **What**: `generic-boxes.patch`. A plain box (no role given, no name, description or help, not reached by the
+  keyboard, no custom actions, no native view, no clip or scroll of its own) is a `GenericContainer`, not a
+  `Group`. Rows in such a box keep their places as they did in a group. It also changes what `virtual-row-places-in-slots.patch` and the web mirror take for a plain box.
+- **Why**: every element of the framework has a key, and the renderer keeps a keyed box in the tree so that
+  drivers find it. Readers met each as a panel.
+- **What could notice**: a reader, which now passes over such a box. The tree's dump still holds it.
+- **To take it out**: a screen reader says "panel" on the way into a menu or a control.
+- **Tests**: none run in the renderer. In the framework: behaviour `assistive`, conformance `a11y.tree-unchanged`.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `ecfb01a3` (tag `pin-2026-12-29e`), on `fd8ee54f`.

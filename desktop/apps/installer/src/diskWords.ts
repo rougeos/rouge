@@ -1,13 +1,17 @@
 // A disk as the person knows it: its maker and model, its size, and what is on it.
 import { formatSize, t, type Text } from "@rouge-kit/intl";
+import { cleaned } from "@rouge-kit/system";
 import type { InstallerDisk } from "@rouge-kit/system/installer";
 
-export function diskName({ model, sizeBytes }: InstallerDisk): Text {
+// The model and the serial number are the hardware's own text: nothing in them breaks a line or turns the
+// writing around.
+export function diskName({ model: told, sizeBytes }: InstallerDisk): Text {
   const size = formatSize(sizeBytes);
+  const model = cleaned(told ?? "");
   return model ? t`${model} (${size})` : t`Disk with no name (${size})`;
 }
 
-export function diskHolds({ holds, serial }: InstallerDisk): readonly Text[] {
+export function diskHolds({ holds, serial: told }: InstallerDisk): readonly Text[] {
   const words = holds.map(kind => {
     switch (kind) {
       case "windows": return t`Has Windows on it`;
@@ -19,5 +23,6 @@ export function diskHolds({ holds, serial }: InstallerDisk): readonly Text[] {
     }
   });
   // Two disks of one model and size are told apart by this.
+  const serial = cleaned(told ?? "");
   return serial ? [...words, t`Serial number ${serial}`] : words;
 }

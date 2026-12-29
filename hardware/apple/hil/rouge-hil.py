@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """
 rouge-hil: Automated Hardware-in-the-Loop (HIL) Regression Suite for Rouge Apple Silicon.
 

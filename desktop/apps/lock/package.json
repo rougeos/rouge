@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The program that draws the locked screen (T2218), over the compositor's cover on every display: it never has the password, and the lock needs nothing of it",
   "kit": {
     "id": "com.rougeos.Lock",

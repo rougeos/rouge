@@ -7,7 +7,9 @@ what has the input, what counts and what is said to the account service; this on
 - a dot for each character is drawn, and none is in what it says of itself to assistive technology;
 - each word of the service has its sentence, and Return, Tab and a press on its buttons do what they say;
 - another administrator is chosen from its menu, by the keys and by the pointer;
-- it goes at once, and the next one starts afresh.
+- it goes at once, and the next one starts afresh;
+- the accessibility bus is told what there is to hear at the lock's field and at each key of the question, and
+  a character typed after the first puts nothing on it (T2610).
 
 The account service is a stand-in, with the words of desktop/compositor/test/administrator-lines.jsonl. Our
 compositor's binary as for the locked screen's check (lock.py). Linux:
@@ -15,12 +17,13 @@ compositor's binary as for the locked screen's check (lock.py). Linux:
     python3 ../desktop/apps/lock/test/question.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, json, os, shutil, socket, sys, tempfile, threading, time
+import contextlib, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 APP = os.path.join(KIT, "..", "desktop", "apps", "lock")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from atspi import bus_address  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, start, stop, wait_for  # noqa: E402
 from kitapp import Inspect, InspectError, find, inspect_path  # noqa: E402
@@ -78,6 +81,40 @@ class Accounts:
         return bool(wait_for(lambda: self.heard and self.heard[-1] == want, within, 0.005))
 
 
+class Bus:
+    """Every signal on the accessibility bus from here on, as another program of the person can read them."""
+
+    def __init__(self):
+        self.lines = []
+        self.p = subprocess.Popen(["dbus-monitor", "--address", bus_address(), "type='signal'"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        threading.Thread(target=lambda: [self.lines.append(line) for line in self.p.stdout], daemon=True).start()
+
+    def mark(self):
+        return len(self.lines)
+
+    def since(self, mark):
+        return "".join(self.lines[mark:])
+
+    def events(self, mark):
+        return re.findall(r"interface=org\.a11y\.atspi\.Event\.\w+; member=(\w+)", self.since(mark))
+
+    def announced(self, mark):
+        """The announcements since then, without the marks that nobody hears."""
+        found = re.findall(r'member=Announcement\n(?:.*\n)*?\s+variant\s+string "([^"]*)"\n', self.since(mark))
+        return [re.sub("[\u200b\u2068\u2069]", "", text) for text in found]
+
+    def hears(self, mark, sentence):
+        return bool(wait_for(lambda: any(sentence in said.split("\n") for said in self.announced(mark)), 5, 0.05))
+
+
+def assistive(*value):
+    """Whether programs are told that a reader listens; with a value, sets it."""
+    method, more = ("Set", [f"<{value[0]}>"]) if value else ("Get", [])
+    out = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method",
+                          f"org.freedesktop.DBus.Properties.{method}", "org.a11y.Status", "IsEnabled", *more], capture_output=True, text=True, check=True)
+    return "true" if "true" in out.stdout else "false"
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("question.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
@@ -90,9 +127,14 @@ def main():
             print(f"UNJUDGED question: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)", flush=True)
         return
     work = tempfile.mkdtemp(prefix="kit-question-", dir="/tmp")
+    was = assistive()
+    assistive("true")
+    bus = Bus()
     try:
-        run(work)
+        run(work, bus)
     finally:
+        bus.p.terminate()
+        assistive(was)
         saved = os.path.join(KIT, "tests", "results", "question")
         os.makedirs(saved, exist_ok=True)
         for name in os.listdir(work):
@@ -101,7 +143,7 @@ def main():
         shutil.rmtree(work, ignore_errors=True)
 
 
-def run(work):
+def run(work, bus):
     folder, script = (os.path.join(work, n) for n in ("shell.d", "start"))
     os.mkdir(folder, 0o700)
     inspect = Inspect(inspect_path(os.path.join(work, "inspect")))
@@ -193,12 +235,20 @@ def run(work):
             check("question.start", False, {"log": open(log_path, errors="replace").read()[-1500:]})
             return
         # (One that starts open has no password, and is asked nothing.)
-        keys("v", "w", "return")
+        hears = {"the lock's field": bool(wait_for(lambda: any("Password for " in said for said in bus.announced(0)), SOON, 0.05))}
+        keys("v")
+        time.sleep(1)
+        second = bus.mark()
+        keys("w")
+        time.sleep(1)
+        traces = {"at the lock": bus.events(second)}
+        keys("return")
         if not wait_for(lambda: told(cmd="lock_state")["lock"]["stage"] == "open" and is_drawn(), SOON):
             check("question.opens", False, told(cmd="lock_state"))
             return
         accounts.passwords.clear()
 
+        first = bus.mark()
         began = time.monotonic()
         accounts.puts(**restart)
         asked = accounts.says("asked")
@@ -211,9 +261,17 @@ def run(work):
             print("without it there is nothing to answer: the rest is not run", flush=True)
             return
 
+        hears["what it asks"] = bus.hears(first, "Restart the Computer?")
+        hears["whose password"] = bus.hears(first, "Password for Ada Brennan")
         counts()
-        keys("v", "w", "e")
+        keys("v")
+        says(dots=1, can=True)
+        time.sleep(1)
+        second = bus.mark()
+        keys("w", "e")
         ok, saw = says(dots=3, can=True)
+        time.sleep(1)
+        traces["at the question"] = bus.events(second)
         picture("typed")
         check("question.a-dot-for-each-character-drawn-and-none-said", ok and saw["spoken dots"] == 0, saw)
 
@@ -226,6 +284,7 @@ def run(work):
             ("not_administrator", {"answer": "unavailable", "reason": "not_administrator"}, "Ada Brennan is no longer an administrator."),
             ("moon", {"answer": "unavailable", "reason": "moon"}, "The password cannot be checked now."),
         ):
+            mark = bus.mark()
             keys("return") if name == "wrong" else None
             sent = bool(wait_for(lambda: len(accounts.passwords) == 1, 5, 0.01)) if name == "wrong" else tries("x")
             checking, before = says(line="Checking…", can=False)
@@ -233,6 +292,7 @@ def run(work):
             ok, saw = says(line=line, dots=0)
             picture(f"answer-{name}")
             came[name] = (sent and checking and ok, before, saw)
+            hears[f"why: {name}"] = bus.hears(mark, line)
         check("question.each-word-of-the-service-has-its-sentence", all(ok for ok, *_ in came.values()) and accounts.passwords[0] == b"vwe",
               {name: seen for name, (ok, *seen) in came.items() if not ok} or list(came))
 
@@ -247,8 +307,10 @@ def run(work):
         ok, saw = says(title="Restart the Computer?", dots=0, line="")
         accounts.says("asked")
         counts()
+        mark = bus.mark()
         keys("tab")
         says()
+        hears["Cancel"] = bus.hears(mark, "Cancel, button")
         keys("return")
         no, gone = accounts.says("decline", why="person"), is_gone()
         accounts.ended("declined")
@@ -262,10 +324,14 @@ def run(work):
         picture("two-administrators")
         keys("v")
         typed, _ = says(dots=1)
+        mark = bus.mark()
         keys("tab", "return")
+        hears["the administrator's menu"] = bus.hears(mark, "Ada Brennan, selected")
         opened = bool(wait_for(lambda: "Tom Okafor" in "".join(texts(inspect.call("nodes"), "question")), 5, 0.03))
         picture("its-menu")
-        keys("down", "return")
+        keys("down")
+        hears["another in the menu"] = bus.hears(mark, "Tom Okafor")
+        keys("return")
         by_keys, then = says(field="Password for Tom Okafor", dots=0)
         check("question.another-administrator-by-the-keys", ok and typed and opened and by_keys, {"at first": saw, "opened": opened, "then": then})
         x, y = middle("question-administrator")
@@ -289,6 +355,9 @@ def run(work):
         check("question.its-buttons-by-the-pointer", sent and accounts.passwords[-1:] == [b"vw"] and ok and no and gone,
               {"sent": sent, "after wrong": saw, "said": accounts.heard[-1], "gone": gone})
         picture("gone")
+        check("question.a-reader-hears-each-thing", all(hears.values()), {what: heard for what, heard in hears.items() if not heard} or bus.announced(first)[:6])
+        # (That events are seen at all is what the check above shows.)
+        check("question.typing-puts-nothing-on-the-bus", not any(traces.values()) and "\u2022" not in bus.since(0), {"events": {where: len(e) for where, e in traces.items()}})
     finally:
         stop(comp, log, log_path, "question.log")
 

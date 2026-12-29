@@ -214,8 +214,9 @@ export interface BaseProps {
    *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim
    *  `ContextMenu`. */
   onContextMenu?: (at: { x: number; y: number }) => void;
-  /** A range control's value and bounds, for assistive technology (a slider's). */
-  range?: { v: number; min: number; max: number; step?: number };
+  /** A range control's value and bounds, for assistive technology (a slider's); `text` is what is
+   *  said in place of the number, localized. */
+  range?: { v: number; min: number; max: number; step?: number; text?: string };
   /** A range control's keys and assistive technology ask to change its value: arrows step by 1,
    *  Page keys by 10 (toward the end of the reading direction is up), Home and End go to a
    *  limit. The element becomes focusable, with the slider role unless it has another. */

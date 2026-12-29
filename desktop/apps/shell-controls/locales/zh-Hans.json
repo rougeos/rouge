@@ -35,6 +35,7 @@
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
         "src/keepAwakeTile.tsx:56",
+        "src/quickTile.tsx:223",
         "src/wifiTile.tsx:41"
       ],
       "state": "draft",
@@ -92,7 +93,8 @@
       "source": "{$percent}%",
       "where": [
         "src/batteryTile.tsx:35",
-        "src/bluetoothMenu.ts:47"
+        "src/bluetoothMenu.ts:47",
+        "src/levelBar.tsx:120"
       ],
       "state": "draft",
       "translation": "{$percent}%"
@@ -239,7 +241,7 @@
     "tesqq5al": {
       "source": "Turn Off Anyway",
       "where": [
-        "src/bluetoothMenu.ts:82"
+        "src/bluetoothMenu.ts:83"
       ],
       "state": "draft",
       "translation": "仍要关闭"
@@ -247,7 +249,7 @@
     "GDzINfKd": {
       "source": "Couldn’t Turn Bluetooth On",
       "where": [
-        "src/bluetoothMenu.ts:85"
+        "src/bluetoothMenu.ts:86"
       ],
       "state": "draft",
       "translation": "无法打开蓝牙"
@@ -255,7 +257,7 @@
     "pmq0z-ri": {
       "source": "Couldn’t Turn Bluetooth Off",
       "where": [
-        "src/bluetoothMenu.ts:85"
+        "src/bluetoothMenu.ts:86"
       ],
       "state": "draft",
       "translation": "无法关闭蓝牙"
@@ -263,7 +265,7 @@
     "nqE4kXa2": {
       "source": "No Paired Devices",
       "where": [
-        "src/bluetoothMenu.ts:87"
+        "src/bluetoothMenu.ts:88"
       ],
       "state": "draft",
       "translation": "没有已配对的设备"
@@ -271,7 +273,7 @@
     "7bkZieFi": {
       "source": "Bluetooth",
       "where": [
-        "src/bluetoothMenu.ts:91",
+        "src/bluetoothMenu.ts:92",
         "src/bluetoothTile.tsx:54"
       ],
       "state": "draft",
@@ -280,7 +282,7 @@
     "qavm0BuY": {
       "source": "Devices",
       "where": [
-        "src/bluetoothMenu.ts:93"
+        "src/bluetoothMenu.ts:94"
       ],
       "state": "draft",
       "translation": "设备"
@@ -326,6 +328,7 @@
         "src/bluetoothTile.tsx:50",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
+        "src/quickTile.tsx:223",
         "src/soundTile.tsx:37"
       ],
       "state": "draft",
@@ -350,15 +353,23 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:111"
+        "src/controlColumn.tsx:114"
       ],
       "state": "draft",
       "translation": "控制与通知"
     },
+    "vw0Xh8LA": {
+      "source": "Controls and Notifications, {$place}",
+      "where": [
+        "src/controlColumn.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "控制与通知，{$place}"
+    },
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:119"
+        "src/controlColumn.tsx:121"
       ],
       "state": "draft",
       "translation": "快捷控制"
@@ -435,7 +446,8 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:239"
+        "src/quickTile.tsx:234",
+        "src/quickTile.tsx:242"
       ],
       "state": "draft",
       "translation": "{$label}，{$status}"

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The task board (specs/14-task-board.md): watches a folder of task files and shows them grouped by status, with the selected task's details",
   "kit": {
     "id": "com.rougeos.Tasks",

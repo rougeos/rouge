@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="rouge_window_pictures_v1">
-  <copyright>SPDX-License-Identifier: MIT</copyright>
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
 
   <interface name="rouge_window_pictures_manager_v1" version="1">
     <description summary="where the dock shows the pictures of the minimized windows">

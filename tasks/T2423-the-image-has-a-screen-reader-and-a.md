@@ -5,7 +5,7 @@ status: in-progress
 owner: t2423-reader
 area: os
 created: 2026-12-28
-updated: 2026-12-29T14:54Z
+updated: 2026-12-29T15:37Z
 parent: T1733
 ---
 
@@ -90,3 +90,4 @@ Lean: 1
 - 2026-12-29T14:23Z The reader's half is built and tried on aarch64 in a container: it says the focused control. Keyboard not tried: no compositor serves it yet. Two small faults of Orca (stale row count, value said twice) are patched; before and after heard with a test program.
 - 2026-12-29T14:53Z Voice piece finished and committed locally for review: the speech fix holds, checks pass in a container with no network. Not yet run on an image.
 - 2026-12-29T14:54Z Both halves are built and tried on one architecture: Orca reads a window, its buttons and their state; the voice speaks through the computer's sound, also after a line is cut off thirty times. Now they are joined, in the test images only.
+- 2026-12-29T15:37Z The screen reader and its voice are one piece now and in image 29's test image: 12 of 12 checks pass in a container, ready in about a second, about 100 MB of memory together. Before it reaches main, two outside readings. Not tried on an image yet.

@@ -5,9 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T14:08Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-29T15:23Z
 parent: T504
 ---
 
@@ -35,6 +33,19 @@ The patent side needs a lawyer's word before launch, whichever of the last two y
 
 Lean: 2
 
+## Answer
+
+- 2026-12-29T14:38Z wrote: Could we do on processor when available, and have the system and not the framework provide the GPL codecs for the CPU?
+
+## Thread
+
+- 2026-12-29T14:39Z agent: Yes, that works, and it is recorded as your decision (D479).
+  - The video chip decodes H.264 and H.265 where the computer has one.
+  - Where it has none, a decoder that belongs to the system does it on the processor.
+  - That decoder runs as a program of its own, so no GPL code gets into the framework or into the app.
+  - I read your "on processor when available" as the video chip. Tell me if you meant something else.
+  - The word of a lawyer on patents is still needed before the first release.
+
 ## Done when
 
 - [ ] Open the document and keep picture and sound together through play, pause, seek and end. Expose position and duration. A seek discards frames from the old position.
@@ -61,3 +72,7 @@ Lean: 2
   - Which formats play is asked of the owner. The first stages do not wait for the answer.
 - 2026-12-29T11:29Z assigned: kit-coordinator
 - 2026-12-29T14:08Z The study and its proof are on main (72nd, 5d1470103d). The building starts once the owner has chosen the formats.
+- 2026-12-29T14:38Z answered: Could we do on processor when available, and have the system and not the framework provide the GPL codecs for the CPU?
+- 2026-12-29T14:39Z The owner has chosen, in the owner's words: "Could we do on processor when available, and have the system and not the framework provide the GPL codecs for the CPU?"
+  - Recorded as D479: the chip first, otherwise a decoder of the system's in a process of its own. The player is being built now with the free formats and the chip; the system's decoder is a task of its own and joins later.
+- 2026-12-29T15:23Z D479 is on main (038043d043).

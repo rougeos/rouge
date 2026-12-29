@@ -19,7 +19,9 @@
 //!
 //! `sound.devices` is served while the app says that it watches it: `noService` as above, or
 //! `{"outputs":[{"id":29,"name":"Speakers","kind":"speakers","number":null,"isDefault":true}],"inputs":[…]}`,
-//! each list in the order of the ids. Its writes are `{"output":29}` and `{"input":31}`, the id of a
+//! each list in the order of the ids. A socket with nothing connected is not in them, unless it is
+//! the default: its node has routes of its card's device and each says `available: "no"`.
+//! Its writes are `{"output":29}` and `{"input":31}`, the id of a
 //! device in the list; `unavailable` for one that is not there. The choice is the session manager's to
 //! keep.
 //!
@@ -495,14 +497,22 @@ fn refusal_words(stderr: &str) -> Option<String> {
 const MAX_NODES: usize = 256;
 /// The longest node name kept, to match the default's against.
 const MAX_KEPT_NAME: usize = 1024;
+/// The most cards kept, and the most places (`card.profile.device`) of each. Past them a node is
+/// listed, as one whose card says nothing.
+const MAX_CARDS: usize = 64;
+const MAX_PLACES: usize = 256;
 
 /// What the sources read of the server, and nothing else: the session manager's "default"
 /// metadata (the default output's and input's names) and, of each node, its names, its kind and
-/// number, its class, its loudest channel's gain and its mute. The monitor describes every object of
-/// the server (clients, ports, links, devices, up to 1 MiB each); the rest is dropped as it is read.
+/// number, its class, its loudest channel's gain, its mute and its place on its card; and, of each
+/// card (the server's Device), whether anything can be connected at each place. The monitor describes
+/// every object of the server (clients, ports, links, up to 1 MiB each); the rest is dropped as it is
+/// read.
 #[derive(Default)]
 pub struct Model {
     nodes: HashMap<u64, Node>,
+    /// Of each card, by place: whether every route there says that nothing is connected.
+    cards: HashMap<u64, HashMap<u64, bool>>,
     /// The "default" metadata's id, and the default output's and input's names it holds.
     defaults: Option<(u64, [Option<String>; 2])>,
     /// A node was not kept for the cap, until the monitor starts again.
@@ -518,6 +528,8 @@ struct Node {
     number: Option<u32>,
     is_output: bool,
     is_input: bool,
+    /// device.id and card.profile.device: the card and the place on it, of a card's node.
+    place: Option<(u64, u64)>,
     /// The loudest channel's gain, as the server keeps it (not yet on the controls' scale).
     gain: Option<f64>,
     is_muted: Option<bool>,
@@ -525,6 +537,7 @@ struct Node {
 
 const NODE: &str = "PipeWire:Interface:Node";
 const METADATA: &str = "PipeWire:Interface:Metadata";
+const DEVICE: &str = "PipeWire:Interface:Device";
 
 impl Model {
     /// Takes one object of the monitor's. An object with `"info": null` is gone; another replaces
@@ -535,6 +548,7 @@ impl Model {
         let Some(id) = o.get("id").and_then(Json::as_u64) else { return };
         if matches!(o.get("info"), Some(Json::Null)) {
             self.nodes.remove(&id);
+            self.cards.remove(&id);
             if self.defaults.as_ref().is_some_and(|(d, _)| *d == id) {
                 self.defaults = None;
             }
@@ -546,11 +560,13 @@ impl Model {
             // An update that names no type: one of ours, by its id, or nothing kept.
             None if self.nodes.contains_key(&id) => NODE,
             None if is_default_id => METADATA,
+            None if self.cards.contains_key(&id) => DEVICE,
             None => return,
         };
         match kind {
             NODE => self.apply_node(id, &o),
             METADATA => self.apply_metadata(id, &o, is_default_id),
+            DEVICE => self.apply_card(id, &o),
             _ => {}
         }
     }
@@ -573,6 +589,8 @@ impl Model {
             let class = props.get("media.class").and_then(Json::as_str);
             node.is_output = matches!(class, Some("Audio/Sink" | "Audio/Duplex"));
             node.is_input = matches!(class, Some("Audio/Source" | "Audio/Source/Virtual" | "Audio/Duplex"));
+            let number = |k| props.get(k).and_then(whole_number).map(u64::from);
+            node.place = number("device.id").zip(number("card.profile.device"));
         }
         if let Some(Json::Array(ps)) = info.get("params").and_then(|p| p.get("Props")) {
             let channel = ps.iter().find(|p| p.get("channelVolumes").is_some());
@@ -581,6 +599,32 @@ impl Model {
                 .and_then(|vs| vs.iter().filter_map(Json::as_f64).filter(|v| v.is_finite() && *v >= 0.0).reduce(f64::max));
             node.is_muted = channel.and_then(|p| p.get("mute")).and_then(Json::as_bool);
         }
+    }
+
+    /// A card's routes: a plug that comes or goes changes these and leaves the node as it was. A
+    /// change that names no routes keeps what was known.
+    fn apply_card(&mut self, id: u64, o: &Map<String, Json>) {
+        let Some(Json::Array(routes)) = o.get("info").and_then(|i| i.get("params")).and_then(|p| p.get("EnumRoute")) else { return };
+        if !self.cards.contains_key(&id) && self.cards.len() >= MAX_CARDS {
+            return;
+        }
+        let mut places = HashMap::new();
+        for route in routes {
+            // "unknown" is what a built-in speaker says: only "no" is nothing connected.
+            let is_empty = route.get("available").and_then(Json::as_str) == Some("no");
+            let Some(Json::Array(devices)) = route.get("devices") else { continue };
+            for place in devices.iter().filter_map(Json::as_u64) {
+                if places.len() < MAX_PLACES || places.contains_key(&place) {
+                    *places.entry(place).or_insert(true) &= is_empty;
+                }
+            }
+        }
+        self.cards.insert(id, places);
+    }
+
+    /// Whether the node's socket has nothing connected: it has routes, and each says so.
+    fn is_empty_socket(&self, node: &Node) -> bool {
+        node.place.is_some_and(|(card, place)| self.cards.get(&card).and_then(|c| c.get(&place)) == Some(&true))
     }
 
     fn apply_metadata(&mut self, id: u64, o: &Map<String, Json>, is_default_id: bool) {
@@ -651,11 +695,14 @@ impl Model {
     }
 
     /// The outputs, or the inputs, in the order of their ids. The server's stand-in output for a
-    /// computer with none ("auto_null") is no device.
+    /// computer with none ("auto_null") is no device. An empty socket is left out unless it is the
+    /// default, so that the person sees where sound goes.
     fn devices(&self, is_output: bool) -> Vec<(u64, &Node)> {
+        let default = self.defaults.as_ref().and_then(|(_, d)| d[usize::from(!is_output)].as_deref());
         let mut found: Vec<(u64, &Node)> = self.nodes.iter()
             .filter(|(_, n)| if is_output { n.is_output } else { n.is_input })
             .filter(|(_, n)| n.names[2].as_deref() != Some("auto_null"))
+            .filter(|(_, n)| !self.is_empty_socket(n) || (default.is_some() && n.names[2].as_deref() == default))
             .map(|(id, n)| (*id, n))
             .collect();
         found.sort_unstable_by_key(|(id, _)| *id);
@@ -849,6 +896,67 @@ mod tests {
         }));
         m.apply(json!({ "id": 60, "info": null }));
         assert_eq!(m.devices_line()["value"]["inputs"], json!([ { "id": 55, "name": "mic", "kind": null, "number": null, "isDefault": false } ]));
+    }
+
+    /// A node of card 50 at `place`, and the card with a route (`devices`, `available`) each, in
+    /// the shape pw-dump writes them (written by hand, not recorded from hardware).
+    fn at(id: u64, name: &str, class: &str, place: u64) -> Json {
+        json!({ "id": id, "type": "PipeWire:Interface:Node",
+                "info": { "props": { "node.name": name, "media.class": class, "device.id": 50, "card.profile.device": place } } })
+    }
+
+    fn card(routes: &[(u64, &str)]) -> Json {
+        let routes: Vec<Json> = routes.iter().enumerate()
+            .map(|(index, (place, available))| json!({ "index": index, "available": available, "profiles": [1], "devices": [place] }))
+            .collect();
+        json!({ "id": 50, "type": "PipeWire:Interface:Device",
+                "info": { "change-mask": ["params"], "props": { "device.api": "alsa" }, "params": { "EnumRoute": routes } } })
+    }
+
+    fn ids(m: &Model, list: &str) -> Vec<u64> {
+        m.devices_line()["value"][list].as_array().unwrap().iter().map(|d| d["id"].as_u64().unwrap()).collect()
+    }
+
+    #[test]
+    fn a_screen_is_listed_while_something_is_connected() {
+        let mut m = Model::default();
+        m.apply(both("speakers", "mic"));
+        m.apply(at(1, "speakers", "Audio/Sink", 1));
+        m.apply(at(2, "screen", "Audio/Sink", 8));
+        // No card yet: nothing says that the socket is empty.
+        assert_eq!(ids(&m, "outputs"), [1, 2]);
+        for (available, listed) in [("no", vec![1]), ("yes", vec![1, 2]), ("no", vec![1])] {
+            m.apply(card(&[(1, "unknown"), (8, available)]));
+            assert_eq!(ids(&m, "outputs"), listed, "{available}");
+        }
+        // What is not listed is not there to be chosen.
+        let write = br#"{"write":"sound.devices","id":1,"value":{"output":2}}"#;
+        assert_eq!(parse_write(write, &m), Err((DEVICES, Some(1), json!({ "result": "unavailable" }))));
+        // A change that names no routes keeps them.
+        m.apply(json!({ "id": 50, "info": { "change-mask": ["props"], "props": { "device.api": "alsa" } } }));
+        assert_eq!(ids(&m, "outputs"), [1]);
+        // One route of two says no: listed. A place no route names: listed.
+        m.apply(card(&[(8, "no"), (8, "unknown")]));
+        assert_eq!(ids(&m, "outputs"), [1, 2]);
+        m.apply(card(&[(8, "no"), (8, "no"), (3, "no")]));
+        assert_eq!(ids(&m, "outputs"), [1]);
+        // The card gone, nothing is known of its sockets.
+        m.apply(json!({ "id": 50, "info": null }));
+        assert_eq!(ids(&m, "outputs"), [1, 2]);
+    }
+
+    #[test]
+    fn the_default_stays_and_inputs_are_read_alike() {
+        let mut m = Model::default();
+        m.apply(card(&[(1, "unknown"), (8, "no"), (2, "no")]));
+        m.apply(at(1, "speakers", "Audio/Sink", 1));
+        m.apply(at(2, "screen", "Audio/Sink", 8));
+        m.apply(at(3, "mic", "Audio/Source", 0));
+        m.apply(at(4, "socket", "Audio/Source", 2));
+        m.apply(both("screen", "mic"));
+        assert_eq!((ids(&m, "outputs"), ids(&m, "inputs")), (vec![1, 2], vec![3]));
+        m.apply(both("speakers", "socket"));
+        assert_eq!((ids(&m, "outputs"), ids(&m, "inputs")), (vec![1], vec![3, 4]));
     }
 
     #[test]

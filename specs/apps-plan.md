@@ -28,11 +28,9 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
-App Permissions recovery reached main after desktop 72 at `d66c3e8726` (T2618). On the first image that includes it, leave the Settings page open during a service restart. Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
+Desktop 73 includes App Permissions recovery (T2618). On the first image that includes it, leave the Settings page open during a service restart. Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
 
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
-
-After Kit updates the shared license and notice checks in T2563, align the first-party app manifests and license file with [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md) in T2565. Verify the notices with Kit. Keep this out of the desktop 70 and image 25 builds already in progress.
 
 While installed checks wait, compare Notes with one editor and the shared sidebar row (T496, T791, T1593). The first paragraph supplies the title. Try Search and New Note together with the list in a narrow window. Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
 
@@ -41,6 +39,8 @@ Settings opens on the test PC from the launcher, dock and system menu (T2387). O
 Open the matching Settings page from each menu bar status menu (T2533, T498). Kit owns the menu items and shared link names. Apps adds Wi-Fi, Bluetooth and Keyboard in that order and enables each item with its page. Check each link at launch and in an existing window, including when a search hides the destination. Preserve window size and restore the last page on an ordinary launch.
 
 Settings and the sound menu share device names as of desktop 68 (T2492). Image 24 confirmed one connected output. With the installed checks in T2477, compare two outputs of the same kind and a device actually named “Speakers”. Check that the kind and number translate together, an unknown kind keeps the full device name and the selection stays with the same `node.name`.
+
+On desktop 73, unplug a screen and compare the default output in Settings with the list in the menu (T2614). Check what the reader says when the reported volume is 110% but the slider can set at most 100% (T2612, T498).
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
 
