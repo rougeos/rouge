@@ -1,0 +1,30 @@
+# The engine of one environment: Podman's service in a view that holds only the
+# environment's folders, in the person's network (os/services/environments/README.md;
+# task T2353). `rouge-person-net podman` does not run it without that network.
+[Unit]
+Description=Rouge dev environments: the engine of environment %i
+Requires=rouge-environments-engine@%i.socket
+Wants=rouge-person-net.service
+After=rouge-environments-engine@%i.socket rouge-person-net.service
+CollectMode=inactive-or-failed
+# One try for each call, however many calls: the socket is not to be stopped.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/rouge-person-net/rouge-person-net podman /usr/libexec/rouge-environments/rouge-env engine %i
+# With the person's apps: what they are held to holds for this.
+Slice=app.slice
+# Containers have cgroups of their own below the unit's, and end with it.
+Delegate=yes
+# As an app that runs as a service (os/files/memory/app-service.conf).
+TasksMax=4096
+# A process of a container that the kernel ends for memory does not end the
+# others.
+OOMPolicy=continue
+TimeoutStopSec=15
+# No namespace of the unit's own (no Protect*=, no Private*=): the engine goes
+# through the user namespace of the person's network, which a unit in one of its
+# own cannot, and then into one of its own below it. No SystemCallFilter= and no
+# NoNewPrivileges=: they would reach every container, and no program in one could
+# gain a right again, sudo included (service-check, NOT_HELD).

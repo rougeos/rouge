@@ -62,6 +62,10 @@ config:
   # connection before that.
   - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-network.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-network.socket"
+  # Also each time the machine area is opened again (the unit's PartOf= stops
+  # it when that is closed).
+  - install -d "%{install-root}%{unitdir}/rouge-machine-area.service.wants"
+  - ln -s ../rouge-network.service "%{install-root}%{unitdir}/rouge-machine-area.service.wants/rouge-network.service"
   - install -Dm644 services/network/sysusers.conf "%{install-root}%{indep-libdir}/sysusers.d/rouge-network.conf"
   # The licence of every crate in Cargo.lock: ours and each vendored one,
   # as services/portal/portal.bst does (writes INDEX and copies every licence

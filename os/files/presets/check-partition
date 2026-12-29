@@ -20,7 +20,7 @@
 # check. An ExecCondition= would leave it inactive: the one start that its limit
 # allows would be used up, and its ExecStopPost= would tell of a check that did
 # not succeed.
-# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+# The ROUGE_TEST_ variables are for its test (os/tests/rouge-update-unit.py).
 set -u
 for made in generator.early generator generator.late; do
     unit=${ROUGE_TEST_UNITS:-/run/systemd}/$made/efi.mount

@@ -333,7 +333,7 @@ def judge_folders(fo, h):
     dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox", "reserved")
     kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state", "has=fg-room"}
     remade = "reserved was without the no-copy-on-write mark"
-    tmp_there, tmp_gone = {"has=fg-gone", "has=.fg-hidden"}, {"lacks=fg-gone", "lacks=.fg-hidden"}
+    tmp_there, tmp_gone = ({f"{w}={n}" for n in ("fg-gone", ".fg-hidden", "fg-slash")} for w in ("has", "lacks"))
     ren = fo.get("renamed") or {}
     new_run = (ren.get("new_run") or [1, ""])[1].splitlines()
     return {
@@ -355,10 +355,20 @@ def judge_folders(fo, h):
                    and lines("persist_cache") == [f"{h}/apps/org.rouge.Test/data/.ld.so/fg-mine"],
         "renamed": new_run == ["d", "c", "d", f"data={h}/apps/org.rouge.Test.New/data"]
                    and "cache 256" in ren.get("folders", ""),
-        "cleaning": kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
-                    and out("timer").strip() == "active",
-        "sign-in": (fo.get("cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_cycle"))
+        "cleaning": all("rc=0" in lines(k) for k in ("clean_young", "clean_running", "clean_old"))
+                    and kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
+                    and out("mount_point") == "directory" and out("timer").strip() == "active",
+        # A running app keeps what is past the age; the app beside it does not.
+        "running": "app-flatpak-" in out("running") and kept | tmp_there <= set(lines("after_clean_running"))
+                   and kept | tmp_gone <= set(lines("after_clean_beside")) and "app-flatpak-" not in out("stopped"),
+        # D474: one folder, /tmp included; kept after a close (second start),
+        # a crash and a sign-out; emptied after a restart.
+        "tmp": "tmp=same" in lines("write") and "has=fg-crash" in lines("after_crash") and lines("shut_off") == ["hidden"]
+               and "has=fg-crash" in lines("link_run") and lines("link_left") == ["directory"],
+        "sign-in": (fo.get("cycle") or {}).get("ok") is True and kept | tmp_there <= set(lines("after_cycle"))
                    and subvols(out("after_cycle_state")),
+        "restart": (fo.get("restart_cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_restart"))
+                   and subvols(out("after_restart_state")),
     }
 
 
@@ -690,6 +700,40 @@ def judge_message_size(m):
     }
 
 
+def judge_bus_limits(said, page):
+    """F33's verdicts, by name, from what bus-limits-guest.py printed (its status
+    and output) and the page os/docs/session-bus.md."""
+    try:
+        m = json.loads(said[1].strip().splitlines()[-1])
+    except (ValueError, IndexError, TypeError):
+        m = {}
+    written = {k: int(v) for k, v in re.findall(r"^\| `(\w+)` \| (\d+) \|", page, re.M)}
+    limits = m.get("limits") or {}
+    refused = "org.freedesktop.DBus.Error.LimitsExceeded"
+
+    def stops(what, taken):
+        got = m.get(what) or {}
+        return got.get("error") == refused and got.get("taken") == taken
+
+    return {
+        "the running bus's settings have the page's values": bool(limits) and all(
+            written.get(k) == v for k, v in limits.items()),
+        "the page names no limit that the settings lack": bool(written) and set(written) - set(limits) == {
+            "max_message_unix_fds", "TasksMax"},
+        "the unit has the page's task limit and no memory limit": (
+            m.get("memory_high") == "infinity" and m.get("tasks_max") == str(written.get("TasksMax"))),
+        "one connection gets no more match rules than the page says": stops(
+            "match_rules", written.get("max_match_rules_per_connection")),
+        # The bus counts a connection's own name among them.
+        "one connection gets no more names than the page says": stops(
+            "names", written.get("max_names_per_connection", 0) - 1),
+        "one connection has no more calls waiting than the page says": stops(
+            "replies", written.get("max_replies_per_connection")),
+        "the bus goes on for others": (m.get("other_answers") is True and m.get("new_answers") is True
+                                       and m.get("pid") not in (None, "0", "") and m.get("pid") == m.get("pid_after")),
+    }
+
+
 def part_fp():
     """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
     session's variables, an install from a small signed repository made in
@@ -704,6 +748,7 @@ def part_fp():
     b.boot()
     b.push(FG, "/run/ag/fg.py")
     b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
+    b.push(os.path.join(os.path.dirname(FG), "bus-limits-guest.py"), "/run/ag/bus-limits-guest.py")
     b.ag("setup", "u1", "u2", "u3")
     for u in ("u1", "u2", "u3"):
         b.ag("prep", u, "in")
@@ -1179,6 +1224,17 @@ def part_fp():
            "connection, and each bus and the service called are the same processes and answer on",
            all(f24.values()), ", ".join(f"{k} {v}" for k, v in f24.items()) + "\n" + json.dumps(ms_, indent=1)[:3000])
 
+    # F33: the session bus's limits (T2443).
+    said = r.get("bus_limits") or [1, ""]
+    with open(os.path.join(os.path.dirname(FG), "..", "docs", "session-bus.md")) as f:
+        f33 = judge_bus_limits(said, f.read())
+    record("F33", "The session bus has the limits of its page, and one greedy connection is refused while others go on",
+           "the running bus is started with our settings, whose values and the unit's task limit are "
+           "those of os/docs/session-bus.md, and the unit has no memory limit; one connection of the person's is refused a match rule, a name and a call "
+           "waiting for its reply at those values with LimitsExceeded; another connection and a new one are "
+           "answered, by the same bus process",
+           all(f33.values()), ", ".join(f"{k} {v}" for k, v in f33.items()) + f"\n{said[1][-3000:]}")
+
     # F17: the ids kept for the image's own apps (patch 0007).
     ke = r.get("kept", {})
     f17 = judge_kept(ke)
@@ -1214,15 +1270,18 @@ def part_fp():
     f12 = judge_folders(fo, h)
     record("F12", "Each app has its data, cache, temporary and reserved folders; a snapshot leaves out the last three",
            "two apps, each in apps/<id>: data, cache, tmp, config, .local/state, sandbox and reserved are each a mount of their own "
-           "inside, the person's, 0700; cache, tmp and reserved are subvolumes (inode 256), reserved with the no-copy-on-write mark and named in ROUGE_RESERVED_DIR; a sub-sandbox of --sandbox has no such variable (F5); /var/tmp is tmp; a second start finds "
-           "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
+           "inside, the person's, 0700; cache, tmp and reserved are subvolumes (inode 256), reserved with the no-copy-on-write mark and named in ROUGE_RESERVED_DIR; a sub-sandbox of --sandbox has no such variable (F5); /var/tmp and /tmp are tmp; a second start finds "
+           "what the first left, cache and /tmp included, and neither app sees the other's folder. A snapshot of apps holds the "
            "record, the data, the configuration and the state, and none of the files in cache, tmp and reserved; a start with the "
            "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start, and a plain reserved is said to be made anew. "
            "--persist keeps its folders in data, --persist=. does not show the record, and --persist=.ld.so does not reach "
            "Flatpak's cache of the app's libraries. An app its maker renamed "
-           "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
-           "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
-           "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
+           "finds its data and cache under the new name, and the old path leads there. A killed app finds its /tmp; "
+           "a copy started with --sandbox does not see it; a link left at tmp/.X11-unix is cleared and not followed. "
+           "tmp keeps young files at the daily cleaning (whose timer is active), and old ones while the app runs, "
+           "when the app beside it loses its own; closed, it loses them once past the age (a second for 10 days) "
+           "but not the folder Flatpak mounts over; keeps them through a sign-out and sign-in; and is empty, hidden files included, at the first sign-in after a restart (the "
+           "mark of another boot), while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
 
     # F15: the desktop's portal service (T341).

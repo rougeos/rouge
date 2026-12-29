@@ -1129,6 +1129,9 @@ def sv11(V, control):
     V.note("SV11", "stopped", mounted and rc == 0 and all(r == 0 for _, r in um) and not after and os.path.isdir(AREA),
            f"a mount point before: {mounted}; stop rc={rc} {err[-200:]}; umount {um}; a mount point after: {after}")
     before_list = sorted(os.listdir(AREA)) if os.path.isdir(AREA) else None
+    # Opening the area starts these again (its .wants), also when it fails to:
+    # they work without it, and would make folders in the one in memory.
+    sh("systemctl mask --runtime bluetooth.service rouge-bluetooth.service rouge-network.service")
 
     def show(unit, *props):
         rc, out, _ = sh(f"systemctl show {' '.join('-p ' + p for p in props)} {unit}")

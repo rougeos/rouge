@@ -10,9 +10,11 @@ pub const INTERFACE: &str = "com.rougeos.Permissions";
 /// The longest call: an app's id of 255 bytes, a token of 256, sixteen words.
 pub const CALL_MAX: usize = 4096;
 /// The words that the dialog asks about, in the order it shows them.
-pub const WORDS: [&str; 3] = ["files", "notifications", MICROPHONE];
+pub const WORDS: [&str; 4] = ["files", "notifications", MICROPHONE, REAUTHENTICATION];
 /// Its switch always starts off.
 pub const MICROPHONE: &str = "microphone";
+/// To ask whether it is the person (D475). Its switch starts on for every app.
+pub const REAUTHENTICATION: &str = "reauthentication";
 /// The words that programs are seen to use (Tell).
 const USED: [&str; 1] = [MICROPHONE];
 
@@ -275,6 +277,8 @@ pub struct Question {
     pub maker: Maker,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publisher: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_packaged_by_source: Option<bool>,
     pub risks: Vec<&'static str>,
     pub running: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -353,6 +357,7 @@ pub mod tests {
             source: "Flathub".into(),
             maker: Maker::NotConfirmed,
             publisher: None,
+            is_packaged_by_source: None,
             risks: vec!["maker-not-confirmed"],
             running: false,
             token: None,
@@ -376,7 +381,7 @@ pub mod tests {
             "type Kind (first, update, alone)",
             "type Permission ( word: string, on: bool, reason: ?string )",
             "type Question ( number: string, kind: Kind, id: string, name: string, name_from: (source, app), source: string, \
-             maker: (ours, confirmed, not_confirmed), publisher: ?string, risks: []string, running: bool, token: ?string, permissions: []Permission )",
+             maker: (ours, confirmed, not_confirmed), publisher: ?string, is_packaged_by_source: ?bool, risks: []string, running: bool, token: ?string, permissions: []Permission )",
             "type Said ( word: string, yes: bool )",
             "method Watch() -> (question: ?Question)",
             "method Shown(number: string) -> ()",

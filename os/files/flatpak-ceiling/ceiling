@@ -20,6 +20,9 @@ feature per-app-dev-shm
 # listed, and the answer says whether an app has it.
 ask files
 ask notifications
+# To ask the computer whether it is the person (D475): an app that declares
+# polkit asks, and its yes lets it ask polkit and no more (patch 0018).
+ask reauthentication
 portal org.freedesktop.portal.Notification
 
 # The portals' own services, and the file chooser and the network monitor

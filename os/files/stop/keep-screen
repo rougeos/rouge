@@ -6,7 +6,7 @@
 # it from EFI/Linux by itself; it is not among loader/entries, which bootc
 # reads and replaces whole. A system that runs was installed, so the marker the
 # installer left goes.
-# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+# The ROUGE_TEST_ variables are for its test (os/tests/rouge-update-unit.py).
 set -eu
 signed=${ROUGE_TEST_SCREEN:-/usr/lib/rouge/stop/cannot-start.efi.signed}
 esp=${ROUGE_TEST_ESP:-$(bootctl --print-boot-path)}

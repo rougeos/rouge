@@ -355,6 +355,34 @@ def t_machine_secret():
            crit, ok, f"results: {got}\n{out}")
 
 
+TRANSLATE_32 = {
+    "unit-file": "static", "unit-before": "inactive", "entry-before": "none", "kernel-alone": "ran32:7",
+    "off-before": "ended-by:SIGSYS", "start": "0",
+    "entry-on": "enabled,/usr/libexec/rouge-translate-32/rouge-translate-32", "on": "ran32:7",
+    "stop": "0", "entry-after": "none", "off-after": "ended-by:SIGSYS",
+    "product-start": "1", "product-entry": "none", "product-said": "yes"}
+
+
+def t_translate_32():
+    """G40: the translator for 32-bit programs is off until its one unit is
+    started, and off again when it is stopped (os/tests/translate-32-guest.py,
+    task T2408)."""
+    crit = ("Under a filter that ends whoever makes a 32-bit request, as a sandbox's does, a 32-bit program is ended "
+            "(SIGSYS) and /proc/sys/fs/binfmt_misc has no entry of ours; after `systemctl start rouge-translate-32` it "
+            "runs and ends as written; after stop it is ended again and the entry is gone. The unit cannot be enabled. "
+            "Without the test image's own file the start fails, says why, and registers nothing")
+    d = overlay("G40")
+    with vm(d, "G40") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "translate-32-guest.py"), "/run/g40.py")
+        _, out = v.run("python3 -I -B /run/g40.py 2>&1", timeout=120)
+        v.poweroff()
+    got = dict(line.split(" ", 1) for line in out.replace("\r", "").splitlines() if line.split(" ", 1)[0] in TRANSLATE_32)
+    wrong = {k: got.get(k) for k, want in TRANSLATE_32.items() if got.get(k) != want}
+    record("G40", "32-bit programs go through the translator only while its one unit is started", crit, not wrong,
+           f"not as expected: {wrong}\n{out}" if wrong else out)
+
+
 def t_clock_stop():
     """CK1: the clock service ends at once although its name lookup gets no
     answer (os/tests/clock-stop-guest.sh, task T1193)."""
@@ -617,7 +645,7 @@ def t_ending():
         v.send("\nbash /run/lv3.sh reboot\n")
         up = relogin(v, mark, timeout=600)
         after = f"no login after the restart\n{tail(v)}"
-        before = v.text()[mark:].replace("\r", "")
+        before = v.text(mark).replace("\r", "")
         if up:
             push_file(v, os.path.join(here, "ending-guest.sh"), "/run/lv3.sh")
             _, after = v.run("bash /run/lv3.sh after 2>&1", timeout=300)

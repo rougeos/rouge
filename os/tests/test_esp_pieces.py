@@ -234,6 +234,11 @@ class NextEntry(unittest.TestCase):
         self.assertEqual(E.choose_next(self.ENTRIES, "", None, "auto-windows", older)[0], V2)
         self.assertEqual(E.choose_next(self.ENTRIES, "", None, older, "auto-windows")[0], V2)
 
+    def test_a_second_windows_by_default_answers_for_ours_too(self):
+        self.assertEqual(E.choose_next(self.ENTRIES, "", None, "auto-windows-0123abcd")[0], V1)
+        with self.assertRaises(E.Refused):
+            E.choose_next(self.ENTRIES, "", None, "auto-windows-old")
+
     def test_a_one_shot_for_the_screen_answers_what_follows_it(self):
         screen = E.SCREEN_ENTRY
         self.assertEqual(E.choose_next(self.ENTRIES, "", screen, None)[0], V1)

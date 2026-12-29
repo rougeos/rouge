@@ -365,6 +365,15 @@ impl Disk {
         records.is_lost(self.at.seq);
     }
 
+    /// A look at what it has counted, as above. Once a second while something is open, and
+    /// also where an opening ends and an eject begins: a question right after the one, or
+    /// right before the other, would else have no look on one side of it.
+    fn look_at_count<B: Base>(&mut self, base: &B, records: &mut Records) {
+        let still = base.still(&self.at);
+        let now = still.as_ref().map_or_else(|| base.errors(&self.at), |s| s.count);
+        self.count(now, still, records);
+    }
+
     fn is_under(&self, eject: u64) -> bool {
         self.under.as_ref().is_some_and(|u| u.eject == eject)
     }
@@ -1117,6 +1126,10 @@ impl<B: Base> Disks<B> {
                         open.was_writable |= is_for_writing;
                         open.rests = rests;
                     }
+                    // What was written for the opening is over, as a rule: a question
+                    // from here on has a look before it.
+                    let Inner { disks, records, .. } = &mut *inner;
+                    disks[i].look_at_count(&self.base, records);
                 }
             }
             inner.opened((at.seq, before), i, is_known, &of, &whose, &end);
@@ -1262,9 +1275,7 @@ impl<B: Base> Disks<B> {
             let Inner { disks, number, people, records, is_known, .. } = &mut *inner;
             for disk in disks.iter_mut().filter(|d| !d.open.is_empty()) {
                 disk.look(self.base.written(&disk.at));
-                let still = self.base.still(&disk.at);
-                let errors = still.as_ref().map_or_else(|| self.base.errors(&disk.at), |s| s.count);
-                disk.count(errors, still, records);
+                disk.look_at_count(&self.base, records);
                 let moved = |place| disk.at.volumes.iter().find(|v| v.place == place).and_then(|v| self.base.moved(v));
                 disk.open.iter_mut().for_each(|((place, _), open)| open.look(moved(*place)));
                 if !*is_known || people.is_shutting_down || people.is_sleeping || disk.under.is_some() || disk.opening.is_some() || disk.resting.is_some() {
@@ -1573,7 +1584,10 @@ impl<B: Base> Disks<B> {
         let not = |how| End { eject, asked_by, person: person.clone(), how, busy: Vec::new(), held_by: Vec::new(), after_sleep: false, power: None };
         let (at, open) = {
             let mut inner = self.inner_mut();
-            let Some(disk) = inner.disks.iter_mut().find(|d| d.is_under(eject)) else { return not(Ended::Gone) };
+            let Inner { disks, records, .. } = &mut *inner;
+            let Some(disk) = disks.iter_mut().find(|d| d.is_under(eject)) else { return not(Ended::Gone) };
+            // Before its volumes are closed, which writes to it.
+            disk.look_at_count(&self.base, records);
             let was_writable = disk.was_writable();
             if let Some(under) = &mut disk.under {
                 under.had_open |= !disk.open.is_empty();

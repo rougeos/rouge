@@ -7,7 +7,7 @@ description = "A connection to the session's bus that knows a message's size bef
 publish = false
 
 # Each feature is named, and nothing else is on. All of it is in the lock files of desktop/portal and
-# kit/system, which take this crate in.
+# desktop/system, which take this crate in.
 [dependencies]
 tokio = { version = "1", default-features = false, features = ["net", "rt", "time"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }

@@ -8,6 +8,8 @@
 #                 under the repository root). Use a local disk, not a network share.
 #   BST_RUNTIME   podman or docker (default: podman).
 #   BST_IMAGE     override the builder image.
+#   BST_COMMAND   another program of the builder image in bst's place (the tests
+#                 of our source plugins, which want python3 beside bst).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -31,4 +33,4 @@ exec "${BST_RUNTIME}" run --rm "${tty[@]}" \
   -v "${here}/buildstream.conf:/root/.config/buildstream.conf:ro" \
   -w /src \
   "${BST_IMAGE}" \
-  bst "$@"
+  "${BST_COMMAND:-bst}" "$@"

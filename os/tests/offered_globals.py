@@ -3,7 +3,8 @@ client finds is held against it. Read by os/tools/offered-globals-check and, in 
 machine, by offered-guest.py. Standard library only.
 """
 HEADER = "rouge-offered-globals 1"
-WHO = ("all", "programs", "shell")
+# "portal" and "task-manager": one named program of the desktop, known by its unit.
+WHO = ("all", "programs", "shell", "portal", "task-manager")
 # What each kind of client is to find.
 FINDS = {"app": ("all",), "program": ("all", "programs")}
 

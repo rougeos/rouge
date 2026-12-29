@@ -2100,6 +2100,44 @@ fn a_question_that_a_disk_does_not_know() {
     }
 }
 
+/// Between an opening and the next look, and between the last look and an eject, a question
+/// is left out too: an opening ends and an eject
+/// begins with a look of its own. A writing that was lost then is not.
+#[test]
+fn a_question_between_two_looks() {
+    type Step = fn(&mut World);
+    let asked: Step = |w| w.errors += 1;
+    let lost: Step = |w| {
+        w.errors += 1;
+        w.still.iter_mut().for_each(|s| s[0] += 1);
+    };
+    // What happens right after the opening, what right before the eject, and whether it
+    // ends `done`.
+    let cases: [(&str, Option<Step>, Option<Step>, bool); 4] = [
+        ("asked right after the opening", Some(asked), None, true),
+        ("asked right before the eject", None, Some(asked), true),
+        ("lost right after the opening", Some(lost), None, false),
+        ("lost right before the eject", None, Some(lost), false),
+    ];
+    for (name, after_opening, before_eject, is_whole) in cases {
+        trial(|| async move {
+            let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+            t.change(|w| w.still = Some([5; 3])).await;
+            opened(t.open(ANN, "boot-41-p1").await);
+            if let Some(step) = after_opening {
+                step(&mut t.fake.world.borrow_mut());
+            }
+            // Between two looks, not at one.
+            sleep(Duration::from_millis(4500)).await;
+            if let Some(step) = before_eject {
+                step(&mut t.fake.world.borrow_mut());
+            }
+            let reply = t.eject(ANN, "boot-41").await;
+            assert_eq!((is_done(&reply), has_failed(&reply)), (is_whole, !is_whole), "{name}");
+        });
+    }
+}
+
 /// What was asked while no process of the service looked is not known to be only that.
 #[test]
 fn a_question_that_nobody_can_place() {

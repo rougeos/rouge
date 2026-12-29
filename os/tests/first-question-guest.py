@@ -150,7 +150,7 @@ def setup():
                    f"flatpak install --user -y --noninteractive {SOURCE} {' '.join(APPS)}")
         with open(f"{HOME}/user/g38-mark", "w") as f:
             f.write("the person's\n")
-        # As the dock leaves it once the person has kept an app there (kit/apps/shell-dock/src/tables.ts).
+        # As the dock leaves it once the person has kept an app there (desktop/apps/shell-dock/src/tables.ts).
         os.makedirs(f"{HOME}/config/desktop", mode=0o700, exist_ok=True)
         must(f"node {HERE}/dock.mjs {HOME}/config/desktop/desktop.db")
     as_person(theirs)
@@ -244,7 +244,7 @@ def state():
                 # A name stands between two marks that set it apart from the text around it (U+2068, U+2069).
                 "says": list(dict.fromkeys(str(n[k]).strip("\u2068\u2069") for n in card for k in ("label", "text", "value") if n.get(k)))}
         # An item's place on the screen: its surface is at the bottom, 28 points higher than the room that the dock
-        # keeps (kit/apps/shell-dock/test/dock.py, place).
+        # keeps (desktop/apps/shell-dock/test/dock.py, place).
         _, y, _, h = screen["usable"]
         top = y + h - 28
         for id, n in by_id.items():

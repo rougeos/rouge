@@ -73,6 +73,7 @@ text = [
     "os/services/secrets/LICENSE",
     "os/services/x11/LICENSE",
     "os/system-programs/LICENSE",
+    "os/translate-32/LICENSE",
     "os/video-translator/LICENSE",
 ]
 
@@ -626,6 +627,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/services/secrets/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/translate-32/Cargo.lock"
 ships = true
 keeper = "os"
 

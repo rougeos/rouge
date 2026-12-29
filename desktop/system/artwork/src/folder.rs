@@ -42,8 +42,8 @@ pub fn open(id: &str, path: &[u8]) -> Option<File> {
         path.strip_prefix(&folder[..])?.strip_prefix(b"/").map(<[u8]>::to_vec)
     };
     let (root, names, rest, is_start): (_, _, _, Owner) = if let Some(rest) = beneath(b"", &["tmp"]) {
-        // Its /tmp, kept outside under its id, for all its running instances.
-        (&runtime, [".flatpak", id, "tmp"].to_vec(), rest, is_account)
+        // Its /tmp is its folder for temporary files too (os/patches/flatpak/0019).
+        (&home, ["apps", id, "tmp"].to_vec(), rest, is_home_owner)
     } else if let Some((name, rest)) = AT_HOME.into_iter().find_map(|name| Some((name, beneath(home.as_bytes(), &["apps", id, name])?))) {
         (&home, ["apps", id, name].to_vec(), rest, is_home_owner)
     } else {

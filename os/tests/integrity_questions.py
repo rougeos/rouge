@@ -213,7 +213,7 @@ def t_first_question():
             raise RuntimeError("no login after the restart")
         push()
         _, out = v.run("grep '^ask ' /usr/share/rouge/flatpak/ceiling")
-        check("the image's own list asks", out.split() == ["ask", "files", "ask", "notifications"])
+        check("the image's own list asks", out.split() == ["ask", "files", "ask", "notifications", "ask", "reauthentication"])
         d.must("sign-in")
         d.is_ready()
 
