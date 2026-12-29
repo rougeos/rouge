@@ -193,7 +193,7 @@ Build our own compositor on upstream Smithay at a pinned git revision.
 The desktop is two processes and the apps:
 
 - **The compositor** also draws the wallpaper, as a plain picture (T810). It starts the shell's program and starts it again when it ends.
-- **The shell's program**, `kit/apps/shell` (`com.rougeos.Shell`), holds every part of the desktop's interface: the menu bar today; the dock, the notifications, the overlays and the launcher as they are built. A part keeps its own folder and exports one component; the program is the list of them.
+- **The shell's program**, `desktop/apps/shell` (`com.rougeos.Shell`), holds every part of the desktop's interface: the menu bar today; the dock, the notifications, the overlays and the launcher as they are built. A part keeps its own folder and exports one component; the program is the list of them.
 - **Files** is an app of its own. Its process also holds the file dialogs, the copy windows and Quick Look.
 - **The lock screen** is not in the shell's program. It is a piece of the session's security.
 

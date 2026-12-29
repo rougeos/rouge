@@ -6,7 +6,7 @@ reads a real session on the test PC.
 
 - `before`: the programs of an image from before D236: the windows' painter, the background and the
   menu bar, each its own, and no wallpaper of the compositor's;
-- `today`: the painter and the desktop's one program (apps/shell, whatever parts it has);
+- `today`: the painter and the desktop's one program (../desktop/apps/shell, whatever parts it has);
 - `one-N`: one program with N surfaces, and `each-N`: N programs with one each, over T808's test app
   (severalSurfaces.tsx: a bar, a dock, a panel, an overlay, a background). Skipped on a tree without it.
 
@@ -24,7 +24,7 @@ sys.path[:0] = [os.path.join(KIT, "tests", "lib"), TESTS]
 from kitapp import CLI, Inspect, NODE  # noqa: E402
 from compositor import COMPOSITOR, ask, stop, wait_for  # noqa: E402
 
-app = lambda name: os.path.join(KIT, "apps", name)
+app = lambda name: os.path.join(KIT, "..", "desktop", "apps", name)
 SEVERAL = os.path.join(TESTS, "app", "severalSurfaces.tsx")
 SURFACES = ["bar", "dock", "panel", "overlay", "background"]
 SIZE = "1920x1080"

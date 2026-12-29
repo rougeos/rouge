@@ -223,7 +223,7 @@ On Linux (the build machine), with sway installed and the native module built:
 ```sh
 node packages/canvas/node/cli.mjs snapshot apps/canvas --out tests/results/canvas
 node packages/canvas/node/cli.mjs snapshot ~/code/my-app/src --out /tmp/shots --only "Components/Button*,dialog"
-node packages/canvas/node/cli.mjs snapshot apps/lock --out /tmp/shots --locale de,ko   # in other languages
+node packages/canvas/node/cli.mjs snapshot ../desktop/apps/lock --out /tmp/shots --locale de,ko   # in other languages
 node packages/canvas/node/cli.mjs list apps/canvas     # the entry files found
 ```
 

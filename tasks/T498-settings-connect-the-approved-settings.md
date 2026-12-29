@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T11:01Z
+updated: 2026-12-29T13:04Z
 blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
 parent: T118
 ---
@@ -364,3 +364,9 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T10:47Z Checked the desktop 71 candidate at a2ac14fac6 against the T2445 note. All five Settings switches have their visible wording in a SectionRow. Their accessibility labels stay on the switches. No code change needed.
 - 2026-12-29T11:01Z Desktop 71 landed on main at 7fa4482bd6. Compared all of Settings at 9c99794ef7 and the four microphone service files at 8c23c71146 with the tested branches d2ebb9c428 and e0b3a39618. Both trees match. OS has the recorder trial steps.
 - 2026-12-29T11:01Z blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
+- 2026-12-29T13:00Z Reviewed OS T2351 for the startup system and delay. Use the confirmed default, may_set and seconds from Get or Watch. A delay of zero means wait for a choice. Only send 1–60. After an interrupted write, read again and never repeat the change.
+  - Asked OS how a missing saved default can be cleared, how to distinguish multiple Windows disks and when a removed disk can be chosen again. Keep a missing Windows choice separate from the usual single-system case. No design decision or page activation.
+- 2026-12-29T13:03Z OS updated the T2351 proposal. An administrator can choose Rouge to clear a missing saved Windows default, even when Rouge is the only system present. Confirm that default_is_gone clears before treating the change as saved.
+  - Watch removes and restores disk choices as disks leave and return. Show the disk name and distinguish equal names without exposing IDs. DiskGone requires a fresh reading. No restart is needed to see a reconnected disk.
+- 2026-12-29T13:04Z Kit T2608 also found direct calls from App Permissions. A closed List makes the page unavailable. A closed Access leaves an incomplete row. An ended Watch disables editing. Losing the shared answers reading drops the apps Watch, so the page ignores the later return of the shared reading.
+  - The new Kit code is internal at c5fa06f544. Asked Kit about its public interface. Keep the read recovery for the next Apps cycle after the desktop 72 cut. Never resume a save from an interrupted preflight check.

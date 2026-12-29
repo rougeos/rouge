@@ -1694,7 +1694,7 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
     there once it is installed, with nothing to add anywhere.
   - An app run from a checkout is not installed: the bar shows its id.
   - Show a name, never decide by it: an app names itself.
-- **Note. The menu bar runs in the desktop's one program, `apps/shell`** (T809, D236;
+- **Note. The menu bar runs in the desktop's one program, `desktop/apps/shell`** (T809, D236;
   [shell-surfaces.md](shell-surfaces.md), "How it behaves"). Nothing changes for an app with a window.
   - A part of the desktop is one line there, `<Part name="menu-bar"><MenuBar /></Part>`, with `Part`
     from `@rouge-kit/react`. An error in a part stops at it: the part is mounted again, its space
@@ -2603,7 +2603,7 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
   in light and `#181818` in dark (it was `#ececec` / `#262626`): a window's chrome shows the
   material, opaque, until the compositor can blur behind windows (T530). An app that paints its
   own sidebar or root with `bg-chrome` (Tasks, the dev strip) follows with no change.
-- **Note. The menu bar, an early version** (T430; `apps/shell-menubar`). Nothing to change.
+- **Note. The menu bar, an early version** (T430; `desktop/apps/shell-menubar`). Nothing to change.
   - A new shell piece: a black band 28 pt high along the top of the screen, its height reserved,
     never taking the keyboard. At its start, the system menu's place (the icon set's asterisk, a
     placeholder that opens nothing yet) and the focused app's name; at its end, the battery when

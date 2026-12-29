@@ -1,5 +1,5 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
-// docs/proposals/system-values.md, the helper kit/system/README.md), the app's own folders, and calls
+// docs/proposals/system-values.md, the helper desktop/system/README.md), the app's own folders, and calls
 // to the system's own services (T817).
 export { cleaned, isolated } from "./strangerName.ts";
 export { appFolders } from "./appFolders.ts";

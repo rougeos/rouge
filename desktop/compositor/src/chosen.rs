@@ -3,7 +3,7 @@
 //!
 //! - **The choice** is a line of the desktop's own settings: `~/config/desktop/wallpaper.json`,
 //!   `{"picture":"NAME"}`, where NAME is a copy in the folder `wallpapers` beside it. The system
-//!   helper makes both (kit/system/helper/src/wallpaper.rs), and we read them only. The name has no
+//!   helper makes both (desktop/system/helper/src/wallpaper.rs), and we read them only. The name has no
 //!   slash and no dot, so no other file can be meant. No file, or no key: the gradient.
 //! - **The picture is never decoded here.** The base's picture helper does it (os/docs/picture-helper.md),
 //!   in a sandbox of its own: it is given the open copy, and asked for exactly the pixels of a pass,
@@ -54,7 +54,7 @@ use crate::{
 const NAME: &str = "wallpaper.json";
 const COPIES: &str = "wallpapers";
 const HELPER: &str = "/usr/libexec/rouge/picture-helper";
-/// The kinds of pictures taken, as in kit/system/helper/src/wallpaper.rs.
+/// The kinds of pictures taken, as in desktop/system/helper/src/wallpaper.rs.
 const KINDS: &str = "jpeg,png,webp,avif,jxl,tiff,bmp,gif";
 /// The most the helper gives: a side, and pixels in all.
 const SIDE_MOST: f64 = 8192.0;

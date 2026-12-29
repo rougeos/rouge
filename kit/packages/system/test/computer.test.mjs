@@ -1,6 +1,6 @@
 // What the computer remembers as an app gets it (src/sources.ts), with the stand-in of the testing
 // entry: the values as they are read, and how a write ends. What the helper makes of the services
-// and the base's list is kit/system/tests/computer.py's.
+// and the base's list is desktop/system/tests/computer.py's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -106,7 +106,7 @@ keeps it under the main checkout's `build/kit-mac/`):
   app's under `Apps/<name>`, with hot reload; a design round's focused canvas
   (`kit/apps/canvas/dev/focus-mac`) finds an app's entries there too. This is where screens are designed and reviewed.
 - **The app's own window**: there is no generic opener yet. The Tasks app's
-  `apps/tasks/dev/open-mac` is the pattern (the canvas's `build-mac`, then the app's bundle, then
+  `tools/tasks/dev/open-mac` is the pattern (the canvas's `build-mac`, then the app's bundle, then
   `kit-react start` with the Mac environment and the app's inspect socket); an app copies it into its own
   `dev/` until a generic `open-mac <folder>` exists (missing, below). Not tried with an app made
   by `create`.

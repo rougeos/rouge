@@ -11,7 +11,7 @@ ORANGE, APP, SIDE = (0xFF, 0x88, 0x00), (0x88, 0x55, 0x88), 20
 def shells_name():
     """The namespace of the dot as the shell's program really has it: its app's id, from its package, and
     the surface's name, from the component that draws it."""
-    kit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "kit", "apps")
+    kit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "desktop", "apps")
     with open(os.path.join(kit, "shell", "package.json")) as f:
         app = json.load(f)["kit"]["id"]
     with open(os.path.join(kit, "shell-menubar", "src", "recordingDot.tsx")) as f:

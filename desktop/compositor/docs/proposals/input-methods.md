@@ -267,7 +267,7 @@ fcitx5 never learns the place. It has no use for it here.
 - **It ends:** the list goes, and the menu bar with it. The unfinished text stays in the app, and what is picked is seen there. The program is started again after 0.1 s, as any piece is [S], and is given the list as it is then.
 - **It stalls:** an old list is worse than none, since its rows are not the ones the keys pick. The program says which list its picture shows. If that is not the newest for 150 ms, the compositor takes the list off the screen until it is [J].
 
-**The look** is a design round with the owner, which has not been held. What is built takes a menu's parts as they are (`kit/apps/shell-words`):
+**The look** is a design round with the owner, which has not been held. What is built takes a menu's parts as they are (`desktop/apps/shell-words`):
 
 - The menu's panel, its rows of 24 points and its highlight. The number stands before the word, in the secondary color.
 - One column of up to nine rows. Two small arrows under them, only if there are more pages; the one with no page on its side is faint.

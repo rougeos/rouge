@@ -561,7 +561,7 @@ records) # one line a run made in the last $1 days, its fields between bars, fro
     ran() { LC_ALL=C grep -qE "$2" "$d/log" 2>/dev/null && printf '%s,' "$1"; }
     printf '%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$id" "$(cat "$d/branch")" "$(sec "$d/created")" "$(sec "$d/started")" "$(sec "$d/ended")" \
       "$(cat "$d/exit" 2>/dev/null || echo -)" \
-      "$(has addon 'build-addon|suite\.sh build|-p kit-(node-host|backend-rune)'; has cargo 'cargo (build|test|run|check|clippy)'; has compositor 'desktop/compositor'; has portal 'desktop/portal|desktop/[a-z-]+ '; has system 'cd system|kit/system|system/tests'; has pinned 'taskset|cpuset|sched_setaffinity|chrt'; has bench 'tests/bench|_ab\.py|perf stat'; has npm 'npm (ci|test|run)'; has session 'session\.sh|behaviour\.sh|snapshots\.sh|conformance')" \
+      "$(has addon 'build-addon|suite\.sh build|-p kit-(node-host|backend-rune)'; has cargo 'cargo (build|test|run|check|clippy)'; has compositor 'desktop/compositor'; has portal 'desktop/portal|desktop/[a-z-]+ '; has system 'cd (\.\./desktop/)?system|desktop/system|../desktop/system/tests'; has pinned 'taskset|cpuset|sched_setaffinity|chrt'; has bench 'tests/bench|_ab\.py|perf stat'; has npm 'npm (ci|test|run)'; has session 'session\.sh|behaviour\.sh|snapshots\.sh|conformance')" \
       "$(ran rune 'Compiling rune v'; ran kit 'Compiling kit-(node-host|backend-rune)'; ran compositor 'Compiling rouge-compositor'; ran any 'Compiling [a-z]')" \
       "$(sed -n 's/.*memory peaked at \([0-9]*\) MB.*/\1/p' "$d/log" 2>/dev/null | tail -n 1)"
   done

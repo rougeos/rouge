@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T11:09Z
+updated: 2026-12-29T12:42Z
 parent: T246
 ---
 
@@ -28,3 +28,9 @@ An administrator will be able to give a new password (D464), and the key for tha
 - 2026-12-29T10:33Z started
 - 2026-12-29T11:08Z Comparing what the key can be bound to (a signed policy for the measured system, the Secure Boot state, or both), with a trial on virtual firmware; no change to the image.
 - 2026-12-29T11:09Z Draft page written for the coordinator, with four choices for the owner; the trial is running.
+- 2026-12-29T12:35Z Trial on virtual firmware done: bound to the Secure Boot state and our signed policy, our system gets the key after an update and a rollback; an unsigned or unvouched one does not. The signed policy alone is not enough. Page and choices are with the coordinator; a way back for a person has to be built first.
+- 2026-12-29T12:36Z The page is written, and tried on a virtual computer with 13 starts. The computer's own encrypted area then opens after an update, after going back to the version before and with a new release key of ours. It stays shut for another system and with Secure Boot switched off.
+  - When a check no longer fits, for example after some firmware updates, a person types a recovery key at the start. That way back has to be built first.
+  - Both outside readers read the design now; then the choices go to the owner.
+- 2026-12-29T12:42Z Both outside readers have read the design. What the key is bound to holds. A temporary key for planned changes is dropped.
+  - They warn that everyday things, such as a docking station, can already change what the chip checks. So the second version of the page first asks how a person gets in with their name and password alone, so that a refusal harms nobody.
