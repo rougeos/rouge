@@ -71,7 +71,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `main.rs`: starts the rest, takes the name, and ends when the bus does.
 - `appearance.rs`: the file's text to values, and the values to the portal's keys. No input or output.
 - `store.rs`: reads and watches the file, on a thread of its own. At rest nothing wakes.
-- `lib.rs`: what `rouge-portal-notices` shares. `bus.rs` is the connection to the bus, which reads past what is too long before it is kept. `app.rs` is the form of an app's id.
+- `lib.rs`: what `rouge-portal-notices` shares. The connection to the bus, which reads past what is too long before it is kept, is `os/bus`. `app.rs` is the form of an app's id.
 - `ways.rs`: hands to each module what concerns it, in the bus's order.
 - `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. Where an id has an entry in several folders, the image's counts first, then an installed app's, then one of the person's own folder (T2164). The last two run on threads of their own, for a disk may never answer.
 - `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
@@ -185,4 +185,4 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 
 ## Crates
 
-`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. `rouge-peer` (MIT) is ours (`os/peer`), by its path; it needs only `libc`, which was there already. The interface is written from its public description; no code of another backend is in it.
+`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. `rouge-peer` (MIT, `os/peer`) and `rouge-bus` (MIT, `os/bus`) are ours, by their paths; they need nothing that was not there already. The interface is written from its public description; no code of another backend is in it.
