@@ -445,7 +445,7 @@
       "source": "Restart",
       "where": [
         "src/lockLeave.tsx:106",
-        "src/lockStatus.tsx:127"
+        "src/lockStatus.tsx:151"
       ],
       "state": "draft",
       "translation": "重新启动"
@@ -454,7 +454,7 @@
       "source": "Shut Down",
       "where": [
         "src/lockLeave.tsx:106",
-        "src/lockStatus.tsx:128"
+        "src/lockStatus.tsx:152"
       ],
       "state": "draft",
       "translation": "关机"
@@ -655,7 +655,7 @@
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [
-        "src/lockStatus.tsx:33"
+        "src/lockStatus.tsx:37"
       ],
       "state": "draft",
       "translation": "电池 {$level}%，正在充电"
@@ -663,7 +663,7 @@
     "P9EkMFNh": {
       "source": "Battery {$level}%, on power",
       "where": [
-        "src/lockStatus.tsx:34"
+        "src/lockStatus.tsx:38"
       ],
       "state": "draft",
       "translation": "电池 {$level}%，已接通电源"
@@ -671,7 +671,7 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/lockStatus.tsx:35"
+        "src/lockStatus.tsx:39"
       ],
       "state": "draft",
       "translation": "电池 {$level}%"
@@ -679,7 +679,7 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/lockStatus.tsx:37"
+        "src/lockStatus.tsx:41"
       ],
       "state": "draft",
       "translation": "{$level}%"
@@ -687,7 +687,7 @@
     "cM6BAoIE": {
       "source": "{$name} (No Password)",
       "where": [
-        "src/lockStatus.tsx:45"
+        "src/lockStatus.tsx:49"
       ],
       "state": "draft",
       "translation": "{$name}（无密码）"
@@ -695,7 +695,7 @@
     "wb3v6BP7": {
       "source": "Looking for Networks…",
       "where": [
-        "src/lockStatus.tsx:46"
+        "src/lockStatus.tsx:50"
       ],
       "state": "draft",
       "translation": "正在查找网络…"
@@ -703,7 +703,7 @@
     "NtLnGEYq": {
       "source": "Network Status Not Available",
       "where": [
-        "src/lockStatus.tsx:47"
+        "src/lockStatus.tsx:51"
       ],
       "state": "draft",
       "translation": "无法获取网络状态"
@@ -711,7 +711,7 @@
     "rdIJQoTR": {
       "source": "No Known Networks",
       "where": [
-        "src/lockStatus.tsx:47"
+        "src/lockStatus.tsx:51"
       ],
       "state": "draft",
       "translation": "没有已知网络"
@@ -719,7 +719,7 @@
     "gWnCL-T-": {
       "source": "Wi-Fi: Connecting…",
       "where": [
-        "src/lockStatus.tsx:58"
+        "src/lockStatus.tsx:62"
       ],
       "state": "draft",
       "translation": "Wi-Fi：正在连接…"
@@ -727,7 +727,7 @@
     "xrb3FG7l": {
       "source": "Ethernet: Connected",
       "where": [
-        "src/lockStatus.tsx:59"
+        "src/lockStatus.tsx:63"
       ],
       "state": "draft",
       "translation": "以太网：已连接"
@@ -735,7 +735,7 @@
     "eTvNmg3k": {
       "source": "Wi-Fi: Connected",
       "where": [
-        "src/lockStatus.tsx:60"
+        "src/lockStatus.tsx:64"
       ],
       "state": "draft",
       "translation": "Wi-Fi：已连接"
@@ -743,7 +743,7 @@
     "eGHsyvTn": {
       "source": "Wi-Fi: Off",
       "where": [
-        "src/lockStatus.tsx:61"
+        "src/lockStatus.tsx:65"
       ],
       "state": "draft",
       "translation": "Wi-Fi：已关闭"
@@ -751,15 +751,31 @@
     "kzelo34L": {
       "source": "Wi-Fi: Not Connected",
       "where": [
-        "src/lockStatus.tsx:62"
+        "src/lockStatus.tsx:66"
       ],
       "state": "draft",
       "translation": "Wi-Fi：未连接"
     },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/lockStatus.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "麦克风正在使用中"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/lockStatus.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "无法得知麦克风使用情况"
+    },
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/lockStatus.tsx:113"
+        "src/lockStatus.tsx:129"
       ],
       "state": "draft",
       "translation": "Wi-Fi"
@@ -767,15 +783,24 @@
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/lockStatus.tsx:122"
+        "src/lockStatus.tsx:141",
+        "src/lockStatus.tsx:145"
       ],
       "state": "draft",
       "translation": "键盘布局：{$layout}"
     },
+    "jWIftGiA": {
+      "source": "Keyboard Layout",
+      "where": [
+        "src/lockStatus.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "键盘布局"
+    },
     "NHfDC5II": {
       "source": "Power",
       "where": [
-        "src/lockStatus.tsx:124"
+        "src/lockStatus.tsx:148"
       ],
       "state": "draft",
       "translation": "电源"
@@ -783,7 +808,7 @@
     "57mYwImI": {
       "source": "Sleep",
       "where": [
-        "src/lockStatus.tsx:126"
+        "src/lockStatus.tsx:150"
       ],
       "state": "draft",
       "translation": "睡眠"
@@ -791,7 +816,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/lockStatus.tsx:137"
+        "src/lockStatus.tsx:161"
       ],
       "state": "draft",
       "translation": "系统"
@@ -927,30 +952,6 @@
         ],
         "other other": "尝试次数过多。请在 {$hours} 小时 {$minutes} 分钟后重试。"
       }
-    },
-    "GSVM8t8D": {
-      "source": "Microphone in use",
-      "where": [
-        "src/lockStatus.tsx:107"
-      ],
-      "state": "draft",
-      "translation": "麦克风正在使用中"
-    },
-    "7sI1Vtxm": {
-      "source": "Microphone use not known",
-      "where": [
-        "src/lockStatus.tsx:107"
-      ],
-      "state": "draft",
-      "translation": "无法得知麦克风使用情况"
-    },
-    "jWIftGiA": {
-      "source": "Keyboard Layout",
-      "where": [
-        "src/lockStatus.tsx:138"
-      ],
-      "state": "draft",
-      "translation": "键盘布局"
     }
   }
 }
