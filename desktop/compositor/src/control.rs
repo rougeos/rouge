@@ -1894,6 +1894,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "in_sight": state.space.is_in_sight(w),
                 // It is in the dock, and `desktop` is where it goes back to (minimize.rs).
                 "minimized": state.is_minimized(w),
+                // By hiding its app: it is no item of the dock's.
+                "hidden": state.is_hidden(w),
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "factor": factor, "own": [own.w, own.h],

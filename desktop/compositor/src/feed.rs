@@ -562,6 +562,7 @@ impl Conn {
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
+                    Said::Hide(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
                     Said::End(_) | Said::Leaves(_) | Said::Joins(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
@@ -779,6 +780,8 @@ enum Said {
     Dock(crate::dock::Say),
     /// Of a piece with `apps = yes` (apps.rs).
     Apps(apps::Say),
+    /// Of the piece that shows the apps' menus: an app to hide, or all to show (minimize.rs).
+    Hide(crate::minimize::Say),
     /// Of a piece with `restores = yes` (restore.rs).
     Restore(restore::Say),
     /// Of the piece that shows the apps' menus (app_menus.rs).
@@ -1108,6 +1111,7 @@ impl Comp {
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
                         Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
+                        Said::Hide(s) => self.hide_said(i, s),
                         Said::Lock(_) => locks = true,
                         Said::End(o) => ends.push(o),
                         Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
@@ -1264,7 +1268,7 @@ impl Comp {
             match s {
                 Said::Awake(s) => awake.push(s),
                 Said::Game(s) => self.game_said(s),
-                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
+                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Hide(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),

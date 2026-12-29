@@ -26,6 +26,7 @@ import { useRecording, type RecordingController } from "./useRecording.ts";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppMenus, type OpenAppMenu } from "./useAppMenus.ts";
 import { useAppName } from "./useAppName.ts";
+import { useAppNameMenu } from "./useAppNameMenu.ts";
 import { useAppStatusIcons } from "./useAppStatusIcons.ts";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type KnownBattery } from "@rouge-kit/shell-db/battery";
@@ -283,6 +284,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
     choose: () => undefined,
   })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
+  fake(useAppNameMenu, () => ({ window: 1, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
   fake(useWifi, () => ({
@@ -723,6 +725,30 @@ export const MoreMenusThanFit = entry("Menu bar: more menus than fit", () => (
     </Note>
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, 560], padding: 24, background: "sunken" });
+
+/** The menu under the app's name, open. An entry each: in one, the menus of all screens would hang from one title. */
+const nameMenu = (label: string, appId: string, name: string, menus: readonly string[]) =>
+  entry(`Menu bar: the menu under the app's name, ${label}`, () => (
+    <Page>
+      {/* (In a `Preview`, an open menu leaves the rest of the canvas to be read and pressed.) */}
+      <Preview>
+        <Screen
+          state={{ label, app: { appId, title: "" }, battery: CASES.tasks.battery, menus, openMenu: { title: name, state: "ready" } }}
+          wallpaper="dark"
+          height={180}
+          hasExtras={false}
+          center="rest"
+          playing="none"
+        />
+      </Preview>
+    </Page>
+  ), { group: GROUP, size: [SCREEN[0] + 48, 228], padding: 24, background: "sunken" });
+
+const LONG_NAME = "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt";
+
+export const NameMenuAlone = nameMenu("an app without menus", "org.example.Writer", "Writer", []);
+export const NameMenuBeside = nameMenu("an app with menus", "org.example.Files", "Files", ["File"]);
+export const NameMenuLong = nameMenu("a long name", LONG_NAME, LONG_NAME, WRITER_MENUS);
 
 /** One desktop, which shows nothing; then the first, a middle one and the last of several. */
 const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];

@@ -129,7 +129,7 @@
 //
 // The app id of a sandboxed app is its sandbox's (T2065). What else the feed says of a window (its
 // title, and the app id of a program in no sandbox) is that window's claim, set by its client: shown,
-// never trusted (focusedAppName.tsx). An empty app id is no app, and nothing is shown: a window mapped
+// never trusted (shell-menubar/src/appMenus.tsx). An empty app id is no app, and nothing is shown: a window mapped
 // again has it until its client sets one, and an app whose sandbox gave none has it for good.
 //
 // Without a feed (the canvas, macOS, a process the compositor did not start), there is no focused
@@ -1184,7 +1184,7 @@ const HEARD_MAX = 512;
 const QUIT_MOST = 64;
 
 /** What gives an order to quit: none takes back another's. */
-export type QuitSender = "disk" | "dock";
+export type QuitSender = "disk" | "dock" | "bar";
 
 /** Has the compositor ask every window of these apps to close, at a press of the person's on this
  *  program; with none, takes back every order of `by`. It takes the place of one of `by` for the same apps, and
@@ -1197,6 +1197,17 @@ export function quitApps(by: QuitSender, ids: readonly string[]): readonly strin
   }
   sayBack("the apps could not be asked to quit", { apps: "quit", by, ids: sent });
   return sent;
+}
+
+/** Hides the app whose window `window` is (`FrontWindow.window`), or with "others" every other app, at a press
+ *  of the person's on this program: its windows leave the screen until it is chosen again. */
+export function hideApps(which: "app" | "others", window: number): void {
+  sayBack("the apps could not be hidden", { hide: which, window });
+}
+
+/** Brings back every window that hiding took, at a press of the person's on this program. */
+export function showHiddenApps(): void {
+  sayBack("the hidden apps could not be shown", { hide: "none" });
 }
 
 /** What the compositor says of an order of `by`: it was not taken, or a window of the app `appId` stays
