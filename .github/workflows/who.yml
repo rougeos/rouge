@@ -35,6 +35,8 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
       - name: The tests that mount a disk, one that does not answer among them
+        # A look that waits for the disk that does not answer would hang this step.
+        timeout-minutes: 5
         run: |
           cargo test --locked --test real --no-run --message-format=json >"$RUNNER_TEMP/built.json"
           test=$(jq -r 'select(.executable != null and .profile.test) | .executable' "$RUNNER_TEMP/built.json")
