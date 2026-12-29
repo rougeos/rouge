@@ -4,10 +4,11 @@
 import { useContext, useEffect, useRef, useState, type FC } from "react";
 import { Column } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
-import { addWindowSignalListener, native, SurfaceContext, type HostNode } from "@rouge-kit/react";
+import { addWindowSignalListener, native, SurfaceContext, useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { NoticeBanner } from "./noticeBanner.tsx";
 import type { NoticeView } from "./noticeView.ts";
+import { LEAVING_MS } from "./useBanners.ts";
 
 //
 // Props.
@@ -25,6 +26,11 @@ interface BannerListProps {
 //
 // Style.
 //
+
+// As high as the surface is.
+const Room = tiwi.view`
+  w-[384px]
+`;
 
 // 8 pt under the bar and from the screen's end, 8 pt between two. Around them is the room for their
 // shadow, which takes no press.
@@ -46,11 +52,23 @@ export const BannerList: FC<BannerListProps> = props => {
   const { banners, reached, onOpen, onExpire, onClear } = props;
   const area = useRef<HostNode>(null);
   const surface = useContext(SurfaceContext);
+  const height = useViewSize(area)?.height ?? 0;
+  const [room, setRoom] = useState(0);
   const [hasKeyboard, setHasKeyboard] = useState(false);
   useEffect(
     () => (surface ? addWindowSignalListener(({ kind }) => { if (kind !== "shown") setHasKeyboard(kind === "focus"); }, surface) : undefined),
     [surface],
   );
+  // A banner on its way out takes no place in the list, and those under it are still on theirs up: the surface,
+  // which cuts what is past its edge, gets shorter once they are there.
+  useEffect(() => {
+    if (height >= room) {
+      setRoom(height);
+      return;
+    }
+    const timer = setTimeout(() => setRoom(height), LEAVING_MS);
+    return () => clearTimeout(timer);
+  }, [height, room]);
   // To the newest at each press of the key. As one is closed with the keyboard, the focus goes to its
   // neighbor by itself.
   useEffect(() => {
@@ -60,10 +78,12 @@ export const BannerList: FC<BannerListProps> = props => {
   }, [reached]);
 
   return (
-    <Area ref={area} role="group" aria-label={t`Notification banners`} testID="banner-list">
-      {banners.map(notice => (
-        <NoticeBanner key={notice.id} notice={notice} hasKeyboard={hasKeyboard} testID={`banner-${notice.kind}-${notice.id}`} onOpen={onOpen} onExpire={onExpire} onClear={onClear} />
-      ))}
-    </Area>
+    <Room style={{ min_h: room }}>
+      <Area ref={area} role="group" aria-label={t`Notification banners`} testID="banner-list">
+        {banners.map(notice => (
+          <NoticeBanner key={notice.id} notice={notice} hasKeyboard={hasKeyboard} testID={`banner-${notice.kind}-${notice.id}`} onOpen={onOpen} onExpire={onExpire} onClear={onClear} />
+        ))}
+      </Area>
+    </Room>
   );
 };

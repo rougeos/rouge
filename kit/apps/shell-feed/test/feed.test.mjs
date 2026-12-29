@@ -76,6 +76,26 @@ if (process.argv[2] === "area") {
   }).now ?? null);
   // Before any line: nothing is said.
   askForTyping({ typing: "korean" });
+} else if (process.argv[2] === "memory") {
+  globalThis.__kitShellFeed = 3;
+  const { onMemoryOrderRefused, orderOfMemory, sayMemoryDrawn, watchPausedMemory } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  // Before any line: nothing is paused, so nothing is ordered.
+  say("sent", orderOfMemory("goOn"));
+  onMemoryOrderRefused(() => say("refused"));
+  say("at first", watchPausedMemory((paused) => {
+    say(paused ?? null);
+    if (paused?.number !== undefined) {
+      sayMemoryDrawn(paused.number);
+    } else if (paused?.units.length === 2) {
+      orderOfMemory({ end: ["1", "3"] });
+    } else if (paused?.units.length === 3) {
+      // More than a line has room for.
+      orderOfMemory({ end: Array.from({ length: 200 }, (_, i) => String(10_000 + i)) });
+    } else if (paused) {
+      orderOfMemory("goOn");
+    }
+  }).now ?? null);
 } else if (process.argv[2] === "words") {
   globalThis.__kitShellFeed = 3;
   const { chooseWord, sayWordsDrawn, watchWords } = await import("../src/index.ts");
@@ -140,16 +160,18 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "windows") {
   globalThis.__kitShellFeed = 3;
-  const { bringWindow, showDock, watchWindows } = await import("../src/index.ts");
+  const { bringWindow, moveWindow, showDock, watchWindows } = await import("../src/index.ts");
   // Before any line: nothing is said.
   bringWindow(1);
+  moveWindow(1);
   showDock();
   watchWindows((windows) => {
     process.stdout.write(`SAW ${JSON.stringify(windows ?? null)}\n`);
     if (windows?.length === 2) {
       // No number of a window's: the compositor would hear nothing more.
-      [Number.NaN, Infinity, 1.5, -1, 2 ** 60].forEach(bringWindow);
+      [Number.NaN, Infinity, 1.5, -1, 2 ** 60].forEach((n) => (bringWindow(n), moveWindow(n)));
       bringWindow(windows[1].window);
+      moveWindow(windows[0].window);
       showDock();
     }
   });
@@ -376,7 +398,7 @@ if (process.argv[2] === "area") {
 
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {
     const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true, picture: [48, 30] };
-    const loose = { window: 9, program: 3, title: "Another private title", front: true, picture: [0, "30"] };
+    const loose = { window: 9, program: 3, title: "Another private title", front: true, fullscreen: true, moving: true, picture: [0, "30"] };
     const lines = [
       { feed: 1 },
       { focus: null, windows: [] },
@@ -388,10 +410,10 @@ if (process.argv[2] === "area") {
       { focus: null, windows: [mail] },
     ].map((l) => `${JSON.stringify(l)}\n`);
     // A line cut short, as by a fault: it is said that there was one, and nothing of what was in it.
-    const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(300_000)], "windows");
-    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, picture: [48, 30] }];
+    const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(1_100_000)], "windows");
+    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false, isFullscreen: true, isMoving: true }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, isFullscreen: false, isMoving: false, picture: [48, 30] }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
-    assert.equal(back, '{"bring":4}\n{"dock":"look"}\n');
+    assert.equal(back, '{"bring":4}\n{"move":9}\n{"dock":"look"}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);
     assert.doesNotMatch(logged, /private/);
   });
@@ -444,6 +466,38 @@ if (process.argv[2] === "area") {
     // (One that is not understood is none.)
     assert.deepEqual(saw, [["at first", null], [first], [{ number: 2, rows: ["ni"], hasBefore: false, hasAfter: false, text: "ni" }], [null], [{ ...first, number: 4 }], [null]]);
     assert.equal(back, [1, 2, 4].map((n) => `{"words":"drawn","n":${n}}\n{"words":"choose","n":${n},"at":1}\n`).join(""));
+  });
+
+  test("what is paused when memory runs out is told whole, nothing of it behind the lock, and an order goes back only while something is paused (T2487)", async () => {
+    const draw = { id: "1", app: "org.example.Draw", name: "app-org.example.Draw-1.scope", kind: "app", windows: 2, bytes: 5000 };
+    const box = { id: "3", app: null, name: "libpod-1.scope", kind: "container", windows: 0, bytes: 3000 };
+    const line = (memory) => `${JSON.stringify({ focus: null, ...(memory && { memory }) })}\n`;
+    const lines = ['{"feed":1}\n', line(), line({ enough: true, others: 700, units: [draw, box, { id: 7 }] }), '{"memory":"refused"}\n', line({ locked: true }), line({ enough: false, units: [{ ...draw, ending: true }] }), line()];
+    const [drawn, boxed] = [
+      { id: "1", app: "org.example.Draw", name: draw.name, isContainer: false, windowCount: 2, bytes: 5000, isEnding: false },
+      { id: "3", name: box.name, isContainer: true, windowCount: 0, bytes: 3000, isEnding: false },
+    ];
+    assert.deepEqual(await seen(lines, "memory"), {
+      saw: [["sent", false], ["at first", null], [{ units: [drawn, boxed], otherBytes: 700, isEnough: true }], ["refused"], [null], [{ units: [{ ...drawn, isEnding: true }], otherBytes: 0, isEnough: false }], [null]],
+      back: '{"memory":"end","ids":["1","3"]}\n{"memory":"goOn"}\n',
+    });
+  });
+
+  test("a state with a number is told again where only that changed, and its picture is said by it (T2487)", async () => {
+    const line = (n) => `${JSON.stringify({ focus: null, memory: { n, enough: true, units: [] } })}\n`;
+    const of = (number) => [{ units: [], otherBytes: 0, isEnough: true, number }];
+    assert.deepEqual(await seen(['{"feed":1}\n', line(7), line(7), line(8)], "memory"), {
+      saw: [["sent", false], ["at first", null], of(7), of(8), [null]],
+      back: '{"memory":"drawn","n":7}\n{"memory":"drawn","n":8}\n',
+    });
+  });
+
+  test("an order to end more units than one line has room for names the first ones, in a line that the compositor takes (T2487)", async () => {
+    const units = [1, 2, 3].map((n) => ({ id: String(n), app: null, name: `${n}.scope`, kind: "scope", windows: 0, bytes: 1 }));
+    const { back } = await seen(['{"feed":1}\n', `${JSON.stringify({ focus: null, memory: { enough: true, units } })}\n`], "memory");
+    const { ids } = JSON.parse(back);
+    assert.ok(back.length - 1 <= 512 && back.length - 1 > 500, `${back.length - 1} bytes`);
+    assert.deepEqual(ids, Array.from(ids, (_, i) => String(10_000 + i)));
   });
 
   test("another session in front is told, and its end, once each (T2489)", async () => {

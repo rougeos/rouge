@@ -446,6 +446,7 @@ impl Comp {
     pub fn frames_prepare(&mut self, screen: ScreenId, scale: f64) {
         // (A picture made here of a popup that just went is the screen's already: its window was
         // in the last frame.)
+        self.ways_prepare(screen);
         self.leaving_prepare();
         if !std::mem::take(&mut self.screens[screen].is_marked) {
             self.mark_windows(screen);
@@ -680,7 +681,7 @@ impl Comp {
         if r == 0 {
             return;
         }
-        let appearance = crate::shape::appearance(w);
+        let appearance = self.appearance(w);
         let key = shadow_key(r, active, scale, appearance, around.size.w.min(around.size.h).max(0) as u32);
         let dark = appearance == Appearance::Dark;
         frame.shadow = Some(self.nine_slice(screen, key, &mut data.borrow_mut().frame.shadow, Source::Shadow(r, scale.to_bits(), active, dark), around, |piece, n| match piece {

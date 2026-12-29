@@ -1050,6 +1050,8 @@ impl Comp {
             }
         }
         self.dialogs_again(w);
+        // (The dock does not offer to move one that is full screen.)
+        self.dock_changed();
         // What is under a still pointer may have changed (state.rs,
         // `pointer_follow`).
         self.pointer_moved = true;

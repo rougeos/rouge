@@ -201,11 +201,57 @@ pub(crate) fn tree_emptied() {
         if windows::is_any_open() {
             return;
         }
-        let t = Instant::now();
-        // SAFETY: malloc_trim gives free pages back to the system; it frees nothing in use.
-        unsafe { libc::malloc_trim(0) };
-        *LAST_RELEASE_MS.lock().unwrap() = Some(t.elapsed().as_secs_f64() * 1000.0);
+        release();
     });
+}
+
+/// How long no frame has been drawn before the allocator is asked to give memory back (T2484).
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const REST_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// A frame was drawn, of a window or a surface. Once no other has been for REST_AFTER, the allocator
+/// gives back what it holds free, once, from a thread of its own, which then ends. What a start, a
+/// sign-in's screen or a long page took stays with the process otherwise: up to 38 MB of the locked
+/// screen's program with software drawing, for 4 ms at most, and the next frame is no later (T2484).
+pub(crate) fn frame_drawn() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        static FRAMES: AtomicU64 = AtomicU64::new(0);
+        static WAITS: AtomicBool = AtomicBool::new(false);
+        FRAMES.fetch_add(1, Ordering::SeqCst);
+        if WAITS.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let spawned = std::thread::Builder::new().name("kit-rest".into()).spawn(|| loop {
+            let mut seen = FRAMES.load(Ordering::SeqCst);
+            loop {
+                std::thread::sleep(REST_AFTER);
+                let now = FRAMES.load(Ordering::SeqCst);
+                if now == seen {
+                    break;
+                }
+                seen = now;
+            }
+            release();
+            WAITS.store(false, Ordering::SeqCst);
+            // A frame drawn since the count was read found this thread still here.
+            if FRAMES.load(Ordering::SeqCst) == seen || WAITS.swap(true, Ordering::SeqCst) {
+                return;
+            }
+        });
+        if spawned.is_err() {
+            WAITS.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+/// Gives the allocator's free pages back to the system, and notes how long that took.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn release() {
+    let t = Instant::now();
+    // SAFETY: malloc_trim gives free pages back to the system; it frees nothing in use.
+    unsafe { libc::malloc_trim(0) };
+    *LAST_RELEASE_MS.lock().unwrap() = Some(t.elapsed().as_secs_f64() * 1000.0);
 }
 
 /// The app's end is asked for: nothing takes it back.

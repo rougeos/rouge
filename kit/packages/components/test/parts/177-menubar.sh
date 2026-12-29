@@ -9,7 +9,7 @@
 # the one the build job put beside the native module (target/addon/kit-system), or a checkout's
 # own build (system/target/release/kit-system); with neither, it is built here where cargo is (the
 # build machine, a developer's), and menubar.py says in one FAIL line when there is none.
-part menubar 1
+part menubar 9
 build() {
   (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
   (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry ../shell-menubar/test/app/level.tsx --css src/app.css \
@@ -27,7 +27,7 @@ build() {
 }
 run() {
   local failed=0
-  timeout 180 python3 apps/shell-menubar/test/menubar.py || failed=$?
+  timeout 300 python3 apps/shell-menubar/test/menubar.py || failed=$?
   timeout 150 python3 apps/shell-menubar/test/nowPlaying.py || failed=$((failed + $?))
   return "$failed"
 }

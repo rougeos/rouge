@@ -19,7 +19,7 @@ if (process.argv[2] === "program") {
     }
     return wasHeard;
   };
-  const { askForCheck, askForPerson, sayDrawn, watchKeys, watchLevel, watchLock } = await import("../src/lockLine.ts");
+  const { askForCheck, askForPerson, askToType, sayDrawn, watchKeys, watchLevel, watchLock } = await import("../src/lockLine.ts");
   const heard = state => {
     if (state.typed === 4) {
       // More than the socket holds, while nobody reads it.
@@ -35,6 +35,9 @@ if (process.argv[2] === "program") {
     }
     if (state.typed === 3) {
       askForPerson("tom");
+    }
+    if (state.layouts?.on === 1) {
+      askToType(0);
     }
   };
   watchLevel(change => process.stdout.write(`LEVEL ${JSON.stringify(change)}\n`));
@@ -87,6 +90,15 @@ if (process.argv[2] === "program") {
     assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"submit":"now"}\n');
   });
 
+  test("the keyboard layouts to choose from are told as they are, and one is asked for by its place (T2485)", async () => {
+    const names = ["English (US)", "French"];
+    const told = [{ names, on: 0 }, { names, on: 1 }, { names, on: 2 }, { names: ["French", 7], on: 0 }, { names: "French", on: 0 }, { on: 0 }, null];
+    const { saw, said } = await run([line({ lock: 1 }), ...told.map((layouts, i) => line({ ...STATE, n: i + 1, layouts }))]);
+    // (What is not understood is one alone: the lock itself does not hang on it.)
+    assert.deepEqual(saw.map(s => s.layouts), [{ names, on: 0 }, { names, on: 1 }, undefined, undefined, undefined, undefined, undefined]);
+    assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"layout":0}\n' + [3, 4, 5, 6, 7].map(n => `{"drawn":${n}}\n`).join(""));
+  });
+
   test("the way to another person is told whole, or the line is left out", async () => {
     const way = { field: false, others: true, change: false, why: null };
     const bad = [line({ ...STATE, field: true }), line({ ...STATE, ...way, others: 1 }), line({ ...STATE, ...way, why: 7 })];
@@ -94,6 +106,29 @@ if (process.argv[2] === "program") {
     assert.deepEqual(saw.map(({ number, between }) => ({ number, between })), [
       { number: 2, between: { hasField: false, hasOthers: true, isChanging: false } },
       { number: 3, between: { hasField: true, hasOthers: true, isChanging: false, why: "silent" } },
+    ]);
+    assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
+  });
+
+  test("a question for an administrator is told whole, or the line is left out (T2380)", async () => {
+    const question = {
+      number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Ho\u202eme", people: [{ name: "Marie", user: "marie", own: false }], more: 2,
+      by: [{ name: "Tom", user: "tom", own: false }, { name: " TOM", user: "tom2", own: false }], moreBy: 1, chosen: 1, typed: 3, caps: true, check: "cannot", until: null, why: "memory",
+    };
+    const open = { ...STATE, stage: "open" };
+    const wrong = [
+      { number: 8 }, { screen: null }, { what: "else" }, { thing: 7 }, { people: null }, { people: [{ name: "Marie" }] }, { more: -1 }, { by: [] }, { by: [7, 7] }, { moreBy: "1" },
+      { chosen: 2 }, { chosen: -1 }, { typed: 14 }, { caps: undefined }, { check: "right" }, { until: "soon" }, { why: 7 },
+    ];
+    const bad = [line({ ...open, question: null }), ...wrong.map(w => line({ ...open, question: { ...question, ...w } }))];
+    const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...open, n: 2, question }), line({ ...open, n: 3 })]);
+    assert.deepEqual(saw.map(s => [s.number, s.question]), [
+      [2, {
+        number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Home", people: [{ user: "marie", name: "Marie", isNameShared: false }], morePeople: 2,
+        administrators: [{ user: "tom", name: "Tom", isNameShared: true }, { user: "tom2", name: "TOM", isNameShared: true }], moreAdministrators: 1, chosen: 1,
+        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory",
+      }],
+      [3, undefined],
     ]);
     assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
   });

@@ -180,9 +180,9 @@ def step(hc, renderer, target, work):
 
             # Only where the window is, is the screen drawn again. (Its picture is asked for once more than it moves.)
             room = (width + 4) * (height + 4) * SCALE**2
+            # (That it moved at all takes three passes: a slow runner had time for four of a large one.)
             for way, does in (("away", lambda: minimize(p, w)), ("back", lambda: bring(w["id"]))):
                 n, changed = cost_of(does)
-                # (Drawn in software, the large one has five to seven pictures on a quiet machine, and four on a busy one.)
                 say(n >= (3 if is_large else 5) and changed <= room, f"{what}, {way}: {n} passes, each drew {changed / 1e6:.2f} million pixels again; the window has {width * height * SCALE**2 / 1e6:.2f}")
             minimize(p, w)
             still()

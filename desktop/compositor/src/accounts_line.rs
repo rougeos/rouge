@@ -29,7 +29,11 @@ use smithay::reexports::calloop::{
     timer::{TimeoutAction, Timer},
 };
 
-use crate::{lock::since_boot, password::Password, state::Comp};
+use crate::{
+    lock::since_boot,
+    password::{For, Password},
+    state::Comp,
+};
 
 /// The pause before a lost connection is opened again: the first, twice as long
 /// each time, and the longest. (A service that starts anew asks each compositor
@@ -81,6 +85,8 @@ struct Open {
 
 /// The request with a password that runs.
 struct Asked {
+    /// What its password was typed for.
+    what: For,
     /// Its line, up to the password's length. None: it is sent. Until then it waits
     /// for the connection, and the password is still here.
     asks: Option<String>,
@@ -130,9 +136,9 @@ impl AccountsLine {
         self.is_lost
     }
 
-    /// Whether a request with a password runs, sent or not.
-    pub fn runs(&self) -> bool {
-        self.asked.is_some()
+    /// What the password of the request that runs is for, sent or not. None: no request runs.
+    pub fn runs(&self) -> Option<For> {
+        self.asked.as_ref().map(|a| a.what)
     }
 
     /// Whether one runs that is sent.
@@ -166,8 +172,8 @@ impl AccountsLine {
         if !open.heard.is_empty() || open.has_more() {
             return Ok(());
         }
-        let Some(asks) = self.asked.as_mut().and_then(|a| a.asks.take()) else { return Ok(()) };
-        if password.send(&open.stream, &asks) { Ok(()) } else { Err(PART) }
+        let Some((what, asks)) = self.asked.as_mut().and_then(|a| Some((a.what, a.asks.take()?))) else { return Ok(()) };
+        if password.send(what, &open.stream, &asks) { Ok(()) } else { Err(PART) }
     }
 
     /// It ends now: the service reads its end, and the event loop's own copy of it
@@ -346,18 +352,20 @@ impl Comp {
         is_new
     }
 
-    /// Asks with what was typed: now, or as soon as the service answers on a
+    /// Asks with what was typed for `what`: now, or as soon as the service answers on a
     /// connection. `asks`: the request's line up to the password's length
     /// (password.rs, `send`). `late`: what is done where no answer comes in `limit`.
-    /// False: it cannot be asked, and nothing is left of what was typed.
-    pub fn accounts_ask(&mut self, holder: Holder, asks: String, limit: Duration, late: fn(&mut Comp)) -> bool {
-        let has_service = (holder.line)(self).service.is_some();
-        let clock = if has_service { self.accounts_clock(holder, limit) } else { None };
+    /// False: it cannot be asked, also as another request runs, and nothing is left of
+    /// what was typed.
+    pub fn accounts_ask(&mut self, holder: Holder, what: For, asks: String, limit: Duration, late: fn(&mut Comp)) -> bool {
+        let line = (holder.line)(self);
+        let can_ask = line.service.is_some() && line.asked.is_none();
+        let clock = if can_ask { self.accounts_clock(holder, limit) } else { None };
         if clock.is_none() {
             self.password.wipe();
             return false;
         }
-        (holder.line)(self).asked = Some(Asked { asks: Some(asks), at: since_boot(), limit, clock, late });
+        (holder.line)(self).asked = Some(Asked { what, asks: Some(asks), at: since_boot(), limit, clock, late });
         self.accounts_open(holder);
         self.accounts_send(holder);
         true
@@ -402,25 +410,27 @@ impl Comp {
         Ok(true)
     }
 
-    /// The service has answered. How long that took, and whether it was in time.
-    /// Err: it was asked nothing.
-    pub fn accounts_answered(&mut self, holder: Holder) -> Result<(Duration, bool), &'static str> {
-        let Some(asked) = (holder.line)(self).asked.take_if(|a| a.asks.is_none()) else { return Err(TURN) };
+    /// The service has answered: of the question of that number, or, with none, of what
+    /// was typed for the lock. How long that took, and whether it was in time.
+    /// Err: it was not asked that.
+    pub fn accounts_answered(&mut self, holder: Holder, question: Option<u64>) -> Result<(Duration, bool), &'static str> {
+        let is_asked = |a: &mut Asked| a.asks.is_none() && a.what.question() == question;
+        let Some(asked) = (holder.line)(self).asked.take_if(is_asked) else { return Err(TURN) };
         if let Some(t) = asked.clock {
             self.handle.remove(t);
         }
         Ok((since_boot().saturating_sub(asked.at), !asked.is_late()))
     }
 
-    /// No request runs any more, and nothing is left of its password. Whether one
-    /// ran. (Of one that is sent the service hears only by the connection's end.)
-    pub fn accounts_over(&mut self, holder: Holder) -> bool {
-        let Some(asked) = (holder.line)(self).asked.take() else { return false };
+    /// No request runs any more, and nothing is left of its password. What it was for,
+    /// if one ran. (Of one that is sent the service hears only by the connection's end.)
+    pub fn accounts_over(&mut self, holder: Holder) -> Option<For> {
+        let asked = (holder.line)(self).asked.take()?;
         if let Some(t) = asked.clock {
             self.handle.remove(t);
         }
         self.password.wipe();
-        true
+        Some(asked.what)
     }
 
     fn accounts_clock(&self, holder: Holder, limit: Duration) -> Option<RegistrationToken> {

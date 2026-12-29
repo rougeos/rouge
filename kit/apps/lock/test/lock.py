@@ -11,10 +11,13 @@ this program; this one holds the program:
 - a key for the volume is followed by its pill, black, at the top of the main display, which goes by itself
   and is not in the picture as somebody sees it again (T2219);
 - the bar has the battery's sign and the network's, and never the network's name (T2219);
+- the bar has the orange sign while a program records, with no word of which, and a gray one while that
+  is not known (T110);
 - a press on the network's sign, and no sooner, lists those near by that the computer has saved, and no other;
   one that is chosen is the desktop's program's to join, and that it was not is said without its name;
 - by the keys alone, Tab goes to its menu, which starts Sleep, Restart and Shut Down through the desktop's
-  program, the last two after a question; why one came to nothing is said; none of it costs the password
+  program, the last two after a question; why one came to nothing is said; for a person with several keyboard
+  layouts the bar says which is on, and Control-Space and its menu go to another (T2485); none of it costs the password
   anything (T2219; what the menu, the question and the sentences say: lockScreen.test.mjs);
 - a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
   with no word from the compositor;
@@ -36,7 +39,7 @@ workflow, where a missing one is a FAIL. Linux:
     python3 apps/lock/test/lock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import base64, collections, contextlib, glob, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import base64, collections, contextlib, glob, json, os, platform, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -44,8 +47,10 @@ APP = os.path.join(KIT, "apps", "lock")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from kitapp import Inspect  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
+from uses import FakeUses  # noqa: E402
 
 BUILT = os.path.join(APP, "dist", "app.mjs")
 BUNDLE = os.path.join(APP, "dist", "check.mjs")  # a copy, which gets an error planted in it
@@ -53,6 +58,9 @@ MESSAGE = "Caps Lock is on"
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
+# The most the program may hold as its own at rest, open, where software draws: about a fifth above what hosted runners
+# measured (121 to 140 MB on x86_64, 190 to 194 on arm64). Raised only with the reason said.
+OWN_MEMORY_MB = 170 if platform.machine() == "x86_64" else 230
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm", (*range(16, 26), *range(30, 39), *range(44, 51))))
 ESCAPE, ENTER, CAPS = 1, 28, 58
 COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
@@ -142,6 +150,7 @@ for line in feed.makefile():
         feed.sendall(b'{"joins":"failed","n":%d}\\n' % said["n"])
 """
 VOLUME_UP, TAB, DOWN = 115, 15, 108
+CTRL, SPACE = 29, 57
 # What the program reads of the network (packages/system/src/network.ts), here a file of the check's.
 NETWORK = "/run/rouge/network/state.json"
 NETWORK_SERVICE = "/run/rouge-network/socket"
@@ -192,8 +201,8 @@ def main():
 
 
 def run(work, built):
-    folder, credentials = (os.path.join(work, n) for n in ("shell.d", "credentials"))
-    for made in (folder, credentials):
+    folder, credentials, keyboard = (os.path.join(work, n) for n in ("shell.d", "credentials", "keyboard"))
+    for made in (folder, credentials, keyboard):
         os.makedirs(made)
     # On battery the background stands still, so that what is drawn is what changed. The stand-in of the power
     # service starts so: on battery.
@@ -201,7 +210,7 @@ def run(work, built):
     upower.start()
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         # The compositor hands a shell part a few variables alone: the bus's address goes in its command.
-        f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS={upower.address} {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
+        f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS={upower.address} KIT_INSPECT={work}/inspect {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
     with open(os.path.join(work, "desktop.py"), "w") as f:
         f.write(DESKTOP)
     with open(os.path.join(folder, "desktop.shell"), "w") as f:
@@ -210,9 +219,10 @@ def run(work, built):
     with open(os.path.join(credentials, "permit"), "w") as f:
         f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 60) * 1e6)}\n")
     accounts = Accounts(os.path.join(work, "accounts"))
+    uses = FakeUses(work)
     networks = Networks(os.path.join(work, "networks"))
     env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", CREDENTIALS_DIRECTORY=credentials,
-               ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), KIT_LANG="en")
+               ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), ROUGE_SHORTCUT_KEY_FOLDER=keyboard, KIT_LANG="en")
     env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
@@ -266,6 +276,8 @@ def run(work, built):
         second = told(cmd="test_screen_add", width=800, height=600)["output"]
         # (Less than the compositor waits before it ends a program that does not answer.)
         both = bool(wait_for(lambda: program()["shown"] == 2 and is_composed() and is_composed(second), 4, 0.01))
+        # (The time fades in after the program's first picture.)
+        wait_for(lambda: time_in(png_rows(picture())) > 300, 4)
         first, other = png_rows(picture(f"{name}-first")), png_rows(picture(name, output=second))
         # The background is lighter in its middle than the cover, or a surface with nothing in it.
         saw = {"both": both, "the time on the first": time_in(first), "white on the other": white(other, 0, 600, 0, 800), "the other's middle": pixel(other, 400, 300)}
@@ -357,6 +369,14 @@ def run(work, built):
         check("lock.has-the-accessibility-bus", "unix:" in address.stdout, {"it is at": address.stdout.strip() or address.stderr.strip()})
         check("lock.rests-while-open", lock()["stage"] == "open" and p["shown"] == 0 and drawn_frames() == frames and program()["told"] == p["told"] and sum(woke.values()) < 40,
               {"stage": lock()["stage"], "program": p, "frames": drawn_frames() - frames, "wakes in 5 s": woke})
+        # What it took for its start and no longer uses goes back to the system a few seconds after its last frame.
+        said = Inspect(os.path.join(work, "inspect")).call("memory")["malloc"]
+        check("lock.gives-memory-back-at-rest", said["last_release_ms"] is not None, said)
+        # What the program holds that is its own (not the files it shares), so that it does not grow unseen. The status
+        # file is read: the program lets nobody read its maps.
+        own = sum(int(line.split()[1]) for line in open(f"/proc/{pid_of_program()}/status") if line.startswith(("RssAnon:", "RssShmem:"))) // 1024
+        print(f"FIGURE lock.own-memory: {own} MB", flush=True)
+        check("lock.keeps-within-memory", own < OWN_MEMORY_MB, {"MB of its own": own, "limit": OWN_MEMORY_MB})
 
         # Locked: each picture from the first locked one on is the program's.
         told(cmd="lock")
@@ -598,6 +618,31 @@ def run(work, built):
         opened = lists()
         rested, _, first = behind("unseen-menu")
         check("lock.no-menu-as-it-is-seen-again", bool(opened) and rested and bool(first) and not first["cover"] and first["menu"] < 20 and bare() is not None, {"opened": bool(opened), "at rest": rested, "the first after it": first})
+        # The keyboard's layouts, for a person who has several (T2485).
+        def file_says(*layouts):
+            with open(os.path.join(work, "keyboard.new"), "w") as f:
+                json.dump({"methods": [{"layout": layout} for layout in layouts]}, f)
+            os.replace(os.path.join(work, "keyboard.new"), os.path.join(keyboard, "keyboard.json"))
+        def layout_is(name):
+            return bool(wait_for(lambda: is_composed() and told(cmd="lock_state")["layout"] == name, 5))
+        before = bar()
+        file_says("fr", "de")
+        said = [comes(lambda b: b != before, "layouts") and layout_is("English (US)")]
+        own = bar()
+        told(cmd="test_key", code=CTRL, state="press")
+        key(SPACE)
+        told(cmd="test_key", code=CTRL, state="release")
+        said.append(layout_is("French") and comes(lambda b: b not in (before, own), "layouts-french"))
+        french = bar()
+        key(TAB, ENTER)
+        opened = wait_for(lambda: program()["menu"] and is_composed(), 5)
+        time.sleep(0.3)
+        picture("layouts-menu")
+        key(DOWN, DOWN, ENTER)
+        said.append(bool(opened) and layout_is("German") and comes(lambda b: b not in (before, own, french), "layouts-german"))
+        file_says()
+        said.append(layout_is("English (US)") and comes(lambda b: b == before))
+        check("lock.the-layout-that-is-on-is-said", said == [True] * 4, {"with several, the account's own": said[0], "after its key": said[1], "from the menu": said[2], "one alone": said[3], "now": told(cmd="lock_state")["layout"]})
         # None of it costs the password anything.
         typed(PASSWORD[:3])
         key(TAB)
@@ -758,7 +803,7 @@ def run(work, built):
         wait_for(lambda: program()["shown"] == 1, SOON, 0.005)
         check("lock.a-display-that-comes-at-its-start", *another_display("second-at-start"))
 
-        # An error that nothing catches, planted where the line for Caps Lock is made.
+        # An error that nothing catches, planted where the line for Caps Lock is made (and a question's own).
         places = re.findall(f"([\"`]){MESSAGE}\\1", built)
         for how, error in (("a-render", '(()=>{throw Error("planted")})()'), ("a-timer", f'(setTimeout(()=>{{throw Error("planted")}},100),"{MESSAGE}")')):
             if lock()["stage"] == "open":
@@ -776,7 +821,39 @@ def run(work, built):
                 f.write(built)
             told(cmd="test_key", code=CAPS)
             back = wait_for(is_seen, SOON)
-            check(f"lock.an-error-in-{how}-ends-it", len(places) == 1 and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
+            check(f"lock.an-error-in-{how}-ends-it", bool(places) and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
+
+        # The microphone's sign (T110): orange while a program records, whichever it is; as it was for a
+        # moment when the service stops answering, then gray; and gone when nothing records.
+        # (Last: it waits long, and what is typed in the field is not kept for that long.)
+        # The bar once it stands still: the program was started again just above, and its signs come one by one.
+        def still():
+            def same():
+                first = bar()
+                time.sleep(3)
+                return first if is_composed() and bar() == first else None
+            return wait_for(same, 30, 0.1)
+        without = still()
+        picture("recording-before")
+        is_amber = lambda p: near(p, (249, 115, 22), 40)
+        is_orange = lambda b: sum(map(is_amber, b)) > 30
+        uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
+        recording = comes(is_orange, "recording")
+        place = [i for i, p in enumerate(bar()) if is_amber(p)]
+        uses.tell(None)
+        time.sleep(2)
+        held = comes(is_orange)
+        gray = bool(wait_for(lambda: is_composed() and not is_orange(bar()) and bar() != without, 10, 0.2))
+        picture("recording-not-known")
+        grayed = bar()
+        uses.tell([])
+        over = bool(wait_for(lambda: is_composed() and bar() == without, 40, 0.5))
+        # The sign itself, apart from the rest of the bar: whether its gray still stands where it was.
+        now = bar()
+        stays = sum(near(now[i], grayed[i], 6) for i in place) > len(place) // 2
+        picture("recording-over")
+        check("lock.the-microphones-sign-is-in-the-bar", without is not None and recording and held and gray and over and not stays,
+              {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over, "the sign stays": stays})
 
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()
@@ -788,6 +865,7 @@ def run(work, built):
         except subprocess.TimeoutExpired:
             comp.kill()
         log.close()
+        uses.stop()
         upower.close()
 
 

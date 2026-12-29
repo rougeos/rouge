@@ -56,6 +56,9 @@ class Service:
     def __init__(self, path):
         os.makedirs(os.path.dirname(path), mode=0o700)
         self.question, self.calls, self.connections, self.watcher, self.lock = None, [], 0, None, threading.Lock()
+        # The calls of who records (`Uses`, the bar's sign, T110): the same program's, on the same socket, whether
+        # or not it asks anything. Counted apart, so that `calls` holds those about questions.
+        self.uses = 0
         # Per method, what the next call of it gets instead of done: an error's reply, the end of the
         # call with none, or no answer until the check gives one (`held`).
         self.next, self.held = {}, []
@@ -87,7 +90,10 @@ class Service:
                 self.watcher = caller
                 self.tell()
             return
-        self.calls.append((method, parameters, time.monotonic()))
+        if method == "Uses":
+            self.uses += 1
+        else:
+            self.calls.append((method, parameters, time.monotonic()))
         how = self.next.pop(method, None)
         if how == "hold":
             self.held.append(caller)
@@ -213,8 +219,10 @@ def switched_off():
         q.service.ask(question("1"))
         # What should not come has no end to wait for: the time a connection and a card take, many times over.
         time.sleep(3)
-        check("questions.off-nothing-connects-and-no-surface", up and q.service.connections == 0 and q.surface() is None and not q.service.calls,
-              {"up": up, "connections": q.service.connections, "calls": q.service.calls, "surface": q.surface()})
+        # (A connection that is not one of those for who records.)
+        others = q.service.connections - q.service.uses
+        check("questions.off-nothing-connects-and-no-surface", up and others == 0 and q.surface() is None and not q.service.calls,
+              {"up": up, "connections but who records'": others, "calls": q.service.calls, "surface": q.surface()})
     finally:
         q.stop("questions-off")
 

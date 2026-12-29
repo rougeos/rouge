@@ -21,6 +21,7 @@
     "launcherSurface": "launcher",
     "areaSurface": "column",
     "questionSurface": "question",
+    "memorySurface": "memory",
     "bannerSurface": "banners",
     "menuSurface": "menu-bar",
     "switcherSurface": "switcher",
