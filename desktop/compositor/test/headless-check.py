@@ -27071,8 +27071,8 @@ def lock_line(renderer, target, work):
         checks = [l["check"] for l in d.lines() if "n" in l]
         t = d.told()
         say(ok and checks[-2:] == ["checking", "wrong"] and t["until"] and now + 3 <= t["until"] <= now + 6, f"the check, its answer, and until when it waits: {checks[-3:]}, {t}, {now:.1f}")
-        told = [(l["check"], l.get("password_set")) for l in d.lines() if "n" in l]
-        say(told[-1] == ("wrong", was_set) and all(p is None for _, p in told[:-1]), f"and how the password was set, beside that answer and never before: {told[-3:]}")
+        answers = [(l["check"], l.get("password_set")) for l in d.lines() if "n" in l]
+        say(answers[-1] == ("wrong", was_set) and all(p is None for _, p in answers[:-1]), f"and how the password was set, beside that answer and never before: {answers[-3:]}")
         c.accounts.says, c.accounts.takes = "its answer", 0
         # The time comes: no line is sent for it, and the next state has the same time, now past.
         time.sleep(max(0, (t["until"] or 0) - time.clock_gettime(time.CLOCK_BOOTTIME)) + 0.1)
