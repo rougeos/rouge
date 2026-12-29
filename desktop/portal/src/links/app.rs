@@ -44,14 +44,13 @@ pub struct Installed {
     pub entries: Vec<String>,
 }
 
-/// The person's kept choice for one kind of link.
+/// The person's kept choice for one kind of link, as the store has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kept {
     pub id: String,
     pub source: String,
     /// The install that was chosen; None for the copy that comes with the system.
     pub installation: Option<String>,
-    pub is_of_image: bool,
 }
 
 /// One app in the question.
@@ -96,13 +95,17 @@ pub trait Card {
     fn is_unlocked(&self) -> impl Future<Output = bool> + Send;
 }
 
+/// The store did not answer, or with something else than what was asked for: nothing is handed over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unanswered;
+
 /// Where kept choices live, one for each kind of link of one person: where no app can write.
 pub trait Store {
-    /// None where nothing is kept or it cannot be read: the person is then asked.
-    fn kept(&self, scheme: &str) -> impl Future<Output = Option<Kept>> + Send;
-    /// Takes the place of what was kept for the kind. Where the store is full nothing is kept, and the
-    /// person is asked each time.
-    fn keep(&self, scheme: &str, choice: Kept) -> impl Future<Output = ()> + Send;
+    /// What is kept for the kind, if anything.
+    fn kept(&self, scheme: &str) -> impl Future<Output = Result<Option<Kept>, Unanswered>> + Send;
+    /// Takes the place of what was kept for the kind. Also well where the store is full: nothing is kept
+    /// then, what the person chose stands for this link, and they are asked again next time.
+    fn keep(&self, scheme: &str, choice: &Kept) -> impl Future<Output = Result<(), Unanswered>> + Send;
 }
 
 /// What is asked of the computer.
@@ -147,7 +150,7 @@ where
     if apps.iter().all(|app| entry(app).is_none()) {
         return Err("no app for this kind of link can be opened");
     }
-    let kept = timeout(STORE_WITHIN, store.kept(scheme)).await.ok().flatten();
+    let kept = timeout(STORE_WITHIN, store.kept(scheme)).await.ok().and_then(Result::ok).ok_or("the kept choice could not be read")?;
     // The choice stays, whatever else declares the kind by now, and whichever browser asks.
     let (choice, token) = match kept.filter(|kept| apps.iter().any(|app| holds(kept, app) && entry(app).is_some())) {
         Some(kept) => (kept, token),
@@ -156,12 +159,12 @@ where
             let question = Question { browser: browser.to_owned(), scheme: scheme.to_owned(), apps: named };
             let reply = timeout(QUESTION_WITHIN, card.ask(question)).await.ok().flatten().ok_or("the person did not choose an app")?;
             let app = apps.get(reply.index).filter(|app| entry(app).is_some()).ok_or("the answer names no app that can be opened")?;
-            let choice = Kept { id: app.id.clone(), source: app.source.clone(), installation: app.installation.clone(), is_of_image: app.is_of_image };
+            let choice = Kept { id: app.id.clone(), source: app.source.clone(), installation: app.installation.clone() };
             // The question may have stood for long: a yes is kept only for what is still there.
             still(computer, scheme, &choice).await?;
             // Looked at before the choice is kept.
             unlocked(card).await?;
-            let _ = timeout(STORE_WITHIN, store.keep(scheme, choice.clone())).await;
+            timeout(STORE_WITHIN, store.keep(scheme, &choice)).await.ok().and_then(Result::ok).ok_or("the choice could not be kept")?;
             (choice, reply.token.filter(|token| !token.is_empty()).unwrap_or(token))
         }
     };
@@ -198,7 +201,10 @@ fn entry(app: &Installed) -> Option<String> {
 
 /// Whether `kept` is this app: the same id and source, and the system's copy or the very same install.
 fn holds(kept: &Kept, app: &Installed) -> bool {
-    let is_same_copy = if app.is_of_image { kept.is_of_image } else { !kept.is_of_image && app.installation.is_some() && app.installation == kept.installation };
+    let is_same_copy = match &kept.installation {
+        None => app.is_of_image,
+        Some(installation) => !app.is_of_image && app.installation.as_ref() == Some(installation),
+    };
     app.id == kept.id && app.source == kept.source && is_same_copy
 }
 
@@ -258,6 +264,10 @@ mod tests {
         /// What the store was given, each time.
         given: Mutex<Vec<Kept>>,
         is_store_full: bool,
+        /// The store's reading, or its keeping, fails; or neither is ever answered.
+        is_store_unread: bool,
+        is_store_unkept: bool,
+        is_store_silent: bool,
         questions: Mutex<Vec<Question>>,
         /// The app the person answers with, by its id, and the card's token.
         says: Mutex<Option<(&'static str, Option<&'static str>)>>,
@@ -312,15 +322,22 @@ mod tests {
     }
 
     impl Store for World {
-        async fn kept(&self, _scheme: &str) -> Option<Kept> {
-            self.kept.lock().expect("a lock").clone()
+        async fn kept(&self, _scheme: &str) -> Result<Option<Kept>, Unanswered> {
+            if self.is_store_silent {
+                std::future::pending::<()>().await;
+            }
+            (!self.is_store_unread).then(|| self.kept.lock().expect("a lock").clone()).ok_or(Unanswered)
         }
 
-        async fn keep(&self, _scheme: &str, choice: Kept) {
+        async fn keep(&self, _scheme: &str, choice: &Kept) -> Result<(), Unanswered> {
             self.given.lock().expect("a lock").push(choice.clone());
-            if !self.is_store_full {
-                *self.kept.lock().expect("a lock") = Some(choice);
+            if self.is_store_unkept {
+                return Err(Unanswered);
             }
+            if !self.is_store_full {
+                *self.kept.lock().expect("a lock") = Some(choice.clone());
+            }
+            Ok(())
         }
     }
 
@@ -512,12 +529,12 @@ mod tests {
             installed(&world, std::slice::from_ref(&copy));
             assert!(pressed_link(&world).is_err(), "{copy:?}");
         }
-        // Nor is a copy of the person's with no recorded install matched, whatever is kept.
-        *world.kept.lock().expect("a lock") = Some(Kept { id: CHAT.into(), source: "flathub".into(), installation: None, is_of_image: false });
+        // Nor is a copy of the person's with no recorded install matched by a choice with none.
         installed(&world, &[unrecorded(CHAT), app(OTHER)]);
         assert_eq!(pressed_link(&world), NOT_CHOSEN);
-        // Such a record is not one of the system's copy either.
-        installed(&world, &[of_image(CHAT)]);
+        // And a choice of an install of the person's is not one of the system's copy.
+        *world.kept.lock().expect("a lock") = Some(Kept { id: CHAT.into(), source: "flathub".into(), installation: Some("1".into()) });
+        installed(&world, &[Installed { installation: Some("1".into()), ..of_image(CHAT) }]);
         assert_eq!(pressed_link(&world), NOT_CHOSEN);
     }
 
@@ -538,6 +555,20 @@ mod tests {
         says(&full, CHAT);
         assert_eq!((pressed_link(&full), pressed_link(&full)), (opened(CHAT), opened(CHAT)));
         assert_eq!((questions(&full), kept(&full)), (2, None));
+    }
+
+    #[test]
+    fn promise_5_a_store_that_fails_hands_over_nothing() {
+        const UNREAD: Result<(String, String), &str> = Err("the kept choice could not be read");
+        for silent in [false, true] {
+            let world = World { is_store_unread: !silent, is_store_silent: silent, ..world(&[app(CHAT)]) };
+            says(&world, CHAT);
+            assert_eq!(pressed_link(&world), UNREAD);
+            assert_eq!(questions(&world), 0, "nobody is asked either");
+        }
+        let unkept = World { is_store_unkept: true, ..world(&[app(CHAT)]) };
+        says(&unkept, CHAT);
+        assert_eq!(pressed_link(&unkept), Err("the choice could not be kept"));
     }
 
     #[test]

@@ -354,7 +354,9 @@ SAID = [
 
 def own(desk):
     """An app's own kind of link: who may ask, the press, what rouge-apps says, and the bounds. No
-    question is drawn yet, so whatever gets as far as asking the person opens nothing."""
+    question is drawn yet, so whatever gets as far as asking the person opens nothing. The store of
+    kept choices has a fixed place, and no stand-in here: where it is not there, a link gets as far as
+    reading it (`cargo test` has its calls, with a stand-in)."""
     service = Apps(desk.work / "run/rouge-apps/apps")
     service.says["example"] = links_answer("example")
     apps(desk.work, BROWSER, OTHER, chosen=BROWSER)
@@ -370,7 +372,9 @@ def own(desk):
     answer = link()
     check("from the person's browser, after a press: rouge-apps is asked, and with no question card nothing opens",
           answer == canceled and desk.compositor.asked == [BROWSER] and service.asked == ["example"], (answer, desk.compositor.asked, service.asked))
-    check("the log says that no app was chosen", "opening an app's link: the person did not choose an app" in desk.log())
+    stored = os.path.exists("/run/rouge-answers/answers")
+    why = "the person did not choose an app" if stored else "the kept choice could not be read"
+    check("the log says how far it got", f"opening an app's link: {why}" in desk.log())
     desk.compositor.asked.clear()
     service.asked.clear()
     other = desk.choose(**{**arguments(), "link": f"other://{MARKER}"})

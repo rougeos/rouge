@@ -17,6 +17,7 @@ mod app;
 mod installed;
 mod press;
 mod requests;
+mod store;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -34,7 +35,7 @@ use zbus::message::Builder;
 use zbus::zvariant::{ObjectPath, Value};
 use zbus::{Connection, Message};
 
-use self::app::{Card, Computer, Installed, Kept, NO_PRESS, Question, Reply, Store};
+use self::app::{Card, Computer, Installed, NO_PRESS, Question, Reply};
 use self::requests::{Asked, Open, Requests, Task};
 use crate::dialogs::REQUEST;
 use crate::{PATH, say};
@@ -240,7 +241,7 @@ impl Links {
             // (An app's own link goes by rouge-apps alone: what the front end offers is not looked at.)
             Some(scheme) => {
                 let (scheme, places) = (scheme.to_owned(), self.places.clone());
-                Box::pin(async move { Answer { result: app::open(&real, &real, &real, &places, &asks, &scheme).await, note: None } })
+                Box::pin(async move { Answer { result: app::open(&real, &NoCard, &store::Answers::default(), &places, &asks, &scheme).await, note: None } })
             }
             None => Box::pin(answer(real, asks, choices.into_iter().map(String::from).collect())),
         };
@@ -281,7 +282,7 @@ fn is_of_kind(link: &str, content_type: &str) -> bool {
     kind.zip(link.split_once(':')).is_some_and(|(kind, (scheme, _))| !scheme.is_empty() && scheme.eq_ignore_ascii_case(kind))
 }
 
-/// What the program has of the computer, and in the place of the question card and the store.
+/// What the program has of the computer.
 struct Real {
     bus: Connection,
     disks: Arc<Disks>,
@@ -309,8 +310,11 @@ impl Computer for Real {
     }
 }
 
-/// Until the desktop draws the question: the answer is no, and nothing says that the screen is unlocked.
-impl Card for Real {
+/// The question card. **This is where its answer comes in**; none is drawn yet, so nobody can be asked,
+/// the answer is no, and nothing says that the screen is unlocked.
+struct NoCard;
+
+impl Card for NoCard {
     async fn ask(&self, _question: Question) -> Option<Reply> {
         None
     }
@@ -318,15 +322,6 @@ impl Card for Real {
     async fn is_unlocked(&self) -> bool {
         false
     }
-}
-
-/// Until the base's store can be called: nothing is kept.
-impl Store for Real {
-    async fn kept(&self, _scheme: &str) -> Option<Kept> {
-        None
-    }
-
-    async fn keep(&self, _scheme: &str, _choice: Kept) {}
 }
 
 /// The browser the person chose for web links. **The one place that reads that choice**, so that it can
@@ -493,6 +488,13 @@ mod tests {
             assert!(!counts(None, Some("a.Only")).await, "not installed");
         });
         std::fs::remove_dir_all(root).expect("removed");
+    }
+
+    #[test]
+    fn until_there_is_a_card_nobody_is_asked_and_the_screen_is_not_unlocked() {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().expect("a runtime");
+        let question = Question { browser: "a.b".into(), scheme: "example".into(), apps: Vec::new() };
+        assert_eq!(runtime.block_on(async { (NoCard.ask(question).await, NoCard.is_unlocked().await) }), (None, false));
     }
 
     #[test]

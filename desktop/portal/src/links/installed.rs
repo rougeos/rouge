@@ -18,9 +18,14 @@ const MAX_INSTALLATION: usize = 255;
 /// One call to the service at `socket`; None where it answers with an error or not as it should. The
 /// caller sets the time.
 async fn call<T: DeserializeOwned>(socket: &Path, message: &str) -> Option<T> {
+    said(&exchange(socket, message).await?)
+}
+
+/// One call and its answer, as it came.
+pub async fn exchange(socket: &Path, message: &str) -> Option<Vec<u8>> {
     let stream = UnixStream::connect(socket).await.ok()?;
     wire::write(&stream, message.as_bytes()).await.ok()?;
-    said(&wire::read(&stream, LONGEST).await.ok()?)
+    wire::read(&stream, LONGEST).await.ok()
 }
 
 fn said<T: DeserializeOwned>(answer: &[u8]) -> Option<T> {

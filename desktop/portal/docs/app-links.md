@@ -13,7 +13,7 @@ An app can have a kind of link of its own, such as `example://` ([D473](../../..
 | `rouge-apps` (`Links`, `List`) | which installed apps declare the kind, from where each is, and whether a copy is the system's |
 | This program | who may ask, which app, whether the person is asked, and what a kept choice holds for |
 | The question card (to come) | asks the person |
-| The store (in `rouge-answers`; not called yet) | keeps the choice where no app can write |
+| The store (`rouge-answers`: `ReadLink`, `SaveLink`) | keeps the choice where no app can write |
 
 ## The steps
 
@@ -24,8 +24,8 @@ The call is `org.freedesktop.impl.portal.AppChooser.ChooseApplication`, with `co
 3. **Who asks** has to be a browser: the one the person chose for web links, or the one that the image's list of default apps names for `https`, while the copy of it that runs is the system's. That an app declares web links is not enough, also when it is the only one. The person's choice is read in one function (`persons_browser`).
 4. **A place** among the 4 for browsers' requests.
 5. **Which apps:** `Links(scheme)`, asked for this request. `kind: system`, an error, an unknown word, an app without an id or one twice, too long, too late: nothing opens. An app of which something else does not fit is still named to the person, and cannot be chosen. An entry that is not named for its app is not looked at.
-6. **A kept choice** holds while the chosen app declares the kind with the same id and source, and is the system's copy as it was, or the very same install of the person's. It stays when another app comes to declare the kind, and that one gets nothing. It is a choice for the kind, the same for every browser. Where it does not hold, the person is asked.
-7. **The question:** "Open Example?" for one app, which app for more. Nothing is opened without a yes, and nothing but a yes is kept.
+6. **A kept choice** is read from the store (`ReadLink`) after `Links`, at each press. It holds while the chosen app declares the kind with the same id and source, and is the system's copy (a choice with no install), or the very same install of the person's. It stays when another app comes to declare the kind, and that one gets nothing. It is a choice for the kind, the same for every browser. Where it does not hold, the person is asked.
+7. **The question:** "Open Example?" for one app, which app for more. Nothing is opened without a yes, and nothing but a yes is kept (`SaveLink`). Where the store is full, what the person chose is handed over all the same, and they are asked again next time. Where it cannot be read or written otherwise, or does not answer, nothing opens.
 8. **After a question, `Links` again:** a yes is kept only while the chosen app is what it was, and the screen unlocked.
 9. **Right before the answer, `Links` once more**, also with a kept choice: the app has to be the same by id, source and installation, or the system's copy as it was. **The screen** has to be unlocked, asked last. Then the entry and the token are answered: the entry with the app's own name, or else the first that declares the kind. The token is the card's for the person's answer, or else the one for the press.
 
@@ -79,17 +79,9 @@ It implements `Card`.
 - A question that stands when the screen locks ends with nothing.
 - `is_unlocked()` says how the screen is now, and no where that is not known.
 
-## What the store has to be
+## The store
 
-It implements `Store`: **one choice for each kind of link for one person**: the chosen app's `id`, `source` and `installation`, or that it is the system's copy.
-
-- **No app may write it**, also not one that may read and change the person's files.
-- The kind is its key, exactly as written, up to 255 characters.
-- A new choice takes the old one's place whole. A record that is cut short, or lacks a field, is none. So is a store that does not answer: the person is asked.
-- A write that is given up half way leaves the old record or the new.
-- Only a yes is written. Where the store is full nothing is kept, and the person is asked each time.
-- It goes when the person's account goes.
-- Settings reads and changes the same record, with the same fields.
+`rouge-answers` keeps one choice for each kind of link for one person: `id`, `source`, and `installation` or, for the system's copy, none (os/services/answers). This program calls `ReadLink` and `SaveLink`; Settings lists and forgets them.
 
 ## Checks
 
