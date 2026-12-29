@@ -96,8 +96,12 @@ fn sizes(text: &str) -> Option<(u32, Vec<(f32, f32)>)> {
     Some((pages, list.into_iter().map(upright).collect()))
 }
 
-/// Starts one of Poppler's commands on the file, with the strict filter on.
+/// Starts one of Poppler's commands on the file, with the strict filter on. The command ends when this
+/// program does, however that comes: in a Flatpak nothing else would end it, and it would draw on for
+/// nobody until its processor limit. The kernel's signal for that comes when the thread that started
+/// the command ends, so this program has one thread and no more.
 fn start(program: &str, libraries: Option<&str>, args: &[&str], out: PipeWriter, errors: Stdio) -> Child {
+    let page = std::process::id();
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::inherit()).stdout(out).stderr(errors);
     if let Some(path) = libraries {
@@ -106,9 +110,16 @@ fn start(program: &str, libraries: Option<&str>, args: &[&str], out: PipeWriter,
     unsafe {
         // The command before this one has read the file to its end.
         libc::lseek(0, 0, libc::SEEK_SET);
-        command.pre_exec(|| {
+        command.pre_exec(move || {
             // Poppler does not notice that nobody reads any more: this signal has to end it.
             libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as usize, 0usize, 0usize, 0usize) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // It may have ended before the line above.
+            if libc::getppid() as u32 != page {
+                libc::_exit(1);
+            }
             filter(Allow::Nothing)
         });
     }
@@ -239,6 +250,44 @@ mod tests {
 
     const SAID: &str = "Title:           Pages: 9\nPages:           12\nEncrypted:       no\n\
         Page    3 size:  595.276 x 841.89 pts (A4)\nPage    3 rot:   90\nFile size:       1234 bytes\n";
+
+    /// `page` ended from outside takes Poppler's command with it: here `cat`, which would wait for
+    /// its input for ever, in the command's place, and a process of its own, with `page`'s filter, in
+    /// `page`'s.
+    #[test]
+    fn popplers_command_ends_with_page() {
+        use std::io::Write;
+        use std::os::fd::AsRawFd;
+        let (input, mut ask) = pipe();
+        let (mut said, out) = pipe();
+        let page = unsafe { libc::fork() };
+        assert!(page >= 0);
+        if page == 0 {
+            // The two ends this side does not use, so that only the test keeps the input open.
+            drop((ask, said));
+            unsafe { libc::dup2(input.as_raw_fd(), 0) };
+            // As `page` is when it starts one: what the command needs before its own start has to pass.
+            if filter(Allow::Processes).is_err() {
+                unsafe { libc::_exit(1) };
+            }
+            let _child = start("/usr/bin/cat", None, &[], out, Stdio::null());
+            loop {
+                unsafe { libc::poll(std::ptr::null_mut(), 0, -1) };
+            }
+        }
+        drop((input, out));
+        ask.write_all(b"x").unwrap();
+        let mut byte = [0];
+        said.read_exact(&mut byte).unwrap();
+        unsafe {
+            libc::kill(page, libc::SIGKILL);
+            libc::waitpid(page, std::ptr::null_mut(), 0);
+        }
+        // The end of its output: nothing is left of it.
+        let mut wait = libc::pollfd { fd: said.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        assert_eq!(unsafe { libc::poll(&mut wait, 1, 1000) }, 1, "the command runs on");
+        assert_eq!(said.read(&mut byte).unwrap(), 0);
+    }
 
     #[test]
     fn facts_from_what_pdfinfo_says() {
