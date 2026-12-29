@@ -813,6 +813,8 @@ def t_session():
             "of it is left, $XDG_RUNTIME_DIR/rouge-gtk-style names gtk-3.0 and gtk-4.0, and the account's two gtk.css hold our part between "
             "its marks; with `off` in a drop-in the switch and both files are gone, and on again they are back; a line of the person's own "
             "after our part is there, once, after an `on` and after an `off`. "
+            "Our colors (T482) are in GTK 4's gtk.css within 10 s of the person's asking for them in ~/config/desktop/appearance.json, "
+            "and gone within 10 s of their taking that back; they are not there before. "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
@@ -1373,7 +1375,7 @@ except (ValueError, KeyError, TypeError):
                 return dict(re.findall(r"^(\w+)=(.*?) *$", o, re.M))
             program = "/usr/libexec/rouge-portal/rouge-gtk-style"
             none = {"own3": "0,0", "own4": "0,0"}
-            run = {"state": "active exited success", "procs": "0"}
+            run = {"state": "inactive dead success", "procs": "0"}
             on = {**run, "does": f"{program} on", "switch": "gtk-3.0 gtk-4.0", "css3": "3", "css4": "3",
                   "file3": "yes", "file4": "yes", **none}
             off = {**run, "does": f"{program} off", "switch": "none", "css3": "0", "css4": "0",
@@ -1399,6 +1401,20 @@ except (ValueError, KeyError, TypeError):
             checks["a line of the person's own after our part is there, once, after an on and after an off"] = (
                 read[3:] == [on_own, off_own, on_own])
             ev.append(f"--- the larger text of GTK apps: as shipped, off, on; then with the person's line: on, off, on: {json.dumps(read)}")
+
+            # Our colors in the apps built on libadwaita (T482): the .path unit
+            # has the file written again at each change of the person's own.
+            lines = f"$(grep -c '@define-color window_bg_color' {styles}/gtk-4.0/gtk.css)"
+
+            def lines_once(more, awaited):
+                v.run(f"{U} sh -c 'printf \"{{\\\"colorScheme\\\":\\\"dark\\\"{more}}}\" > ~/config/desktop/.new && "
+                      "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
+                _, o = v.run(f"for n in $(seq 50); do c={lines}; [ \"$c\" = {awaited} ] && break; sleep 0.2; done; echo $c", timeout=60)
+                return o.strip()
+            # One line for light and one for dark. Then all is as it was.
+            told = [v.run(f"echo {lines}")[1].strip(), lines_once(',\\"isColoringOtherApps\\":true', 2), lines_once("", 0)]
+            checks["our colors are in GTK 4's style file soon after the person asks for them, and gone soon after they do not"] = told == ["0", "2", "0"]
+            ev.append(f"--- our colors for libadwaita, lines in gtk-4.0/gtk.css: before, asked for, taken back: {told}")
 
         # G4: what else the session has, recorded for spec 34's list.
         _, have = v.run(
