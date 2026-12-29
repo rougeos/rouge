@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# The system's video and AAC decoder (T2628, D479), on
+# $XDG_RUNTIME_DIR/rouge-media/decode. One connection is one stream.
+#
+# Four calls at the most, Open among them.
+#
+# Formats is an ordinary call. Open asks for the upgrade: after its reply the
+# same socket carries the binary messages of protocol/src/lib.rs, both ways;
+# the rules of a stream are at the head of that file.
+interface com.rougeos.Media
+
+# version: the newest the service speaks. formats: "h264", "hevc", "aac".
+# maxWidth and maxHeight: of a picture's longer and shorter side.
+method Formats() -> (version: int, formats: []string, maxWidth: int, maxHeight: int)
+
+# config: base64 of avcC, hvcC or AudioSpecificConfig; empty when the packets
+# say all themselves (H.264 and H.265 in Annex B, AAC in ADTS). width and
+# height: what the container says, 0 for sound or unknown; the stream is judged
+# by what it says itself. version: the newest the caller speaks; the answer is
+# the lower of the two.
+method Open(version: int, codec: string, config: string, width: int, height: int) -> (version: int)
+
+# reason: "codec", "profile", "size" or "version".
+error Unsupported(reason: string)
+
+# The caller's share of streams, or of openings at once (4), is used up. For the
+# openings it is sent before the call is read, and the connection closes: a
+# caller reads the answer also when its call could not be written.
+error Busy()
+
+error Failed()

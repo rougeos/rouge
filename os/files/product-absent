@@ -22,6 +22,9 @@ kit/node-host.bst     # the framework's native module (T257): TEST/dev image onl
 services/example/example.bst  # the skeleton of a service (T213): TEST/dev image only, copied, never shipped
 services/apps/apps.bst  # the App Store's service (T807): TEST/dev image only until the App Store is in the product; both outside readings are done
 services/audio-dsp/audio-dsp.bst  # speaker protection service (T316, T324 C1a): TEST/dev image only until reviewed and binary size weighed
+services/media/media.bst  # the video and AAC decoder (T2628): TEST/dev image only until both outside readings are done
+services/media/ffmpeg.bst  # its FFmpeg: only with the service
+rouge/media-rights.bst  # its bound on all streams: only with the service
 services/portal/portal.bst  # the desktop's portal backend (T341): TEST/dev image only, with the desktop it answers for
 services/setup/setup.bst  # the setup screens (T1561): TEST/dev image only, with the installer
 services/secrets/secrets.bst  # an app's own secret (T1536): TEST/dev image only, where the portals are, until both outside readings are done
@@ -103,6 +106,9 @@ rouge/translate-32.bst  # the translator for 32-bit programs (T2408), a trial: T
 /usr/share/rouge/dev
 /usr/share/rouge/shell.d/dev-strip.shell
 /usr/share/rouge/flatpak/confirmed
+/usr/share/rouge/flatpak/grants/com.rougeos.Videos
+/usr/share/rouge/flatpak/overrides/com.rougeos.Videos
+/usr/lib/tmpfiles.d/rouge-flatpak-media.conf
 /usr/lib/bootc/kargs.d/*rouge-test*
 /usr/lib/modules/*mac80211_hwsim.ko*
 /usr/lib/rouge/keys/TEST-*
