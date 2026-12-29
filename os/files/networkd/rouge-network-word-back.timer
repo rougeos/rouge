@@ -2,6 +2,7 @@
 # (T2345). Nothing enables it.
 [Unit]
 Description=The time to confirm a change of who holds the cables
+StartLimitIntervalSec=0
 
 [Timer]
 OnActiveSec=10min

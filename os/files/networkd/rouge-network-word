@@ -129,6 +129,9 @@ def to_cable():
     os.makedirs(os.path.dirname(CABLE), 0o755, exist_ok=True)
     with open(CABLE, "w"):
         pass
+    # A word that changed several times in a few seconds: systemd's limit on
+    # how often a unit starts is not to leave the cables with nobody.
+    run("systemctl", "reset-failed", "systemd-networkd.service", *SOCKETS, check=False)
     # --no-block: at a start these units wait for this one to end.
     run("systemctl", "--no-block", "start", "systemd-networkd.service", *SOCKETS)
     run("systemctl", "--no-block", "try-restart", "rouge-network.service")

@@ -103,6 +103,11 @@ class Word(unittest.TestCase):
         self.assertEqual(self.seen[reload_at][1:], (True, False))
         self.assertEqual(self.holder(), "cable")
 
+    def test_no_limit_on_starts_keeps_a_change_from_being_carried_out(self):
+        for unit in ("rouge-network-word.service", "rouge-network-word-back.service", "rouge-network-word-back.timer"):
+            with open(os.path.join(os.path.dirname(PROGRAM), unit)) as f:
+                self.assertIn("\nStartLimitIntervalSec=0\n", f.read().partition("\n[Service]")[0].partition("\n[Timer]")[0] + "\n", unit)
+
     def test_networkd_stops_before_network_manager_takes(self):
         w.main(["cable"])
         open(w.ADDITIONS[0], "w").close()

@@ -8,6 +8,8 @@ Description=Which program holds the computer's cables
 Wants=rouge-machine-area.service
 After=rouge-machine-area.service systemd-tmpfiles-setup.service
 Before=NetworkManager.service systemd-networkd.service rouge-network.service
+# Every change starts it: several in a few seconds must all be carried out.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

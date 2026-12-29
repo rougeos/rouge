@@ -2,6 +2,8 @@
 # word `present` and has rouge-network-word.service carry that out.
 [Unit]
 Description=Take back an unconfirmed change of who holds the cables
+# Every change starts it: several in a few seconds must all be carried out.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
