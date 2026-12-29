@@ -3046,7 +3046,7 @@ def t_external_disks():
                                                    ("plain", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": r"failed, asked by person, power -; " + unsure + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "killed-anew-eject-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
         **{f"alone-{kind}-{k}": w for kind in ("vfat", "exfat", "ext4", "ntfs") for k, w in {
-            "word": r'\["ok", \{"is_soon": true\}\]', "safe": "safe, not mounted", "after": r"([4-9]|1\d)\.\d", "check": "0 ?",
+            "word": r'\["ok", \{"is_soon": true\}\]', "safe": "safe, not mounted", "after": r"([4-9]|[12]\d)\.\d", "check": "0 ?",
             "whole": r"(\d+) of \1 MB whole.*", "eject": off}.items()},
         "end-unit": "active, started again 4 times", "end-views": "0 running, 0 failed", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }

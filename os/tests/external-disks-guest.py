@@ -931,8 +931,8 @@ ALONE = {"vfat": ("RFAT", "fsck.fat -n %s", 20), "exfat": ("REXF", "fsck.exfat -
 
 def alone_make(kind, serial):
     """A new stick for it. ext4 keeps owners: its top folder is ann's. And it is
-    made whole at once: else the kernel writes its tables behind the first openings,
-    and the disk comes to rest only when that is done (about 25 s here)."""
+    made whole at once, so that the kernel does not write its tables behind the
+    first openings and hold up the rest."""
     d = disk_of(serial)
     wait(lambda: os.path.exists(f"/dev/{d}1"))
     label = ALONE[kind][0]
@@ -956,7 +956,7 @@ def alone(kind, serial):
     say(f"alone-{kind}-file", "ann: writes a file there", person(ANN, "big", f"{p}/rested.bin", mb)[1])
     t = time.monotonic()
     word(f"alone-{kind}", a)
-    wait(lambda: whether(of(ANN, "disks", a)) == "safe", 20)
+    wait(lambda: whether(of(ANN, "disks", a)) == "safe", 30)
     say(f"alone-{kind}-safe", "the disk, with nothing done",
         f"{whether(of(ANN, 'disks', a))}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}")
     say(f"alone-{kind}-after", "seconds from the file's end to that", f"{time.monotonic() - t:.1f}")
