@@ -34,6 +34,9 @@ export function mountSurface(id: number, surface: Surface): () => void {
   };
 }
 
+/** Whether the app has a shell surface mounted. */
+export const hasSurfaces = (): boolean => surfaces.size > 0;
+
 /** The element of a mounted surface. */
 export const elementOf = (surface: Surface): number | undefined => {
   for (const [id, mounted] of surfaces) if (mounted === surface) return id;

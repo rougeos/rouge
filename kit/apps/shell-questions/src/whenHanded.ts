@@ -5,7 +5,9 @@ import { surfacesHanded } from "@rouge-kit/react";
  *  turn. Returns the way to stop waiting. For an effect of what is to be drawn. */
 export function whenHanded(then: () => void): () => void {
   let isStanding = true;
-  // False is also said of another surface of the program that went meanwhile: ask again.
+  // surfacesHanded has asked for a while by then: a surface that cannot be drawn for longer, one under
+  // another for one, or another surface of the program that went meanwhile. The effect is not run
+  // again, so it is asked for as long as it stands.
   const ask = () => void surfacesHanded().then(({ isHanded }) => {
     if (!isStanding) {
       return;

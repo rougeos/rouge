@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Each state the locked screen's program is told is answered as drawn while its background moves (T2556), also
-where the graphics driver shows one picture after the other (FIFO), as some cards' do: then a new state mostly
-comes while the program waits for the compositor's word to draw again, and it once answered that the picture was
-not handed over, after which the compositor showed its cover and ended it. Keys are typed at uneven moments, each
-one a new state, and each must be answered within a second, which is when the cover comes. The program, the
+"""Each state the locked screen's program is told is answered as drawn while its background moves (T2556). The
+renderer says no to "is the picture handed over?" while the program still waits for the compositor's word to draw
+again, which with a moving picture is often; the program then never asked again, so the compositor showed its cover
+and ended it (`surfacesHanded` asks again itself now). Keys are typed at uneven moments, each one a new state, and
+each must be answered within a second, which is when the cover comes; the renderer must have said no at least once.
+Looked at with the driver's own way of showing pictures and with one after the other (FIFO). The program, the
 compositor and the stand-ins as for lock.py. Linux:
 
     python3 apps/lock/test/drawn.py
-
-DRAWN_MODES="default fifo" looks at the driver's own way too."""
+"""
 import contextlib, os, random, shutil, subprocess, sys, tempfile, time
 
 from lock import (APP, BUILT, BUNDLE, CLI, DESKTOP, H, KEYS, KIT, W, Accounts, pid_of_program)
@@ -22,6 +22,10 @@ STATES = 40
 IN_TIME = 1.0
 
 
+# What the program's trace says (KIT_SHELL_TRACE) each time the renderer answers no.
+NO = "a surface went before it gave its picture"
+
+
 def run(work, mode):
     folder, credentials, keyboard = (os.path.join(work, mode, n) for n in ("shell.d", "credentials", "keyboard"))
     for made in (folder, credentials, keyboard):
@@ -30,7 +34,7 @@ def run(work, mode):
     forced = "" if mode == "default" else f"RUNE_PRESENT_MODE={mode} "
     traced = "WAYLAND_DEBUG=client VK_LOADER_DEBUG=driver " if os.environ.get("DRAWN_TRACE") else ""
     with open(os.path.join(folder, "lock.shell"), "w") as f:
-        f.write(f"command = /usr/bin/env KIT_TEST_SCENES=1 {forced}{traced}{shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
+        f.write(f"command = /usr/bin/env KIT_TEST_SCENES=1 KIT_SHELL_TRACE=1 {forced}{traced}{shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
     with open(os.path.join(root, "desktop.py"), "w") as f:
         f.write(DESKTOP)
     with open(os.path.join(folder, "desktop.shell"), "w") as f:
@@ -58,7 +62,7 @@ def run(work, mode):
     try:
         if not wait_for(lambda: os.path.exists(ctl), 15) or not wait_for(answered, 30):
             check(f"lock-drawn.{mode}.start", False, {"log": open(log_path, errors="replace").read()[-1500:]})
-            return
+            return None
         time.sleep(2)
         pid = pid_of_program()
         names = []
@@ -92,6 +96,7 @@ def run(work, mode):
         saw = {"states": STATES, "not answered within 1 s": len(unanswered), "which": unanswered, "keys that told nothing": unchanged,
                "ms, middle and longest": [took[len(took) // 2], took[-1]] if took else None, "same program": pid_of_program() == pid}
         check(f"lock-drawn.{mode}.each-state-is-answered", not unanswered and not unchanged and pid_of_program() == pid, saw)
+        return open(log_path, errors="replace").read().count(NO)
     finally:
         comp.terminate()
         with contextlib.suppress(subprocess.TimeoutExpired):
@@ -118,8 +123,9 @@ def main():
     work = tempfile.mkdtemp(prefix="kit-lock-drawn-", dir="/tmp")
     shutil.copy(BUILT, BUNDLE)
     try:
-        for mode in os.environ.get("DRAWN_MODES", "fifo").split():
-            run(work, mode)
+        noes = {mode: run(work, mode) for mode in os.environ.get("DRAWN_MODES", "default fifo").split()}
+        # Else nothing has been asked here: a first answer that is a no is what this is about.
+        check("lock-drawn.the-renderer-said-no", any(noes.values()), {"times, by mode": noes})
     finally:
         os.remove(BUNDLE)
         saved = os.path.join(KIT, "tests", "results", "lock-drawn")
