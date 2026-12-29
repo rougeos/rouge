@@ -653,6 +653,12 @@ def disks(bus):
     bus.stop()
     bus.read_all()
     check("the program started again while a disk is closing: once more", (seen := granted(len(ours))) == ours, seen)
+    few = dict(bus.documents)
+    bus.documents.update({f"n{i}": (f"/home/ann/user/{i:040}", {"org.example.One": ["read"]}) for i in range(30_000)})
+    write(10, "closing")
+    check("with 30,000 documents, a list of 2 MB: the same", (seen := granted(len(ours))) == ours, seen)
+    bus.documents.clear()
+    bus.documents.update(few)
     bus.is_portal_stuck = True
     write(11, "closing")
     time.sleep(0.2)
