@@ -9,7 +9,7 @@ import { useAppStates } from "@rouge-kit/shell-app-states";
 import { openLauncher, showDock } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
-import { dockRow, hasEnded, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
+import { canMove, dockRow, hasEnded, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
 import { useDockSettings } from "./useDockSettings.ts";
 import { useDockWindows } from "./useDockWindows.ts";
 
@@ -21,12 +21,16 @@ export interface DockAppsController {
   /** In their order. Undefined until the installed apps are known, and which of them are kept. */
   readonly apps: readonly DockApp[] | undefined;
   readonly minimized: readonly DockWindow[];
+  /** The name of the app whose window is moved from the dock now. */
+  readonly movingApp: string | undefined;
   readonly onLauncher: () => void;
   readonly onPress: (app: DockApp) => void;
   /** Its menu opens: it is asked whether it answers. */
   readonly onAsk: (app: DockApp) => void;
   /** A window comes forward, by its number. */
   readonly onBring: (window: number) => void;
+  /** Its window used last that can be moved is, by the pointer and the arrow keys. */
+  readonly onMove: (app: DockApp) => void;
   readonly onKeep: (app: DockApp, isKept: boolean) => void;
   /** Takes away the mark of one that ended. */
   readonly onDismiss: (app: DockApp) => void;
@@ -50,7 +54,7 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
   const { isRead, kept, onKeep } = useDockSettings();
   const installed = useSystemValue(installedApps.names);
   const { states, focused, ask, dismiss, end } = useAppStates();
-  const { windows, onBring } = useDockWindows();
+  const { windows, onBring, onMove } = useDockWindows();
   const [hasWaited, setHasWaited] = useState(false);
 
   useEffect(() => {
@@ -110,6 +114,7 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
   return {
     apps,
     minimized,
+    movingApp: apps?.find(app => app.windows.some(({ isMoving }) => isMoving))?.name,
     onLauncher: openLauncher,
     onPress: app => {
       switch (app.condition) {
@@ -133,6 +138,12 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
     },
     onAsk,
     onBring,
+    onMove: ({ windows }) => {
+      const last = windows.find(canMove);
+      if (last !== undefined) {
+        onMove(last.window);
+      }
+    },
     onKeep: ({ id }, isKept) => onKeep(id, isKept),
     onDismiss: ({ state }) => {
       if (state !== undefined) {

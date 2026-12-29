@@ -33,7 +33,7 @@
 //!   In the same way the piece that draws the words of a typing method is told `"words"`, and it
 //!   alone: they are what the person is typing (word_list.rs).
 //!   The piece that shows the dock alone is told of the person's windows, `"windows"`, and brings one
-//!   forward at their press (dock.rs).
+//!   forward at their press, or has the pointer move it (dock.rs, dock_move.rs).
 //! - **Whose window it is** (T2065): of an app in a sandbox, `app_id` is the id
 //!   that its sandbox gave (sandbox.rs), in `focus` and in `attention`, whatever
 //!   the window says; empty if it gave none, or none that is one. So such an app
@@ -1961,10 +1961,10 @@ mod tests {
         for bad in [&br#"{"area":"in"}"#[..], br#"{"area":"in","end":0}"#, br#"{"motion":"none"}"#, br#"{"motion":true}"#, br#"{"motion":"full","area":"back"}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
-        // The dock's word.
-        assert_eq!(heard(b"{\"bring\":3}\n", CHUNK), (1, Ok(())));
+        // The dock's words.
+        assert_eq!(heard(b"{\"bring\":3}\n{\"move\":3}\n", CHUNK), (2, Ok(())));
         assert_eq!(heard(b"{\"dock\":\"look\"}\n", CHUNK), (1, Ok(())));
-        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"close":3}"#, br#"{"close":3}"#, br#"{"dock":"stay"}"#, br#"{"dock":"look","bring":3}"#] {
+        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"move":3}"#, br#"{"move":-3}"#, br#"{"close":3}"#, br#"{"dock":"stay"}"#, br#"{"dock":"look","bring":3}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
         // The longest line, and one byte more, with and without its end.
@@ -1981,7 +1981,7 @@ mod tests {
         // T1516, T1731, T2390, T2219, and T1922.
         let level = b"{\"level\":\"volume\",\"at\":5,\"muted\":false}\n";
         for (may_lock, area, dock, keys, words) in [(true, true, true, true, true), (false, true, true, true, true), (true, false, true, true, true), (true, true, false, true, true), (true, true, true, false, true), (true, true, true, true, false)] {
-            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock), (b"{\"dock\":\"look\"}\n", dock), (level, keys), (b"{\"words\":\"choose\",\"n\":3,\"at\":1}\n", words)] {
+            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock), (b"{\"move\":3}\n", dock), (b"{\"dock\":\"look\"}\n", dock), (level, keys), (b"{\"words\":\"choose\",\"n\":3,\"at\":1}\n", words)] {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
