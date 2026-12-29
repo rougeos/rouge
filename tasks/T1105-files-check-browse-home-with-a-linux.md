@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T11:35Z
-blocked: Waiting for the first image with the T2423 built-in reader and voice. T1224 and T1285 used hosted transcripts. The actual speech, installed workflow and device checks remain open.
+updated: 2026-12-29T11:39Z
 parent: T118
 ---
 
@@ -54,3 +53,6 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-29T11:35Z assigned: apps-coordinator
 - 2026-12-29T11:35Z T2423 makes the built-in reader a launch goal. Files and desktop menus go first. Kit landed the table corrections in 1106105a0. Repeat T1285 on the installed image and compare speech with the visible rows, including focus and selection on Back. Time the audit so the lead can estimate the remaining apps.
 - 2026-12-29T11:35Z blocked: Waiting for the first image with the T2423 built-in reader and voice. T1224 and T1285 used hosted transcripts. The actual speech, installed workflow and device checks remain open.
+- 2026-12-29T11:38Z unblocked
+- 2026-12-29T11:38Z The first phase can run in parallel with Kit T2602 on a hosted machine. Delegating the hosted audit with current Files to estimate repair work. Keep T1285 intact and keep the installed check for the image with T2423. No product changes in this pass.
+- 2026-12-29T11:39Z started: Repeating the Files trip with current Kit and generated folders. Comparing what Orca writes with focus, row counts and selection after each action.
