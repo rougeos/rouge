@@ -1,5 +1,13 @@
-//! What may play (D479): the elements GStreamer may choose for a file, by name. Everything else is
+//! What may play (D479): the elements GStreamer may choose for a file, by name, and the formats that go
+//! to the system's decoder where the video chip has none for them ([`crate::system`]). Everything else is
 //! `unsupported`, whatever else is installed: never the decoders of `codecs-extra`'s FFmpeg.
+
+/// The video chip's decoders of the formats that the system's decoder also takes, by the name the
+/// decoder has for the format. A chip has one of these only where it decodes the format.
+pub const CHIPS: &[(&str, &[&str])] = &[
+    ("h264", &["vah264dec", "v4l2slh264dec", "v4l2h264dec"]),
+    ("hevc", &["vah265dec", "v4l2slh265dec", "v4l2h265dec"]),
+];
 
 pub const ALLOWED: &[&str] = &[
     // Files: WebM, Matroska, MP4.

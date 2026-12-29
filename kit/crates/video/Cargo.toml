@@ -17,6 +17,8 @@ kit-core.workspace = true
 # (src/gst.rs). Nothing links it, so building this needs none of it.
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+# The opening of a stream of the system's decoder is JSON (src/service.rs); the workspace has it already.
+serde_json.workspace = true
 
 [[test]]
 name = "play"

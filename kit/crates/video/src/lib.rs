@@ -4,7 +4,8 @@
 //! together by the clock of the sound output; where no sound can be played, the system's clock paces
 //! the pictures. Pictures go to the surface from its own threads: a video chip's as the dmabufs that
 //! the decoder made, the others in memory as NV12 ([`chip`], [`form`]). What may decode them is
-//! [`decoders::ALLOWED`].
+//! [`decoders::ALLOWED`]. H.264 and H.265 that no chip takes, and AAC, go to the system's decoder, a
+//! program apart ([`system`], [`service`]).
 //!
 //! Linux only: elsewhere this crate is empty.
 #![cfg(target_os = "linux")]
@@ -13,11 +14,15 @@ mod chip;
 mod decoders;
 mod form;
 mod gst;
+mod picture;
+mod service;
+mod system;
 
 use std::ffi::{CStr, CString, c_void};
 use std::fs::File;
 use std::io::{Seek as _, SeekFrom};
 use std::os::fd::AsRawFd;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -42,7 +47,8 @@ pub enum State {
 /// How a file is decoded, for the checks and for a look at a machine.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Way {
-    /// The element that makes the pictures: `vp9dec`, `vah264dec`.
+    /// The element that makes the pictures: `vp9dec`, `vah264dec`, or `system` for the system's
+    /// decoder.
     pub decoder: String,
     /// The pictures are the video chip's dmabufs, and no processor copies them.
     pub is_dmabuf: bool,
@@ -60,6 +66,42 @@ pub fn take_chip_way(caps: Option<&'static CStr>) {
 
 #[cfg(feature = "test-hooks")]
 static AS_CHIPS: Mutex<Option<&CStr>> = Mutex::new(None);
+
+/// For the checks: where the system's decoder is asked, in place of the person's socket.
+#[cfg(feature = "test-hooks")]
+pub fn use_decoder_socket(path: Option<PathBuf>) {
+    *DECODER_SOCKET.lock().unwrap() = path;
+}
+
+#[cfg(feature = "test-hooks")]
+static DECODER_SOCKET: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// For the checks, on a machine without a video chip: `factory` is taken as a chip's decoder of H.264
+/// and H.265. Set before a file is opened.
+#[cfg(feature = "test-hooks")]
+pub fn pretend_chip(factory: Option<&'static str>) {
+    *PRETENDED.lock().unwrap() = factory;
+}
+
+#[cfg(feature = "test-hooks")]
+static PRETENDED: Mutex<Option<&str>> = Mutex::new(None);
+
+fn pretended_chip() -> Option<&'static str> {
+    #[cfg(feature = "test-hooks")]
+    return *PRETENDED.lock().unwrap();
+    #[cfg(not(feature = "test-hooks"))]
+    None
+}
+
+/// The system's decoder's socket, where there is one.
+fn decoder_socket() -> Option<PathBuf> {
+    #[cfg(feature = "test-hooks")]
+    if let Some(path) = DECODER_SOCKET.lock().unwrap().clone() {
+        return path.exists().then_some(path);
+    }
+    let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("rouge-media/decode");
+    path.exists().then_some(path)
+}
 
 /// What the chip's sink takes, when the chip's way is to be taken whatever the decoder gives.
 fn forced_chip_caps() -> Option<&'static CStr> {
@@ -116,6 +158,16 @@ struct Shared {
     colorimetry: Mutex<Option<String>>,
     /// As the file's tag says it.
     turn: Mutex<Turn>,
+    /// The system's decoder's socket, where there was one when the file was opened.
+    socket: Option<PathBuf>,
+    /// The elements that talk to it, one a stream. Each goes only once its element is at rest.
+    system: Mutex<Vec<Box<system::Element>>>,
+    /// A format that the system's decoder also takes was left to a chip's.
+    is_chip_tried: AtomicBool,
+    /// The chip's decoder did not do it: the system's is asked from now on.
+    is_system_only: AtomicBool,
+    /// Between that and the file's beginning again, what the run that ends says is not heeded.
+    is_retrying: AtomicBool,
 }
 
 // SAFETY: GStreamer's objects may be called from any thread.
@@ -164,6 +216,11 @@ impl Player {
             decoder: Mutex::default(),
             colorimetry: Mutex::default(),
             turn: Mutex::default(),
+            socket: decoder_socket(),
+            system: Mutex::default(),
+            is_chip_tried: AtomicBool::new(false),
+            is_system_only: AtomicBool::new(false),
+            is_retrying: AtomicBool::new(false),
             hold,
             told,
             gate: Mutex::new(()),
@@ -191,6 +248,7 @@ impl Player {
                 (gst.g_signal_connect_data)(decode, signal.as_ptr(), callback, data, std::ptr::null_mut(), 0);
             };
             on(c"autoplug-select", autoplug_select as *const c_void);
+            on(c"autoplug-continue", autoplug_continue as *const c_void);
             on(c"unknown-type", unknown_type as *const c_void);
             on(c"pad-added", pad_added as *const c_void);
             on(c"no-more-pads", no_more_pads as *const c_void);
@@ -306,6 +364,7 @@ impl Shared {
         // SAFETY: this player's pipeline and bus; the streaming threads have ended once it is at rest,
         // and only then are its elements taken out.
         unsafe {
+            self.stop_system();
             (gst.gst_element_set_state)(self.pipeline, gst::STATE_NULL);
             loop {
                 // What the run that ended had still to say of its failing.
@@ -317,6 +376,9 @@ impl Shared {
             }
             let made = self.made.lock().unwrap().clone();
             self.take_out(&made);
+            self.system.lock().unwrap().clear();
+            self.is_chip_tried.store(false, Ordering::SeqCst);
+            self.is_retrying.store(false, Ordering::SeqCst);
             self.has_picture.store(false, Ordering::SeqCst);
             self.has_sound.store(false, Ordering::SeqCst);
             self.is_dmabuf.store(false, Ordering::SeqCst);
@@ -344,8 +406,26 @@ impl Shared {
     fn end(&self) {
         let _gate = self.gate.lock().unwrap();
         self.is_over.store(true, Ordering::SeqCst);
+        self.stop_system();
         // SAFETY: this player's pipeline.
         unsafe { (self.gst.gst_element_set_state)(self.pipeline, gst::STATE_NULL) };
+    }
+
+    /// Ends every wait for the system's decoder, so that the pipeline can be stopped.
+    fn stop_system(&self) {
+        self.system.lock().unwrap().iter().for_each(|element| element.stop());
+    }
+
+    /// Whether this format, which a chip's decoder did not do, can go to the system's instead. Then the
+    /// file is begun again.
+    fn leave_the_chip(&self) -> bool {
+        if self.socket.is_none() || !self.is_chip_tried.load(Ordering::SeqCst) || self.is_system_only.load(Ordering::SeqCst) {
+            return false;
+        }
+        if !self.is_retrying.swap(true, Ordering::SeqCst) {
+            self.post(c"system");
+        }
+        true
     }
 
     fn query(&self, ask: unsafe extern "C" fn(Ptr, i32, *mut i64) -> i32) -> Option<f64> {
@@ -397,6 +477,11 @@ impl Shared {
                             self.end();
                             self.tell(&mut state, State::Unsupported);
                         }
+                        b"system" => {
+                            eprintln!("kit: video: the video chip does not decode this, the system's decoder is asked");
+                            self.is_system_only.store(true, Ordering::SeqCst);
+                            self.begin_again();
+                        }
                         b"refused" => {
                             // Said for each picture refused; the first is heeded.
                             if !self.is_memory_only.swap(true, Ordering::SeqCst) && self.is_dmabuf.load(Ordering::SeqCst) {
@@ -421,7 +506,9 @@ impl Shared {
                     // The chip's way may fail where memory would not, at any time.
                     let is_chips = self.is_dmabuf.load(Ordering::SeqCst) && !self.is_memory_only.load(Ordering::SeqCst);
                     let is_later = matches!(state, State::Ready | State::Ended) && !has_tried_again;
-                    if !was_refused && (is_chips || is_later) {
+                    if !was_refused && !is_chips && (self.is_retrying.load(Ordering::SeqCst) || self.leave_the_chip()) {
+                        // The message that was posted begins the file again.
+                    } else if !was_refused && (is_chips || is_later) {
                         if is_chips {
                             self.is_memory_only.store(true, Ordering::SeqCst);
                             eprintln!("kit: video: the video chip's way failed, the pictures go through memory");
@@ -485,10 +572,30 @@ unsafe extern "C" fn autoplug_select(_bin: Ptr, _pad: Ptr, caps: Ptr, factory: P
             *shared.colorimetry.lock().unwrap() = Some(named);
         }
         let name = (gst.gst_object_get_name)(factory);
-        let is_allowed = CStr::from_ptr(name).to_str().is_ok_and(|name| decoders::ALLOWED.contains(&name));
+        let is_allowed = CStr::from_ptr(name).to_str().is_ok_and(|name| decoders::ALLOWED.contains(&name) || pretended_chip() == Some(name));
         (gst.g_free)(name.cast());
         if is_allowed { gst::AUTOPLUG_TRY } else { gst::AUTOPLUG_SKIP }
     }
+}
+
+/// Whether decodebin goes on with a pad of these caps. It stops at a demuxer's parsed stream that the
+/// system's decoder is to take, and that pad is given out as it is.
+unsafe extern "C" fn autoplug_continue(_bin: Ptr, _pad: Ptr, caps: Ptr, data: Ptr) -> i32 {
+    // SAFETY: the data is the player's `Shared`.
+    let shared = unsafe { &*data.cast::<Shared>() };
+    let Some(codec) = shared.system_codec(caps) else { return 1 };
+    if shared.socket.is_none() {
+        return 1;
+    }
+    let chip = decoders::CHIPS.iter().find(|chip| chip.0 == codec);
+    if let Some((_, names)) = chip
+        && !shared.is_system_only.load(Ordering::SeqCst)
+        && names.iter().copied().chain(pretended_chip()).any(|name| shared.has_factory(name))
+    {
+        shared.is_chip_tried.store(true, Ordering::SeqCst);
+        return 1;
+    }
+    0
 }
 
 /// A stream that nothing on the list takes. A file with such a picture or sound is not played in part.
@@ -496,6 +603,9 @@ unsafe extern "C" fn unknown_type(_bin: Ptr, _pad: Ptr, caps: Ptr, data: Ptr) {
     // SAFETY: the data is the player's `Shared`.
     let shared = unsafe { &*data.cast::<Shared>() };
     let kind = shared.gst.kind(caps);
+    if shared.system_codec(caps).is_some_and(|codec| codec != "aac") && shared.leave_the_chip() {
+        return;
+    }
     if ["video/", "audio/", "image/"].iter().any(|prefix| kind.starts_with(prefix)) {
         shared.refuse();
     }
@@ -504,7 +614,7 @@ unsafe extern "C" fn unknown_type(_bin: Ptr, _pad: Ptr, caps: Ptr, data: Ptr) {
 unsafe extern "C" fn no_more_pads(_bin: Ptr, data: Ptr) {
     // SAFETY: the data is the player's `Shared`.
     let shared = unsafe { &*data.cast::<Shared>() };
-    if !shared.has_picture.load(Ordering::SeqCst) && !shared.has_sound.load(Ordering::SeqCst) {
+    if !shared.has_picture.load(Ordering::SeqCst) && !shared.has_sound.load(Ordering::SeqCst) && !shared.is_retrying.load(Ordering::SeqCst) {
         shared.refuse();
     }
 }
@@ -532,6 +642,11 @@ unsafe extern "C" fn pad_added(_bin: Ptr, pad: Ptr, data: Ptr) {
             shared.picture_way(pad)
         }
         "audio/x-raw" if !shared.has_sound.swap(true, Ordering::SeqCst) => shared.sound_way(pad),
+        "video/x-h264" | "video/x-h265" if !shared.has_picture.swap(true, Ordering::SeqCst) => {
+            *shared.decoder.lock().unwrap() = "system".to_string();
+            shared.system_way(pad, true)
+        }
+        "audio/mpeg" if !shared.has_sound.swap(true, Ordering::SeqCst) => shared.system_way(pad, false),
         _ => Ok(()),
     };
     if made.is_err() {
@@ -560,6 +675,67 @@ impl Shared {
             (gst.gst_object_unref)(element);
             text
         }
+    }
+
+    /// The system's decoder's name for a demuxer's parsed stream of these caps, if it takes such.
+    fn system_codec(&self, caps: Ptr) -> Option<&'static str> {
+        let gst = self.gst;
+        let kind = gst.kind(caps);
+        if !matches!(kind.as_str(), "video/x-h264" | "video/x-h265" | "audio/mpeg") {
+            return None;
+        }
+        // SAFETY: the caps that the caller holds, and their structure.
+        unsafe {
+            let structure = (gst.gst_caps_get_structure)(caps, 0);
+            if kind == "audio/mpeg" {
+                let (mut version, mut is_framed) = (0, 0);
+                (gst.gst_structure_get_int)(structure, c"mpegversion".as_ptr(), &mut version);
+                (gst.gst_structure_get_boolean)(structure, c"framed".as_ptr(), &mut is_framed);
+                return (matches!(version, 2 | 4) && is_framed != 0).then_some("aac");
+            }
+            if gst.string(structure, c"alignment").as_deref() != Some("au") {
+                return None;
+            }
+        }
+        Some(if kind == "video/x-h264" { "h264" } else { "hevc" })
+    }
+
+    fn has_factory(&self, name: &str) -> bool {
+        let Ok(name) = CString::new(name) else { return false };
+        // SAFETY: a factory that is found is ours to unreference.
+        unsafe {
+            let factory = (self.gst.gst_element_factory_find)(name.as_ptr());
+            if factory.is_null() {
+                return false;
+            }
+            (self.gst.gst_object_unref)(factory);
+        }
+        true
+    }
+
+    /// A compressed stream's way: our element, which the system's decoder is behind, and then as decoded
+    /// pictures or sound go.
+    fn system_way(&self, pad: Ptr, is_picture: bool) -> Result<(), String> {
+        let gst = self.gst;
+        let path = self.socket.clone().ok_or("no decoder")?;
+        let (bin, element) = system::make(gst, self.bus, path)?;
+        {
+            let mut system = self.system.lock().unwrap();
+            if self.is_over.load(Ordering::SeqCst) {
+                element.stop();
+            }
+            system.push(element);
+        }
+        // SAFETY: a new element, which the pipeline owns once added, and its two pads.
+        unsafe {
+            (gst.gst_bin_add)(self.pipeline, bin);
+            self.made.lock().unwrap().push(bin);
+            let out = (gst.gst_element_get_static_pad)(bin, c"src".as_ptr());
+            let made = if is_picture { self.picture_way(out) } else { self.sound_way(out) };
+            (gst.gst_object_unref)(out);
+            made?;
+        }
+        self.join(pad, &[bin])
     }
 
     /// Whether whoever is behind the pad can give its pictures as dmabufs.
@@ -761,7 +937,9 @@ impl Shared {
             (Ok(wide @ 1..), Ok(high @ 1..)) => PixelShape { wide, high },
             _ => PixelShape::default(),
         };
-        let color = form::color(self.colorimetry.lock().unwrap().as_deref(), height);
+        // A picture of the system's decoder says its own colours, in its caps.
+        let named = self.gst.string(structure, c"kit-color").or_else(|| self.colorimetry.lock().unwrap().clone());
+        let color = form::color(named.as_deref(), height);
         Form { turn: *self.turn.lock().unwrap(), pixel, color }
     }
 

@@ -41,6 +41,27 @@ pub struct Event {
     pub type_: u32,
 }
 
+/// `GstBuffer`, as far as its times.
+#[repr(C)]
+pub struct Buffer {
+    mini: MiniObject,
+    pool: Ptr,
+    pub pts: u64,
+    pub dts: u64,
+    pub duration: u64,
+}
+
+/// `GST_CLOCK_TIME_NONE`.
+pub const NO_TIME: u64 = u64::MAX;
+pub const PAD_SRC: i32 = 1;
+pub const PAD_SINK: i32 = 2;
+pub const FLOW_OK: i32 = 0;
+pub const FLOW_FLUSHING: i32 = -2;
+pub const FLOW_ERROR: i32 = -5;
+/// `GstStreamError`: no decoder, and a stream that could not be decoded.
+pub const STREAM_ERROR_NO_DECODER: i32 = 6;
+pub const STREAM_ERROR_DECODE: i32 = 7;
+
 #[repr(C)]
 pub struct MapInfo {
     memory: Ptr,
@@ -150,6 +171,7 @@ functions! {
     gst_event_parse_tag(*mut Event, *mut Ptr);
     gst_tag_list_get_string(Ptr, *const c_char, *mut *mut c_char) -> i32;
     gst_structure_get_string(Ptr, *const c_char) -> *const c_char;
+    gst_structure_get_boolean(Ptr, *const c_char, *mut i32) -> i32;
     gst_structure_get_fraction(Ptr, *const c_char, *mut i32, *mut i32) -> i32;
     gst_caps_to_string(Ptr) -> *mut c_char;
     gst_buffer_get_meta(Ptr, usize) -> Ptr;
@@ -164,6 +186,25 @@ functions! {
     gst_app_sink_pull_sample(Ptr) -> Ptr;
     gst_sample_get_buffer(Ptr) -> Ptr;
     gst_sample_get_caps(Ptr) -> Ptr;
+    gst_bin_new(*const c_char) -> Ptr;
+    gst_element_add_pad(Ptr, Ptr) -> i32;
+    gst_element_factory_find(*const c_char) -> Ptr;
+    gst_pad_new(*const c_char, i32) -> Ptr;
+    gst_pad_set_chain_function_full(Ptr, unsafe extern "C" fn(Ptr, Ptr, Ptr) -> i32, Ptr, Option<unsafe extern "C" fn(Ptr)>);
+    gst_pad_set_event_function_full(Ptr, unsafe extern "C" fn(Ptr, Ptr, *mut Event) -> i32, Ptr, Option<unsafe extern "C" fn(Ptr)>);
+    gst_pad_set_element_private(Ptr, Ptr);
+    gst_pad_get_element_private(Ptr) -> Ptr;
+    gst_pad_event_default(Ptr, Ptr, *mut Event) -> i32;
+    gst_pad_push(Ptr, Ptr) -> i32;
+    gst_pad_push_event(Ptr, *mut Event) -> i32;
+    gst_caps_from_string(*const c_char) -> Ptr;
+    gst_event_new_caps(Ptr) -> *mut Event;
+    gst_event_parse_caps(*mut Event, *mut Ptr);
+    gst_buffer_new_wrapped_full(u32, Ptr, usize, usize, usize, Ptr, unsafe extern "C" fn(Ptr)) -> Ptr;
+    gst_structure_get_value(Ptr, *const c_char) -> Ptr;
+    g_value_get_boxed(Ptr) -> Ptr;
+    g_error_new_literal(u32, i32, *const c_char) -> *mut Error;
+    gst_message_new_error(Ptr, *mut Error, *const c_char) -> *mut Message;
     gst_buffer_map(Ptr, *mut MapInfo, u32) -> i32;
     gst_buffer_unmap(Ptr, *mut MapInfo);
     gst_mini_object_unref(Ptr);

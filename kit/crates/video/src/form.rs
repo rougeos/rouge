@@ -39,6 +39,40 @@ pub fn color(colorimetry: Option<&str>, height: u32) -> YuvColor {
     }
 }
 
+/// The colours of a picture that the system's decoder gave: what the picture's own stream names, by the
+/// code points of ITU-T H.273 (2: not known) and its range (1 limited, 2 full, 0 not known), and what it
+/// does not name as [`color`] has it. The answer is in GStreamer's numbers (`range:matrix:transfer:0`),
+/// which [`color`] reads back.
+pub fn stated(container: Option<&str>, height: u32, matrix: u8, range: u8, transfer: u8) -> String {
+    let mut out = color(container, height);
+    out.matrix = match matrix {
+        1 | 7 => Matrix::Bt709,
+        5 | 6 => Matrix::Bt601,
+        9 | 10 => Matrix::Bt2020,
+        _ => out.matrix,
+    };
+    if range != 0 {
+        out.is_full_range = range == 2;
+    }
+    out.transfer = match transfer {
+        2 => out.transfer,
+        16 => Transfer::Pq,
+        18 => Transfer::Hlg,
+        _ => Transfer::Sdr,
+    };
+    let matrix = match out.matrix {
+        Matrix::Bt709 => 3,
+        Matrix::Bt601 => 4,
+        Matrix::Bt2020 => 6,
+    };
+    let transfer = match out.transfer {
+        Transfer::Pq => 14,
+        Transfer::Hlg => 15,
+        Transfer::Sdr => 0,
+    };
+    format!("{}:{matrix}:{transfer}:0", if out.is_full_range { 1 } else { 2 })
+}
+
 /// The turn of an `image-orientation` tag (`rotate-90`, `flip-rotate-180`): clockwise, after the mirroring.
 pub fn turn(orientation: &str) -> Option<Turn> {
     let (is_mirrored, degrees) = match orientation.strip_prefix("flip-") {
@@ -90,6 +124,22 @@ mod tests {
         assert_eq!(of(Some("1:0:0:0"), 720), (Matrix::Bt709, true));
         assert_eq!(color(Some("bt2100-pq"), 2160).transfer, Transfer::Pq);
         assert_eq!(color(Some("2:6:15:7"), 2160).transfer, Transfer::Hlg);
+    }
+
+    #[test]
+    fn what_a_picture_names_comes_before_the_file() {
+        let of = |container, height, matrix, range, transfer| {
+            let c = color(Some(&stated(container, height, matrix, range, transfer)), height);
+            (c.matrix, c.is_full_range, c.transfer)
+        };
+        // Nothing named anywhere: by the lines, limited.
+        assert_eq!(of(None, 480, 2, 0, 2), (Matrix::Bt601, false, Transfer::Sdr));
+        assert_eq!(of(None, 1080, 2, 0, 2), (Matrix::Bt709, false, Transfer::Sdr));
+        // The stream's word comes first, the file's where the stream has none.
+        assert_eq!(of(Some("1:4:0:0"), 1080, 1, 1, 2), (Matrix::Bt709, false, Transfer::Sdr));
+        assert_eq!(of(Some("1:4:0:0"), 1080, 2, 0, 2), (Matrix::Bt601, true, Transfer::Sdr));
+        assert_eq!(of(None, 2160, 9, 1, 16), (Matrix::Bt2020, false, Transfer::Pq));
+        assert_eq!(of(None, 240, 6, 2, 18), (Matrix::Bt601, true, Transfer::Hlg));
     }
 
     #[test]
