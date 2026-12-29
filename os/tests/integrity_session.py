@@ -2040,7 +2040,9 @@ def t_screen_voice():
             "rouge-voice.target brings the sockets and the session manager; a sentence said through the voice is in the "
             "recording of the default output's monitor; no source is listed but monitors, no camera or Bluetooth library "
             "is loaded; every output starts at 60 % and not muted, and wpctl sets and mutes it; a stop in the middle of a "
-            "sentence is over within 2 s and leaves nothing; a start right after a stop wins, and speaks; the compositor "
+            "sentence is over within 2 s and leaves nothing; asked for "
+            "and spoken to as the compositor does it, the first sentence is taken within 1 s, also with cold caches, and "
+            "the voice says when each line is over; a start right after a stop wins, and speaks; the compositor "
             "killed, nothing of sound stays. Then a person signs in on the same machine: their sound starts by itself as "
             "before, with a source to record from and the camera's library loaded")
     here = os.path.dirname(os.path.abspath(__file__))
@@ -2081,7 +2083,7 @@ def t_screen_voice():
         checks["ran to its end"] = False
     finally:
         v.stop()
-    ok = len(checks) >= 32 and all(checks.values())
+    ok = len(checks) >= 39 and all(checks.values())
     record("G50", title, crit, ok, f"took {time.time() - t0:.0f} s\nchecks: {checks}\n" + "\n".join(ev))
 
 

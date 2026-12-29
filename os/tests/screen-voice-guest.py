@@ -127,6 +127,124 @@ class Speechd:
         return said[-1][:3] == "702"
 
 
+def manager(member, unit):
+    """The compositor's own call to its user's service manager (desktop/compositor/src/voice.rs, T2603)."""
+    return own("busctl", "--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+               "org.freedesktop.systemd1.Manager", member, "ss", unit, "replace")
+
+
+class Screen:
+    """The compositor's voice client: its requests in its order, and every line that comes back."""
+
+    def __init__(self, until):
+        while True:
+            self.s = socket.socket(socket.AF_UNIX)
+            self.s.settimeout(max(0.01, until - time.monotonic()))
+            try:
+                self.s.connect(SOCKETS[2])
+                break
+            except (FileNotFoundError, ConnectionRefusedError):
+                self.s.close()
+                if time.monotonic() > until:
+                    raise
+                time.sleep(0.02)
+        self.buffer = b""
+        self.events = []
+
+    def line(self, until):
+        while b"\n" not in self.buffer:
+            self.s.settimeout(max(0.01, until - time.monotonic()))
+            block = self.s.recv(512)
+            if not block:
+                raise OSError("the voice closed the connection")
+            self.buffer += block
+        line, self.buffer = self.buffer.split(b"\n", 1)
+        return line.decode(errors="replace").rstrip("\r")
+
+    def ask(self, request):
+        """The last line of the answer; events that come before it are kept."""
+        self.s.sendall(request.encode() + b"\r\n")
+        until = time.monotonic() + 20
+        while True:
+            line = self.line(until)
+            if line[3:4] == " ":
+                if line.startswith("7"):
+                    self.events.append(line)
+                    continue
+                if not line.startswith("2"):
+                    raise OSError(f"{request!r}: {line}")
+                return line
+
+    def say(self, text):
+        for request in ("CANCEL self", "SET self LANGUAGE en", "SET self NOTIFICATION END on",
+                        "SET self NOTIFICATION CANCEL on", "SPEAK"):
+            self.ask(request)
+        self.ask(f"{text}\r\n.")
+
+    def end(self, seconds=5):
+        """The event that ends a line, `702 END` or `703 CANCELED`, or None after SECONDS."""
+        until = time.monotonic() + seconds
+        try:
+            while True:
+                for event in self.events:
+                    if event[:3] in ("702", "703"):
+                        self.events.remove(event)
+                        return event
+                line = self.line(until)
+                if line[3:4] == " ":
+                    self.events.append(line)
+        except TimeoutError:
+            return None
+
+
+def first_words():
+    """As the compositor turns its reader on: the start, then its first sentence. Seconds from the call's
+    return, which is where its limit of 1 s begins."""
+    rc, out = manager("StartUnit", TARGET)
+    if rc:
+        raise OSError(f"StartUnit: {out}")
+    began = time.monotonic()
+    client = Screen(began + 30)
+    client.ask("SET self CLIENT_NAME rouge:screen:main")
+    named = time.monotonic() - began
+    client.say("Screen reader on")
+    queued = time.monotonic() - began
+    end = client.end()
+    client.s.close()
+    return {"named": round(named, 3), "queued": round(queued, 3), "end": end}
+
+
+def cold(label):
+    """first_words from nothing, with the files read from the disk again."""
+    ctl("stop", TARGET)
+    until(nothing, 10)
+    subprocess.run(["sync"])
+    with open("/proc/sys/vm/drop_caches", "w") as f:
+        f.write("3\n")
+    return first_words() | {"case": label}
+
+
+def ends():
+    """Which event ends a line that is said, one cancelled, and ones with nothing to say."""
+    got = {}
+    client = Screen(time.monotonic() + 10)
+    client.ask("SET self CLIENT_NAME rouge:screen:main")
+    client.say("Press Return to sign in.")
+    got["said"] = client.end()
+    client.say("This sentence is long, and nobody hears its end, because it is cancelled while it is said.")
+    time.sleep(0.5)
+    client.ask("CANCEL self")
+    got["cancelled"] = client.end()
+    client.say("Said and cancelled at once.")
+    client.ask("CANCEL self")
+    got["cancelled at once"] = client.end()
+    for label, text in (("a dot", ".."), ("brackets", "()"), ("a space of no width", "\u200b"), ("a dash", "-")):
+        client.say(text)
+        got[label] = client.end()
+    client.s.close()
+    return got
+
+
 def sentence():
     """What the default output gave while a sentence was said: the number of loud samples of its monitor."""
     sink = own("pactl", "get-default-sink")[1]
@@ -201,11 +319,11 @@ def screen(unit):
     checks["a start of any part by hand starts nothing"] = (
         set(seen["started by hand"]["units"].values()) == {"inactive"} and nothing())
 
-    began = time.monotonic()
-    rc, out = ctl("start", TARGET)
-    seen["start"] = {"rc": rc, "said": out[-300:], "seconds": round(time.monotonic() - began, 3), "units": states(UP)}
+    # The first start of this boot, asked for and spoken to as the compositor does it.
+    seen["first words"] = [first_words() | {"case": "the first"}]
+    seen["start"] = {"units": states(UP)}
     checks["the target brings the sockets and the session manager"] = (
-        rc == 0 and set(seen["start"]["units"].values()) == {"active"} and set(SOCKETS) <= set(listening()))
+        set(seen["start"]["units"].values()) == {"active"} and set(SOCKETS) <= set(listening()))
     checks["the outputs are there"] = until(lambda: any(n.startswith("alsa_output") for n in volumes()), 15) is not None
     seen["first sentence"] = sentence()
     checks["a sentence is heard from the output"] = heard(seen["first sentence"])
@@ -240,6 +358,24 @@ def screen(unit):
     checks["a stop is over within 2 s"] = gone is not None and seen["stop"]["seconds"] < 2
     checks["after a stop nothing of sound is left"] = (
         nothing() and "active" not in seen["stop"]["units"].values() and not seen["stop"]["folder"])
+
+    # The first sentence, from nothing: the compositor gives all of it 1 s from its call.
+    seen["first words"] += [cold(f"cold {n}") for n in range(3)]
+    checks["the first sentence is taken within 1 s of the start, also with cold caches"] = all(
+        r["queued"] < 1.0 for r in seen["first words"])
+    busy = [subprocess.Popen(["python3", "-c", "while True: pass"]) for _ in range(2 * os.cpu_count())]
+    try:
+        seen["first words, processors busy"] = [cold(f"busy {n}") for n in range(3)]
+    finally:
+        for p in busy:
+            p.kill()
+            p.wait()
+    seen["processors"] = os.cpu_count()
+    seen["ends"] = ends()
+    checks["the voice says of each line when it is over, said, cancelled or with nothing to say"] = all(
+        e is not None for e in seen["ends"].values())
+    ctl("stop", TARGET)
+    until(nothing, 10)
 
     # A start that comes while the stop is under way.
     seen["start over a stop"] = []
@@ -283,6 +419,15 @@ def person():
     seen.update(sources=sources(), libraries=libraries(), target=states((TARGET,))[TARGET])
     checks["a person has a source to record from and the camera's library, on the same machine"] = (
         "v4l2" in seen["libraries"] and seen["target"] == "inactive")
+    # At the lock the compositor asks for the voice's socket alone, as before.
+    rc, out = manager("StartUnit", "speech-dispatcher.socket")
+    client = Screen(time.monotonic() + 1)
+    client.ask("SET self CLIENT_NAME rouge:screen:main")
+    client.say("Screen reader on")
+    seen["at the lock"] = {"rc": rc, "end": client.end(), "target": states((TARGET,))[TARGET]}
+    client.s.close()
+    checks["at a person's lock the voice's socket alone is asked for, and speaks"] = (
+        rc == 0 and seen["at the lock"]["end"] is not None and seen["at the lock"]["target"] == "inactive")
 
 
 try:
