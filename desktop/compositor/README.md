@@ -2540,7 +2540,7 @@ What a client can and cannot do today:
     tried with it (`src/toolkit.rs`, `comes`; step `text_offer`). The desktop's own pieces are offered it always:
     they start before the person's list is read. On a system without sequences of dead keys nobody is offered it,
     for accents would be lost.
-  - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
+  - That is read from the app's process as it connects. The connection waits for it, a second at most.
 - **The person's typing methods** (T1922, `src/typing.rs`; the same page, section 3): `"methods"` in
   `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean and pinyin
   are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over.

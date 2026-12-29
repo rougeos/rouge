@@ -148,7 +148,7 @@ GTK 4 is offered text input once the person has added a typing method: from then
 - It is done on threads of their own, never in the compositor's loop. At most 32 readings are in progress, at most 4 of
   them for one app. One more is not started: its app gets nothing offered. (These are T755's bounds.)
 - A list is read up to 4 MiB; the largest seen was under 200 KB.
-- The connection waits 100 ms at most. A reading that goes on after that is left alone, counts among the 32 until it
+- The connection waits a second at most. A reading that goes on after that is left alone, counts among the 32 until it
   ends, and its answer is not used.
 - So one app can use up its own 4 places. To fill all 32, it takes eight apps that hold up their readings, or
   eight processes of one program outside a sandbox. The apps that start then get a copy instead of an insert until they
