@@ -3993,6 +3993,7 @@ def self_test_failed(check):
     self_test_failed_script(check)
     self_test_failed_counter(check)
     self_test_keep_screen(check)
+    self_test_check_partition(check)
     self_test_game(check)
 
 
@@ -4339,13 +4340,16 @@ def self_test_keep_screen(check):
                 os.chmod(folder, 0o555 if how == "ro" else 0o755)
 
         def shared(files, *args, by=None, image_has=new, mounted=True, state="ro", fails="none", more=(), tells=None, does_cp=None,
-                   does_mv=None, compares=None, unit="not-found", looks=0):
+                   does_mv=None, compares=None, unit="not-found", looks=0, fsck=(0, "/dev/x1: 13 files, 5/99 clusters")):
             """(status, what was asked for, the partition's files after it)."""
             told = tells or f'echo "autofs rw,fd=1"; echo "vfat $(cat "{d}/state"),fmask=0177"'
             for name, does in (("mount", f'o=${{2#remount,}}; how=${{o%%,*}}; [ "$1 $3" = "-o {efi}" ] && [ "$o" != "$2" ] || exit 9; '
                                          f'echo "$2" >>"$asked"; [ "$how" != {fails} ] || exit 32; echo "$how" >"{d}/state"; '
                                          f'[ "$how" = ro ] && m=555 || m=755; find "{efi}" -type d -exec chmod "$m" {{}} +'),
-                               ("findmnt", f'[ "$*" = "-nro FSTYPE,FS-OPTIONS -M {efi}" ] || exit 9; {told}'),
+                               ("findmnt", f'[ "$*" != "-nro SOURCE -t vfat -M {efi}" ] || exec echo /dev/x1; '
+                                           f'[ "$*" = "-nro FSTYPE,FS-OPTIONS -M {efi}" ] || exit 9; {told}'),
+                               ("fsck.vfat", f'[ "$*" = "-n /dev/x1" ] || exit 9; echo "Cannot initialize conversion from codepage 850" >&2; '
+                                             f'cat <<"END"\n{fsck[1]}\nEND\nexit {fsck[0]}'),
                                ("bootctl", 'echo "bootctl $*" >>"$asked"'),
                                ("cp", does_cp or 'exec /bin/cp "$@"'),
                                # What it is asked, and what our folder holds then: + is the image's loader.
@@ -4457,8 +4461,28 @@ def self_test_keep_screen(check):
         signed_anew = boot_loader("261.5", b"signed anew")
         check("  replace: whatever is there", lambda: all(start(x, left=anew, does="replace") for x in (signed_anew, b"MZ no word", None)))
         check("  replace: nothing where it is the same", lambda: start(new, asks=(), does="replace"))
-        check("  a cut left both names on one content: said, not opened", lambda: all(start(
-            x, shut=1, asks=(), besides={half: x}, does=y) for x in (old, new, signed_anew) for y in (None, "replace")))
+        # What fsck.vfat 4.2 says, by its own words.
+        opens = "fsck.fat 4.2 (2021-01-31)\n"
+        ends = "\nLeaving filesystem unchanged.\n/dev/x1: 13 files, 5/99 clusters"
+        mark = (opens + "There are differences between boot sector and its backup.\nThis is mostly harmless. Differences: (offset:original/backup)\n"
+                "  65:01/00\n  Not automatically fixing this.\nDirty bit is set. Fs was not properly unmounted and some data may be corrupt.\n"
+                " Automatically removing dirty bit.")
+        count = "Free cluster summary wrong (94 vs. really 93)\n  Auto-correcting."
+        check("  opened with the mark of a partition that was not unmounted, and with a wrong count of what is free", lambda: all(
+            start(old, left=anew, fsck=(1, x + ends)) for x in (mark, opens + count, f"{mark}\n{count}")))
+        broken = ("FATs differ but appear to be intact.\n  Using first FAT.", "Reclaimed 3 unused clusters (6144 bytes).",
+                  "Orphaned long file name part \"notes\"\n  Auto-deleting.",
+                  "/EFI/ROUGE/BOOTX64.EFI  and\n/EFI/ROUGE/BOOTX64.NEW\n  share clusters.\n  Truncating second to 0 bytes.",
+                  "/EFI/Microsoft/Boot/BCD\n  Contains a free cluster (7). Assuming EOF.",
+                  "There are differences between boot sector and its backup.\n  3:4d/00,65:01/00\n  Not automatically fixing this.")
+        check("  anything else that is broken there: said, not opened, the loader stays", lambda: all(
+            start(old, shut=1, asks=(), does=how, besides=more, fsck=(1, f"{first}{x}{ends}"))
+            for x in broken for first in (opens, mark + "\n") for how, more in ((None, {}), ("replace", {}), (None, {half: b"MZ"}))))
+        check("  the same where the look does not end, or fails", lambda: all(start(old, shut=1, asks=(), fsck=x) for x in (
+            (1, mark), (1, ""), (2, opens + ends), (127, ""), (8, "said nothing that is known"), (1, f"{mark}{ends}{ends}"))))
+        check("  not looked at where there is nothing to do", lambda: start(new, asks=(), fsck=(1, "broken")))
+        check("  both names hold the same, and nothing is broken: one is left", lambda: all(shared(
+            {ours: x, half: x}, y)[0::2] == (0, anew) for x, y in ((old, "update"), (new, "update"), (signed_anew, "replace"))))
         check("  replace: said where no partition is in use", lambda: shared(anew, "replace", mounted=False)[:2] == (1, []))
         check("  close: shut where it is open", lambda: shared(anew, "close", state="rw")[:2] == (
             0, ["remount,ro,nosuid,nodev,noexec,noatime,nosymfollow"]))
@@ -4506,6 +4530,52 @@ def self_test_keep_screen(check):
         for args in (("install", "--root", root, "--esp-path", "/boot"), ("install", "--root", root, *call, "--graceful"),
                      ("update", "--root", root, *call), ("install", "--root", root, "--esp-path", "/efi", *call[2:]), ("--version",), ()):
             check(f"  any other call is refused: {' '.join(args).replace(root, 'ROOT')}", lambda args=args: keep(*args) == (1, {}))
+
+
+def self_test_check_partition(check):
+    """The script that systemd's check of a partition goes through (T1619).
+    Its file is only in the source tree."""
+    import tempfile
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../presets/check-partition")
+    if not os.path.exists(script):
+        script = "/usr/libexec/rouge/check-partition"
+    if not os.path.exists(script):
+        return
+    with tempfile.TemporaryDirectory() as d:
+        # Two partitions, each by the name that systemd's generator uses.
+        for n in "14":
+            open(os.path.join(d, f"nvme0n1p{n}"), "w").close()
+            os.symlink(f"nvme0n1p{n}", os.path.join(d, f"7-part{n}"))
+
+        def run(device, what, status=0, unit=True):
+            """(status, whether systemd's check ran, for which partition)."""
+            asked, units = os.path.join(d, "asked"), os.path.join(d, "units")
+            for name, does in (("systemctl", f'[ "$*" = "show -P What efi.mount" ] || exit 9; echo "{what}"; exit {status}'),
+                               ("fsck", f'echo "$*" >"{asked}"; exit 3'),
+                               *(() if shutil.which("timeout") else (("timeout", 'shift; exec "$@"'),))):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(f"#!/bin/sh\n{does}\n")
+                os.chmod(os.path.join(d, name), 0o755)
+            shutil.rmtree(units, ignore_errors=True)
+            os.mkdir(units)
+            if unit:
+                open(os.path.join(units, "efi.mount"), "w").close()
+            if os.path.exists(asked):
+                os.unlink(asked)
+            env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", ROUGE_TEST_FSCK=os.path.join(d, "fsck"), ROUGE_TEST_UNITS=units)
+            rc = subprocess.run(["/bin/sh", script, device], env=env, check=False, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL).returncode
+            if not os.path.exists(asked):
+                return rc, None
+            with open(asked) as f:
+                return rc, f.read().strip()
+        one, four, node = (os.path.join(d, n) for n in ("7-part1", "7-part4", "nvme0n1p1"))
+        check("a partition's check: what is mounted at /efi is passed over, by either name", lambda: all(
+            run(x, y) == (0, None) for x in (one, node) for y in (one, node)))
+        check("  ours beside it is checked, and what the check says is the unit's end", lambda: run(four, one) == (3, four))
+        check("  nothing is mounted at /efi: all are checked", lambda: run(one, "", unit=False) == (3, one))
+        check("  systemd does not answer, and there is no such mount: the same", lambda: run(one, "", 1, unit=False) == (3, one))
+        check("  it does not answer, and there is one: nothing is checked", lambda: all(run(x, "", 1) == (0, None) for x in (one, four)))
 
 
 def self_test_refusal(check):

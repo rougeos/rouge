@@ -190,7 +190,7 @@ Other systems use the same tools and the same folders, so without a proof those 
 | `--into-esp` | the other system's EFI system partition: FAT32 with 5 MiB free, no damage, no file in `EFI/systemd`, `EFI/Linux` or `loader`, and none in `EFI/ROUGE` but our loader | one file is added, our boot loader: `EFI/ROUGE/BOOTX64.EFI` (`BOOTAA64.EFI`) |
 | `--into-boot` | an extended boot partition (XBOOTLDR): empty, or FAT32 with 512 MiB free. Best made 1 GiB | as `--into-esp` above: the boot images, their entries and the screen of a computer that cannot start |
 
-**The rule: one file, in a folder of our own.** On that start-up partition nothing of ours writes, replaces or deletes a file outside `EFI/ROUGE`, and the installation never repairs its file system. In the folder there is our boot loader, and until that is whole the same with `.NEW`. Those names are short and in capitals, because FAT keeps a longer name in several pieces, and a cut can leave a file with some of them.
+**The rule: one file, in a folder of our own.** On that start-up partition nothing of ours writes, replaces or deletes a file outside `EFI/ROUGE`, and nothing of ours repairs its file system. In the folder there is our boot loader, and until that is whole the same with `.NEW`. Those names are short and in capitals, because FAT keeps a longer name in several pieces, and a cut can leave a file with some of them.
 
 Only those two names are ever replaced or removed there, and only as files that are ours:
 
@@ -220,10 +220,14 @@ A computer that has such a partition and could not mount it is told so: `bootctl
 
 The new one is whole on the disk under its second name first. Then the two exchange their names, and only when that is on the disk is the one before removed. So wherever the program is stopped, and at any cut, our loader is there whole, the older or the newer.
 
-- A cut can leave the unfinished copy damaged. The next start writes it anew; where the kernel stops writing there because of it, each start says so and the older loader stays, until the other system has checked the drive.
-- Where somebody else has put a dozen files or more into our folder, the two names can lie in different sectors, and a cut can leave both on the same content. That is seen, said, and nothing is written until the drive is checked: to remove one would free what the other holds.
+Before it opens the partition it looks at the file system, as the installer does (`fsck.vfat -n`), and lets the same two things pass. Anything else is damage: it is said at each start, nothing is written, and the loader that is there stays, until the other system has checked the drive.
 
-It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there. Open: as on any computer, systemd's own check (`fsck.vfat -a`) looks at the partition at a start of ours, before it is mounted, and repairs what it finds. On a partition that stays another system's it should not; that is not changed yet.
+- A cut can leave such damage in our own folder: a copy that was not finished, or both names on the same content. To write there, or to remove one of the two, could free what another file holds.
+- Until then a withdrawn key stays in use too, since the loader there still needs it.
+
+It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there.
+
+**At a start** systemd checks each start-up partition before it is mounted, and repairs what it finds (`fsck.vfat -a`). Ours at `/boot` is checked so on every computer. The other system's at `/efi` is passed over, so not even the mark that it was not unmounted is taken away there. It is told by what systemd is about to mount at `/efi`, not by a name or a number (`/usr/libexec/rouge/check-partition`).
 
 **Starting Windows from our list** (task T2351). The loader lists the Windows whose start-up program lies on the partition that the loader came from, by itself. Chosen there, or as what starts by default (`auto-windows`), the loader notes Windows' entry as the firmware's next start and restarts the computer. So Windows never starts through our loader.
 
@@ -239,7 +243,7 @@ It shuts the partition again at once, also when it is stopped. If that fails it 
 
 On a terminal the command asks about such a partition by itself: the question names it by its size and place and says that everything in it will be lost, and only those words typed back go on (`lose 23.0 GiB at 1.8 GiB`). No option gives that answer, so a run without a person refuses. Space that was used before, such as room that another system's partition gave up, is asked about in the same way, since its old bytes are still there.
 
-A root that an installation of ours was erasing when the power went is not asked about: the start-up partition says so (`EFI/rouge/ROOT.ID`, above), whatever the root holds.
+A root that an installation of ours was erasing when the power went is not asked about: the start-up partition says so (`EFI/rouge/ROOT.ID`, above), whatever the root holds. The question before the installation then says that whatever was put there since is lost too.
 
 **What says that it did not finish.** The root has its real type from the start, so the table cannot say it, as it does on a whole disk. The file system says it: its label is `rouge-incomplete` and the system is in the subvolume `@os-unfinished`. The signed start asks for `@os`, so nothing starts. The last two writes are, in this order, the subvolume's name `@os`, then the label `root`. An installation is unfinished when the label says so and there is no `@os` in the file system's own top, whichever subvolume it mounts by itself: the same command then installs again. With an `@os` it is a whole system, whatever the label, and is refused, since people may have used it. So is one that cannot be read. The command offers no way to clear a whole one: make the partition anew with the tool that made it.
 
@@ -643,6 +647,7 @@ Updates test I19 (`--install-windows`, part IW; task T1619) installs beside a st
 - A file of somebody else's in `loader` then refuses the partition, and nothing changes. Without it the next run installs, here beside a system that has no fallback file by then. There is none afterwards, nor after the first start of ours.
 - The firmware that knows nothing of ours starts the other system by its fallback file. With an entry for our loader, which the test writes, ours starts with Secure Boot on. Its first setup reads our boot partition, not the loader's.
 - From right after the installation on, a start, a power cut in it and a shut-down change no bit of the start-up partition. Nor do a later loader of the same version, an update, a version that fails three times in the initramfs and is left by itself, that version taken again, and going back.
+- With the mark of a partition that was not unmounted on both start-up partitions, a start takes it off ours, and changes no bit of the other.
 - An older loader of ours there is replaced, and nothing else. So is one whose signing key the update withdraws. The partition is read-only again after each. Nothing outside the three partitions changes at all.
 
 Not shown: a real Nvidia card, and the product's two images on one stick.

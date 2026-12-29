@@ -22,6 +22,10 @@
 # back) stay. Going by the bytes would open the partition at every start then.
 # One whose version cannot be read stays too, and that is an error. So is
 # anything by one of our names that is not a file, or not a folder.
+#
+# It is opened only where fsck.vfat finds nothing broken there, which looks and
+# writes nothing: written to, damage could cost the other system a file. That
+# system checks its own drive; until then the loader there stays as it is.
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
 set -eu
 efi=${ROUGE_TEST_EFI:-/efi}
@@ -36,6 +40,30 @@ close() {
     *"vfat ro,"*) ;;
     *"vfat "*) mount -o "remount,ro,$options" "$efi" ;;
     esac
+}
+
+# Whether nothing is broken there, or it is said what is. Two things harm no
+# file: the mark of a partition that was not unmounted, and a wrong number of
+# free clusters (the installer's FAT_MARK, os/files/test-install/rouge-install).
+# What it says on its error output is not its answer (that it has no table for a
+# character set, say) and goes to the journal.
+sound() {
+    found=0
+    said=$(LC_ALL=C fsck.vfat -n "$(findmnt -nro SOURCE -t vfat -M "$efi")") || found=$?
+    [ "$found" != 0 ] || return 0
+    broken=$(printf '%s\n' "$said" | grep -vxE ' *|fsck\.fat .*|There are differences between boot sector and its backup\.|This is mostly harmless\. .*|  65:01/00|  Not automatically fixing this\.|Dirty bit is set\. .*| Automatically removing dirty bit\.|Free cluster summary (wrong|uninitialized) .*|  Auto-(correcting|setting)\.|Leaving filesystem unchanged\.')
+    case $found$broken in
+    *"
+"*) ;;
+    1/dev/*": "*" files, "*" clusters") return 0 ;;
+    esac
+    echo "shared-efi: the file system at $efi is damaged, or its check did not end ($found: $(printf '%s\n' "$broken" | head -n 1)); nothing is written there until the system that uses it (Windows) has checked the drive" >&2
+    return 1
+}
+
+writable() {
+    sound || exit 1
+    mount -o "remount,rw,$options" "$efi"
 }
 
 # What was renamed or removed is on the disk. FAT writes a renamed file's entry
@@ -104,15 +132,8 @@ if { [ -e "$folder" ] && [ ! -d "$folder" ]; } || { [ -e "$loader" ] && [ ! -f "
     echo "shared-efi: what is at $folder is not ours; nothing is written" >&2
     exit 1
 fi
-# The two are never alike here, but where a cut left both names on one content.
-# To remove one would then free what the other holds, for the other system's
-# next file. Only a check of the drive takes them apart.
-if [ -e "$half" ] && cmp -s "$half" "$loader"; then
-    echo "shared-efi: $loader and $half hold the same; the drive has to be checked first; nothing is written" >&2
-    exit 1
-fi
 if { [ "$how" = replace ] && ! cmp -s "$1" "$loader"; } || { [ -d "$folder" ] && { [ ! -e "$loader" ] || older "$loader" "$1"; }; }; then
-    mount -o "remount,rw,$options" "$efi"
+    writable
     mkdir -p "$folder"
     if ! { cp "$1" "$half" && settle; }; then
         rm -f "$half"
@@ -131,7 +152,7 @@ if { [ "$how" = replace ] && ! cmp -s "$1" "$loader"; } || { [ -d "$folder" ] &&
     settle
     echo "shared-efi: our boot loader is replaced with this version's"
 elif [ -e "$half" ]; then
-    mount -o "remount,rw,$options" "$efi"
+    writable
     rm -f "$half"
     settle
 fi

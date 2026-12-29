@@ -77,7 +77,9 @@
 # systemd-fsck@.service with no time limit, and a check that never ended
 # stopped the start before any login. With the drop-in it is stopped after
 # 30 s and not tried again in that start; /boot is then absent for that start
-# and the journal says so. Integrity tests S2, S3 and S4.
+# and the journal says so. Integrity tests S2, S3 and S4. And systemd's check
+# passes over a start-up partition that stays another system's (T1619). Updates
+# test I19.
 #
 # And a start-up partition shared with Windows is read-only, and holds no
 # random seed (T1619).
@@ -205,6 +207,10 @@ config:
     done
   - install -Dm644 50-rouge-sysext-no-images.conf "%{install-root}%{indep-libdir}/systemd/sysext.conf.d/50-rouge-no-images.conf"
   - install -Dm644 50-rouge-confext-no-images.conf "%{install-root}%{indep-libdir}/systemd/confext.conf.d/50-rouge-no-images.conf"
+  # Our drop-in states the whole command: it must not outlive a change of theirs.
+  - |
+    grep -qxE 'ExecStart=(/usr)?/lib/systemd/systemd-fsck %f' "%{indep-libdir}/systemd/system/systemd-fsck@.service"
+  - install -Dm755 check-partition "%{install-root}%{libexecdir}/rouge/check-partition"
   - install -Dm644 50-rouge-fsck-limit.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-fsck@.service.d/50-rouge-fsck-limit.conf"
   - install -Dm644 50-rouge-mount-rate-limit.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-mount-rate-limit.conf"
   - install -Dm644 50-rouge-quiet-console.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-quiet-console.conf"

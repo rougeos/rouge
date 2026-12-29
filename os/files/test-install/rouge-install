@@ -2170,7 +2170,11 @@ def show_target(t):
     if left_unfinished(root) or left_there(given):
         print("An installation in these partitions did not finish; it is installed again from the beginning.")
     print(f"This installs into partitions of the disk /dev/{t['name']} and leaves the rest of it as it is:")
-    line("ERASED:", root, "the system goes here; " + ("what an installation left is erased" if root["holds"] or left_there(given) else nothing(root)))
+    line("ERASED:", root, "the system goes here; " + (
+        "what an installation left is erased" if left_unfinished(root) else
+        # Our record says so, and not what is in it: that has no mark.
+        "an installation of ours was under way on it: what that left is erased, and whatever was put there since is lost too"
+        if left_there(given) else nothing(root)))
     if not images["holds"]:
         line("ERASED:", images, f"{kind}; " + nothing(images))
     else:

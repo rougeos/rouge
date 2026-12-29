@@ -3458,7 +3458,7 @@ def t_install_beside():
              f"the next run cut between the wipe of the root's mark and its new file system: {told}\n{out.strip()[-1500:]}")
         # The root holds what that run left, with no mark: the start-up partition
         # says whose it is.
-        installs(v, "installs after the cuts", "in these partitions did not finish", "what an installation left is erased")
+        installs(v, "installs after the cuts", "in these partitions did not finish", "whatever was put there since is lost too")
 
         # The root without its mark, and nothing says whose its contents are: only
         # a person's own answer gives them up. What is ours on the start-up
@@ -3594,7 +3594,7 @@ def t_install_windows():
     follow = f"{REGISTRY}/rouge-test:follow"
     V = Verdicts({"I19": ["set up", "the question", "the other system starts after a cut", "cut before the name", "somebody else's file",
                           "installs after the cut", "starts", "an ordinary start", "the other system starts", "an older loader",
-                          "another build of the loader", "update", "a version that does not start", "back", "a withdrawn key",
+                          "another build of the loader", "a mark on both start-up partitions", "update", "a version that does not start", "back", "a withdrawn key",
                           "Windows by default: going back", "Windows by default: an update", "Windows by default: a restart",
                           "Windows on two disks", "the rest as it was"]})
     note = lambda key, good, line: V.note("I19", key, good, line)  # noqa: E731
@@ -3869,14 +3869,26 @@ def t_install_windows():
              f"{out.strip()}\n{files}\n{told}")
         _, out = v.run(f"mount -o remount,rw /efi && python3 /run/change.py {OURS} build && mount -o remount,ro /efi; sha256sum <{OURS}")
         v.poweroff()
-        bits = esp_bits()
         mm.stop()
+        # Both start-up partitions have the mark of one that was not unmounted,
+        # which systemd's check takes away: ours is checked, the other system's
+        # is passed over.
+        with open(disk, "r+b") as f:
+            for at in (1, 629):
+                f.seek(at * MIB + 0x41)
+                f.write(b"\1")
+        bits = esp_bits()
         v = mm.start()
         v.login(300)
         v.run(INSECURE)
         good, told = mounts(v)
         v.run("sleep 30; sync")
         in_use = esp_bits() == bits
+        _, checks = v.run("journalctl -b -o cat --no-pager -t systemd-fsck; systemctl list-units --all --plain --no-legend 'systemd-fsck@*'")
+        note("a mark on both start-up partitions", good and in_use and checks.count("Dirty bit is set") == 1
+             and re.search(r"part1 is another system's start-up partition: it is not checked", checks) and "/dev/nvme0n1p4: " in checks
+             and len(re.findall(r"^systemd-fsck@\S+ +loaded +active +exited", checks, re.M)) == 2,
+             f"ours is mended, and not one bit of the other system's changed: {in_use}\n{checks.strip()[-1500:]}")
         _, now = v.run(f"sha256sum <{OURS}; cmp -s {OURS} {NEW} || echo OTHER; journalctl -b -o cat --no-pager -u systemd-boot-update | tail -8")
         note("another build of the loader", bool(re.match(r"[0-9a-f]{64}", out.strip())) and out.strip()[:64] in now and "OTHER" in now
              and in_use and good, f"the same version in other bytes, before and after a start: {out.strip()}, {now.strip()}\n"

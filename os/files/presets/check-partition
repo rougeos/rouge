@@ -1,0 +1,34 @@
+#!/bin/sh
+# What systemd-fsck@.service runs here (50-rouge-fsck-limit.conf): systemd's own
+# check, which repairs what it finds, of every partition but the one that is
+# mounted at /efi. That one stays another system's (Windows, task T1619), and
+# nothing of ours repairs it: it is used read-only, and shared-efi looks before
+# it opens it.
+#
+#   check-partition DEVICE
+#
+# It is told by the mount unit that systemd's generator made for /efi, not by a
+# name or a number of its own. A computer with one start-up partition has it at
+# /boot and no such unit: all is as systemd has it, also where systemd does not
+# answer. Where there is such a unit and no answer, nothing is checked in this
+# start, as nothing says whose the partition is.
+#
+# An end without a check is a success: the unit is then active, as after a
+# check. An ExecCondition= would leave it inactive: the one start that its limit
+# allows would be used up, and its ExecStopPost= would tell of a check that did
+# not succeed.
+# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+set -u
+units=${ROUGE_TEST_UNITS:-/run/systemd/generator.late}
+if ! theirs=$(timeout 10 systemctl show -P What efi.mount); then
+    if [ -e "$units/efi.mount" ]; then
+        echo "<4>$1 is not checked in this start: systemd does not say what is mounted at /efi"
+        exit 0
+    fi
+    theirs=
+fi
+if [ -n "$theirs" ] && [ "$(readlink -f "$theirs")" = "$(readlink -f "$1")" ]; then
+    echo "$1 is another system's start-up partition: it is not checked, and never repaired, by this system"
+    exit 0
+fi
+exec "${ROUGE_TEST_FSCK:-/usr/lib/systemd/systemd-fsck}" "$1"

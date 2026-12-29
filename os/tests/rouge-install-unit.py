@@ -1830,10 +1830,12 @@ check("nothing recognised, but not empty", "recognised in it, but it is not empt
 check("where the partition is", "from 0.0 GiB on" in text and re.search(r"sdb6, 23.0 GiB, from \d+\.\d GiB on", text), text)
 t, text = question(root=LEFT, esp={"there": ["loader", ri.ESP_OURS]})
 check("the question names what is replaced on the start-up partition",
-      "but for loader, EFI/Linux/bootc" in text and "did not finish" in text, text)
+      "but for loader, EFI/Linux/bootc" in text and "did not finish" in text
+      and "the system goes here; what an installation left is erased\n" in text, text)
 _, text = question(root={"blank": False}, esp={"there": ["EFI/rouge"], "record": R_ID})
 check("  also where only the start-up partition still says so", "did not finish" in text and "stop here" not in text
-      and "the system goes here; what an installation left is erased" in text and "but for EFI/rouge, which an earlier" in text, text)
+      and "the system goes here; an installation of ours was under way on it: what that left is erased, and whatever was put there "
+      "since is lost too" in text and "but for EFI/rouge, which an earlier" in text, text)
 _, text = question(esp={"there": ["loader", ri.ESP_OURS]})
 check("beside an empty root, it says that a system may still start from there",
       "a system that starts from loader, EFI/Linux/bootc is replaced; if one still in use starts from this partition, stop here\n"
