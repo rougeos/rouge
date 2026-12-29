@@ -9,7 +9,7 @@ import os
 import socket
 import time
 
-SECONDS = (8, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (13, 8)  # pixman and gles on a hosted runner, as the check prints them
 
 W, H, X, Y = 300, 200, 40, 30
 TINT = 0xD6
@@ -98,7 +98,9 @@ def step(hc, renderer, target, work):
         do("material layer:glass tint 96", paint)
         dark = screen()
         do("material layer:glass tint 0", "material layer:glass commit")
+        before = blurs()
         app("repaint xrgb fff0f0f0")
+        assert hc.wait_for(lambda: blurs() > before, 5)
         do("material layer:glass tint 96", "material layer:glass commit")
         got = screen()
         do(paint)
