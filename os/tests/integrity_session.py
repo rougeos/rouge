@@ -1934,7 +1934,7 @@ except (ValueError, KeyError, TypeError):
     record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
     record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
-    ok24 = verdict(checks24, lost and len(checks24) < 12) if lost else all(checks24.values()) and len(checks24) == 12
+    ok24 = verdict(checks24, lost and len(checks24) < 14) if lost else all(checks24.values()) and len(checks24) == 14
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
