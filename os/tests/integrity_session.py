@@ -2130,8 +2130,10 @@ def t_two_desktops():
         return now == {user}
 
     def picks(f, user):
-        """USER, at the sign-in screen: the first of the list from the left, or the one after them."""
-        typed(f, ["left", "left", *(["right"] if user == b else [])])
+        """USER, at the sign-in screen: its list is in the order of `rouge-accounts list` and does not go
+        round, so to its left end and right from there. (A machine with a developer's key has a third account.)"""
+        names = [u["user"] for u in json.loads(v.run("rouge-accounts list", check=True)[1])["users"]]
+        typed(f, ["left"] * len(names) + ["right"] * names.index(user))
         time.sleep(0.5)
         keep(f, f"{user}-picked")
 

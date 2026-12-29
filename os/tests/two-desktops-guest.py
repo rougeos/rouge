@@ -129,6 +129,9 @@ def setup(*people):
         with open(f"/usr/lib/systemd/system/{unit}") as f:
             real = [x.strip() for x in f if x.startswith("ExecStart=")]
         g.drop_in(unit, "90-g45", f"[Service]\nExecStart=\n{real[0]} --control\n")
+    # The TEST image opens its dev apps in every new session, late on a slow machine and over
+    # the window by which a desktop is known here. A product image has no such unit.
+    p.sh("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service")
     g.drop_in("rouge-accounts.service", "g45", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
     # Nobody is signed in: a planned stop of the service signs everybody out.
     p.sh("systemctl restart rouge-accounts")
@@ -159,7 +162,8 @@ def signed_in(user, color):
     color, by which their desktop is known on the screen."""
     is_open = p.wait(lambda: p.front() == tty(user) and stage(user) == "open", 40)
     p.check(f"{user} signs in, and their own desktop is in front and open", is_open,
-            f"{p.where()} {control(user, 'lock_state')} {[x for _, x in lines(SCREEN)[-6:]]}")
+            f"{p.where()} {control(user, 'lock_state')} {[x for _, x in lines(SCREEN)[-6:]]} "
+            + p.out("journalctl -b -u rouge-accounts -o cat --no-pager | tail -6"))
     word = says(user, "the account service: open")[1]
     p.check(f"{user}'s desktop has opened by the account service's word, and there is no file for it",
             word is not None and not os.path.exists(f"/run/rouge-session/{user}.permit"), word)
