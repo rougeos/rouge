@@ -110,9 +110,10 @@ impl Comp {
         if self.space.is_in_sight(&root) {
             self.end_menus_on(self.window_screen(&root), "a window is minimized");
             for o in &its {
-                self.window_leaves(o);
+                self.window_is_put_away(o);
             }
             self.picture_window(&root);
+            self.goes_to_dock(&root, &its);
         }
         set_before(&root, Some((before, self.activation.presses.number())));
         self.send_away(&root, &its, MINIMIZED);
@@ -144,6 +145,9 @@ impl Comp {
                     self.leaving.is_back(tl.wl_surface());
                 }
                 self.window_enters(o);
+            }
+            if !is_behind {
+                self.comes_from_dock(&root, &its);
             }
         }
         self.minimized_changed();

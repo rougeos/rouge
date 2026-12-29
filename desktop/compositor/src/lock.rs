@@ -1331,6 +1331,7 @@ impl Comp {
         self.activation.forget();
         self.leaving.forget();
         self.entering.forget();
+        self.ways.forget();
         // The keyboard and the pointer.
         self.keyboard_to_nobody();
         self.focus_return = had;
