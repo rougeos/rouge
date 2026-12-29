@@ -115,6 +115,7 @@ mod lock_program;
 mod align;
 mod material;
 mod shape;
+mod shares;
 mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
@@ -502,6 +503,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 tracing::warn!("dispatching clients: {e}");
             }
             state.clients_left();
+            state.look_at_all();
             Ok(PostAction::Continue)
         })
         .map_err(|e| e.to_string())?;

@@ -1,0 +1,358 @@
+//! What an app may have here at once (T109; README, "What an app may have").
+//!
+//! What an app makes is memory of ours, and what it shows is walked in every pass. Each kind has its
+//! limit, and the limits are of the app: of all its connections, its processes and its sandboxes
+//! together (`clients::Key`). They stand far above what real apps have (README, with what was
+//! counted). An app that goes past one is ended with the protocol's error for it, and a line in the
+//! log says which. The desktop's own pieces have no limit.
+//!
+//! - **Objects, surfaces, windows** are counted by looking, and not as they are made: what the
+//!   library has of an app is the truth, whatever way an object came and went. An app is looked at
+//!   after `LOOK` requests, or half as many as it had objects, so a look costs each request the
+//!   same however many there are; and everyone is every `ALL`, for what comes by no request of ours.
+//! - **Commits that wait** for a parent's, or behind one that is held, are each a copy of all that a
+//!   surface has.
+//! - **A region's rectangles** past a limit are not taken, and nobody is ended: a window of an odd
+//!   shape, as an X11 program may have, has one for each of its rows.
+//! - **Pictures** in shared memory are copied to the graphics card's memory, or to ours.
+
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
+    },
+    time::{Duration, Instant},
+};
+
+use smithay::{
+    backend::renderer::utils::with_renderer_surface_state,
+    reexports::wayland_server::{Client, Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
+    wayland::{
+        compositor::with_states,
+        shm::with_buffer_contents,
+    },
+};
+
+use crate::{
+    clients::Peer,
+    state::{ClientState, Comp},
+    test_hooks::{self, Hook},
+};
+
+/// Everything an app has made and not destroyed, of every kind.
+const OBJECTS: u32 = 65_536;
+const SURFACES: u32 = 8_192;
+/// Windows, and what opens from them.
+const WINDOWS: u32 = 2_048;
+/// Commits that are not taken in yet.
+const WAITS: u32 = 4_096;
+/// A region's rectangles, and those of all of an app's regions.
+const RECTS: u32 = 4_096;
+const RECTS_IN_ALL: u32 = 262_144;
+/// The bytes of the pictures its surfaces show from shared memory: this, or a quarter of what the
+/// computer has.
+const PICTURES: u64 = 2 << 30;
+
+const LOOK: u32 = 1_024;
+const ALL: Duration = Duration::from_secs(10);
+
+/// What one app has, as far as it is counted as it comes.
+#[derive(Debug, Default)]
+pub struct Share {
+    /// Requests since it was last looked at, and after how many it is again.
+    asked: AtomicU32,
+    due: AtomicU32,
+    waits: AtomicU32,
+    rects: AtomicU32,
+    pictures: AtomicU64,
+    /// The most of each it was seen with.
+    most: [AtomicU32; 3],
+    most_waits: AtomicU32,
+    most_pictures: AtomicU64,
+    most_rects: AtomicU32,
+    /// The log says that a region's rectangles were not all taken.
+    told: AtomicBool,
+}
+
+/// A surface's part of it, with the surface.
+#[derive(Debug)]
+struct Part {
+    share: Arc<Share>,
+    waits: AtomicU32,
+    pictures: AtomicU64,
+}
+
+/// What the library has of an app now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Has {
+    objects: u32,
+    surfaces: u32,
+    windows: u32,
+}
+
+impl Has {
+    fn add(&mut self, interface: &str) {
+        self.objects += 1;
+        match interface {
+            "wl_surface" => self.surfaces += 1,
+            "xdg_surface" | "zwlr_layer_surface_v1" => self.windows += 1,
+            _ => {}
+        }
+    }
+
+    /// Which limit it is past, as the log and the app are told.
+    fn too_many(self) -> Option<String> {
+        [(self.windows, WINDOWS, "windows"), (self.surfaces, SURFACES, "surfaces"), (self.objects, OBJECTS, "objects")]
+            .into_iter()
+            .find(|(n, most, _)| n > most)
+            .map(|(_, most, what)| format!("it has more than {most} {what}"))
+    }
+
+    /// After how many requests it is looked at again.
+    fn next(self) -> u32 {
+        LOOK.max(self.objects / 2)
+    }
+}
+
+impl Share {
+    /// One more request; whether it is time to look.
+    fn is_due(&self) -> bool {
+        self.asked.fetch_add(1, Relaxed) + 1 >= self.due.load(Relaxed).max(LOOK)
+    }
+
+    fn seen(&self, has: Has) {
+        self.asked.store(0, Relaxed);
+        self.due.store(has.next(), Relaxed);
+        for (most, n) in self.most.iter().zip([has.objects, has.surfaces, has.windows]) {
+            most.fetch_max(n, Relaxed);
+        }
+    }
+
+    /// Whether one more rectangle is taken, for a region that has `of_region`.
+    fn takes_rect(&self, of_region: u32) -> bool {
+        let is_room = of_region < RECTS && self.rects.load(Relaxed) < RECTS_IN_ALL;
+        if is_room {
+            self.most_rects.fetch_max(self.rects.fetch_add(1, Relaxed) + 1, Relaxed);
+        }
+        is_room
+    }
+}
+
+/// The regions that have a rectangle, how many, and whose they are.
+#[derive(Default)]
+pub struct Regions(HashMap<ObjectId, (u32, Arc<Share>)>);
+
+impl Regions {
+    pub fn gone(&mut self, region: &ObjectId) {
+        if let Some((n, share)) = self.0.remove(region) {
+            share.rects.fetch_sub(n, Relaxed);
+        }
+    }
+}
+
+fn peer_of(client: &Client) -> Option<&Arc<Peer>> {
+    client.get_data::<ClientState>()?.peer.as_ref()
+}
+
+/// The most bytes of pictures, of a computer with `memory`.
+fn pictures_most(memory: u64) -> u64 {
+    PICTURES.min(memory / 4)
+}
+
+/// That for this computer, or what the check says.
+fn pictures_here() -> u64 {
+    static MOST: OnceLock<u64> = OnceLock::new();
+    *MOST.get_or_init(|| test_hooks::parsed::<u64>(Hook::PicturesMb).map_or_else(|| pictures_most(memory()), |mb| mb << 20))
+}
+
+/// What the computer has.
+fn memory() -> u64 {
+    // SAFETY: plain questions about the system.
+    let (pages, size) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
+    u64::try_from(pages).unwrap_or(0).saturating_mul(u64::try_from(size).unwrap_or(0))
+}
+
+/// The bytes a surface's picture takes with us: none for one of the graphics card's.
+fn picture_bytes(surface: &WlSurface) -> u64 {
+    let buffer = with_renderer_surface_state(surface, |s| s.buffer().cloned()).flatten();
+    let bytes = buffer.and_then(|b| with_buffer_contents(&b, |_, _, d| d.stride.max(0) as u64 * d.height.max(0) as u64).ok());
+    bytes.unwrap_or(0)
+}
+
+impl Comp {
+    /// After each request that comes to us.
+    pub fn asked(&mut self, client: &Client) {
+        let Some(peer) = peer_of(client) else { return };
+        if peer.share.is_due() {
+            let peer = peer.clone();
+            self.look_at(&peer);
+        }
+    }
+
+    /// At the end of a turn of the clients'.
+    pub fn look_at_all(&mut self) {
+        if self.shares_looked.elapsed() < ALL {
+            return;
+        }
+        self.shares_looked = Instant::now();
+        for peer in self.peers.all() {
+            self.look_at(&peer);
+        }
+    }
+
+    fn look_at(&mut self, peer: &Arc<Peer>) {
+        let mut has = Has::default();
+        for id in self.connections_of(peer) {
+            let _ = self.dh.backend_handle().with_all_objects_for(id, |o| has.add(o.interface().name));
+        }
+        peer.share.seen(has);
+        if let Some(why) = has.too_many() {
+            self.end_app(peer, &why);
+        }
+    }
+
+    /// Ends every connection of an app that has gone past a limit.
+    fn end_app(&mut self, peer: &Arc<Peer>, why: &str) {
+        tracing::warn!("{peer}: {why}: disconnected");
+        for id in self.connections_of(peer) {
+            crate::clients::end(self, &id, why);
+        }
+    }
+
+    /// Whether a region takes one more rectangle.
+    pub fn region_takes(&mut self, client: &Client, region: ObjectId) -> bool {
+        let Some(peer) = peer_of(client) else { return true };
+        let (n, share) = self.regions.0.entry(region).or_insert_with(|| (0, peer.share.clone()));
+        if share.takes_rect(*n) {
+            *n += 1;
+            return true;
+        }
+        if !share.told.swap(true, Relaxed) {
+            tracing::warn!("{peer}: a region with more than {RECTS} rectangles, or more than {RECTS_IN_ALL} in all: the rest is not taken");
+        }
+        false
+    }
+
+    /// A surface is made.
+    pub fn surface_counts(&self, surface: &WlSurface) {
+        let Some(share) = surface.client().and_then(|c| peer_of(&c).map(|p| p.share.clone())) else { return };
+        with_states(surface, |s| s.data_map.insert_if_missing_threadsafe(|| Part { share, waits: AtomicU32::new(0), pictures: AtomicU64::new(0) }));
+    }
+
+    /// Before a surface's commit: it may wait, until `commit_taken`.
+    pub fn commit_asked(&mut self, surface: &WlSurface) {
+        let waits = part(surface, |p| {
+            p.waits.fetch_add(1, Relaxed);
+            let waits = p.share.waits.fetch_add(1, Relaxed) + 1;
+            p.share.most_waits.fetch_max(waits, Relaxed);
+            waits
+        });
+        if waits.is_some_and(|n| n > WAITS)
+            && let Some(peer) = surface.client().and_then(|c| peer_of(&c).cloned())
+        {
+            self.end_app(&peer, &format!("more than {WAITS} of its commits wait"));
+        }
+    }
+
+    /// A surface's commit is taken in, with all that waited before it.
+    pub fn commit_taken(&mut self, surface: &WlSurface) {
+        let bytes = picture_bytes(surface);
+        let all = part(surface, |p| {
+            p.share.waits.fetch_sub(p.waits.swap(0, Relaxed), Relaxed);
+            let was = p.pictures.swap(bytes, Relaxed);
+            let all = p.share.pictures.fetch_add(bytes.wrapping_sub(was), Relaxed).wrapping_add(bytes.wrapping_sub(was));
+            p.share.most_pictures.fetch_max(all, Relaxed);
+            all
+        });
+        let most = pictures_here();
+        if bytes > 0
+            && all.is_some_and(|all| all > most)
+            && let Some(peer) = surface.client().and_then(|c| peer_of(&c).cloned())
+        {
+            self.end_app(&peer, &format!("its pictures in shared memory come to more than {} MB", most >> 20));
+        }
+    }
+
+    /// The surface has gone, by its request or with its client.
+    pub fn surface_uncounts(&self, surface: &WlSurface) {
+        part(surface, |p| {
+            p.share.waits.fetch_sub(p.waits.swap(0, Relaxed), Relaxed);
+            p.share.pictures.fetch_sub(p.pictures.swap(0, Relaxed), Relaxed);
+        });
+    }
+
+    /// For the check, and for what real apps have: each app's numbers.
+    pub fn shares_report(&mut self) -> serde_json::Value {
+        let peers = self.peers.all();
+        peers.iter().for_each(|p| self.look_at(p));
+        let of = |p: &Arc<Peer>| {
+            let s = &p.share;
+            let [objects, surfaces, windows] = [0, 1, 2].map(|i| s.most[i].load(Relaxed));
+            serde_json::json!({
+                "who": p.to_string(), "waits": s.waits.load(Relaxed), "rects": s.rects.load(Relaxed), "pictures": s.pictures.load(Relaxed),
+                "most": {"objects": objects, "surfaces": surfaces, "windows": windows, "waits": s.most_waits.load(Relaxed), "rects": s.most_rects.load(Relaxed), "pictures": s.most_pictures.load(Relaxed)},
+            })
+        };
+        peers.iter().map(of).collect()
+    }
+}
+
+fn part<T>(surface: &WlSurface, f: impl FnOnce(&Part) -> T) -> Option<T> {
+    with_states(surface, |s| s.data_map.get::<Part>().map(f))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_limit_that_is_passed_is_named() {
+        let has = |objects, surfaces, windows| Has { objects, surfaces, windows }.too_many();
+        assert_eq!(has(OBJECTS, SURFACES, WINDOWS), None, "as many as there may be");
+        assert!(has(OBJECTS + 1, 0, 0).unwrap().contains("objects"));
+        assert!(has(OBJECTS + 1, SURFACES + 1, 0).unwrap().contains("surfaces"));
+        assert!(has(OBJECTS + 1, SURFACES + 1, WINDOWS + 1).unwrap().contains("windows"));
+    }
+
+    #[test]
+    fn what_is_a_window_and_what_is_not() {
+        let mut has = Has::default();
+        ["wl_surface", "xdg_surface", "xdg_toplevel", "wl_surface", "zwlr_layer_surface_v1", "wl_callback"].map(|i| has.add(i));
+        assert_eq!(has, Has { objects: 6, surfaces: 2, windows: 2 });
+    }
+
+    /// A look goes over every object: it comes the later the more there are, and never so late that
+    /// many more than the limit are made between two.
+    #[test]
+    fn a_look_costs_a_request_the_same() {
+        let share = Share::default();
+        assert_eq!((1..=LOOK).filter(|_| share.is_due()).count(), 1);
+        share.seen(Has { objects: 40_000, ..Has::default() });
+        assert_eq!((1..20_000).filter(|_| share.is_due()).count(), 0);
+        assert!(share.is_due());
+        share.seen(Has { objects: 3, ..Has::default() });
+        assert_eq!((1..LOOK).filter(|_| share.is_due()).count(), 0);
+        assert!(share.is_due());
+        assert!(Has { objects: OBJECTS, ..Has::default() }.next() <= OBJECTS / 2);
+    }
+
+    #[test]
+    fn a_region_is_full_and_so_is_an_app() {
+        let share = Arc::new(Share::default());
+        assert!(share.takes_rect(RECTS - 1));
+        assert!(!share.takes_rect(RECTS));
+        assert_eq!(share.rects.load(Relaxed), 1, "one not taken is not counted");
+        share.rects.store(RECTS_IN_ALL, Relaxed);
+        assert!(!share.takes_rect(0));
+        share.rects.store(7, Relaxed);
+        share.rects.fetch_sub(7, Relaxed);
+        assert!(share.takes_rect(0), "room again once a region has gone");
+    }
+
+    #[test]
+    fn a_small_computer_has_less_room_for_pictures() {
+        assert_eq!(pictures_most(4 << 30), 1 << 30);
+        assert_eq!(pictures_most(64 << 30), PICTURES);
+    }
+}

@@ -229,6 +229,8 @@ enum Request {
     Leaving,
     /// The small pictures of the minimized windows (pictures.rs): their sizes, and what they cost.
     WindowPictures,
+    /// What each app has here, and the most it had (shares.rs).
+    Shares,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
     /// The windows on their way in (entering.rs).
@@ -1109,6 +1111,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::Shares => json!({"ok": true, "shares": state.shares_report()}),
         Request::WindowPictures => json!({"ok": true, "window_pictures": state.window_pictures.report()}),
         Request::Entering => json!({"ok": true, "entering": state.entering.report()}),
         Request::HoldEntering { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),

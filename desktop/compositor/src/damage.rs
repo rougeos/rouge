@@ -25,7 +25,7 @@ use smithay::{
     },
     reexports::wayland_server::{Resource, protocol::wl_surface::WlSurface},
     utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Transform, user_data::UserDataMap},
-    wayland::compositor::{Damage, RectangleKind, RegionAttributes, SurfaceAttributes, TraversalAction, is_sync_subsurface, with_surface_tree_upward},
+    wayland::compositor::{Damage, RectangleKind, RegionAttributes, SurfaceAttributes, TraversalAction, is_sync_subsurface, with_states, with_surface_tree_upward},
 };
 
 use crate::{
@@ -36,6 +36,9 @@ use crate::{
 
 /// The most rectangles kept of each of a surface's lists.
 pub const PIECES_MAX: usize = 64;
+
+/// The most rectangles of damage kept before the commit.
+const ASKED_MAX: usize = 1024;
 
 /// The most rectangles of damage in a frame for all of an app's surfaces.
 pub const APP_MAX: usize = 256;
@@ -238,6 +241,18 @@ where
             _ => {}
         }
     }
+}
+
+/// Bounds what a surface has asked to be drawn again before its next commit, at each request of it:
+/// a list that no commit takes would grow without end. (`bound` cuts it further, at the commit.)
+pub fn bound_asked(surface: &WlSurface) {
+    with_states(surface, |states| {
+        let mut attrs = states.cached_state.get::<SurfaceAttributes>();
+        let damage = &mut attrs.pending().damage;
+        if damage.len() > ASKED_MAX {
+            *damage = boxes(damage);
+        }
+    });
 }
 
 /// Bounds the damage and the opaque regions of the surfaces a commit of `surface` applies: its
