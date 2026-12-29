@@ -55,6 +55,7 @@ The target is for those two users only. A person's session has its sound already
 - **Outputs only.** For those two users WirePlumber also reads `/usr/share/rouge/voice/wireplumber`: no recording side of a sound card, no camera, no Bluetooth, nothing remembered from one start to the next.
 - **Level.** Every output starts at 60 % and not muted: `device.routes.default-sink-volume` in `os/files/session/voice/90-rouge-voice.conf` (the cube of the figure that the controls show).
 - **The compositor's end.** The units of both screens stop the target when their compositor ends, however it ends.
+- The sockets listen as soon as the target has started. The voice's first answer takes longer, as its server starts then: 0.7 to 0.8 s on a 4-processor x86_64 virtual machine, 1.6 to 1.9 s with every processor busy (G50 prints both). Not measured on arm64.
 - Stopping the target returns before its members have ended. A start that comes meanwhile wins.
 - The level is an image setting that nobody at the screen changes for good. It is for hearing the reader, and has not been listened to on real hardware.
 
