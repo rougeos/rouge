@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T10:59Z
+updated: 2026-12-29T11:07Z
 ---
 
 ## Goal
@@ -42,3 +42,5 @@ The copy shares on disk what is the same, so it takes little room. That is to be
 - 2026-12-29T10:59Z Files checks every migration through version 7 in one transaction. Version 7 adds a column and a table, so the default copy rule applies. The Linux entry now explains low space or the need for a newer version in a window that will not be restored. Warmup alone draws no window.
   - The local type check and bundle passed. Of 167 launch and window tests, 148 passed locally and 19 need the Linux or native setup. Added a Linux trial with a failed copy, a later successful upgrade and a rollback with a readable previous copy.
 - 2026-12-29T10:59Z Signed 9092d9c2af on kit/t2554-files is directly above 52e08f8bc3. Both Files catalogs have all 133 messages, and the six structure checks passed. Running the Files start and restore checks on both Linux architectures.
+- 2026-12-29T11:04Z The combined Files tree at f2243c7556 builds with the disk service and all 151 messages in both catalogs. Kit accepted that tree for desktop 72. The hosted trials of startup on 9092d9c2af are 52506123169 and 52506133301.
+- 2026-12-29T11:07Z Both hosted runs passed 167 launch and window tests each. The new trial then showed Home on both. A local worker probe confirmed the simulated disk error reached the launcher alone. A CommonJS preload produced ENOSPC in the database worker. Signed 65d2a9cf16 changes the test only, on top of the combined Files tree. Rerunning with disk checks included.

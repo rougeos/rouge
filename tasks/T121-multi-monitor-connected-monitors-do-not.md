@@ -2,10 +2,11 @@
 id: T121
 title: Multi-monitor: connected monitors do not flash when another is plugged in (D171)
 status: in-progress
-owner: t121-hotplug
+owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T10:39Z
+updated: 2026-12-29T11:06Z
+blocked: T985: the trial with two real screens on the test machine
 ---
 
 ## Goal
@@ -32,3 +33,11 @@ Open points are Q166. Created by the OS coordinator from the owner's message; th
 - 2026-12-29T10:36Z assigned: t121-hotplug
 - 2026-12-29T10:38Z started
 - 2026-12-29T10:39Z The second-screen path exists (T985, behind ROUGE_COMPOSITOR_SCREENS=all, off in the image). Added a kernel-side check to test/screens-check.py (first CRTC never switched, at most 1 refresh missed). Trial with two faults on both processors: desktop run 52502908440.
+- 2026-12-29T11:06Z Held by desktop/compositor/test/screens-check.py on kit/t121-hotplug, no change to the compositor needed.
+  - Run 52505513963, arm64 and x86_64: clean 100 PASS, 0 FAIL, twice each; a full off/on put back on a hotplug turns the mode-set lines red (30), a 100 ms hold turns the missed-refresh lines red (26 and 27).
+  - Not shown: real drivers and monitors (listed in docs/proposals/several-screens.md, section 5). The image still has the several-screens switch off.
+- 2026-12-29T11:06Z Read by the coordinator and taken for the 72nd build (kit/t121-hotplug, 1cb78db948).
+  - On a virtual card the first monitor is left alone when a second one comes, goes or changes its scale: it is never switched off, and it misses at most one refresh. The compositor needed no change; the check now holds it.
+  - Left: the same on real monitors and drivers. It belongs to the trial with two real screens that T985 waits for, and several screens stay switched off in the image until then.
+- 2026-12-29T11:06Z assigned: kit-coordinator
+- 2026-12-29T11:06Z blocked: T985: the trial with two real screens on the test machine

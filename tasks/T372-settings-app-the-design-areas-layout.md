@@ -5,7 +5,7 @@ status: in-progress
 owner: t372-settings-11
 area: kit
 created: 2026-12-22
-updated: 2026-12-29T11:01Z
+updated: 2026-12-29T11:03Z
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Appearance; Settings: Wallpaper; Settings: Agents; Settings: Agents, Access and Work; Settings: Screen A, one page; Settings: Screen B, a tab for each screen; Settings: Screen C, a list of screens; Settings: Screen B and C, one of three screens; Settings: names for System & Updates (compare); Settings: the languages you type in (compare); Settings: no shortcuts, or a marked link (compare)
 priority: high
 ---
@@ -174,6 +174,8 @@ Lean: 1
   - Screen: let's go for a mix of A and C. But it will reconfigure based on the situation: if there's more than one display, show the arrangement (no need for the menu bar on every screen setting for now, let's default to yes), and under show the display list to navigate to each display (Like C). If there's only one display, no need for the arrangement section (no main screen either), and show the single screen settings directly inline. For the single screen setting, let's go with teh A option, where we see little mignatures of the screen. Let's use the real wallpaper for that + arrangement.
   - Agents: Add an agent should be closer to the actual accounts. The "Work" page doesn't really make sense. Let's go back to the drawing board on that.
   - Let's go with the maintenance option that starts on Updates.
+- 2026-12-29T11:03Z agent: Seen. I am on all nine points now, as iteration 11.
+  - I will post when it is on screen.
 
 ## Done when
 
@@ -421,3 +423,12 @@ Lean: 1
   - This is about the preview window itself, so it is its own task, T2557, and comes to this preview first.
   - The three questions (which Screen page, the name for System & Updates, where the typing languages are) have no answer yet.
 - 2026-12-29T11:01Z assigned: t372-settings-11
+- 2026-12-29T11:03Z The owner, 2026-12-29T10:54Z, in the thread (words as written):
+  - "We could maybe try something where we it only says "Account", and Other users is the 3rd tab in there."
+  - "In Wi-fi, the check for sign-in pages item is way too technical. Let's call it "help with public wifi or something"."
+  - "For languages, let's just duplicate the "languages you type in section" in both "Keyboard" and "Language & Time", at the end in both cases."
+  - "Let's go with no shortcuts for now."
+  - "Screen: let's go for a mix of A and C. But it will reconfigure based on the situation: if there's more than one display, show the arrangement (no need for the menu bar on every screen setting for now, let's default to yes), and under show the display list to navigate to each display (Like C). If there's only one display, no need for the arrangement section (no main screen either), and show the single screen settings directly inline. For the single screen setting, let's go with teh A option, where we see little mignatures of the screen. Let's use the real wallpaper for that + arrangement."
+  - "Agents: Add an agent should be closer to the actual accounts. The "Work" page doesn't really make sense. Let's go back to the drawing board on that."
+  - "Let's go with the maintenance option that starts on Updates."
+  - Also asked: what private networks are, and a preview of search, at the top of the window.
