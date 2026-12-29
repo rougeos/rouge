@@ -8,7 +8,8 @@ client as the piece); here is the program:
 - a further Tab moves the selection, a press on an app brings it, and the release leaves no row;
 - a tap shows none;
 - how long after the Tab the row is on the screen, over several times (MEASURE);
-- the desktop shows blurred behind it, and with the compositor's blur off it is opaque.
+- the desktop shows blurred behind it, and with the compositor's blur off it is opaque;
+- a screen reader is told that its apps are showing while it is seen (T2524).
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py), so the compositor's binary as
 there: without one all of it is UNJUDGED, except where the workflow requires one. Linux:
@@ -16,15 +17,16 @@ there: without one all of it is UNJUDGED, except where the workflow requires one
     python3 apps/shell-switcher/test/switcher.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, subprocess, sys, time
+import os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-from launcher import BUNDLE, Desktop, blur_behind, find  # noqa: E402
+from launcher import BUNDLE, SHOWING, Desktop, assistive, blur_behind, find  # noqa: E402
 
 META, TAB = 125, 15
 TIMES = 20
@@ -120,6 +122,45 @@ def run(desktop):
         is_blurred, how = blur_behind(desktop, "switcher", [x, y, w, h, 18], (x, top), 8)
         check("switcher.desktop-blurred-behind", is_behind and is_blurred, {"window": behind, **how})
         desktop.key(META, "release")
+
+        assistive(True)
+        try:
+            reader = Client(desktop.pid())
+            names = {"one", "two", "three", "behind"}
+
+            def row():
+                """The apps in the row's surface, each path with its name and whether it is told as showing. All of
+                the program's surfaces have one name there, and the menu bar's names the app in front."""
+                surfaces = []
+                for n in reader.walk():
+                    if n["depth"] == 1:
+                        surfaces.append([])
+                    if n["depth"] > 0:
+                        surfaces[-1].append(n)
+                of = next((s for s in surfaces if any(n["name"] == "Switch Apps" for n in s)), [])
+                return {n["path"]: (n["name"], SHOWING in n["states"]) for n in of if n["name"] in names}
+
+            showing = lambda: {name for name, is_showing in row().values() if is_showing}
+            before = showing()
+            with reader.events() as events:
+                desktop.key(META, "press")
+                desktop.key(TAB)
+                wait_for(lambda: now()["shown"], 5, 0.01)
+                wait_for(lambda: showing() == names, 5)
+                apps = row()
+                desktop.key(META, "release")
+                gone = wait_for(lambda: not showing(), 5)
+            while_seen = {name for name, is_showing in apps.values() if is_showing}
+            # What each app is told, in order: showing as it comes on the screen and not as it goes, and no more
+            # after that, though the program still has the row for a moment.
+            told = {name: "" for name, _ in apps.values()}
+            for path, value in re.findall(r"^(\S+): \S+ \('showing', ([01]),", "\n".join(events.lines), re.M):
+                if path in apps:
+                    told[apps[path][0]] += value
+            is_heard = before == set() and while_seen == names and told == dict.fromkeys(names, "10") and gone
+            check("switcher.heard", is_heard, f"told to be showing before it, while it is seen, of each as it comes and goes, and none after: {before}, {while_seen}, {told}, {gone}")
+        finally:
+            assistive(False)
     finally:
         for window in opened:
             window.close()
