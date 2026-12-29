@@ -85,6 +85,37 @@ pub fn second(fd: BorrowedFd<'_>, owners: Option<&OwnedFd>) -> io::Result<OwnedF
     given(unsafe { libc::syscall(SYS_OPEN_TREE_ATTR, fd.as_raw_fd(), c"".as_ptr(), flags, &how, size_of_val(&how)) })
 }
 
+/// The same folder once more, open to read, as this user: FAT and exFAT let nobody but whose
+/// the files are into it, and root has no right here to pass that by. (`syncfs` takes no
+/// descriptor that only names a folder.)
+pub fn folder_as(of: BorrowedFd<'_>, uid: u32) -> io::Result<OwnedFd> {
+    // SAFETY: a number. It changes for which user files are opened, and nothing else.
+    let before = unsafe { libc::setfsuid(uid) };
+    let end = folder(of, ".", true);
+    // SAFETY: as above.
+    unsafe { libc::setfsuid(before as u32) };
+    end
+}
+
+/// The file system of what is open writes out what it holds, and no other one.
+pub fn write_out(fd: BorrowedFd<'_>) -> io::Result<()> {
+    // SAFETY: a call about a descriptor that is open.
+    done(unsafe { libc::syncfs(fd.as_raw_fd()) }.into()).map(drop)
+}
+
+/// Waits this long, or until the other end has said all that it has to say, or has gone.
+pub fn is_over(call: BorrowedFd<'_>, milliseconds: i32) -> bool {
+    let mut end = libc::pollfd { fd: call.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    loop {
+        // SAFETY: one record.
+        match unsafe { libc::poll(&mut end, 1, milliseconds) } {
+            // Something came between: the wait begins again.
+            -1 if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted => {}
+            end => return end != 0,
+        }
+    }
+}
+
 /// Puts it into a folder.
 pub fn put(mount: BorrowedFd<'_>, folder: BorrowedFd<'_>) -> io::Result<()> {
     let flags = MOVE_MOUNT_F_EMPTY_PATH | MOVE_MOUNT_T_EMPTY_PATH;
