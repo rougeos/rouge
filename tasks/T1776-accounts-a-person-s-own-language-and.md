@@ -5,7 +5,7 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-27T16:15Z
+updated: 2026-12-29T03:31Z
 blocked: Only the sign-in screen's own keyboard is left (item 2). It can be seen once that screen has a field to type in, which is the desktop's next piece of it (T1276).
 parent: T863
 ---
@@ -64,3 +64,4 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
   - Left: the sign-in screen's own keyboard, seen on an image. The test does not check it, and the desktop's sign-in screen comes with its thirty-seventh build.
 - 2026-12-27T05:37Z blocked: The thirty-seventh desktop: with it the sign-in screen on an image is Kit's own, and its keyboard can be seen there (item 2). Everything else is on main.
 - 2026-12-27T16:15Z blocked: Only the sign-in screen's own keyboard is left (item 2). It can be seen once that screen has a field to type in, which is the desktop's next piece of it (T1276).
+- 2026-12-29T03:31Z The sign-in screen has its field for the password now, so the last item can be judged: that screen types with the computer's keyboard. It goes to whoever works on the sign-in screen's tests next.

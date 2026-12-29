@@ -5,7 +5,7 @@ status: in-progress
 owner: t1888-crashes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:37Z
+updated: 2026-12-29T03:31Z
 blocked: On main with the thirteenth. Left: the check on an image for people that carries the session, which waits for the sign-in screen (T1276)
 parent: T1915
 ---
@@ -35,3 +35,4 @@ It moves files and names and changes no behaviour. It starts when the sessions' 
 - 2026-12-27T18:37Z checked: The test and development images behave as before: a full run is green and read
 - 2026-12-27T18:37Z unblocked
 - 2026-12-27T18:37Z blocked: On main with the thirteenth. Left: the check on an image for people that carries the session, which waits for the sign-in screen (T1276)
+- 2026-12-29T03:31Z The sign-in screen is on main, so the wait is over. Left: the check on a trial image for people that carries the session.

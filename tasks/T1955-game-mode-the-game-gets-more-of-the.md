@@ -5,7 +5,7 @@ status: done
 owner: t274-smooth
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:37Z
+updated: 2026-12-29T03:18Z
 parent: T274
 ---
 
@@ -57,6 +57,8 @@ This task is the base's half: the game's share of the processor, the memory and 
 - 2026-12-27T18:37Z checked: Other programs get less while it is on, and everything is as before when it ends, also when the game or the desktop crashes
 - 2026-12-27T18:37Z checked: Preparing an update waits while it is on
 - 2026-12-27T18:37Z done
+- 2026-12-29T03:18Z For the desktop's half (T1961): an X11 game comes to the compositor from its X server's unit. Its own scope is found by the name: `rouge-x11@K.service` belongs to `app-flatpak-K.scope` (os/docs/x11-apps.md).
+  - To do on our side, small: the game's X server gets the same share as the game.
 
 ## Result
 

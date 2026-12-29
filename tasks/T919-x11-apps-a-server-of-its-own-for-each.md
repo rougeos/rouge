@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T23:09Z
+updated: 2026-12-29T03:19Z
 blocked: On main, in the test images. Left: memory and start time on the test PC with the new image, and the folder of its sockets on the list of what no app is ever given, which waits for T527.
 parent: T346
 ---
@@ -66,3 +66,5 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T23:09Z reworded item 1 of 'Done when'; it was: The program is an element of the image, pinned, unpatched, with its licence; its size and what it links are written
 - 2026-12-26T23:09Z The program is 5.9 MB and links the C library and the small libraries of the X protocol (xcb), all from the base. Xwayland beside it is 2.6 MB.
 - 2026-12-26T23:09Z checked: The program is an element of the image, pinned, with its licence and the few patches the owner allowed (D423); its size and what it links are written
+- 2026-12-29T03:19Z Game mode and X11, for the day apps get X11 (asked by the desktop for T1961): the desktop finds the game's own scope by the name, `rouge-x11@K.service` belongs to `app-flatpak-K.scope`.
+  - To do then: the game's X server gets the same share of the processor as the game, because it draws for it (`os/files/game-mode/rouge-game`), with a row in the game mode's test.

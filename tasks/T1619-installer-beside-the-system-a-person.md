@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T02:02Z
+updated: 2026-12-29T03:14Z
 parent: T1558
 ---
 
@@ -204,3 +204,10 @@ Lean: 1
   - Each repair was taken out once and its test seen red. The source checks pass on the Mac (37) and on Linux (41), 0 failed.
   - The start check, the seed and the loader's update were tried on a real systemd in a small VM, with one and with two start-up partitions.
   - Not run yet: I15 and I19 with their new texts, which need an image.
+- 2026-12-29T02:50Z Review points repaired, final: the three commits end at 0b19ac1d86 (they were joined again after a clearer refusal text; e192769c7f is no more). Not pushed; for the coordinator to read.
+  - The installer on a loop disk, cut at every write and with torn writes: 871 of 871 right, the other system's files whole in each.
+  - The loader's update, cut in the same way in eleven stories: right in each.
+  - Source checks on the final commit: 37 passed on the Mac, 41 on Linux, 0 failed.
+- 2026-12-29T03:06Z Read by the coordinator: the merge of main and the repairs of the fourth outside reading, up to 0b19ac1d86, with no fault found. Pushed; its image run is 52437851829, after which parts IW, IG and I are started on it.
+  - One outside reader has the changed functions alone, as the last reading. It is still for tests only: nobody is offered it before it was seen beside a real Windows.
+- 2026-12-29T03:14Z The range is read and pushed. Seven small points of a last outside reading of the changed functions are being repaired, locally.

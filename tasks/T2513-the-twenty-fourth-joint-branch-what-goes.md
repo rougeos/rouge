@@ -5,7 +5,7 @@ status: in-progress
 owner: joint-24
 area: os
 created: 2026-12-29
-updated: 2026-12-29T02:44Z
+updated: 2026-12-29T02:50Z
 ---
 
 ## Goal
@@ -55,3 +55,5 @@ A piece whose own run is red comes out again.
 - 2026-12-29T02:44Z The second part of Restart and Shut Down on the sign-in screen (T2455) is in base/joint-24: eb83b1ced8, local, no conflict.
   - The source checks pass, 38 on the Mac and all 42 on Linux, and so do the leave service's 46 tests.
   - Its test LV2 has not run on an image yet, so its rows are the first thing to read in the branch's own run.
+- 2026-12-29T02:50Z The kernel's own branch has the repaired checks of F14 and NW24 now, so that a red one there is the kernel's: base/kernel-24 at 9937626dec, local.
+  - Of code only those two tests changed. The source checks pass, 38 on the Mac and all 42 on Linux.
