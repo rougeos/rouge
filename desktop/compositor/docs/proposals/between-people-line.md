@@ -35,7 +35,8 @@ reasons, and what a compositor does by itself at each word. Mei is in front, loc
 
 ## The lines
 
-Neither side says a new line before the other has said `people`. `1` is the version of this page.
+Neither side says a new line before the other has said `people`. `1` is the version of this page. Version 2 is this page and the question for an administrator (T2380,
+`src/administrator.rs`), whose lines are in `test/administrator-lines.jsonl`; it is what the compositor says.
 
 - **Tom is behind:** Mei's compositor says `change` and hears `changing`. Tom's hears `get_ready` and says `drawn`. It
   is brought forward, and says `setting_up` and `shown`. Mei's hears `done`.
@@ -55,7 +56,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 | The compositor says | When, and what the service does |
 | --- | --- |
-| `{"op":"people","version":1,"shown":true}` | First on each connection, **(B)** and once: after anything else, or a second time, it is answered `unavailable`, `request`, and the connection ends. `shown`: it is in front, with a frame of its on a screen, or none is lit. For a service that has just started |
+| `{"op":"people","version":2,"shown":true}` | First on each connection, **(B)** and once: after anything else, or a second time, it is answered `unavailable`, `request`, and the connection ends. `shown`: it is in front, with a frame of its on a screen, or none is lit. For a service that has just started |
 | `{"op":"change","user":"tom"}` | Locked, after a press that it saw. The service takes it only from the session that is in front by the login service. **(B)** Any other hears `unavailable`, `error`, after 1 s; without `user`, or with a name that is `account`, it is refused at once, whoever asks. By the sign-in name, as in `signin`. Without `user`: the greeter. The service chooses between Tom's locked screen and the greeter with Tom chosen. If the connection ends before that is brought forward, the change is taken back; after that it goes on, as a `signin` does (R) |
 | `{"op":"drawn","change":41}` | To `get_ready`: the new picture is there, or the cover will be shown. It can be brought forward |
 | `{"op":"will_open","change":41}` | To `open`: taken. Only then is the session brought forward, so that the word is not overtaken |
