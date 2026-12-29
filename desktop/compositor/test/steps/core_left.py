@@ -1,7 +1,7 @@
 """A piece of the shell that writes its core is not killed, which would cut it short, and is not waited
 for (dumping.rs, T2615). The check says what the status of a piece is that stands still (the hook): no
 runner can hold a program in its core."""
-SECONDS = (25, 27)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (21, 21)  # pixman and gles on a hosted runner, as the check prints them
 
 import os
 import signal
