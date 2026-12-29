@@ -137,6 +137,8 @@ def in_sandbox():
                 name, color = rest.split()
                 app = App("/tmp/.X11-unix/X0", name, name, int(color))
                 answer = {"window": app.window}
+            elif word == "glx":
+                answer = {"glx": app.extension("GLX")}
             elif word == "shm":
                 answer = {"attach": shm_attach(app)}
             elif word == "draws":
@@ -402,10 +404,13 @@ class Person:
         return next((w for w in self.windows() if word in (w["title"] or "")), None)
 
     def front(self, word):
+        """WORD's window in front; with no such window nothing happens, and the rows that need
+        it fail by what they see."""
         w = until(lambda: self.window(word))
-        self.ask(cmd="test_focus", id=w["id"])
-        until(lambda: self.window(word)["focused"])
-        time.sleep(0.5)
+        if w:
+            self.ask(cmd="test_focus", id=w["id"])
+            until(lambda: (self.window(word) or {}).get("focused"))
+            time.sleep(0.5)
 
 
 class Talk:
@@ -497,6 +502,24 @@ def nothing(state):
     return not state["servers"] and not state["units"] and not state["folders"]
 
 
+def no_window(person, which, answer):
+    """What the units of an app that got no window say."""
+    unit = shlex.quote(f"rouge-x11*@{scopes(person).get(APPS[which][0])}.*")
+    SEEN["F35"][f"no window: {which}"] = {
+        "answer": answer,
+        "units": person.run(f"systemctl --user status --no-pager -l {unit}")[1][-2500:],
+        "journal": person.run(f"journalctl --user -b --no-pager -o cat -n 30 -u {unit}")[1][-2500:]}
+
+
+def attempt(what, part, *args):
+    """A part that cannot go on fails as itself, and the next is tried."""
+    try:
+        part(*args)
+    except Exception:  # noqa: BLE001
+        check("F35", f"{what}: could not be tried", False)
+        SEEN["F35"][f"{what}: traceback"] = traceback.format_exc()[-2000:]
+
+
 def setup():
     must(f"rouge-accounts create {USER} --size {os.environ.get("X11_SIZE", "1G")}", {"NEWPASSWORD": PASSWORD})
     must(f"rouge-accounts signin {USER}", {"PASSWORD": PASSWORD})
@@ -573,6 +596,8 @@ def test(person, work):
     window = until(lambda: (lambda w: w if w and w["mapped"] else None)(person.window(WORDS["A"])))
     SEEN["F35"]["A connected"] = {"answer": r, "window": window, "journal": person.run(
         f"journalctl --user -b --no-pager -o cat -n 30 -u {shlex.quote(f'rouge-x11@{instance}.service')}")[1]}
+    if not window:
+        no_window(person, "A", r)
     check("F35", "its window is in the compositor, as the app's", window and window["sandbox"] == {
         "engine": "org.flatpak", "app": APPS["A"][0], "instance": instance.rsplit("-", 1)[1]})
     check("F35", "it draws: its picture of its window has its color", a("draws").get("own") is True)
@@ -589,8 +614,9 @@ def test(person, work):
     r = b("report")
     SEEN["F35"]["B in its sandbox"] = r
     check("F35", "fallback-x11 without wayland: a server too", r.get("display") == ":0" and r.get("x11_dir") == ["X0"])
-    b(f"connect {WORDS['B']} {COLORS['B']}")
-    until(lambda: (person.window(WORDS["B"]) or {}).get("mapped"))
+    r = b(f"connect {WORDS['B']} {COLORS['B']}")
+    if not until(lambda: (person.window(WORDS["B"]) or {}).get("mapped")):
+        no_window(person, "B", r)
     check("F35", "two apps, two servers", len(left(person)["servers"]) == 4)
     state = left(person)
     cards = {}
@@ -602,6 +628,10 @@ def test(person, work):
           os.path.exists("/dev/dri") and cards.get(f"rouge-x11@{instance}.service") == [True, True])
     check("F35", "an app not given the graphics card: neither has its server",
           cards.get(f"rouge-x11-nocard@{other}.service") == [False, False])
+    r = b("glx")
+    SEEN["F35"]["GLX without the card"] = r
+    check("F35", "an app not given the graphics card: its server still has GLX, to draw with in software",
+          isinstance(r.get("glx"), int) and r["glx"] > 0)
     for app, other, mine in ((a, "B", "A"), (b, "A", "B")):
         r = app(f"others {WORDS[other]} {COLORS[other]}")
         SEEN["F35"][f"{mine} looks for {other}"] = r
@@ -679,9 +709,9 @@ def test(person, work):
     end_spawned(person)
     b.close()
     person.must(f"flatpak override --user --reset {APPS['B'][0]}")
-    ceilings(person, work)
-    sub_sandboxes(person)
-    stopped_socket(person)
+    attempt("the system's list", ceilings, person, work)
+    attempt("sub-sandboxes", sub_sandboxes, person)
+    attempt("a stopped socket", stopped_socket, person)
 
     # A server that cannot start: the app starts without X11, and the log says why.
     person.must("systemctl --user mask --runtime rouge-x11@.socket")
@@ -700,13 +730,13 @@ def test(person, work):
     dropin = f"{person.runtime}/systemd/user/rouge-x11@.socket.d"
     person.must(f"mkdir -p {dropin} && printf '[Socket]\\nExecStartPre=/usr/bin/sleep 60\\n' > {dropin}/50-test.conf"
                 " && systemctl --user daemon-reload")
-    without(person, "the socket's start never ends")
-    without(person, "the connection is closed while the start is waited for", work, "cut")
+    attempt("the socket's start never ends", without, person, "the socket's start never ends")
+    attempt("the connection is closed while the start is waited for", without, person, "the connection is closed while the start is waited for", work, "cut")
     person.must(f"rm -r {dropin} && systemctl --user daemon-reload")
-    without(person, "the units are not there", work, "missing")
-    without(person, "the manager goes as it is asked", work, "gone")
-    without(person, "the manager never answers what is asked", work, "never")
-    without(person, "the manager never answers the connection", work, "silent")
+    attempt("the units are not there", without, person, "the units are not there", work, "missing")
+    attempt("the manager goes as it is asked", without, person, "the manager goes as it is asked", work, "gone")
+    attempt("the manager never answers what is asked", without, person, "the manager never answers what is asked", work, "never")
+    attempt("the manager never answers the connection", without, person, "the manager never answers the connection", work, "silent")
     _, kind = person.run("systemctl --user show -p Type --value rouge-x11@any.service")
     check("F35", "the server's start counts until its program runs", kind == "exec")
 
@@ -746,7 +776,7 @@ def sleepers():
         try:
             with open(f"/proc/{pid}/cmdline", "rb") as f:
                 args = f.read().split(b"\0")
-            if f"time.sleep({SPAWNED})".encode() in args and os.path.exists(f"/proc/{pid}/root/.flatpak-info") \
+            if any(f"time.sleep({SPAWNED})".encode() in a for a in args) and os.path.exists(f"/proc/{pid}/root/.flatpak-info") \
                     and os.path.basename(args[0]).startswith(b"python"):
                 found.append(pid)
         except OSError:

@@ -15,7 +15,9 @@ is never given.
 
 An app that is not given the graphics card (`dri`, or `all`) gets a server
 without it: `rouge-x11-nocard@`, the same units with no device of the card's,
-which the element makes from the others. Its server draws in software: the app
+which the element makes from the others, with one line more: only Mesa's EGL is
+read, since NVIDIA's ends Xwayland at its start when it finds no device. Its
+server draws in software: the app
 has no direct rendering through X (GLX, hardware video decoding), which it could
 not use without the card in its own sandbox, and the server draws what X itself
 is asked to draw on the processor too. Below, `rouge-x11@` stands for either.
