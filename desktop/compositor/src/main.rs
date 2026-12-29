@@ -86,6 +86,7 @@ mod dock_move;
 mod painter;
 mod parts;
 mod questions;
+mod reader;
 mod opening;
 mod password;
 mod pieces;
@@ -737,6 +738,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Who says that the session ends. (Without them our own order to stop is the word.)
     let is_session = notify.is_some();
     state.manager = session::Manager::new(notify);
+    // The screen reader's keys: a person's session alone, so none at the sign-in screen or in setup.
+    if !is_nobodys && let Err(e) = reader::start(&state.handle, &mut state.reader) {
+        tracing::warn!("no screen reader gets keys: {e}");
+    }
     let _ending_file = is_session.then(|| {
         match login::start(&state.handle) {
             Ok(login) => {

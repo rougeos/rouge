@@ -263,6 +263,8 @@ pub struct Comp {
     pub awake: crate::awake::Awake,
     /// The game in front (game.rs).
     pub game: crate::game::Game,
+    /// The screen reader's keys (reader.rs).
+    pub reader: crate::reader::Reader,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
@@ -678,6 +680,7 @@ impl Comp {
             manager: Default::default(),
             awake,
             game: crate::game::Game::default(),
+            reader: crate::reader::Reader::default(),
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
@@ -2116,6 +2119,22 @@ impl Comp {
         }
     }
 
+    /// Whether the seat is not to see this key (reader.rs); the reader is told it then.
+    fn reader_takes_first(&mut self, code: smithay::input::keyboard::Keycode, pressed: bool, time: smithay::backend::input::InputTime, may_hear: bool, may_take: bool) -> bool {
+        let kb = self.seat.get_keyboard().unwrap();
+        let (first, sym, modifiers) = kb.with_xkb_state(self, |context| {
+            let key = smithay::input::keyboard::KeysymHandle::new(context.xkb(), code);
+            (key.raw_syms().first().map_or(0, |s| s.raw()), key.modified_sym(), real_modifiers(context.xkb()))
+        });
+        if !self.reader.takes_first(code.raw(), first, sym.raw(), modifiers, pressed, time.micros(), may_take) {
+            return false;
+        }
+        if may_hear {
+            self.reader.says(code.raw(), pressed, sym, modifiers, true);
+        }
+        true
+    }
+
     fn key_does(
         &mut self,
         code: smithay::input::keyboard::Keycode,
@@ -2134,7 +2153,8 @@ impl Comp {
         // Before the key is routed: the bar is given the keyboard, and the key then goes to it
         // as any key, with a serial it can open its menu with.
         let is_kept_back = pressed && self.asking_keeps_key();
-        if pressed && !is_kept_back && self.is_menu_key(code) {
+        let is_menu = pressed && !is_kept_back && self.is_menu_key(code);
+        if is_menu {
             self.menu_key_pressed();
         }
         // The panel that waits for its picture has this key.
@@ -2142,6 +2162,16 @@ impl Comp {
             self.launcher_turned();
         }
         self.keyboard_follow();
+        // The screen reader's own modifier never reaches the seat (reader.rs).
+        let may_hear = !self.input_is_taken() && !is_kept_back;
+        if !may_hear {
+            self.reader.hushes();
+        }
+        // (Not the press that only lights the screen, nor one of a window moved from the dock.)
+        let may_take = may_hear && !is_menu && !self.unused.only_lights && self.dock_move.is_none();
+        if !self.reader.is_idle() && self.reader_takes_first(code, pressed, time, may_hear, may_take) {
+            return None;
+        }
         let waiting_goes = if pressed { self.waiting_key_goes(code) } else { None };
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
@@ -2188,9 +2218,16 @@ impl Comp {
         let mut typed = Did::Nothing;
         // A key that is written in a field as text, or that a typing method is asked about.
         let mut asked = None;
+        // What a screen reader is told of this key, and whether the key is its own.
+        let is_heard = may_hear && !self.reader.is_idle();
+        let mut heard = None;
+        let mut is_readers = false;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
+            if is_heard {
+                heard = Some((keysym.modified_sym(), real_modifiers(keysym.xkb())));
+            }
             if !pressed {
                 // A release goes where its press went (`KeyFate`).
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
@@ -2272,6 +2309,12 @@ impl Comp {
             {
                 waiting = Some(crate::waiting_key::Goes::Back);
                 KeyFate::Dropped
+            } else if is_heard
+                && !is_menu
+                && data.reader.takes(first.unwrap_or(0), sym, real_modifiers(keysym.xkb()), modifier == Some(true))
+            {
+                is_readers = true;
+                KeyFate::Dropped
             } else if is_dropping && modifier == Some(false) {
                 dropped = Some(sym == keysyms::KEY_Escape);
                 KeyFate::Dropped
@@ -2318,6 +2361,9 @@ impl Comp {
                 }
             }
         });
+        if let Some((sym, modifiers)) = heard {
+            self.reader.says(code.raw(), pressed, sym, modifiers, is_readers);
+        }
         // (Before its window is pinged for the press: one ping serves both.)
         if pressed && kept.is_none() && modifier == Some(false) && field.is_some() {
             self.typing_app_reads();
@@ -3195,6 +3241,14 @@ fn release_decision(
         Some(KeyFate::System(_) | KeyFate::Typed | KeyFate::Moves) => (true, repeating == Some(code)),
         Some(KeyFate::Forwarded) | None => (false, false),
     }
+}
+
+/// The modifiers in force as X's eight bits (Shift, Lock, Control, Mod1 to Mod5).
+fn real_modifiers(xkb: &std::sync::Mutex<smithay::input::keyboard::Xkb>) -> u32 {
+    use smithay::input::keyboard::xkb::STATE_MODS_EFFECTIVE;
+    let xkb = xkb.lock().unwrap();
+    // SAFETY: the state is not kept.
+    unsafe { xkb.state() }.serialize_mods(STATE_MODS_EFFECTIVE) & 0xff
 }
 
 /// The keyboard's repeat, told to clients, and used for the system keys

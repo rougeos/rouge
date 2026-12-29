@@ -2320,6 +2320,7 @@ impl Comp {
                 }
                 self.translate_sync();
                 self.key_fates.clear();
+                self.reader.keys_up();
                 self.key_repeat_stop();
                 self.activation.presses.all_up(std::time::Instant::now());
                 // Caps Lock as the keyboard holds it after those releases.
