@@ -396,6 +396,7 @@ def an_open_menu(desk, a, b, twin):
     report(titles(got) == ["Fresh"], "a-menu-filled-as-it-opened", got)
     # A menu in it is there with it, and the app is not told that this one opens. While one is open, changes that go on
     # are read now and then.
+    a.calls()
     a.tell({"menu": [item(1, "File", [item(5, "SecretOpen"), item(8, "More", [item(9, "Deep")])]), MENU[1]], "isSaid": True})
     got, calls = desk.until(lambda l: l.get("menu") == 1), a.calls()
     a.tell({"signals": 12, "isPaced": True})
