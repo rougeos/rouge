@@ -77,6 +77,31 @@ Apps built on libadwaita take our colors while `isColoringOtherApps` is `true` i
 - **What an app colors itself stays:** the page of GNOME's text editor has the colors of its own scheme, between bars in ours.
 - **Not reached:** GTK before 4.20 (GNOME's runtime 48 and older), which knows no `@media` and passes over the blocks; apps on GTK 4 without libadwaita, whose own look has no such names; GTK 3.
 
+## Qt's and KDE's apps
+
+The same program writes `icons/rouge-look/kdeglobals` in the account's data folder (T2534): our font, our colors with the person's accent, light or dark, and the icon theme's name, made as the settings portal's answers under `org.kde.kdeglobals.*` are (`src/kde.rs`). The accent is made by the framework's rule (`kit/design/accent.md`), and words in it that could not be read on their ground are the ink. The colors are not behind `isColoringOtherApps`: Qt takes them as one of its settings (D223). A sandbox sees that folder, read only, at `/run/host/user-share/icons`, if the icons folder is there as the app starts, so the program makes it before the session's apps.
+
+The base system's global override for sandboxed apps names it, with KDE's theme:
+
+```
+QT_QPA_PLATFORMTHEME=kde
+PLASMA_INTEGRATION_USE_PORTAL=1
+XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg
+```
+
+An app reads the file when the portal tells it of a change, and the portal may tell it first. So the portal watches the file and tells KDE's values once more when it has been replaced (seen: KClock was one change behind without this).
+
+The person's own `kdeglobals` is never read, written or moved.
+
+The unit may write only the three folders, so the base system makes them for each account before the session, with these lines of the person's own `systemd-tmpfiles`:
+
+```
+d %h/config/xdg/config/gtk-3.0 0700
+d %h/config/xdg/config/gtk-4.0 0700
+d %h/config/xdg/data/icons 0700
+d %h/config/xdg/data/icons/rouge-look 0700
+``` High contrast has no colors of its own: the faint words are written as the others. Dolphin turns only in part until it is opened again (T482; the cause is not known).
+
 ## The switch
 
 `$XDG_RUNTIME_DIR/rouge-gtk-style`, for example:

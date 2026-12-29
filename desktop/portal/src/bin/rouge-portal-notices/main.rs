@@ -23,7 +23,8 @@ use std::process::ExitCode;
 use std::task::Poll;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rouge_portal::{alive::alive, app::is_app_id, bus};
+use rouge_bus as bus;
+use rouge_portal::{alive::alive, app::is_app_id};
 use serde::Serialize;
 use tokio::sync::{mpsc, oneshot};
 use zbus::fdo::RequestNameFlags;
@@ -95,7 +96,7 @@ async fn serve(listener: UnixListener, service: PathBuf) -> Result<(), Failure> 
     tokio::spawn(alive());
     let (tell, events) = mpsc::channel(EVENTS);
     let who = to_bus("GetNameOwner", FRONT_END)?;
-    let connection = bus::connect(FrontEnd::new(tell.clone(), &who)).await?.serve_at(PATH, Portal)?.build().await?;
+    let connection = bus::connect(rouge_portal::LIMITS, FrontEnd::new(tell.clone(), &who)).await?.serve_at(PATH, Portal)?.build().await?;
     let desk = tokio::spawn(desk::listen(tokio::net::UnixListener::from_std(listener)?, tell.clone()));
     let parts = async {
         // In this order: who the front end is comes to be known before it can call, and what changes

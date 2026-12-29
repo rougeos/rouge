@@ -113,6 +113,8 @@ pub enum Effect {
     PresentedIn(NodeId, u64),
     /// Answer the ask once each shell surface has given the display server its picture as it is now.
     Handed(u64),
+    /// Land what the batch changed, and all that moves already ([`Op::Rest`]).
+    Rest,
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -715,6 +717,10 @@ impl Tree {
             }
             Op::Handed { ask } => {
                 self.effects.push((About::Program, Effect::Handed(ask)));
+                Ok(false)
+            }
+            Op::Rest => {
+                self.effects.push((About::EveryRoot, Effect::Rest));
                 Ok(false)
             }
             Op::SetValue { name, value } => {

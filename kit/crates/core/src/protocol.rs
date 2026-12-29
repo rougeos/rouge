@@ -153,6 +153,10 @@ pub enum Op {
     /// with this batch, by [`Event::Handed`] with the same `ask`. The display server may show it later,
     /// or not at all.
     Handed { ask: u64 },
+    /// The picture is to stand as this batch leaves it, whatever [`Batch::animate`] says: its changes land
+    /// at once, and what an earlier batch set moving is at its end too, what was leaving gone. In
+    /// everything the program draws, also where the batch changes nothing.
+    Rest,
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Record>, drawings: Vec<Arc<Drawing>> },
@@ -292,6 +296,8 @@ pub mod listen {
     pub const SELECTION: u32 = 262144;
     /// A press of the pointer held still on the node ([`super::Event::LongPress`]).
     pub const LONG_PRESS: u32 = 524288;
+    /// Something dragged from outside the window is let go over the node ([`super::Event::Drop`]).
+    pub const DROP: u32 = 1048576;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -486,6 +492,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "hd" => Op::Handed { ask: u64_at(a, 1) },
+            "rs" => Op::Rest,
             "rd" => {
                 let mut records = records.take().ok_or("rd: records must be an array")?;
                 let drawings = styles.expand_records(&mut records);
@@ -537,6 +544,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
             Op::Handed { ask } => json!(["hd", ask]),
+            Op::Rest => json!(["rs"]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { root: ROOT, doc } => json!(["cm", doc]),
@@ -599,11 +607,11 @@ pub struct PressMods {
     pub early: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub activating: bool,
-    /// On a shell surface alone: when the pointer or the key that made this press went down, in
+    /// When the pointer or the key that made this press went down, in
     /// ms since 1970, as the program read it. None for a press that no device made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub began: Option<u64>,
-    /// On a shell surface alone: a held key that came again.
+    /// A held key that came again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub repeat: bool,
 }
@@ -1034,6 +1042,16 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         before: Option<String>,
         input: u64,
+    },
+    /// Something dragged from outside the window was let go over a node that takes it (its `takes`
+    /// prop): `files`, their paths as [`crate::launch::Launch::Open`] gives them, or `text`.
+    #[serde(rename = "drop")]
+    Drop {
+        id: NodeId,
+        #[serde(serialize_with = "crate::launch::given_paths", skip_serializing_if = "Vec::is_empty")]
+        files: Vec<std::ffi::OsString>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
     },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).

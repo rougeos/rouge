@@ -83,6 +83,8 @@ const WRITES: usize = 16;
 /// The messages that wait for the loop. Each may be large. (The bus library gives an answer to who
 /// waits for it before it puts it here, so one that waits holds up no answer.)
 const WAITING: usize = 1;
+/// The longest answer is one with the pictures. A call is short, and a signal is not opened.
+const LIMITS: rouge_bus::Limits = bus::limits(status_icon::PICTURES, 0, WAITING);
 
 /// What a connection may send: far more than an app does that has something to say.
 const MESSAGES: Limit = Limit { at_once: 200, each: Duration::from_millis(20), pause: Duration::from_secs(10) };
@@ -223,7 +225,7 @@ pub async fn run(group_of: GroupOf) {
     let mut tries = Tries::new("statusIcons");
     let mut last = "";
     loop {
-        let served = match bus::connection("session bus", Connection::session()).await {
+        let served = match bus::session(LIMITS).await {
             Ok(conn) => serve(conn, group_of, &places).await,
             Err(failure) => Some(failure),
         };
@@ -237,8 +239,7 @@ pub async fn run(group_of: GroupOf) {
 }
 
 /// Serves until the bus ends. A failure is one before the name was had.
-async fn serve(mut conn: Connection, group_of: GroupOf, places: &watch::Sender<Places>) -> Option<Failure> {
-    conn.set_max_queued(WAITING);
+async fn serve(conn: Connection, group_of: GroupOf, places: &watch::Sender<Places>) -> Option<Failure> {
     let mut heard = MessageStream::from(&conn);
     let (tx, mut ends) = channel(READS);
     // (Asked for beside the loop, which goes on taking what comes meanwhile.)
@@ -662,7 +663,7 @@ impl<'a> Desk<'a> {
         if header.path().is_none_or(|path| path.as_str() != PATH) {
             return self.refuse(call, NO_SUCH).await;
         }
-        if body.len() > CALL {
+        if body.len() > CALL || rouge_bus::is_cut(call) {
             return self.refuse(call, NOT_READ).await;
         }
         match (interface.as_str(), member.as_str()) {

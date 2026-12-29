@@ -1,14 +1,21 @@
 /** A page of Settings that an app may open, and what on it. */
 export interface SettingsPage {
-  /** `apps.defaults`: Default Apps. `battery`: Battery. `sound`: Sound. */
-  readonly page: "apps.defaults" | "battery" | "sound";
+  /** `apps.defaults`: Default Apps. `battery`: Battery. `sound`: Sound. `wifi`: Wi-Fi.
+   *  `bluetooth`: Bluetooth. `keyboard`: Keyboard. Settings does not have each of them yet. */
+  readonly page: "apps.defaults" | "battery" | "sound" | "wifi" | "bluetooth" | "keyboard";
   /** The kind whose default app it is about, a MIME type: `application/pdf`; `x-scheme-handler/https`
    *  for the browser, `x-scheme-handler/mailto` for mail. None: the page as a whole. */
   readonly kind?: string;
 }
 
 /** The pages an app may name (crates/core/src/apps.rs, SETTINGS_PAGES, has the same). */
-export const PAGES: readonly string[] = ["apps.defaults", "battery", "sound"] satisfies readonly SettingsPage["page"][];
+export const PAGES: readonly string[] = ["apps.defaults", "battery", "sound", "wifi", "bluetooth", "keyboard"] satisfies readonly SettingsPage["page"][];
+
+/**
+ * The pages that Settings has now. The desktop's menus offer a row only for one of these, so that no
+ * row opens a wrong page. Whoever brings a page to Settings adds its name here in the same commit.
+ */
+export const BUILT_SETTINGS_PAGES = ["battery", "sound", "wifi", "bluetooth", "keyboard"] as const satisfies readonly SettingsPage["page"][];
 
 /** A kind as RFC 6838 names them: two parts, each a letter or a digit, then at most 126 of these. */
 const KIND = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}\/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}$/;

@@ -7,6 +7,7 @@ import { Menu } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { bluetoothEntries, bluetoothPick } from "@rouge-kit/shell-controls/bluetoothMenu";
 import { useBluetooth } from "@rouge-kit/shell-controls/useBluetooth";
+import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
 import { StatusItem } from "./statusItem.tsx";
 
 //
@@ -28,6 +29,7 @@ export const BluetoothStatus: FC<BluetoothStatusProps> = props => {
   const { isMenuInitiallyOpen, initialSubmenu } = props;
   const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   const controller = useBluetooth(isMenuOpen, isMenuOpen);
+  const settings = useSettingsRow("bluetooth");
   const { shown, isOn } = controller;
   if (shown.kind !== "there") {
     return undefined;
@@ -37,13 +39,13 @@ export const BluetoothStatus: FC<BluetoothStatusProps> = props => {
   return (
     <Menu
       label={label}
-      entries={bluetoothEntries(controller)}
+      entries={bluetoothEntries(controller, settings)}
       align="end"
       isInitiallyOpen={isMenuInitiallyOpen}
       defaultSubmenu={initialSubmenu}
       testID="menu-bar-bluetooth"
       trigger={<StatusItem label={label} icon={isOn ? bluetooth : bluetoothOff} isFaint={false} testID="menu-bar-bluetooth-item" />}
-      onAction={bluetoothPick(controller)}
+      onAction={bluetoothPick(controller, settings)}
       onOpenChange={setIsMenuOpen}
     />
   );

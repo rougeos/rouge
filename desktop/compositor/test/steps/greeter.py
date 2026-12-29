@@ -493,17 +493,24 @@ def program(hc, renderer, target, rt, say, right, everyone):
         time.sleep(0.3)
         say(d.answers()["chosen"] == tom and hc.ask(ctl, {"cmd": "lock_state"})["program"]["runs"], f"one who is not in the list is not chosen, and it goes on: {d.told()['chosen']}")
 
-        # Nothing is started here, and Tab has no bar to go to (T2219).
+        # What a locked screen starts through the desktop's program is not started here (T2219; the rest: sign_in_power.py).
         n = len(d.lines())
-        hc.press(ctl, 15)
-        for word in ({"start": "restart"}, {"start": "sleep"}, {"join": "n1"}):
+        for word in ({"start": "sleep"}, {"join": "n1"}):
             click()
             d.says(word)
             time.sleep(0.3)
         came = [l for l in d.lines()[n:] if l.get("leave") or l.get("join")]
-        say(came == [], f"nothing is started here: {came}")
-        came = [l for l in d.lines()[n:] if "key" in l or "bar" in l]
-        say(came == [] and not hc.ask(ctl, {"cmd": "lock_state"})["program"]["bar"], f"and Tab goes nowhere: {came}")
+        say(came == [], f"no sleep and no network is started here: {came}")
+        is_drawn = lambda p: p["drawn"] == p["told"]
+        leaves = lambda want: until(lambda t: (t.get("leave") or {}).get("is") == want and is_drawn(hc.ask(ctl, {"cmd": "lock_state"})["program"]), 1)
+        click()
+        d.says({"start": "restart"})
+        asked = leaves("asks")
+        click()
+        d.says({"answer": "yes"})
+        say(asked and leaves("failed"), f"with no service for a restart it says so at once: {asked}, {d.told().get('leave')}")
+        types("a", hc.BACKSPACE)  # (Escape would choose whom the screen began with.)
+        assert until(lambda t: not t.get("leave") and t["typed"] == 0), "the end of that"
 
         # Another is chosen, and it stands still for less than the second it has.
         def seen():

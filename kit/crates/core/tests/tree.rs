@@ -722,7 +722,7 @@ fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
     // One surface changes: the other is not named.
     apply(&mut t, r#"[["t",4,"b"]]"#);
     assert_eq!(t.take_touched(), vec![3]);
-    apply(&mut t, r#"[["v",2,"typed",0],["f",4],["b"],["sv","width",3]]"#);
+    apply(&mut t, r#"[["v",2,"typed",0],["f",4],["b"],["rs"],["sv","width",3]]"#);
     assert_eq!(t.take_touched(), vec![1]);
     assert_eq!(
         t.take_effects_by_root(),
@@ -730,6 +730,7 @@ fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
             (Place::Root(1), Effect::InputReplaced(2)),
             (Place::Root(3), Effect::Focus("n4".into())),
             (Place::EveryRoot, Effect::Blur),
+            (Place::EveryRoot, Effect::Rest),
             (Place::Program, Effect::Value("width".into(), 3.0)),
         ]
     );

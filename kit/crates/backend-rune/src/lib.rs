@@ -46,6 +46,7 @@ mod graphics_drivers;
 mod group_focus;
 mod group_press;
 mod caret;
+mod carried;
 mod host;
 #[cfg(target_os = "linux")]
 mod hung;
@@ -95,6 +96,8 @@ mod resized;
 mod renderer_faults;
 #[cfg(test)]
 mod renderer_limits;
+#[cfg(test)]
+mod wrap_style;
 #[cfg(all(test, target_os = "linux"))]
 mod renderer_signals;
 mod restore;

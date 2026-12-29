@@ -717,13 +717,20 @@ What is started there, Sleep, Restart, Shut Down and a saved network and nothing
 networks are read while their menu is open and no longer (`useKnownNetworks`); the bar's sign needs none
 (`network.connection`). Which are offered, and why one with no password is not always: the compositor's
 `docs/proposals/lock-and-sign-in.md`, section 8. The desktop's program does it (`watchLeave` and `sayLeaves` of
-`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`). At rest the screen draws no menu,
+`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`). At the sign-in screen the compositor
+does Restart and Shut Down itself, and there is nothing else to start (T2455). At rest the screen draws no menu,
 whatever is pressed late.
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
 screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
 surface is closed or cannot be drawn: then say nothing.
+
+**A picture that is handed over to stand** (T2506). A surface that nobody sees is given no more frames once it has
+handed one over, so what moves in that one stays half way, and is the first thing seen again: a menu that had just
+begun to leave stood in the lock's first picture in half of the rounds on a busy computer. So a state at rest is set inside
+`atRest(() => …)`, which lands what it changes and all that moves already. `instantly` is not enough: it leaves alone
+what an earlier change set going, and is for a change that is seen and should not move.
 
 **It comes and goes with the screen** (T2220; `useLockMove.ts`). The compositor moves the desktop and fades this
 piece's whole picture over it, by its own clock; what is in the picture grows and blurs here, once the stage is

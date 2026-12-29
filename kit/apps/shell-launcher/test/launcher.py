@@ -28,7 +28,8 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   the screen: the field's and the list's (T1506). The base's picture helper cannot run in a container,
   so a program that takes 100 ms for a picture is in its place in the bundle (tests/bench/launcher_lab.py measures with the real one);
 - a screen reader is told of the field as the panel opens, of each result that is selected, and of
-  nothing in it once it is away (T2430);
+  nothing in it once it is away (T2430); what is in the panel is showing while it is open alone, and it is
+  told so once each time (T2524);
 - a paste puts into the panel's field what an app copied, and what was copied in the field (T2429);
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
@@ -42,7 +43,7 @@ image's. Linux:
     python3 apps/shell-launcher/test/launcher.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import glob, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+import glob, json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 # In the picture helper's place (os/docs/picture-helper.md, protocol 1): the file says of which color its
 # picture is. Its first pixel is clear, so that it is not taken for a full square: it is cut to our tile. Each reading is noted: the file's name, the side, when it began and when it ended.
@@ -82,6 +83,8 @@ ROW_SIDE = 96
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
 SHIFT, CTRL, TAB, RIGHT, A, C, V = 42, 29, 15, 106, 30, 46, 47
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
+# AT-SPI's state, by number.
+SHOWING = 25
 # The menu bar's black, between its mark and its middle.
 BAR = (200, 14)
 
@@ -1051,6 +1054,10 @@ def heard():
         ready = bool(wait_for(lambda: d.now()["ready"], 40, 0.05)) and bool(wait_for(lambda: sorted(d.listed()[0]) == sorted(names), 8, 0.05))
         client = Client(d.pid())
 
+        # (All of the program's surfaces have one name there, so the panel is the one that its field is in.)
+        surface = lambda: next((n["path"].rsplit("/", 1)[0] for n in client.walk() if n["name"] and n["name"] == field()), None)
+        showing = lambda: [n["path"] for n in client.walk() if n["path"].rsplit("/", 1)[0] == panel and SHOWING in n["states"]]
+
         def told(does, awaited):
             """The names of what the client was told has the focus since `does`, once `awaited()` is the last of them."""
             now = lambda: [client.node(l.split(":")[0].strip())["name"] for l in e.lines if "StateChanged ('focused', 1" in l]
@@ -1061,6 +1068,8 @@ def heard():
 
         field = lambda: (d.node("launcher-field") or {}).get("label")
         chosen = lambda: next((names[id] for id in d.listed()[1]), None)
+        panel = surface()
+        made = showing()
         opens, its = told(d.chord, field)
         check("launcher.heard.the-field-as-it-opens", ready and its and opens[-1:] == [its], {"ready": ready, "told": opens, "field": its})
         first, one = told(lambda: d.type("s"), chosen)
@@ -1073,6 +1082,14 @@ def heard():
         focused = lambda: [n["name"] for n in client.walk() if 12 in n["states"]]
         silent = bool(wait_for(lambda: not focused(), 5))
         check("launcher.heard.nothing-once-it-is-away", ready and closed and silent, {"closed": closed, "focused": focused()})
+        with client.events() as e:
+            d.chord()
+            seen = wait_for(showing, 5) or []
+            d.key(ESC)
+            went = d.is_closed() and bool(wait_for(lambda: not showing(), 5))
+        turns = {path: [int(m[1]) for l in e.lines if l.startswith(path + ":") and (m := re.search(r"StateChanged \('showing', (\d)", l))] for path in seen}
+        check("launcher.heard.showing-while-it-is-open-alone", bool(panel) and made == [] and len(seen) > len(names) and went and all(t == [1, 0] for t in turns.values()),
+              {"before_its_first_opening": len(made), "open": len(seen), "none_after": went, "told": sorted(map(str, turns.values()))[:3]})
     except (LookupError, RuntimeError) as e:
         check("launcher.heard.run", False, {"error": str(e)})
     finally:

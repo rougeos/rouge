@@ -1136,7 +1136,10 @@ impl Comp {
         std::thread::sleep(head.draw_time + std::mem::take(&mut head.draw_once));
         // Shown at the first refresh after it is done, counted from the pass's start.
         let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
-        head.next_refresh = head.flips.is_none().then(|| t + frame.mul_f64(refreshes));
+        // (A pass that drew nothing has put nothing on the screen, and uses up no refresh.)
+        if !matches!(result, Ok((None, _))) {
+            head.next_refresh = head.flips.is_none().then(|| t + frame.mul_f64(refreshes));
+        }
         // With flips, the first refresh of the screen's own after it is done.
         let flip = head.flips.as_ref().map(|f| f.epoch + frame.mul_f64((f.epoch.elapsed().as_secs_f64() / frame.as_secs_f64()).floor() + 1.0));
         if let Ok((Some(px), _)) = &result {

@@ -16,6 +16,8 @@ failed = 0
 REGISTRAR = "com.canonical.AppMenu.Registrar"
 READER = "com.rougeos.Menus"
 DENIED = "org.freedesktop.DBus.Error.AccessDenied"
+# The declared menus' file in a package, under its files (menus/src/package.rs).
+PACKAGE_FILE = "share/rouge/menus.json"
 
 
 def report(ok, name, detail=""):
@@ -78,7 +80,7 @@ class Bus:
         daemon = subprocess.run(["dbus-daemon", f"--config-file={self.config}", "--fork", "--print-address=1", "--print-pid=1"],
                                 capture_output=True, text=True, check=True)
         self.pid = int(daemon.stdout.split()[1])
-        self.env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, MALLOC_ARENA_MAX="2")
+        self.env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, KIT_FAKE_MENUS=os.path.join(state, "image"), MALLOC_ARENA_MAX="2")
 
     def limit(self, limits):
         with open(self.config, "w") as f:
@@ -270,13 +272,13 @@ def sandbox(instance, app_id="org.example.Boxed", engine="org.flatpak"):
     return {"sandbox": {"engine": engine, "app": app_id, "instance": str(instance)}}
 
 
-def put_in(instance, app, app_id="org.example.Boxed", facts=True):
+def put_in(instance, app, app_id="org.example.Boxed", facts=True, files=None):
     """Puts the app's process in a sandbox's own control group, with the sandbox's facts."""
     scope = f"{SLICE}/app-flatpak-{app_id}-{instance}.scope"
     if facts:
         folder = os.path.join(state, ".flatpak", str(instance))
         os.makedirs(folder)
-        for name, content in (("info", f"[Application]\nname={app_id}\n"), ("pid", str(app.pid))):
+        for name, content in (("info", f"[Application]\nname={app_id}\n" + (f"\n[Instance]\napp-path={files}\n" if files else "")), ("pid", str(app.pid))):
             with open(os.path.join(folder, name), "w") as f:
                 f.write(content)
     with open(groups, "a") as f:
@@ -377,7 +379,7 @@ def an_open_menu(desk, a, b, twin):
     desk.ask(50, open=2)
     got = desk.until(lambda l: l.get("menu") == 2)
     calls = a.calls()
-    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 5"], "a-menu-opens", f"{got}, {calls}")
+    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 5", "AboutToShow 8", "GetLayout 2 5"], "a-menu-opens", f"{got}, {calls}")
     desk.ask(50, open=1)
     got = desk.until(lambda l: l.get("menu") == 1)
     report(titles(got) == ["SecretOpen", "Save"] and got["items"][1].get("shortcut") == ["Control", "S"], "a-shortcut", got)
@@ -450,6 +452,123 @@ def an_open_menu(desk, a, b, twin):
     report(calls == ["Event 1 closed"] and got == [], "open-as-its-window-leaves", f"{calls}, {got}")
     a.tell({"menu": MENU})
     desk.front(50, is_process(a), a.name)
+
+
+def filled_as_it_opens(desk, a):
+    """A menu in the one that the person opens, which the app fills only once it hears that it opens (Electron)."""
+    def with_more(*rows):
+        return {"menu": [item(1, "File", [item(5, "New"), item(20, "More", list(rows), isLazy=True)]), MENU[1]], "isSaid": True}
+
+    def opened():
+        """What is told of the menu as it opens."""
+        desk.rest(), a.calls()
+        desk.ask(50, open=1)
+        return [desk.until(lambda l: l.get("menu") == 1), *(l for l in desk.rest(0.6) if l.get("menu") == 1)]
+
+    deep, deeper = item(9, "Deep"), item(10, "Deeper", [item(11, "Deepest")], isLazy=True)
+    # (On a busy machine it may take longer than it is waited for: then it is told twice, and tried again.)
+    for _ in range(4):
+        a.tell(with_more(deep, deeper))
+        told, calls = opened(), a.calls()
+        if len(told) == 1:
+            break
+        desk.ask(50, close=1)
+    more = told[-1]["items"][1]
+    report(len(told) == 1 and titles(more) == ["Deep", "Deeper"] and titles(more["items"][1]) == ["Deepest"]
+           and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 5", "AboutToShow 20", "GetLayout 1 5", "AboutToShow 10", "GetLayout 1 5"],
+           "the-menus-in-it-are-filled", f"{told}, {calls}")
+    # Its app changes it while it is open, and the menu in it is empty again.
+    a.tell(with_more(deep, item(12, "Newer")))
+    got, calls = desk.until(lambda l: titles((l.get("items") or [{}, {}])[1]) == ["Deep", "Newer"], 3), a.calls()
+    report(got is not None and calls.count("AboutToShow 20") == 1 and "AboutToShow 1" not in calls, "emptied-and-filled-again", f"{got}, {calls}")
+    # One that stays empty.
+    a.tell(with_more())
+    desk.rest()
+    a.tell({"signals": 1})
+    desk.rest()
+    a.tell({"signals": 1})
+    desk.rest()
+    calls = a.calls()
+    report(calls.count("AboutToShow 20") == 1 and calls.count("GetLayout 1 5") >= 3, "one-that-stays-empty-is-asked-for-once", calls)
+    desk.ask(50, close=1)
+    # An app that takes long for it: the menu itself is there, and what the person opens next does not wait.
+    a.tell({**with_more(deep), "lateToShow": [20, 400]})
+    desk.rest(), a.calls()
+    at = time.monotonic()
+    desk.ask(50, open=1)
+    first = desk.until(lambda l: l.get("menu") == 1)
+    took = time.monotonic() - at
+    then = desk.until(lambda l: l.get("menu") == 1)
+    desk.ask(50, close=1)
+    a.tell({**with_more(deep), "lateToShow": [20, 900]})
+    desk.rest(), a.calls()
+    desk.ask(50, open=1)
+    desk.until(lambda l: l.get("menu") == 1)
+    at = time.monotonic()
+    desk.ask(50, close=1), desk.ask(50, open=2)
+    other = desk.until(lambda l: l.get("menu") == 2)
+    waited = time.monotonic() - at
+    report(titles(first) == ["New", "More"] and "items" not in first["items"][1] and took < 0.3 and titles(then["items"][1]) == ["Deep"]
+           and titles(other)[0] == "SecretOne" and waited < 0.3, "one-that-is-slow-to-fill-holds-up-nothing", f"{first} after {took:.3f} s, {then}, {other} after {waited:.3f} s")
+    # The person opens another one beside it meanwhile: that goes first, and the filling goes on after it.
+    desk.ask(50, close=2)
+    a.tell({**with_more(deep), "lateToShow": [20, 900]})
+    desk.rest(), a.calls()
+    desk.ask(50, open=1)
+    desk.until(lambda l: l.get("menu") == 1)
+    at = time.monotonic()
+    desk.ask(50, open=2)
+    other = desk.until(lambda l: l.get("menu") == 2)
+    waited = time.monotonic() - at
+    then = desk.until(lambda l: l.get("menu") == 1, 3)
+    calls = a.calls()
+    report(titles(other)[:1] == ["SecretOne"] and waited < 0.3 and then is not None and titles(then["items"][1]) == ["Deep"] and calls.count("AboutToShow 20") <= 2,
+           "what-the-person-asks-for-goes-before-the-filling", f"{other} after {waited:.3f} s, {then}, {calls}")
+    # Both are open, and the app changes both and takes long to fill the first: the second is not told as silent for that.
+    changed = with_more(deep, item(12, "Newer"))
+    changed["menu"][1] = item(2, "Recent", [item(7, "SecretTwo")])
+    a.tell({**changed, "lateToShow": [20, 1200]})
+    said = [l for l in desk.rest(1.5) if l.get("menu")]
+    report(any(titles(l) == ["SecretTwo"] for l in said) and all(state_of(l) == "ready" for l in said), "the-next-one-does-not-pay-for-it", said)
+    desk.ask(50, close=1), desk.ask(50, close=2)
+    # Two in it are empty, and the app is too slow for the first: the second is asked for with the next change.
+    a.tell({"menu": [item(1, "File", [item(20, "Slow", [deep], isLazy=True), item(21, "Quick", [deeper], isLazy=True)]), MENU[1]], "lateToShow": [20, 1200], "isSaid": True})
+    desk.rest(), a.calls()
+    desk.ask(50, open=1)
+    desk.rest(1.5)
+    before = a.calls()
+    a.tell({"signals": 1})
+    got = desk.until(lambda l: l.get("menu") == 1 and titles((l.get("items") or [{}, {}])[1]) == ["Deeper"], 3)
+    calls = a.calls()
+    report("AboutToShow 21" not in before and got is not None and calls.count("AboutToShow 21") == 1, "one-that-was-left-out-is-asked-for-later", f"{before}, {got}, {calls}")
+    desk.ask(50, close=1)
+    # As many as are asked for stay empty, and then they are gone: a new one has room.
+    a.tell({"menu": [item(1, "File", [item(100 + i, f"Empty {i}", [], isLazy=True) for i in range(64)]), MENU[1]], "isSaid": True})
+    desk.rest(), a.calls()
+    desk.ask(50, open=1)
+    desk.rest(1)
+    before = sum(c.startswith("AboutToShow 1") and c != "AboutToShow 1" for c in a.calls())
+    a.tell(with_more(deep))
+    got = desk.until(lambda l: l.get("menu") == 1 and titles((l.get("items") or [{}, {}])[1]) == ["Deep"], 3)
+    report(before == 64 and got is not None, "those-that-are-gone-take-no-room", f"{before}, {got}, {a.calls()}")
+    desk.ask(50, close=1)
+    # Three in one another, and an app so slow that the time to ask is over before the third: it is not asked for, and the
+    # menu is not read once more for nothing. It is asked for with the next change.
+    last = item(11, "Deeper", [item(13, "Deepest")], isLazy=True)
+    a.tell({"menu": [item(1, "File", [item(20, "More", [item(10, "Deep", [last], isLazy=True)], isLazy=True)]), MENU[1]], "isSaid": True})
+    desk.rest(), a.calls()
+    a.tell({"slow": 300})
+    desk.ask(50, open=1)
+    desk.rest(2)
+    before = a.calls()
+    a.tell({"slow": 0, "signals": 1})
+    got = desk.until(lambda l: l.get("menu") == 1 and "Deepest" in str(l), 3)
+    calls = a.calls()
+    report(before.count("GetLayout 1 5") == 3 and "AboutToShow 11" not in before and got is not None and calls.count("AboutToShow 11") == 1,
+           "no-round-without-time", f"{before}, {got}, {calls}")
+    desk.ask(50, close=1)
+    a.tell({"menu": MENU, "isSaid": True})
+    desk.rest(1), a.calls()
 
 
 def the_least_between(at):
@@ -533,9 +652,10 @@ def an_app_that_is_slow(desk, a):
     desk.ask(50, close=1), desk.ask(50, open=2)
     at = time.monotonic()
     got = desk.until(lambda l: "menu" in l)
-    took, calls = time.monotonic() - at, a.calls()
+    # (Then the menu in it is filled.)
+    took, calls = time.monotonic() - at, a.calls(0.7)
     report(got["menu"] == 2 and state_of(got) == "ready" and took < 0.85
-           and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 5", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 5"],
+           and calls[:7] == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 5", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 5"],
            "closed-before-it-is-read", f"{got} after {took:.2f} s, {calls}")
     # What is closed again before the app has answered is asked for once at the most, and the app is not told of it.
     for _ in range(50):
@@ -1002,6 +1122,136 @@ def the_readers_name(desk, b):
     report(got == ([DENIED] * 3, ["refused"]), "the-reader-answers-nobody", got)
 
 
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def declared(title, *rows):
+    return json.dumps({"version": 1, "menus": [{"title": {"en": title}, "items": list(rows)}]})
+
+
+def declared_menus():
+    """A stand-in instance whose package declares menus (T2542)."""
+    app_id, build = "org.example.Declared", os.path.join(state, "build")
+    files, image = os.path.join(build, "files"), os.path.join(state, "image")
+    file = os.path.join(files, PACKAGE_FILE)
+    entry = os.path.join(build, "export/share/applications", app_id + ".desktop")
+    open_row = {"title": {"en": "Open"}, "shortcut": ["Control", "O"]}
+    action = lambda name: {"title": {"en": name}, "action": name}
+    text = declared("Declared", open_row, action("new-window"), action("missing"))
+    write(file, text)
+    write(entry, "[Desktop Entry]\nName=Stand-in\nActions=new-window;\n[Desktop Action new-window]\nExec=true\n")
+    a, other = App([]), App(MENU)
+    put_in(81, a, app_id, files=files)
+    desk, client = Program(), sandbox(81, app_id)
+
+    got = desk.front(101, client)
+    desk.ask(101, open=1)
+    one = desk.until(lambda l: l.get("menu") == 1)
+    desk.ask(101, all=7)
+    whole = desk.until(lambda l: l.get("all") == 7)
+    rows = [(r["title"], r.get("shortcut"), r.get("isDisabled")) for r in (one or {}).get("items", [])]
+    desk.ask(101, press=2)
+    refused = desk.until(lambda l: "press" in l)
+    report(titles(got) == ["Declared"] and got["items"][0] == {"id": 1, "title": "Declared", "isMenu": True}
+           and rows == [("Open", ["Control", "O"], True), ("new-window", None, True)] and whole["items"][0]["items"] == one["items"]
+           and state_of(refused) == "refused" and a.calls() == [], "declared-for-an-app-with-none", f"{got}, {one}, {whole}, {refused}")
+
+    # It names a menu that has nothing yet: the declared ones, until a reading has a menu and none of theirs is open.
+    got = desk.front(102, client, a.name)
+    early, declared_at = desk.rest(), desk.binding[102]
+    desk.ask(102, open=1)
+    desk.until(lambda l: l.get("menu") == 1)
+    a.calls()
+    a.tell({"menu": MENU, "isSaid": True})
+    while_open, calls = desk.rest(1.2), a.calls()
+    desk.ask(102, close=1)
+    then = desk.top(102)
+    report(titles(got) == ["Declared"] and early == [] and while_open == [] and "GetLayout 0 1" in calls,
+           "declared-until-the-apps-own", f"{got}, {early}, {while_open}, {calls}")
+    report(titles(then) == TOP and then["binding"] > declared_at, "its-own-take-over-whole", f"{then} after {declared_at}")
+    desk.ask(102, declared_at, press=2)
+    stale = desk.until(lambda l: "press" in l)
+    calls = a.calls()
+    report(state_of(stale) == "refused" and not [c for c in calls if c.startswith("Event")], "a-press-of-the-declared-after", f"{stale}, {calls}")
+
+    got = desk.front(103, client, a.name)
+    then = desk.top(103)
+    later = desk.rest()
+    report((titles(got), titles(then), later) == (["Declared"], TOP, []), "its-own-are-never-mixed", f"{got}, {then}, {later}")
+
+    # Bound again while its own are shown: they stay until the new reading answers; the declared ones if it has none.
+    a.tell({"take": "org.example.Again"})
+    again = desk.front(103, client, "org.example.Again")
+    later = desk.rest()
+    gone = desk.front(103, client, other.name)
+    report((titles(again), later, titles(gone)) == (TOP, [], ["Declared"]), "its-own-stay-when-bound-again", f"{again}, {later}, {gone}")
+
+    a.tell({"slow": 1500})
+    got = desk.front(104, client, a.name)
+    then = desk.top(104)
+    report(titles(got) == ["Declared"] and state_of(then) == "silent", "its-own-that-does-not-answer", f"{got}, {then}")
+    a.tell({"slow": 0})
+
+    other.calls()
+    got = desk.front(105, client, other.name)
+    later = desk.rest()
+    desk.ask(105, press=2)
+    refused = desk.until(lambda l: "press" in l)
+    calls = other.calls()
+    report(titles(got) == ["Declared"] and later == [] and state_of(refused) == "refused" and calls == [],
+           "another-programs-menu-is-not-the-apps", f"{got}, {later}, {refused}, {calls}")
+
+    # The image's file, for a package with none; the package's wins; what is there as a window comes to the front.
+    write(os.path.join(image, app_id + ".json"), declared("Image", open_row))
+    seen = [titles(desk.front(106, client))]
+    write(file, declared("Changed", open_row))
+    seen.append(titles(desk.front(107, client)))
+    os.remove(file)
+    seen.append(titles(desk.front(108, client)))
+    os.remove(os.path.join(image, app_id + ".json"))
+    last = desk.front(109, client)
+    report(seen == [["Declared"], ["Changed"], ["Image"]] and state_of(last) == "none", "the-package-then-the-image", f"{seen}, {last}")
+
+    write(file, declared("Xylophone", {"title": {"en": "Xylophone"}}))
+    before = os.path.getsize(log)
+    got = [desk.front(110, client), desk.front(111, client)]
+    with open(log) as f:
+        f.seek(before)
+        said = f.read().splitlines()
+    report([state_of(g) for g in got] == ["none"] * 2
+           and said == [f"rouge-menus: {app_id}: {PACKAGE_FILE}: a command has exactly one of `shortcut` and `action`: left out"],
+           "a-broken-file-is-left-out", f"{got}, {said}")
+    write(os.path.join(image, app_id + ".json"), "[]")
+    os.remove(file)
+    before = os.path.getsize(log)
+    desk.front(112, client)
+    with open(log) as f:
+        f.seek(before)
+        said = f.read().splitlines()
+    report(said == [f"rouge-menus: {app_id}: {os.path.join(image, app_id + '.json')}: the file is an object: left out"],
+           "a-broken-image-file-is-named", said)
+    os.remove(os.path.join(image, app_id + ".json"))
+    desk.end(), a.end(), other.end()
+
+    def check(*args):
+        env = {name: value for name, value in bus.env.items() if name != "DBUS_SESSION_BUS_ADDRESS"}
+        done = subprocess.run([os.path.join(target, "kit-system-fake-menus"), "check", *args], env=env, capture_output=True, text=True, timeout=20)
+        return done.returncode, done.stdout.splitlines()
+
+    write(file, text)
+    alone, with_entry = check(file), check(file, "--entry", entry)
+    write(file, declared("Stand-in", {"isSeparator": True}, open_row))
+    two = check(file, "--entry", entry)
+    report(alone == (0, []) and with_entry == (1, ["menus[0].items[2]: the desktop entry has no such action"])
+           and two == (1, ["menus[0]: a top menu has the app's own name", "menus[0].items[0]: a separator is first or after another one"]),
+           "check-for-a-packager", f"{alone}, {with_entry}, {two}")
+    code, _ = check()
+    report(code == 1 and check(file + ".none")[0] == 1, "check-of-nothing", code)
+
+
 try:
     bus = Bus("bus")
     desk = Program()
@@ -1021,6 +1271,7 @@ try:
     a_press(desk, a)
     an_open_menu(desk, a, b, twin)
     how_often_and_how_much(desk, a)
+    filled_as_it_opens(desk, a)
     the_whole_menu(desk, a)
     an_app_that_is_slow(desk, a)
     too_much(desk, a, twin)
@@ -1115,6 +1366,8 @@ try:
         said = f.read()
     secret = [w for w in ("Secret", "File", "Recent", "Twin", "Other", "Delete", "/menu") if w in said]
     report("another program's" in said and "org.example.Boxed" in said and not secret, "the-log-says-why-and-no-title", f"{len(said)} bytes, of the apps' own: {secret}")
+
+    declared_menus()
 
     # On another bus: a subscription that it refuses is made later, and the registrar is another program.
     narrow = Bus("narrow", {"max_match_rules_per_connection": 1})

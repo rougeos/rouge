@@ -155,6 +155,17 @@ goes on.
   (`ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS`), 5 s otherwise.
 - An app that stands still with no word of the guard's is cut off, and its window goes in the same turn.
 
+And no app takes the desktop from the others (T109; README, "What an app may have"). Each is tried with a
+program that does it without end, whose requests are written by hand, as no library of a real app would send them.
+
+- `test/steps/turns.py`: 1, 4 and 40 programs that write without a pause. A key is taken, another app is answered,
+  and beside 1 and 4 it draws on as before; each program has its turn. And a log that nobody takes: nothing waits
+  for it, and what is missing is said.
+- `test/steps/shares.py`: as many surfaces, windows, objects, commits that wait and pictures as there may be, which
+  goes on, and without end, which ends that app alone, tells it why, and leaves nothing of it. The compositor's own
+  memory is read at its highest. The limit for pictures is 64 MB here (`ROUGE_COMPOSITOR_TEST_PICTURES_MB`), and the
+  mark for all apps together 2 MB (`ROUGE_COMPOSITOR_TEST_HEAVY_MB`), which it is past from the start.
+
 Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
 shell process that hands over plain colored pieces made in code and can be told to misbehave),
 each check naming its point: an ordinary client is not offered the painter's global; a hello with

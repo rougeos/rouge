@@ -74,6 +74,12 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   `range` event (they must not fly in). App code can do the same with `instantly(fn)` from
   `@rouge-kit/react`. What caused the commit (a press, a key, a timer, a live query, a network
   reply) does not matter.
+- **A picture that is to stand** (`rs`, T2506). Motion that an earlier batch started goes on through a batch
+  that lands, so a surface that is given no more frames would keep it half way. With this op everything the
+  program draws is at its end in the frame that draws the batch: what the batch changes, what moved already,
+  and what was leaving, which is gone. `atRest(fn)` from `@rouge-kit/react` sends it after what `fn` changes.
+  Which of the two: `instantly` for a change that is seen and should not move, `atRest` only for one of the
+  desktop's own surfaces as it is covered or put to rest.
 - **Both in one frame** (T2394). Two batches can reach one frame, and one batch can hold changes of
   both kinds (`an`, above). Each change keeps its own: what lands is there at once, with what it
   holds, and what moves goes on its curve, also inside something that lands. Where both change one
@@ -206,6 +212,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["fp", id, ask]` | Ask where what has the keyboard's focus inside the node is, in the frame now on screen (`native.focusPlace`). Answered by the event `focusplace`; moves nothing. A dialog asks it once it is open, so that nothing out of view keeps the focus (T915). |
 | `["pi", id, ask]` | Ask to be told once the window that the node is, or is in, shows a frame that holds this batch (`presentedIn`). Answered by the event `presentedin`, by that window alone. It draws a frame for it even if nothing in it changed. |
 | `["hd", ask]` | Ask to be told once every shell surface that is shown has given the display server its picture with this batch (`surfacesHanded`). Answered by the event `handed`. It says nothing of the screen, and draws no frame of its own where nothing changed. |
+| `["rs"]` | The picture is to stand as this batch leaves it: its changes land, and all that moves already is at its end ("Motion", above; `atRest`). In every window and surface of the program, each of which draws a frame for it even if nothing in it changed. |
 | `["rd", id, start, delete, records]` | Splice a `tlist`'s records: remove `delete` records from `start` and insert `records` (JSON objects) there. |
 | `["sv", name, value]` | Set the shared value `name` (a number), the source of `bind`s, as a scroll or a drag sets one: what is bound to it follows in the frame that draws this batch, with no element rebuilt (`native.setValue`). A table's resizable columns bind every cell's width to one (`table.tsx`, T191). |
 | `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
@@ -280,7 +287,9 @@ Props are defined by what they mean, not by any renderer's types.
 | `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
 | `keys` | Key names this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. A name is the key as in the `keydown` event, for the key with no Command or Control held; a chord is named in the one notation (`Mod+a`: Command on macOS, Control elsewhere; `Ctrl+a`: Control on macOS), and the node claims only the chords it names, so any other Command or Control chord goes on to the window's `key` event and the app's commands ([commands.md](commands.md)). On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. `ContextMenu` is the menu key and Shift F10: claimed by none, they send `context` ([overlays.md](overlays.md)). |
 | `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
-| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536, focuswithin 131072, selection 262144, longpress 524288. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536, focuswithin 131072, selection 262144, longpress 524288, drop 1048576. |
+| `offer` | `{"files", "text"}`: what a drag that begins on the node carries out of its window (docs/drags.md, "Out of the window"). A template binds it |
+| `takes` | `["files", "text"]`: what the node takes of a drag from outside its window; with the drop bit in `ev`, sends `drop` |
 | `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
@@ -612,7 +621,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 
 | Event | Fields |
 | --- | --- |
-| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early"); on a shell surface alone `began`, when the pointer or the key that made the press went down, in ms since 1970 as the program read it (absent for a press that no device made), and `repeat` for a held key that came again. `keydown` has `began` there too |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early"); `began`, when the pointer or the key that made the press went down, in ms since 1970 as the program read it (absent for a press that no device made), and `repeat` for a held key that came again. `keydown` has `began` there too |
 | `dpress` | `id`, `early` |
 | `longpress` | `id`, and `shift`, `cmd`, `alt`, `early` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
 | `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |
@@ -635,6 +644,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `dismiss` | `id`: an overlay should close (Escape, or for a modal one with `outside` a press outside it); with the dismiss bit only |
 | `load` | `id`, `width`, `height`: an `image` element's picture is on screen, its own size in pixels; with the load bit only |
 | `loadfailed` | `id`, `kind`, `detail`: an `image` element's picture cannot be drawn, the kind to branch on (`notFound`, `unreadable`, `unsupported`, `corrupt`, `tooLarge`) and text for a log; with the loadfailed bit only |
+| `drop` | `id`, `files` (paths, as `launch` gives them) or `text`: something the node takes was let go over it; with the drop bit only |
 | `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
 | `adjust` | `id` and one of `step` (a number of steps: the arrow keys 1, the Page keys 10, up toward the end of the reading direction; assistive technology's increment and decrement 1), `limit` (`min` or `max`: Home and End) or `value` (set by assistive technology). The node is focusable and a slider unless it has another role; the client moves, snaps and clamps its value. With the adjust bit only |
 | `pointer` | `id`, `x`, `y` (window points): the pointer moved over the node; with the pointer bit only |

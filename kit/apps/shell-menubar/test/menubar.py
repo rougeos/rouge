@@ -43,6 +43,9 @@ window, test/app/shell.tsx in the components' tests):
   while a window of its app has the focus changes the id into the name (T613);
 - the system menu (T2200): it holds Sleep, and Lock Screen once the feed says the screen can be
   locked, and a press on that row orders it;
+- the sign of game mode (T1961), from the same feed: none before a game has had the mode; its menu has the
+  game by its name, checked; a press on that says so of the app, and nothing changes before the feed
+  says it; turned off, the sign stays with the check gone, until the game has quit;
 - the desktops (T629), from the same feed: no dot while there is one, a dot for each of several with
   the one shown marked, and a press on a dot asks the compositor for it by its number;
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
@@ -83,7 +86,7 @@ headless session:
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, re, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
+import contextlib, errno, fcntl, json, os, re, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -167,6 +170,32 @@ def entry(root, app_id, name, more=""):
     os.rename(os.path.join(folder, ".new"), os.path.join(folder, app_id + ".desktop"))
 
 
+def settings_env(image):
+    """For an app that may ask for a page of Settings: where Settings is looked for when it is asked,
+    its unit too, and no check of which process holds its name (all for the test build of the module)."""
+    return {"KIT_TEST_IMAGE_SHARE": os.path.join(image, "share"), "KIT_TEST_IMAGE_UNITS": os.path.join(image, "units"),
+            "KIT_TEST_OWNER_UNCHECKED": "1"}
+
+
+@contextlib.contextmanager
+def settings_stand_in(image):
+    """Settings, installed in `image` now: a stand-in holds its name on the bus and answers, as a Settings
+    that is running does. Gives the links that it was asked to open so far."""
+    calls = os.path.join(image, "settings-calls")
+    with open(calls, "w") as heard:
+        monitor = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Application'"], stdout=heard)
+    standin = subprocess.Popen(["dbus-test-tool", "echo", "--session", "--name=com.rougeos.Settings"])
+    try:  # either of the two left running would hold the whole run open
+        os.makedirs(os.path.join(image, "units"), exist_ok=True)
+        open(os.path.join(image, "units", "app-com.rougeos.Settings.service"), "w").close()
+        entry(image, "com.rougeos.Settings", "Settings", "Exec=true\nDBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n")
+        yield lambda: re.findall(r'string "(rouge-settings:[^"]*)"', open(calls).read())
+    finally:
+        for process in (monitor, standin):
+            process.kill()
+            process.wait()
+
+
 def start_bar(feed, zone, n, system_bus, sound, image, home=None, more={}):
     """The program from its own folder, in `zone`, with the system bus at `system_bus` (None: none, so
     that no service of the machine's is heard), its sound from the
@@ -177,10 +206,7 @@ def start_bar(feed, zone, n, system_bus, sound, image, home=None, more={}):
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
            "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak"),
            "DBUS_SYSTEM_BUS_ADDRESS": system_bus or "unix:path=/nonexistent",
-           # Where Settings is looked for when it is asked for a page, its unit too, and no check of which
-           # process holds its name (all for the test build of the module).
-           "KIT_TEST_IMAGE_SHARE": os.path.join(image, "share"), "KIT_TEST_IMAGE_UNITS": os.path.join(image, "units"),
-           "KIT_TEST_OWNER_UNCHECKED": "1", **more}
+           **settings_env(image), **more}
     if home is not None:
         env["HOME"] = home
     if feed is not None:
@@ -649,6 +675,56 @@ def main():
         check("menubar.system-menu-locks", said == ['{"lock":"now"}'], {"said": said})
         send(ours, {"focus": None})
 
+        # Game mode's sign (T1961).
+        def game(on, stopped):
+            return {"focus": None, "awake": [], "game": {"id": "org.example.Editor", "on": on, "stopped": stopped}}
+
+        def game_rows():
+            found = []
+
+            def walk(node):
+                if (node.get("role") or "").startswith("menuitem"):
+                    found.append((node.get("label"), "checked" in (node.get("states") or []), node["id"]))
+                for child in node.get("children", []):
+                    walk(child)
+
+            walk(find(bar.tree(), "menu-bar-game-menu") or {})
+            return found
+
+        def game_row_once(want, timeout=5):
+            end = time.monotonic() + timeout
+            while [r[:2] for r in game_rows()] != want and time.monotonic() < end:
+                time.sleep(0.1)
+            return [r[:2] for r in game_rows()]
+
+        send(ours, {"focus": None, "awake": []})
+        time.sleep(0.3)
+        without = label(bar, "menu-bar-game")
+        send(ours, game(True, False))
+        shown = label_once(bar, "menu-bar-game", "Game Mode is on")
+        at = find(bar.tree(), "menu-bar-game")["bounds"]  # the bar is at the screen's corner
+        pointer("move", int(at[0] + at[2] / 2), int(at[1] + at[3] / 2))
+        pointer("click")
+        rows_on = game_row_once([("Editor", True)])
+        asked, end = b"", time.monotonic() + 5
+        if rows_on:
+            bar.inspect.act(game_rows()[0][2], surface="menu-bar")
+            while b'"game"' not in asked and time.monotonic() < end:
+                if select.select([ours], [], [], 0.2)[0]:
+                    asked += ours.recv(4096)
+        said = [line for line in asked.decode().split("\n") if '"game"' in line]
+        held = label(bar, "menu-bar-game")
+        send(ours, game(False, True))
+        off = label_once(bar, "menu-bar-game", "Game Mode is off")
+        pointer("click")
+        rows_off = game_row_once([("Editor", False)])
+        send(ours, {"focus": None, "awake": []})
+        over = label_once(bar, "menu-bar-game", None)
+        check("menubar.game-mode", (without, shown, held, off, over) == (None, "Game Mode is on", "Game Mode is on", "Game Mode is off", None)
+              and rows_on == [("Editor", True)] and rows_off == [("Editor", False)] and said == ['{"game":"stop","id":"org.example.Editor"}'],
+              {"no game": without, "on": shown, "its row": rows_on, "pressed": said, "before it is told": held, "turned off": off, "its row then": rows_off, "quit": over})
+        send(ours, {"focus": None})
+
         # Only the bar takes the pointer: the window's button is under the surface's clear part.
         n = lambda text: int((text or "pressed -1").split()[-1])
         x0, y0 = centre(w, "sh-press")
@@ -1043,31 +1119,19 @@ def battery_checks(bar, utc, upower, image):
          "Battery 100%, on power", menu("100%", adapter, "Fully Charged"))
     case("battery-no-estimate", {"State": 2, "Percentage": 57}, "Battery 57%", menu("57%", on_battery))
 
-    # Settings, installed while the menu is open: the row comes. A press asks it for its battery's page, on
-    # the bus, as its entry says it is reached. A stand-in holds its name and answers; the call is heard.
-    calls = os.path.join(image, "settings-calls")
-    with open(calls, "w") as heard:
-        monitor = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Application'"], stdout=heard)
-    standin = subprocess.Popen(["dbus-test-tool", "echo", "--session", "--name=com.rougeos.Settings"])
-    os.makedirs(os.path.join(image, "units"))
-    open(os.path.join(image, "units", "app-com.rougeos.Settings.service"), "w").close()
-    entry(image, "com.rougeos.Settings", "Settings", "Exec=true\nDBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n")
+    # Settings, installed while the menu is open: the row comes. A press asks it for its battery's page.
     want = menu("57%", on_battery, settings=("Battery Settings…", None))
-    try:  # either of the two left running would hold the whole run open
+    with settings_stand_in(image) as heard:
         got = rows_once(want)
         if "settings" in got:
             bar.inspect.act(find(bar.tree(), "menu-bar-battery-menu-settings")["id"], surface="menu-bar")
         end = time.time() + 10
-        while "rouge-settings:battery" not in open(calls).read() and time.time() < end:
+        while not heard() and time.time() < end:
             time.sleep(0.1)
-    finally:
-        for process in (monitor, standin):
-            process.kill()
-            process.wait()
-    asked = open(calls).read()
+        asked = heard()
     closed = rows_once({})
-    check("menubar.battery-settings", got == want and "rouge-settings:battery" in asked and closed == {},
-          {"rows": got, "asked": asked[-600:], "after": closed})
+    check("menubar.battery-settings", got == want and asked == ["rouge-settings:battery"] and closed == {},
+          {"rows": got, "asked": asked, "after": closed})
 
     upower.stop()
     gone = label_once(bar, item, None)

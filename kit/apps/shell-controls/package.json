@@ -21,6 +21,7 @@
     "./useSound": "./src/useSound.ts",
     "./menuNote": "./src/menuNote.ts",
     "./useHasSettings": "./src/useHasSettings.ts",
+    "./useSettingsRow": "./src/useSettingsRow.ts",
     "./levelBar": "./src/levelBar.tsx",
     "./quickTile": "./src/quickTile.tsx",
     "./useWifi": "./src/useWifi.ts",

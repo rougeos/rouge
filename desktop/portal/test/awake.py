@@ -472,6 +472,59 @@ def ends(desk):
     desk.between.passes.set()
 
 
+def goes_on(desk):
+    """The program is started again in the middle of a film."""
+    def down():
+        os.kill(desk.between.pid(), signal.SIGKILL)
+        return desk.are() and until(lambda: not desk.bus.is_running(), WITHIN)
+    kept = desk.work / "run/rouge-portal/awake.json"
+    kept.parent.mkdir(exist_ok=True)
+    path, other = desk.app.path(), App(desk)
+    desk.ask(path)
+    desk.ask(other.path(), TALK)
+    held = desk.are(FILM, TALK)
+    gone = down()
+    other.end(desk)
+    desk.bus.read_all()
+    check("started again, it goes on with what was open, and not for an app that went meanwhile", held and gone and desk.are(FILM) and desk.settled(FILM), (held, gone, desk.compositor.apps()))
+    # Its question for the name is kept from the bus, so that it stays as it is before it has an answer.
+    aside = Between(desk.work / "run/bus", desk.work / "run/aside")
+    aside.keep = [b"RequestName\0"]
+    environment = dict(entry.split("=", 1) for entry in Path(f"/proc/{desk.between.pid()}/environ").read_text().split("\0") if entry)
+    disks, holds = desk.work / "disks/2000", desk.work / "run/rouge-portal/holds.json"
+    disks.mkdir()
+    (disks / "state.json").write_text('{"version":1,"written":7,"disks":[]}')
+    second = subprocess.Popen([desk.program, "--folder", desk.bus.folder, "--disks", disks], env={**environment, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={desk.work}/run/aside"},
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    has_asked, says = until(lambda: aside.kept, WITHIN), until(lambda: desk.compositor.apps() != [FILM], 1.0)
+    second.kill()
+    second.wait()
+    check("a second copy that has not the name says nothing of what is kept", has_asked and not says and desk.are(FILM), (has_asked, says, desk.compositor.apps()))
+    check("nor for whom a drive is held", not holds.exists(), holds.exists())
+    desk.close(path)
+    check("the app ends its request: it is over", desk.are() and desk.settled(), desk.compositor.apps())
+    gone = down()
+    desk.bus.read_all()
+    check("started again: it stays over", gone and desk.settled(), desk.compositor.apps())
+    desk.ask(desk.app.path())
+    gone = desk.are(FILM) and down()
+    desk.front.close_sync(None)
+    desk.front = desk.front_end()
+    desk.bus.read_all()
+    check("started again for another front end: nothing is left, for nobody could end it", gone and desk.settled(), desk.compositor.apps())
+    for what, text in (("no text", b"\xff\x00"), ("another form", b'{"open": 1}'), ("no request", json.dumps([["", ""], [["/x", FILM]]]).encode())):
+        down()
+        kept.write_bytes(text)
+        desk.bus.read_all()
+        check(f"a file that has {what}: it begins with none", desk.settled(), desk.compositor.apps())
+    down()
+    kept.unlink()
+    os.mkfifo(kept)
+    seconds = timed(desk.bus.read_all)
+    path = desk.app.path()
+    check("a pipe in its place is not waited for, and makes room", seconds < 2 and desk.ask(path) and desk.are(FILM) and until(kept.is_file, WITHIN), f"{seconds:.1f} s")
+
+
 def limits(desk):
     paths = [desk.app.path() for _ in range(65)]
     taken = [desk.ask(path) for path in paths]
@@ -648,7 +701,7 @@ def through(desk):
             process.wait()
 
 
-STEPS = [holds, remembers, watches, ends, limits, compositor_goes, compositor_hangs, compositor_stands_still, compositor_refuses, compositor_comes, through]
+STEPS = [holds, remembers, watches, ends, goes_on, limits, compositor_goes, compositor_hangs, compositor_stands_still, compositor_refuses, compositor_comes, through]
 
 
 def run(step, program, front_end):

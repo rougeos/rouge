@@ -19,7 +19,7 @@ cd "$kit"
 # hides no other (T2415). Each step has a time limit, and one that does not end within it ends the
 # script loudly instead of holding the machine: the checks take seconds, a full snapshot run a few
 # minutes. A step that ends with an error and prints no FAIL line (it broke, or an entry did not
-# render) gets one here.
+# render) gets one here, an entry's with its name.
 red=()
 limited() {
   local secs=$1 code=0 said
@@ -32,7 +32,8 @@ limited() {
   fi
   if [ "$code" != 0 ]; then
     red+=("$*")
-    grep -q '^FAIL ' "$said" || echo "FAIL snapshots.step: ended with $code and no FAIL line of its own: $*"
+    # (An entry that did not render is named.)
+    grep -q '^FAIL ' "$said" || sed -n 's/^\[snapshot\] FAIL /FAIL snapshots.entry: /p' "$said" | grep . || echo "FAIL snapshots.step: ended with $code and no FAIL line of its own: $*"
   fi
   rm -f "$said"
 }

@@ -218,7 +218,7 @@
     "7bkZieFi": {
       "source": "Bluetooth",
       "where": [
-        "src/bluetoothStatus.tsx:35"
+        "src/bluetoothStatus.tsx:37"
       ],
       "state": "draft",
       "translation": "Bluetooth"
@@ -226,7 +226,7 @@
     "Q6nuVTSd": {
       "source": "Bluetooth off",
       "where": [
-        "src/bluetoothStatus.tsx:35"
+        "src/bluetoothStatus.tsx:37"
       ],
       "state": "draft",
       "translation": "Bluetooth désactivé"
@@ -234,7 +234,8 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:82"
+        "src/clock.tsx:97",
+        "src/clock.tsx:99"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -242,7 +243,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:92"
+        "src/clock.tsx:109"
       ],
       "state": "draft",
       "translation": "Ne pas déranger est activé"
@@ -250,7 +251,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:95"
+        "src/clock.tsx:112"
       ],
       "state": "draft",
       "translation": "Commandes et notifications"
@@ -258,7 +259,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:95"
+        "src/clock.tsx:112"
       ],
       "state": "draft",
       "translation": "{$words}, nouvelles notifications"
@@ -278,6 +279,30 @@
       ],
       "state": "draft",
       "translation": "Bureau {$number}"
+    },
+    "dCEcob-q": {
+      "source": "Game Mode is on",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Le mode Jeu est activé"
+    },
+    "Z_v2W-RK": {
+      "source": "Game Mode is off",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Le mode Jeu est désactivé"
+    },
+    "J6qa-xyJ": {
+      "source": "Game Mode",
+      "where": [
+        "src/gameStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Mode Jeu"
     },
     "FvwIfE9k": {
       "source": "Now Playing: {$title}",
@@ -947,7 +972,7 @@
     "h6S9YzEq": {
       "source": "Korean",
       "where": [
-        "src/typingStatus.tsx:33"
+        "src/typingStatus.tsx:34"
       ],
       "state": "draft",
       "translation": "Coréen"
@@ -955,7 +980,7 @@
     "jOXOEFoJ": {
       "source": "Pinyin",
       "where": [
-        "src/typingStatus.tsx:35"
+        "src/typingStatus.tsx:36"
       ],
       "state": "draft",
       "translation": "Pinyin"
@@ -963,7 +988,7 @@
     "1CXDzdf6": {
       "source": "{$appName} Can’t Take {$name}",
       "where": [
-        "src/typingStatus.tsx:62"
+        "src/typingStatus.tsx:64"
       ],
       "state": "draft",
       "translation": "{$name} indisponible dans {$appName}"
@@ -971,10 +996,18 @@
     "S1R8oScm": {
       "source": "Keyboard, {$name}",
       "where": [
-        "src/typingStatus.tsx:63"
+        "src/typingStatus.tsx:65"
       ],
       "state": "draft",
       "translation": "Clavier, {$name}"
+    },
+    "bYR_HsaU": {
+      "source": "Keyboard Settings…",
+      "where": [
+        "src/typingStatus.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Réglages du clavier…"
     },
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",
@@ -1011,7 +1044,7 @@
     "v05deFvr": {
       "source": "Network: connected by cable",
       "where": [
-        "src/wifiStatus.tsx:43"
+        "src/wifiStatus.tsx:45"
       ],
       "state": "draft",
       "translation": "Réseau : connecté par câble"
@@ -1019,7 +1052,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/wifiStatus.tsx:44"
+        "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "Wi-Fi désactivé"
@@ -1027,7 +1060,7 @@
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
-        "src/wifiStatus.tsx:45"
+        "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
       "translation": "Wi-Fi, non connecté"
@@ -1035,7 +1068,7 @@
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
-        "src/wifiStatus.tsx:46"
+        "src/wifiStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Wi-Fi, connexion à {$name}"
@@ -1043,7 +1076,7 @@
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
-        "src/wifiStatus.tsx:47"
+        "src/wifiStatus.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, aucune connexion à Internet"
@@ -1051,7 +1084,7 @@
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
-        "src/wifiStatus.tsx:48"
+        "src/wifiStatus.tsx:50"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, connexion requise"
@@ -1059,7 +1092,7 @@
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
-        "src/wifiStatus.tsx:49"
+        "src/wifiStatus.tsx:51"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"

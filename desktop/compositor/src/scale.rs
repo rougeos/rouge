@@ -58,8 +58,9 @@
 //!   another reason (a reserving piece of the shell, its zone in after the
 //!   windows were placed) leaves the homes, and places again, once, a window
 //!   nobody moved that is no longer inside it, by the same rule
-//!   (`refit_to_usable`); one the person moved stays where they put it, and
-//!   one still inside gets nothing.
+//!   (`refit_to_usable`); one the person moved stays where they put it, but
+//!   for as little as it takes that its top can be pressed
+//!   (`Comp::reach_again`), and one still inside gets nothing.
 //! - **Who is told.** Windows (shown or waiting for their first buffer,
 //!   their subsurfaces and popups), layer surfaces and their popups, the
 //!   cursor's surface, and a drag's icon, at a change; a surface when it is
@@ -169,7 +170,7 @@ pub(crate) fn home_in_mode(w: &Window) -> Option<Home> {
 }
 
 /// The size that a window was asked for and has not drawn yet.
-fn asked_of(w: &Window) -> Option<Size<i32, Logical>> {
+pub(crate) fn asked_of(w: &Window) -> Option<Size<i32, Logical>> {
     w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().asked())
 }
 
@@ -745,6 +746,9 @@ impl Comp {
         self.layers_changed_with(false);
 
         self.refit(placed, before);
+        for w in &windows {
+            self.reach_again(w);
+        }
         // The configures of what changed (bounds): sent once.
         for w in &windows {
             if let Some(tl) = w.toplevel()
@@ -896,7 +900,8 @@ impl Comp {
     /// home, as at a change of scale, once: the cascade from the home's size
     /// if that fits (moved in, its size kept, nothing asked), else the
     /// fitted size at the area's top left (one configure). One the person
-    /// moved stays where they put it; one still inside is not touched, unless
+    /// moved stays where they put it, or comes back in reach (its caller,
+    /// `Comp::reach_again`); one still inside is not touched, unless
     /// it is a modal dialog of a window that took another place or size: that
     /// goes over its middle again (dialogs.rs), after it. One that stands where
     /// it was kept (sessions.rs) is placed again from there, and one that was

@@ -75,8 +75,12 @@ const QUIT: usize = 64;
 /// The launches known at once.
 const LAUNCHES: usize = 64;
 /// The programs by themselves that the piece is told of, the oldest first, and
-/// the focused one. (Of apps there are no more than are installed.)
+/// the focused one.
 const PROGRAMS: usize = 64;
+/// The apps it is told of, those with a window before the others. Nobody has as many installed and
+/// running; a program outside a sandbox can make up more (sandbox.rs), and the piece reads no line
+/// that is longer than so many names (T109).
+const APPS: usize = 128;
 /// The binds of `xdg_wm_base` kept of one client, to ask it through.
 const BINDS: usize = 4;
 
@@ -186,12 +190,17 @@ fn rows<C: Clone>(members: &[Member<C>], who: &[Which]) -> BTreeMap<Which, Row<C
     of.into_iter().map(|(w, its)| (w.clone(), row(its))).collect()
 }
 
-/// Those that the piece is told of: every app, and the programs with a window.
+/// Those that the piece is told of: the apps, and the programs with a window.
 fn listed<'a, C>(rows: &'a BTreeMap<Which, Row<C>>, focus: Option<&'a Which>) -> impl Iterator<Item = (&'a Which, &'a Row<C>)> {
     let is_program = |w: &Which| matches!(w, Which::Program(_));
     let programs = rows.iter().filter(move |(w, r)| is_program(w) && r.windows > 0).enumerate();
-    let apps = rows.iter().filter(move |(w, _)| !is_program(w));
-    apps.chain(programs.filter(move |(n, (w, _))| *n < PROGRAMS || focus == Some(*w)).map(|(_, row)| row))
+    let mut apps: Vec<_> = rows.iter().filter(move |(w, _)| !is_program(w)).collect();
+    if apps.len() > APPS {
+        apps.sort_by_key(|(w, r)| (focus != Some(*w), r.windows == 0));
+        apps.truncate(APPS);
+        apps.sort_by_key(|(w, _)| *w);
+    }
+    apps.into_iter().chain(programs.filter(move |(n, (w, _))| *n < PROGRAMS || focus == Some(*w)).map(|(_, row)| row))
 }
 
 /// Whether one more launch can be known.
@@ -225,7 +234,7 @@ pub enum Say {
     Quit(Asker, Vec<String>),
 }
 
-/// What in the desktop's program gives an order to quit: each has one of its own that stands.
+/// What in the desktop's program gives an order to quit (closing.rs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Asker {
@@ -788,6 +797,20 @@ mod tests {
         assert_eq!(told(Some(3)), first);
         let last = PROGRAMS as u64 + 4;
         assert_eq!(told(Some(last)), [first, vec![last]].concat());
+    }
+
+    /// However many names are made up, those with a window are told, and the one in front.
+    #[test]
+    fn apps_with_a_window_are_told_first() {
+        let row = |windows| Row::<u32> { windows, answers: true, ask: vec![] };
+        let name = |i: usize| Which::App(format!("org.example.A{i:04}"));
+        let rows: BTreeMap<Which, Row<u32>> = (0..1000).map(|i| (name(i), row(usize::from(i % 10 == 9)))).collect();
+        let focus = name(998);
+        let told: Vec<&Which> = listed(&rows, Some(&focus)).map(|(w, _)| w).collect();
+        assert_eq!(told.len(), APPS);
+        assert!(told.is_sorted() && told.contains(&&focus));
+        assert!((0..100).all(|i| told.contains(&&name(i * 10 + 9))), "each with a window");
+        assert!(told.contains(&&name(0)), "and the first of the others");
     }
 
     #[test]

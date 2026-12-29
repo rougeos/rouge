@@ -952,7 +952,7 @@ impl Comp {
     /// Where a move puts a window, kept reachable: at least `MOVE_REACH`
     /// points of it across on the output, and its top (its bar's, on a
     /// server frame) between the usable area's top and `MOVE_REACH` points
-    /// above the output's bottom (ruling 5).
+    /// above its bottom, so not behind the dock (ruling 5).
     pub fn mode_reach(&self, w: &Window, at: Point<i32, Logical>) -> Point<i32, Logical> {
         self.mode_reach_sized(w, at, crate::shape::geometry(w).size)
     }
@@ -962,13 +962,31 @@ impl Comp {
     pub fn mode_reach_sized(&self, w: &Window, at: Point<i32, Logical>, size: Size<i32, Logical>) -> Point<i32, Logical> {
         let screen = self.window_screen(w);
         let out = self.output_rect(screen);
-        let u = self.usable_rect(screen);
+        let u = self.place_area(screen);
         let bar = if w.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR as i64 } else { 0 };
-        let (ox, ow, oy, oh) = (out.loc.x as i64, out.size.w as i64, out.loc.y as i64, out.size.h as i64);
+        let (ox, ow, uy, uh) = (out.loc.x as i64, out.size.w as i64, u.loc.y as i64, u.size.h as i64);
         Point::from((
             clamp_to(at.x as i64, ox + MOVE_REACH - size.w as i64, ox + ow - MOVE_REACH),
-            clamp_to(at.y as i64, u.loc.y as i64 + bar, oy + oh - MOVE_REACH + bar),
+            clamp_to(at.y as i64, uy + bar, uy + uh - MOVE_REACH + bar),
         ))
+    }
+
+    /// A window whose top can no longer be pressed comes back, by as little as that takes (T122): its client
+    /// took another size, or the menu bar or the dock came over it, on a screen that is the main one now or
+    /// has another size. One that has not drawn yet what it was asked for is judged by that size. Not one
+    /// that the person is resizing: the resize has its own bounds.
+    pub(crate) fn reach_again(&mut self, w: &Window) {
+        if mode_of(w) != Mode::Normal || w.toplevel().is_none_or(|t| crate::grabs::is_resizing(t.wl_surface())) {
+            return;
+        }
+        let Some(at) = self.space.element_location(w) else { return };
+        let size = crate::scale::asked_of(w).unwrap_or_else(|| crate::shape::geometry(w).size);
+        let to = self.mode_reach_sized(w, at, size);
+        if to != at {
+            self.space.relocate_element(w, to);
+            self.pointer_moved = true;
+            self.schedule_redraw();
+        }
     }
 
     /// A window's content rectangle kept on the usable area with a server

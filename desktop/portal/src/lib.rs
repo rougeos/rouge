@@ -1,8 +1,15 @@
-//! What this folder's services share (README.md): how they read from the session's bus and send to it
-//! (`bus.rs`), what names an app (`app.rs`), and the sign of life they give the service manager
-//! (`alive.rs`).
-#![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing))]
+//! What this folder's services share (README.md): how much they keep of the session's bus (os/bus), what names
+//! an app (`app.rs`), how they read and write files that others can reach (`files.rs`), how the system looks and
+//! KDE's names for it (`appearance.rs`, `kde.rs`), and the sign of life they give the service manager (`alive.rs`).
+#![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
 
 pub mod alive;
 pub mod app;
-pub mod bus;
+pub mod appearance;
+pub mod files;
+mod kde;
+
+/// What the portal's programs keep of the bus. Files takes 512 KB, and asking it adds some words to an
+/// app's own: less than this leaves for them. The document portal's answer names every document it
+/// has, some 100 bytes each.
+pub const LIMITS: rouge_bus::Limits = rouge_bus::Limits { answer: 8 * 1024 * 1024, other: 511 * 1024, queue: 64 };

@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::style::{
-    AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle, Truncate,
+    AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle, Truncate, WrapStyle,
     Transition,
 };
 use kit_core::motion::Presence;
@@ -632,6 +632,11 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     if s.wrap_text == Some(true) {
         e = e.wrap_anywhere()
     }
+    e = match s.wrap_style {
+        Some(WrapStyle::Balance) => e.wrap_balanced(),
+        Some(WrapStyle::Pretty) => e.wrap_pretty(),
+        Some(WrapStyle::Auto) | None => e,
+    };
     if let Some(n) = s.lines.filter(|n| *n > 0) {
         // A clamp with the fade: the last line it keeps fades out at its end when lines were
         // cut, in place of the ellipsis. With the middle cut, `CLAMP_TAIL` letters stay after the
