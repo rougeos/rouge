@@ -264,8 +264,21 @@ fn marks_of(list: &str) -> Marks {
 fn read(pid: libc::pid_t) -> Marks {
     let mut list = Vec::new();
     match std::fs::File::open(format!("/proc/{pid}/maps")).and_then(|f| f.take(LIST_MAX).read_to_end(&mut list)) {
-        Ok(_) => marks_of(&String::from_utf8_lossy(&list)),
-        Err(_) => Marks::default(),
+        Ok(_) => {
+            let text = String::from_utf8_lossy(&list);
+            let marks = marks_of(&text);
+            if !marks.takes_text() {
+                let files: Vec<&str> = text.lines().filter_map(|l| l.find('/').map(|at| &l[at..])).collect();
+                let exe = std::fs::read_link(format!("/proc/{pid}/exe"));
+                let again = std::fs::read_to_string(format!("/proc/{pid}/maps")).map(|t| (t.lines().count(), marks_of(&t).takes_text()));
+                tracing::info!("TRIAL {pid}: no text: {} bytes, {} lines, exe {exe:?}, files {files:?}; read again: {again:?}", list.len(), text.lines().count());
+            }
+            marks
+        }
+        Err(e) => {
+            tracing::info!("TRIAL {pid}: the list cannot be read: {e}, after {} bytes", list.len());
+            Marks::default()
+        }
     }
 }
 
@@ -375,7 +388,10 @@ impl Comp {
     /// A program has connected. It is let in now, or once it is known whether text may be put in its
     /// fields.
     pub fn comes(&mut self, stream: UnixStream, data: ClientState) {
-        let Some(pid) = data.process.and_then(Process::pid).filter(|_| self.typing.is_offered()) else { return self.let_in(stream, data) };
+        let Some(pid) = data.process.and_then(Process::pid).filter(|_| self.typing.is_offered()) else {
+            tracing::info!("TRIAL: let in unread: process {:?}, offered {}, added {}", data.process, self.typing.is_offered(), self.typing.is_added);
+            return self.let_in(stream, data);
+        };
         let key = crate::clients::key_of(&data);
         match self.toolkits.start(Waits::Coming(Some(Box::new((stream, data)))), key, pid) {
             Ok(n) => {
@@ -388,7 +404,10 @@ impl Comp {
                     self.comes_unread(n);
                 }
             }
-            Err(Waits::Coming(Some(coming))) => self.let_in(coming.0, coming.1),
+            Err(Waits::Coming(Some(coming))) => {
+                tracing::info!("TRIAL: not started: {} are being read", self.toolkits.of.len());
+                self.let_in(coming.0, coming.1)
+            }
             Err(_) => {}
         }
     }
