@@ -4916,12 +4916,12 @@ fn a_record_without_its_installation_stays_installed() {
 #[test]
 fn a_record_that_cannot_be_written_keeps_its_identifier() {
     let (_source, apps) = with_editor();
-    let before = records::copy(&apps.account);
+    let before = records::copy(&apps.account).unwrap();
     let folder = apps.home.join("apps").join(EDITOR);
     std::fs::remove_dir_all(&folder).unwrap();
     std::os::unix::fs::symlink(fresh("elsewhere"), &folder).unwrap();
     halves::record(&apps, &apps.home).unwrap();
-    assert_eq!(records::copy(&apps.account), before);
+    assert_eq!(records::copy(&apps.account).unwrap(), before);
 }
 
 // ---- whether an app has data (data.rs)
@@ -5035,4 +5035,76 @@ fn kept_apps_beyond_the_most_are_counted() {
     std::fs::write(dir.join("index.json"), serde_json::to_vec(&all).unwrap()).unwrap();
     let list = apps.list().unwrap();
     assert_eq!((list.kept.len(), list.kept_left_out), (records::KEPT_MAX, 3));
+}
+
+// ---- a reading that is not whole says so
+
+fn copy_file(apps: &Apps) -> PathBuf {
+    apps.account.join(records::COPY_DIR).join("index.json")
+}
+
+#[test]
+fn read_says_how_whole_it_is() {
+    let (_source, mut apps) = with_editor();
+    let read = apps.read(EDITOR).unwrap();
+    assert_eq!((read.image_apps, read.kept_apps), ("known", "known"));
+    assert_eq!(read.open_mark, apps.list().unwrap().open_mark);
+    // The system's apps cannot be read.
+    let image = fresh("broken-image");
+    std::fs::write(image.join("repo"), "x").unwrap();
+    apps.image = image;
+    assert_eq!(apps.read(EDITOR).unwrap().image_apps, "not-known");
+    assert_eq!(apps.read("org.example.None"), Err(Reason::Failed));
+}
+
+#[test]
+fn a_copy_that_is_wrong_or_cannot_be_read_is_not_empty() {
+    let (_source, apps) = with_editor();
+    remove_editor(&apps);
+    let index = copy_file(&apps);
+    let whole = std::fs::read(&index).unwrap();
+    // A new account has none.
+    std::fs::remove_file(&index).unwrap();
+    assert_eq!(apps.list().unwrap().kept_apps, "known");
+    assert_eq!(apps.read(EDITOR), Err(Reason::UnknownApp));
+    for wrong in [&whole[..whole.len() / 2], b"[]", b""] {
+        std::fs::write(&index, wrong).unwrap();
+        assert_eq!(apps.list().unwrap().kept_apps, "not-known");
+        assert_eq!(apps.read(EDITOR), Err(Reason::Failed));
+    }
+    let dir = index.parent().unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    std::fs::write(dir, "a file").unwrap();
+    assert_eq!(records::copy(&apps.account), Err(records::Unread::Failed));
+    assert_eq!(apps.list().unwrap().kept_apps, "not-known");
+}
+
+/// Made again from the records: the identifiers stay, and an app that was
+/// uninstalled without the service is not lost.
+#[test]
+fn a_copy_that_is_wrong_is_made_again_from_the_records() {
+    let (_source, apps) = with_editor();
+    let before = records::copy(&apps.account).unwrap();
+    std::fs::write(copy_file(&apps), "{cut").unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(records::copy(&apps.account), Ok(before));
+    by_hand(&apps, &format!("uninstall --user -y --noninteractive {EDITOR}"));
+    std::fs::write(copy_file(&apps), "{cut").unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(apps.list().unwrap().kept.len(), 1);
+}
+
+/// One that could not be read is not written over, and no record is made of
+/// what is not known.
+#[test]
+fn a_copy_that_cannot_be_read_stops_the_records() {
+    let (_source, apps) = with_editor();
+    let folder = apps.home.join("apps").join(EDITOR);
+    std::fs::remove_dir_all(&folder).unwrap();
+    let dir = apps.account.join(records::COPY_DIR);
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(&dir, "a file").unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert!(!folder.exists());
+    assert_eq!(std::fs::read_to_string(&dir).unwrap(), "a file");
 }

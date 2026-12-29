@@ -24,6 +24,7 @@
       ],
       "kept": [],
       "kept_left_out": 0,
+      "kept_apps": "known",
       "image_apps": "not-known",
       "shared_disk": 24908800,
       "sources": [

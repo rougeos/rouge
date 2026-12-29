@@ -337,6 +337,10 @@ method List() -> (
   kept: []Kept,
   # How many more are kept than `kept` has. Read answers about each.
   kept_left_out: int,
+  # Whether the index of the kept apps could be read. If not, `kept` is not
+  # the whole of them, or empty.
+  # known, not-known
+  kept_apps: string,
   # Whether the system's own apps could be read. If not, those that only it
   # has are not in `apps`.
   # known, not-known
@@ -368,8 +372,22 @@ method List() -> (
 )
 
 # One app, read now: `app` when it is installed, `kept` when it was removed
-# and its data is kept. UnknownApp when it is neither.
-method Read(id: string) -> (app: ?App, kept: ?Kept)
+# and its data is kept. UnknownApp when it is neither, and both the system's
+# apps and the kept ones could be read; else Failed.
+method Read(id: string) -> (
+  app: ?App,
+  kept: ?Kept,
+  # As in List.
+  # known, not-known
+  image_apps: string,
+  # As in List.
+  # known, not-known
+  kept_apps: string,
+  # As in List. Without it, `running` false may be a list that was not read.
+  open_mark: ?string,
+  # not-known
+  open_mark_missing: ?string
+)
 
 # Asks the source.
 method Look(id: string, source: string) -> (

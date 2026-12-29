@@ -126,7 +126,7 @@ impl Apps {
     /// The installations of these branches, as `List` gives them. One that has
     /// none is there by its branch, which no caller can name.
     pub fn installations(&self, branches: &[&Installed]) -> BTreeSet<String> {
-        let records = records::copy(&self.account);
+        let records = records::copy(&self.account).unwrap_or_default();
         branches.iter().map(|i| self.identified(&records, i).map_or_else(|_| i.piece.to_string(), |(name, _)| name)).collect()
     }
 
@@ -395,10 +395,10 @@ impl Apps {
         let mut all = self.listed(Some(id), &|| {})?;
         let (app, kept) = (all.apps.pop(), all.kept.pop());
         match (&app, &kept) {
-            // The system's may have it, and they cannot be read.
-            (None, None) if all.image_apps != "known" => Err(Reason::Failed),
+            // The system's may have it, or the kept ones, and they cannot be read.
+            (None, None) if all.image_apps != "known" || all.kept_apps != "known" => Err(Reason::Failed),
             (None, None) => Err(Reason::UnknownApp),
-            _ => Ok(ReadAnswer { app, kept }),
+            _ => Ok(ReadAnswer { app, kept, image_apps: all.image_apps, kept_apps: all.kept_apps, open_mark: all.open_mark }),
         }
     }
 
@@ -451,7 +451,9 @@ impl Apps {
             }
         };
 
-        let records = records::copy(&self.account);
+        let copy = records::copy(&self.account);
+        let kept_apps = if copy.is_ok() { "known" } else { "not-known" };
+        let records = copy.unwrap_or_default();
         // One reading for the mark and for what is said of each app.
         let running = open::now();
         let open_mark = running.as_deref().map(open::mark).map_err(|why| *why);
@@ -541,7 +543,7 @@ impl Apps {
         kept.iter_mut().for_each(|k| k.has_data = has_data(&k.id));
         let kept_left_out = kept.len().saturating_sub(records::KEPT_MAX) as u64;
         kept.truncate(records::KEPT_MAX);
-        Ok(ListAnswer { apps, kept, kept_left_out, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
+        Ok(ListAnswer { apps, kept, kept_left_out, kept_apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
     }
 
     pub fn look(&self, id: &str, source: &str) -> Result<LookAnswer, Reason> {

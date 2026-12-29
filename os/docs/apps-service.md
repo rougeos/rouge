@@ -160,7 +160,9 @@ For an app with `in_image: true`, `update` is true only when the source has some
 
 No link is followed. The service does not see `~/apps`; it asks `rouge-apps-place`, which reads names and kinds only.
 
-**`Read(id)`** reads one app now: `app`, as in `List`, when it is installed, or `kept` when it was removed and its data is kept. `UnknownApp` when it is neither, also once a kept app's folder is deleted.
+**`Read(id)`** reads one app now: `app`, as in `List`, when it is installed, or `kept` when it was removed and its data is kept. `UnknownApp` when it is neither, also once a kept app's folder is deleted. It says how whole its reading was with `List`'s own words: `image_apps`, `kept_apps`, and `open_mark` (or `open_mark_missing`: `running` false then says nothing). With `image_apps` or `kept_apps` `not-known`, an app in neither gives `Failed`, not `UnknownApp`.
+
+**`kept_apps`**, of `List` and `Read`, is `not-known` when the index of the records could not be read or is not one: `kept` is then empty, and an `installation` may differ from the record's. A new account, which has none yet, is `known`. A wrong index is made again from the records at the service's next start; one that could not be read is left as it is, and no record is written meanwhile.
 
 Only Flatpak apps are listed. Files, Settings and the other parts of the desktop are not.
 

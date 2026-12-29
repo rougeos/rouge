@@ -167,17 +167,37 @@ fn save(home: &Path, record: &Record) -> Io<()> {
     state::save(&folder, FILE, record.write().as_bytes(), RECORD_MAX).map_err(Error::other)
 }
 
-/// The copy that the service reads.
-pub fn copy(account: &Path) -> All {
-    let bytes = state::load(&account.join(COPY_DIR), COPY, COPY_MAX).ok().flatten();
-    bytes.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+/// Why the copy says nothing.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Unread {
+    /// What is there is not a copy: cut, or something else's. It is made again
+    /// from the records.
+    Wrong,
+    /// It could not be read this time: nothing is made of that.
+    Failed,
+}
+
+/// The copy that the service reads. A new account has none, which is a copy
+/// of nothing.
+pub fn copy(account: &Path) -> Result<All, Unread> {
+    match state::load(&account.join(COPY_DIR), COPY, COPY_MAX) {
+        Ok(None) => Ok(All::new()),
+        Ok(Some(bytes)) => serde_json::from_slice(&bytes).map_err(|e| {
+            rouge_peer::log!("rouge-apps: the copy of the records is not one: {e}");
+            Unread::Wrong
+        }),
+        Err(e) => {
+            rouge_peer::log!("rouge-apps: the copy of the records cannot be read: {e}");
+            Err(if e.kind() == std::io::ErrorKind::InvalidData { Unread::Wrong } else { Unread::Failed })
+        }
+    }
 }
 
 fn save_copy(account: &Path, all: &All) -> Io<()> {
     let dir = account.join(COPY_DIR);
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
     let bytes = serde_json::to_vec(all).map_err(Error::other)?;
-    if state::load(&dir, COPY, COPY_MAX)?.as_deref() == Some(&bytes[..]) {
+    if state::load(&dir, COPY, COPY_MAX).ok().flatten().as_deref() == Some(&bytes[..]) {
         return Ok(());
     }
     state::save(&dir, COPY, &bytes, COPY_MAX).map_err(Error::other)
@@ -236,10 +256,20 @@ pub fn cut_removals(apps: &Apps, home: &Path, account: &[Installed]) -> Vec<Stri
 /// installed. A record that says removed stays for as long as its install is
 /// there: that is `cut_removals`' to finish. An app whose record cannot be
 /// read or written keeps its place in the copy, and so its identifier.
+///
+/// A copy that could not be read stops all of it: what it knew is not to be
+/// written over, and the next start tries again. One that is wrong stays wrong,
+/// so it is made again from the records, which hold the identifiers. It was
+/// of this installation: an app that a record calls installed and that is not
+/// here was uninstalled. Only that the person deleted a folder is forgotten.
 pub fn sync(apps: &Apps, home: &Path, account: &[Installed]) {
     let Some(ours) = of_account(apps, account) else { return };
     let Ok(image) = apps.in_image() else { return };
-    let known = copy(&apps.account);
+    let (known, is_wrong) = match copy(&apps.account) {
+        Ok(known) => (known, false),
+        Err(Unread::Wrong) => (All::new(), true),
+        Err(Unread::Failed) => return,
+    };
     let mut all = All::new();
     for (id, branches) in &ours {
         let (there, copied) = (load(home, id), known.get(id));
@@ -278,7 +308,7 @@ pub fn sync(apps: &Apps, home: &Path, account: &[Installed]) {
             // Uninstalled without the service. Only an install that the copy
             // knew was here: a restored account has its records before it has
             // its installation, and the copy lies in that.
-            let was_here = !is_here.contains(id.as_str()) && known.get(&id).is_some_and(|k| k.state == State::Installed);
+            let was_here = !is_here.contains(id.as_str()) && (is_wrong || known.get(&id).is_some_and(|k| k.state == State::Installed));
             if !was_here {
                 continue;
             }
@@ -304,7 +334,7 @@ pub fn sync(apps: &Apps, home: &Path, account: &[Installed]) {
 /// fails. None for an app that has no record to write.
 pub fn removing(apps: &Apps, home: &Path, id: &str, account: &[Installed]) -> Option<Record> {
     let branches = of_account(apps, account)?.remove(id)?;
-    let known = load(home, id).or_else(|| copy(&apps.account).remove(id));
+    let known = load(home, id).or_else(|| copy(&apps.account).ok()?.remove(id));
     // A folder that the person deleted is not made again: nothing of theirs
     // is left to be said as kept.
     let folder = folder(home, id);

@@ -479,13 +479,32 @@ impl Serialize for SourceState {
     }
 }
 
-/// One app, as `Read` answers: in one of the two.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+/// One app, as `Read` answers: in one of the two, with `List`'s words on how
+/// whole the reading was.
+#[derive(Debug, PartialEq, Eq)]
 pub struct ReadAnswer {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub app: Option<App>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub kept: Option<KeptApp>,
+    pub image_apps: &'static str,
+    pub kept_apps: &'static str,
+    pub open_mark: Or<String>,
+}
+
+impl Serialize for ReadAnswer {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        if let Some(app) = &self.app {
+            m.serialize_entry("app", app)?;
+        }
+        if let Some(kept) = &self.kept {
+            m.serialize_entry("kept", kept)?;
+        }
+        m.serialize_entry("image_apps", &self.image_apps)?;
+        m.serialize_entry("kept_apps", &self.kept_apps)?;
+        or_missing!(m, "open_mark" => self.open_mark);
+        m.end()
+    }
 }
 
 /// An app that was removed and whose data is kept.
@@ -527,6 +546,8 @@ pub struct ListAnswer {
     pub kept: Vec<KeptApp>,
     /// How many more are kept than `kept` has.
     pub kept_left_out: u64,
+    /// Whether the index of the kept apps could be read: `known`, or `not-known`.
+    pub kept_apps: &'static str,
     /// Whether the image's apps could be read: `known`, or `not-known`.
     pub image_apps: &'static str,
     pub shared_disk: Or<u64>,
@@ -542,6 +563,7 @@ impl Serialize for ListAnswer {
         m.serialize_entry("apps", &self.apps)?;
         m.serialize_entry("kept", &self.kept)?;
         m.serialize_entry("kept_left_out", &self.kept_left_out)?;
+        m.serialize_entry("kept_apps", &self.kept_apps)?;
         m.serialize_entry("image_apps", &self.image_apps)?;
         or_missing!(m, "shared_disk" => self.shared_disk);
         m.serialize_entry("sources", &self.sources)?;
@@ -1189,13 +1211,13 @@ mod tests {
         let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched"), mark: Ok("0c".into()) };
         let kept = KeptApp { id: "org.example.Old".into(), name: Ok("Old".into()), icon: Err("not-given"), removed: 9, branches: vec![KeptBranch { branch: "stable".into(), source: "flathub".into(), installation: "ab".into() }], has_data: "not-known" };
         assert_eq!(
-            text(answer(&ListAnswer { apps: vec![app], kept: vec![kept], kept_left_out: 2, image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()), sources_mark: Ok("0b".into()) }, false).unwrap()),
+            text(answer(&ListAnswer { apps: vec![app], kept: vec![kept], kept_left_out: 2, kept_apps: "known", image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()), sources_mark: Ok("0b".into()) }, false).unwrap()),
             concat!(
                 r#"{"parameters":{"apps":[{"id":"org.example.Editor","name":"Editor","version_missing":"not-given","source":"flathub","commit":"c","#,
                 r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked","date":9,"installation":"1f-2","installed":8,"#,
                 r#""others":[{"branch":"beta","source":"flathub","installation":"1f-3"}],"open":[{"commit":"b","version_missing":"not-known","date":7,"count":2}],"#,
                 r#""restart":true,"has_data":"yes"}],"kept":[{"id":"org.example.Old","name":"Old","icon_missing":"not-given","removed":9,"#,
-                r#""branches":[{"branch":"stable","source":"flathub","installation":"ab"}],"has_data":"not-known"}],"kept_left_out":2,"image_apps":"known","shared_disk":7,"#,
+                r#""branches":[{"branch":"stable","source":"flathub","installation":"ab"}],"has_data":"not-known"}],"kept_left_out":2,"kept_apps":"known","image_apps":"known","shared_disk":7,"#,
                 r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched","mark":"0c"}],"open_mark":"0a","sources_mark":"0b"}}"#
             )
         );
@@ -1393,7 +1415,7 @@ mod tests {
             mark: mark(is_given),
         };
         let brought = |partial: bool| Brought { id: "b".into(), branch: "1".into(), download: 1, disk: 1, partial };
-        let list = |is_given: bool| ListAnswer { apps: vec![], kept: vec![], kept_left_out: 0, image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![], open_mark: mark(is_given), sources_mark: mark(is_given) };
+        let list = |is_given: bool| ListAnswer { apps: vec![], kept: vec![], kept_left_out: 0, kept_apps: "known", image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![], open_mark: mark(is_given), sources_mark: mark(is_given) };
         let permission = |is_full: bool| Permission {
             kind: PermissionKind::Folder,
             name: "~/x".into(),
@@ -1471,7 +1493,8 @@ mod tests {
         };
         code.insert("Kept".into(), seen(&[json(&kept(true)), json(&kept(false))]));
         code.insert("KeptBranch".into(), seen(&[json(&KeptBranch { branch: "b".into(), source: "s".into(), installation: "i".into() })]));
-        code.insert("Read>".into(), seen(&[json(&ReadAnswer { app: Some(app(true)), kept: None }), json(&ReadAnswer { app: None, kept: Some(kept(true)) })]));
+        let read = |is_given: bool| ReadAnswer { app: is_given.then(|| app(true)), kept: (!is_given).then(|| kept(true)), image_apps: "known", kept_apps: "known", open_mark: mark(is_given) };
+        code.insert("Read>".into(), seen(&[json(&read(true)), json(&read(false))]));
         code.insert("Job".into(), seen(&jobs.map(|j| json(&j))));
         code.insert("Watch>".into(), seen(&[json(&watch(true)), json(&watch(false))]));
         for method in ["Settings>", "SetUpdates>"] {

@@ -276,7 +276,8 @@ def records_of_apps(s, note, publish, do, install, apps, guard, starts):
 
     fg.as_user(user, f"mkdir -p {folder}/data; echo mine > {folder}/data/mine")
     answer = read()
-    note("Read says of the one app that it has data", answer[0].get("app", {}).get("has_data") == "yes" and "kept" not in answer[0], answer)
+    note("Read says of the one app that it has data", answer[0].get("app", {}).get("has_data") == "yes" and "kept" not in answer[0]
+         and (answer[0].get("image_apps"), answer[0].get("kept_apps")) == ("known", "known") and answer[0].get("open_mark"), answer)
     end = remove()
     gone, listed = record(), kept().get(RECORDED, {})
     note("a removed app's record says so, and List gives it among the kept ones", end == "done" and 'state = "removed"' in gone and identifiers() == was
