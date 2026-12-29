@@ -1311,8 +1311,8 @@ except (ValueError, KeyError, TypeError):
                       "wait; cat /run/g3/g24.app", timeout=120, lines=30)
         got |= dict(l.split("=", 1) for l in o.splitlines() if l.startswith(("recorded=", "sound=", "outside-sound=")))
         ev24.append(f"--- the app's recording, what hears what, and the same source outside (rc {rc})\n{o}")
-        _, o = v.run(f"journalctl _UID={uid} -b -o short-monotonic --no-pager -t wireplumber | grep -a rouge | tail -8 "
-                     "| cut -c1-300", timeout=60)
+        _, o = v.run(f"journalctl _UID={uid} -b -o short-monotonic --no-pager -t wireplumber "
+                     "| grep -aE 'rouge-microphone|rouge-local-call|CRITICAL|traceback' | tail -12 | cut -c1-300", timeout=60)
         ev24.append(f"--- what the microphone's rule said\n{o}")
         checks24["the server answers the app"] = got.get("info") == "0"
         checks24["the app plays"] = got.get("play") == "0"
