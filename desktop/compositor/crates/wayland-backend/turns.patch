@@ -1,6 +1,24 @@
 --- a/src/rs/server_impl/client.rs
 +++ b/src/rs/server_impl/client.rs
-@@ -343,9 +343,11 @@
+@@ -52,6 +52,8 @@
+     last_serial: u32,
+     pub(crate) id: InnerClientId,
+     pub(crate) killed: bool,
++    /// The turns it has used up since its other end was seen closed.
++    pub(crate) gone_turns: std::time::Duration,
+     pub(crate) data: Arc<dyn ClientData>,
+ }
+ 
+@@ -84,7 +86,7 @@
+ 
+         data.initialized(ClientId { id: id.clone() });
+ 
+-        Self { socket, map, debug, id, killed: false, last_serial: 0, data }
++        Self { socket, map, debug, id, killed: false, gone_turns: Default::default(), last_serial: 0, data }
+     }
+ 
+     pub(crate) fn create_object(
+@@ -343,9 +345,11 @@
          })
      }
  
@@ -12,7 +30,7 @@
      ) -> std::io::Result<(Message<u32, OwnedFd>, Object<Data<D>>)> {
          if self.killed {
              return Err(rustix::io::Errno::PIPE.into());
-@@ -360,6 +362,9 @@
+@@ -360,6 +364,9 @@
                  Ok(msg) => msg,
                  Err(MessageParseError::MissingData) | Err(MessageParseError::MissingFD) => {
                      // need to read more data
@@ -128,7 +146,7 @@
          let poll_fd = self.poll_fd();
          let mut dispatched = 0;
          let mut events = Vec::<Event>::with_capacity(32);
-@@ -147,13 +168,20 @@
+@@ -147,13 +168,26 @@
          client_id: InnerClientId,
      ) -> std::io::Result<usize> {
          let mut dispatched = 0;
@@ -139,8 +157,14 @@
          loop {
 +            // A request is done: the next one waits when this client's turn is over.
 +            let over = dispatched > 0 && state.turn_lasts.is_some_and(|time| since.elapsed() >= time);
-+            if over && state.wait_its_turn(client_id.clone()) {
-+                break;
++            if over {
++                #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
++                if state.ends_gone(client_id.clone(), since.elapsed()) {
++                    break;
++                }
++                if state.wait_its_turn(client_id.clone()) {
++                    break;
++                }
 +            }
              let action = {
                  let state = &mut *state;
@@ -203,13 +227,10 @@
          // return a closure that will do the cleanup once invoked
          let pending_destructors = std::mem::take(&mut self.pending_destructors);
          move |handle, data| {
-@@ -57,9 +70,44 @@
-                 );
-             }
-             std::mem::drop(dead_clients);
-+        }
-+    }
-+
+@@ -60,6 +73,64 @@
+         }
+     }
+ 
 +    /// Puts a client at the end of the queue. False: it is gone or ended, and there is nothing to keep.
 +    pub(crate) fn wait_its_turn(&mut self, id: InnerClientId) -> bool {
 +        #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
@@ -221,6 +242,29 @@
 +            }
 +        }
 +        false
++    }
++
++    /// A turn of this client's was used up. One whose other end is closed still has what it sent
++    /// done, in order, for `GONE` of such turns in all. What is left then is dropped and it is let
++    /// go of (true): nobody waits for an answer, and a full socket of slow requests is minutes of
++    /// work. What a program does right before it exits is a small part of that time.
++    #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
++    pub(crate) fn ends_gone(&mut self, id: InnerClientId, turn: Duration) -> bool {
++        use rustix::event::{poll, PollFd, PollFlags, Timespec};
++        const GONE: Duration = Duration::from_secs(1);
++
++        let Ok(client) = self.clients.get_client_mut(id) else { return false };
++        let mut end = [PollFd::new(&*client, PollFlags::empty())];
++        // (A closed end is told whatever is asked for.)
++        if poll(&mut end, Some(&Timespec::default())).is_err() || !end[0].revents().contains(PollFlags::HUP) {
++            return false;
++        }
++        client.gone_turns += turn;
++        if client.gone_turns < GONE {
++            return false;
++        }
++        client.kill(DisconnectReason::ConnectionClosed);
++        true
 +    }
 +
 +    /// The first of the queue, back in the poll set.
@@ -235,10 +279,10 @@
 +        let data = epoll::EventData::new_u64(id.as_u64());
 +        if epoll::add(&self.poll_fd, &*client, data, epoll::EventFlags::IN).is_err() {
 +            client.kill(DisconnectReason::ConnectionClosed);
-         }
++        }
 +        Some(id)
-     }
- 
++    }
++
 +    fn quiet_if_nobody_waits(&mut self) {
 +        if self.waiting.is_empty() {
 +            let _ = rustix::io::read(&self.waiting_fd, &mut [0; 8]);

@@ -175,8 +175,14 @@ impl<D> InnerBackend<D> {
         loop {
             // A request is done: the next one waits when this client's turn is over.
             let over = dispatched > 0 && state.turn_lasts.is_some_and(|time| since.elapsed() >= time);
-            if over && state.wait_its_turn(client_id.clone()) {
-                break;
+            if over {
+                #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
+                if state.ends_gone(client_id.clone(), since.elapsed()) {
+                    break;
+                }
+                if state.wait_its_turn(client_id.clone()) {
+                    break;
+                }
             }
             let action = {
                 let state = &mut *state;

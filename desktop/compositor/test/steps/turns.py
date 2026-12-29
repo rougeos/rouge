@@ -115,14 +115,18 @@ def leaves(hc, path, ctl, app, comp, say):
                 w.s.settimeout(30)
                 for k in range(100):
                     w.s.sendall(commit + b"".join(hc.wire_request(1, 0, hc.wire_words(first + 1 + k * 500 + i)) for i in range(500)))
+            elif who == "closes":
+                w.s.setblocking(False)
+                while True:  # until no more fits: minutes of work, if all of it were done
+                    w.s.send(commit * 512)
             else:
-                w.s.sendall(commit * 200 + (b"" if who == "closes" else hc.wire_request(1, 9)))
+                w.s.sendall(commit * 200 + hc.wire_request(1, 9))
         except OSError:
             pass  # ended while it wrote
         if who == "closes":
             w.s.close()
         gone = hc.wait_for(lambda: not there(), 30)
-        rested = hc.wait_for(rests, 30)
+        rested = hc.wait_for(rests, 10)
         t = time.monotonic()
         app("sync", 60)
         say(bool(gone and rested) and time.monotonic() - t < APP, f"one that {who} with requests left is let go of ({bool(gone)}), and the compositor rests ({bool(rested)})")
@@ -237,7 +241,10 @@ def step(hc, renderer, target, work):
             who = f"{n} program{'s' if n > 1 else ''} that write{'' if n > 1 else 's'} without a pause" + (", of a window of many parts," if parts else "")
             say(typed[-1] < KEY and len(typed) > 20 and came == len(typed), f"{who}: a key is taken: {len(typed)} times, {typed[len(typed) // 2] * 1000:.1f} ms, {typed[-1] * 1000:.0f} at the longest, and {came} came to the app")
             if n < 40:
-                say(drawn < 1.5 * alone + 200, f"{who}: another app draws on: {FRAMES} frames in {drawn} ms, alone in {alone}")
+                # Of a window of many parts one commit is a turn, and no request is cut: 5 ms where it was
+                # measured, and 2 to 5 to draw its parts. A frame of the other app waits for these and may miss
+                # a refresh (30 ms a frame). With no turns it is 150 ms and more.
+                say(drawn < (3 if parts else 1.5) * alone + 200, f"{who}: another app draws on: {FRAMES} frames in {drawn} ms, alone in {alone}")
             # Beside 40 each of its frames waits until all of them had their turn, which is what an answer waits for too:
             # 47 ms a frame where four processors are for them all. So the longest answer is judged, not the frames.
             say(other[-1] < APP and len(other) > 10, f"{who}: another app is answered: {len(other)} times, {other[len(other) // 2] * 1000:.1f} ms, {other[-1] * 1000:.0f} at the longest, and draws {FRAMES} frames in {drawn} ms")

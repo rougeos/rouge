@@ -86,6 +86,29 @@ impl<D> State<D> {
         false
     }
 
+    /// A turn of this client's was used up. One whose other end is closed still has what it sent
+    /// done, in order, for `GONE` of such turns in all. What is left then is dropped and it is let
+    /// go of (true): nobody waits for an answer, and a full socket of slow requests is minutes of
+    /// work. What a program does right before it exits is a small part of that time.
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
+    pub(crate) fn ends_gone(&mut self, id: InnerClientId, turn: Duration) -> bool {
+        use rustix::event::{poll, PollFd, PollFlags, Timespec};
+        const GONE: Duration = Duration::from_secs(1);
+
+        let Ok(client) = self.clients.get_client_mut(id) else { return false };
+        let mut end = [PollFd::new(&*client, PollFlags::empty())];
+        // (A closed end is told whatever is asked for.)
+        if poll(&mut end, Some(&Timespec::default())).is_err() || !end[0].revents().contains(PollFlags::HUP) {
+            return false;
+        }
+        client.gone_turns += turn;
+        if client.gone_turns < GONE {
+            return false;
+        }
+        client.kill(DisconnectReason::ConnectionClosed);
+        true
+    }
+
     /// The first of the queue, back in the poll set.
     #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
     pub(crate) fn next_waiting(&mut self) -> Option<InnerClientId> {
