@@ -1705,30 +1705,36 @@ def t_signers():
                f"rouge-update to a later release of generation 1: status {rc}, staged {staged_image(v) or 'nothing'}\n{out}")
         # Past the updater: the updater's own command writes its start file,
         # which is then asked of the loader once.
+        # By hand it asks nobody for room, as the updater does (R1): dev signs
+        # out, which gives back what the folder held.
         # Under another name than the one followed: bootc does nothing for that.
-        rc, out = v.run(f"bootc switch {REGISTRY}/rouge-test:old >/run/k.log 2>&1; r=$?; tail -3 /run/k.log; "
-                        "(exit $r)", timeout=3600)
-        v.run("e=$(bootctl --print-esp-path); k=$(bootc status --json | python3 -c 'import json,sys; "
-              "print(json.load(sys.stdin)[\"status\"][\"staged\"][\"composefs\"][\"verity\"])'); "
-              "cp $e/EFI/Linux/bootc/bootc_composefs-$k.efi $e/EFI/Linux/rouge-old-test.efi; "
-              "rm -f /run/composefs/staged-deployment; "
-              "rm -rf $e/loader/entries.staged; sync $e/EFI/Linux/rouge-old-test.efi; "
-              "bootctl set-oneshot rouge-old-test.efi")
-        who = signers_on(v)
-        mk = v.mark()
-        # This restart ends at the firmware's refusal, and a power cut.
-        person_times.cut(v, "the firmware is asked to refuse a start file")
-        v.send("\nsystemctl reboot\n")
-        p, _ = v.wait([r"Access [Dd]enied|Security Violation", vmtest.LOGIN], 300, since=mk)
-        said = " ".join(v.text()[mk:][-400:].split())
-        V.note("K3", "refused by the firmware",
-               who.get("EFI/Linux/rouge-old-test.efi") == first and p is not None and p != vmtest.LOGIN,
-               f"by hand (bootc switch: {rc}): {who.get('EFI/Linux/rouge-old-test.efi')} of generation 1 asked once: {said}")
-        m.power_cycle()
-        v, note = started(m, m.vm)
-        V.note("K3", "starts again", v is not None and image_digest(v) == three, f"after the power cycle: {note}")
-        v.run(INSECURE)
-        v.run("rm -f $(bootctl --print-esp-path)/EFI/Linux/rouge-old-test.efi")
+        rc, out = v.run(f"(rouge-accounts signout dev && bootc switch {REGISTRY}/rouge-test:old) >/run/k.log 2>&1; r=$?; "
+                        "tail -3 /run/k.log; (exit $r)", timeout=3600)
+        if rc != 0:
+            V.note("K3", "refused by the firmware", False,
+                   f"the firmware was not asked: dev's sign-out and bootc switch by hand ended with status {rc}\n{out}")
+        else:
+            v.run("e=$(bootctl --print-esp-path); k=$(bootc status --json | python3 -c 'import json,sys; "
+                  "print(json.load(sys.stdin)[\"status\"][\"staged\"][\"composefs\"][\"verity\"])'); "
+                  "cp $e/EFI/Linux/bootc/bootc_composefs-$k.efi $e/EFI/Linux/rouge-old-test.efi; "
+                  "rm -f /run/composefs/staged-deployment; "
+                  "rm -rf $e/loader/entries.staged; sync $e/EFI/Linux/rouge-old-test.efi; "
+                  "bootctl set-oneshot rouge-old-test.efi")
+            who = signers_on(v)
+            mk = v.mark()
+            # This restart ends at the firmware's refusal, and a power cut.
+            person_times.cut(v, "the firmware is asked to refuse a start file")
+            v.send("\nsystemctl reboot\n")
+            p, _ = v.wait([r"Access [Dd]enied|Security Violation", vmtest.LOGIN], 300, since=mk)
+            said = " ".join(v.text()[mk:][-400:].split())
+            V.note("K3", "refused by the firmware",
+                   who.get("EFI/Linux/rouge-old-test.efi") == first and p is not None and p != vmtest.LOGIN,
+                   f"by hand: {who.get('EFI/Linux/rouge-old-test.efi')} of generation 1 asked once: {said}")
+            m.power_cycle()
+            v, note = started(m, m.vm)
+            V.note("K3", "starts again", v is not None and image_digest(v) == three, f"after the power cycle: {note}")
+            v.run(INSECURE)
+            v.run("rm -f $(bootctl --print-esp-path)/EFI/Linux/rouge-old-test.efi")
         # A label that says the newer generation over a start file of the
         # older: caught once it is written, and unstaged. K4's update then
         # shows that the next one goes through.
@@ -4470,9 +4476,9 @@ def t_trial_nothing():
 
 
 def t_trial_default():
-    """G8: a default that names a version which fails at every start. The loader
+    """G9: a default that names a version which fails at every start. The loader
     starts it again after its three tries too, so the count of restarts ends it."""
-    tid = "G8"
+    tid = "G9"
     ev, ok = [], True
     m = Machine(tid, overlay(tid))
     # As text, on the serial line: the screen of a computer that cannot start.
@@ -4588,6 +4594,46 @@ def t_trial_panic():
            "Three starts of the new version, then A runs; status says it is set aside and did not start; --auto does "
            "not take it; with --again and a cut while the computer goes back, A runs again with the record right and "
            "no counter; the next version is taken and becomes good", "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_trial_no_entry():
+    """G8 (task T2433): the new version's entry is gone from the EFI partition,
+    as a power cut in the middle of its rename can leave it. The version from
+    before starts, bootc can still be asked, and the update comes again."""
+    tid = "G8"
+    ev, ok = [], False
+    m = Machine(tid, overlay(tid))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        a = image_digest(v)
+        x = first_version(v, ev)
+        verity = booted_digest(v)
+        v.run(f"rm $(grep -l {verity} /boot/loader/entries/*.conf) && sync", check=True)
+        ev.append(f"the new version's entry taken away: left {entry_names(v)}")
+        # The computer is off from here.
+        m.vm.power_cut()
+        v, note = started(m)
+        if v is None:
+            raise RuntimeError(f"no start without the entry: {note}")
+        v.run(INSECURE)
+        _, status = v.run("bootc status 2>&1 | head -40")
+        back = image_digest(v)
+        ev.append(f"it starts {back} (before the update {a}); entries {entry_names(v)}; bootc status:\n{status.strip()}")
+        again = follow_to(v, "two", ev)
+        again = again and reboot_until_login(v)[0]
+        good, names = uncounted(v) if again else (False, [])
+        ev.append(f"the update again: runs {image_digest(v)} (new is {x}); marked good: {good}; entries {names}")
+        ok = back == a and again and good and image_digest(v) == x
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "With the new version's start entry gone, the version before starts and the update comes again",
+           "The previous version runs, bootc status answers and names it, and the next update stages, starts and is "
+           "marked good", "pass" if ok else "fail", "\n".join(ev))
 
 
 def t_trial_never():
@@ -4994,7 +5040,7 @@ def main():
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     ap.add_argument("--trial", default="", choices=["", "good", "failed", "panic", "never"],
-                    help="G: a version on trial (task T054). good: G1; failed: G4 to G8 (tag two); panic: G2 (tags two, "
+                    help="G: a version on trial (task T054). good: G1; failed: G4 to G7 and G9 (tag two); panic: G2 (tags two, "
                          "panic); never: G3 (tag stall)")
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
@@ -5055,6 +5101,7 @@ def main():
             t_room(*A.room.split(","))
         if A.trial == "good":
             t_trial_good()
+            t_trial_no_entry()
         if A.trial == "failed":
             t_trial_failed()
             t_trial_failed("G5", "D")

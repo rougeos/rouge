@@ -11,6 +11,8 @@ True|False ...` and `fact NAME: ...`. `switch` runs as one of the two people, un
 their service manager.
 """
 
+import ctypes
+import errno
 import fcntl
 import importlib.util
 import os
@@ -363,11 +365,99 @@ def another():
     fact("at the end", out("loginctl list-sessions --no-legend"))
 
 
+def compositor(user):
+    return out(f"pgrep -u {uid(user)} -f '^/usr/libexec/rouge-compositor' | head -1")
+
+
+def keys_of(pid):
+    """For each input device that PID has open: whether reading it still works
+    ("live") or the login service has taken it back ("taken"). Asked on a copy
+    of the process's own descriptor, so it may be stopped."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    pidfd = libc.syscall(434, int(pid), 0)  # pidfd_open
+    said = {}
+    for entry in os.listdir(f"/proc/{pid}/fd"):
+        try:
+            node = os.readlink(f"/proc/{pid}/fd/{entry}")
+        except OSError:
+            continue
+        if not node.startswith("/dev/input/event"):
+            continue
+        fd = libc.syscall(438, pidfd, int(entry), 0)  # pidfd_getfd
+        if fd < 0:
+            said[node] = os.strerror(ctypes.get_errno())
+            continue
+        try:
+            # EVIOCGVERSION: any request on a revoked device is refused.
+            fcntl.ioctl(fd, 0x80044501, bytes(4))
+            said[node] = "live"
+        except OSError as e:
+            said[node] = "taken" if e.errno == errno.ENODEV else e.strerror
+        finally:
+            os.close(fd)
+    os.close(pidfd)
+    return said
+
+
+def all_are(keys, what):
+    return bool(keys) and set(keys.values()) == {what}
+
+
+def now():
+    with open("/proc/uptime") as f:
+        return float(f.read().split()[0])
+
+
+def shown_after(pid, t):
+    """The seconds from T (since the start-up) to the compositor PID's first
+    frame on the screen after its session's return; None if it says none."""
+    said = out(f"journalctl -b _PID={pid} -o short-monotonic --no-pager | grep -a 'first frame after the session'")
+    after = [float(x) - t for x in re.findall(r"^\[ *([0-9.]+)\]", said, re.M)]
+    return min((x for x in after if x >= 0), default=None)
+
+
+def hang_front():
+    """A compositor that is stopped, and so answers nothing, while it is in
+    front: does the login service still bring the other one forward, with the
+    screen and the keyboard? Asked for by hand, as root."""
+    sign_in_screen()
+    check("A signs in beside B", sign_in(A) and wait(lambda: front() != "tty1", 10) and running(A) and running(B), where())
+    mine, theirs = session(A), session(B)
+    comp_a, comp_b = compositor(A), compositor(B)
+    time.sleep(3)
+    before = keys_of(comp_a)
+    check("before: A is in front, and its keyboard and pointer are live",
+          front() == f"tty{mine.get('VTNr')}" and all_are(before, "live"), f"{where()} {before}")
+    since = out("date +%s")
+    sh(f"kill -STOP {comp_a}")
+    try:
+        t = now()
+        rc, o = sh(f"timeout 30 loginctl activate {theirs.get('Id')}")
+        came = wait(lambda: front() == f"tty{theirs.get('VTNr')}" and session(B).get("Active") == "yes", 15)
+        check("with the one in front stopped, the other one is brought forward", came, f"rc={rc} {o[-200:]} {where()}")
+        time.sleep(5)
+        seconds = shown_after(comp_b, t)
+        check("with the one in front stopped, the other one's desktop is on the screen within 4 s",
+              seconds is not None and seconds < 4, f"{seconds}")
+        stopped, other = keys_of(comp_a), keys_of(comp_b)
+        check("the stopped one's keyboard and pointer are taken from it", all_are(stopped, "taken"), f"{stopped}")
+        check("the other one's keyboard and pointer are live", all_are(other, "live"), f"{other}")
+    finally:
+        sh(f"kill -CONT {comp_a}")
+    time.sleep(5)
+    check("the stopped one, going on, leaves the other in front, and takes nothing back",
+          front() == f"tty{theirs.get('VTNr')}" and compositor(A) == comp_a
+          and all_are(keys_of(comp_b), "live") and "live" not in keys_of(comp_a).values(),
+          f"{where()} {keys_of(comp_a)} {keys_of(comp_b)}")
+    fact("what the two compositors said", out(f"journalctl -b --since @{since} -o short-monotonic --no-pager "
+                                              "-t rouge-compositor | cut -c1-250 | tail -12"))
+
+
 if __name__ == "__main__":
     {"setup": setup, "switch": switch, "both": both, "refusals": refusals,
      "restart-behind": restart_behind, "locked-mark": locked_mark,
      "crash-front": crash_front, "end-behind": end_behind,
-     "end-front": end_front, "text-login": text_login, "another": another}[sys.argv[1]](*sys.argv[2:])
+     "end-front": end_front, "text-login": text_login, "another": another, "hang-front": hang_front}[sys.argv[1]](*sys.argv[2:])
     # The test takes a phase for run only with this line.
     if sys.argv[1] != "switch":
         print(f"end {sys.argv[1]}", flush=True)

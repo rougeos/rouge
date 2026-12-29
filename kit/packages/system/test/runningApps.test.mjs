@@ -263,6 +263,8 @@ test("in an app's one bundled file, as the build makes it", async () => {
   const s = slice();
   s.start("app-com.example.Notes.service", 1, 1);
   const entry = join(top, "entry.ts");
+  // Without it the build takes the nearest folder above that has one for the app, up to the root of the disk.
+  writeFileSync(join(top, "package.json"), "{}");
   const source = fileURLToPath(new URL("../src/runningApps.ts", import.meta.url));
   writeFileSync(entry, `import { observeRunningApps } from ${JSON.stringify(source)};
     const stop = observeRunningApps((value) => { console.log(JSON.stringify(value)); stop(); clearTimeout(late); }, () => console.log("no service"), ${JSON.stringify(s.root)});

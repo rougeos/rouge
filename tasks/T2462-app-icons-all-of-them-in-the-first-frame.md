@@ -1,11 +1,11 @@
 ---
 id: T2462
 title: App icons: all of them in the first frame, in the canvas and out of it
-status: in-progress
+status: done
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:56Z
+updated: 2026-12-28T22:49Z
 ---
 
 ## Goal
@@ -48,3 +48,12 @@ People see the first as icons that come in one after the other. That may be only
 - 2026-12-28T20:56Z Done when, all three. Head ab4f2cbdd8 (kit/t2462-icons-first), gh-52382415982: types ok, 3518 tests 3511 pass 0 fail 7 skipped.
 - 2026-12-28T20:56Z Read by the coordinator and joined for the 66th build of the desktop (ab4f2cbdd8).
 - 2026-12-28T20:56Z Coordinator (#17168): ab4f2cbdd8 read whole and on kit/joint-66; folder stand-ins and the Curves 6.17 left as they are.
+- 2026-12-28T22:00Z blocked: Done and on the tree of the 66th build; it waits for the landing alone.
+- 2026-12-28T22:48Z unblocked
+- 2026-12-28T22:49Z done
+
+## Result
+
+On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+
+Every app icon is there in the first frame, in the dock's prototype and in rows that draw an icon.

@@ -1,11 +1,11 @@
 ---
 id: T2424
 title: Accounts: a new password from an administrator, and advanced protection, for the apps
-status: in-progress
+status: done
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T21:36Z
 parent: T2341
 ---
 
@@ -21,7 +21,7 @@ The sentence that the sign-in screen says after a wrong password, when a new one
 
 - [x] The accounts reader gives an app every new field, and a service without them reads as today; every example of the service's stage 6 is in the tests
 - [x] The calls for a new password, for advanced protection on and off, and their refusals are typed, with a stand-in for the apps' tests
-- [ ] What does not fit is told to the base's coordinator before the evening of 2026-12-29
+- [x] What does not fit is told to the base's coordinator before the evening of 2026-12-29
 - [x] On main before the service's change (2026-12-30 at the earliest), with its change note, and the apps' coordinator told
 
 ## Log
@@ -39,3 +39,10 @@ The sentence that the sign-in screen says after a wrong password, when a new one
 - 2026-12-28T19:41Z The readers are in the 65th build (kit/joint-65), whose final runs are on. Nothing else to do here until it is on main; its author works on T1984 meanwhile.
 - 2026-12-28T19:56Z checked: On main before the service's change (2026-12-30 at the earliest), with its change note, and the apps' coordinator told
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The readers for an administrator's part in a lost password and for advanced protection. Left: what does not fit, told to the base before its change.
+- 2026-12-28T21:36Z What did not fit was told to the base's coordinator by message.
+- 2026-12-28T21:36Z checked: What does not fit is told to the base's coordinator before the evening of 2026-12-29
+- 2026-12-28T21:36Z done
+
+## Result
+
+An app can read whether a new password from an administrator and advanced protection are there, and can ask for them, with every refusal named. On main since the 65th build. Settings shows it once the base's change is in, on 2026-12-30 at the earliest.

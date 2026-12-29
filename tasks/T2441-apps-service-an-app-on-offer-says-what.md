@@ -5,7 +5,8 @@ status: in-progress
 owner: t951-empty-state
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:57Z
+updated: 2026-12-28T21:37Z
+blocked: Waiting for the OS twenty-second joint branch to land a9c965b042 with f1bb400c9 on main; nothing left for this agent to do.
 parent: T1733
 ---
 
@@ -34,3 +35,4 @@ Asked by the apps coordinator on 2026-12-28 for T508. The base's coordinator sen
 - 2026-12-28T19:41Z 3b55e8297d is checked (gh-52369658621, native module built): the system package 536 pass, 2 red, both the interface checks that wait for the base's field. Waiting for Kit's word that the 65th is on main.
 - 2026-12-28T19:56Z Final commit for the joint branch: kit/t2441-offered ebbe4a6263, main 3d698d72c merged in (tasks and specs only since the tested 3b55e8297d, so no rerun). Lands together with the base's f1bb400c9: 2 interface-match tests are red without it.
 - 2026-12-28T19:57Z OS took it: the same three files are commit a9c965b042 (branch base/desktop-65, on main 3d698d72c), to land on main with the base's f1bb400c9 in the twenty-second joint branch. Kit does not put T2441 on main itself.
+- 2026-12-28T21:37Z blocked: Waiting for the OS twenty-second joint branch to land a9c965b042 with f1bb400c9 on main; nothing left for this agent to do.

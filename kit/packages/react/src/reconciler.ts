@@ -21,6 +21,7 @@ import { PictureScale, setDisplayScale } from "./displayScale.ts";
 import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
+import { forgetRecoveryKeys, type RecoveryKey } from "./recoveryKey.ts";
 import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
@@ -38,6 +39,8 @@ export class HostNode {
   /** Last text and edit number the native field reported. */
   nativeValue: string | undefined;
   seq = 0;
+  /** Lets go of the recovery key that it shows (recoveryKey.ts). */
+  releaseKey?: () => void;
   /** React has said that it is gone (`detachDeletedInstance`). */
   isGone = false;
   /** The password it asks for, the first it was given, and what that one's handle has it do (password.ts). */
@@ -848,6 +851,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   const label = p["aria-label"] ?? p.accessibilityLabel;
   if (label != null) w.label = String(label);
   if (p["aria-description"] != null) w.description = String(p["aria-description"]);
+  if (p.assistiveRefusal != null) w.assistive_refusal = { with_keyboard: String(p.assistiveRefusal.withKeyboard), without: String(p.assistiveRefusal.without) };
   const checked = p["aria-checked"] ?? p.checked;
   if (checked === "mixed") { w.checked = true; w.mixed = true; }
   else if (checked != null) w.checked = !!checked;
@@ -890,6 +894,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.needsWindowControls) w.needs_window_controls = true;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
+  // (`WindowPicturePlace`'s alone, windowPicture.ts: no app's type has it.)
+  if (p.windowPicture) w.window_picture = p.windowPicture;
   if (p.isWindowContent) w.is_window_content = true;
   if (p.isWindowFit) w.is_window_fit = true;
   if (p.isWindowFitRoom) w.is_window_fit_room = true;
@@ -900,6 +906,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     const c = p.children;
     w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
   }
+  if (type === "text" && p.recoveryKey) Object.assign(w, p.recoveryKey.wire());
   if (p.slot != null) w.slot = String(p.slot);
   if (type === "input") {
     if (p.placeholder != null) w.placeholder = String(p.placeholder);
@@ -1228,11 +1235,26 @@ function mergeKey(m: any): string | null {
   return null;
 }
 
+/** A ping that came while events were held: it says that they are handled, so it is answered once
+ *  what their handlers set is committed. */
+let heldPing: any;
+/** What the held events' handlers set is not committed yet: React does that in a turn it has asked
+ *  for, which what is asked for after it follows. */
+let isCommitting = false;
+
 function deliverHeld() {
   if (!held.size) return;
   const ms = [...held.values()];
   held.clear();
+  const ping = heldPing;
+  heldPing = undefined;
   for (const m of ms) handle(m);
+  isCommitting = true;
+  // Asked from a microtask: React asks for its turn from one that the handlers queued.
+  queueMicrotask(() => nextTurn(() => {
+    isCommitting = false;
+    if (ping) handle(ping);
+  }));
 }
 
 function dispatch(json: string) {
@@ -1251,10 +1273,12 @@ function dispatch(json: string) {
     }
     return;
   }
-  // A ping is answered at once: what is held is delivered in this same turn, so the app has
-  // reached it (docs/threads.md, "Busy state"); delivering it first would hold the answer, and
-  // the pings that come while the app is behind would undo the merging. A frame's presentation
-  // and an error concern no handler.
+  // A ping does not deliver what is held: that would undo the merging for the pings that come
+  // while the app is behind. It is answered with it, a turn later, and after the commit (T2448):
+  // answered at once, `idle` took a window that had yet to draw at its size for one at rest. A
+  // frame's presentation and an error concern no handler.
+  if (m.t === "ping" && held.size) return void (heldPing = m);
+  if (m.t === "ping" && isCommitting) return void queueMicrotask(() => nextTurn(() => handle(m)));
   if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
   const input = inputOf(m);
   // What waits for a frame is done before what the person did next is heard.
@@ -1736,6 +1760,13 @@ function forget(n: Instance) {
   if (nodes.size === 0) armRelease();
 }
 
+/** `node` shows the recovery key of `props`, in place of the one it had. */
+function holdKey(node: HostNode, props: Props) {
+  const release = node.releaseKey;
+  node.releaseKey = (props.recoveryKey as RecoveryKey | undefined)?.hold();
+  release?.();
+}
+
 /** What React's reconciler asks of a renderer. A function it calls and this does not have ends the
  *  app at that commit (T733): test/host-config.test.mjs holds this to the installed version's list. */
 export const hostConfig: any = {
@@ -1759,8 +1790,8 @@ export const hostConfig: any = {
     if (child instanceof HostNode) child.parent = parent;
     parent.firstChildren.push(child);
   },
-  finalizeInitialChildren: () => false,
-  commitMount: () => {},
+  finalizeInitialChildren: (_node: Instance, type: string, props: Props) => type === "text" && props.recoveryKey !== undefined,
+  commitMount: (node: HostNode, _type: string, props: Props) => holdKey(node, props),
   shouldSetTextContent: (type: string, props: Props) => type === "text" && isTextContent(props.children),
   getRootHostContext: () => ({}),
   getChildHostContext: (ctx: object) => ctx,
@@ -1828,6 +1859,8 @@ export const hostConfig: any = {
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
     if (node.passwordField) leavePasswordField(node.passwordField);
+    // What showed a recovery key has left the tree.
+    node.releaseKey?.();
     // As a rule its batch has gone, and an app whose last window has closed sends no other (T811).
     if (!flushQueued) dropBytes();
   },
@@ -1836,8 +1869,9 @@ export const hostConfig: any = {
     node.text = text;
     ops.push(["t", node.id, text]);
   },
-  commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
+  commitUpdate(node: HostNode, type: string, prev: Props, next: Props) {
     if (type === "image") holdBytes(bytesOf(next));
+    if (type === "text" && prev.recoveryKey !== next.recoveryKey) holdKey(node, next);
     const wire = withAskedSize(node, toWire(type, next, true));
     const patch = diffWire(node.wire, wire);
     node.wire = wire;
@@ -1992,6 +2026,8 @@ export function render(element: ReactNode) {
       },
       reloading() {
         this.hasRetried = false;
+        // A recovery key asked for by the code that is going is wiped.
+        forgetRecoveryKeys();
         return () => {
           if (this.down !== "no") retry(this);
         };

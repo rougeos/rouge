@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T21:00Z
+updated: 2026-12-29T00:04Z
 parent: T826
 ---
 
@@ -42,3 +42,15 @@ It is the first piece of the dev environments (T826, D432, D457).
 - 2026-12-28T20:27Z The coordinator has read and approved the repairs. The push waits for T2341's run and for the image of the twenty-second joint branch. Unit tests show that the mark goes with the right; the first item stays open until AC19 and AC20 have run on an image.
 - 2026-12-28T21:00Z The twenty-second joint branch and T2341's test repair are merged into base/dev-mode, without a conflict; the source checks pass on the merged tree. The push waits for the twenty-second's image.
 - 2026-12-28T21:00Z Unit tests on the merged tree: 371 passed without the searches, 77 of the searches passed with 0 violations; the same 371 pass as the image build runs them. The three longest searches were not repeated on the merged tree.
+- 2026-12-28T21:37Z Pushed: base/dev-mode at 31aa5e16c, with the repaired twenty-second joint branch merged in. Run 52390791627 builds the image and runs its lint and the accounts tests; run 52390791498 has the tests that need root.
+  - AC19 and AC20 run on an image for the first time there.
+- 2026-12-28T22:24Z Run 52390791498 (the tests that need root, on 31aa5e16c) read: red in the one known test alone, which needs a newer OpenSSL than that runner has. 66 and 21 tests passed, and the two parts with a job of their own.
+- 2026-12-28T23:36Z The branch's image run (52390791627) is green but for its two new account tests, AC19 and AC20: three checks of about twenty.
+  - Whether the service or the tests are wrong is looked at now, before the twenty-third joint branch's second run.
+- 2026-12-28T23:43Z The image of 31aa5e16c7: every row is green but AC19 and AC20. The faults are in the two rows, and the service does what its interface says.
+  - AC19: the password with "off" was never sent, and a restart of the service signs everybody out, so nobody had a file.
+  - AC20: the change that was to have the files written anew changed nothing.
+  - Repaired on base/dev-mode, not pushed; both rows are still to run on the image, and the part of AC19 after the restart has never run.
+- 2026-12-28T23:43Z The three red checks were the tests' own, and the service does what its interface says: from the moment a change of the right is written down it refuses that person.
+  - Repaired (a5f20d52f3), and the account rows (AC) run by hand on the same image.
+- 2026-12-29T00:04Z Dev mode's rows are green on an image (run 52410689808), the part after a restart of the computer too. It goes in with the twenty-third.

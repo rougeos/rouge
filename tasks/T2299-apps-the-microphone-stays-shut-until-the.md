@@ -5,7 +5,7 @@ status: in-progress
 owner: t2299-microphone
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:50Z
+updated: 2026-12-28T23:46Z
 parent: T1733
 ---
 
@@ -23,12 +23,12 @@ First a trial, since two things are only read and not tried: what well-known app
 
 ## Done when
 
-- [ ] Without a yes, an app sees no microphone, gets no sound from one, and cannot record what other apps play; playing goes on as before. Shown by an image test that is red without the rule.
-- [ ] A yes counts at once, without a restart of the app, and so does taking it back. An answer that cannot be read is a no.
+- [x] Without a yes, an app sees no microphone, gets no sound from one, and cannot record what other apps play; playing goes on as before. Shown by an image test that is red without the rule.
+- [x] A yes counts at once, without a restart of the app, and so does taking it back. An answer that cannot be read is a no.
 - [ ] Tried with four apps that record (a browser, a recorder, a voice chat, a video call): what each does while it waits, after a no and after a yes.
-- [ ] A package with our section installs, starts and records with an unchanged Flatpak on another Linux.
-- [ ] The menu bar's sign can read from the same place which app records now (T110, Kit). Its form is agreed with Kit.
-- [ ] Read by both outside readers before it merges.
+- [x] A package with our section installs, starts and records with an unchanged Flatpak on another Linux.
+- [x] The menu bar's sign can read from the same place which app records now (T110, Kit). Its form is agreed with Kit.
+- [x] Read by both outside readers before it merges.
 
 ## Log
 
@@ -161,3 +161,21 @@ First a trial, since two things are only read and not tried: what well-known app
 - 2026-12-28T19:39Z Review points repaired. The branch is pushed (ef48b8e9f), and its image run is under way.
 - 2026-12-28T20:50Z The test in the image: 35 of 36 rows of G39 are right. The last one waits for the switch that asks, which this image did not have yet.
   - The order: this comes after the switch that asks. It goes into the twenty-third joint branch, which stands on the twenty-second.
+- 2026-12-28T21:35Z The branch with the switch that asks is pushed (7dedc92c0a). Its image run is 52390424912, with G39 beside the desktop's own dialog for the first time.
+- 2026-12-28T23:15Z Waiting for the branch's image run (52390424912), whose image compiles the desktop's framework from the start, about an hour and a half.
+  - Then its test of the microphone (G39) runs, and the next commit, which is read and approved, is pushed.
+- 2026-12-28T23:29Z checked: Without a yes, an app sees no microphone, gets no sound from one, and cannot record what other apps play; playing goes on as before. Shown by an image test that is red without the rule.
+- 2026-12-28T23:29Z checked: A yes counts at once, without a restart of the app, and so does taking it back. An answer that cannot be read is a no.
+- 2026-12-28T23:29Z checked: A package with our section installs, starts and records with an unchanged Flatpak on another Linux.
+- 2026-12-28T23:29Z checked: The menu bar's sign can read from the same place which app records now (T110, Kit). Its form is agreed with Kit.
+- 2026-12-28T23:29Z checked: Read by both outside readers before it merges.
+- 2026-12-28T23:29Z Image run 52390424912 is green, G39 all 36 rows, G24 green. Read row by row; the boxes it shows are ticked (the package on another Linux by the 07:05 trial).
+  - The image has sound server 1.6.11, so 'told as refused' after a new recording is not judged, and after a no such a recording hears silence, not nothing.
+  - Correction to 21:35: the report does not show that the desktop's own dialog was connected during G39; its answers came from the test's part.
+  - Two rows lean on something they do not check: that the made-up microphone is really gone in 'no microphone', and that the second app's list can be read where it must be empty. G24's 'the app records' now counts silent bytes. Test repairs, not faults of the rule.
+- 2026-12-28T23:29Z Still open.
+  - Box 3: a real video call was not tried (six apps were: two browsers, two recorders, two voice chats).
+  - On the test PC: a real app and a real microphone with the desktop's dialog on screen, yes, no, after a lock, and playing unaffected.
+  - Kit: the sign for who records (T110) and the switch in Settings.
+  - Next versions: sound server 1.6.12 before any product image; what the computer plays as its own permission (T2320).
+- 2026-12-28T23:46Z The test repairs are committed (dab68c47c9, local): G39 shows that the microphone is gone and that the second app saw a source before its no; G24 gives its app a yes and checks for the source's sound. Lab: 36 of 36 rows with both sound servers; each new condition seen red. G24 itself has not run in a machine yet. The desktop's real dialog getting the question is left for the test PC.

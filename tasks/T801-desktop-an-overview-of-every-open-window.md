@@ -1,11 +1,11 @@
 ---
 id: T801
 title: Desktop: an overview of every open window, grouped by app, where things keep their place
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2315-between-people
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T02:39Z
+updated: 2026-12-29T00:07Z
 ---
 
 ## Goal
@@ -23,10 +23,16 @@ What it builds on: virtual desktops and the touchpad's gestures (T629), the moti
 
 ## Done when
 
-- [ ] A short study of how other systems lay out such a view and what people say of it, from public sources
-- [ ] Two or three layouts in the canvas over invented windows (few, many, several of one app, several desktops), where windows open and close, so that the owner can judge the grouping and that things stay in place
+- [x] A short study of how other systems lay out such a view and what people say of it, from public sources
+- [x] Two or three layouts in the canvas over invented windows (few, many, several of one app, several desktops), where windows open and close, so that the owner can judge the grouping and that things stay in place
 - [ ] The owner has chosen; then the design for the compositor: live pictures of the windows, the gesture that follows the fingers, the keys, and that no app can hold it up
 
 ## Log
 
 - 2026-12-28T02:39Z assigned: kit-coordinator
+- 2026-12-28T23:19Z assigned: t2315-between-people
+- 2026-12-28T23:20Z started
+- 2026-12-28T23:20Z Items 1 and 2 only, for the 69th: the study, and layouts in the canvas over invented windows. No compositor work, and no question is sent: the entries are left for the owner. On kit/t801-overview, from kit/joint-68 at 091fa2d28a.
+- 2026-12-29T00:02Z checked: A short study of how other systems lay out such a view and what people say of it, from public sources
+- 2026-12-29T00:02Z checked: Two or three layouts in the canvas over invented windows (few, many, several of one app, several desktops), where windows open and close, so that the owner can judge the grouping and that things stay in place
+- 2026-12-29T00:07Z The study and the layouts are in the 68th's joint tree. The owner looks at "Overview: choose" in the canvas whenever they like; the study recommends the first layout.

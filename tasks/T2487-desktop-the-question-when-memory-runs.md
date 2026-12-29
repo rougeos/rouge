@@ -1,0 +1,99 @@
+---
+id: T2487
+title: Desktop: the question when memory runs out
+status: in-progress
+owner: t2200-system-menu
+area: kit
+created: 2026-12-28
+updated: 2026-12-29T00:07Z
+parent: T1485
+---
+
+## Goal
+
+When memory runs out, the system pauses the apps, and a question of the desktop says so and asks what to end (D173, D197).
+
+This is the question itself: its look, its words and its program. The compositor's half, and what it tells the program, is T1485.
+
+What it says:
+
+- that the computer has run out of memory, and that nothing is lost: everything stands still until the person chooses;
+- each app and environment by its name, with its icon, its number of windows and its memory, the largest first;
+- what another person has open as one line, with no name of an app;
+- End for one of them, and Go On.
+
+It never answers by itself. An app with unsaved work may lose it by End, and the question says that before it is pressed.
+
+While the screen is locked there is no list and no End.
+
+It has to be on the screen before the memory is gone, so its program and its surface are made at the start of the session and take little.
+
+First a canvas entry over made-up apps, in light and dark: two apps, twelve apps, another person's line, a long name, an app that is just being ended, and too little freed so that more has to be ended. It is shown to the owner when their inbox has room; a first version may ship before that.
+
+## Done when
+
+- [ ] The canvas entry shows every case of the goal, in light and dark
+- [ ] The program shows the question over a stand-in for the compositor's lines; End and Go On each need a press of the person's
+- [ ] It works with the keyboard alone and says itself to a screen reader
+- [ ] Its memory at rest is measured, and its surface is there before the pause
+- [ ] The owner has seen it
+
+## Log
+
+- 2026-12-28T22:16Z started
+- 2026-12-28T22:22Z The first version of the question is written, with its canvas entry (Desktop/Questions, Out of memory): kit/t2487-memory-question 0d583b39af. It is being drawn in light and dark in a hosted job; nobody has looked at it yet.
+  - Its title is Your Computer Is Out of Memory. Each app has its icon, its windows, its memory and Force Quit, the word the dock and the task manager use for an end without saving. Resume is the one button at the foot.
+  - It says before anything is pressed that what is not saved in an app is lost by it.
+  - The focus starts at Resume, not at the first Force Quit: somebody who types on as it comes up would press that one with Space.
+  - Cases in the entry: two apps, twelve, someone else too, only someone else, a long name, one that is quitting, not enough yet.
+  - The lines between the compositor and the question are agreed with t2411-drag-stop.
+  - Proposed to the coordinator, with figures: a part of the desktop's program, with a surface as large as the question.
+- 2026-12-28T22:22Z The question is a part of the desktop's own program, not a program of its own: a program of ours takes about 250 MB with software drawing before it shows anything, a part takes its code and one surface as large as the question.
+  - The compositor draws the dimming under it.
+- 2026-12-28T22:29Z Looked at the first pictures (gh-52398121266, light and dark, seven cases): the icons, windows, memory and buttons line up, a long name wraps, one that is quitting keeps its place.
+  - The program is written too, as a part of the desktop's one program, as the coordinator agreed (kit/t2487-memory-question db68f53777).
+  - Its surface is there from the start, clear, 672 by 640 points, and never changes its size. A longer list than about five apps scrolls; the title and Resume stay.
+  - The units of one app are one row and one order. After an end it says whether that was enough.
+  - Its check stands in for the compositor's lines and is running for the first time, with six faults put back one by one (gh-52399279027). No result yet.
+  - Asked t2411-drag-stop: the surface in the middle of the screen, and the dimming under it.
+- 2026-12-28T22:38Z The canvas entry now shows the real size of the question's surface (gh-52399419529, light and dark, eight cases, 0 failed): with twelve apps the list scrolls between the title and Resume. Looked at: twelve, light, and the case where there is room again, dark.
+  - The texts are in the seven languages, as drafts nobody who speaks them has read (kit/t2487-memory-question c2d9014677).
+  - Running: the question's check with its faults, and the desktop's memory at rest with and without the question.
+- 2026-12-28T22:45Z The first run of the question's check judged nothing (gh-52399279027): the desktop's bundle is not built while a text has no translation, and they came later. Started again on 6adda2ccf9 (gh-52401796213).
+  - New on the branch: an order names only as many units as fit the 512 bytes of a line, since the compositor hears no more of a program that says a longer one. Tested with the fault.
+  - Two branches on top of it:
+  - kit/t2487-switch-on a2c55926ac: the line in the desktop's piece file and in launcher.bst, only for a build with T1485's compositor, and a check of the whole way over that task's stand-in guard.
+  - kit/t2487-trial-1485 a8091940bf: both with T1485's e07d4f89ab, to try them together. Not run yet.
+- 2026-12-28T22:48Z Measured: what the question costs the desktop's program at rest, before anything is paused (gh-52400773444, c2d9014677; x86_64, drawn in software, under sway and not our compositor; twice three starts each, with the part and without it, medians).
+  - On a 1920 by 1080 screen its share of memory (Pss) is 2.6 and 2.9 MB more, of about 261 MB.
+  - On a 3840 by 2160 screen at scale 2 it is 6.5 and 8.5 MB more, of about 269 MB.
+  - Nearly all of it is the surface's picture. What only the program itself has grows by about 1 MB (98.7 MB against 97.1 and 97.5 at the first size).
+  - The picture is shared with the compositor and Pss counts only the program's part of it, so the whole session pays more than these figures, by at most the same again.
+  - Not measured: a computer with a graphics card, where the driver keeps the pictures.
+  - Running: the check with its faults (gh-52401796213) and the trial with T1485's compositor (gh-52402378750).
+- 2026-12-28T23:13Z The program's own check ran for the first time (gh-52401796213, 6adda2ccf9): the question behaves, and seven of its lines were red because of the check itself.
+  - Seen right: the surface is there before it is needed; the focus is at Resume; Space, Return and Escape go on; nothing behind the lock; the keyboard goes back; the next program draws the question again and orders nothing.
+  - Red by my own fault: the check looked for rows and buttons by ids and names that they do not have, and its job had not built the helper that lists the apps, so they stood there by their ids. Repaired in a9617bfb02, runs again as gh-52406179179 with seven faults.
+  - The joint trial with the compositor's branch (gh-52402378750): the compositor's own 634 tests pass, but the desktop was not up within its time in three of three starts where the surface is named to the compositor. What is missing is being measured (gh-52406031963).
+- 2026-12-28T23:20Z The compositor will end a question that no longer draws (t2411-drag-stop, T1485's follow-up: 20 s without an answer). The program's half is in afc17f15ba: it says that the picture of each numbered state is there, also of one that the next has overtaken, so that a slow program is not taken for a hanging one. The feed's test was seen red with the number not read; not run with a compositor that asks yet.
+  - Open, for later on the test PC with the guard's own trial (kit-coordinator): how long one draw takes on a computer that is really short of memory.
+- 2026-12-28T23:29Z Why the desktop did not come up with the compositor's branch (gh-52406031963): the menu bar and the dock came, the launcher never did. It is made once the program's first commit is on the screen on every surface that it changed; the question's surface was one of them, and the compositor shows nothing of it before there is a question.
+  - Repaired in 9f1cddffb1: the surface is made after the program's first frame, as the launcher's is. Being run with the compositor's branch as gh-52408635401, with this fault put back among others.
+- 2026-12-28T23:29Z The cause of the start that failed is found: the launcher waited for the first picture of every surface, and the question's surface was left out of the picture until there is a question. Repaired in the program; a green start on both processors is still to come.
+- 2026-12-28T23:32Z Correction: the launcher was not lost by that fault, it was not made beforehand. At its key the program makes it then, as the code reads (not tried): a slow first opening.
+  - kit-coordinator asked that no other surface can do the same: the launcher waits now until the compositor has the program's first pictures, shown or not (47ffacb8e0), with a check of its own on the switch-on branch (24108bcf70). Neither has run yet.
+- 2026-12-28T23:39Z The program's own check with seven faults (gh-52406179179, x86_64, a9617bfb02): 16 of 18 lines pass, the apps stand there by their names, and the pictures of the running question are right (two apps, and twelve that scroll).
+  - Two lines were red:
+  - Force Quit by the pointer: the check pressed 28 points too high, as it did not count the menu bar. Repaired in the check.
+  - What a screen reader itself asks of a button ended nothing, as it should, but the sentence that says which key does it was never spoken. A real fault, of the framework: a dialog is drawn in a layer of its own, and the request did not reach the element around it. Repaired in 0d9a897edd.
+  - Five of the seven faults were seen red for their reason. The other two (an order for the first unit only, a second press on one that ends) could not show, as the press missed: they run again.
+  - Now running: gh-52410129870 (arm64, 0d9a897edd), with the launcher's own part and the time until it is ready, before and after.
+- 2026-12-28T23:55Z The whole way with the compositor's branch, x86_64 (gh-52408635401, 3c67fb2851): all nine lines of the guarded check pass, so the desktop comes up, nothing is dimmed without the question, a press at once orders nothing, Force Quit ends both units of the app, the lock and a new program are right, and a question that only stands is not ended by the rule for hanging programs. With the program silent about its pictures it is ended, as the rule wants.
+  - Not settled yet:
+  - The fault 'keyboard before the picture' was not seen: the check read one picture before it took the next, too slow for a short bare frame. Repaired, and with it the time until the question is seen, whose 1.25 s are mostly the check's own reading.
+  - In the run with 'an order for the first unit only' the compositor's connection to the stand-in guard broke before that fault could matter. The cause is not known; the next job runs the check six times as it is and keeps the compositor's log.
+  - The program's own check there has the same two red lines as before, both repaired since.
+- 2026-12-29T00:07Z gh-52410129870 (0d9a897edd, arm64): launcher.py 0 failures, memory.py 0 failures (19 lines), the tree's tests pass, four faults red for their reason.
+  - Ready after the start, medians of 12: before this change bar and launcher at 1959 ms; now bar at 1585, launcher at 1614.5. Why the program before is slower there is not explained.
+  - One line of the permission question's check is red there: questions.stands-again-with-the-next-program, the press 0.8 s after the card stood again was no answer. Not known yet whether it comes from this change; a job repeats it with both programs.
+  - The "guard's line that was closed" of gh-52408635401 was misread: it was the stand-in guard answering a second order that the fault (first unit only) never sends. Repeated with the stand-in alone. Nothing is wrong in the compositor there.

@@ -1,11 +1,11 @@
 ---
 id: T2450
 title: Desktop: a screen reader is told that a hidden dock is away
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:57Z
+updated: 2026-12-28T22:49Z
 parent: T780
 ---
 
@@ -21,8 +21,8 @@ It is a change to our renderer, so it goes with a later move of its pin. It wait
 
 ## Done when
 
-- [ ] While the dock is away, a screen reader is told that its items are not showing, and can still reach and press each of them
-- [ ] A surface on no screen changes in nothing else, its scale above all: a check of its own, seen red
+- [x] While the dock is away, a screen reader is told that its items are not showing, and can still reach and press each of them
+- [x] A surface on no screen changes in nothing else, its scale above all: a check of its own, seen red
 
 ## Log
 
@@ -52,3 +52,23 @@ It is a change to our renderer, so it goes with a later move of its pin. It wait
 - 2026-12-28T20:57Z The scale's line on c8b4eb8a42 is green on right code on both processors: the dock's part 55 passed on arm64 (gh-52381747862) and 55 on x86_64 (gh-52381757406). The pictures it compares were kept and looked at: the dock is drawn sharp at scale 2 (gh-52381765627).
   - The fault that went with it was not seen, and rightly: it told the program scale 1 as the dock left, and the compositor tells a surface its scale again with each of its commits, so that fault mends itself at once.
   - A fault that lasts is on the renderer's side: it takes a surface that left the screen for one at scale 1. Its run: gh-52384044978.
+- 2026-12-28T21:11Z The scale's line does not see the lasting fault either (gh-52384044978: 55 passed with it in). The cause is not known. By reading, the renderer would then draw the dock at scale 1 until it is told another, and the line should see that. A trial with the same fault keeps the pictures and the program's traffic: gh-52386400618.
+- 2026-12-28T21:17Z The renderer's part and the dock's are on the joint tree of the 66th build (c8b4eb8a42, pin-2026-12-28f). Open: the line on the scale, which was not seen red yet.
+- 2026-12-28T21:22Z Why the scale's line saw neither fault is known (trial gh-52386400618, with the program's traffic beside the pictures): the check had a hole. It took the dock for gone as its picture was gone and called it back at once, before the movement had ended. So the program was never told between the two pictures that it left, and nothing that hangs on leaving could show.
+  - Repaired in the check alone at 647b008275 (kit/t2450-away): the dock is away for 2.5 s in between.
+  - Runs: gh-52388362082 (the renderer's fault, must be red), gh-52388371702 (arm64) and gh-52388380423 (x86_64) on right code.
+- 2026-12-28T22:05Z The repaired scale line (647b008275) is proved: red, alone, with the renderer's fault (gh-52388362082); green on arm64 (gh-52388371702, 55 passed) and on x86_64 (gh-52388380423).
+  - The run on x86_64 is not green as a whole: dock.nobody-could-be-asked is red in it, 54 passed. That line is of piece 9 and has a desktop of its own; it was green in 29 kept runs. The cause is not known yet. The same commit runs again on x86_64 (gh-52395405815), and a trial repeats that part 14 times, with and without load (gh-52395416233).
+- 2026-12-28T22:06Z checked: While the dock is away, a screen reader is told that its items are not showing, and can still reach and press each of them
+- 2026-12-28T22:06Z checked: A surface on no screen changes in nothing else, its scale above all: a check of its own, seen red
+- 2026-12-28T22:06Z The repaired scale line is on the tree of the 66th (5805b7bea2 on kit/joint-66), and the renderer's patch is in its pin (pin-2026-12-28f). Both items hold: the reader's line was red without the patch and green with it (gh-52376631993), and the scale has a line of its own that was seen red (gh-52388362082).
+  - The red line dock.nobody-could-be-asked is not of this task; t2414-reader-press leads on its cause, and gets the table of the trial gh-52395416233 from here.
+- 2026-12-28T22:26Z The same commit ran again on x86_64 and is green whole: 55 passed (gh-52395405815).
+  - The trial of dock.nobody-could-be-asked did not bring the fault back in 14 turns, 9 of them under load (gh-52395416233). Its table is with t2414-reader-press, who leads on the cause.
+- 2026-12-28T22:49Z done
+
+## Result
+
+On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+
+A screen reader is told that the items of a hidden dock are not showing.

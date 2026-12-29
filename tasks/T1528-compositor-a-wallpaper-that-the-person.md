@@ -5,7 +5,7 @@ status: in-progress
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-25
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T21:36Z
 ---
 
 ## Goal
@@ -55,3 +55,4 @@ It waits for the setting that chooses it, which comes with the Settings app's de
   - 51 faults put back, 51 caught by the line named beforehand.
   - Not tried: the real picture helper behind the wallpaper, a graphics card, a sign-in in an image, and a session behind another one together with this.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The compositor shows a chosen picture. Left: the choice in Settings, with the apps.
+- 2026-12-28T21:36Z The desktop's half is on main. The choice of a picture in Settings is the apps', and Files' menu item for it is T2444. Its author works on the lock's moves meanwhile (T2220).

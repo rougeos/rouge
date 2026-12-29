@@ -148,6 +148,8 @@ function onLine(family: Family, line: string): void {
   }
   const source = typeof o.source === "string" ? family.sources.get(o.source) : undefined;
   if (source === undefined || "observe" in source) return;
+  // On its way as the last watch of it ended: the next would begin with what may be long over.
+  if (isOnDemand(source) && !family.watchers.has(source.name)) return;
   // Stamped here, once: a watch that comes later gets the same value, `at` included.
   const value: SystemValue<unknown> = o.state === "value" ? { kind: "value", value: source.read(o.value, performance.now()) }
     : o.state === "noService" ? NO_SERVICE : UNKNOWN;

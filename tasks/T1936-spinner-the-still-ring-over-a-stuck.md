@@ -1,11 +1,11 @@
 ---
 id: T1936
 title: Spinner: the still ring over a stuck window fades with Reduce Motion on
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:46Z
+updated: 2026-12-28T22:49Z
 parent: T1609
 ---
 
@@ -47,3 +47,12 @@ Found while the standard spinner was made (T1609).
 - 2026-12-28T20:46Z t2315-between-people: The whole desktop run of 0b68bcec5 (52376095181) is green on both processor types: 8 of 8 parts and 10,233 lines on each, 580 unit tests, no red line.
   - The two jobs started again are green too. The line of T2425 on x86_64 reads 7 signs of life, 7 of them by a timer, this time.
   - Nothing is left here; it is on the branch of the 66th build.
+- 2026-12-28T22:00Z blocked: Done and on the tree of the 66th build; it waits for the landing alone.
+- 2026-12-28T22:48Z unblocked
+- 2026-12-28T22:49Z done
+
+## Result
+
+On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+
+With Reduce Motion on, the ring over a window that hangs fades in and out in its place.

@@ -114,7 +114,11 @@ with the same fields.
     and one line says so.
   - **A new `name`, or a `keyboard` changed to or from `onPress`, replaces the surface at once**: it
     is closed and another made, in one update. What is in it stays as it is: its components' state,
-    and what was typed.
+    and what was typed. To a screen reader it is a surface that comes: see the next.
+  - **What is live in it as it comes** (`role="status"`, `role="alert"`) is announced once it has stood for
+    a second, so that one that goes at once leaves no words behind; later ones as they are added. One that
+    goes to another display says nothing again, and one that is there before a screen reader starts says
+    nothing by itself (Linux).
   - **Those of one level** are stacked in the order they were shown. One that must be above
     another has a higher level.
   - **`useDisplayScale`** gives a component the scale of the display its own surface is on. A
@@ -247,6 +251,34 @@ export const Launcher: FC = () => (
 How it is asked, and what is the compositor's to paint, is in [protocol.md](protocol.md), "The window's
 material".
 
+## A minimized window's picture
+
+The dock shows a small picture of each minimized window (T2393). The compositor makes it as the window goes,
+keeps it and draws it: no program gets it, the dock's neither. What the dock is told of it, on its feed, is its
+size in pixels (`ToldWindow.picture`), and what the dock says is where it belongs:
+
+```tsx
+import { WindowPicturePlace } from "@rouge-kit/react/window-picture";
+
+<WindowPicturePlace window={12} front={[28, 14, 20, 20, 5]} style={{ w: 48, h: 30, radius: 3 }} />
+```
+
+- **The picture fills the element**, over all that the surface draws there and under its menus, cut to the
+  element's corners (`corner-continuous`, one radius). A border of the element's own is under it: a line round
+  the picture is another element's, round this one.
+- **`front`** is the part of the element where what the surface draws stays in front of the picture, with the
+  radius of its corners last: the app's icon at its corner. It is as close round what is meant as it can be: a bar
+  that paints its own background there, as it does while it grows, is in front of the picture too.
+- **`shade`** (0 to 1) is how strong the black over the picture is: a press darkens the tile, and what the tile
+  draws is under the picture.
+- Only the surface that the piece's file names as the dock has any drawn. In every other, in a window and with
+  another compositor the element is empty.
+- An element that moves on a curve has its picture one frame behind it, as the material is.
+- It is for the desktop's dock and no app's: it has an entry of its own in the package, and is not among the
+  properties of a `view`. The property under it is `window_picture` ([protocol.md](protocol.md)).
+- The inspect interface's `window` request has, in `windowPictures`, what was last told of each surface that has
+  some, as the protocol has it (`desktop/compositor/protocols/rouge-window-pictures-v1.xml`).
+
 ## Where no shell surface can be had
 
 A shell surface is made only where the display server offers one to this process: our compositor
@@ -362,6 +394,16 @@ finish says `{"end":"later"}` at the press, and `begins` when the work is done. 
 back, as the lock and the end of the feed do. An order that is not taken is answered
 `{"end":"refused"}`. In `@rouge-kit/shell-feed`: `watchEnding`, `watchEndRefused`, `orderEnd`.
 
+That piece also does what a person starts at the locked screen (T2219): `{"leave":"restart","n":4}`, or
+`"sleep"` or `"shutDown"`, and `"back"` once nobody waits for it any more. There `begins` needs no press
+but the order's number, `{"end":"begins","n":4}`, and so does its `back`. If it comes to nothing the piece
+says one word of why, with no name: `{"leaves":"work","n":4}`, `"people"` or `"failed"`. In the package:
+`watchLeave`, `sayLeaves`. A saved network that is chosen there comes the same way, `{"join":"<id>","n":5}`, and is
+answered `{"joins":"done","n":5}` or `"failed"` (`watchJoin`, `sayJoins`; `apps/shell/src/joinAtLock.ts`).
+Each order but `"back"` has `"by"` too, when it has to have begun (5 s from the press, in milliseconds of
+`process.hrtime`): the package answers a late `leave` with `"failed"` itself, and a join has `isLate()`, to be asked
+right before the network service is.
+
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
 `watchCapsLock`, `watchSystemKeys`, `watchLauncher` and `watchApps`. A part watches there in a
@@ -389,6 +431,10 @@ const { states, focused, ask, dismiss, end } = useAppStates();
   apps is open: they are asked whether they answer.
 - **`dismiss(row)`** takes away the mark of one that ended.
 - **`end(row)`** is Force Quit. Work that was not saved is lost, so it is for the person's own word alone.
+- **An app that is left** with neither a window nor an icon in the bar is to be asked to go, ten seconds later
+  (T486, `apps/shell/src/leftStarts.ts` and `letGoOfLeft.ts`): one in Flatpak's sandbox that had a window
+  while the desktop's program ran, and has no work under way. For now the program only writes in its log
+  which it would be (`[left]`).
 - A row's `appId` is found by the unit it runs in. A `program` has none: its `claimed` name and title are
   its own words, to be shown as text and never acted on.
 
@@ -455,6 +501,10 @@ surface that shows them; its piece file then says `dock = <the app's id>.<name>`
 - **A title is private.** Show it, and write it into no log and no file. The compositor and
   `@rouge-kit/shell-feed` do the same.
 - With the feed gone there are none, and a press on an app starts it, as before.
+- **It hides while it keeps no room** (T780): with `isSpaceReserved` off, the compositor has the surface off the
+  screen until the pointer is at the edge under its `takesPointer` part, and moves it by itself. The program
+  has nothing to do for it. A screen reader is told that what is in it is there and not showing. `showDock()` has it shown for a few seconds, for what is to be
+  seen there at once: the dock says it as an app gets its mark. (desktop/compositor/README.md, "A dock that hides")
 
 The dock reads them by its own hook, `useDockWindows` (apps/shell-dock), and shows the minimized ones after
 the apps, each by its app's icon.
@@ -466,6 +516,33 @@ that declares `areaSurface` (below) is told of those of the bar's screen in its 
 `"desktops":{"all":[1,3],"inSight":3}`, from left to right, each by a number that is never used again. It
 says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
 several (`useDesktops`, apps/shell-menubar).
+
+## How the person types
+
+For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) the same state
+line has `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`:
+the account's own layout, then their list, and which is on. The piece says `{"method":{"typing":"korean"}}` or
+`{"method":{"layout":"us"}}` for the one chosen in its menu. The menu bar's item shows it (`useTyping`,
+apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
+in front takes no text, or `"field"`, which may want a password. Everyone else's line has no `typing`.
+
+## The list of words
+
+With pinyin on, one shell surface of one piece shows the words for what is being typed (T1922; the reasons are
+in desktop/compositor/docs/proposals/input-methods.md, section 7, what the compositor does in
+desktop/compositor/src/word_list.rs). The piece declares `wordsSurface`, the surface's `name`; its piece file
+then says `words = <the app's id>.<name>`. The desktop's program has it (`apps/shell-words`).
+
+- The surface may stay mounted, with nothing in it while there are no words. The compositor keeps it off the
+  screen until the piece has said that it drew the newest ones, and takes it off when they go.
+- It says where the list stands, by what of the surface takes the pointer (`pointer="regions"`): leave room
+  for the shadow around that. It never has the keyboard, whatever it asks.
+- `watchWords` gives them: a page of nine at most, each chosen with the key of its place, which one is marked,
+  whether there are more before and after, and `text`, what is typed, where the app may not show it. A mouse
+  is the only way that the piece chooses: `chooseWord(number, index)` at a press.
+- `sayWordsDrawn(number)` once a picture of them is committed. Say it soon: a list that is not the newest is
+  taken off after 150 ms.
+- **It is what the person is typing.** Show it, and write it into no log and no file.
 
 ## The desktop's edge and the column
 
@@ -510,6 +587,21 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   if it began half a second or more after the question's surface was put up or uncovered, by the
   compositor's own clock. A press it never saw (assistive technology's, which does not go through it) does
   not count.
+- With a screen reader the question is answered by its ordinary keys: Tab, Space, Return and Escape pass the
+  compositor as without one. What assistive technology itself asks of the card, a press or the focus,
+  changes nothing, and a sentence says which key does it (`assistiveRefusal` on the card's surroundings).
+  The sentence is said at each such request, with no limit of its own: whoever is on the accessibility bus
+  can have a screen reader speak in any case. While the surface has not the keyboard (a question that
+  nobody asked for, and the notice) no key leads to it yet (T2431), and another sentence says that a click
+  answers it.
+- A question that comes without the keyboard is said once, "A question is waiting.", and no word of the app's
+  is in it. One that takes the keyboard is read as it does, and not said when it loses it later. One that
+  comes back after the lock screen came without the keyboard, and is said.
+- All that the card and the notice say is their accessible description, a sentence each, since a screen
+  reader leaves out texts of one or two words. First that the last answer was not saved, if so, and what
+  there is to warn of; then what is known of the app; and last what is the app's own text, its name and its
+  reason, after words that say so. Nothing of ours comes after those: they are heard with no line of their
+  own, and could go on as if they were ours.
 - In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
@@ -538,6 +630,23 @@ useEffect(() => {
 Between the states the line says how loud or how bright it is after a key for that (`watchLevel`; T2219). The
 pill for it is the menu bar's own, `OverlayPill` of `@rouge-kit/shell-menubar/overlayPill`. It is an event,
 which is not answered.
+
+The piece never has the keyboard, so it is told the keys that are for its bar (`watchKeys`; T2219): from Tab at the
+password's field on, the arrows, Tab and Return, until a character is typed, which is the password's again and which
+it is not told. `useBarKeys` has the bar's stops in Tab's order; an item that is to be reached by the keys goes in
+that list. A `Menu` on such a surface takes its keys through `keysTo`, and `hasKeys` draws the ring on its trigger.
+The compositor dismisses every popup of the piece, so the menu is drawn in the surface itself (`within`), which is
+the display's whole size. What is to be pressed there says `takesPointer`, as everywhere on a surface with
+`pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
+take a press, and one beside them closes it and does nothing else.
+
+What is started there, Sleep, Restart, Shut Down and a saved network and nothing else, it asks the compositor for
+(`askToStart`, `askToJoin`), and the state says what became of it (`state.leave`, `state.join`). The names of the
+networks are read while their menu is open and no longer (`useKnownNetworks`); the bar's sign needs none
+(`network.connection`). Which are offered, and why one with no password is not always: the compositor's
+`docs/proposals/lock-and-sign-in.md`, section 8. The desktop's program does it (`watchLeave` and `sayLeaves` of
+`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`). At rest the screen draws no menu,
+whatever is pressed late.
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the

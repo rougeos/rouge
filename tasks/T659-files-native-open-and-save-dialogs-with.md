@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T21:11Z
+updated: 2026-12-29T00:07Z
 blocked: Waiting for review of access iteration 8 and an installed caller trial with a taller footer on the image after 18. Sandboxed callers also need T1701 and T935. The production listener stays off.
 waiting: the owner
 parent: T651
@@ -407,3 +407,7 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-28T21:11Z T2410 reported that the installed sample returned hidden for Home and a subfolder on x86_64 in 52366986088. A writable folder, arm64 and the dialog itself remain untested.
   - Kit accepted the T2468 request to distinguish a refused NTFS name, a full volume and an unknown space reading on the held folder. Neither PinResult nor the Save status on main has those cases yet. Check both Save layouts with T2031. A failed check must keep the draft and return no choice.
   - Leave access iteration 8 separate and the production listener off.
+- 2026-12-28T22:08Z The T2468 Save replies now have messages in both layouts on kit/t2031-save-refusals at 1e7616ad3b for build 67. Both Linux trials passed the new checks. T2031 tracks the pictures and the remaining tests on a disposable NTFS volume.
+  - A retry asks again before replacing. A missing space reading refuses the save. The changes exclude access iteration 8, and the production listener remains off.
+- 2026-12-28T22:19Z The Files tree in Kit build 67 at 69585ac61c matches the reviewed Save branch. In the full window the name explanation moves above the field and both lines fit. Installed verification and the access review remain open.
+- 2026-12-29T00:07Z Desktop 67 landed the name and disk space refusals at 6010eb28d5. The whole Files tree matches the reviewed Save branch. T2031 covers the installed trial with disposable media. Access iteration 8 stays separate and the production listener remains off.

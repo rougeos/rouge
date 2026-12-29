@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:52Z
+updated: 2026-12-28T23:16Z
 parent: T1733
 ---
 
@@ -30,9 +30,9 @@ The base's side is on its way (test G38). Nothing here holds the switch for the 
 
 ## Done when
 
-- [ ] After the desktop's program ends while an app's question stands, the person is told that the app was not opened and can open it again
-- [ ] An app that changed while its question stood says so
-- [ ] Closing the question shows nothing more
+- [x] After the desktop's program ends while an app's question stands, the question stands again with the next program
+- [x] An app that changed while its question stood says so
+- [x] Closing the question shows nothing more
 - [ ] An app that comes back at a session's return shows no question by itself (the base's test G38 shows it on an image)
 
 ## Log
@@ -70,3 +70,18 @@ The base's side is on its way (test G38). Nothing here holds the switch for the 
 - 2026-12-28T19:00Z Begun: a check that a question stands again when the desktop's program ends under it, and that the next program takes the answer (kit/t2414-heard a5ef7aa60). It runs with its fault.
 - 2026-12-28T19:26Z The check that a question stands again with the desktop's next program is proven: run 20261228-191245-0c4a on 79898c620, 40 of 40 clean, red as named with its rule out, 40 of 40 again.
 - 2026-12-28T19:52Z The check that a question stands again with the desktop's next program is in kit/t2414-landing d778daca58, handed in for the 66th with T2414. Passed on both processors: gh-52369381039, gh-52369408202.
+- 2026-12-28T21:32Z In the 66th's joint tree with T2414 (kit/joint-66). Nothing is left to do here from my side until it is on main.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28. What is left is what an image shows.
+- 2026-12-28T22:53Z checked: An app that changed while its question stood says so
+- 2026-12-28T22:53Z checked: Closing the question shows nothing more
+- 2026-12-28T22:53Z The second and third items are ticked: dock.one-that-changed-meanwhile and dock.closed-by-the-person pass on the 66th's sources on both processors (gh-52396877366, gh-52396886453). The status comes from a stand-in for the service manager there, not from a real flatpak run.
+  - The first item is not ticked. As agreed with the coordinator, the question stands again with the desktop's next program, so nothing is told then; the item says otherwise.
+  - The fourth is the image's (G38).
+  - Open: dock.nobody-could-be-asked has been red now and then on x86_64 (gh-52387792161, gh-52388380423, gh-52392817574). Two trials look for the cause: gh-52402587886, gh-52402612480.
+- 2026-12-28T23:00Z reworded item 1 of 'Done when'; it was: After the desktop's program ends while an app's question stands, the person is told that the app was not opened and can open it again
+- 2026-12-28T23:00Z Item 1 now says what was agreed and built: the question stands again with the next program, in place of a word that the app was not opened.
+- 2026-12-28T23:00Z checked: After the desktop's program ends while an app's question stands, the question stands again with the next program
+- 2026-12-28T23:00Z The first item is ticked as it is worded now: questions.stands-again-with-the-next-program passes on both processors (gh-52396877366, gh-52396886453), and was red with its rule out (20261228-191245-0c4a).
+  - A real flatpak run, for items 2 and 3 too, waits for the image.
+- 2026-12-28T23:16Z Found by reading while looking for the red line: an app that ended before the desktop heard of its launch was told of by nobody. The two come from two programs, in either order, and an end was judged once.
+  - Repaired on kit/t2422-late-opening, with a unit test that was red before it (14 of 14 now). Whether this is what made dock.nobody-could-be-asked red is not known yet: three trials run (gh-52406461331, gh-52406473264, gh-52406484698).

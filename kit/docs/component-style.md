@@ -100,6 +100,11 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   `$defaultVariants`. A variant's key is a style word (`selected`, `disabled`, `compact`), not a
   predicate: it names the look, and the prop that drives it carries the predicate
   (`$selected={isSelected}`).
+- **A value made of parts is written in one variant.** A transition's time and curve, a position's
+  edges, a border's widths, the corners, a shadow or ring and its color, a gradient, an offset and a
+  line height may have parts in the base and in one variant, not in two that can both be on (two
+  `$` variants, or `dark:` and `sm:`): only one variant's value would be drawn, so the build refuses
+  the two and names them. The values of one group are never on together.
 - **`Row` and `Column`** are what an arranging element starts from: `flex`, a direction and
   `min-w-0`, nothing else. A component extends them with what it adds, ``tiwi(Row)`items-center
   gap-2` ``; conflicting utilities resolve by intent. A plain `tiwi.view` is for an element that

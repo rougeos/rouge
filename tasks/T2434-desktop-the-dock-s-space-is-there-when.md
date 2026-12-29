@@ -5,7 +5,8 @@ status: in-progress
 owner: t822-split-view
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T21:36Z
+blocked: The base's twenty-second image, which has this build (its run is going): READY=1 with the dock's space in, read in its test G3.
 parent: T780
 ---
 
@@ -71,3 +72,4 @@ Until this is done, G3 writes a late dock down instead of failing for it. A late
 - 2026-12-28T19:14Z The sixty-fourth is in the images (c679471ad). G3 still writes a late dock down and does not fail for it, until this is done.
 - 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Left: seen on an image, and the base's check G3.
+- 2026-12-28T21:36Z blocked: The base's twenty-second image, which has this build (its run is going): READY=1 with the dock's space in, read in its test G3.

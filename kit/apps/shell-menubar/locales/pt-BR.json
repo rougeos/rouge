@@ -13,7 +13,7 @@
       "source": "Wants attention",
       "where": [
         "src/appStatusItem.tsx:58",
-        "src/appStatusRest.tsx:63"
+        "src/appStatusRest.tsx:72"
       ],
       "state": "draft",
       "translation": "Requer atenção"
@@ -67,7 +67,7 @@
         "other": "{$count} more apps"
       },
       "where": [
-        "src/appStatusRest.tsx:53"
+        "src/appStatusRest.tsx:62"
       ],
       "state": "draft",
       "translation": {
@@ -82,7 +82,7 @@
     "2SobbIWo": {
       "source": "+{$count}",
       "where": [
-        "src/appStatusRest.tsx:64"
+        "src/appStatusRest.tsx:73"
       ],
       "state": "draft",
       "translation": "+{$count}"
@@ -210,7 +210,7 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:70"
+        "src/clock.tsx:82"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -218,7 +218,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:74"
+        "src/clock.tsx:92"
       ],
       "state": "draft",
       "translation": "Não Perturbe está ativado"
@@ -226,7 +226,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "Controles e notificações"
@@ -234,7 +234,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "{$words}, novas notificações"
@@ -332,7 +332,7 @@
     "r6Rj5KMQ": {
       "source": "Position, {$time} of {$total}",
       "where": [
-        "src/nowPlayingPosition.tsx:179"
+        "src/nowPlayingPosition.tsx:198"
       ],
       "state": "draft",
       "translation": "Posição, {$time} de {$total}"
@@ -340,7 +340,7 @@
     "p_78dYRA": {
       "source": "Position",
       "where": [
-        "src/nowPlayingPosition.tsx:189"
+        "src/nowPlayingPosition.tsx:208"
       ],
       "state": "draft",
       "translation": "Posição"
@@ -959,7 +959,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:106"
+        "src/topBar.tsx:110"
       ],
       "state": "draft",
       "translation": "Barra de menus"
@@ -967,10 +967,42 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:114"
+        "src/topBar.tsx:119"
       ],
       "state": "draft",
       "translation": "Status"
+    },
+    "h6S9YzEq": {
+      "source": "Korean",
+      "where": [
+        "src/typingStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Coreano"
+    },
+    "jOXOEFoJ": {
+      "source": "Pinyin",
+      "where": [
+        "src/typingStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Pinyin"
+    },
+    "1CXDzdf6": {
+      "source": "{$appName} Can’t Take {$name}",
+      "where": [
+        "src/typingStatus.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "{$name} indisponível em {$appName}"
+    },
+    "S1R8oScm": {
+      "source": "Keyboard, {$name}",
+      "where": [
+        "src/typingStatus.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Teclado, {$name}"
     },
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",

@@ -5,8 +5,9 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:47Z
+updated: 2026-12-28T23:45Z
 parent: T193
+preview: canvas kit/t1922-settings-page: Keyboard: Korean and Pinyin; Keyboard: the account's own alone; Keyboard: forgetting, the question; Keyboard: forgetting, not confirmed
 ---
 
 ## Goal
@@ -301,3 +302,37 @@ Lean: 1
   - 11,395 points on arm64 and 10,380 on x86_64, 0 failed. UNJUDGED 2, the portal's own two.
   - The line on the signs of life at rest is repaired by the coordinator; my repeats of it were stopped before they said anything.
   - For the 67th, kit/t1922-settings at f3c1ab90d has pinyin, the list of words and what Settings writes. Its whole runs are under way: 52382322917 (desktop) and 52382327383 (kit).
+- 2026-12-28T21:08Z For the 67th build: pinyin, the list of words and what Settings writes (f3c1ab90d) are read and accepted by the coordinator. The desktop's whole run is green on both processors; the kit's still runs.
+- 2026-12-28T21:12Z Settings' half is read and accepted by the coordinator for the 67th, on a green whole kit run (52382327383, still going)
+  - The whole desktop run on kit/t1922-settings is green: 52382322917, 11,492 points on arm64 and 10,474 on x86_64, 0 failed.
+  - Begun: Settings' page for the keyboards, for a design round (kit/t1922-settings-page, 510ec5f115). The list with add, move and remove, the key that switches, and Forget Learned Words. It draws from a sample; its types and pictures are being checked (gh-52386638046).
+- 2026-12-28T21:17Z preview: canvas kit/t1922-settings-page: Keyboard: Korean and Pinyin; Keyboard: the account's own alone; Keyboard: forgetting, the question; Keyboard: forgetting did not work
+- 2026-12-28T21:17Z Settings' page for the keyboards is ready for its design round, 58991fe6d on kit/t1922-settings-page. No round is opened
+  - Types pass and nine entries are drawn in light and dark (gh-52387141727); I looked at them. They work from a sample, so adding, moving, removing and forgetting can be tried. Nobody has pressed them yet.
+  - To decide in the round: the word Keyboards; a menu on each row for the order, where a Mac drags; that Learned Words shows only while Pinyin is in the list.
+  - Not in it: a choice of the switching key, layouts (T1797), and which open apps have to be opened again. The page says only that some may need it.
+  - The coordinator's two small remarks on the documents are done, b39e49146 on kit/t1922-settings.
+- 2026-12-28T21:20Z Settings' page: Learned Words is always there, whatever is in the list, so that nobody loses the button by removing Pinyin first (the coordinator's word)
+- 2026-12-28T21:22Z preview: canvas kit/t1922-settings-page: Keyboard: Korean and Pinyin; Keyboard: the account's own alone; Keyboard: forgetting, the question; Keyboard: forgetting, not confirmed
+- 2026-12-28T21:25Z Settings' page for the round is fbfd9f002: after five seconds it says that the removal could not be confirmed, in the apps coordinator's words, as the words may be gone all the same
+  - Drawn in light, dark and German and looked at (gh-52388434409). The first row says Your account's layout until layouts have their names (T2481).
+- 2026-12-28T21:39Z The whole kit run on kit/t1922-settings is read (52382327383, f3c1ab90d): 9,391 points passed on arm64, 9,185 on x86_64 and 200 on macOS, and one is red on x86_64
+  - The red one is app-icons.shown (T2301), not typing's: the minute turned between its two reads of the clock, whose text got 3 pt narrower. Told to its author.
+  - canvas.switch was not judged on either processor. Main's own run of the 65th is red in the same entry on x86_64, so it is not from here.
+  - Next: main is merged in once the 66th is there, with one new whole run.
+- 2026-12-28T21:53Z kit/t1922-settings has the 66th's tree in it (c7e90c504e), merged at 6ecdfc87ee. Three files clashed, each by both sides adding to one line: the compositor's README, feed.rs and the system package's index.ts
+  - Green on it: unit tests and clippy (gh-52391475866), eleven steps (gh-52391491943, gh-52391508321), the part typing-item, 10 of 10, with its pictures (gh-52391523762), types and packages (gh-52391539965).
+  - Started: one whole kit run. The page for Settings has the same merge, 31275d08d.
+- 2026-12-28T22:28Z Settings' half and the list of words are on the tree of the 67th build (6ecdfc87ee). The whole run was green on arm64 and macOS but for lines of checks that are repaired in the 66th.
+- 2026-12-28T22:30Z The settings' and the list's half is on kit/joint-67 (6ecdfc87ee), read by the coordinator. Its whole kit run 52393286307: 9,889 points passed on arm64 (macOS included in the run, no red there), five lines red in one shard, behaviour-6
+  - None is typing's: the same five are red in the 66th's own run 52388971957, which has none of this, and all five passed on this branch before the merge (52382327383). Two are the paste into a password's field, three the screen reader's connection.
+  - x86_64 did not run on the merged head, as it waits for arm64. It comes with the 67th's whole runs.
+  - Open on T1922: the owner's look at Settings' page and at the list; which open apps must be opened again; a trial on the test PC; zhuyin and Traditional with T2308.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T23:29Z "Forget Learned Words" could start the typing method twice: the person's file was read once more before the request was taken out of it (found in the step `switching` on x86_64).
+  - No word is lost by it. A request is now known by the file it was read from, so one file asks once.
+  - `kit/t1922-forget-once` c6802a914e, on kit/joint-68. Its job runs: gh-52408230376, with the race made wide, with and without the repair.
+- 2026-12-28T23:45Z "Forget Learned Words" starts the method once: `kit/t1922-forget-once` be9d6b3a3c is handed in.
+  - 644 unit tests, both clippy runs and the steps `switching` and `typing` are green on arm64 (gh-52409969895).
+  - With the race made wide the step is green with the repair and red in three lines without it (gh-52408230376).
+  - Not run on x86_64, where it was found.

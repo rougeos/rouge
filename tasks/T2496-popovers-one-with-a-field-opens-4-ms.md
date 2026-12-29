@@ -1,0 +1,30 @@
+---
+id: T2496
+title: Popovers: one with a field opens 4 ms later since the sixty-seventh build
+status: in-progress
+owner: t2418-web-door
+area: kit
+created: 2026-12-29
+updated: 2026-12-29T00:05Z
+parent: T2448
+---
+
+## Goal
+
+A popover that has a text field shows its first frame about 10 ms after the press. In the sixty-sixth build it was 6 ms. Without a field it is 2.4 ms, as before.
+
+Read on one hosted arm64 machine, both builds in turns, six rounds of ten tries each (gh-52411334686). It comes from the framework or the renderer: with the older compositor it is the same.
+
+Nobody sees 4 ms. But the check that compares a popover with a field to one without is near its limit of a frame now, and was red once on arm64 (52405068224).
+
+A guess from reading alone: a ping is answered a turn later since T2448, once what a press has set is there (`kit/packages/react/src/reconciler.ts`). The keyboard of a popover with a field may wait for that answer.
+
+## Done when
+
+- [ ] The cause of the 4 ms is measured, not read: which commit between a936014a4d and d3b0f05777, and what waits for what
+- [ ] It is repaired without giving up what that commit repaired, or the reason why it stays is written down
+- [ ] The check os.surface.field.open-soon is red for a slower opening and not for where in a frame the press fell, over 20 runs in a row on arm64
+
+## Log
+
+- 2026-12-29T00:05Z started

@@ -570,7 +570,7 @@ test("the_sign_in_follows_on_the_same_connection", (t) => {
 test("every answer to a sign-in that the service knows ends it", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const last = Object.entries(ANSWERS_BY_NAME).filter(([name, line]) => name.startsWith("signin-") && !("step" in line));
-  assert.equal(last.length, 15);
+  assert.equal(last.length, 16);
   for (const [name, line] of last) {
     const { connections, notes, current, label, toKey } = byHand();
     const creation = toKey();

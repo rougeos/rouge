@@ -86,7 +86,7 @@ const KEPT = {
   // The now-playing panel and its notch version, settled in T313, with the choices its entries offer.
   "kit/apps/prototypes/desktop/nowPlaying.ts": ["bounce: 0", "bounce: 0", "bounce: 0.15"],
   "kit/apps/prototypes/desktop/nowPlayingMover.tsx": [
-    "duration-200", "duration-300", "duration-[400ms]",
+    "duration-150",
     "ease-[cubic-bezier(0.22,0.61,0.36,1)]", "ease-[cubic-bezier(0.65,-0.001,0.35,1)]", "ease-[cubic-bezier(0.8,-0.001,0.2,1)]", "ease-[cubic-bezier(0.9,-0.001,0.1,1)]",
     "spring={…}", "transition",
   ],

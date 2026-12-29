@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:55Z
+updated: 2026-12-29T00:07Z
 parent: T2305
 ---
 
@@ -23,8 +23,8 @@ Tried with a file that begins as a hibernation file does, in a virtual machine. 
 
 ## Done when
 
-- [ ] A volume with a hibernated Windows on it, or one that Windows left with Fast Startup, is opened read-only, and the disk's state says why, with a word that Files and Settings can show
-- [ ] Nothing is written to such a volume before that is known, not by the opening either
+- [x] A volume with a hibernated Windows on it, or one that Windows left with Fast Startup, is opened read-only, and the disk's state says why, with a word that Files and Settings can show
+- [x] Nothing is written to such a volume before that is known, not by the opening either
 - [ ] A row on an image has a volume with a hibernation file that is in use and one with an old, empty one: the first is read-only, the second opens as any other; seen red without the rule
 
 ## Log
@@ -38,3 +38,16 @@ Tried with a file that begins as a hibernation file does, in a virtual machine. 
 - 2026-12-28T20:53Z Waiting since 20:33Z for room for a test machine: another one has all the memory that test machines may use together. The new part of G29 and the time on a slow stick need it. The change itself is ready to be read.
 - 2026-12-28T20:55Z Written, tested and read: before an NTFS volume is opened, the service looks whether a Windows sleeps on it, and then opens it only to be read, with the word hibernated. For the twenty-third joint branch; its test on an image comes there.
 - 2026-12-28T20:55Z The change is read and approved, and pushed with the one before it; both land with the twenty-third. Still to come: the new part of G29 on our image, and the time on a slow stick, also of one that is made to be slow.
+- 2026-12-28T21:12Z Tried on our image in a virtual machine, with the new part of G29.
+  - With the service of the image: the disk of a Windows that sleeps is opened for writing and changed, so the test is red on exactly the four values that say so.
+  - With the new service: opened only to be read, the word `hibernated`, files can be read and copied, a save is refused, and not a byte of the volume has changed. Every value is as wanted, also for an ordinary NTFS disk.
+- 2026-12-28T21:14Z checked: A volume with a hibernated Windows on it, or one that Windows left with Fast Startup, is opened read-only, and the disk's state says why, with a word that Files and Settings can show
+- 2026-12-28T21:14Z checked: Nothing is written to such a volume before that is known, not by the opening either
+- 2026-12-28T21:17Z Measured on a slow stick (20 MB a second): the look adds nothing that can be noticed on an ordinary one, 0.3 s with 5,000 files in the top folder and 1.3 s with 20,000.
+  - While one stick took 13.7 s to open, another was opened and ejected in under 0.2 s each.
+  - Left: G29 with its new part on a runner, and one line of the README to be read.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T22:59Z On main since 22:48Z is the desktop's half alone: its reader knows the disk of a Windows that sleeps.
+  - The base's half, which looks at the disk and opens it only to be read, is on base/ntfs-asleep and planned for the twenty-third joint branch, after two outside readings.
+- 2026-12-29T00:02Z The look for a sleeping Windows: review points repaired, read and approved. It goes into the twenty-third joint branch.
+- 2026-12-29T00:07Z The test PC has no Windows on its disk, so how a real one leaves its sleep file is still to be read on another computer. Until then a disk that cannot be judged is opened only to be read.

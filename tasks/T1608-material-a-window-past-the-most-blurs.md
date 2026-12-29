@@ -1,11 +1,11 @@
 ---
 id: T1608
 title: Material: a window past the most blurs shows the desktop through it
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t614-notch-title
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T16:27Z
+updated: 2026-12-29T00:19Z
 parent: T828
 ---
 
@@ -29,3 +29,6 @@ Either the app tells a second, opaque color, or the compositor makes one. The co
   - Proposal: the compositor makes the color, from the average of the wallpaper behind the window, with the material's own fill and saturation put over it as the blur does. An app then has nothing more to tell.
   - Over a middle gray the four pairs give, light and dark: 1 #e5e5e5 and #373737; 2 #dbdbdb and #202020; 3 #e0e0e0 and #2b2b2b; 4 #eeeeee and #2a2a2a.
   - It is built once the owner has picked the pair in T1604.
+- 2026-12-29T00:19Z assigned: t614-notch-title
+- 2026-12-29T00:19Z Decided by the coordinator: the compositor makes the opaque color from the wallpaper behind the window, as proposed on 2026-12-26. For the desktop's 69th build.
+- 2026-12-29T00:19Z started

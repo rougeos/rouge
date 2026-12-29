@@ -5,7 +5,8 @@ status: in-progress
 owner: t160-cursors
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:01Z
+updated: 2026-12-29T00:03Z
+waiting: the owner
 parent: T780
 ---
 
@@ -17,12 +18,28 @@ Files' icon view already gives a name two lines and cuts it in the middle. The l
 
 The owner's look can come after it is on main.
 
+## Thread
+
+- 2026-12-28T21:28Z agent, iteration 1: In the launcher a name that does not fit one line now has two, and is cut in the middle if it needs more, as in Files' icon view.
+  - Rows keep their height and the panel still shows four: two lines fit in a cell. The icons sit 5 pt higher, so that they stay in line whatever the names need.
+  - A very long name reads as in Files: 'Remot…on' over 'Manager'.
+  - Pictures (German, rows of one and of two lines, one tile selected): build/worktrees/t2475-names/build/t2475/launcher-names-light.png and launcher-names-dark.png.
+  - Your look can come after it is on main.
+
 ## Done when
 
-- [ ] A name that does not fit one line has two, and is cut in the middle if it needs more, as in Files' icon view
-- [ ] The names of LibreOffice's apps can be told apart, in the longest of our languages too
-- [ ] Pictures in light and dark, with rows of one and of two lines, are in the task's thread for the owner's look
+- [x] A name that does not fit one line has two, and is cut in the middle if it needs more, as in Files' icon view
+- [x] The names of LibreOffice's apps can be told apart, in the longest of our languages too
+- [x] Pictures in light and dark, with rows of one and of two lines, are in the task's thread for the owner's look
 
 ## Log
 
 - 2026-12-28T21:01Z started
+- 2026-12-28T21:02Z Branch kit/t2475-names from kit/joint-66. The tile takes the grid's rule (two lines, cut in the middle); cells keep 88 pt, each with room for two lines. Hosted job gh-52384978642 checks it, new and old.
+- 2026-12-28T21:37Z Head ff9508ec0d. Hosted: gh-52387292800 launcher part 62/0 with the new tile; with the old one two new lines red. gh-52389366404, one line instead of two: a-long-one-has-two-lines and told-apart red. Pictures in the thread. No kit workflow run yet.
+- 2026-12-28T21:37Z checked: A name that does not fit one line has two, and is cut in the middle if it needs more, as in Files' icon view
+- 2026-12-28T21:37Z checked: The names of LibreOffice's apps can be told apart, in the longest of our languages too
+- 2026-12-28T21:37Z checked: Pictures in light and dark, with rows of one and of two lines, are in the task's thread for the owner's look
+- 2026-12-28T21:38Z On the tree of the 67th build (ff9508ec0d). Both pictures looked at by the coordinator. How a long first word is cut is T1603.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z On main with the sixty-seventh build (d3b0f05777). The owner's look can come at any time; the task stays open for it.

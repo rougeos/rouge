@@ -4,6 +4,8 @@
 
 use std::io::{Error, Result};
 
+use crate::calls::*;
+
 /// Address space, and the size of any file it writes, for each process.
 const MEMORY: u64 = 1 << 30;
 /// Processor time for each process, in seconds.
@@ -94,28 +96,6 @@ const PROCESSES_HERE: &[i64] = &[libc::SYS_dup2, libc::SYS_mkdir, libc::SYS_syml
 #[cfg(not(target_arch = "x86_64"))]
 const PROCESSES_HERE: &[i64] = &[];
 
-#[cfg(target_arch = "x86_64")]
-const ARCH: u32 = 0xc000_003e;
-#[cfg(target_arch = "aarch64")]
-const ARCH: u32 = 0xc000_00b7;
-
-const LOAD: u32 = libc::BPF_LD | libc::BPF_W | libc::BPF_ABS;
-const EQUAL: u32 = libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K;
-const ANY_BIT: u32 = libc::BPF_JMP | libc::BPF_JSET | libc::BPF_K;
-const RETURN: u32 = libc::BPF_RET | libc::BPF_K;
-// Where the kernel puts the call's number, the machine's kind and the low halves of its arguments.
-const NUMBER: u32 = 0;
-const MACHINE: u32 = 4;
-const ARGUMENT: [u32; 2] = [16, 24];
-
-fn step(code: u32, k: u32, yes: u8, no: u8) -> libc::sock_filter {
-    libc::sock_filter { code: code as u16, jt: yes, jf: no, k }
-}
-
-fn refuse(errno: i32) -> u32 {
-    libc::SECCOMP_RET_ERRNO | errno as u32
-}
-
 /// The filter's program. A call that is not listed does not happen, and the caller is told that
 /// there is no such call (ENOSYS), which a library that knows a newer one than this list takes as
 /// an older kernel.
@@ -127,12 +107,7 @@ fn program(allow: Allow) -> Vec<libc::sock_filter> {
     if allow == Allow::Processes {
         lists.extend([PROCESSES, PROCESSES_HERE]);
     }
-    let mut p = vec![
-        step(LOAD, MACHINE, 0, 0),
-        step(EQUAL, ARCH, 1, 0),
-        step(RETURN, libc::SECCOMP_RET_KILL_PROCESS, 0, 0),
-        step(LOAD, NUMBER, 0, 0),
-    ];
+    let mut p = begins();
     for call in lists.concat() {
         p.extend([step(EQUAL, call as u32, 0, 1), step(RETURN, libc::SECCOMP_RET_ALLOW, 0, 0)]);
     }

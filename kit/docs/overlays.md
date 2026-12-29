@@ -204,6 +204,8 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
   side: bottom, align: start, gap: 2, passive}`, after the same rest.
 - Dialog: no anchor; a full-window scrim with `{modal, outside: false}`; Return presses the
   default button (`default_action`); Escape sends `dismiss`, which the dialog answers as Cancel.
+  Assistive technology is told of the panel alone, with its name and as modal: a modal overlay with
+  no role and no name of its own is left out when a `dialog` is directly in it (T2476).
 - Menu items track the pointer and the arrow keys in React: each change is a round trip (an
   event in, a `highlighted` state out), within a frame on the machines measured.
 

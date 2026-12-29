@@ -98,6 +98,8 @@ Today the engine refuses site questions. Camera and microphone withdrawal and a 
 
 [D255](../decisions/D255-web-pages-inside-apps.md) calls for camera and microphone support in the first Cosmos release. Its Flatpak must declare both under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). The system’s answer applies to Cosmos. A site still needs permission in the profile and tab that asked. Check that withdrawing access in Settings stops capture while playback continues (T503).
 
+**Microphone trial (T503, T2299).** On the test and development branch for image 23, start a call on a site allowed by the current profile. The recording should receive silence until the person approves the system question. Check that the same recording then picks up speech. After a refusal, silence can also mean the system denied access. When the person turns the microphone back on in Settings, check whether the page must ask again or the browser needs to look for devices again.
+
 The following reasons are proposed for translation with the app.
 
 ```ini
@@ -131,6 +133,8 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 **Hardware decoding ([D442](../decisions/D442-apps-decode-video-in-hardware.md)).** Apps allowed to use the graphics card may also use the video decoder. The goal is hardware playback by default wherever the computer supports the format. Verify the active decoder in the installed player while checking sound, pause and seeking. Record any software fallback separately. OS is checking support across devices and runtimes in T2071.
 
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
+
+For the library trial, test a known server address separately from automatic discovery. Under [D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), `localhost` reaches the same person’s networked apps and containers. Image 22 does not forward discovery traffic. Check discovery again with the relay in T2333.
 
 Where to connect an account (Q208), what the two integrations can share (Q209), playback from the server and syncing watch progress remain open.
 
@@ -183,6 +187,8 @@ When Terminal reconnects, check which sessions are still running before attachin
 
 Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.
 
+Image 22 answers requests for host commands but refuses `HostCommand` (T2355). Test the link flow once the service supports it (T2356).
+
 In the proposed link dialog (T826, T2357), tell the person to retry the command that prompted the link. Reopening the app gives it the linked folders and container engine. If the app was already running when the person turned on developer mode, it needs to reopen before retrying the command too.
 
 When removing a link in Settings, explain what stops immediately and what stays available. Under the proposal, commands and the engine connection stop immediately. The running app can still access the linked folders, including files already open in them, until it closes. Leave closing the app, reopening it and retrying commands to the person.
@@ -226,6 +232,10 @@ The image sets the order once. When T1600 delivers that order in `List.sources`,
 If Flatport is off, Flathub can be the default for LibreOffice. If Flatport is on but its source mark or catalog is missing, leave the default unset. Explain that Flatport is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
 
 Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
+
+**Before installation (T508, T2441).** Software’s browse mode has no permission to call [`Look`](../os/docs/apps-service.md#software-in-its-sandbox). Once the service permits that call, use the selected build’s `asks` in order. For example, if the app will ask about files on first launch, show that question beside the matching folder requests in `permissions.refused`. Keep unrelated refusals visible. Installation grants no extra access by itself.
+
+An empty list rules out permission questions. The system may still ask about the publisher. If the list is missing or unreadable, retain the permission report and leave the first-launch questions unknown.
 
 **Cached catalogs (T851).** Display a saved listing, its details and its icon only while `List` reports an enabled source and the matching catalog. Match both the catalog’s own mark and its supplier’s mark. Replacing the signing keys can leave the source mark unchanged while removing the catalog. When `List` reports `never-fetched`, hide the saved entries until a matching catalog is available again.
 
@@ -346,11 +356,17 @@ If the app crashes, the system tries restarting it. If that fails, the system go
 
 ## App permissions in Settings
 
-For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find the permissions it declares (T498, T1743). Show microphone and camera separately when each appears in `asks`. Sound playback alone gives no reason to show a microphone switch. A present, empty list means the app declares none. A missing or unreadable list leaves that unknown.
+For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find what the system asks at first launch (T498, T1743). An empty `asks` list means there is no launch question. A missing or unreadable list leaves that unknown. Keep microphone and camera separate. Sound playback alone gives no reason to show a microphone switch.
 
-If `first_start` is true and `asks` contains permissions, explain the first launch question in place of switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md). A reason supplied by the app describes what it wants to do. Only the person can grant access.
+If `first_start` is true and `asks` contains permissions, explain the first launch question in place of those switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md).
 
-The proposed `Reasons(id)` call (T2299) returns the installed package’s explanations, one line of up to 120 characters per permission in a preferred language or English. Attribute each explanation to the app. The system has not verified it. Match it to a request from `Access`. A missing reason leaves that request visible, and an explanation alone never adds a switch.
+**Package explanations (T2299).** On the trial branch for image 23, `About(id)` includes an optional `reasons` list. Each entry pairs a permission (`word`) with one line of up to 120 characters (`text`) in a preferred language or English. Attribute it to the app. The system has not verified it. A missing reason leaves the request visible, and an explanation alone never adds a switch.
+
+**First use in the trial (T498, T2299).** [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) calls for asking about a declared microphone at first launch. On the test and development branch for image 23, Flatpak reports only files and notifications for the launch question. The microphone question comes when recording starts, even if the package gives a reason. Its switch starts off.
+
+Read `microphone` from `Answers.Read(app)` even when it is absent from `Access.asks`. Show the switch on for `yes`, off for `no`, and hide it for `unanswered`. After removing and reinstalling the app, check that the switch stays hidden until the person answers again.
+
+Save a change with origin `settings` and the revision just read. After that change, the app cannot prompt again for the microphone. The person can still change the answer in Settings.
 
 Under [D452](../decisions/D452-the-microphone-does-not-give-what-the-computer-plays.md), the microphone switch controls microphone input alone. While the system waits for an answer, the app receives silence (T2299). Recording the computer’s own audio needs a separate permission planned in T2320.
 

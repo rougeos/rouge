@@ -6,7 +6,10 @@
 # file access (both of which the system's global override must take
 # away). Signed with a throwaway key made here.
 #
-#   flatpak-repo.sh DIR [wayland]
+#   flatpak-repo.sh DIR [wayland|net]
+#
+# With "net" (the network test, integrity G35, task T2143), the runtime also
+# holds the machine's python3 and its library.
 #
 # With "wayland" (the session test, integrity G3; spec 34), there is also
 # org.rouge.Test.Sound (G24), and the runtime also
@@ -44,9 +47,10 @@ for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
 # With "wayland" also the sound tools of org.rouge.Test.Sound (G24).
-for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od \
-    ${with_wayland:+/usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc \
-    /usr/bin/dbus-test-tool /usr/bin/sleep}; do
+for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od /usr/bin/trust /usr/bin/flatpak-spawn \
+    $([ "$with_wayland" = wayland ] && echo /usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc \
+      /usr/bin/dbus-test-tool /usr/bin/sleep) \
+    $([ "$with_wayland" = net ] && echo /usr/bin/python3); do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
   for p in $("$loader" --list "$bin" | grep -o '/[^ ]*') "$loader"; do
@@ -57,6 +61,41 @@ for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/b
     done
   done
 done
+# For F32 (the computer's certificates in an app): p11-kit's two modules and
+# what they link, the line that loads the runtime's own store, and one
+# throwaway authority in it, which an app sees when it is given no socket.
+modules=$(dirname /usr/lib/*-linux-gnu/pkcs11/p11-kit-trust.so)
+mkdir -p "$rt$modules" "$rt/usr/share/p11-kit/modules" "$rt/usr/share/pki/ca-trust-source/anchors"
+cp /usr/share/p11-kit/modules/p11-kit-trust.module "$rt/usr/share/p11-kit/modules/"
+for m in "$modules/p11-kit-trust.so" "$modules/p11-kit-client.so"; do
+  cp -L "$m" "$rt$m"
+  for p in $("$loader" --list "$m" | grep -o '/[^ ]*'); do
+    for q in "$p" "$(readlink -f "$p")"; do
+      rel=${q#/usr}
+      mkdir -p "$rt/usr$(dirname "$rel")"
+      cp -L "$q" "$rt/usr$rel"
+    done
+  done
+done
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=F32 runtime" \
+  -addext basicConstraints=critical,CA:TRUE -keyout /dev/null \
+  -out "$rt/usr/share/pki/ca-trust-source/anchors/f32-runtime.pem" 2>/dev/null
+if [ "$with_wayland" = net ]; then
+  # Python's own library and what its compiled modules link (G35, task T2143).
+  lib=$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
+  mkdir -p "$rt$lib"
+  cp -a "$lib/." "$rt$lib/"
+  rm -rf "$rt$lib/test" "$rt$lib/site-packages"
+  for so in "$lib"/lib-dynload/*.so; do
+    for p in $("$loader" --list "$so" | grep -o '/[^ ]*'); do
+      for q in "$p" "$(readlink -f "$p")"; do
+        rel=${q#/usr}
+        mkdir -p "$rt/usr$(dirname "$rel")"
+        cp -L "$q" "$rt/usr$rel"
+      done
+    done
+  done
+fi
 if [ "$with_wayland" = wayland ]; then
   [ -x "$gfx" ] || { echo "no $gfx" >&2; exit 1; }
   cp -L "$gfx" "$rt/usr/bin/rouge-gfx-client"
@@ -185,7 +224,7 @@ ceil() {
 }
 ceil None ''
 # F26: an app for the standard folders, and one that is not given ~/user.
-ceil Dirs ''
+ceil Dirs '[Context]\nfilesystems=home;\n'
 ceil NoDirs ''
 # F27: an app that may use the graphics card.
 ceil Video '[Context]\ndevices=dri;\n'
@@ -236,7 +275,7 @@ ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*
 # platform's, which a test puts in an account or in the image's folder.
 d="$dir/kept"
 mkdir -p "$d/files/bin" "$d/files/plug" "$d/export"
-printf '#!/bin/sh\necho started >> "$HOME/user/fg-kept-started"\n' > "$d/files/bin/said"
+printf '#!/bin/sh\necho started >> "$XDG_DATA_HOME/fg-kept-started"\n' > "$d/files/bin/said"
 chmod 755 "$d/files/bin/said"
 printf '[Application]\nname=com.rougeos.test.Kept\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=said\n\n[Extension com.rougeos.test.Kept.Plug]\ndirectory=plug\nversion=1\nno-autodownload=true\n' \
   "$arch" "$arch" > "$d/metadata"
@@ -264,7 +303,7 @@ service_app() {
   local id=$1 policy=$2 name d="$dir/service-app"
   shift 2
   mkdir -p "$d/files/bin" "$d/export/share/dbus-1/services"
-  printf '#!/bin/sh\necho "$1" >> "$HOME/user/fg-service-started"\n' > "$d/files/bin/serve"
+  printf '#!/bin/sh\necho "$1" >> "$XDG_DATA_HOME/fg-service-started"\n' > "$d/files/bin/serve"
   chmod 755 "$d/files/bin/serve"
   for name in "$@"; do
     printf '[D-BUS Service]\nName=%s\nExec=/app/bin/serve %s\n' "$name" "$name" > "$d/export/share/dbus-1/services/$name.service"

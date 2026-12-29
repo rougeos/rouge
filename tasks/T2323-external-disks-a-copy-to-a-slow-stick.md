@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T14:50Z
+updated: 2026-12-29T00:02Z
 parent: T2305
 ---
 
@@ -21,10 +21,10 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
 
 ## Done when
 
-- [ ] The limit is set for each external disk when it is plugged in, for a card in a reader too, and never for the computer's own disks; shown by a test on an image that is red without the rule
+- [x] The limit is set for each external disk when it is plugged in, for a card in a reader too, and never for the computer's own disks; shown by a test on an image that is red without the rule
 - [ ] A fast external disk is not slowed by it: copies of one large file and of many small ones to a virtual disk of 1 GB a second or more, with and without the limit, differ by 5 % at the most; else the limit follows the disk's speed
 - [x] Two copies at once, one to a slow stick and one to a fast disk or to the computer's own, do not slow each other down
-- [ ] Files is told: its progress bar for a slow stick is true with this, and the wait at the eject is short
+- [x] Files is told: its progress bar for a slow stick is true with this, and the wait at the eject is short
 
 ## Log
 
@@ -47,3 +47,6 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
 - 2026-12-28T11:29Z checked: Two copies at once, one to a slow stick and one to a fast disk or to the computer's own, do not slow each other down
 - 2026-12-28T13:09Z assigned: t2305-disks
 - 2026-12-28T14:50Z Nothing open in this task's own code (the 16 MiB limit). It waits for T2305's range on the same branch, whose last check runs now.
+- 2026-12-29T00:02Z checked: The limit is set for each external disk when it is plugged in, for a card in a reader too, and never for the computer's own disks; shown by a test on an image that is red without the rule
+- 2026-12-29T00:02Z checked: Files is told: its progress bar for a slow stick is true with this, and the wait at the eject is short
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). At most 16 MiB of a copy wait in memory for an external disk, a card too (G29). Files' coordinator is told. Left: that a fast disk is not slowed, for which no disk of that speed was at hand.

@@ -1,11 +1,11 @@
 ---
 id: T837
 title: Now playing: go to a place in the song from the bar
-status: in-progress
+status: done
 owner: t2330-app-icon
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T19:50Z
+updated: 2026-12-28T22:49Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ It goes on top of T719, which changes the same files.
 
 - [x] player.current says whether the player can go to a place in its track (canSeek), false for a stream or a player that does not say its length
 - [x] The package has a write that asks for a place in seconds, for the player and the song it was pressed on: a press on a song that has gone moves nothing
-- [ ] The bar's line takes a press and a drag where canSeek is true, and only shows the position where it is false
+- [x] The bar's line takes a press and a drag where canSeek is true, and only shows the position where it is false
 - [x] Checks with the stand-in player: a seek, one past the end, one on a song that has changed, a player that refuses or does not answer
 - [x] The package's README, the helper's README and changes.md say it
 
@@ -69,3 +69,14 @@ It goes on top of T719, which changes the same files.
 - 2026-12-28T19:40Z The keyboard never gets to the line in the running bar (the bar's surface is keyboard never; Control-Escape lends the keyboard only to open the system menu; the panel is no menu), so as the coordinator asked there is no Right and Left check, the README says so, and the line is not focusable again. Second commit e5296a29b, its run gh-52370847303.
 - 2026-12-28T19:41Z The line that goes to a place in the song is on the tree of the 66th build. Read by the coordinator: asked on release only, and nothing where the song has changed meanwhile.
 - 2026-12-28T19:50Z T837: the second commit is kit/t837-line e5296a29b. The keyboard never gets to the line in the running bar (the bar is keyboard never, Control-Escape lends it only to open the system menu, the panel is no menu), so there is no Right and Left check: the README says it in its place, and the focusable line and its ring from 162408f4e are taken out again. Screen reader: role and name only, not tried with one. Read from the code and docs, not tried on a running bar. Run gh-52370847303: types ok, menu bar part 73 PASS 0 FAIL.
+- 2026-12-28T21:30Z Whole on the joint tree of the 66th build. Nothing left to do before it lands but its deciding checks, which are running.
+- 2026-12-28T22:00Z blocked: Done and on the tree of the 66th build; it waits for the landing alone.
+- 2026-12-28T22:49Z unblocked
+- 2026-12-28T22:49Z checked: The bar's line takes a press and a drag where canSeek is true, and only shows the position where it is false
+- 2026-12-28T22:49Z done
+
+## Result
+
+On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+
+A press or a drag on the line under a song goes to that place, where the player can. Where it cannot, the line only shows the position.

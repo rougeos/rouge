@@ -5,7 +5,7 @@ status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T05:05Z
+updated: 2026-12-29T00:03Z
 ---
 
 ## Goal
@@ -92,6 +92,7 @@ So until this is done, every framework release is its own branch and every app i
   - Passed on arm64 and x86_64 (gh-51492061595, gh-51492086743): the command line's 84 tests, types, and Files packaged with needs=1.0 like its bundle's first line.
   - Not seen yet: a package that went through the base system's elements.
 - 2026-12-24T05:05Z What a package needs is written before its download, on main in db8e7e554.
+- 2026-12-29T00:03Z The sixty-seventh build is on main as d3b0f05777, on the base system's twenty-second. Its own runs there have begun.
 
 ## Result
 

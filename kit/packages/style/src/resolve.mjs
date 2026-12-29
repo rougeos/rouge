@@ -19,12 +19,12 @@ import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PSEUDO, RANK, STATE_PROPS, VARIANTS, hasPart, layersOf, pathOf, splitVariants, variantError } from "./resolve/variants.mjs";
 import { bezierForEase, evalNum, springForEase, splitTop, substitute, timedEase } from "./resolve/values.mjs";
-import { COMPOSED, NO_CURSOR, PROPS } from "./resolve/properties.mjs";
+import { COMPOSED, LOST, NO_CURSOR, PARTED, PROPS } from "./resolve/properties.mjs";
 
 // What this module exported before it was split, from where it now lives.
 export { NESTED, STATE_PROPS, splitVariants } from "./resolve/variants.mjs";
 export { bezierForEase, bezierPeak, bounceForOvershoot, evalLinear, evalNum, parseColor, parseColorRaw, round3, springForEase, splitTop, substitute, timedEase } from "./resolve/values.mjs";
-export { FAMILY_OF_PROP, len, parseShadows, PROPS } from "./resolve/properties.mjs";
+export { FAMILY_OF_PROP, len, LOST, parseShadows, PARTED, PROPS } from "./resolve/properties.mjs";
 
 const require = createRequire(import.meta.url);
 const OWN_DIR = dirname(fileURLToPath(import.meta.url));
@@ -202,6 +202,8 @@ export async function createResolver({ cssFile, css } = {}) {
       const part = {};
       const from = {}; // style property -> the class to name when it cannot stand here
       let dur = null, ease = null, none = false, pos = null, ins = {}, bw = null, insetCls = null;
+      // A variant that changes some sides or corners keeps the base's others.
+      const atRest = layers ? parts.find((x) => !x.layers)?.part : undefined;
       for (const it of items) {
         for (const [prop, rawV] of it.decls) {
           if (prop.startsWith("--tw-")) continue;
@@ -224,7 +226,8 @@ export async function createResolver({ cssFile, css } = {}) {
             else if (k === "__bw") bw = { ...(bw ?? {}), ...v };
             else if (k === "__corners") {
               const [keys, n] = v;
-              const c = part.corners ?? (part.radius != null ? [part.radius, part.radius, part.radius, part.radius] : [0, 0, 0, 0]);
+              const was = part.corners ?? part.radius != null ? part : atRest;
+              const c = [...(was?.corners ?? Array(4).fill(was?.radius ?? 0))];
               const idx = { tl: 0, tr: 1, br: 2, bl: 3 };
               for (const kk of keys) c[idx[kk]] = n;
               if (c.every((x) => x === c[0])) { part.radius = c[0]; delete part.corners; } else { part.corners = c; delete part.radius; }
@@ -233,7 +236,7 @@ export async function createResolver({ cssFile, css } = {}) {
         }
       }
       if (bw) {
-        const w = ["t", "r", "b", "l"].map((s) => bw[s] ?? 0);
+        const w = ["t", "r", "b", "l"].map((s, i) => bw[s] ?? atRest?.bws?.[i] ?? atRest?.bw ?? 0);
         if (w.every((x) => x === w[0])) part.bw = w[0];
         else part.bws = w;
       }
@@ -322,7 +325,28 @@ export async function createResolver({ cssFile, css } = {}) {
       for (const p of path) target = target[p] ??= {};
       Object.assign(target, part);
     }
+    lostParts(groups, parts, err);
     return { style, issues };
+  }
+
+  /** Two variants of one list that can both be on, each with a part of one value: their two parts,
+   *  laid over each other, are not what their classes make together. */
+  function lostParts(groups, parts, err) {
+    const sets = [...groups.keys()].filter((k) => k).sort((a, b) => a - b);
+    sets.forEach((k2, i) => {
+      for (const k1 of sets.slice(0, i)) {
+        const on = (k) => (k & (k1 | k2)) === k;
+        const items = [...groups.keys()].filter(on).sort((a, b) => a - b).flatMap((k) => groups.get(k));
+        const flat = items.map((it) => splitVariants(it.cls).utility);
+        const together = resolveClasses(flat);
+        if (together.issues.length) continue;
+        const drawn = Object.assign({}, ...parts.filter((x) => on(x.layers)).map((x) => x.part));
+        const prop = Object.keys(PARTED).find((p) => !eq(drawn[p], together.style[p]));
+        if (!prop) continue;
+        const named = (k) => groups.get(k).find((it) => !eq(resolveClasses(flat.toSpliced(items.indexOf(it), 1)).style[prop], together.style[prop]))?.cls ?? groups.get(k)[0].cls;
+        err(named(k2), LOST(named(k1), named(k2), prop));
+      }
+    });
   }
 
   return { resolveClasses, designSystem: ds, utilityDecls, themeVar, files };
