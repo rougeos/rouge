@@ -3759,8 +3759,15 @@ def cmd_shrink_died():
     The end has to come while the shrink moves data, and on a fast machine
     that is a moment: the signal is sent when both the resizer's process and
     the file system say that it runs. A try in
-    which no shrink was cancelled judges nothing; the next one is made."""
+    which no shrink was cancelled judges nothing; the next one is made.
+
+    The room does not go by the image's size: the users' partition is grown
+    to its disk first, which the host has made larger, and the account is
+    made after that, as an image's capacity is that of its partition."""
     name, fillp = "sd", f"{IMAGES}/.fill-died"
+    grown = _grow_root_partition()
+    if "error" in grown:
+        return {"error": f"the partition did not grow: {grown['error']}"}
     if not new_space_user(name):
         return {"error": f"could not create {name}"}
     signin(name, passwords_of(name))
@@ -3781,7 +3788,7 @@ def cmd_shrink_died():
                     return op.read().strip() == "resize"
         return False
 
-    res = {"tries": [], "cancelled_a_shrink": False}
+    res = {"partition_mib": grown.get("partition_bytes", 0) >> 20, "tries": [], "cancelled_a_shrink": False}
     begun = time.time()
     for n in range(5):
         if time.time() - begun > 600:

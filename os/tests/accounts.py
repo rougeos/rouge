@@ -790,8 +790,10 @@ Box.ag_raw = ag_raw
 
 # --- the stress test --------------------------------------------------------------
 
-def new_box(name):
+def new_box(name, disk=None):
     b = Box(name)
+    if disk:
+        sh("qemu-img", "resize", "-q", b.disk, disk)
     b.state["seed"] = A.seed
     b.boot()
     res = b.ag("setup", "u1:admin", "u2", "u3")
@@ -881,7 +883,10 @@ def died_ok(s):
 def part_cde(only=("C", "D", "E")):
     """Parts C, D and E, or those named in `only`, on one machine: the full
     test runs C in a job of its own."""
-    b = new_box("CDE")
+    # 2 GiB more than the test disk's 12. The users' partition stays as it was
+    # for the parts; S-C-died, the last, grows into them. What the image leaves
+    # of 12 GiB was not enough for it once the image had grown.
+    b = new_box("CDE", disk="14G")
     if "C" in only:
         run_part_c(b)
     if "D" in only:
