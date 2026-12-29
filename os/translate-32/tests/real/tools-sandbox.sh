@@ -16,8 +16,8 @@ t rootfs
 t runtime
 runtime=$folder/runtime app=$folder/app
 sudo mkdir -p "$runtime"
-sudo cp -a "$folder/rootfs/usr" "$runtime/usr"
-sudo cp -a "$folder/rootfs/etc" "$runtime/usr/etc"
+sudo cp -a "$folder/rootfs/usr" "$runtime/files"
+sudo cp -a "$folder/rootfs/etc" "$runtime/files/etc"
 sudo rm -rf "$folder/rootfs"
 sudo chown -R "$(id -u):$(id -g)" "$runtime"
 chmod -R u+rwX "$runtime"
