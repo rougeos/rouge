@@ -129,7 +129,7 @@ fn need(start: &Start, kept: &Kept) -> Need {
 /// The question about an app and these words, from who it is from. Not known:
 /// nobody confirmed it.
 fn question(kind: Kind, app: &str, words: &[String], token: Option<String>, about: Option<About>) -> Question {
-    let nobody = About { name: None, name_from: None, title: None, maker: Maker::NotConfirmed, publisher: None, running: false, reasons: Vec::new() };
+    let nobody = About { name: None, name_from: None, title: None, maker: Maker::NotConfirmed, publisher: None, is_packaged_by_source: None, running: false, reasons: Vec::new() };
     let about = about.unwrap_or(nobody);
     let is_confirmed = about.maker != Maker::NotConfirmed;
     let mut risks = Vec::new();
@@ -149,6 +149,7 @@ fn question(kind: Kind, app: &str, words: &[String], token: Option<String>, abou
         source: about.title.unwrap_or_default(),
         maker: about.maker,
         publisher: about.publisher.filter(|_| about.maker == Maker::Confirmed),
+        is_packaged_by_source: about.is_packaged_by_source,
         risks,
         running: about.running,
         token,

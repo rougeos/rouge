@@ -687,22 +687,30 @@ impl Apps {
         let checked = source.as_ref().filter(|s| {
             sources::check(s, &self.account).inspect_err(|why| rouge_peer::log!("rouge-apps: who {id} is from is not known: {}: {why}", s.name)).is_ok()
         });
-        let (listed, maker, publisher) = match checked {
+        let (listed, maker, publisher, is_packaged_by_source) = match checked {
             // The image's own folder holds what its build put there and nothing
             // else, whatever the build called the source.
-            _ if place == Place::Image => (None, Maker::Ours, None),
-            Some(s) if s.is_ours => (None, Maker::Ours, None),
+            _ if place == Place::Image => (None, Maker::Ours, None, None),
+            Some(s) if s.is_ours => (None, Maker::Ours, None, None),
             Some(s) => {
                 let remotes = self.open()?.remotes().map_err(|e| failed("the account's sources", &e))?;
                 let catalogue = remotes.iter().find(|r| r.name == s.name).and_then(|r| self.own_catalogue(s, r));
                 let listed = catalogue.map_or(Listed::none("no-catalogue"), |folder| names::ask(&self.helper, &folder, id));
-                let (name, maker, publisher) = listed.maker(&app.piece.to_string());
-                // By the image alone: what the source's list says of a website
-                // may be the app's own word, and confirms nothing here.
+                let build = app.piece.to_string();
+                // The mark that a maker verified the app, and the address with
+                // it, may be the app's own word in the list of a source that
+                // passes on what packages say: where the image confirms one app
+                // of such a source, neither is taken. A source that the image
+                // confirms as a whole is relied on to take these words out of
+                // every package and to sign its list, so its mark is its own:
+                // without it, the source made the package itself.
+                let is_packaged_by_source = listed.has_mark(&build).filter(|_| s.is_confirmed && !is_confirmed).map(|has| !has);
+                let (name, maker, publisher) = listed.maker(&build);
                 let is_confirmed = is_confirmed || s.is_confirmed;
-                (name, if is_confirmed { Maker::Confirmed } else { maker }, publisher.filter(|_| !is_confirmed))
+                let publisher = publisher.filter(|_| !is_confirmed || is_packaged_by_source == Some(false));
+                (name, if is_confirmed { Maker::Confirmed } else { maker }, publisher, is_packaged_by_source)
             }
-            None => (None, Maker::NotConfirmed, None),
+            None => (None, Maker::NotConfirmed, None, None),
         };
         let is_listed = listed.is_some();
         Ok(AboutAnswer {
@@ -713,6 +721,7 @@ impl Apps {
             title: source.as_ref().and_then(|s| names::clean(&s.title)).ok_or("unknown-source"),
             maker,
             publisher,
+            is_packaged_by_source,
             running: open::now().is_ok_and(|all| all.iter().any(|r| r.id == id)),
             // What cannot be read gives none, as an app that has none.
             reasons: app.metadata().map(|m| reasons::of(&m, &languages::read_by_person(&self.person))).unwrap_or_default(),
