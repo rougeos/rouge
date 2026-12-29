@@ -88,6 +88,10 @@ sudo REGISTER=1 tests/compare.sh FOLDER TRANSLATOR
 sudo tests/refused.sh FOLDER TRANSLATOR
 ```
 
+In an app's sandbox: the accounts test's part T32 runs one 32-bit program in a Flatpak app on a TEST
+disk, with the switch off and on (TS1). `tests/sandbox.sh FOLDER` makes a tar with which the same part
+also runs the test programs there, to be read and not judged (`TRANSLATE_32_TRIAL`).
+
 `compare.sh` runs each program twice: as the kernel runs it, and through the translator under a
 filter that ends whoever makes a 32-bit request. Both must show the same. A new translation gets a
 line in one of `tests/programs/`. `anything.c` throws senseless values at
