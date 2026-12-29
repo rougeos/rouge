@@ -126,11 +126,16 @@ def in_sandbox():
             elif word == "spawn":
                 # A sub-sandbox through the portal, which only waits, to be looked at.
                 flags, share = rest.split()
+                # The command goes byte by byte: gdbus has sent other bytes than
+                # were written for a long b'...' word, and `python3 -c` of those
+                # ends at once, so that nothing is left to be looked at.
+                command = ", ".join("[byte " + ", ".join(map(str, word.encode() + b"\0")) + "]"
+                                    for word in ("python3", "-c", f"import time; time.sleep({SPAWNED})"))
                 r = subprocess.run(
                     ["gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Flatpak",
                      "--object-path", "/org/freedesktop/portal/Flatpak",
                      "--method", "org.freedesktop.portal.Flatpak.Spawn", "b'/'",
-                     f"[b'python3', b'-c', b'import time; time.sleep({SPAWNED})']", "@a{uh} {}", "@a{ss} {}",
+                     f"[{command}]", "@a{uh} {}", "@a{ss} {}",
                      flags, f"{{'sandbox-flags': <uint32 {share}>}}"], capture_output=True, text=True, timeout=30)
                 answer = {"rc": r.returncode, "out": (r.stdout + r.stderr).strip()}
             elif word == "connect":
