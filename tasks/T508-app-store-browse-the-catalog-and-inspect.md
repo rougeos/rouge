@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T02:50Z
+updated: 2026-12-29T06:05Z
 blocked: Waiting for the signed Software package and apps service grant (T2397, T515 and T516). Check the installed catalog on both architectures in T2069.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -457,3 +457,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - When Look is authorized, show the questions beside the matching requests and keep unrelated refusals visible. A missing list leaves the questions unknown. An empty list still permits a publisher check. T515 adds the image’s own installation, but the signed Software package and grant still need T2397.
 - 2026-12-29T02:49Z OS confirmed the first-launch question on image 22 with Firefox and Chromium. I checked the Firefox prompt. Software was absent, so this leaves its own connection to the apps service untested (T2403). Verify that with the signed package and grant in T2397, T515 and T516.
 - 2026-12-29T02:50Z T2510 changes the American English date in a hardware report to “Jan 1, 2026”. Checked the matching Software assertion in 9304795735 and the pending Kit 69 commit 86ae1098a6. Verify that both arrive together on main.
+- 2026-12-29T06:05Z Desktop 69 on main (74d797e860) includes both the American English date fix and the Software assertion for “Jan 1, 2026”. Both files and the date tests match the tested 9304795735.
+  - I read the 66 internationalization and 263 Software results in 52429719538, all passing. The hardware report picture reads “Dec 23, 2026”. The signed package trial remains separate.

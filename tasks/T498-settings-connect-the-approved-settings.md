@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T05:22Z
-blocked: Waiting for the Kit 70 menu and page integration, an installed check with live services and the T372 design review.
+updated: 2026-12-29T06:05Z
+blocked: Waiting for desktop 70 combined checks and an installed menu trial with live services. T372 design review remains open.
 parent: T118
 ---
 
@@ -333,3 +333,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T05:22Z x86_64 52453985837 passed all seven menu checks, 97 Settings checks and two Sound checks. The Wi-Fi, Bluetooth and Keyboard pictures are identical on both architectures. Each of the five addresses opened the intended page even with a search active.
   - Handed a30cd54453 to Kit for desktop 70 after T2533. The live services, launching from the installed menus and the T372 design review remain open.
 - 2026-12-29T05:22Z blocked: Waiting for the Kit 70 menu and page integration, an installed check with live services and the T372 design review.
+- 2026-12-29T06:05Z Kit included the three Settings pages in desktop 70 at 0a0cbcedf8. Compared all of apps/settings and the shared page list at e5803ef410 with the reviewed a30cd54453. Both match. The combined tests and installed check remain.
+  - Desktop 69 brought the section changes in T1630 to main. Next check the Sound output note with isStatus and a screen reader. Keep the volume percentage out of status announcements.
+- 2026-12-29T06:05Z blocked: Waiting for desktop 70 combined checks and an installed menu trial with live services. T372 design review remains open.
