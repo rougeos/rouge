@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:25Z
+updated: 2026-12-29T01:47Z
 parent: T878
 ---
 
@@ -67,3 +67,13 @@ It is built after the change between two people (T2315), on the same connection.
   - The 68th's joint tree, which has the layouts at the lock (T2485) now, had 18 conflicts with it. They are resolved in 850e1eb534.
   - A question has the account's own layout, and no other is chosen while it stands.
   - The merged head runs again on arm64: gh-52424936504, gh-52424957699, gh-52424979062, gh-52425000877.
+- 2026-12-29T01:41Z The merged head `kit/t2380-keys` 0688420495 is ready to join. On arm64, at 850e1eb534:
+  - 662 unit tests, clippy twice and 12 steps are green (gh-52424936504), and so are 14 more steps (gh-52425000877).
+  - With the real program the parts question, between and sign-in are green (gh-52424957699).
+  - In the part lock one line was red, `lock.the-microphones-sign-is-in-the-bar`. It is known from another branch's run too, and is repaired in `kit/T110-pictures`.
+  - Five faults put back on the merged head are all seen (gh-52425053756).
+  - Next is the layouts at the question's field.
+- 2026-12-29T01:42Z Pieces 2, 3 and 4 are read by the coordinator, with the merge of the lock's keyboard layouts, and joined into the desktop's 68th build (branch head 0688420495).
+  - The check of the fourteen steps and the five faults on the merged head are green on arm64; x86_64 runs with the whole joint tree.
+  - Left: a picture of the screen without the question (piece 5), and the layouts at the question's field.
+- 2026-12-29T01:47Z Both halves have run together for the first time, the account service's and the compositor's at 140006cbf1: all 15 steps pass, and no fault was found in this half. Not on an image yet. The desktop says that it can do it only once the service's half is on main.

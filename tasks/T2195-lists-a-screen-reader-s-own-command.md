@@ -5,7 +5,8 @@ status: in-progress
 owner: t2060-lists
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T01:25Z
+updated: 2026-12-29T01:47Z
+blocked: Done; waits for the landing of the desktop's 68th build alone.
 parent: T1670
 ---
 
@@ -37,3 +38,4 @@ Found while the sidebar got its menus (T2060). The apps' coordinator has an exam
 - 2026-12-28T23:51Z Items ticked. Item 3 on macOS is a VoiceOver trial by hand on the test machine (no automated macOS check is in the repository). Ours is at kit/t2195-show-menu with the two sentences written as they are once the patch is pinned.
 - 2026-12-29T00:31Z In the 68th joint tree, with the renderer's pin pin-2026-12-28i. Both processors green whole (gh-52412940524, gh-52412957952).
 - 2026-12-29T01:25Z The stored screen-reader tree of the controls has the new action of an element with a context menu (part assistive, the one line that changed). It is in the desktop's 68th build.
+- 2026-12-29T01:47Z blocked: Done; waits for the landing of the desktop's 68th build alone.

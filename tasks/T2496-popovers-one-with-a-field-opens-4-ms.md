@@ -5,7 +5,7 @@ status: in-progress
 owner: t2418-web-door
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T00:36Z
+updated: 2026-12-29T01:42Z
 parent: T2448
 ---
 
@@ -29,3 +29,8 @@ A guess from reading alone: a ping is answered a turn later since T2448, once wh
 
 - 2026-12-29T00:05Z started
 - 2026-12-29T00:36Z Bisected at each commit of the range that touches the framework (gh-52413915461, 30 opens a point, with a field / without): a936014a4d to cf21e30cb2 8.0 to 8.2 ms / 3.2; from 45d60a044c (T2448) on 9.6 to 11.2 ms / 3.2. Now taking T2448 apart (the held ping, the idle that reads twice) and checking whether the press's place in a frame is what moves.
+- 2026-12-29T01:42Z What it hangs on (gh-52423224105, 30 opens each, with a field / without):
+  - 66th: 6.9 / 3.1 ms; 67th: 9.1 / 4.2 ms.
+  - 67th with T2448's held ping undone: 9.7 / 3.5: not the ping.
+  - 67th with only T2448's new idle (inspect.rs) undone: 6.8 / 3.2, as the 66th.
+  - So what moved is the check's own settle before the press, not how fast the app opens. Now measuring the opening against how long the window rested before the press (gh-52427279164).

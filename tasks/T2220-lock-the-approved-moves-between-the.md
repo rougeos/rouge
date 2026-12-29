@@ -5,7 +5,7 @@ status: in-progress
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T01:22Z
+updated: 2026-12-29T01:43Z
 parent: T1276
 ---
 
@@ -85,3 +85,8 @@ It needs the lock program first.
 - 2026-12-29T01:22Z One line of the step desktop_corners was red once in the joint run 52421230149 (OpenGL at 1, arm64): after the lock opens the bar lay a fifth of a pixel too low.
   - By reading: the picture a check gets is the last frame's, and the lock is open by the clock, up to a frame earlier. The red picture fits the move 845 ms into its 1000, so that frame took about 150 ms on that runner.
   - The check waits now for the first frame without the lock, and so does window_pictures, which looked at the same moment (kit/t2220-corners). A trial that holds the moment, and two faults, are running.
+- 2026-12-29T01:35Z gh-52424613721 ended red, by my trial alone: it asked for the lock in a way this start does not take. The rest of it is as meant.
+  - desktop_corners, window_pictures and lock_moves pass on both renderers with the new wait. With the corners left out after a lock, and with a rest of the lock left after it opened, the line after the opening is red.
+  - The trial runs again, repaired (gh-52426291319).
+- 2026-12-29T01:43Z The trial shows it (gh-52426291319): with slow frames a picture taken at the moment of "open" is the move's last frame with OpenGL, in 26 of 40 openings. After the next frame it was the desktop at rest in all 80, on both renderers.
+  - So nothing was wrong with the move, only with the moment the check looked. kit/t2220-corners (8c9553710c) is handed in.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T01:17Z
+updated: 2026-12-29T01:47Z
+blocked: Done; waits for the landing of the desktop's 68th build alone.
 parent: T456
 ---
 
@@ -41,3 +42,4 @@ It happened on 2026-12-29: leftovers of ended runs filled the slots, and two tri
   - A target folder within its 8 GB is never removed: if that is all there is, the start is refused and says what holds the disk.
 - 2026-12-29T00:34Z Read by the coordinator, in the 68th joint tree.
 - 2026-12-29T01:17Z The checks' image has no Perl, so no `shasum`: four cases of ci.remote-disk were red in the joint run 52421226673. The test has a stand-in for it now (77f357b716 in the desktop's 68th build).
+- 2026-12-29T01:47Z blocked: Done; waits for the landing of the desktop's 68th build alone.

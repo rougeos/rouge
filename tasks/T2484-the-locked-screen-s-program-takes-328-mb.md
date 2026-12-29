@@ -5,7 +5,7 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:54Z
+updated: 2026-12-29T01:39Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ It runs the whole time that a person is signed in, and once more for each person
   - So for the desktop's and the lock's programs together: about 9 MB surely (private), about 25 MB only while no other program has those files mapped. With a card, apps load them too.
   - Under the 20 MB of the stop rule in normal use, so stopped.
   - Not measured: any machine with a card, and what lavapipe and LLVM cost there when loaded and never used (that could raise the figure), and arm64.
+- 2026-12-29T01:39Z The limit is in the lock's check (kit/t2484-limit f7cbb7e21b): the memory that is the program's own at rest, at most 170 MB on x86_64 and 230 MB on arm64. Seen on hosted runners: 122 to 140 and 190 to 194 clean; with 150 MB planted it goes red on both (gh-52424404306, gh-52424424712).

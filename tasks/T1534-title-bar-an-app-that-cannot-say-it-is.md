@@ -5,7 +5,7 @@ status: in-progress
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-25
-updated: 2026-12-29T01:14Z
+updated: 2026-12-29T01:32Z
 parent: T828
 ---
 
@@ -84,3 +84,4 @@ It waits for the owner's answer on T828, which is about the look of that bar.
 - 2026-12-29T01:14Z checked: An app that stays light although the setting is dark is looked at with a real one (GTK 3 or Qt 5), and its bar is light
 - 2026-12-29T01:14Z All three items hold (gh-52422423938): the two scale steps pass again, and Mousepad (GTK 3), opened in dark, stays light and has the light bar. Looked at in its picture.
   - The branch has the 68th joint tree merged in (1f3b3f3161). One place met with another change, where a window goes: both lines stay. A last build with lint, the unit tests and 12 steps on that merge is running.
+- 2026-12-29T01:32Z Handed in to the coordinator: kit/t1534-bar at 1f3b3f3161. The merge with the joint tree is green (gh-52423473023): lint, 664 unit tests and 12 steps. Not seen: the time of a read on a real card, and a Qt 5 app under our bar.

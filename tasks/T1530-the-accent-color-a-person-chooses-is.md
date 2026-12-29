@@ -5,7 +5,7 @@ status: in-progress
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-25
-updated: 2026-12-29T01:21Z
+updated: 2026-12-29T01:50Z
 ---
 
 ## Goal
@@ -74,3 +74,4 @@ It waits for the Settings app's design (T372): whether a person picks from a few
   - 1,210 pictures, 1,196 the same. The other 14:
   - 10 of entries that move (progress, spinner, the emoji picker, the dock's icon, loops): they differ from one drawing of the base to the next as well, and no color is gone or new in them.
   - 4 of the window frame's pieces: photographed before the pieces were painted, in one version or the other, so they say nothing. Drawn again now, once painted (gh-52424469470).
+- 2026-12-29T01:50Z The renderer's patch is final and on the fork: 67c6b71e, branch t1530-accent-setting, on pin-2026-12-28i. T614's agent takes it into the pin for the 69th; the patch file and its note come with that pin, and leave this task's own commits.

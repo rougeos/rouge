@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:19Z
+updated: 2026-12-29T01:40Z
 parent: T780
 ---
 
@@ -48,3 +48,8 @@ To be proposed first: which line of the menu begins it, and how the window then 
   - The task stays open for the owner: the line's name, "Move Window", and the pointer that goes to the window's top edge.
 - 2026-12-29T01:19Z In kit/joint-68 (e6cd0a29d6). Three checks on top, on kit/t2456-checks for the 69th: Escape from another screen and another scale, what the system asks meanwhile, the step with OpenGL.
   - Changed with them: a surface of the shell that takes the keyboard now ends the move.
+- 2026-12-29T01:40Z The three checks on top, on kit/t2456-checks: the first whole run (gh-52425282348) had 4 red lines with each renderer, all of them the step's own mistakes, none the desktop's.
+  - It looked for the window past the edge of the first screen, where only its larger half was.
+  - It took 'no scale told yet' for another scale than 1.
+  - It counted a press as one button event; it is two, with its release.
+  - Put right in 80fe15bb06 and started again, with both faults: gh-52426895545.

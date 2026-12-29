@@ -5,7 +5,8 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T00:31Z
+updated: 2026-12-29T01:47Z
+blocked: Done; waits for the landing of the desktop's 68th build alone.
 parent: T2035
 ---
 
@@ -45,3 +46,4 @@ The base's rule: read the file again when the sentence is drawn, not only when t
   - Types with the page's example, and two wrong copies refused; all of packages/system 582 pass, 0 fail, 2 skipped.
   - The apps' coordinator ran the new hook in React and says the finding is resolved. The check on an installed system stays with T2031.
   - It merges without conflict into kit/joint-68 at c3f9047e2f.
+- 2026-12-29T01:47Z blocked: Done; waits for the landing of the desktop's 68th build alone.

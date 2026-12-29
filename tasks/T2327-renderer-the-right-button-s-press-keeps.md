@@ -5,7 +5,7 @@ status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:11Z
+updated: 2026-12-29T01:48Z
 parent: T2239
 ---
 
@@ -35,3 +35,4 @@ The same change for the right button, as a patch of ours. It goes with the next 
   - The renderer's commit is on the fork as t2327-right-press, 135e97c8, on pin-2026-12-28i. The pin has not moved.
   - x86_64 is running: gh-52422956823.
 - 2026-12-29T01:11Z checked: A right press and its release sent at once to a window behind are taken as the press that brings it forward, in 20 of 20 rounds with a busy app; seen red without the patch
+- 2026-12-29T01:48Z The same on x86_64 (gh-52422956823): 15 of 20 without the patch, 0 of 20 with it, 27 lines pass. Handed in: kit/t2327-right-press at 13d9688374, with the renderer's commit 135e97c8 on the fork's branch t2327-right-press. The two land together: without the pin's move the new line is red.

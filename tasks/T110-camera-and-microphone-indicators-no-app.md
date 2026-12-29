@@ -5,7 +5,7 @@ status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T01:26Z
+updated: 2026-12-29T01:43Z
 ---
 
 ## Goal
@@ -52,3 +52,5 @@ For when the shell is built (D66); the design can come earlier.
 - 2026-12-29T01:18Z The first pictures of the real shell showed the dot always drawn: the compositor and its check took the surface's bare name, and the shell's has the app's id before it. Repaired on kit/T110-pictures, with the dot moved into the screen's corner and a check of the real bar over the real compositor. Run gh-52423999260 going; the coordinator joins it after that.
 - 2026-12-29T01:25Z lock.the-microphones-sign-is-in-the-bar was red once on a hosted run (gh-52421836474): the sign not seen to be gone. Check changed on kit/T110-pictures (6867284982): the bar is kept once it stands still, the sign's own gray is looked for, and the pictures are kept. Six runs under load and a fault: gh-52424970703.
 - 2026-12-29T01:26Z The part questions was red on a whole run since the bar asks who records on the same socket: its check now counts those calls apart (84f857cf6f); run with two faults: gh-52425053859.
+- 2026-12-29T01:36Z gh-52423999260: the dot is drawn only over a full-screen window, in the corner, in the real shell and on both renderers; with the old rule put back both checks are red; parts desktop-program and menubar 96 pass. Pictures looked at.
+- 2026-12-29T01:43Z gh-52425053859: part questions 50 pass; with questions asked while off, and with the bar's calls counted together again, it is red as expected.

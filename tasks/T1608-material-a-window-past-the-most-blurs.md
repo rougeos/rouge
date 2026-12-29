@@ -5,7 +5,7 @@ status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T01:27Z
+updated: 2026-12-29T01:37Z
 parent: T828
 ---
 
@@ -21,7 +21,7 @@ Either the app tells a second, opaque color, or the compositor makes one. The co
 
 - [x] It is decided where the opaque color comes from, after T1604
 - [ ] A window past the cap is drawn opaque, in the tone of a window without a blur, on both renderers
-- [ ] A check with more windows than the cap, seen to fail without the repair
+- [x] A check with more windows than the cap, seen to fail without the repair
 
 ## Log
 
@@ -57,3 +57,9 @@ Either the app tells a second, opaque color, or the compositor makes one. The co
   - The launcher's part passes with this compositor, 62 of 62 (gh-52422841922).
   - Pictures of three of our app windows with every blur taken, light and dark, over the default gradient and a bright landscape, beside the same windows as they were before and with their blur. Before, the landscape's hills run sharp through a window's edges; now each window has one color, near its blur's.
   - What the pictures show too: the color is the wallpaper's alone. A window over another, white one is tinted as if it lay on the desktop, where its blur would be nearly white.
+- 2026-12-29T01:32Z The new step is green on arm64, 53 of 53 on both renderers, 18 and 20 s (gh-52425013957).
+  - kit/joint-68 is merged in once (cb6eeeda65), as its banner's blur (T2491) meets this work in blur.rs. A surface whose blur follows its own pixels gets no even color: it would be seen where the surface paints nothing. Such a banner past the blurs is as T2491 leaves it.
+  - The final runs on that head, nineteen steps with the unit tests and clippy: arm64 gh-52425841105, x86_64 gh-52425862898.
+- 2026-12-29T01:37Z Red without it (gh-52425034073, arm64): on the compositor as it was before, 44 of the new step's 52 lines are red, on both renderers and both scales. The eight that pass are those that must not change: the app is told nothing, and no frame at rest.
+  - The added unit test is red with its fault put back.
+- 2026-12-29T01:37Z checked: A check with more windows than the cap, seen to fail without the repair

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:16Z
+updated: 2026-12-29T01:30Z
 blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
 parent: T1276
 ---
@@ -61,3 +61,7 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
 - 2026-12-29T01:16Z Both outside readings of the change are in and judged: nothing stops it.
   - A restart while somebody is just signing in or out is safe already: the account service finishes or refuses what is under way, and closes every folder before the computer stops. Its page will say so.
   - Three small repairs and some corrected sentences follow as one more commit.
+- 2026-12-29T01:30Z Both halves are written on kit/t2455-sign-in-power (0d8b0fb3ae), not handed in yet.
+  - The compositor asks the leave service itself: Prepare after the person's yes, then the call on the same connection. Nothing is started while a password is out.
+  - The sign-in screen's bar has Restart and Shut Down, reached with Tab. The plain tests are green on the Mac, and eight faults in the program were each seen there.
+  - The first Linux runs go: the compositor's steps and the sign-in screen's part.

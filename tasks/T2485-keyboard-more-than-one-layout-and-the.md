@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:09Z
+updated: 2026-12-29T01:40Z
 parent: T1797
 ---
 
@@ -76,3 +76,5 @@ The key that goes to the next one, the menu bar's item and the list in the accou
   - The step has nine lines more. The first build runs (gh-52417752569).
 - 2026-12-29T01:09Z The locked screen's part is read by the coordinator against both outside readings, all points repaired, and joined into the desktop's 68th build (branch head 15cca12a9a).
   - The Settings page stays for the next build: it waits for the owner's look.
+- 2026-12-29T01:40Z The lock half's own parts are green on both processors at 15cca12a9a: the compositor's steps (1278 lines) and the program's (250 lines), 0 failed. All 23 faults of the step lock_layouts were seen.
+- 2026-12-29T01:40Z The parts of the locked screen's half are green on both processors (compositor gh-52420237199, gh-52420250858; framework gh-52421799460, gh-52421817531), and all 23 faults of its step were seen.

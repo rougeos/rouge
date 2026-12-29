@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:27Z
+updated: 2026-12-29T01:28Z
 parent: T1485
 ---
 
@@ -123,3 +123,6 @@ First a canvas entry over made-up apps, in light and dark: two apps, twelve apps
 - 2026-12-29T01:27Z Both branches stand on kit/joint-68 1a34907251, which has T1485's compositor: kit/t2487-memory-question 702d8adea5, kit/t2487-switch-on b7b2162448.
   - Conflicts with T741 (the launcher's list of shortcuts), T2431 (the key to what waits: the feed, bannerSurface, the piece file, seven translations) are resolved by keeping both sides. Types pass; the plain Node tests of the feed, the questions and the piece file pass.
   - gh-52425243573 runs the whole way on x86_64: the start six times, the launcher's, the memory question's and the permission question's checks, five faults.
+- 2026-12-29T01:28Z gh-52423016862 (2e9162bfd5, arm64): the red line's cause is seen. After the desktop's program ended, the first press on Allow counts 10 of 10 times over the compositor with kit/t2487-press-through, 0 of 10 without it.
+  - The memory question's surface is made after the permission question and lies over it; without the fix the press goes past the question.
+  - questions.py, launcher.py and memory.py have 0 failures there. The whole way runs on b7b2162448 on both processors: gh-52425243573 (x86_64) and gh-52425346857 (arm64).

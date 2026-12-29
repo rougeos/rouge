@@ -5,7 +5,8 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:25Z
+updated: 2026-12-29T01:47Z
+blocked: Done; waits for the landing of the desktop's 68th build alone.
 parent: T203
 ---
 
@@ -19,9 +20,9 @@ The owner asked for that exit's blur on 2026-12-26 (T203). Found on 2026-12-28 i
 
 ## Done when
 
-- [ ] The last banner leaves with its whole card fading and blurring out, as it does while another one stays
-- [ ] A check that reads the pictures of the exit is red without the repair
-- [ ] Nothing takes a press where the card was, from the moment it leaves
+- [x] The last banner leaves with its whole card fading and blurring out, as it does while another one stays
+- [x] A check that reads the pictures of the exit is red without the repair
+- [x] Nothing takes a press where the card was, from the moment it leaves
 
 ## Log
 
@@ -36,3 +37,9 @@ The owner asked for that exit's blur on 2026-12-26 (T203). Found on 2026-12-28 i
 - 2026-12-29T01:08Z The check was still at fault, not the repair: it read the card's place while the card was still moving up, 6 points too low, so its last line was past the card's edge. Seen in the pictures the check itself takes (gh-52421523854): the whole card fades and blurs out. It now reads the place at rest; both processors run again.
 - 2026-12-29T01:25Z The check holds on both processors, three times each: with the repair 52 of 52 (first and last line of the card fade together, 95 and 89, 61 and 54, and so on), without it the last line is gone from the first picture, 6 of 6 red (gh-52422651745 arm64, gh-52422680790 x86_64).
   - Two of its lines, the shorter surface and the press beside a leaving card, were not seen to fail yet: a fault for each runs.
+- 2026-12-29T01:32Z checked: The last banner leaves with its whole card fading and blurring out, as it does while another one stays
+- 2026-12-29T01:32Z checked: A check that reads the pictures of the exit is red without the repair
+- 2026-12-29T01:32Z checked: Nothing takes a press where the card was, from the moment it leaves
+- 2026-12-29T01:32Z Done, word given for the 68th: kit/t2495-last-banner 53c97a676f.
+  - Every new line of the check was seen to fail: the whole card (6 of 6 red without the repair), the shorter surface and the press where a card leaves (a fault for each, gh-52424949505, arm64).
+- 2026-12-29T01:47Z blocked: Done; waits for the landing of the desktop's 68th build alone.

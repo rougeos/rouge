@@ -5,7 +5,7 @@ status: in-progress
 owner: t2390-dock-windows
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T01:08Z
+updated: 2026-12-29T01:43Z
 parent: T1116
 ---
 
@@ -31,3 +31,6 @@ First the cause: which screen a surface is counted to after a jump, and whether 
 - 2026-12-29T01:08Z The cause, by reading: the new screen draws first, and the library still holds what the old one last showed of the window, at the same size, so it stays with the old one. That one's next pass then finds it gone, and it is no screen's until something draws again.
   - The repair: what a screen showed of a window that has left it counts no more as soon as another screen draws it. On kit/t2504-jump, with a check that jumps both ways.
   - Running: gh-52422687452, with the fault put back at its end.
+- 2026-12-29T01:43Z Proven (gh-52426143459): without the repair the window has no picture in 3 of 3 crossings, on both renderers; with it, always.
+  - It happens when the whole crossing lies between two refreshes and the new screen's refresh comes first.
+  - Its app's frames do not suffer, against what was thought at first: ten frames take 151 to 171 ms after it, without the repair. So there is no line on them.

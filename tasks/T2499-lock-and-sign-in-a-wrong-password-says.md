@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T01:17Z
+updated: 2026-12-29T01:43Z
 parent: T2341
 ---
 
@@ -19,9 +19,9 @@ Neither the sign-in screen nor the lock reads it yet.
 
 ## Done when
 
-- [ ] After a wrong password, at the sign-in screen and at the lock, the person reads that their password was changed, by whom and when, where the base's answer says so (`password_set`); nothing of it is read before a password was tried
-- [ ] Each `what` of the base has its sentence, and for one that is not known yet the screen says that a new password was set, without who or how (specs/34-session.md, section 2.1); the name and the time are the reader's, in their language, and a long name is cut
-- [ ] The base's own example lines are read in a test, and a screen reader hears the sentence once
+- [x] After a wrong password, at the sign-in screen and at the lock, the person reads that their password was changed, by whom and when, where the base's answer says so (`password_set`); nothing of it is read before a password was tried
+- [x] Each `what` of the base has its sentence, and for one that is not known yet the screen says that a new password was set, without who or how (specs/34-session.md, section 2.1); the name and the time are the reader's, in their language, and a long name is cut
+- [x] The base's own example lines are read in a test, and a screen reader hears the sentence once
 
 ## Log
 
@@ -39,3 +39,11 @@ Neither the sign-in screen nor the lock reads it yet.
   - Next: merge with kit/t2485-lock and kit/t2380-keys once they are in the joint branch (both conflict in lock_program.rs, lockLine.ts, the canvas entries and the tests), then the program's parts once more on that head.
 - 2026-12-29T01:17Z The compositor's half is proven: 653 unit tests, clippy both ways, the steps lock_line (both renderers) and greeter (pixman, as it is made) green, and seven faults put in one at a time are each caught by the line meant for them (gh-52420147290).
   - kit/t2485-lock is in the joint branch and merged here, both sides kept: 51 tests of the program, types and catalogs green on the Mac. Both jobs run again on this head. kit/t2380-keys is not in yet.
+- 2026-12-29T01:30Z checked: After a wrong password, at the sign-in screen and at the lock, the person reads that their password was changed, by whom and when, where the base's answer says so (`password_set`); nothing of it is read before a password was tried
+- 2026-12-29T01:30Z checked: Each `what` of the base has its sentence, and for one that is not known yet the screen says that a new password was set, without who or how (specs/34-session.md, section 2.1); the name and the time are the reader's, in their language, and a long name is cut
+- 2026-12-29T01:30Z checked: The base's own example lines are read in a test, and a screen reader hears the sentence once
+- 2026-12-29T01:30Z Proven on 8e94d64557, with kit/t2485-lock merged in.
+  - The compositor: 663 unit tests, clippy both ways, the steps lock_line and greeter (gh-52423886455). The real program under it: parts lock, sign-in, between and lock-moves, 96 checks, none red; packages/system 592, none red, so the 32 of before were my script's order alone (gh-52423904617).
+  - At the lock the answer is a stand-in's, since the base's lock check says nothing of this yet (T2500).
+  - Left: the merge with kit/t2380-keys, which is not in the joint branch yet, and then the hand-in for the 69th.
+- 2026-12-29T01:43Z kit/t2380-keys is in the joint branch: merged at 892fde4928, both sides kept, the catalogs by message. One place would not have compiled without a word from git (administrator.rs names every field of a wrong answer); repaired. On the Mac: 57 tests of the program, types, catalogs green. Both jobs run on this head, with the question's own part and steps: gh-52427345571, gh-52427366232.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T01:22Z
+updated: 2026-12-29T01:28Z
 ---
 
 ## Goal
@@ -39,3 +39,7 @@ It is a visual matter. No code before the owner has seen it with the bar's other
   - The second choice, if the owner wants the clock's right edge straight: the font's own figures, each in a place of one width.
 - 2026-12-29T01:22Z unblocked
 - 2026-12-29T01:22Z The coordinator's answer: build the recommended way now, for the 69th, from the 68th's joint branch; the task stays open for the owner's look.
+- 2026-12-29T01:28Z Built and pushed (kit/t2505-clock-width, d83cf28672), with the check of the bar and a canvas entry, "Menu bar: the clock through the minutes".
+  - The room is as wide as the widest of the times that the day writes with as many figures, laid out with no height under the words. So no width is written down, and it goes with the font, the text's size and the language.
+  - Only the bar of the desktop draws this clock. The lock screen has a clock of its own, with figures of one width already, and is as it was.
+  - Two jobs check it, with three faults, and draw the hour's change and the 24-hour clock (gh-52425312737 on arm64, gh-52425331679 on x86_64).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T00:56Z
+updated: 2026-12-29T01:32Z
 ---
 
 ## Goal
@@ -94,3 +94,8 @@ More parts mean more machines at once, and each pays for its own start. So measu
 - 2026-12-29T00:56Z In kit/joint-68: `kit/t1394-even` edce66d806 (the coordinator, #17758). Asked for now, with no change yet: the twenty longest parts, which of them are new, and what to do about each kind.
   - Two hosted jobs run those parts with a measure of where their time goes (fixed pauses, waits, answers of the app, programs, processors).
   - The desktop's round 2 (52419208587, `kit/t1394-slices` 9999179751): red in 1 of 16 parts, `pinyin` with OpenGL on arm64. An app whose toolkit is not read within 100 ms is offered no text input, for as long as it runs; on a busy runner it took longer. The steps wait up to 5 s now (acc68c1eee), but for those that hold the reading up.
+- 2026-12-29T01:32Z Both causes of an early end in the desktop's slices are found and repaired on `kit/t1394-slices` 81fd6d241b:
+  - `between_people` (round 1): the check's stand-in for the account service looked at a connection with a peek that could wait up to 10 s, when another thread read the byte first; it let nobody in meanwhile. Three stops in 532 repeats, nine at once (gh-52418997327), all three with that cause; none in 248, four at once (gh-52418971178).
+  - `pinyin` (round 2): the reading of what an app is built with took longer than its 100 ms. The same stop comes with each reading held up for 300 ms, and with the steps' own limit of 5 s the step passes (gh-52420770348: 964 checks green as it is).
+  - A step that stops a run now prints the end of its compositors' logs.
+  - Round 3 runs.
