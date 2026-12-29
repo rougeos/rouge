@@ -2695,7 +2695,7 @@ def control_center_checks(a):
 
     def value(i):
         try:
-            return float(node(a, i).get("value"))
+            return float(str(node(a, i).get("value")).rstrip("%"))
         except (TypeError, ValueError):
             return None
     a.inspect.act("ob-clock", "focus")

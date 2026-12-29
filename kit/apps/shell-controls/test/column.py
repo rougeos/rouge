@@ -198,14 +198,14 @@ def with_services():
         level = c.power.level["display"]
         c.d.key(TAB)  # back round to the tiles
         x = c.d.node("control-center-brightness")
-        check("column.the-brightness-bar-says-the-services-level", bool(x) and abs(float(x.get("value", -1)) - level / 10000) < 0.01,
+        check("column.the-brightness-bar-says-the-services-level", bool(x) and abs(float(x.get("value", "-1").rstrip("%")) / 100 - level / 10000) < 0.01,
               {"node": x, "service": level})
         c.press("control-center-brightness")
         set_ = wait_for(lambda: next((a for m, a in c.power.calls if m == "SetBrightness"), None), 5)
         check("column.the-brightness-bar-sets-it", bool(set_) and set_.get("target") == "display" and abs(set_.get("level_bps", 0) - 5000) < 800,
               {"asked": set_, "calls": [m for m, _ in c.power.calls]})
         c.power.set("display", 2000)
-        followed = wait_for(lambda: abs(float((c.d.node("control-center-brightness") or {}).get("value", -1)) - 0.2) < 0.01, 5)
+        followed = wait_for(lambda: abs(float((c.d.node("control-center-brightness") or {}).get("value", "-1").rstrip("%")) / 100 - 0.2) < 0.01, 5)
         check("column.the-brightness-bar-follows-it", bool(followed), {"node": c.d.node("control-center-brightness")})
         c.press("control-center-volume")
         told = wait_for(lambda: [l for l in writes(c.sound) if l.startswith("set-volume")], 5)
