@@ -14,7 +14,7 @@ from statistics import median
 import tempfile
 import time
 
-from check import APP, KIT, MANIFEST, App, rows, click, check, check_size, failures, launch_env, node
+from check import APP, KIT, MANIFEST, App, capture, rows, click, check, check_size, failures, launch_env, node
 from kitapp import CLI, NODE, window_rect
 
 # The components' first: the bench has a launches.py of its own.
@@ -26,6 +26,81 @@ from painter import wait_for
 
 ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
+
+
+def database_start(root):
+    """Fail only the pre-migration copy, then reopen and try a rollback with a readable copy."""
+    bundle = str(APP / "dist/app.mjs")
+    env = {**launch_env(root), "KIT_LANG": "en"}
+    path = Path(env["XDG_DATA_HOME"]) / "windows.sqlite"
+    (root / "user" / "Work").mkdir(parents=True)
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+            CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL,
+                selected TEXT NOT NULL, direction TEXT NOT NULL) STRICT;
+            INSERT INTO open_windows VALUES ('saved', 'Work', '[]', 'ascending');
+            PRAGMA user_version = 1;
+        """)
+    original = path.read_bytes()
+    kept = path.with_name("windows.sqlite.before-change")
+    full = root / "full.mjs"
+    full.write_text("""
+        import fs from "node:fs";
+        import { join } from "node:path";
+        const copy = fs.copyFileSync;
+        fs.copyFileSync = (source, ...rest) => {
+            if (source === join(process.env.XDG_DATA_HOME, "windows.sqlite")) {
+                throw Object.assign(new Error("no space"), { code: "ENOSPC" });
+            }
+            return copy(source, ...rest);
+        };
+    """)
+
+    def refusal(name, title, advice):
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        status = node(app, "files-startup")
+        check("files-startup." + name, status.get("label") == title and advice in status.get("description", "")
+              and not node(app, "files-table-list"), [status.get("label"), status.get("description")])
+        capture(app, "files-startup-" + name)
+        click(app, "files-startup-quit")
+        assert app.p.wait(5) == 0
+
+    with patch.dict(os.environ, env):
+        os.environ.pop("KIT_NEW_INSTANCE", None)
+        app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"],
+                  env={"NODE_OPTIONS": "--import=" + full.as_uri()})
+        try:
+            app.wait_sockets()
+            assert wait_for(lambda: owner_pid(ID) == app.p.pid, 8, .05)
+            check("files-startup.quiet", window_rect(app.p.pid) is None, "background start")
+            subprocess.run([NODE, CLI, "start", "--bundle", bundle], cwd=APP, check=True, timeout=10)
+            refusal("full", "Not Enough Disk Space", "Free up space")
+        finally:
+            app.stop()
+    check("files-startup.unchanged", path.read_bytes() == original and not kept.exists(), "version 1")
+
+    app = App(bundle=bundle, cwd=APP, size=None, env=env)
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        assert wait_for(lambda: node(app, "files-table-list"))
+    finally:
+        app.stop()
+    with closing(sqlite3.connect(path)) as db:
+        saved = db.execute("SELECT path FROM open_windows WHERE window_key = 'saved'").fetchone()
+        check("files-startup.retry", kept.read_bytes() == original and saved == ("Work",)
+              and db.execute("PRAGMA user_version").fetchone() == (7,), saved)
+        db.execute("PRAGMA user_version = 8")
+    newer = path.read_bytes()
+    app = App(bundle=bundle, cwd=APP, size=None, env=env)
+    try:
+        refusal("newer", "Files Needs an Update", "Update Files")
+    finally:
+        app.stop()
+    check("files-startup.no-rollback", path.read_bytes() == newer and kept.read_bytes() == original,
+          "both versions unchanged")
 
 
 def opened(root, *, full=False, with_proof=False):
@@ -371,6 +446,8 @@ def run(root):
 
 
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir=os.environ.get("FILES_TEST_ROOT", KIT.parent / "build")) as name:
+        database_start(Path(name).resolve())
     with tempfile.TemporaryDirectory(dir=os.environ.get("FILES_TEST_ROOT", KIT.parent / "build")) as name:
         run(Path(name).resolve())
     for windowless in (False, True):

@@ -553,7 +553,8 @@
     "sER-bsx1": {
       "source": "Files",
       "where": [
-        "src/files.tsx:284"
+        "src/files.tsx:284",
+        "src/main.tsx:34"
       ],
       "state": "draft",
       "translation": "파일"
@@ -979,6 +980,46 @@
       ],
       "state": "draft",
       "translation": "검색어 지우기"
+    },
+    "1zGUzrJ8": {
+      "source": "Not Enough Disk Space",
+      "where": [
+        "src/main.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "디스크 공간 부족"
+    },
+    "94n8304U": {
+      "source": "Files Needs an Update",
+      "where": [
+        "src/main.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "파일 앱 업데이트 필요"
+    },
+    "z4aIYliS": {
+      "source": "Free up space, then reopen Files so it can back up your saved windows and transfer history.",
+      "where": [
+        "src/main.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "저장된 윈도우와 전송 기록을 백업할 수 있도록 디스크 공간을 확보한 다음 파일 앱을 다시 여세요."
+    },
+    "aW7gWqX4": {
+      "source": "Update Files to read the windows and transfer history saved by a newer version.",
+      "where": [
+        "src/main.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "최신 버전에서 저장한 윈도우와 전송 기록을 보려면 파일 앱을 업데이트하세요."
+    },
+    "sQoLn0Hf": {
+      "source": "Quit",
+      "where": [
+        "src/main.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "종료"
     },
     "CE6nYOcq": {
       "source": "Create a folder in “{$folder}”.",

@@ -555,7 +555,8 @@
     "sER-bsx1": {
       "source": "Files",
       "where": [
-        "src/files.tsx:284"
+        "src/files.tsx:284",
+        "src/main.tsx:34"
       ],
       "state": "draft",
       "translation": "Dateien"
@@ -981,6 +982,46 @@
       ],
       "state": "draft",
       "translation": "Suche löschen"
+    },
+    "1zGUzrJ8": {
+      "source": "Not Enough Disk Space",
+      "where": [
+        "src/main.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "Nicht genug Speicherplatz"
+    },
+    "94n8304U": {
+      "source": "Files Needs an Update",
+      "where": [
+        "src/main.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "„Dateien“ muss aktualisiert werden"
+    },
+    "z4aIYliS": {
+      "source": "Free up space, then reopen Files so it can back up your saved windows and transfer history.",
+      "where": [
+        "src/main.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "Gib Speicherplatz frei und öffne „Dateien“ erneut, damit deine gespeicherten Fenster und dein Übertragungsverlauf gesichert werden können."
+    },
+    "aW7gWqX4": {
+      "source": "Update Files to read the windows and transfer history saved by a newer version.",
+      "where": [
+        "src/main.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "Aktualisiere „Dateien“, um die Fenster und den Übertragungsverlauf zu lesen, die mit einer neueren Version gespeichert wurden."
+    },
+    "sQoLn0Hf": {
+      "source": "Quit",
+      "where": [
+        "src/main.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "Beenden"
     },
     "CE6nYOcq": {
       "source": "Create a folder in “{$folder}”.",
