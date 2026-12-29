@@ -14,7 +14,6 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 
 use crate::{
     decorations::BAR,
-    mode::MOVE_REACH,
     state::{Comp, WinData},
 };
 
@@ -30,10 +29,10 @@ struct Earlier {
     frame: Rect,
 }
 
-/// Whether enough of a bar can be pressed: a part `MOVE_REACH` wide and half a bar high, in one of `usable`,
-/// that none of `over` lies on. Such a part, if there is one, can be moved up and left until it meets an edge.
+/// Whether enough of a bar can be pressed: a part a step wide, which is what the cascade leaves of one, and
+/// half a bar high, in one of `usable`, that none of `over` lies on. Such a part, if there is one, can be moved up and left until it meets an edge.
 fn can_press(bar: Rect, over: &[Rect], usable: &[Rect]) -> bool {
-    let part = Size::from((MOVE_REACH as i32, BAR / 2));
+    let part = Size::from((STEP, BAR / 2));
     usable.iter().filter_map(|u| u.intersection(bar)).any(|seen| {
         let xs = std::iter::once(seen.loc.x).chain(over.iter().map(|o| o.loc.x.saturating_add(o.size.w)));
         xs.into_iter().any(|x| {
@@ -126,33 +125,35 @@ mod tests {
         step_of(new, &earlier.iter().map(|r| window(*r)).collect::<Vec<_>>(), area, &[area]).into()
     }
 
-    const AREA: Rectangle<i32, Logical> = Rectangle { loc: Point::new(0, 30), size: Size::new(2560, 1350) };
+    fn screen() -> Rect {
+        rect(0, 30, 2560, 1350)
+    }
 
     #[test]
     fn a_larger_window_at_the_same_corner_steps_down() {
-        assert_eq!(step(rect(822, 405, 980, 600), &[rect(822, 405, 680, 360)], AREA), (0, 32));
-        assert_eq!(step(rect(822, 405, 980, 600), &[rect(1200, 700, 400, 300)], AREA), (0, 0), "its bar is under: aside, not needed");
-        assert_eq!(step(rect(822, 405, 980, 600), &[rect(700, 405, 680, 360)], AREA), (0, 0), "a part of the bar is free");
+        assert_eq!(step(rect(822, 405, 980, 600), &[rect(822, 405, 680, 360)], screen()), (0, 32));
+        assert_eq!(step(rect(822, 405, 980, 600), &[rect(1200, 700, 400, 300)], screen()), (0, 0), "its bar is under: aside, not needed");
+        assert_eq!(step(rect(822, 405, 980, 600), &[rect(700, 405, 680, 360)], screen()), (0, 0), "a part of the bar is free");
     }
 
     #[test]
     fn every_window_that_could_be_pressed_still_can() {
         let earlier = [rect(822, 405, 680, 360), rect(822, 437, 700, 400)];
-        assert_eq!(step(rect(822, 405, 980, 600), &earlier, AREA), (0, 64));
+        assert_eq!(step(rect(822, 405, 980, 600), &earlier, screen()), (0, 64));
     }
 
     #[test]
     fn one_that_could_not_be_pressed_asks_nothing() {
         // The first lies wholly under the second already.
         let earlier = [rect(900, 500, 100, 100), rect(890, 490, 300, 300)];
-        assert_eq!(step(rect(895, 495, 980, 600), &earlier[..1], AREA), (0, 32));
-        assert_eq!(step(rect(600, 100, 100, 100), &earlier, AREA), (0, 0));
+        assert_eq!(step(rect(895, 495, 980, 600), &earlier[..1], screen()), (0, 32));
+        assert_eq!(step(rect(600, 100, 100, 100), &earlier, screen()), (0, 0));
     }
 
     #[test]
     fn with_no_room_below_it_goes_to_a_side_or_up_and_with_none_stays() {
         let area = rect(0, 0, 800, 600);
-        assert_eq!(step(rect(100, 0, 600, 600), &[rect(100, 0, 300, 200)], area), (64, 0));
+        assert_eq!(step(rect(100, 0, 600, 600), &[rect(100, 0, 300, 200)], area), (32, 0));
         assert_eq!(step(rect(0, 100, 800, 500), &[rect(0, 100, 300, 200)], area), (0, -32));
         assert_eq!(step(rect(0, 0, 800, 600), &[rect(0, 0, 300, 200)], area), (0, 0));
     }

@@ -11,7 +11,7 @@ SECONDS = (8, 0)
 DOCK, MENU_BAR = "org.rouge.Shell.dock", "org.rouge.Shell.bar"
 FILES = "org.example.Files"
 SMALL, LARGE = (680, 360), (980, 600)
-BAR, REACH, STEP = 32, 40, 32
+BAR, REACH, STEP = 32, 32, 32
 CTRL, META = 29, 125
 
 
@@ -48,11 +48,11 @@ def step(hc, renderer, target, work):
         for name in listeners:
             pieces[name] = hc.ShellProbe(listeners[name])
         pieces["bar"](f"layer {MENU_BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
-        dock(50)
+        pieces["dock"](f"layer {DOCK} top 400 50 222222 anchor=b exclusive=50 keyboard=none")
         size(2560, 1440)
 
     def dock(room):
-        pieces["dock"](f"layer {DOCK} top 400 {room} 222222 anchor=b exclusive={room} keyboard=none")
+        pieces["dock"](f"layer-zone {DOCK} {room}")
 
     def end():
         hc.stop(now["comp"], now["log"])
@@ -122,16 +122,21 @@ def step(hc, renderer, target, work):
         say(point and hc.wait_for(front, 3), f"{what}: {title}'s title bar can be pressed: {[(w['title'], w['x'], w['y'], w['width'], w['height']) for w in windows()]}")
 
     def where_new(wh):
-        """Where a new window of that size goes with what is there."""
+        """Where a new window of that size goes with what is there. Nothing there is to be buried by it."""
         p = new("Where", wh)
         got = at("Where")
         close(p)
         return got
 
-    def new_case(what):
-        """Home at the corner where the next large window would go."""
+    def home_and_corner(left=0):
+        """Home, out of the way while it is seen where the next large window would go, and that corner."""
         new("Home", SMALL)
-        corner = where_new(LARGE)
+        move("Home", (left + 100, 100))
+        return where_new(LARGE)
+
+    def new_case(what, left=0):
+        """Home at the corner where the next large window would go."""
+        corner = home_and_corner(left)
         move("Home", corner)
         new("Large", LARGE)
         got = at("Large")
@@ -149,8 +154,7 @@ def step(hc, renderer, target, work):
         done()
 
         # Two earlier windows, the second a step under the first: both stay.
-        new("Home", SMALL)
-        corner = where_new(LARGE)
+        corner = home_and_corner()
         move("Home", corner)
         new("Second", SMALL)
         move("Second", (corner[0], corner[1] + STEP))
@@ -160,9 +164,7 @@ def step(hc, renderer, target, work):
         done()
 
         # A window that is out of its way takes no step.
-        new("Home", SMALL)
-        corner = where_new(LARGE)
-        move("Home", (100, 100))
+        corner = home_and_corner()
         new("Large", LARGE)
         say(at("Large") == corner, f"one that buries nothing is where it was: {at('Large')}, {corner}")
         done()
@@ -175,7 +177,7 @@ def step(hc, renderer, target, work):
         ask("test_screen_add", width=1920, height=1080, scale=1)
         second = screens()[1]["at"]
         ask("test_motion", x=second[0] + 900, y=second[1] + 500)
-        corner, got = new_case("on the second of two screens")
+        corner, got = new_case("on the second of two screens", second[0])
         say(corner[0] >= second[0], f"the case was on the second screen: {corner}, which is at {second}")
         done()
         ask("test_screen_remove", output=screens()[1]["name"])
