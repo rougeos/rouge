@@ -807,8 +807,8 @@ shares no build with the renderer.
     connection ends with it, so nothing that comes late has a way in.
 - **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
   another person's network or device forgotten, one's own app data shown. The account service puts it to the
-  compositor in front, on the connection of the check, and has the password for it from there. The service is still
-  told that the words are not known (`people`, version 1), so that it puts none.
+  compositor in front, on the connection of the check, and has the password for it from there. It puts one only to a
+  compositor that has said version 2 of `people`.
   - Each has a number. An answer that has one is never taken for the lock's.
   - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
   - **It is over all of the desktop**, on the screen with the pointer, and everything behind it is dimmed, on each
@@ -827,6 +827,8 @@ shares no build with the renderer.
     nobody's until none was pressed for 0.7 s, or until a press of the pointer.
   - One that comes while the answer to a password for the one before it is still to come is declined, and so is each
     where there is no memory for a password.
+  - What takes a picture of the screen may have the desktop as it is without one, and not dimmed. (As for the lock:
+    nothing but the test tool can take one today.)
   - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is

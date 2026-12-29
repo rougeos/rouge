@@ -78,7 +78,7 @@ class Question:
     # The service.
 
     def service(self, can_lock=True):
-        """One that has these words. (The compositor says version 1 to it. It asks all the same.)"""
+        """One that has these words."""
         a = self.accounts
         a.stop()
         a.knows, a.others, a.speaker = 2, True, None
@@ -225,6 +225,8 @@ def drawing(hc, c, q, say, ask):
         print("UNJUDGED the first half second was over before the keys were pressed", flush=True)
     block, window = q.pixels()
     say(hc.close(block, GREEN) and dimmed(window), f"it is over the desktop, which is dimmed: {block}, {window}")
+    rows = c.look(captured=True)
+    say(hc.close(hc.pixel(rows, *q.window), (255, 0, 0)) and not hc.close(hc.pixel(rows, *ON_IT), GREEN), f"what takes a picture of the screen has neither it nor the dimming: {hc.pixel(rows, *q.window)}, {hc.pixel(rows, *ON_IT)}")
     empty = hc.pixel(c.look(), *BESIDE)
     other = hc.pixel(c.look(output=second), *BESIDE)
     say(hc.close(empty, other, 3) and not hc.close(hc.pixel(c.look(output=second), *ON_IT), GREEN), f"a second screen is dimmed the same, and has no block: {empty}, {other}")
