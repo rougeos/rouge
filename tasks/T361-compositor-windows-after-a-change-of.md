@@ -1,11 +1,11 @@
 ---
 id: T361
 title: Compositor: windows after a change of scale (back to their place; whole pixels at a fractional scale)
-status: queued
-owner: kit-coordinator
+status: done
+owner: t2315-between-people
 area: kit
 created: 2026-12-21
-updated: 2026-12-27T23:33Z
+updated: 2026-12-28T22:49Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Not in this task: where a new window opens (the placement rule itself), and whet
 ## Done when
 
 - [x] A window fitted to a smaller usable area returns to its earlier place and size when the area allows; one the person moved or resized meanwhile stays where they put it: checks written first and seen to fail on both renderers
-- [ ] At a fractional scale a window's place is a whole number of pixels, so two windows placed side by side meet without a gap or an overlap: a check at 1.25, 1.5 and 1.75, seen to fail first
+- [x] At a fractional scale a window's place is a whole number of pixels, so two windows placed side by side meet without a gap or an overlap: a check at 1.25, 1.5 and 1.75, seen to fail first
 - [x] Seen on the image at 1.5 and back, by the coordinator
 
 ## Log
@@ -67,3 +67,48 @@ Not in this task: where a new window opens (the placement rule itself), and whet
   - The same test shows what item 2 is about: at 1.5 two of three windows begin on half a pixel (324, 208.5 and 519, 355.5), the third on whole ones (12, 54).
   - Item 2 was written up in the display scale proposal (6.4) and not built. It goes back in the queue as what is left of this task.
 - 2026-12-27T23:33Z assigned: kit-coordinator
+- 2026-12-28T19:19Z assigned: t2315-between-people
+- 2026-12-28T19:19Z started
+- 2026-12-28T19:22Z t2315-between-people: item 2 read against today's code; it is larger than it reads, told kit-coordinator before building.
+  - Since T451 a drag puts windows edge to edge, 1 point apart, so the fault shows: that point is drawn as 1 pixel in one place and 2 in another.
+  - Proposed: the place stays in whole points, with a rest of -1, 0 or +1 pixel beside it, set only where a window meets another; read by the scene, the hit test and the pictures of a window entering or leaving.
+  - Not proposed: every place held in pixels (display-scale.md 6.4), some 70 readers in 15 files.
+  - Next: the check at 1.25, 1.5 and 1.75, to be seen red on today's compositor.
+- 2026-12-28T19:29Z t2315-between-people: kit-coordinator agreed (#16980), with three limits: one function sets the rest of a pixel and one gives it to all who draw or hit; it is never written down nor told to an app; no more than 300 lines without the check.
+  - Written: src/meet.rs, the rest beside the place in placed.rs, and the step side_by_side.
+  - The check alone, on today's compositor: gh-52368444628, running. With the change: gh-52369010238, running.
+- 2026-12-28T19:42Z t2315-between-people: seen to fail first, in gh-52370401828 on 67afb82, at 1.25.
+  - With no window given a rest of a pixel, two windows 0 points apart were 0, 1 or -1 pixels apart, and two 1 point apart were 1 or 2.
+  - With the change they are 0 and 1 from every place, on both renderers. 582 unit tests and clippy both ways are clean (gh-52369010238).
+  - The check stopped there by a fault of its own before 1.5 and 1.75; repaired, running again as gh-52371209038. The 17 steps around it run as gh-52370458852.
+- 2026-12-28T20:02Z t2315-between-people: A window drawn a rest of a pixel beside its place, so that two side by side meet (branch kit/t361-try, 283 lines of the compositor with its unit tests).
+  - The 17 existing steps around it (drags, sizes, scales, menus, frames, the way out) are green with it on both renderers: 1,027 lines on pixman, 846 on GLES, none failed (gh-52370458852, arm64).
+  - The new step 'side by side': green at 1.25 with the change and red without it (0 points apart: -1, 0 or 1 pixels between two; 1 point apart: 1 or 2).
+  - At 1.5 it stopped at a fault of its own: it held a window within 8 points of its edge, where the drag resizes. Repaired, running again.
+- 2026-12-28T20:18Z t2315-between-people: The new step at 1.25, 1.5 and 1.75 on pixman (gh-52375751738, arm64): 36 of 37 lines green, 583 unit tests and clippy both ways clean. With the change taken out 34 lines are red.
+  - Found by it, in the change: when two windows moved in the same frame, one could meet the other where it stood before its own rest, and a pixel was left. Each window now meets only those that have their rest; a unit test plays every mix of three windows.
+  - The one red line was the check's own: at 1.5 the middle of a window's very last pixel is past its end in points, because its size is rounded up. That is so for any window today, and is written down in display-scale.md, 6.4.
+  - Running: both renderers again, and six faults (gh-52377409802, gh-52377434337).
+- 2026-12-28T20:40Z t2315-between-people: One commit on today's main, 3b8f38c7b on kit/t361-whole-pixels, for the 67th build. Its whole desktop run on both processor types is started.
+  - The step 'side by side' (23 s): 37 of 37 lines on pixman and on GLES; with the change taken out 35 of them are red (gh-52377409802, gh-52379673908, arm64). 583 unit tests, clippy both ways clean.
+  - Six faults put back, each caught by a named line:
+  - the change taken out; the gap of a drag forgotten; a window's old size kept; the pointer without the rest; a window that goes without it; two that moved in one frame.
+  - Two of them were not caught at first: the step now drags an edge to a size that needs another rest, and the unit test begins from one window that stood there first.
+- 2026-12-28T20:41Z Kit coordinator: 3b8f38c7b read whole and accepted for the 67th, with one line to add (a press on a window's own drag region goes by the same rest of a pixel). Its whole desktop run is going.
+- 2026-12-28T20:41Z t2315-between-people: Read whole by Kit's coordinator and accepted for the 67th, with one line to add (#17147): a press on a window's drag region goes by where the window is drawn too, as the pointer everywhere else does. Added as 31bf0beab, on top.
+  - Running on it: the kit's own parts under this compositor (lock, sign-in, between), the unit tests, clippy both ways, and 'side by side' on both renderers (gh-52381428176). The whole desktop run goes on, on the commit under it.
+- 2026-12-28T21:00Z checked: At a fractional scale a window's place is a whole number of pixels, so two windows placed side by side meet without a gap or an overlap: a check at 1.25, 1.5 and 1.75, seen to fail first
+- 2026-12-28T21:00Z t2315-between-people: Item 2 is done, for the 67th build: 31bf0beab on kit/t361-whole-pixels (two commits).
+  - The whole desktop run (52381197222, on 3b8f38c7b) is green on both processor types: 8 of 8 parts and 10,293 lines on each, 583 unit tests, no red line.
+  - On the added line, 31bf0beab (gh-52381428176, arm64): the kit's lock 21, sign-in 32 and between 11 lines, none red; 583 unit tests, clippy both ways clean, 'side by side' 37 of 37 on both renderers.
+  - Seen on hosted machines only, not on a real screen at 1.5.
+- 2026-12-28T21:20Z Joined for the 66th build of the desktop, which was still open.
+- 2026-12-28T22:00Z blocked: Done and on the tree of the 66th build; it waits for the landing alone.
+- 2026-12-28T22:48Z unblocked
+- 2026-12-28T22:49Z done
+
+## Result
+
+On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+
+Two windows side by side meet to the pixel at 1.25, 1.5 and 1.75, and a window finds its place again after a change of scale.

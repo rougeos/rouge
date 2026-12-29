@@ -385,6 +385,8 @@ pub struct Comp {
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
     /// The launcher's panel, kept off the screen until its key (launcher.rs).
     pub launcher: crate::launcher::Launcher,
+    /// A first click's release that waits for its app to know of the copy (first_click.rs).
+    pub first_click: crate::first_click::FirstClick,
     /// The system menu's key (menu_key.rs).
     pub menu_key: crate::menu_key::MenuKey,
     /// The order to close before an end (closing.rs).
@@ -715,6 +717,7 @@ impl Comp {
             leave: None,
             join: Default::default(),
             leave_n: 0,
+            first_click: Default::default(),
             menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
@@ -2065,6 +2068,7 @@ impl Comp {
         time: smithay::backend::input::InputTime,
         field: Option<u64>,
     ) {
+        self.release_comes();
         if let Some(vt) = self.key_does(code, state, time, field).filter(|v| *v > 0) {
             self.change_vt(vt);
         }
@@ -2090,6 +2094,10 @@ impl Comp {
         if pressed && self.is_menu_key(code) {
             self.menu_key_pressed();
         }
+        // The panel that waits for its picture has this key.
+        if pressed {
+            self.launcher_turned();
+        }
         self.keyboard_follow();
         let waiting_goes = if pressed { self.waiting_key_goes(code) } else { None };
         let kb = self.seat.get_keyboard().unwrap();
@@ -2102,7 +2110,8 @@ impl Comp {
         let mut modifier = None;
         // And whether it may be typing (`Presses::pressed`).
         let mut stroke = Stroke::Command;
-        let mut is_launcher = false;
+        // What the launcher's key asks for.
+        let mut launcher = None;
         let mut desktop = None;
         // What the key that switches apps asks (switcher.rs).
         let mut switch = None;
@@ -2150,8 +2159,8 @@ impl Comp {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
-            } else if !is_taken && crate::launcher::is_key(first, held) && data.launcher_key_kept() {
-                is_launcher = true;
+            } else if let Some(view) = crate::launcher::view_of_key(first, sym, held).filter(|_| !is_taken && data.launcher_key_kept()) {
+                launcher = Some(view);
                 KeyFate::Launcher
             } else if let Some(way) = crate::desktops::way_of_key(first, held).filter(|_| !is_taken) {
                 desktop = Some(way);
@@ -2274,7 +2283,7 @@ impl Comp {
         let to = keyed.filter(|_| kept.is_none() && modifier.is_some());
         // The first press of a choice of app or window is the person's, as the launcher's key is.
         let is_switch = self.switching().is_none() && matches!(switch, Some(crate::switcher::Act::Tab(..) | crate::switcher::Act::Window(..)));
-        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher || is_switch || asked.is_some()) {
+        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || launcher.is_some() || is_switch || asked.is_some()) {
             let now = std::time::Instant::now();
             self.activation.presses.pressed(now, crate::launched::step_now(), stroke);
             if let Some(c) = to {
@@ -2286,7 +2295,7 @@ impl Comp {
                 }
             }
             self.question_press_look();
-            if !is_launcher {
+            if launcher.is_none() {
                 self.opening_over("another press");
                 self.launcher_forget();
             }
@@ -2314,9 +2323,9 @@ impl Comp {
             self.lock_typed(typed);
         }
         // Last: they may move the keyboard, which the next key then follows.
-        if is_launcher {
+        if let Some(view) = launcher {
             self.switcher_cancel();
-            self.launcher_key(time);
+            self.launcher_key(view, time);
         }
         if let Some(act) = switch {
             self.switcher_act(act, number);
@@ -2484,6 +2493,7 @@ impl Comp {
         if self.typing.waits(crate::typing::Waiting::Button(button, state, time)) {
             return;
         }
+        self.release_comes();
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
         if !is_down {
             self.activation.presses.went_up(button, std::time::Instant::now());
@@ -2738,6 +2748,13 @@ impl Comp {
             }
         }
         let pressed = state == smithay::backend::input::ButtonState::Pressed;
+        if !pressed
+            && let Some(w) = self.activating.as_ref().filter(|a| a.button == button).map(|a| a.window.clone())
+            && self.is_told_of_copy_first(&w)
+        {
+            self.activating = None;
+            return self.release_waits(w, button, time);
+        }
         let grabbed = pointer.is_grabbed();
         // A press with no grab goes to what is under the pointer now, not to
         // a focus the scene left stale.
@@ -2893,6 +2910,7 @@ impl Comp {
     /// Any other request that no grab answers is told so: its source is cancelled.
     fn drag_asked(&mut self, source: Option<&WlDataSource>, origin: &WlSurface, serial: Serial) -> bool {
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
+        self.release_comes();
         let pointer = self.seat.get_pointer().unwrap();
         let grab_serial = pointer.with_grab(|s, g| g.is::<PopupPointerGrab<Comp>>().then_some(s)).flatten();
         let menu = self.client_grab.as_ref().filter(|g| grab_serial == Some(g.serial)).and_then(|g| Some((g.serial, g.popup.clone()?)));
@@ -4005,7 +4023,10 @@ impl Comp {
     /// protocol's implicit grab has it, which the popup grab replaced. So the
     /// client hears the release wherever it is: a menu pressed open, dragged
     /// away from and let go.
-    fn pointer_motion(&mut self, pointer: &smithay::input::pointer::PointerHandle<Self>, pos: Point<f64, Logical>, under: Option<(WlSurface, Point<f64, Logical>)>, time: smithay::backend::input::InputTime) {
+    pub(crate) fn pointer_motion(&mut self, pointer: &smithay::input::pointer::PointerHandle<Self>, pos: Point<f64, Logical>, under: Option<(WlSurface, Point<f64, Logical>)>, time: smithay::backend::input::InputTime) {
+        if self.motion_waits(pos, under.as_ref().map(|u| &u.0), time) {
+            return;
+        }
         let kept = self.held_down().filter(|h| h.on.0.alive() && !under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == h.client)));
         let under = kept.map(|h| h.on.clone()).or(under).map(|(s, p)| (s.into(), p));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
@@ -4374,6 +4395,7 @@ impl XdgShellHandler for Comp {
         if self.popup_is_gone(&surface) {
             return;
         }
+        self.release_comes();
         let allowed = self.popup_grab_allowed(&surface, &seat, serial);
         if tracing::enabled!(target: "rouge_compositor::popup_grab", tracing::Level::DEBUG) {
             let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
@@ -4459,6 +4481,7 @@ impl XdgShellHandler for Comp {
     fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {
         // No ping here (`ping_window`'s rule).
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
+        self.release_comes();
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(initial) = self.space.element_location(&window) else { return };
@@ -4485,6 +4508,7 @@ impl XdgShellHandler for Comp {
     fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, edges: xdg_toplevel::ResizeEdge) {
         // No ping here (`ping_window`'s rule).
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
+        self.release_comes();
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(loc) = self.space.element_location(&window) else { return };

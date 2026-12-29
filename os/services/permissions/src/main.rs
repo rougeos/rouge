@@ -110,7 +110,8 @@ fn question(start: &Start, need: &Need, about: Option<About>) -> Question {
     if !is_confirmed {
         risks.push("maker-not-confirmed");
     }
-    if about.title.is_none() {
+    // An app that comes with the image is ours and from no source.
+    if about.title.is_none() && about.maker != Maker::Ours {
         risks.push("unknown-source");
     }
     Question {

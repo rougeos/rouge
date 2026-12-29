@@ -307,6 +307,7 @@ impl Comp {
         if self.input_is_taken() {
             return;
         }
+        self.release_comes();
         // What began on a dark screen only lit it (unused.rs): of the fingers', all up to their lift.
         let fingers = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
         let is_lift = s.amount.iter().flatten().all(|v| *v == 0.0);
@@ -397,6 +398,10 @@ impl Comp {
         // ends nothing.
         if self.input_is_taken() {
             return;
+        }
+        // (Not as fingers rest or lift: the one that has just clicked does.)
+        if kind == Kind::Pinch {
+            self.release_comes();
         }
         // What began on a dark screen only lit it (unused.rs): all of it, up to its end.
         match step {

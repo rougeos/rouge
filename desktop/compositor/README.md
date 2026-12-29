@@ -68,7 +68,10 @@ shares no build with the renderer.
     keymap of `XKB_DEFAULT_*` holds; when what it says cannot be used, the last one does, with one
     line in the log for each kind of trouble. A computer's keyboard that is taken back (an empty
     layout) is none here too. A keymap that the seat does not take is tried again at the next
-    reading of a source. The person's folder is the only one watched once it is there, and one that
+    reading of a source. A layout without Latin letters (Russian, Greek, Hebrew) comes second in its
+    keymap, after the American one, and is the group that is typed with: other makers' programs find the
+    letters of Control-C and its like in the first (T2376). A key that it leaves empty types what the
+    American one has there. A program is told of no other layout of the person's. The person's folder is the only one watched once it is there, and one that
     cannot be watched is still read at the start (T1824). The check's `ROUGE_KEYBOARD_REFUSE`, with
     test input on, names a file while whose being there no keymap is taken. **It is asked only in a session's start**, which is
     `NOTIFY_SOCKET` set (a `Type=notify` unit): a unit that runs the compositor for the sign-in screen,
@@ -1094,6 +1097,30 @@ shares no build with the renderer.
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
+- **The first click on an app that draws with GTK 3** (T1683, `src/first_click.rs`; step
+  `first_click_paste`). The one exception to the first click's order (D213): with something copied in
+  another app, the window comes forward as the hand lets go, and its app is sent the release 30 ms
+  later.
+  - Why: an app that pastes at the release asks before it knows of the copy. GTK 3 answers a request
+    for the types twice when the news of a copy comes while it waits for them, and what the app asks
+    for next gets the surplus answer. LibreOffice Writer's Paste button, pressed in a window behind,
+    pasted nothing, or what Writer had copied itself before: 0 of 27 clicks. With the keyboard and the
+    copy 30 ms before the release it pastes the new text. The types alone sent earlier change nothing:
+    GTK 3 looks at an offer once its window has the keyboard.
+  - Which: `src/toolkit.rs` knows GTK 3 by the library that the app's process has mapped, wherever the
+    file is, so in a sandbox too. wxWidgets on GTK 3 is one. Firefox, Chromium and Electron load GTK 3
+    and draw with their own engine, and are not. An app taken for something else, or not known in time,
+    has the release at once, as every app had before.
+  - Only when what is copied is another app's, and the keyboard is not in another window of the same
+    app. Our own apps and the desktop's pieces wait for nothing.
+  - The release has the time at which the hand let go, so two quick clicks are a double click. The wait
+    is the same after a long press, since the keyboard and the copy come at the release.
+  - A key, a button, a scroll, a pinch, and the pointer leaving the window send the release first, and
+    then what came. So do the lock, another person's session, and what the app asks for with the press
+    (a menu, a drag, a move or a resize). It is sent once.
+  - The pointer's movement in the window meanwhile is told after the release, at its latest place:
+    before it, it would be a drag.
+  - What an app may read is as ever ("Security notes", T781): the click is a press in it.
 - **The pointer's cursors** (task T312, D83, [docs/cursors.md](docs/cursors.md)): our set, drawn by
   the painter at the output's scale and asked by name, placed by its hot spot; a shape a client
   names, or a near one of ours (the table there), or the arrow; over our frame's edges their resize
@@ -2313,6 +2340,11 @@ What a client can and cannot do today:
   - It is ready when it has a buffer, asks for the keyboard exclusively and is on the top or the
     overlay layer. The shell asks for no keyboard to have it taken away, and for it again when it is
     ready for the next time.
+  - It shows the apps, or the list of shortcuts (T741): Command-? opens it with that. While it is open
+    each of the two keys goes to its own from the other, and puts its own away. The feed says what it is
+    to show (`launcherView`), and the piece draws it and says so. Kept, it is drawn with the apps, so the list
+    comes once it is drawn, or 50 ms later as it is; a key pressed meanwhile brings it at once and is
+    the panel's. The question mark is found by what the key types, on any layout that has one.
   - The key again, a press outside, the shell, the end of its process and another surface that takes
     the keyboard exclusively (a system prompt) close it, and its popups with it. The press outside does
     nothing else, as with a menu. The keyboard goes back to the window that had it, and to nobody if
@@ -2447,7 +2479,7 @@ What a client can and cannot do today:
     The method itself stays on. A switch between two methods of fcitx5's does not start it anew.
   - `"isForgettingWords": true` in the same file has what fcitx5 learned removed: it ends (or is killed after
     1 s), its folder of words goes, it starts again, and the compositor takes the word out of the file. That
-    and an account's first file are all that the compositor writes there.
+    and an account's first file are all that the compositor writes there. A file asks once, however often it is read.
   - After three ends within a minute it stays off until the person switches to it again.
   - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
   - The menu bar is told of the list, which is on, and why the keys type plain letters all the same, and says
@@ -2763,7 +2795,8 @@ What a client can and cannot do today:
     end means that nothing is paused. It is opened again after 1 s, then more slowly, or as the
     socket is made; a system with no such socket has no guard.
   - The question to the person is one piece's of the shell. While it is seen, all else is under a
-    plain color and takes no press.
+    plain color and takes no press. A program that does not draw what it is told for 20 s is ended,
+    and the question comes back with the next one.
 - Floods. A client that never reads is disconnected when its store is full, and its windows go in
   the same turn of the loop. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for

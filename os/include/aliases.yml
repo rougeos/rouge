@@ -22,6 +22,8 @@ aliases:
   npm: https://registry.npmjs.org/
   # Official GNU release tarballs (build-only arm-none-eabi cross-toolchain, T603).
   gnu: https://ftp.gnu.org/gnu/
+  # The data fcitx's projects download at build time (task T2308: the pinyin word list and language model).
+  fcitx: https://download.fcitx-im.org/data/
   # The Chromium Embedded Framework's official automated builds, for tests only
   # (delivery/cef-ready-made.bst, T1662).
   cef: https://cef-builds.spotifycdn.com/

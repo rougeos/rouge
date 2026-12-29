@@ -49,6 +49,7 @@ mod entering;
 mod entries;
 mod feed;
 mod finished;
+mod first_click;
 mod foreign;
 mod frames;
 mod glide;
@@ -584,6 +585,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
+        // How long a first click's release waits (first_click.rs, WAIT), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::FirstClickMs) {
+            state.first_click.wait = std::time::Duration::from_millis(ms);
+        }
         // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
         if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
             state.menu_key.patience = Some(std::time::Duration::from_millis(ms));
@@ -734,6 +739,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if let Some(guard) = guard.or_else(|| (is_session && !is_nobodys).then(|| paused::SOCKET.into())) {
         paused::start(&mut state, guard);
     }
+    if let Some(ms) = test_hooks::parsed(Hook::MemoryLookMs).filter(|_| state.test_input) {
+        state.paused.look = std::time::Duration::from_millis(ms);
+    }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
     if let Err(e) = unused::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, second) {
@@ -796,6 +804,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.early_turn();
                 state.between_turn();
                 state.switcher_row_turn();
+                state.launcher_turn();
                 state.word_list_turn();
                 state.menu_takes_pointer_back();
                 state.keyboard_follow();

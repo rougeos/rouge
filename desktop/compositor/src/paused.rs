@@ -23,7 +23,9 @@
 //! comes. No socket: this system has no guard.
 //!
 //! **The question** (T2487) is drawn by the piece whose file says `memory = NAMESPACE`; what it is told
-//! and may order is in docs/memory-line.md.
+//! and may order is in docs/memory-line.md. Nothing else on any screen takes a press while it is seen, so
+//! its program has a time to draw what it is told (`LOOKS`): past it the program is ended, which takes the
+//! question and its scrim away, and started again as after any end.
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -69,6 +71,13 @@ const PAUSE_MAX: Duration = Duration::from_secs(60);
 const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
 /// How long the question has to have been there before a press on it can be an order.
 const SETTLED: Duration = Duration::from_millis(500);
+/// How often the question's program is looked at while it has not drawn what it was told, and how far apart:
+/// after the last look it is ended. Counted, so that a sleep, or a standstill of ours, is one look and not its
+/// whole time. The program ends itself before that where one of its threads hangs (T2211).
+const LOOKS: u32 = 4;
+const LOOK: Duration = Duration::from_secs(5);
+/// It is not ended before it has run for as many of them.
+const STARTS: u32 = 12;
 /// The color over everything but the question: the library's `--color-scrim`.
 pub const SCRIM: [f32; 4] = [0.0, 0.0, 0.0, 0.25];
 
@@ -177,6 +186,9 @@ pub enum Say {
     End { ids: Vec<String> },
     #[serde(rename = "goOn")]
     GoOn {},
+    /// Its picture of the state `n` is committed.
+    #[serde(rename = "drawn")]
+    Drawn { n: u64 },
 }
 
 /// A connection to the guard, and what has come on it that is no whole message yet.
@@ -248,6 +260,15 @@ pub struct Paused {
     seen: Option<(WlSurface, Instant)>,
     /// The last of the person's presses that went to that surface.
     press: Option<(u64, Instant)>,
+    /// The question may be seen: something is paused, and neither the lock nor another session is in front.
+    is_asked: bool,
+    /// The number of what its program is to draw, and of what it has drawn.
+    n: u64,
+    drawn: u64,
+    /// How often it was looked at in vain, and the next look.
+    waits: Option<(u32, RegistrationToken)>,
+    /// `LOOK`, or the check's.
+    pub look: Duration,
     /// The scrim's, for the damage.
     pub scrim: Id,
 }
@@ -267,6 +288,11 @@ impl Default for Paused {
             closes: Vec::new(),
             seen: None,
             press: None,
+            is_asked: false,
+            n: 0,
+            drawn: 0,
+            waits: None,
+            look: LOOK,
             scrim: Id::new(),
         }
     }
@@ -440,7 +466,11 @@ impl Comp {
         if !go_on.is_empty() {
             self.apps_go_on(&go_on);
         }
+        let was_asked = self.paused.is_asked;
         self.memory_look();
+        if was_asked && self.paused.is_asked {
+            self.memory_asks();
+        }
         self.feed_memory();
     }
 
@@ -534,6 +564,14 @@ impl Comp {
             return;
         }
         let may_show = self.paused.is_any() && !self.input_is_taken() && self.lock.is_in_front();
+        if may_show != self.paused.is_asked {
+            self.paused.is_asked = may_show;
+            if may_show {
+                self.memory_asks();
+            } else {
+                self.memory_rests();
+            }
+        }
         let its = self.screens.ids().find_map(|screen| {
             let map = layer_map_for_output(&self.screens[screen].output);
             map.layers().find(|l| is_the_questions(self, l)).cloned()
@@ -556,7 +594,78 @@ impl Comp {
         }
         if self.paused.question() == Some(&root) {
             self.paused.press = Some((self.activation.presses.number(), Instant::now()));
+            self.memory_asks();
         }
+    }
+
+    /// The question's program is to draw what is so now: a press on it too, which one that hangs does not hear.
+    fn memory_asks(&mut self) {
+        self.paused.n += 1;
+        self.memory_waits();
+        self.feed_memory();
+    }
+
+    /// It has started: it has drawn nothing yet.
+    pub fn memory_came(&mut self) {
+        self.memory_rests();
+        if self.paused.is_asked {
+            self.memory_asks();
+        }
+    }
+
+    /// Nobody waits for it.
+    pub fn memory_rests(&mut self) {
+        if let Some((_, look)) = self.paused.waits.take() {
+            self.handle.remove(look);
+        }
+    }
+
+    fn memory_drawn(&mut self, n: u64) {
+        if n > self.paused.drawn && n <= self.paused.n {
+            self.paused.drawn = n;
+            self.memory_rests();
+            self.memory_waits();
+        }
+    }
+
+    /// It is waited for, if it has not drawn all it was told and somebody can see it. (With the screens off no
+    /// surface is told to draw. Each way they come back asks here: a monitor, a wake-up, our session
+    /// in front again all go through `screens_lit`, unused.rs.)
+    pub fn memory_waits(&mut self) {
+        if self.paused.waits.is_some() || !self.memory_is_owed() {
+            return;
+        }
+        let look = self.handle.insert_source(Timer::from_duration(self.paused.look), |_, _, state| match state.memory_waited() {
+            true => TimeoutAction::ToDuration(state.paused.look),
+            false => {
+                state.paused.waits = None;
+                TimeoutAction::Drop
+            }
+        });
+        match look {
+            Ok(look) => self.paused.waits = Some((0, look)),
+            Err(e) => tracing::warn!("nobody would see that the question about the paused apps hangs: no timer ({e})"),
+        }
+    }
+
+    fn memory_is_owed(&self) -> bool {
+        self.paused.is_asked && self.paused.drawn < self.paused.n && self.is_desktop_seen()
+    }
+
+    /// A look at it: whether there is to be another.
+    fn memory_waited(&mut self) -> bool {
+        let Some(i) = self.memory_piece().filter(|_| self.memory_is_owed()) else { return false };
+        // (One that does not run is waited for as it starts.)
+        let Some(ran) = self.shell[i].ran() else { return false };
+        let Some((looks, _)) = &mut self.paused.waits else { return false };
+        *looks += 1;
+        if *looks < LOOKS || ran < self.paused.look * STARTS {
+            return true;
+        }
+        let waited = self.paused.look * *looks;
+        tracing::warn!("shell process `{}` has not drawn the question about the paused apps for {waited:?}: it is started again", self.shell[i].name());
+        crate::shell::end(self, i);
+        false
     }
 
     /// What the piece's state line says. None: nothing of the person's is paused.
@@ -585,15 +694,24 @@ impl Comp {
             v
         };
         let units: Vec<_> = self.paused.told.units.iter().map(unit).collect();
-        let mut v = serde_json::json!({"enough": self.paused.told.is_enough, "units": units});
+        let mut v = serde_json::json!({"n": self.paused.n, "enough": self.paused.told.is_enough, "units": units});
         if let Some(bytes) = self.paused.told.others {
             v["others"] = bytes.into();
         }
         Some(v)
     }
 
-    /// The piece's order, for the person's press on the question.
+    /// What the piece says: its order, for the person's press on the question, or what it has drawn.
     pub fn memory_said(&mut self, i: usize, say: Say) {
+        let calls: VecDeque<Call> = match say {
+            Say::GoOn {} => [Call::GoOn].into(),
+            Say::Drawn { n } => return self.memory_drawn(n),
+            Say::End { ids } => {
+                let ids: HashSet<u64> = ids.iter().filter_map(|id| id.parse().ok()).collect();
+                // (One that has gone by now is what was asked for.)
+                self.paused.told.units.iter().filter(|u| ids.contains(&u.id)).map(|u| Call::End(u.id)).collect()
+            }
+        };
         let is_unused = self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.is_unused_on(c));
         let press = self.paused.press.filter(|(n, _)| is_unused && *n == self.activation.presses.number());
         let (Some((_, at)), Some((_, since))) = (press, self.paused.seen.as_ref()) else {
@@ -604,14 +722,6 @@ impl Comp {
             tracing::info!("an order about the paused apps is not taken: the press began too soon");
             return;
         }
-        let calls: VecDeque<Call> = match say {
-            Say::GoOn {} => [Call::GoOn].into(),
-            Say::End { ids } => {
-                let ids: HashSet<u64> = ids.iter().filter_map(|id| id.parse().ok()).collect();
-                // (One that has gone by now is what was asked for.)
-                self.paused.told.units.iter().filter(|u| ids.contains(&u.id)).map(|u| Call::End(u.id)).collect()
-            }
-        };
         if self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c)) && !calls.is_empty() {
             self.guard_order(calls);
         }
@@ -762,11 +872,12 @@ mod tests {
     }
 
     #[test]
-    fn an_order_is_one_of_two() {
+    fn a_word_is_one_of_three() {
         let said = |line: &str| serde_json::from_str::<Say>(line).ok();
         assert_eq!(said(r#"{"memory":"end","ids":["4711","4712"]}"#), Some(Say::End { ids: vec!["4711".into(), "4712".into()] }));
         assert_eq!(said(r#"{"memory":"goOn"}"#), Some(Say::GoOn {}));
-        for none in [r#"{"memory":"end"}"#, r#"{"memory":"goOn","ids":[]}"#, r#"{"memory":"end","ids":[4711]}"#, r#"{"memory":"stop"}"#] {
+        assert_eq!(said(r#"{"memory":"drawn","n":7}"#), Some(Say::Drawn { n: 7 }));
+        for none in [r#"{"memory":"end"}"#, r#"{"memory":"goOn","ids":[]}"#, r#"{"memory":"end","ids":[4711]}"#, r#"{"memory":"stop"}"#, r#"{"memory":"drawn"}"#, r#"{"memory":"drawn","n":-1}"#] {
             assert_eq!(said(none), None, "{none}");
         }
         assert_eq!(Call::End(4711).message().last(), Some(&0));

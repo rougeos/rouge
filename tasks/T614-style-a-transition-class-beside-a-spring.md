@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T14:09Z
+updated: 2026-12-28T21:56Z
 waiting: the owner
 preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
 ---
@@ -154,3 +154,6 @@ Lean: 1
 - 2026-12-28T14:09Z The framework's fault is shown and is T2394 (gh-52310635924)
   - an `instantly` move travels when an ordinary batch is sent back to back with it (20 of 20 before it, 11 of 20 after it), and never alone or 40 ms apart
   - the title's comment names it, at 823d1ab1b; only the comment changed since iteration 3
+- 2026-12-28T21:56Z When the owner has answered: the way around in the title's start can go (T2394, fbb0eee353 on kit/t2394-title, two files).
+  - Merge main into this branch first: its framework is older than the repair, and without the repair the title's start goes wrong again.
+  - The branch stays as posted until then.

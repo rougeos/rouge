@@ -204,6 +204,12 @@
 //!   order to lock does, only when the person's last press went to that piece and
 //!   once for each press (`feed_is_pressed`). `"launcherOnPress":true` in its state
 //!   line says that this compositor knows the word (T780).
+//!   `"launcherView":"apps"`, or `"shortcuts"`, is what the panel is to show (T741): it
+//!   becomes another before the panel is shown, and while it is. The panel's own button for
+//!   the other one says `{"launcher":"open","view":"shortcuts"}`, by the same rules.
+//!   `"launcherViews":4` beside it is new at each change of it. `{"launcher":"drawn","n":4}`
+//!   says that the picture of that one is with the compositor, on the program's display
+//!   connection.
 //!   And it can say `{"launcher":"open","opening":3}`, once it has read that the panel is
 //!   closed, when an app that was started from it did not open; the number is
 //!   the `launcherOpenings` at which it was started. The panel comes back only
@@ -279,7 +285,9 @@ use crate::{
     apps::{self, Which},
     awake::{Say, id_of},
     dock::LIST_EVERY,
-    edge, restore,
+    edge,
+    launcher::View,
+    restore,
     state::{ClientState, Comp, WinData, win_id},
 };
 
@@ -541,7 +549,7 @@ impl Conn {
                 let is_its = |s: &Said| match s {
                     Said::Level(_) => self.keys,
                     Said::Awake(_) => self.awake,
-                    Said::Launcher(_) => self.launcher,
+                    Said::Launcher(_) | Said::LauncherDrawn(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
                     Said::Words(_) => self.words,
                     Said::Dock(_) => self.dock,
@@ -754,6 +762,7 @@ enum Said {
     Awake(Say),
     /// Of the piece that has the launcher (launcher.rs).
     Launcher(Ask),
+    LauncherDrawn(LauncherDrawn),
     /// Of the piece that shows the apps while one is chosen (switcher_row.rs).
     Switcher(RowSaid),
     /// Of the piece that shows the words to choose from (word_list.rs).
@@ -874,19 +883,35 @@ enum RowWord {
 
 /// `{"launcher":"open"}`: its panel is asked for, for a press on the piece. With
 /// `"opening":N` it is asked for again, for an app that was started from it at
-/// its opening N (`launcherOpenings`).
+/// its opening N (`launcherOpenings`). With a `"view"` it is to show that, open or not.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Ask {
     #[serde(rename = "launcher")]
     _open: Open,
     opening: Option<u64>,
+    view: Option<View>,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Open {
     Open,
+}
+
+/// `{"launcher":"drawn","n":N}`: its picture of the view N is there (launcher.rs).
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LauncherDrawn {
+    #[serde(rename = "launcher")]
+    _drawn: Drawn,
+    n: u64,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Drawn {
+    Drawn,
 }
 
 /// The lines in what was read, after the `rest` of what was read before, which
@@ -1013,6 +1038,9 @@ impl Comp {
         if dock {
             self.dock_look();
         }
+        if memory {
+            self.memory_came();
+        }
         let queue = Queue::new(self.feed_line(kind));
         let levels = self.lock.is_shut();
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
@@ -1057,7 +1085,8 @@ impl Comp {
                         Said::Level(l) => self.lock_program_level(&l),
                         Said::Awake(s) => awake.push(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
-                        Said::Launcher(_) => self.feed_launcher_opens(i),
+                        Said::Launcher(Ask { view, .. }) => self.feed_launcher_opens(i, view),
+                        Said::LauncherDrawn(LauncherDrawn { n, .. }) => self.launcher_says_drawn(n),
                         Said::Switcher(RowSaid { switcher: RowWord::Drawn, n, at: None }) => self.switcher_row.kept.draws(n),
                         Said::Switcher(RowSaid { switcher: RowWord::Choose, n, at: Some(at) }) => self.switcher_row_chosen(n, at),
                         Said::Words(WordsSaid { words: RowWord::Drawn, n, at: None }) => self.word_list.kept.draws(n),
@@ -1214,13 +1243,16 @@ impl Comp {
         if c.dock {
             self.dock_forget();
         }
+        if c.memory {
+            self.memory_rests();
+        }
         // (The panel went with it, the dock, and what lies beside the desktop's area: a word on
         // those is of no use now.)
         let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Level(_) | Said::Launcher(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
+                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1254,10 +1286,14 @@ impl Comp {
         is_pressed
     }
 
-    /// The piece's order to open the launcher's panel (the dock's button): as its key.
-    fn feed_launcher_opens(&mut self, i: usize) {
+    /// The piece's order to open the launcher's panel (the dock's button): as its key. With a
+    /// `view`, that of the panel's own button, which goes to the other one.
+    fn feed_launcher_opens(&mut self, i: usize, view: Option<View>) {
         if self.feed_is_pressed(i, "the launcher") {
-            self.launcher_key(InputTime::now());
+            match view {
+                Some(view) => self.launcher_goes_to(view, InputTime::now()),
+                None => self.launcher_key(View::Apps, InputTime::now()),
+            }
         }
     }
 
@@ -1750,8 +1786,9 @@ impl Comp {
             }
         }
         if launcher {
-            let (now, openings) = self.launcher.told();
+            let (now, openings, view, views) = self.launcher.told();
             (v["launcher"], v["launcherOpenings"], v["launcherOnPress"]) = (now.into(), openings.into(), true.into());
+            (v["launcherView"], v["launcherViews"]) = (serde_json::json!(view), views.into());
         }
         if switcher {
             v["switcher"] = self.switcher_row.told();
@@ -1892,12 +1929,17 @@ mod tests {
         assert_eq!(heard(b"{\"apps\":\"end\"}\n", CHUNK), (0, Err("a line that is not known")));
         // The launcher's word, and nothing like it.
         assert_eq!(heard(b"{\"launcher\":\"open\",\"opening\":3}\n{\"launcher\":\"open\"}\n", CHUNK), (2, Ok(())));
+        assert_eq!(heard(b"{\"launcher\":\"open\",\"view\":\"shortcuts\"}\n{\"launcher\":\"open\",\"view\":\"apps\"}\n", CHUNK), (2, Ok(())));
+        assert_eq!(heard(b"{\"launcher\":\"drawn\",\"n\":4}\n", CHUNK), (1, Ok(())));
         for bad in [
             &br#"{"launcher":"close"}"#[..],
             br#"{"launcher":"close","opening":3}"#,
             br#"{"launcher":true,"opening":3}"#,
             br#"{"launcher":"open","opening":-3}"#,
             br#"{"launcher":"open","opening":3,"id":"org.a.A"}"#,
+            br#"{"launcher":"open","view":"all"}"#,
+            br#"{"launcher":"drawn"}"#,
+            br#"{"launcher":"open","n":4}"#,
         ] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }

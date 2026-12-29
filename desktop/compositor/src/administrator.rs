@@ -446,6 +446,7 @@ impl Comp {
         if !self.typing.is_going_on {
             self.typing_settles();
         }
+        self.release_comes();
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let Some(stand) = &mut self.asking.stand else { return };
