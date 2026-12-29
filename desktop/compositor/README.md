@@ -909,6 +909,11 @@ shares no build with the renderer.
     at once. Its standard error goes to the compositor's log a line at a time, at most 1000 a
     second, and is read a part a turn. The windows and the
     other shell processes are not touched at any step.
+  - **One that writes its core is not killed** (T2615, `src/dumping.rs`; step `core_left`). That takes seconds for
+    a large program, which is silent meanwhile, and a kill would cut the core short. Where one is to be ended and
+    its status says `CoreDumping: 1`, its connections are closed, the next one starts at once beside it, and the
+    helpers that it feeds are ended, so that their names on the bus are free. It is killed after 30 s. As the
+    compositor leaves, such a one is left to the system.
   - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
     keep out of where its bar was, a window maximized in the gap fills only what is left, and
     nothing moves when it comes back. A held zone is released when a surface of the same
