@@ -88,7 +88,9 @@ def units(key="only what may run"):
     say(key, r.returncode == 0 and "rouge-installer.socket" in active and not others,
         f"{len(active)} units active; not in the list: {others}")
     heard = [l.split() for l in sh("ss", "-lxtuHp").stdout.splitlines()]
-    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/")
+    # The screen's own Wayland socket, in its user's folder (T2512).
+    uid = sh("id", "-u", "rouge-setup").stdout.strip()
+    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/", f"/run/user/{uid}/wayland-")
 
     def fine(kind, at):
         if not kind.startswith("u_"):
