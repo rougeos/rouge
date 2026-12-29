@@ -1,4 +1,4 @@
-"""Exercise Settings in Kit's headless Linux session, with a disposable account for T2446."""
+"""Exercise Settings in Kit's headless Linux session with a disposable account and app permissions."""
 from base64 import b64encode
 import json
 import os
@@ -263,6 +263,66 @@ def controller_states(logs):
     return [line[len(prefix):] for line in logs.splitlines() if line.startswith(prefix)]
 
 
+def identity_checks(home, listener):
+    home.mkdir(mode=0o700)
+    reply = home / "identity-reply"
+    reply.touch()
+    app = launch(home, desktop=True, accounts_socket=listener.getsockname())
+    prefix = "settings-identity-org.example."
+    browser, calendar, mail = prefix + "Browser-switch", prefix + "Calendar-switch", prefix + "Mail-choice"
+
+    def controls(phase, *, allowed, saving):
+        status = "settings-identity-saving-label"
+
+        def matches():
+            tree = app.tree()
+            for item, checked in ((browser, True), (calendar, allowed), (mail, None)):
+                control = find(tree, item)
+                if not control or ("disabled" in control.get("states", [])) != saving:
+                    return False
+                if checked is not None and (control.get("role") != "switch"
+                                            or ("checked" in control.get("states", [])) != checked):
+                    return False
+            notice = find(tree, status)
+            if not saving:
+                return not notice
+            return (notice and notice.get("role") == "status" and notice.get("label") == "Saving…"
+                    and "live-polite" in notice.get("states", []))
+
+        check("settings.identity." + phase, wait_for(matches),
+              {item: node(app, item).get("states") for item in (browser, calendar, mail, status)})
+
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        click(app, "settings-area-permissions")
+        expect(app, "identity.title", "title", "App Permissions")
+        expect(app, "identity.section", "identity", "Ask you to confirm it’s you")
+        expect(app, "identity.pending", "identity-org.example.Files-value", "Ask on Next Open")
+        expect(app, "identity.unavailable", "identity-org.example.Notes-value", "Unavailable")
+        extra = [name for name in ("Files", "Mail", "Notes") if node(app, prefix + name + "-switch")]
+        check("settings.identity.no-switch", not extra, extra)
+        controls("initial", allowed=False, saving=False)
+        capture(app, "permissions")
+        app.inspect.call("resize", width=720, height=480)
+        check("settings.identity.minimum", wait_for(lambda: app.inspect.call("layout")["window"] == [720, 480]),
+              app.inspect.call("layout")["window"])
+        capture(app, "permissions-small")
+
+        app.action(browser, "focus")
+        key("Tab")
+        check("settings.identity.tab", wait_for(lambda: "focused" in node(app, calendar).get("states", [])),
+              node(app, calendar).get("states"))
+        key("space")
+        controls("saving", allowed=False, saving=True)
+        capture(app, "permissions-saving")
+        reply.write_text("saved")
+        controls("saved", allowed=True, saving=False)
+    finally:
+        app.stop()
+
+
 def password(home, listener):
     # A fresh window database. Only this visit can have saved the Password page in it.
     home.mkdir(mode=0o700)
@@ -407,4 +467,5 @@ if __name__ == "__main__":
             listener.listen()
             listener.settimeout(6)
             password(Path(root) / "account", listener)
+            identity_checks(Path(root) / "permissions", listener)
     sys.exit(len(failures))

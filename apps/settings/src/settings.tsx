@@ -8,12 +8,13 @@ import {
 import { t, Tr } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { Accounts, AccountsService, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
+import type { Accounts, AccountsService, AnswersService, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
 import type { Bluetooth } from "@rouge-kit/system/bluetooth";
 import { AreaTile } from "./areaTile.tsx";
 import { BluetoothPage } from "./bluetoothPage.tsx";
 import { KeyboardPage } from "./keyboardPage.tsx";
 import { PasswordPage } from "./passwordPage.tsx";
+import { PermissionsPage } from "./permissionsPage.tsx";
 import { PowerPage } from "./powerPage.tsx";
 import { SoundPage } from "./soundPage.tsx";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
@@ -49,6 +50,7 @@ export interface SettingsProps {
   readonly sleep: ServiceAddress;
   readonly accounts: Accounts;
   readonly accountsService: Pick<AccountsService, "setPassword">;
+  readonly answersService: Pick<AnswersService, "save">;
   readonly network: Network;
   readonly bluetooth: Bluetooth;
   readonly keyboardSettings: typeof keyboard.settings;
@@ -157,7 +159,7 @@ const Page = tiwi(Column)`
 //
 
 export const Settings: FC<SettingsProps> = props => {
-  const { saved, output, sleep, accounts, accountsService, network, bluetooth, keyboardSettings } = props;
+  const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth, keyboardSettings } = props;
   const [query, setQuery] = useState("");
   const clearSearch = useCallback(() => setQuery(""), []);
   const { size, area, open, keep } = useSettingsWindow(saved, clearSearch);
@@ -174,6 +176,7 @@ export const Settings: FC<SettingsProps> = props => {
     bluetooth: { name: t`Bluetooth`, terms: [t`Devices`, t`Paired Devices`] },
     keyboard: { name: t`Keyboard`, terms: [t`Layout`, t`Typing`, t`Input Methods`, t`Language`] },
     password: { name: t`Password`, terms: [t`Change My Password`, t`Change Password`, t`Account`, t`Sign In`] },
+    permissions: { name: t`App Permissions`, terms: [t`Privacy`, t`Confirm Identity`, t`Ask you to confirm it’s you`] },
   };
   const title = areas[area].name;
   const term = query.trim().toLocaleLowerCase();
@@ -217,6 +220,7 @@ export const Settings: FC<SettingsProps> = props => {
                     {area === "wifi" && <WifiPage network={network} />}
                     {area === "bluetooth" && <BluetoothPage bluetooth={bluetooth} />}
                     {area === "keyboard" && <KeyboardPage accounts={accounts} keyboardSettings={keyboardSettings} />}
+                    {area === "permissions" && <PermissionsPage answersService={answersService} />}
                     {area === "password" && (
                       <PasswordPage status={change.status} isKnownToAdministrator={change.isKnownToAdministrator}
                         password={change.password} newPassword={change.newPassword} repeat={change.repeat}
