@@ -5,7 +5,7 @@ status: in-progress
 owner: t2452-slow-start
 area: os
 created: 2026-12-28
-updated: 2026-12-28T22:40Z
+updated: 2026-12-29T00:06Z
 parent: T1540
 ---
 
@@ -41,3 +41,4 @@ Asked for by Kit for the start without a black moment (T1631). The screen of a c
 - 2026-12-28T22:16Z Committed: the initramfs's service manager writes no status line. dracut run with the module places all the new files; boot checks next.
 - 2026-12-28T22:29Z Tried on a virtual machine with the new files in the initramfs: a failed start counts and restarts, four runs out of four where the check's condition held.
 - 2026-12-28T22:40Z Both other branches are merged and the source checks pass. Committed locally, waiting for the coordinator's reading before the push.
+- 2026-12-29T00:06Z The image with the slow start's word is built and its lint is green (run 52401185246). The two update groups that judge it run by hand (52413837357).

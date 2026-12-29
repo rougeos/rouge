@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T22:57Z
-blocked: Waiting for Kit build 67 with the Save refusals and the installed chooser trial on disposable NTFS media. The sidebar needs the T2032 review. Device removal and handoff still need T2035 and T2305.
+updated: 2026-12-29T00:25Z
+blocked: Waiting for the T2032 sidebar review, T2497 on main and an installed trial on disposable drives. Verify the fresh reading with another account, Save on NTFS with desktop 67 or later and chooser handoff with T2035 and T2305.
 parent: T117
 ---
 
@@ -302,3 +302,19 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T22:19Z Kit accepted the Files change into build 67. Compared the Files tree of kit/joint-67 at 69585ac61c with 1e7616ad3b and found it identical. Wait for the combined checks and then an installed image containing build 67 before testing the actual NTFS write.
 - 2026-12-28T22:57Z Kit 66 on main at a936014a4d reads hibernated as a distinct reason for read-only access. Checked the reader and test against T2467. OS demonstrated read and copy with a refused save on the test volume in a VM. The service is due on image 23.
   - The Files trial still needs the installed service, desktop 67’s Save changes and disposable NTFS media. T659 access iteration 8 stays separate and production stays disabled.
+- 2026-12-29T00:03Z Image 22 landed at 463cddb27f. For a connected drive, read the state file again before showing Safe to unplug. Match the current attachment, takingOut.now safe and the same since number. A closed volume alone proves nothing. Keep canRest off.
+  - Kit exposes changes through disks.state.observe. The explicit reader used inside Kit is not on the public disk interface. Check the supported way to refresh with Kit before wiring the sidebar. A completed eject has its own numbered result.
+  - The system can leave 16 MiB waiting to reach a slow drive and exempts some disks (T2323). Wait for fsync to succeed before calling a copy complete.
+- 2026-12-29T00:05Z Asked Kit and OS in T2035 whether a fresh subscription is sufficient when the sidebar first appears with a queued removal notice. The Files spec now distinguishes the connected drive’s latest safety reading from the result of an explicit eject.
+- 2026-12-29T00:07Z Kit confirmed that a second subscription cannot establish current safety. T2497 will check the attachment and since number against the file at display time. Until then, withhold the label for a connected disk without a confirmed eject. Keep explicit eject results separate.
+- 2026-12-29T00:07Z The Save refusals landed in 6010eb28d5 with desktop 67. The Files tree on main at d3b0f05777 exactly matches the reviewed 1e7616ad3b.
+  - Build 52405068224 passed the behavior and picture jobs on both architectures. Both unit jobs failed on the missing windowPictures entry in Kit’s report test. The entry is present on main and all four tests of the report passed there locally. Main run 52413410528 is separate.
+- 2026-12-29T00:07Z blocked: Waiting for T2032 review, Kit’s fresh disk check (T2497) and an installed image with desktop 67 for Save on disposable NTFS media. Verify removal and chooser handoff with T2035 and T2305.
+- 2026-12-29T00:21Z Kit published disks.isSafeNow(attachment, since) on kit/t2497-safe-now at f0285dd18a. All six changed files match desktop 68 at 3e45ed53c8. It reads the file again, matches the same attachment and requires safe with the same number. Keep watching disks.state for withdrawal.
+  - The example retains the last confirmed number in component state. Checking a switch away and back while the watcher is delayed before recommending the example. No change to the design preview or production.
+- 2026-12-29T00:22Z Reproduced a stale label in the T2497 example with React and a controlled isSafeNow reply. Confirmed A at 7, switched the same component to B at 8, then returned to A before a delayed watch changed. The old label appeared while the new check was pending and disappeared on false.
+  - A separate status component keyed by attachment and since stayed blank through the pending and false readings. Told Kit and recorded the case in the Files spec. Unmount the status on hiding, unknown state or a new opening. This checked the example only. T2032 is still a design preview.
+- 2026-12-29T00:22Z blocked: Waiting for the T2032 sidebar review, T2497 on main and an installed trial on disposable drives. Verify the fresh reading with another account, Save on NTFS with desktop 67 or later and chooser handoff with T2035 and T2305.
+- 2026-12-29T00:22Z Kit confirmed the example will use a newly mounted status component for each display. The disk reader itself needs no change for this case.
+- 2026-12-29T00:25Z Verified Kit’s revised T2497 example at 6fa9d40b41 using React with controlled disk replies. The published component and a reused component both kept the label hidden on returning to A, after a delayed yes for B and after a new no for A.
+  - Hiding the row, losing confirmation, opening a volume and changing the number each required a fresh yes. This resolves the example issue. The installed trial with real media remains open.

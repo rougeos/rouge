@@ -5,7 +5,7 @@ status: in-progress
 owner: t160-cursors
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T23:45Z
+updated: 2026-12-29T00:07Z
 parent: T780
 ---
 
@@ -52,3 +52,5 @@ So this is a change on the fork, with a move of the pin, and not a change of a c
 - 2026-12-28T23:04Z Accepted for the 68th (fork 59caf08a11, kit a3fadbd335). For whoever takes the class next: with fewer than three letters before the cut, the end could give some up.
 - 2026-12-28T23:45Z Correction: gh-52405085011 (arm64) and gh-52405108547 (x86_64), named as the proof of pin-2026-12-28h, ran the parts of the 67th's list: notices, questions, dock, paste-surfaces, wifi-question, several-surfaces, launcher, assistive, menus. They are green, and show that the pin builds and that those nine hold; they show nothing about this change, and the backend's tests did not run.
   - Its proof on the pin is gh-52410761618 (arm64) and gh-52410785553 (x86_64), with truncate-middle, truncate-fade, icon-grid, app-icons, table-columns, table-rows, place-keys, edge-fade and the backend's tests, not read yet, and the joint tree's whole run 52407135616.
+- 2026-12-29T00:06Z pin-2026-12-28h (T1603) with the right parts, green on both processors: gh-52410761618 (arm64), gh-52410785553 (x86_64). truncate-middle and seven other parts, and the backend's 142 tests.
+- 2026-12-29T00:07Z Pin h's own proof is read by the coordinator: green whole on both processors, truncate-middle 45 of 45. It is in the sixty-eighth's joint tree, and closes once that is on main.

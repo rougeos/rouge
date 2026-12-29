@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-24
-updated: 2026-12-28T23:48Z
+updated: 2026-12-29T00:06Z
 parent: T1308
 ---
 
@@ -82,3 +82,5 @@ Today an app that does not read is disconnected once a small buffer is full, and
 - 2026-12-28T23:48Z checked: After going on every app gets the present state (size, focus, screens) and is still there
 - 2026-12-28T23:48Z Items 2 and 4 are checked on what the step shows: real apps that are really stopped, and a stand-in for the base's guard. With the real guard on a computer that runs out of memory it has not been tried; that waits for the guard's own trial on the test PC.
   - Item 3 is the question itself (T2487).
+- 2026-12-29T00:06Z The guard's line held through 1,500 quick rounds of pauses and their end, on both renderers, pictures asked all the time (gh-52412527323, x86_64, 0c5e22a314).
+  - Asked by T2487's agent, whose check saw it closed once in six runs, with no log kept. Not reproduced.

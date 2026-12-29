@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-24
-updated: 2026-12-28T23:18Z
+updated: 2026-12-29T00:14Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ More parts mean more machines at once, and each pays for its own start. So measu
 
 ## Done when
 
-- [ ] Where the time of a part goes is measured on both processor types: the machine's packages, the build, each step, the clean-up
+- [x] Where the time of a part goes is measured on both processor types: the machine's packages, the build, each step, the clean-up
 - [ ] The verdict comes in about 8 minutes from the start, or the page says what stands in the way and what lifting it would cost
 - [ ] AGENTS.md, agents/ci.md and the workflow's page give the time that is measured then
 
@@ -68,3 +68,13 @@ More parts mean more machines at once, and each pays for its own start. So measu
   - Of the desktop's 5,870 s of steps on one processor type, 1,765 s are fixed sleeps and 1,341 s pauses between two looks.
   - 12 of 36 red framework runs had no red line of their own, only lines that were red on three branches or more.
   - Going: the joint tree's two runs, and four trials on hosted runners of checks run side by side on one machine (gh-52406643360, gh-52406654852, gh-52406666758, gh-52406678946).
+- 2026-12-29T00:14Z Measured on the joint tree of the 67th, and the table is with the coordinator (nothing changed yet).
+  - Desktop 52404589084: verdict at 937 s on arm64, 1,080 s on x86_64. A part is 25 s of set-up and 768 s of checks; the build before it 126 s and 262 s.
+  - Framework 52405068224: 2,031 s on arm64, 2,403 s on x86_64. The build 545 s, then behaviour-6 with 1,410 s of checks.
+  - A machine is waited for 5 s.
+  - The three changes that would save most:
+  - Desktop, four slices at once on a machine: tried in 32 slices, the longest group took 208 s on both processor types, the processors 15 to 45 % busy (gh-52411082914, gh-52411092494, gh-52411115193, gh-52411137577). One round only, and the step with the card's pictures cannot run there.
+  - Framework, the ten shards evened again: 436 s less, computed by shards.py and not run.
+  - Framework, a compiled renderer of the same pin taken from any branch of ours: 240 s less a run; 6 of the last 11 cold arm64 builds had one to take.
+  - Two or three framework shards at once are not ready: seven lines were red in company that are green in a whole run (gh-52411146359, gh-52411155940). A control of the two parts alone is going (gh-52415051292).
+- 2026-12-29T00:14Z checked: Where the time of a part goes is measured on both processor types: the machine's packages, the build, each step, the clean-up

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:55Z
+updated: 2026-12-29T00:07Z
 parent: T1485
 ---
 
@@ -93,3 +93,7 @@ First a canvas entry over made-up apps, in light and dark: two apps, twelve apps
   - The fault 'keyboard before the picture' was not seen: the check read one picture before it took the next, too slow for a short bare frame. Repaired, and with it the time until the question is seen, whose 1.25 s are mostly the check's own reading.
   - In the run with 'an order for the first unit only' the compositor's connection to the stand-in guard broke before that fault could matter. The cause is not known; the next job runs the check six times as it is and keeps the compositor's log.
   - The program's own check there has the same two red lines as before, both repaired since.
+- 2026-12-29T00:07Z gh-52410129870 (0d9a897edd, arm64): launcher.py 0 failures, memory.py 0 failures (19 lines), the tree's tests pass, four faults red for their reason.
+  - Ready after the start, medians of 12: before this change bar and launcher at 1959 ms; now bar at 1585, launcher at 1614.5. Why the program before is slower there is not explained.
+  - One line of the permission question's check is red there: questions.stands-again-with-the-next-program, the press 0.8 s after the card stood again was no answer. Not known yet whether it comes from this change; a job repeats it with both programs.
+  - The "guard's line that was closed" of gh-52408635401 was misread: it was the stand-in guard answering a second order that the fault (first unit only) never sends. Repeated with the stand-in alone. Nothing is wrong in the compositor there.

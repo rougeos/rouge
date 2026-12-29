@@ -5,7 +5,7 @@ status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-18
-updated: 2026-12-28T22:28Z
+updated: 2026-12-29T00:08Z
 ---
 
 ## Goal
@@ -44,3 +44,4 @@ For when the shell is built (D66); the design can come earlier.
 - 2026-12-28T22:18Z started
 - 2026-12-28T22:18Z Started on kit/T110-microphone from kit/joint-67: the reader first.
 - 2026-12-28T22:28Z Built on kit/T110-microphone (c8874a6503): the sign in the menu bar with its menu, its dot over a full-screen window, the locked screen's sign, canvas entry Desktop/Microphone, checks. Local types and Node checks pass. The behaviour and compositor checks run as a hosted job (gh-52399148155): not yet read.
+- 2026-12-29T00:08Z kit/T110-microphone: the sign, its menu, the dot and the locked screen's sign are built; kit/joint-68 is merged in (f89067d39c). gh-52408770571: 116 checks pass, the faults put back are seen red but for the 'no service' check, which was repaired and is being run again (gh-52412740414). The merged head is being run (gh-52414084542). Not seen on a screen.
