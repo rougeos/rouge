@@ -372,7 +372,7 @@ class FactsRead(unittest.TestCase):
 
 class SongsNumber(unittest.TestCase):
     """now-playing-guest.py's copy of what a request for a picture says (T882), against the two
-    examples given with the program's own (kit/system/artwork/src/song.rs, T677)."""
+    examples given with the program's own (desktop/system/artwork/src/song.rs, T677)."""
 
     def setUp(self):
         # It reads its user and app from its arguments.

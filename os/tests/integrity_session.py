@@ -2261,7 +2261,7 @@ def t_two_desktops():
         return now
 
     def button(px, w):
-        """The middle of the button for somebody else, beside the bar at the top right (kit/apps/lock/src/lockStatus.tsx): the bar is
+        """The middle of the button for somebody else, beside the bar at the top right (desktop/apps/lock/src/lockStatus.tsx): the bar is
         the first long stretch of light points there, the button's ring is 32 wide and 8 before it."""
         for x in range(w // 2, w - 24):
             if min(px[3 * (40 * w + x):3 * (40 * w + x + 24)]) > 0x90:
