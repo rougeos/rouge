@@ -21,7 +21,10 @@ Under our compositor, started by it, with a window maximized under the bar and o
   in the line; its bound is wide, as a shared runner's time proves little: under a second is
   held on the test PC;
 - the test build, its JavaScript thread ended: the process ends by itself, with status 1, and the
-  same follows.
+  same follows;
+- as it ships, while a program records (a stand-in of the permissions service): the orange dot is in the
+  screen's top right corner over a full-screen window, and not there without one, the bar having its sign
+  (T110: the compositor knows the dot by the name the program gives its surface).
 
 Our compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one that half prints UNJUDGED, except on arm64 in the
@@ -41,6 +44,7 @@ from kitapp import App, CLI, NODE, find, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from uses import FakeUses  # noqa: E402
 from shell import log_tail, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
 BUNDLE = os.path.join(SHELL, "dist", "app.mjs")
@@ -211,6 +215,72 @@ def back_on_ours(ends, bundle):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def recording_dot():
+    """The microphone's dot, from the program as it ships to the compositor's screen (T110)."""
+    work = tempfile.mkdtemp(prefix="kit-shell-", dir="/tmp")
+    name, width = "desktop", 1200
+    env = dict(os.environ, XDG_RUNTIME_DIR=work, KIT_SYSTEM_HELPER="/nonexistent")
+    env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    uses = FakeUses(work)
+    uses.tell([{"word": "microphone", "state": "open", "name": "recorder", "since": 5}])
+    log_path = os.path.join(work, "compositor.log")
+    log = open(log_path, "w")
+    comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{width}x800", "--scale", "1", "--renderer", "pixman", "--socket", name, "--control",
+                             "--no-shell-folders", "--wallpaper", "none", "--shell-reserving", f"{NODE} {CLI} start --app {SHELL} --bundle {BUNDLE}"],
+                            cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    ctl = os.path.join(work, name + ".control")
+    probe = os.path.join(os.path.dirname(COMPOSITOR), "probe-client")
+    if not os.path.exists(probe):
+        probe = os.path.join(os.path.dirname(COMPOSITOR), "examples", "probe-client")
+    app = None
+
+    def orange(x0, y0, x1, y1):
+        rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+        return sum(near(pixel(rows, x, y), (249, 115, 22), 30) for y in range(y0, y1) for x in range(x0, x1))
+
+    # The corner's 20 points, and the bar where its sign is, left of the clock.
+    dot = lambda: orange(width - 20, 0, width, 20)
+
+    def say(line):
+        app.stdin.write(line + "\n")
+        app.stdin.flush()
+        return app.stdout.readline()
+
+    try:
+        sign = wait_for(lambda: os.path.exists(ctl) and orange(width // 2, 0, width - 20, HEIGHT) > 100, 60, 0.3)
+        time.sleep(1)
+        before = dot()
+        app = subprocess.Popen([probe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=dict(env, WAYLAND_DISPLAY=name))
+        say("toplevel 300 200 1e1e1e")
+        say("frame 500")
+        say("fullscreen on")
+        say("frame 500")
+        full = wait_for(lambda: orange(width // 2, 0, width - 20, HEIGHT) == 0 and dot() > 20, 10, 0.2)
+        in_full = [dot(), orange(width // 2, 0, width - 20, HEIGHT)]
+        say("fullscreen off")
+        say("frame 500")
+        over = wait_for(lambda: dot() == 0 and orange(width // 2, 0, width - 20, HEIGHT) > 100, 10, 0.2)
+        check("program.the-recording-dot-only-over-a-full-screen-window", bool(sign) and before == 0 and bool(full) and bool(over),
+              {"sign in the bar": bool(sign), "orange in the corner before": before, "over a full screen (corner, bar)": in_full, "after it": [dot(), bool(over)]})
+    finally:
+        if app:
+            app.kill()
+            app.wait()
+        comp.send_signal(signal.SIGTERM)
+        try:
+            comp.wait(10)
+        except subprocess.TimeoutExpired:
+            comp.kill()
+        log.close()
+        uses.stop()
+        saved = os.path.join(KIT, "tests", "results", "desktop-program")
+        os.makedirs(saved, exist_ok=True)
+        shutil.copy(log_path, os.path.join(saved, "compositor-recording-dot.log"))
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     for bundle in (BUNDLE, FAULTS):
         if not os.path.exists(bundle):
@@ -220,6 +290,7 @@ def main():
     if os.access(COMPOSITOR, os.X_OK):
         back_on_ours("killed", BUNDLE)
         back_on_ours("thread", FAULTS)
+        recording_dot()
     elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
         check("program.ours.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
     else:

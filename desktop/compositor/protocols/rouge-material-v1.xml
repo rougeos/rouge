@@ -141,7 +141,9 @@
 
         so a part painted at half its strength is half the part at rest over
         half of what is behind, not blurred; where nothing is painted, nothing
-        is blurred. Pixels of the client's subsurfaces are not read.
+        is blurred. Pixels of the client's subsurfaces are not read. The
+        surface is a plain picture (not a single-pixel buffer) with no rounded
+        shape of its own (rouge_window_shape_v1): that would not cut the blur.
 
         An opacity of 0 is none, the default: the blur is whole in the
         rectangles. A fill (set_fill) is not drawn while there is a tint: the

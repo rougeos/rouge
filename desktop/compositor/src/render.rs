@@ -257,6 +257,8 @@ pub struct SceneInput<'a> {
     /// The surface of the program that draws the locked screen, over the cover
     /// (lock_program.rs).
     pub lock: Option<&'a LayerSurface>,
+    /// The question for an administrator, over all of the desktop (administrator.rs).
+    pub question: Option<crate::administrator::Drawn<'a>>,
     /// How the desktop is seen behind it, on the lock's move (lock_move.rs).
     pub moved: Option<crate::lock_move::Moved>,
     /// The black over it all while the screen is about to go dark (unused.rs).
@@ -316,6 +318,8 @@ macro_rules! scene_input {
         let is_bare = $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()).is_none();
         $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale(), is_bare, is_calm);
         $c.unused.prepare($c.reduced_motion);
+        let is_asked = $c.asking.surface(&$c.lock_program, &$c.screens[screen].output).is_some();
+        $c.lock.question_is_made(is_asked);
         $crate::render::SceneInput {
             space: &$c.space,
             away: None,
@@ -356,6 +360,7 @@ macro_rules! scene_input {
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
+            question: $c.asking.drawn(&$c.lock_program, &$c.screens[screen].output),
             moved: $c.lock.moved(),
             dim: $c.unused.dim().cloned(),
             early: $c.early.as_ref(),
@@ -1786,6 +1791,40 @@ where
     outer
 }
 
+/// How strong the black is behind a question for an administrator.
+const BEHIND_QUESTION: f32 = 0.3;
+
+/// The question for an administrator over a pass, front to back (administrator.rs): the pointer, which nothing
+/// comes over, what the program that draws the locked screen has there, and black over all of the desktop. It is a
+/// step of its own over a finished picture, so that one that is not for the screen can leave it out.
+fn asked<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let (Some(q), Some(px)) = (&s.question, pass_px(s)) else { return Vec::new() };
+    let scale = s.output.current_scale().fractional_scale();
+    let mut out = pointer(r, s, scale);
+    if let Some(l) = q.surface {
+        out.extend(whole_surface(r, l, scale, 1.0));
+    }
+    let color = smithay::backend::renderer::Color32F::from([0.0, 0.0, 0.0, 1.0]) * BEHIND_QUESTION;
+    let dim = SolidColorRenderElement::new(q.dim.clone(), Rectangle::from_size(px), CommitCounter::default(), color, Kind::Unspecified);
+    out.push(OutElems::Solid(dim));
+    out
+}
+
+/// A surface of the program that draws the locked screen, from the screen's corner on.
+fn whole_surface<R>(r: &mut R, l: &LayerSurface, scale: f64, strength: f32) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let app = App::of(l.wl_surface());
+    let drawn = l.render_elements::<AppSurface<R>>(r, Point::default(), Scale::from(scale), strength);
+    drawn.into_iter().map(|e| OutElems::Surface(Counted::new(app, e))).collect()
+}
+
 /// The lock's cover over a pass, front to back (lock.rs): what the program that
 /// draws the locked screen has there (lock_program.rs), and the padlock and the
 /// password's field on a plain color, in the output's own pixels. With the
@@ -1805,9 +1844,7 @@ where
     let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
     let scale = s.output.current_scale().fractional_scale();
     if let Some(l) = s.lock {
-        let app = App::of(l.wl_surface());
-        let drawn = l.render_elements::<AppSurface<R>>(r, Point::default(), Scale::from(scale), c.strength);
-        out.extend(drawn.into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+        out.extend(whole_surface(r, l, scale, c.strength));
     }
     for (buf, at) in c.pictures(px).filter(|_| s.lock.is_none() || c.is_whole()) {
         let points = at.size.to_f64().to_logical(scale).to_i32_ceil();
@@ -1847,11 +1884,15 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
+    let question = asked(r, s);
     if s.cover.is_none() && s.moved.is_none() {
-        return (cover(r, s), std::borrow::Cow::Borrowed(s));
+        let mut over = cover(r, s);
+        over.extend(question);
+        return (over, std::borrow::Cow::Borrowed(s));
     }
     let mut over = cursor(r, s, s.output.current_scale().fractional_scale());
     over.extend(cover(r, s));
+    over.extend(question);
     (over, std::borrow::Cow::Owned(SceneInput { pointer: None, ..s.clone() }))
 }
 
@@ -2227,8 +2268,17 @@ fn shrink_plan_of(output: &Output, scale: f64, max_side: i32) -> Result<Option<(
     Ok(Some((outer, plan)))
 }
 
-/// The pointer, at a scale.
+/// The pointer among the desktop, at a scale. It is over a question for an administrator (`asked`) while one stands.
 fn cursor<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if s.question.is_some() { Vec::new() } else { pointer(r, s, scale) }
+}
+
+/// The pointer, at a scale.
+fn pointer<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -2322,7 +2372,7 @@ where
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper
         .into_iter()
         .filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface())))
-        .filter(|l| s.front_full || l.namespace() != RECORDING_DOT)
+        .filter(|l| s.front_full || l.namespace().rsplit('.').next() != Some(RECORDING_DOT))
         .partition(|l| l.layer() == Layer::Overlay);
     // Under the question about the paused apps, which is over all others, the color that says so. On
     // every screen.
@@ -2541,7 +2591,8 @@ where
     }
 }
 
-/// The namespace of the shell's dot for a microphone in use (README.md, "The
+/// The name of the shell's surface that is its dot for a microphone in use: the
+/// last part of its namespace, which the app's id stands before (README.md, "The
 /// recording dot").
 const RECORDING_DOT: &str = "recording-dot";
 
@@ -3901,7 +3952,8 @@ impl Comp {
         for l in layer_map_for_output(&self.screens[screen].output).layers() {
             l.take_presentation_feedback(&mut fb, told, flags);
         }
-        if let Some(l) = self.lock_program.shown(&self.screens[screen].output, self.lock.stage()) {
+        let output = &self.screens[screen].output;
+        for l in self.lock_program.shown(output, self.lock.stage()).into_iter().chain(self.asking.surface(&self.lock_program, output)) {
             l.take_presentation_feedback(&mut fb, |_, _| Some(self.screens[screen].output.clone()), flags);
         }
         if let Some(i) = self.drag_icon() {

@@ -100,8 +100,10 @@
 // - For the piece that shows the dock (`dockSurface`, `dock = …`; T2390), the state line also says
 //   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
 //   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
-//   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
-//   called is private: no line of a log here has it. One that is minimized has `"minimized":true`, and
+//   says `{"bring":12}` for a press of the person's: that window comes forward. And `{"move":12}`: it comes
+//   forward and the pointer moves it, until the person puts it down (T2456). What a window is
+//   called is private: no line of a log here has it. One that is full screen has `"fullscreen":true`, the one
+//   that is moved so now `"moving":true`. One that is minimized has `"minimized":true`, and
 //   `"picture":[48,30]` where the compositor has a small picture of it, in pixels: the size alone (T2393). It says `{"dock":"look"}` too, as an app that could
 //   not open gets its mark: a dock that hides is shown for a few seconds.
 //
@@ -370,6 +372,9 @@ export interface ToldWindow {
   readonly isInFront: boolean;
   /** It is in the dock, and not on its desktop. */
   readonly isMinimized: boolean;
+  readonly isFullscreen: boolean;
+  /** The pointer and the arrow keys move it now (`moveWindow`). */
+  readonly isMoving: boolean;
   /** Of a minimized one: the width and height, in pixels, of the small picture that the compositor has of
    *  it and draws where the dock says (`WindowPicturePlace`, T2393). None: it has none. */
   readonly picture: readonly [number, number] | undefined;
@@ -807,9 +812,9 @@ function windowsOf(value: unknown): readonly ToldWindow[] | undefined {
     return undefined;
   }
   return value.flatMap((row: unknown) => {
-    const { window, id, program, title, front, minimized, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const { window, id, program, title, front, minimized, fullscreen, moving, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const app = typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined;
-    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, picture: sizeOf(picture) }] : [];
+    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, isFullscreen: fullscreen === true, isMoving: moving === true, picture: sizeOf(picture) }] : [];
   });
 }
 
@@ -1144,11 +1149,22 @@ export function watchWindows(listener: (windows: readonly ToldWindow[] | undefin
 /** Has a window come forward with the keyboard, and its desktop with it (`ToldWindow.window`), minimized
  *  or not: for a press of the person's on this program, each good for one. */
 export function bringWindow(window: number): void {
-  // (Anything else is no word to the compositor, which would hear nothing more of this program.)
-  if (toldWindows !== undefined && Number.isSafeInteger(window) && window >= 0) {
+  if (isWindowNumber(window)) {
     sayBack("a window could not be brought forward", { bring: window });
   }
 }
+
+/** Has a window come forward too, and the pointer move it with no button held: until a press or Return
+ *  puts it down, or Escape puts it back. Its app need not answer. By the same rules, and not for a window
+ *  that is minimized or full screen. */
+export function moveWindow(window: number): void {
+  if (isWindowNumber(window)) {
+    sayBack("a window could not be moved", { move: window });
+  }
+}
+
+/** Anything else is no word to the compositor, which would hear nothing more of this program. */
+const isWindowNumber = (window: number): boolean => toldWindows !== undefined && Number.isSafeInteger(window) && window >= 0;
 
 /** Has a dock that hides shown for a moment: there is something in it to be seen now. It is heard once in
  *  10 seconds, and not while a window covers the screen; for a dock that does not hide it is nothing. */
