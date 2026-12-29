@@ -2457,8 +2457,10 @@ What a client can and cannot do today:
     - A switch gives every app another keymap, with the layout in force. So no app is told which others the person
       has. It is one for the whole desktop, and not one for each window.
     - With a method on the account's own holds. So it does as a screen locks, until the person goes to another
-      there: the locked screen says which one is on, and has the layouts alone. While the cover is seen, which cannot say
-      it, the account's own holds again. After the way in, the one before is on again (step `lock_layouts`).
+      there: the locked screen says which one the keys have, and has the layouts alone. After a sleep or another
+      session, and with the cover on the main screen, which cannot say it, the account's own holds again. Control-Space
+      counts there while a password can be typed, on a screen that is lit; the key 한/영 does nothing. After the way
+      in, the one before is on again (step `lock_layouts`).
     - They are compiled as the file is read, on that thread. One that is no layout is passed over, with a line in
       the log, and the account's own is not there a second time.
     - With layouts alone in the list no method runs, and no app is offered text input for it.

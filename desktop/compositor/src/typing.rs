@@ -298,6 +298,8 @@ pub struct Typing {
     before_at_lock: Option<Arc<Keymap>>,
     /// Control has been held since the last switch.
     pub is_choosing: bool,
+    /// It lit a dark screen as it was pressed, and is held since.
+    pub has_lit: bool,
     /// Who is asked. It runs from the time that a method is in the list, on or not, so that a switch waits for
     /// nothing. None while one is on: it has just ended, or this session is not the one in front.
     pub asked_of: Option<AskedOf>,
@@ -514,9 +516,14 @@ impl Comp {
         self.typing.is_added = self.typing.first().is_some();
         self.typing.is_given_up = false;
         let layouts = self.typing.layouts();
-        self.typing.at_lock.take_if(|on| !layouts.contains(on));
+        let is_gone = self.typing.at_lock.take_if(|on| !layouts.contains(on)).is_some();
         let way = self.typing.way.take().filter(|way| self.typing.ways.contains(way));
         self.typing_is(way);
+        // What was typed at the lock was typed in that one.
+        if is_gone && !self.check.runs() {
+            self.password.wipe();
+            self.lock_field();
+        }
     }
 
     /// A key that switches (`switch_of`). The word is finished as it is shown; a sequence of dead keys goes on.
@@ -564,16 +571,27 @@ impl Comp {
         self.layout_is(listed);
     }
 
-    /// The screen has locked or opened, or the program that draws it is not seen, and nothing says which layout is
-    /// on. A password is typed in the account's own then, whatever the person was writing in.
+    /// The screen has locked or opened, the computer sleeps or another session comes in front, or the cover is where
+    /// the program would say which layout is on. A password is typed in the account's own then, whatever the person
+    /// was writing in.
     pub fn typing_at_lock_forgets(&mut self) {
-        (self.typing.at_lock, self.typing.before_at_lock) = (None, None);
+        let was = self.typing.at_lock.take();
+        (self.typing.before_at_lock, self.typing.is_choosing) = (None, false);
         self.typing_lays();
+        // (A picture that says the other is not shown again.)
+        if was.is_some() && self.lock.is_shut() {
+            self.lock_program_anew();
+        }
     }
 
-    /// Whether the keys that switch do so now: there is something to switch to, and on a locked screen it says so.
+    /// Whether the person may go to another now: there is one, and on a locked screen it is seen which is on and the
+    /// keys are the field's. Control that lit a dark screen has done that alone.
     pub fn typing_may_switch(&self) -> bool {
-        if self.lock.is_shut() { self.lock_program.is_seen() && !self.typing.layouts().is_empty() } else { self.typing.has_choice() }
+        if !self.lock.is_shut() {
+            return self.typing.has_choice();
+        }
+        let has_lit = self.typing.has_lit || self.unused.only_lights;
+        self.lock_program.has_field() && self.lock_program_is_free() && !has_lit && !self.typing.layouts().is_empty()
     }
 
     /// The person chose one on the locked screen, by its place in what `typing_at_lock` tells.
@@ -587,16 +605,23 @@ impl Comp {
         if to != typing.at_lock {
             typing.before_at_lock = typing.at_lock.clone();
         }
-        typing.at_lock = to;
+        (typing.at_lock, typing.is_choosing) = (to, false);
         self.typing_lays();
     }
 
-    /// For the locked screen: the layouts by their names, the account's own first, and which is on. None: there
-    /// is that one alone.
+    /// For the locked screen: the layouts by their names, the account's own first, and which of them the seat has,
+    /// whatever was asked of it. (As it opens, and open, that is the session's: the account's own is said.) None:
+    /// there is that one alone.
     pub fn typing_at_lock(&self) -> Option<serde_json::Value> {
         let layouts = self.typing.layouts();
-        let on = self.typing.at_lock.as_ref().and_then(|on| layouts.iter().position(|l| l == on)).map_or(0, |at| at + 1);
-        let names: Vec<&str> = std::iter::once(self.layouts.own()).chain(layouts.iter().map(|l| &**l)).map(|l| &*l.name).collect();
+        let mut all: Vec<_> = std::iter::once(self.layouts.own()).chain(layouts.iter().map(|l| &**l)).collect();
+        let has = if self.lock.is_shut() { self.layouts.has() } else { self.layouts.own() };
+        let on = all.iter().position(|l| l.names == has.names).unwrap_or(all.len());
+        // (It took none of these, and has one that is in the list no more. That can't be chosen.)
+        if on == all.len() {
+            all.push(has);
+        }
+        let names: Vec<&str> = all.iter().map(|l| &*l.name).collect();
         (names.len() > 1).then(|| serde_json::json!({"names": names, "on": on}))
     }
 

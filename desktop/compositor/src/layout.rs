@@ -153,9 +153,9 @@ impl Layouts {
         }
     }
 
-    /// What the keyboard's data calls the one that is typed with now.
-    pub fn name(&self) -> &str {
-        &self.has.name
+    /// The one that is typed with now.
+    pub fn has(&self) -> &Keymap {
+        &self.has
     }
 
     /// The account's own, or the computer's where it has none.
@@ -539,12 +539,11 @@ impl Comp {
         self.typing_list_settles();
     }
 
-    /// That one of the person's list holds from now, or the account's own again.
+    /// That one of the person's list holds from now, or the account's own again. (Also the same as before: the seat
+    /// may not have taken it.)
     pub fn layout_is(&mut self, listed: Option<Arc<Keymap>>) {
-        if listed != self.layouts.listed {
-            self.layouts.listed = listed;
-            self.keymap_take();
-        }
+        self.layouts.listed = listed;
+        self.keymap_take();
     }
 
     /// The seat types with what holds now. Every client is sent its keymap, and what

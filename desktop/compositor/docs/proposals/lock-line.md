@@ -120,7 +120,8 @@ and `failed` until the next key, or for 10 s. Nothing says which network, and no
 
 `layouts` is there for a person with several keyboard layouts (T2485), in every state, at rest too:
 `{"names":["English (US)","French"],"on":1}`. The account's own is the first, and `on` is the place of the one that is
-typed with, whose name `layout` has too. No typing method is among them.
+typed with, whose name `layout` has too. No typing method is among them. (Where the keyboard could be given none of
+these, the one that it has is the last, and choosing it does nothing.)
 
 ## What it says
 
@@ -132,7 +133,7 @@ typed with, whose name `layout` has too. No typing method is among them.
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else, and while it rests or a password is checked, it is answered with `closed`. After one that comes while it rests it is told a state anew, and is at rest once it has drawn that: the menu may be on the picture before |
 | `{"start":"restart"}` | One of the list above. After a press on it, once for each press, not while a password is checked, and never at the sign-in screen, which has no desktop to do it. Sleep goes on at once, and the others have the question first |
 | `{"join":"7f3a90c2"}` | A saved network, by the network service's id for it: 1 to 64 letters and digits, and anything else ends the program. As `start`, and 5 s after the last one at the earliest. (One with no password is joined only while the computer is on no network: lock-and-sign-in.md, section 8) |
-| `{"layout":0}` | The keyboard layout to type with, by its place in the state's `layouts`; one that is not there does nothing. As `start`. It holds until the way in, or until the cover is seen in the program's place |
+| `{"layout":0}` | The keyboard layout to type with, by its place in the state's `layouts`; one that is not there does nothing, and none does before a state with these `layouts` is drawn. As `start`. It holds until the way in, a sleep or another session, or until the cover is seen on the main screen |
 | `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it that began when the question was drawn |
 | `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 

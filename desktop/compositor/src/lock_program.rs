@@ -51,9 +51,10 @@
 //!   question that then stands in its state. That question has the arrows, Tab and Return as a menu has, once its
 //!   picture is here. A press that began before that is no yes to it, and those keys are nobody's until then.
 //! - **With several keyboard layouts** (T2485) its state has `"layouts":{"names":["English (US)","French"],"on":1}`,
-//!   and `{"layout":0}`, after a press, goes to one by its place there, as Control-Space goes to the next. A lock
-//!   begins with the account's own, the first, and it holds whenever this program is not seen: the cover does not
-//!   say which is on. No typing method is among them.
+//!   and `{"layout":0}`, after a press, goes to one by its place there, as Control-Space goes to the next. A place
+//!   counts once it has drawn that list. A lock begins with the account's own, the first, and so it does again after a
+//!   sleep or another session, and once the cover is where it has the field: that does not say which is on. No typing
+//!   method is among them.
 //! - **None of the three stays** (a menu, the bar, the question) once a password is checked, somebody else is
 //!   asked for or the screen goes dark: `Comp::lock_program_is_free`.
 //! - **Each key it is told of** is a state too, with one more in `keys`, which it answers as any other.
@@ -292,6 +293,8 @@ struct Line {
     rest: u64,
     /// The first state with whoever is chosen now at the sign-in screen.
     whose: u64,
+    /// The first with the keyboard layouts that there are now.
+    lists: u64,
     /// When it was told that.
     told_at: Option<Instant>,
     /// The states it is to draw and has not, the oldest first, and when it was told each. (Of a few
@@ -366,8 +369,8 @@ pub struct LockProgram {
     escapes: [Option<Instant>; 2],
     clock: Option<RegistrationToken>,
     /// The screens it was seen on at the end of the last turn, a bit for each,
-    /// and the lock's stage then.
-    seen: Option<(u8, Stage)>,
+    /// whether the one with the field was among them, and the lock's stage then.
+    seen: Option<(u8, bool, Stage)>,
     /// `STARTS`, shorter for the check.
     pub starts: Duration,
 }
@@ -442,7 +445,12 @@ impl LockProgram {
 
     /// Whether it is on any screen.
     pub fn is_seen(&self) -> bool {
-        self.seen.is_some_and(|(screens, _)| screens != 0)
+        self.seen.is_some_and(|(screens, ..)| screens != 0)
+    }
+
+    /// And on the one with the field.
+    pub fn has_field(&self) -> bool {
+        self.seen.is_some_and(|(_, has_field, _)| has_field)
     }
 
     /// Its surfaces, seen or not, with their outputs.
@@ -588,11 +596,16 @@ impl LockProgram {
     pub fn report(&self) -> serde_json::Value {
         let l = self.line.as_ref();
         json!({
-            "runs": l.is_some(), "shown": self.seen.map_or(0, |(screens, _)| screens.count_ones()), "surfaces": self.surfaces.len(),
+            "runs": l.is_some(), "shown": self.seen.map_or(0, |(screens, ..)| screens.count_ones()), "surfaces": self.surfaces.len(),
             "opaque": self.surfaces.iter().filter(|(o, l)| is_opaque(o, l)).count(),
             "told": l.map(|l| l.n), "drawn": l.map(|l| l.drawn), "late": self.late.is_some(), "aside": self.is_aside, "away": self.is_put_away, "menu": self.has_menu, "bar": self.has_bar,
         })
     }
+}
+
+/// The names of the layouts in what `typing_at_lock` tells.
+fn names_in(layouts: &Option<serde_json::Value>) -> Option<&serde_json::Value> {
+    layouts.as_ref().map(|l| &l["names"])
 }
 
 /// The name of a key that a menu, the bar or the question has, as the program is told it. (Of Escape it is told
@@ -628,7 +641,7 @@ impl Comp {
             tracing::warn!("what the program that draws the locked screen says cannot be read ({e}): the cover is shown");
             return;
         }
-        self.lock_program.line = Some(Line { stream, generation, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, told_at: None, waits: VecDeque::new() });
+        self.lock_program.line = Some(Line { stream, generation, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, lists: 0, told_at: None, waits: VecDeque::new() });
         self.lock_program.send(&json!({"lock": VERSION}));
     }
 
@@ -683,7 +696,7 @@ impl Comp {
                     }
                 }
                 Say::Layout(place) => {
-                    if self.lock_program_may_ask().is_some() && self.lock_program_is_free() {
+                    if self.lock_program_may_ask().is_some() && self.typing_may_switch() && self.lock_program_has_list() {
                         self.typing_at_lock_is(place);
                     }
                 }
@@ -728,6 +741,12 @@ impl Comp {
     pub fn lock_program_is_free(&self) -> bool {
         let is_lit = self.lock.is_shut() && !self.lock.rests() && !self.unused.rests();
         is_lit && self.between.takes_keys() && !self.between.changes() && !self.check.runs()
+    }
+
+    /// Whether it has drawn the keyboard layouts that there are now: a place in another list is not one in this.
+    fn lock_program_has_list(&self) -> bool {
+        let now = self.typing_at_lock();
+        self.lock_program.line.as_ref().is_some_and(|l| l.said >= l.lists && l.told.as_ref().is_some_and(|t| names_in(&t.layouts) == names_in(&now)))
     }
 
     fn lock_program_folds(&mut self) {
@@ -778,11 +797,16 @@ impl Comp {
         let stage = self.lock.stage();
         let is_on = |s: &ScreenId| self.lock_program.shown(&self.screens[*s].output, stage).is_some();
         let seen = self.screens.ids().filter(is_on).fold(0, |on, s| on | s.bit());
-        if self.lock_program.seen.replace((seen, stage)) == Some((seen, stage)) {
+        let now = (seen, seen & self.lock_program_main().bit() != 0, stage);
+        if self.lock_program.seen.replace(now) == Some(now) {
             return;
         }
-        if self.lock.is_shut() && seen == 0 {
+        if self.lock.is_shut() && !self.lock_program.has_field() {
             self.typing_at_lock_forgets();
+            // (Now: what it says of the state before may be heard first in the next turn.)
+            self.lock_program_tell();
+        }
+        if self.lock.is_shut() && seen == 0 {
             self.lock_program_folds();
             self.lock_program_leaves();
         }
@@ -846,6 +870,9 @@ impl Comp {
         if l.told.as_ref().is_some_and(|t| whose(t) != whose(&now)) {
             l.whose = l.n;
         }
+        if l.told.as_ref().is_some_and(|t| names_in(&t.layouts) != names_in(&now.layouts)) {
+            l.lists = l.n;
+        }
         // Something is typed for somebody whom its picture does not show yet: the cover does, until it does.
         if now.typed > 0 && l.drawn < l.whose {
             l.fresh = l.fresh.max(l.whose);
@@ -883,13 +910,13 @@ impl Comp {
             Some(Sign::Wait) => "wait",
             Some(Sign::Cannot) => "cannot",
         };
-        let (layout, layouts) = (self.layouts.name().to_owned(), self.typing_at_lock());
+        let (layout, layouts) = (self.layouts.has().name.clone(), self.typing_at_lock());
         // As it opens the keys are the apps' already: it hears no more of them.
         let last = self.lock_program.line.as_ref().and_then(|l| l.told.as_ref());
         let (is_caps, layout, layouts) = match last {
             _ if stage != Stage::Opening => (self.seat.get_keyboard().unwrap().modifier_state().caps_lock, layout, layouts),
             Some(told) => (told.is_caps, told.layout.clone(), told.layouts.clone()),
-            None => (false, layout, layouts),
+            None => (false, self.layouts.own().name.clone(), layouts),
         };
         let rests = self.lock.rests() || self.unused.rests();
         let way = self.between.speaks().then(|| Way {
@@ -1208,7 +1235,7 @@ mod tests {
     /// One with a line, whose other end is given.
     fn program() -> (LockProgram, UnixStream) {
         let (stream, theirs) = UnixStream::pair().unwrap();
-        let line = Line { stream, generation: 1, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, told_at: None, waits: VecDeque::new() };
+        let line = Line { stream, generation: 1, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, lists: 0, told_at: None, waits: VecDeque::new() };
         (LockProgram { line: Some(line), ..Default::default() }, theirs)
     }
 
@@ -1281,7 +1308,7 @@ mod tests {
         let (mut p, mut theirs) = program();
         p.bar_opens();
         assert!(!p.has_bar, "not while the cover is seen");
-        p.seen = Some((1, Stage::Locked));
+        p.seen = Some((1, true, Stage::Locked));
         p.bar_opens();
         assert!(press(&mut p, keysyms::KEY_Tab) && press(&mut p, keysyms::KEY_Right) && press(&mut p, keysyms::KEY_ISO_Left_Tab));
         assert_eq!(told(&mut theirs), "{\"key\":\"tab\"}\n{\"key\":\"right\"}\n{\"key\":\"backtab\"}\n");

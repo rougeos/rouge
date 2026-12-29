@@ -2165,8 +2165,10 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
-            } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| is_locked && data.typing_may_switch()) {
-                turns = Some(is_held);
+            } else if is_locked && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
+                // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
+                data.lock_program.any_key(None);
+                turns = Some(true);
                 KeyFate::Locked
             } else if is_locked {
                 let one = [keysym.modified_sym()];
@@ -2330,6 +2332,7 @@ impl Comp {
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
         self.typing.is_choosing &= held.ctrl;
+        self.typing.has_lit = held.ctrl && (self.typing.has_lit || self.unused.only_lights);
         // (A window held by a dialog is not closed, as by its button.)
         if let Some(w) = closes
             && self.holder(&w).is_none()
