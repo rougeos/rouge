@@ -377,7 +377,12 @@ def checks(n):
     n.keep("banners-critical")
     n.power(State=1, WarningLevel=1)
     check("notices.power-takes-the-battery-notice-down", bool(wait_for(lambda: not n.banners("battery"), 5)), {"banners": [b["id"] for b in n.banners()]})
+    # The other has moved up, and the surface is as high as the two were until then.
+    tall = lambda: next(iter(n.nodes("banners")), {}).get("bounds", [0] * 4)[3]
     x, y, w, h = n.card_on_screen(n.banners("spaceOut")[0])
+    d.app.idle(10, "banners")
+    is_shorter = wait_for(lambda: tall() == h + 24, 3)
+    check("notices.the-surface-gets-shorter-once-one-has-left", bool(is_shorter), {"surface": tall(), "card": h})
     card = lambda: ask(d.ctl, {"cmd": "picture", "rect": [x, y, w, h]})["png"]
     n.space(free=50_000_000_000)
     is_down, leaving = bool(wait_for(lambda: not n.banners(), 5, 0.002)), []
@@ -393,7 +398,7 @@ def checks(n):
     for png in dict.fromkeys(leaving):
         rows = png_rows(png, h)
         ends.append((seen(rows, 6), seen(rows, h - 7)))
-    check("notices.the-last-one-leaves-whole", any(top > 24 for top, _ in ends) and all(foot > 4 for top, foot in ends if top > 24), {"head, foot": ends, "pictures": len(leaving)})
+    check("notices.the-last-one-leaves-whole", any(top > 24 for top, _ in ends) and all(foot > top / 2 for top, foot in ends if top > 24), {"head, foot": ends, "pictures": len(leaving)})
 
     # From the moment it leaves, a press where it was reaches what is under it: a window's title bar.
     n.title_bar_twice(n.windows()[0]["x"] + n.windows()[0]["width"] // 2)
