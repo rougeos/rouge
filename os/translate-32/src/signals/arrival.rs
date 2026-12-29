@@ -1,11 +1,14 @@
 //! Where a signal finds the thread, and what is done then.
 use super::frames::{enter_handler, About};
+use super::pending::{self, SLOT};
 use super::segment_load::{load_segment, lost_segment};
 use core::sync::atomic::Ordering;
 
-use super::{set_default, set_mask, BUS, DEFAULT, FPE, IGNORE, ILL, MEANWHILE, SEGV, SET, SYS};
+use super::{
+    bit, set_default, set_mask, Action, BUS, DEFAULT, FPE, IGNORE, ILL, MEANWHILE, OPEN, SEGV, SET, SYS,
+};
 use crate::border::crossing::Doing;
-use crate::border::processor::{self};
+use crate::border::processor::{self, CODE_SEGMENT};
 use crate::border::signal_entry::{go_back_again, go_on_to_answer, FrameState};
 use crate::border::start::give_up;
 use crate::border::thread::{Thread, WaitingSignal, NO_VECTORS};
@@ -59,10 +62,24 @@ pub fn arrived_in_program(
         return;
     }
     let action = thread.actions.get().of(signal);
-    if !action.has_handler() {
-        // Only the three that are always caught come here without a handler.
+    let is_held = thread.believed_held.get() & bit(signal) != 0;
+    // A fault cannot be held back or ignored, and only the three that are always caught come here
+    // without a handler.
+    if !action.has_handler() || is_held {
         die_of(thread, signal);
     }
+    into_handler(thread, signal, action, info, context, state);
+}
+
+/// Changes the kernel's frame so that the entry returns into the program's handler.
+fn into_handler(
+    thread: &'static Thread,
+    signal: i32,
+    action: Action,
+    info: &SignalInfo64,
+    context: &mut Context64,
+    state: FrameState,
+) {
     take_registers(thread, context);
     let about = About {
         held: context.mask,
@@ -90,35 +107,102 @@ pub fn arrived_in_translator(
         give_up("a fault of the translator's own");
     }
     let action = thread.actions.get().of(signal);
-    if doing == Doing::GoingBack {
-        // All of the program's registers lie in its `Thread`, and its state is in the units already.
-        let about = About { held: context.mask, ..About::NOTHING };
-        context.mask = enter_handler(thread, signal, action, info, about, state.bytes());
-        state.clean();
-        thread.vectors.set(NO_VECTORS);
-        go_back_again(context);
+    if action.handler == IGNORE {
         return;
     }
+    if doing == Doing::GoingBack {
+        return instead_of_going_back(thread, signal, action, info, context, state);
+    }
     thread.waiting_signal.set(WaitingSignal { info: *info, action, mask: context.mask });
-    thread.waiting.store(signal, Ordering::Relaxed);
+    thread.waiting.fetch_or(SLOT, Ordering::Relaxed);
     context.mask = MEANWHILE;
     if let Doing::AboutToAsk(interrupted) = doing {
         context.registers.rip = interrupted as u64;
     }
 }
 
-/// The program would go on now, and a signal waits.
-pub fn deliver_waiting(thread: &'static Thread) {
-    let WaitingSignal { info, action, mask } = thread.waiting_signal.get();
-    let signal = thread.waiting.swap(0, Ordering::Relaxed);
-    if action.handler == IGNORE {
-        return set_mask(thread, mask);
+/// All of the program's registers lie in its `Thread`, and its state is in the units already.
+fn instead_of_going_back(
+    thread: &'static Thread,
+    signal: i32,
+    action: Action,
+    info: &SignalInfo64,
+    context: &mut Context64,
+    state: FrameState,
+) {
+    let about = About { held: context.mask, ..About::NOTHING };
+    context.mask = enter_handler(thread, signal, action, info, about, state.bytes());
+    state.clean();
+    thread.vectors.set(NO_VECTORS);
+    go_back_again(context);
+}
+
+/// One of the three that are never held back, and that somebody sent: not a fault, and no request
+/// handed back.
+pub fn is_sent(signal: i32, info: &SignalInfo64) -> bool {
+    bit(signal) & OPEN != 0 && info.code <= 0
+}
+
+/// Such a one, wherever it finds the thread. What the kernel would do with it is done here.
+pub fn arrived_sent(
+    thread: &'static Thread,
+    signal: i32,
+    info: &SignalInfo64,
+    context: &mut Context64,
+    state: FrameState,
+    doing: Doing,
+) {
+    let action = thread.actions.get().of(signal);
+    if thread.believed_held.get() & bit(signal) == 0 {
+        if action.handler == IGNORE {
+            return;
+        }
+        // In the translator it waits, whatever is done with it: the program's end needs locks that this
+        // thread may hold just now.
+        if context.registers.cs == CODE_SEGMENT {
+            return into_handler(thread, signal, action, info, context, state);
+        }
+        if doing == Doing::GoingBack {
+            return instead_of_going_back(thread, signal, action, info, context, state);
+        }
     }
-    let about = About { held: mask, ..About::NOTHING };
+    pending::keep(thread, info);
+    if let (Doing::AboutToAsk(interrupted), true) = (doing, thread.waiting.load(Ordering::Relaxed) != 0) {
+        context.registers.rip = interrupted as u64;
+    }
+}
+
+/// The program would go on now, and a signal waits. One is delivered; the crossing asks again.
+pub fn deliver_waiting(thread: &'static Thread) {
+    let mut before = 0u64;
+    let _ = own!(n::RT_SIGPROCMASK, SET, &MEANWHILE, &mut before, 8u32);
+    let has_slot = thread.waiting.load(Ordering::Relaxed) & SLOT != 0;
+    let slot = thread.waiting_signal.get();
+    let held = if has_slot { slot.mask } else { before };
+    let mask = match pending::take(thread) {
+        Some(info) => {
+            let action = thread.actions.get().of(info.signal);
+            deliver(thread, action, &info, held)
+        }
+        None if has_slot => {
+            thread.waiting.fetch_and(!SLOT, Ordering::Relaxed);
+            deliver(thread, slot.action, &slot.info, held)
+        }
+        None => held,
+    };
+    set_mask(thread, mask);
+}
+
+/// Into the handler from the translator; answers what is to be held back from now on.
+fn deliver(thread: &'static Thread, action: Action, info: &SignalInfo64, held: u64) -> u64 {
+    if action.handler == IGNORE {
+        return held;
+    }
+    let about = About { held, ..About::NOTHING };
     let state = processor::save_state(thread);
-    let mask = enter_handler(thread, signal, action, &info, about, state);
+    let mask = enter_handler(thread, info.signal, action, info, about, state);
     processor::fresh_state(thread);
-    let _ = own!(n::RT_SIGPROCMASK, SET, &mask, 0u32, 8u32);
+    mask
 }
 
 fn take_registers(thread: &Thread, context: &Context64) {

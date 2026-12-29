@@ -16,22 +16,25 @@ use crate::border::plain::Plain;
 use crate::border::signal_entry::catch;
 use crate::border::start::give_up;
 use crate::border::thread::{Thread, WaitingSignal};
-use crate::errno::{Answer, Errno, ASK_AGAIN, EINVAL};
+use crate::errno::{Answer, Errno, EINVAL};
 use crate::layouts::signals::Action64;
 use crate::numbers as n;
 use crate::{ask, own};
 
 mod arrival;
 mod frames;
+mod pending;
 mod segment_load;
 #[cfg(test)]
 mod tests;
 mod told;
 
 pub use arrival::{
-    arrived_in_program, arrived_in_translator, deliver_waiting, die_of, is_fault, is_handed_back,
+    arrived_in_program, arrived_in_translator, arrived_sent, deliver_waiting, die_of, is_fault,
+    is_handed_back, is_sent,
 };
 pub use frames::{leave_handler, set_alternate_stack, stack_for_program};
+pub use pending::{forget_kept, kept_set, take_kept};
 pub use segment_load::{load_registers, segments};
 pub use told::{info_for_program, info_from_program};
 
@@ -223,7 +226,9 @@ fn tell_kernel(signal: i32, action: Action) -> Answer {
         return catch(signal, flags as u64, MEANWHILE);
     }
     if bit(signal) & OPEN != 0 {
-        return Ok(0);
+        // Caught all the same. A request that one of these breaks off starts again: the program
+        // may never hear of it.
+        return catch(signal, ASK_AGAIN_AFTER as u64, MEANWHILE);
     }
     set_default(signal, action.handler, action.flags & (NO_ZOMBIES | NO_STOPS))
 }
@@ -236,7 +241,7 @@ fn set_default(signal: i32, handler: u32, flags: u32) -> Answer {
 /// Before the program's first instruction.
 pub fn begin() {
     for signal in [SEGV, BUS, SYS] {
-        if catch(signal, 0, MEANWHILE).is_err() {
+        if catch(signal, ASK_AGAIN_AFTER as u64, MEANWHILE).is_err() {
             give_up("signals cannot be caught");
         }
     }
@@ -252,13 +257,17 @@ pub fn begin_thread(thread: &'static Thread) {
 
 // --- Which signals are held back -------------------------------------------------------------------------
 
-/// While a signal waits all others are held back, and what the program wants held back is kept with the
-/// one that waits: its handler's end brings it into force.
+/// While a signal of the kernel's waits, all others are held back, and what the program wants held back
+/// is kept with the one that waits: its handler's end brings it into force.
 pub fn set_mask(thread: &Thread, mask: u64) {
     let mask = mask & !OPEN;
-    if ask!(thread, n::RT_SIGPROCMASK, SET, &mask, 0u32, 8u32) == Err(ASK_AGAIN) {
+    // From here on none of them can come to wait.
+    let _ = own!(n::RT_SIGPROCMASK, SET, &MEANWHILE, 0u32, 8u32);
+    if thread.waiting.load(Ordering::Relaxed) & pending::SLOT != 0 {
         let waiting = thread.waiting_signal.get();
         thread.waiting_signal.set(WaitingSignal { mask, ..waiting });
+    } else {
+        let _ = own!(n::RT_SIGPROCMASK, SET, &mask, 0u32, 8u32);
     }
 }
 
@@ -274,6 +283,7 @@ pub fn change_mask(thread: &Thread, how: u32, set: Option<u64>) -> Result<u64, E
             TAKE_AWAY => believed & !set,
             _ => set & OPEN,
         });
+        pending::update(thread);
     }
     Ok(before | believed)
 }

@@ -2,6 +2,7 @@
 use core::mem::{offset_of, size_of};
 use core::sync::atomic::{AtomicU32, Ordering};
 
+use super::pending;
 use super::segment_load::{load_registers, segments};
 use super::told::info_for_program;
 use super::{
@@ -64,6 +65,7 @@ pub(super) fn enter_handler(
     let own_bit = if action.flags & MAY_NEST == 0 { bit(signal) } else { 0 };
     let new = held | action.mask | own_bit;
     thread.believed_held.set(new & OPEN);
+    pending::update(thread);
     new & !OPEN
 }
 
@@ -323,6 +325,7 @@ fn read_frame(thread: &Thread, has_info: bool) -> Result<(), Errno> {
     thread.segments.set(segments);
     load_registers(thread);
     thread.believed_held.set(mask & OPEN);
+    pending::update(thread);
     set_mask(thread, mask);
     Ok(())
 }

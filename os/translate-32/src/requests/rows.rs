@@ -175,7 +175,7 @@ pub const ROWS: &[Row] = &[
     row(173, "rt_sigreturn", LeavesHandler { has_info: true }),
     row(174, "rt_sigaction", By(signals::action)),
     row(175, "rt_sigprocmask", By(signals::mask)),
-    row(176, "rt_sigpending", Same(n::RT_SIGPENDING)),
+    row(176, "rt_sigpending", By(signals::pending)),
     row(177, "rt_sigtimedwait", By(signals::timed_wait)),
     row(178, "rt_sigqueueinfo", By(signals::send_to_process)),
     row(179, "rt_sigsuspend", Same(n::RT_SIGSUSPEND)),

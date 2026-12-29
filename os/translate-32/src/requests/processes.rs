@@ -89,6 +89,7 @@ fn copy(
     if child == 0 {
         arm(thread);
         process::forget_lock_lists(thread);
+        signals::forget_kept(thread);
         if stack != 0 {
             thread.registers.esp.set(stack);
         }

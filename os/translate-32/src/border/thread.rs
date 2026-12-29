@@ -10,7 +10,7 @@
 //! | `WORK_STACK` | the stack for requests, with such a page too |
 use core::cell::{Cell, UnsafeCell};
 use core::mem::{offset_of, size_of};
-use core::sync::atomic::AtomicI32;
+use core::sync::atomic::{AtomicI32, AtomicU8};
 
 use super::kernel::{self, Arg};
 use super::plain::Plain;
@@ -100,7 +100,8 @@ impl AlternateStack {
 #[repr(C, align(64))]
 pub struct Thread {
     pub registers: Registers,
-    /// The number of the signal that waits, or 0. The signal's entry writes it at any moment.
+    /// Not 0: a signal is to be delivered before the program goes on; its bits say which
+    /// (`signals/pending.rs`). The signal's entry writes it at any moment.
     pub waiting: AtomicI32,
     /// Where the program asks again, when a signal comes before its request is made.
     pub ask_again_at: Cell<u32>,
@@ -108,6 +109,9 @@ pub struct Thread {
     pub go_back_whole: Cell<u32>,
     pub vectors: Cell<VectorRegisters>,
     pub waiting_signal: Cell<WaitingSignal>,
+    /// Signals that were sent and that the translator keeps itself, and what was told of each.
+    pub kept: AtomicU8,
+    pub kept_info: [Cell<SignalInfo64>; 3],
     pub actions: Cell<&'static Actions>,
     pub segments: Cell<Segments>,
     pub alternate_stack: Cell<AlternateStack>,
@@ -181,6 +185,8 @@ impl Thread {
                     action: Action::DEFAULT,
                     mask: 0,
                 }),
+                kept: AtomicU8::new(0),
+                kept_info: [(); 3].map(|()| Cell::new(SignalInfo64::zero())),
                 actions: Cell::new(actions),
                 segments: Cell::new(Segments::NONE),
                 alternate_stack: Cell::new(AlternateStack::default()),

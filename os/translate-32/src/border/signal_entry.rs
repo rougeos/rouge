@@ -42,6 +42,10 @@ pub(super) extern "C" fn signal_arrived(
     // SAFETY: the kernel gives both, and the stack is the one in the thread's region.
     let (thread, info, context) = unsafe { (Thread::from_stack(stack), &*info, &mut *context) };
     let state = FrameState(context.registers.state);
+    if signals::is_sent(signal, info) {
+        let at = doing(context.registers.rip as usize);
+        return signals::arrived_sent(thread, signal, info, context, state, at);
+    }
     if context.registers.cs == CODE_SEGMENT {
         return signals::arrived_in_program(thread, signal, info, context, state);
     }
