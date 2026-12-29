@@ -43,7 +43,6 @@ serde_json.workspace = true
 # KIT_TEST_HANG, a file, holds a thread of a piece that ends itself when it hangs, and
 # KIT_TEST_HANG_TICK_MS shortens that watch's tick,
 # KIT_TEST_HOLD_SHARES, a file, keeps further windows from taking their share of a batch while it is there,
-# KIT_TEST_SCENES draws the scenes also where the GPU draws in software,
 # KIT_TEST_HOLD_BEFORE_SEND_MS holds a second start between its check of the owner and its call; a reply sent
 # or dropped under a lock of ours is written to the log; and kit-core's. Never in the image's
 # build, which a test reads (packages/cli/test/test-hooks.test.mjs).

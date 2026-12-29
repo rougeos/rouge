@@ -238,6 +238,9 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             if then:
                 then()
             arrived = wait_for(lambda: len(app.events("launch")) > before, 30, 0.02)
+            # The app asks to come forward right after it was told, on a busy machine a little later: every launch
+            # here ends with its window in front, or asking for attention.
+            wait_for(lambda: (lambda s: s["front"] == "app" or s["attention"])(state()), 5, 0.02)
             time.sleep(STILL_S)
             return bool(arrived), state()
 
