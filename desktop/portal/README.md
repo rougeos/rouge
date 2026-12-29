@@ -40,11 +40,12 @@ same rules as the appearance's file.
 `~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [kit/system](../../kit/system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it. The compositor reads `colorScheme` in it by the same rules, for the title bar of an app that it does not know to be light or dark yet (T1534); our own apps and the shell ask the portal like any other app.
 
 ```json
-{ "colorScheme": "dark", "accentColor": "#f0b100", "contrast": "high", "isMotionReduced": true }
+{ "colorScheme": "dark", "accentColor": "#f0b100", "contrast": "high", "isMotionReduced": true, "isColoringOtherApps": true }
 ```
 
 - `colorScheme`: `"dark"` or `"light"`. `accentColor`: `#rrggbb`. `contrast`: `"high"` or `"normal"`. `isMotionReduced`: `true` or `false`.
-- An absent key, or `null`, is the default: no preference, our light accent `#f0b100`, normal contrast, motion on.
+- `isColoringOtherApps`: `true` gives our colors to the apps built on libadwaita (T482, D223). No app is told: `rouge-gtk-style` reads it ([gtk-style.md](docs/gtk-style.md#our-colors)).
+- An absent key, or `null`, is the default: no preference, our light accent `#f0b100`, normal contrast, motion on, other apps in their own colors.
 - A key this version does not know is passed over, so that an older image still reads the file after a rollback. For the same reason a key never changes its meaning: a new meaning is a new key.
 
 What happens when the file is not as it should be:
