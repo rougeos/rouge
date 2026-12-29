@@ -424,7 +424,8 @@ def presses(hc, c, q, say, asks, secret):
 def locks(hc, c, q, say, ask, right, secret):
     a = c.accounts
     event = lambda what: hc.told_to(c.ctl, {"cmd": "test_lock", "event": what})
-    by_key = lambda: c.press(hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+    # (Where the letter Q is, on either layout.)
+    by_key = lambda: c.press(hc.KEYS["q"], hc.KEYS["a"], held=(hc.CONTROL, hc.SUPER))
 
     def is_locked():
         return bool(hc.wait_for(lambda: q.d.answers().get("stage") == "locked", 5, 0.02)) and not q.told()
