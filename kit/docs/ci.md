@@ -1017,15 +1017,19 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
 - Within a run: the native module, `vinput` and `scroll_trace` go from the build job to the test
   jobs as the artifact `kit-bin-<arch>` (kept 7 days).
 - Between runs: the compiled renderer (`kit/target/release` and cargo's downloaded sources) as
-  the artifact `kit-renderer-<arch>-<renderer commit>-rust<toolchain>` (kept 30 days). A build
-  uses the newest one from `main` or from its own branch, and makes a new one only when none
-  exists, so it is rebuilt when the pin or the toolchain moves. Cargo still rebuilds whatever is
-  stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
+  the artifact `kit-renderer-<arch>-<renderer commit>-rust<toolchain>-<sum>` (kept 30 days). The sum
+  is of all that says how it is built (`inputs` in `tests/ci/renderer.sh`: the lock, the profiles, the
+  build's commands, the container's image and compilers), so a branch that builds it another way has an artifact of its own.
+  A branch's build uses the newest one from any branch of this repository, `main`'s from `main` or a
+  joint tree (`kit/joint-*`), and makes a new one only when none exists (T1394: on 2026-12-28 six of
+  eleven cold arm64 builds, 240 s each, were of a pin that another branch had built). Cargo
+  still rebuilds whatever is stale in it, which is always our own crates. A run started by hand
+  with `fresh` ignores it.
   **A landing on `main` that moves the renderer's pin is followed at once by a kit run on `main`**
-  (`gh workflow run kit.yml --ref main`): until it has kept its build, every new branch and every
-  hosted job that compiles builds the renderer from nothing.
+  (`gh workflow run kit.yml --ref main`): until it, or the joint tree's run
+  before it, has kept its build, every branch and hosted job that compiles builds the renderer from nothing.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
-  commit>-rust<toolchain>` (737 MB).
+  commit>-rust<toolchain>-<sum>` (737 MB).
 - Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
   (T371), as the artifact `kit-image-fonts-<arch>-<image digest>` (about 120 MB, kept 30 days).
   Only the shard that runs the part fetches it. When none exists, that shard reads the dev

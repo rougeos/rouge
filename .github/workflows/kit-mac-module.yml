@@ -16,7 +16,7 @@
 # no other branch and never by the main checkout, is in kit/apps/canvas/dev/addon-prebuilt.
 #
 # The renderer build it unpacks is one that an earlier run of this repository kept
-# (kit/tests/ci/renderer.sh, find: on main, main's alone; on a branch, main's or that branch's own).
+# (kit/tests/ci/renderer.sh, find: on main, main's or a joint tree's; on a branch, any branch's).
 # A branch's run keeps none. So what runs on the Mac is as trusted as whoever may push to this
 # repository. That is today's trust; it must be looked at again the day someone from outside may
 # push.

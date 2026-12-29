@@ -11,7 +11,7 @@
 # there only after every arm64 test has passed, unless the head commit asks for it at once with
 # [x86_64-now] (T417). Beside them, from the start, a macOS job compiles the native
 # module for macOS (nothing is run there; on a kit/ branch only when Rust or its build changed). The compiled renderer is carried between runs as a workflow artifact keyed
-# by its pinned commit, the toolchain and the architecture (kit/tests/ci/renderer.sh), not in the
+# by its pinned commit and all that says how it is built (kit/tests/ci/renderer.sh), not in the
 # Actions cache, which the OS builds need; this workflow saves nothing to that cache.
 name: kit
 

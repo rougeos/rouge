@@ -8,8 +8,8 @@
 # hold a secret, a personal detail, a path of someone's machine or a security fault not yet fixed.
 #
 # What keeps a trial apart from the runs that are trusted:
-# - It runs on the branch it tries, never on main. A real run takes the artifacts of main and of
-#   its own branch only (kit/tests/ci/renderer.sh, find), and a red trial marks no commit of main.
+# - It runs on the branch it tries, never on main, and a red trial marks no commit of main. A real run
+#   takes a compiled renderer of another run (kit/tests/ci/renderer.sh, find), and a trial keeps none.
 # - It may read the repository and its artifacts, and nothing more: no secret, no environment.
 # - It uses no Actions cache, and saves nothing but its one artifact, kit-job, which no run reads.
 # - Every input reaches a shell through an environment variable, never as text of a script.
