@@ -462,6 +462,9 @@ mod tests {
         let (root, places) = computer("who", &[("a.Only", true)]);
         let persons = |places: &Places| persons_browser(places, &Disks::default());
         assert_eq!((persons(&places), images_browser(&places)), (None, None), "the only app that declares web links");
+        // With no browser of the system's and none chosen, nobody counts.
+        let none = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+        assert!(!none.block_on(counts_as_browser("a.Only", None, None, &root.join("no.socket"))));
         std::fs::write(places.folders[0].path.join("b.Second.desktop"), format!("[Desktop Entry]\nType=Application\nName=b\nExec=/bin/sh %u\nMimeType={BROWSER_KIND};\nCategories=WebBrowser;\n")).expect("an entry");
         chosen(&places.image, "a.Only");
         assert_eq!((persons(&places), images_browser(&places).as_deref()), (None, Some("a.Only")), "the image's is no choice of the person's");

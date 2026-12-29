@@ -14,6 +14,8 @@ use super::app::Installed;
 /// The longest answer that is read: the service's own most. And the longest install id.
 const LONGEST: usize = 1024 * 1024;
 const MAX_INSTALLATION: usize = 255;
+/// The most apps that an answer names (os/docs/apps-service.md).
+const MAX_APPS: usize = 50;
 
 /// One call to the service at `socket`; None where it answers with an error or not as it should. The
 /// caller sets the time.
@@ -78,7 +80,7 @@ struct App {
 /// Every app is kept, also one of which something does not fit: it is named to the person and cannot
 /// be chosen. An answer whose apps cannot be told apart is none.
 fn named(said: Links, scheme: &str) -> Option<Vec<Installed>> {
-    if said.scheme != scheme || said.kind != "app" {
+    if said.scheme != scheme || said.kind != "app" || said.apps.len() > MAX_APPS {
         return None;
     }
     let mut apps: Vec<Installed> = Vec::new();
@@ -151,5 +153,10 @@ mod tests {
         assert_eq!((image.is_of_image, image.installation), (true, None));
         let many: Vec<String> = (0..50).map(|n| APP.replace("org.example.Chat", &format!("org.example.A{n}"))).collect();
         assert_eq!(read(&answer("app", &many.iter().map(String::as_str).collect::<Vec<_>>())).map(|apps| apps.len()), Some(50));
+        let more: Vec<String> = (0..51).map(|n| APP.replace("org.example.Chat", &format!("org.example.A{n}"))).collect();
+        assert_eq!(read(&answer("app", &more.iter().map(String::as_str).collect::<Vec<_>>())), None, "more than the service names");
+        // An app with no name of its own: the service says why there is none.
+        let unnamed = APP.replace(r#""name":"Chat""#, r#""name_missing":"not-given""#);
+        assert_eq!(read(&answer("app", &[&unnamed])).expect("apps")[0].name, None);
     }
 }

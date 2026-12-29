@@ -57,9 +57,10 @@ pub struct Kept {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
     pub id: String,
-    /// One line, cut, of characters that are all seen; the id where the app's own name is not so.
-    pub name: String,
-    /// The same, of the source.
+    /// The app's own name: one line, cut, of characters that are all seen. None where it has none, or
+    /// one that is not so: the card says the id in its place. Never a name made up for it.
+    pub name: Option<String>,
+    /// The same, of the source; the id where it is not so.
     pub source: String,
     /// The answer may be this one.
     pub can_open: bool,
@@ -210,7 +211,7 @@ fn holds(kept: &Kept, app: &Installed) -> bool {
 
 fn named(app: &Installed) -> Named {
     let id = || shown(&app.id).unwrap_or_else(|| cut(&app.id));
-    let name = app.name.as_deref().and_then(shown).unwrap_or_else(id);
+    let name = app.name.as_deref().and_then(shown);
     Named { id: app.id.clone(), name, source: shown(&app.source).unwrap_or_else(id), can_open: entry(app).is_some() }
 }
 
@@ -598,18 +599,18 @@ mod tests {
             assert_eq!((question.browser.as_str(), question.scheme.as_str(), question.apps[0].id.as_str()), (BROWSER, "example", CHAT));
             question.apps[0].name.clone()
         };
-        assert_eq!(named("Bank of Example"), "Bank of Example");
-        assert_eq!(named(&"a".repeat(10_000)), format!("{}…", "a".repeat(63)));
-        assert_eq!(named(&format!("{} b", "a".repeat(62)) .repeat(2)), format!("{}…", "a".repeat(62)));
+        assert_eq!(named("Bank of Example").as_deref(), Some("Bank of Example"));
+        assert_eq!(named(&"a".repeat(10_000)), Some(format!("{}…", "a".repeat(63))));
+        assert_eq!(named(&format!("{} b", "a".repeat(62)) .repeat(2)), Some(format!("{}…", "a".repeat(62))));
         for hidden in ["", " ", "Bank ", " Bank", "Ba  nk", "Ban\nk", "Ban\tk", "Ban\u{a0}k", "Bank\u{200c}", "Ban\u{34f}k", "Bank\u{fe0f}", "\u{2800}", "\u{3164}Bank", "Bank\u{202e}txt", "Bank\u{200f}", "\u{2067}Bank", "Bank\u{61c}", "Bank\u{e0020}", "Bank\u{7}"] {
-            assert_eq!(named(hidden), CHAT, "{hidden:?}");
+            assert_eq!(named(hidden), None, "{hidden:?}");
         }
-        assert_eq!(named(&format!("{}ab", "\u{200c}".repeat(63))), CHAT);
+        assert_eq!(named(&format!("{}ab", "\u{200c}".repeat(63))), None);
         for source in ["", "   ", "flathub ", "flathub\u{200b}"] {
             let world = world(&[Installed { source: source.into(), name: None, ..app(CHAT) }]);
             assert_eq!(pressed_link(&world), NOT_CHOSEN);
             let question = world.questions.lock().expect("a lock")[0].clone();
-            assert_eq!((question.apps[0].name.as_str(), question.apps[0].source.as_str()), (CHAT, CHAT), "{source:?}");
+            assert_eq!((question.apps[0].name.as_deref(), question.apps[0].source.as_str()), (None, CHAT), "{source:?}: an app with no name gets none");
         }
         // What no app is given, whatever the services say.
         for kind in ["http", "https", "mailto", "file", "", "a", "Example", "ex ample", "example\n", "1x"] {

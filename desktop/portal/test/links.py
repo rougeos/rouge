@@ -12,7 +12,7 @@ Needs what check.py needs, and bubblewrap for `through`. With `--compositor` (th
 compositor with its test hooks and probe) the step `whole` runs too: the real compositor in the stand-in's
 place, the app's window pressed in, and the browser's window brought forward with the token.
 """
-import argparse, contextlib, importlib.util, json, os, socket, struct, subprocess, sys, tempfile, threading, traceback
+import argparse, contextlib, importlib.util, json, os, socket, struct, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -422,6 +422,7 @@ def own(desk):
     # How many are open at once, before who asks is known: the compositor hangs, so each stays open.
     desk.compositor.is_stuck = True
     quiet()
+    began = time.monotonic()
     waiting = [desk.begin(**arguments(f"org.example.App{n}")) for n in range(32)]
     until(lambda: len(desk.compositor.asked) >= 32, 1.5)
     desk.compositor.asked.clear()
@@ -429,7 +430,9 @@ def own(desk):
     check("32 links of apps' own are open in all at the most", more == canceled and not desk.compositor.asked and not any(answer for _, answer in waiting), (more, desk.compositor.asked))
     path, web = desk.begin(TALK)
     check("and they keep no web link out", until(lambda: TALK in desk.compositor.asked, 1) and not web, (desk.compositor.asked, web))
-    check("and each of them ends", until(lambda: web and all(answer for _, answer in waiting), 8), sum(bool(answer) for _, answer in waiting))
+    ended = until(lambda: web and all(answer for _, answer in waiting), 8)
+    took = time.monotonic() - began
+    check("and each of them ends, as soon as the compositor is given up on", ended and took < 4.5, (sum(bool(answer) for _, answer in waiting), f"{took:.1f} s"))
 
 
 # An app in a sandbox: `open URI` through the portal, and its answer's code.

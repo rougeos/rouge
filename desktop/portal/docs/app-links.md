@@ -21,9 +21,9 @@ The call is `org.freedesktop.impl.portal.AppChooser.ChooseApplication`, with `co
 
 1. **Looked at first, with nothing asked:** the caller is the front end, the app that it names has an id, the link is of the kind that `content_type` names (below), the kind is well formed and none of `http`, `https`, `mailto` and `file` (web links have their own way), and the bounds below are kept. What the front end offers is not looked at: the app goes by `Links` alone.
 2. **The press**, at once, as for a web link: the last key or button press went to the caller, typed letters none. One press is told once, so it opens one link.
-3. **Who asks** has to be a browser: the one the person chose for web links, or the one that the image's list of default apps names for `https`, while the copy of it that runs is the system's. That an app declares web links is not enough, also when it is the only one. The person's choice is read in one function (`persons_browser`).
+3. **Who asks** has to be a browser: the one the person chose for web links, or the one that the image's list of default apps names for `https`, while the copy of it that runs is the system's. The image has no browser of its own today, so only the person's choice counts. That an app declares web links is not enough, also when it is the only one. The person's choice is read in one function (`persons_browser`).
 4. **A place** among the 4 for browsers' requests.
-5. **Which apps:** `Links(scheme)`, asked for this request. `kind: system`, an error, an unknown word, an app without an id or one twice, too long, too late: nothing opens. An app of which something else does not fit is still named to the person, and cannot be chosen. An entry that is not named for its app is not looked at.
+5. **Which apps:** `Links(scheme)`, asked for this request. `kind: system`, an error, an unknown word, an app without an id or one twice, more than 50 apps, too long, too late: nothing opens. An app of which something else does not fit is still named to the person, and cannot be chosen. An entry that is not named for its app is not looked at.
 6. **A kept choice** is read from the store (`ReadLink`) after `Links`, at each press. It holds while the chosen app declares the kind with the same id and source, and is the system's copy (a choice with no install), or the very same install of the person's. It stays when another app comes to declare the kind, and that one gets nothing. It is a choice for the kind, the same for every browser. Where it does not hold, the person is asked.
 7. **The question:** "Open Example?" for one app, which app for more. Nothing is opened without a yes, and nothing but a yes is kept (`SaveLink`). Where the store is full, what the person chose is handed over all the same, and they are asked again next time. Where it cannot be read or written otherwise, or does not answer, nothing opens.
 8. **After a question, `Links` again:** a yes is kept only while the chosen app is what it was, and the screen unlocked.
@@ -70,6 +70,7 @@ It implements `Card`.
 
 - One app: "Open NAME?". More: which of them, with none chosen beforehand.
 - **Every app's id**, always, and its source. A name is the app's own word and can be another's.
+- `name` is the app's own, or none: then the card says the id in its place, and makes up no name.
 - `name` and `source` come as one line of characters that are all seen, 64 at most. They are drawn as plain text, each in an element of its own, so that the direction of one turns nothing beside it. The kind of link and the id can be 255 characters and are cut by the card, without pushing a button or an app's identity off it.
 
 **Input and the screen**
