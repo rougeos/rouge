@@ -48,7 +48,10 @@ const Tab = tiwi(Pressable)`
   ring-focus-ring
 
   ${{
-    selected: `bg-accent active:bg-accent-active`,
+    selected: `
+      bg-accent
+      active:bg-accent-active
+    `,
   }}
 `;
 
