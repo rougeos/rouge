@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """Offline unit, security, and malformed-input tests for rouge-apple-fwextract."""
 
 from __future__ import annotations
