@@ -52,8 +52,8 @@ const Panel = tiwi(Column)`
   gap-3
   rounded-[20px]
   corner-continuous
-  bg-surface-1
-  dark:bg-surface-2
+  bg-chrome
+  translucent:bg-material
   text-primary
   border-hairline
   border-line-2
@@ -216,7 +216,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const title = words?.title ?? (isUpdate ? t`This App Asks for More` : t`Open This App?`);
 
   return (
-    <Panel role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Panel isWindowMaterial role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
       {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>
