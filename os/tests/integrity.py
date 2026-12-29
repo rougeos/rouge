@@ -91,6 +91,10 @@ def share(name, value):
     globals()[name] = value
 
 
+# A is the arguments' name in every file: one that means something else by it
+# would lose its own (G46, 2026-12-29).
+assert not [m.__name__ for m in MODULES if vars(m).get("A") is not None], "a file of the test has an A of its own"
+
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,

@@ -645,7 +645,7 @@ def t_ending():
         v.send("\nbash /run/lv3.sh reboot\n")
         up = relogin(v, mark, timeout=600)
         after = f"no login after the restart\n{tail(v)}"
-        before = v.text()[mark:].replace("\r", "")
+        before = v.text(mark).replace("\r", "")
         if up:
             push_file(v, os.path.join(here, "ending-guest.sh"), "/run/lv3.sh")
             _, after = v.run("bash /run/lv3.sh after 2>&1", timeout=300)
