@@ -15,7 +15,7 @@ A packaged app that plays sound says so: `"playsSound": true` in its `kit` secti
 
 | Field | What it is |
 | --- | --- |
-| `state` | `opening`, then `ready` (the first picture is shown) and `ended` (at the end, paused there). `unsupported`: no kind of video that may play here, or no player or decoder on this computer. `unreadable`: the file cannot be read or is broken, or the decoder ended in the middle. `busy`: the app's share of the system's decoder is in use (below) |
+| `state` | `opening`, then `ready` (the first picture is shown) and `ended` (at the end, paused there). `unsupported`: no kind of video that may play here, or no player or decoder on this computer. `unreadable`: the file cannot be read or is broken, or the decoder ended in the middle. `busy`: the app's share of the system's decoder is in use, or the machine has no room for the pictures (below) |
 | `isPlaying` | whether it is playing. False at the start and at the end |
 | `duration` | in seconds, once ready; `undefined` when the file does not say |
 | `position` | in seconds; new about four times a second while playing |
