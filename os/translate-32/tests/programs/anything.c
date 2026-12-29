@@ -101,9 +101,10 @@ int main(int count, char **arguments)
             }
             prctl(PR_SET_PDEATHSIG, SIGKILL);
             struct rlimit limit = { 60, 60 };
+            /* Not the computer's /dev/null: among the requests are those that change a file's rights. */
             if (!only)
                 for (int i = 0; i < 3; i++)
-                    dup2(open("/dev/null", O_RDWR), i);
+                    dup2(syscall(SYS_memfd_create, "nothing", 0), i);
             file = open("anything", O_RDWR | O_CREAT | O_LARGEFILE, 0600);
             setrlimit(RLIMIT_NOFILE, &limit);
             signal(SIGPIPE, SIG_IGN);
