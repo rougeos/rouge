@@ -12,8 +12,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 sys.path.insert(0, HERE)
 import vmtest  # noqa: E402
+from integrity_lib import smbios_cred  # noqa: E402
 import request_times  # noqa: E402
 
+
+# The accounts as images for people have them: the TEST image has changes between
+# people switched on (T1940), which changes what a check's connection is told.
+AS_FOR_PEOPLE = smbios_cred("systemd.unit-dropin.rouge-accounts.service~90-people", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=off\n")
 
 A = None
 RESULTS = []
@@ -132,7 +137,7 @@ class Box:
         return vmtest.VM(self.disk, self.serial, arch=A.arch, vars_file=self.vars, code=A.code,
                          secure_boot=A.secure, tpm_dir=tpm or self.tpm, memory=A.memory, accel=A.accel,
                          console_log=self.journal, netdev_opts=self.netdev, drive_opts=self.drive_opts,
-                         extra_args=self.extra_args)
+                         extra_args=[*self.extra_args, *AS_FOR_PEOPLE])
 
     def boot(self, tpm=None, prepare=True):
         # Before the test firmware does it in a start of its own, which is

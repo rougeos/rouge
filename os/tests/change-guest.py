@@ -3,7 +3,7 @@
 person to another, as the account service makes it (os/accounts/src/between.rs).
 
 What is real: the account service with its switch on (ROUGE_BETWEEN_PEOPLE=on,
-for this part of this test alone), the login service, two sessions of
+as the TEST image has it), the login service, two sessions of
 rouge-session@ on terminals of their own, and the check's socket.
 
 What is NOT: the two desktops. In both sessions a stand-in runs as the session's
@@ -257,7 +257,6 @@ def change():
     need("change: both have signed out, and the sign-in screen is in front", wait(g.greeter_front, 30), where())
     g.drop_in("rouge-session@.service", "g27-change",
               f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/change-guest.py stand %i\n")
-    g.drop_in("rouge-accounts.service", "g27-change", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
     # Nobody is signed in: a planned stop of the service signs everybody out.
     sh("systemctl restart rouge-accounts")
     wait(lambda: sh("rouge-accounts list")[0] == 0, 30)

@@ -286,7 +286,7 @@ class Asking:
 
 def real_desktop(p, a, agent, uid, asks, journal, need):
     """The image's own desktop, with no stand-in: its compositor does not know an app's question yet (T2641).
-    First as the image ships, where no desktop is asked anything; then with ROUGE_BETWEEN_PEOPLE=on, where the
+    First as images for people ship, where no desktop is asked anything; then with ROUGE_BETWEEN_PEOPLE=on, where the
     compositor puts an administrator's question and is asked the app's."""
     g, sh, out, check, wait, front, where = p.g, p.sh, p.out, p.check, p.wait, p.front, p.where
     keys = load("system_menu", "system-menu-guest.py")
@@ -298,15 +298,14 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
     def signed_in(switched_on):
         sh(f"rouge-accounts signout {p.A}")
         g.undo("rouge-session@.service", "g49")
-        if not switched_on:
-            g.undo("rouge-accounts.service", "g49")
-        else:
-            g.drop_in("rouge-accounts.service", "g49", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
+        # Off as images for people have it: the TEST image has it on.
+        word = "on" if switched_on else "off"
+        g.drop_in("rouge-accounts.service", "g49", f"[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE={word}\n")
         sh("systemctl restart rouge-accounts")
         wait(lambda: sh("rouge-accounts list")[0] == 0, 30)
         sh("systemctl restart rouge-greeter")
         sh(f"systemctl reset-failed rouge-session@{p.A}.service")
-        need(f"reauth: signed in with the image's own desktop (the switch {'on' if switched_on else 'as shipped'})",
+        need(f"reauth: signed in with the image's own desktop (the switch {'on' if switched_on else 'off'})",
              p.sign_in(p.A) and wait(lambda: g.active(agent), 20) and wait(lambda: p.session(p.A).get("Active") == "yes", 10), where())
         time.sleep(10)
 
@@ -328,12 +327,12 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
         return said("-u rouge-leave", since).rpartition("admin-asks: ")[2].split("\n")[0]
 
     signed_in(False)
-    since = app_asks("as the image ships")
-    check("reauth: as the image ships: nothing of it reaches the desktop",
+    since = app_asks("with the switch off")
+    check("reauth: with the switch off: nothing of it reaches the desktop",
           "the account service: ask" not in said("-t rouge-compositor", since), said("-t rouge-compositor", since)[-600:])
     admin_asks_now()
     wait(lambda: reply(since), 30)
-    p.fact("reauth: as the image ships: an administrator's question right after is answered", reply(since))
+    p.fact("reauth: with the switch off: an administrator's question right after is answered", reply(since))
     g.undo("rouge-leave.service", "g49")
 
     signed_in(True)
