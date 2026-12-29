@@ -129,9 +129,10 @@ pub fn plan(head: &Head, list: &[u8]) -> Result<Plan, NotForUs> {
 
 impl Plan {
     fn add(&mut self, head: &Head, segment: &FileSegment32) -> Result<(), NotForUs> {
+        const LAST_ADDRESS: u32 = 0xff00_0000;
         let end = segment.address.checked_add(segment.memory_size).ok_or(NotForUs)?;
         let fits = segment.file_size <= segment.memory_size
-            && end as u64 <= crate::address_space::END
+            && end <= LAST_ADDRESS
             && segment.address % PAGE == segment.in_file % PAGE
             && segment.in_file.checked_add(segment.file_size).is_some();
         if !fits {

@@ -3,7 +3,6 @@
 #![forbid(unsafe_code)]
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use crate::errno::EINTR;
 use crate::numbers as n;
 use crate::own;
 use crate::process;
@@ -99,22 +98,13 @@ fn tell(what: &[&[u8]]) {
     let mut address = [0u8; 2 + JOURNAL.len()];
     address[..2].copy_from_slice(&LOCAL.to_ne_bytes());
     address[2..].copy_from_slice(JOURNAL);
-    // A socket among the program's files could be closed or replaced by another of its threads before we
-    // are done with it, or go into a child. So a copy of the process sends: its files are a copy too. It
-    // ends without a signal, and only who asks for such children is told of it.
-    const OF_A_COPY: u32 = 0x8000_0000;
-    match own!(n::CLONE, 0u32, 0u32, 0u32, 0u32, 0u32) {
-        Ok(0) => {
-            if let Ok(socket) = own!(n::SOCKET, LOCAL as u32, DATAGRAM | CLOSE_ON_EXEC, 0u32) {
-                let flags = DO_NOT_WAIT | NO_SIGNAL;
-                // Without a journal there is nobody to tell.
-                let _ = own!(n::SENDTO, socket, &line.bytes[..], line.length, flags, &address, address.len());
-            }
-            let _ = own!(n::EXIT_GROUP, 0u32);
-        }
-        Ok(copy) => while own!(n::WAIT4, copy, 0u32, OF_A_COPY, 0u32) == Err(EINTR) {},
-        Err(_) => {}
-    }
+    let Ok(socket) = own!(n::SOCKET, LOCAL as u32, DATAGRAM | CLOSE_ON_EXEC, 0u32) else {
+        return;
+    };
+    let flags = DO_NOT_WAIT | NO_SIGNAL;
+    // Without a journal there is nobody to tell.
+    let _ = own!(n::SENDTO, socket, &line.bytes[..], line.length, flags, &address, address.len());
+    let _ = own!(n::CLOSE, socket);
 }
 
 pub fn decimal(mut number: u32, room: &mut [u8; 10]) -> &[u8] {
