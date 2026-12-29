@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T10:33Z
+updated: 2026-12-29T11:09Z
 parent: T246
 ---
 
@@ -26,3 +26,5 @@ An administrator will be able to give a new password (D464), and the key for tha
 ## Log
 
 - 2026-12-29T10:33Z started
+- 2026-12-29T11:08Z Comparing what the key can be bound to (a signed policy for the measured system, the Secure Boot state, or both), with a trial on virtual firmware; no change to the image.
+- 2026-12-29T11:09Z Draft page written for the coordinator, with four choices for the owner; the trial is running.

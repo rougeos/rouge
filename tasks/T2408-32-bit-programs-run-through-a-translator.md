@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:24Z
+updated: 2026-12-29T11:20Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -97,3 +97,7 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
   - Without a result: the game's calculating run was over in 0.6 s on both sides, too short to compare. The time of a key in WordPad was measured beside its window and is not used.
   - The page for the owner's decision is written and is with the coordinator. The branch is merged with main; nothing is in an image.
 - 2026-12-28T19:24Z blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
+- 2026-12-29T11:19Z The owner, 2026-12-29, on this work (T2548, point 2): "Trial seems promising, so let's go full steam ahead."
+  - The work goes on: the image's part, the one switch, the check that it is off, and both outside reviews. It stays off in every image.
+  - Steam itself is not part of it and stays the owner's question (T1954).
+- 2026-12-29T11:20Z started

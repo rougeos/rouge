@@ -5,7 +5,7 @@ status: in-progress
 owner: unrun-tests
 area: os
 created: 2026-12-29
-updated: 2026-12-29T10:39Z
+updated: 2026-12-29T11:15Z
 ---
 
 ## Goal
@@ -25,3 +25,6 @@ This takes over what is left of T428.
 ## Log
 
 - 2026-12-29T10:39Z started
+- 2026-12-29T11:12Z Local commit ready: the three test files run in workflows, each seen red with a planted fault and green on Linux; the two pages match the workflows.
+- 2026-12-29T11:12Z T428 leftover done: one script prepares the test machine for the three workflows; not yet run on a hosted runner.
+- 2026-12-29T11:15Z Written and read: the tests that nothing ran now run in the hosted runs, and the three test workflows prepare their machine with one script. It goes with image 27.

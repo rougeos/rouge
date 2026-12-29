@@ -5,7 +5,7 @@ status: in-progress
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T11:06Z
+updated: 2026-12-29T11:11Z
 parent: T1308
 ---
 
@@ -71,3 +71,4 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
   - In image 25; two last readings are under way.
 - 2026-12-29T09:32Z Review points repaired, and it is in the twenty-fifth image, whose full run is under way (run 52484854570). Its own tests (MG1, MG2) run there on an image for the first time.
 - 2026-12-29T11:06Z Image 25's full run: the question came, the chosen app ended and the others went on. Three services of the desktop were listed beside the apps; they now stand with the desktop. Being tried again.
+- 2026-12-29T11:11Z Image 25's second full run has started, with the repairs of the first.

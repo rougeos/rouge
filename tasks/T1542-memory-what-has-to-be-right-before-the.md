@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-29T10:36Z
+updated: 2026-12-29T11:15Z
 parent: T1308
 ---
 
@@ -33,3 +33,6 @@ The memory guard is built with pausing switched off: it watches and logs. Before
   - A candidate: a ceiling on the memory of all apps together (6.4 of 8 GB was tried), so that the app that fills the memory frees it. Worst 2 s on disk and 4 s compressed, once each; the figures swing too much to call that proof. It needs repeats, a rule for its size on other computers, and a look at what it does to the guard's own estimate.
   - Order: first the guard in time, then the ceiling if the check is still slow.
 - 2026-12-29T10:36Z started
+- 2026-12-29T11:14Z The estimate: reading back no longer moves it since T1622. It now counts the compressed size too, with tests from the recorded series (local commit, not pushed, not yet run on an image).
+- 2026-12-29T11:14Z Why the guard was late in the two runs with swap on disk is read from the recordings, without new runs; the details are with the coordinator.
+- 2026-12-29T11:15Z The guard's estimate of what is left counts again what compressed memory really costs, without being fooled by memory that comes back. Tried on four recordings; an image run is next.
