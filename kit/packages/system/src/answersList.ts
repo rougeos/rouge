@@ -14,6 +14,7 @@
 //
 // The value names every app with an answer: it is in no log line and no error.
 import type { AnswersRead, AppAnswers } from "./answersService.ts";
+import { FIRST_PAUSE_MS, LAST_PAUSE_MS } from "./followAlways.ts";
 import { followStateFile, type Followed } from "./stateFile.ts";
 import type { OwnSource } from "./sources.ts";
 
@@ -60,10 +61,15 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
       let held: number | undefined;
       let told: string | undefined;
       let lastReason: string | undefined;
+      /** The next try after a reading that was closed with no answer: the file may say nothing more. */
+      let pauseMs = FIRST_PAUSE_MS;
+      let retry: ReturnType<typeof setTimeout> | undefined;
 
       const ask = async () => {
         if (isReading || isOver) return;
+        clearTimeout(retry);
         isReading = true;
+        let isClosedNow = false;
         let isPassed = false;
         let passed = 0;
         do {
@@ -80,7 +86,9 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
             waiting.push(...asked);
             continue;
           }
+          isClosedNow = answer.kind === "notRead" && (answer.reason === "closed" || answer.reason === "noConnection");
           if (answer.kind === "read") {
+            pauseMs = FIRST_PAUSE_MS;
             const value: AnswersList = { apps: answer.apps, revision: answer.revision };
             const text = JSON.stringify(value);
             held = value.revision;
@@ -101,6 +109,10 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
           for (const resolve of asked) resolve();
         } while (isPassed || waiting.length > 0 || (hasNews && said !== held));
         isReading = false;
+        if (isClosedNow) {
+          retry = setTimeout(ask, pauseMs);
+          pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
+        }
       };
 
       const hear = (word: number | "none") => {
@@ -122,6 +134,7 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
       const own: Followed = {
         end: () => {
           isOver = true;
+          clearTimeout(retry);
           followed.end();
           for (const resolve of waiting) resolve();
           waiting = [];

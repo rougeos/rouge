@@ -244,7 +244,7 @@ if (process.argv[2] === "program") {
         { user: "ann", name: "Ann Example", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false },
         { user: "tom", name: "tom", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: true },
       ],
-      chosen: "ann", hasField: true, canContinue: false, isStarting: false, isBusy: false,
+      isNobodyIn: false, chosen: "ann", hasField: true, canContinue: false, isStarting: false, isBusy: false,
     });
     assert.deepEqual(saw.map(({ signIn: s }) => [s.chosen, s.hasField, s.isStarting, s.why]), [
       // (The third: the field stays while a sign-in runs, also where everybody is being signed out.)

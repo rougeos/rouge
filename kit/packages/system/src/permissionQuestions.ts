@@ -32,6 +32,9 @@ export interface PermissionQuestion {
   readonly maker: "ours" | "confirmed" | "not_confirmed";
   /** A website or an account that the source confirmed the maker by; only with `confirmed`. */
   readonly publisher?: string;
+  /** True: the source made the package and the maker has not verified the app. False: the maker did.
+   *  Left out: not known. Only with `confirmed`. */
+  readonly isPackagedBySource?: boolean;
   /** What to warn of. A word that is not known is a risk too. */
   readonly risks: readonly string[];
   /** A copy of the app is open. */
@@ -138,6 +141,7 @@ function readQuestion(item: unknown): PermissionQuestion {
     source: textOf(o.source),
     maker: maker === "not-known" ? "not_confirmed" : maker,
     publisher: maker === "confirmed" ? optional(o.publisher, textOf) : undefined,
+    isPackagedBySource: maker === "confirmed" ? optional(o.is_packaged_by_source, truthOf) : undefined,
     risks: listOf(o.risks, textOf),
     isRunning: truthOf(o.running),
     token: optional(o.token, textOf),

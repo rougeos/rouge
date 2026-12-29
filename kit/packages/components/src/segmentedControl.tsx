@@ -15,6 +15,7 @@ import { useControlled } from "./useControlled.ts";
 import { SegmentedPill } from "./segmentedPill.tsx";
 import { SegmentContent, type SegmentInk } from "./segmentContent.tsx";
 import { sourceOf, type Text } from "@rouge-kit/intl";
+import { useState } from "react";
 
 //
 // Props.
@@ -121,6 +122,13 @@ const Segment = tiwi.view`
   }}
 `;
 
+// A live region with nothing to see: its name is announced.
+const Said = tiwi.view`
+  absolute
+  w-px
+  h-px
+`;
+
 //
 // Component.
 //
@@ -132,6 +140,10 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
   const m = useMetrics(size);
   const isOnMaterial = useOnMaterial();
   const index = options.findIndex((o) => o.value === selected);
+  // Orca says a radio button's new check only after a Space that it saw, and our compositor shows it no keys, so
+  // the segment a person chose is announced (T2607). VoiceOver says it itself.
+  const [picked, setPicked] = useState<V>();
+  const said = process.platform !== "darwin" && picked !== undefined && picked === selected ? options[index]?.label : undefined;
   // Other options or another size draw the pill and the letters anew, at rest: nothing travels.
   const shape = [size, !!hasEqualSegments, ...options.map((o) => `${o.value}:${sourceOf(o.label)}:${!!o.isIconOnly}`)].join(" ");
 
@@ -151,10 +163,11 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
         {index >= 0 ? <SegmentedPill key={shape} options={options} index={index} hasEqualSegments={hasEqualSegments} size={size} testID={testID} /> : undefined}
         <PressableContext.Provider value={undefined}>
           {options.map((o) => (
-            <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} shape={shape} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
+            <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} shape={shape} testID={testID && `${testID}-${o.value}`} onPick={() => { setPicked(o.value); setSelected(o.value); }} />
           ))}
         </PressableContext.Provider>
       </SegTrack>
+      {said !== undefined ? <Said role="status" aria-label={said} testID={testID && `${testID}-said`} /> : undefined}
     </SegBox>
   );
 }

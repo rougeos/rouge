@@ -3,6 +3,8 @@
 every drawn frame (the backend's frame recorder, KIT_WATCH_DRAWN). Run in the session of
 packages/components/test/behaviour.sh, part `segmented`.
 
+- `segmented.chosen.*`: over AT-SPI (T2607): the segment a person chooses is announced, also a
+  second time round; one the app chooses, or does not take, is not.
 - `segmented.told-once`: assistive technology is told the segments and nothing else of the control
   (the unseen row under them is hidden from it).
 - `segmented.rest`: at rest every control's pill lies exactly over its chosen segment (equal and
@@ -32,8 +34,11 @@ import os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, InspectError, find  # noqa: E402
+from assistive import assistive  # noqa: E402
+from atspi import Client, said  # noqa: E402
 from checks import check, not_judged, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "segmented.mjs")
@@ -147,6 +152,32 @@ def picture(a, id, name):
         return f.read()
 
 
+def chosen():
+    assistive(True)
+    a = App(bundle=BUNDLE, size="760x560")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+
+        def told(name, want, *acts):
+            with c.events() as heard:
+                for act in acts:
+                    a.action(act)
+                    a.inspect.idle(5)
+                    time.sleep(0.3)
+            check(f"segmented.chosen.{name}", said(heard.lines) == want, {"said": said(heard.lines), "want": want})
+
+        told("a-pick", ["month"], "eq-month")
+        told("each-pick", ["week", "month"], "eq-week", "eq-month")
+        told("not-the-apps", [], "choose")
+        told("not-a-refused-one", [], "refuse-two")
+    finally:
+        a.stop()
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     a = App(bundle=BUNDLE, size="760x560", env={"KIT_WATCH_DRAWN": ",".join(c + "-*" for c in CONTROLS)})
@@ -229,6 +260,7 @@ def main():
         check("segmented.settled", moved == anew, {"bytes": [len(moved), len(anew)]})
     finally:
         a.stop()
+    chosen()
     return len(failures)
 
 

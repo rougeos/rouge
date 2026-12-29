@@ -47,11 +47,11 @@ globalThis.__kitHost = {};
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { useExternalDisks, FilesWindowContext, SurfaceContext } = await import(pathToFileURL(bundle).href);
 
-async function mount(t, source, surface) {
+async function mount(t, source, surface, initialVolume) {
   let page, view;
   const window = new AbortController();
   function Read({ isVisible }) {
-    page = useExternalDisks(isVisible, source);
+    page = useExternalDisks(isVisible, source, initialVolume);
     return null;
   }
   const tree = isVisible => createElement(FilesWindowContext.Provider, { value: { closed: window.signal } },
@@ -307,6 +307,62 @@ test("a late folder cannot follow a new opening or an earlier queued press", asy
   await fake.opens[1].resolve({ kind: "notKnown" });
   assert.deepEqual(window.page.problem, { kind: "open", id: "w" });
   assert.equal(fake.opens.length, 2);
+});
+
+test("New Window gets its own reader on the current opening even if the original closes first", async t => {
+  const fake = service();
+  const first = await mount(t, fake.source);
+  await fake.show([disk("d", [volume("v", 42)])]);
+  await act(() => first.page.open("v"));
+  const original = opened(t, 42);
+  const next = Promise.withResolvers();
+  const again = t.mock.fn(() => next.promise);
+  await fake.opens[0].resolve({ ...original, again });
+  const location = { ...first.page.active.initial, path: "Photos/Trips" };
+  const second = await mount(t, fake.source, undefined, location);
+  assert.equal(again.mock.callCount(), 1);
+  await first.close();
+  assert.equal(original.released(), 1);
+  const copy = opened(t, 42);
+  await act(async () => next.resolve(copy));
+  assert.equal(second.page.active.initial.path, "Photos/Trips");
+  assert.equal(second.page.active.folders.volumeOpening, 42);
+  assert.equal(copy.released(), 0);
+  await second.close();
+  assert.equal(copy.released(), 1);
+  assert.equal(fake.opens.length, 1);
+});
+
+test("a late New Window reader cannot cross an eject, another opening or a return to Home", async t => {
+  const fake = service();
+  const first = await mount(t, fake.source);
+  const current = disk("d", [volume("v", 42)]);
+  await fake.show([current]);
+  const requests = [];
+  const again = () => {
+    const request = Promise.withResolvers();
+    requests.push(request);
+    return request.promise;
+  };
+  const from = { volume: "v", opening: 42, path: "Photos", again };
+  for (const change of ["Home", "closing", "different"]) {
+    await fake.show([current]);
+    const second = await mount(t, fake.source, undefined, from);
+    assert.equal(second.page.opening, "v");
+    if (change === "Home") await act(() => second.page.leave());
+    if (change === "closing") await fake.show([{ ...current, closing: { eject: 7 } }]);
+    if (change === "different") await fake.show([disk("d", [volume("v", 43)])]);
+    const copy = opened(t, 42);
+    await act(async () => requests.at(-1).resolve(copy));
+    assert.equal(second.page.active, undefined);
+    assert.equal(copy.released(), 1);
+    await second.close();
+  }
+  const late = await mount(t, fake.source, undefined, from);
+  assert.equal(late.page.active, undefined);
+  assert.equal(requests.length, 3);
+  assert.equal(fake.opens.length, 0);
+  await first.close();
 });
 
 test("returning Home, switching volumes, closing or unmounting retires pending opens", async t => {

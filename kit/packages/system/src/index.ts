@@ -36,7 +36,7 @@ export { brightnessStep, lights } from "./powerService.ts";
 export type { AutomaticBrightness, AutomaticBrightnessWrite, DisplayBrightness, DisplayBrightnessWrite, Light } from "./powerService.ts";
 export { current, watch, write } from "./family.ts";
 export type { WriteResult } from "./family.ts";
-export { callService, followService } from "./serviceCall.ts";
+export { callService, followService, isClosed } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";

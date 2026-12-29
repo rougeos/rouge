@@ -278,6 +278,60 @@ def starts(bus):
     check("it says its interface's version", version == (1,), version)
 
 
+def old_holds(bus):
+    """What an earlier run said about held drives is gone when the program starts again (main.rs)."""
+    folder = bus.work / "run/rouge-portal"
+    holds, outside = folder / "holds.json", bus.work / "outside"
+    old = '{"version":1,"written":1,"holds":[{"volume":"old","apps":["org.example.Old"]}]}'
+    def stale():
+        return holds.is_symlink() or (holds.exists() and '"old"' in holds.read_text())
+    bus.stop()
+    holds.write_text(old)
+    bus.read_all()
+    check("an old list of held drives is gone after the start", until(lambda: not stale()), stale())
+    bus.stop()
+    holds.unlink(missing_ok=True)
+    outside.write_text(old)
+    holds.symlink_to(outside)
+    bus.read_all()
+    check("a link in its place goes, and what it leads to stays", until(lambda: not holds.is_symlink()) and outside.read_text() == old, holds.is_symlink())
+    holds.write_text(old)
+    second = subprocess.run([bus.program, "--folder", bus.folder, "--disks", bus.disks], capture_output=True, text=True, timeout=10,
+                            env={"DBUS_SESSION_BUS_ADDRESS": bus.address, "XDG_RUNTIME_DIR": str(bus.work / "run"), "HOME": str(bus.work / "home")})
+    check("a second copy leaves the running one's list", second.returncode == 1 and stale(), (second.returncode, stale()))
+    bus.stop()
+    holds.unlink(missing_ok=True)
+    holds.mkdir()
+    try:
+        bus.read_all()
+        refused = False
+    except GLib.Error:
+        refused = True
+    check("a list that cannot be removed: the program does not start, and says why",
+          refused and not bus.is_running() and "the old list of held drives cannot be removed" in bus.log.read_text(), refused)
+    holds.rmdir()
+
+
+def one_command():
+    """A unit of the desktop's or the framework's with a private network or private IPC has one command
+    (os/docs/service.md, "The per-user unit")."""
+    root, seen, wrong = Path(__file__).resolve().parents[3], [], {}
+    for top in ("desktop", "kit"):
+        for folder, folders, files in os.walk(root / top):
+            folders[:] = [name for name in folders if name not in ("target", "node_modules", "build")]
+            for name in files:
+                if not name.endswith((".service", ".service.in")):
+                    continue
+                lines = (Path(folder) / name).read_text().splitlines()
+                if not any(re.fullmatch(r"Private(Network|IPC)\s*=\s*(yes|true|on|1)", line.strip()) for line in lines):
+                    continue
+                seen.append(name)
+                commands = [line for line in lines if re.match(r"\s*Exec(Condition|StartPre|Start|StartPost|Reload|Stop|StopPost)\s*=", line)]
+                if len(commands) != 1:
+                    wrong[name] = commands
+    check("each unit of ours with a private network or private IPC has one command", "rouge-portal.service" in seen and not wrong, wrong or len(seen))
+
+
 def follows(bus):
     bus.clear()
     bus.folder.rmdir()
@@ -769,7 +823,7 @@ def bus_ends(bus):
     check("and it says why", "the session bus went away" in bus.log.read_text())
 
 
-STEPS = [starts, follows, damaged, rewritten, asked, flooded, rests, restarted, unheard, watched, disks, front_end, bus_ends]
+STEPS = [starts, old_holds, follows, damaged, rewritten, asked, flooded, rests, restarted, unheard, watched, disks, front_end, bus_ends]
 
 
 def main():
@@ -785,6 +839,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="rouge-portal-check-") as work:
         bus = Bus(Path(work), options.program.resolve(), found)
         bus.program = options.program.resolve()
+        one_command()
         try:
             for step in steps:
                 print(f"\n{step.__name__}", flush=True)

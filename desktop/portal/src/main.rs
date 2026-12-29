@@ -150,6 +150,7 @@ async fn serve(
     let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake), links: (link_gate.clone(), tell_links.clone()), settings: front_end_came.clone() };
     let connection = bus::connect(rouge_portal::LIMITS, ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
     let parts = async {
+        forget_holds(&connection).await?;
         // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events, own("awake.json"));
         let (named, is_named) = oneshot::channel();
@@ -181,6 +182,21 @@ async fn serve(
         (_, ended) => ended,
     })
     .await
+}
+
+/// Clears `holds.json` as the program starts, before the name is asked for and so before a call is
+/// answered; while another copy has the name, the list is that one's. The start ends if the list cannot be
+/// removed. (Removing a link removes the link.)
+async fn forget_holds(connection: &zbus::Connection) -> Result<(), Failure> {
+    let Some(file) = own("holds.json") else { return Ok(()) };
+    let answer = connection.call_method(Some(bus::BUS), "/org/freedesktop/DBus", Some(bus::BUS), "NameHasOwner", &NAME).await?;
+    if answer.body().deserialize::<bool>()? {
+        return Ok(());
+    }
+    match std::fs::remove_file(file) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("the old list of held drives cannot be removed: {error}").into()),
+        _ => Ok(()),
+    }
 }
 
 /// Which of the parts has ended, and why. None of them does while the program is as it should be.

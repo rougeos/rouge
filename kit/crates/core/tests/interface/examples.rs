@@ -344,7 +344,7 @@ pub fn events() -> Vec<Event> {
         Event::Password { id: 7, empty: false, same: true, expired: false },
         Event::Submit { id: 7, v: "a".into(), seq: 3, early: Some("shown") },
         Event::Submit { id: 7, v: "a".into(), seq: 3, early: None },
-        Event::Focus { id: 7, on: true },
+        Event::Focus { id: 7, on: true, keyboard: true },
         Event::FocusWithin { id: 7, on: true },
         Event::Selection { id: 7, start: 1, end: 3 },
         Event::Edits { id: Some(7), can: vec![FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll], root: Some(1) },

@@ -46,6 +46,7 @@ from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, start, stop, wait_for  # noqa: E402
 from kitapp import Inspect, InspectError, find, inspect_path  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
+from uses import FakeUses  # noqa: E402
 
 BUNDLE = os.path.join(APP, "dist", "app.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
@@ -195,6 +196,10 @@ def run(work):
     env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "USER": "greeter-of-the-check", "KIT_LANG": "en", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(work, "accounts"),
            "ROUGE_COMPOSITOR_TEST_LEAVE": os.path.join(work, "leave")}
     comp, log, log_path, ctl = start(1, work, "sign-in", "/bin/true", env, (W, H), more=("--shell-folders", folder, "--start", "locked"))
+    # As on a computer: the permissions service's socket is there for this user, and nothing answers it. (The
+    # program is still held, and has not looked for it.)
+    uses = FakeUses(os.path.join(work, "sign-in"))
+    uses.tell(None)
 
     def told(**order):
         answer = ask(ctl, order)
@@ -428,6 +433,38 @@ def run(work):
         ann = says(chosen=[ANN], line="")
         check("sign-in.the-arrows-choose", mei[0] and tom[0] and ann[0], {"right": mei[1], "right again": tom[1], "back": ann[1]})
         check("sign-in.says-that-not-everything-was-saved", *unsaved)
+
+        # The microphone's sign (T2588). This screen's user has nothing that says who records, so it is "not known"
+        # wherever somebody is signed in, or may be; with nobody signed in that is left out. (Not known is said once
+        # it has lasted 5 s, so the sign with somebody signed in comes first: the time is over from there on.)
+        mic = lambda: find(inspect.tree(), "lock-recording") is not None
+        signed_out = [someone(ANN), someone(MEI), EVERYONE[2]]
+        stays = bool(wait_for(mic, SOON))
+        accounts.people = signed_out
+        gone = says(row=[row[0], "Meifang Ordinary", TOM])[0] and bool(wait_for(lambda: is_seen() and not mic(), 8))
+        picture("nobody-signed-in")
+        other = {}
+        for state in ("active", "closing", "opening", "unknown"):
+            accounts.people = signed_out
+            wait_for(lambda: is_seen() and not mic(), 8)
+            accounts.people = [signed_out[0], someone(MEI, state), signed_out[2]]
+            other[state] = bool(wait_for(lambda: is_seen() and mic(), 8))
+        # Where the service does answer that a program records, that is said, with nobody signed in as well.
+        records = lambda: (find(inspect.tree(), "lock-recording") or {}).get("label") == "Microphone in use"
+        uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
+        accounts.people = EVERYONE
+        # (The program asks again after a pause, which has grown to 30 s by now: followAlways.ts.)
+        arrived = bool(wait_for(lambda: is_seen() and records(), 45))
+        accounts.people = signed_out
+        time.sleep(2)  # as long as the sign of "not known" may take to go, and more
+        says(row=[row[0], "Meifang Ordinary", TOM])
+        kept_recording = bool(is_seen() and records())
+        uses.tell(None)
+        check("sign-in.no-microphone-sign-with-nobody-signed-in", gone, {"not known: gone": gone})
+        check("sign-in.a-recording-is-said-with-nobody-signed-in", arrived and kept_recording, {"with somebody": arrived, "with nobody": kept_recording})
+        check("sign-in.the-microphone-is-not-known-with-somebody-signed-in", stays and all(other.values()), {"as it began": stays, "with one of them": other})
+        accounts.people = EVERYONE
+        says(row=row)
 
         # Two choices in one fade (usePersonFade.ts), a letter in one, and what is said under the field.
         two = while_it_crosses((RIGHT, RIGHT), (LEFT, LEFT))
