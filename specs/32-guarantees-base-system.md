@@ -273,7 +273,7 @@ What an app can do to the compositor and the shell's programs, and what holds. E
 | --- | --- | --- |
 | Writes to the desktop without a pause | Each app has its turn: one read of a client, then the next one, and after 4 ms input, drawing and the heartbeat | `turns`, with 1, 4 and 40 programs |
 | Makes windows, surfaces or objects without end, or shows very large pictures | A limit for each, for all of an app's processes and connections together. Past it that app is ended, and the log says why | `shares` |
-| Many apps, each within its limits, are too much together | Where the compositor's own memory passes half of the computer's, the app that made it grow is ended, never a program of the desktop's | `shares` |
+| Many apps, each within its limits, are too much together | Where the compositor's own memory passes 8 GiB, or half of the computer's where that is less, the app that made it grow is ended, never a program of the desktop's | `shares` |
 | Sends long lists of what to draw again or what is opaque | Bounded for a surface and for an app; the picture stays the same | `crowds`, `shares` |
 | Never reads what it is sent | Kept for a while, then disconnected | `behind`, `asked_unread` |
 | Opens connections, or holds descriptors, without end | A share for each process and app, and a reserve that no app gets | `connections`, `buffers_held` |
