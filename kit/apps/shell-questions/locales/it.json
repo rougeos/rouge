@@ -251,10 +251,19 @@
       "state": "draft",
       "translation": "Disco non espulso"
     },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/diskQuestionDialog.tsx:96",
+        "src/questionCard.tsx:221"
+      ],
+      "state": "draft",
+      "translation": "Non ora"
+    },
     "pHgyxHhK": {
       "source": "Show {$app}",
       "where": [
-        "src/diskQuestionDialog.tsx:96"
+        "src/diskQuestionDialog.tsx:97"
       ],
       "state": "draft",
       "translation": "Mostra {$app}"
@@ -262,7 +271,7 @@
     "DHGNsPKp": {
       "source": "There may be more than what is shown here.",
       "where": [
-        "src/diskQuestionDialog.tsx:111"
+        "src/diskQuestionDialog.tsx:112"
       ],
       "state": "draft",
       "translation": "Potrebbe esserci altro oltre a quanto mostrato qui."
@@ -420,14 +429,6 @@
       ],
       "state": "draft",
       "translation": "Non chiede alcuna autorizzazione"
-    },
-    "3_XRacQ5": {
-      "source": "Not Now",
-      "where": [
-        "src/questionCard.tsx:221"
-      ],
-      "state": "draft",
-      "translation": "Non ora"
     },
     "DoPI_oIz": {
       "source": "Don’t Open",

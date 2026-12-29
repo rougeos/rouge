@@ -229,8 +229,21 @@ def quitting(hc, renderer, target, work):
         time.sleep(0.5)
         say(closes(film, draw, term) == [1, 1, 0], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
 
-        # The app asks about unsaved work, and the person says no.
+        # The app asks about unsaved work, the person says no and goes to another app; a dialog that
+        # the first one opens later is none of the order's, and does not take the keyboard.
+        def focused():
+            return next((w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
+
+        term_id = next(w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == TERM)
         asked_about(draw)
+        asked = focused()
+        draw("d close dlg")
+        time.sleep(0.3)
+        hc.ask(ctl, {"cmd": "test_focus", "id": term_id})
+        went = focused()
+        asked_about(draw)
+        then = focused()
+        say(asked != term_id and went == term_id and then == term_id, f"an app asked once, and whose question was brought forward, is left alone: asked {asked}, gone to {went} of {term_id}, then {then}")
         draw("d close dlg")
         time.sleep(3)
         early = told("kept")

@@ -17,7 +17,7 @@ import { DiskWaitingNotice } from "./diskWaitingNotice.tsx";
 
 type Case =
   | "oneApp" | "severalApps" | "appAndProgram" | "environment" | "person" | "personAndApp" | "program" | "unknown"
-  | "notWhole" | "stillOpen" | "waiting" | "given";
+  | "notWhole" | "stillOpen" | "letGo" | "waiting" | "given";
 
 //
 // Constants.
@@ -34,6 +34,7 @@ const CASES: Readonly<Record<Case, string>> = {
   unknown: "Not known",
   notWhole: "Not all seen",
   stillOpen: "Still open",
+  letGo: "Nothing uses it",
   waiting: "Waiting",
   given: "Given a file",
 };
@@ -53,6 +54,7 @@ const USERS: Readonly<Record<Exclude<Case, "waiting" | "given">, DiskUsers>> = {
   unknown: users({}),
   notWhole: users({ apps: [ours("Files")], hasMore: true }),
   stillOpen: users({ apps: [ours("Photos")] }),
+  letGo: users({}),
 };
 
 //
@@ -108,7 +110,7 @@ const Desk: FC<{ readonly kind: Case }> = props => {
   } else if (kind === "given") {
     question = <DiskGivenDialog disk="Atlas" apps={["Editor"]} onEject={close} onCancel={close} />;
   } else {
-    question = <DiskQuestionDialog disk="Atlas" users={USERS[kind]} openCount={USERS[kind].apps.length} isStillOpen={kind === "stillOpen"} hasLetGo={false} onShow={close} onQuitAndEject={close} onTryAgain={close} onCancel={close} />;
+    question = <DiskQuestionDialog disk="Atlas" users={USERS[kind]} openCount={USERS[kind].apps.length} isStillOpen={kind === "stillOpen"} hasLetGo={kind === "letGo"} onShow={close} onQuitAndEject={close} onTryAgain={close} onCancel={close} />;
   }
 
   return (

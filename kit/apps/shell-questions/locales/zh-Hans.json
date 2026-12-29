@@ -251,10 +251,19 @@
       "state": "draft",
       "translation": "磁盘未推出"
     },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/diskQuestionDialog.tsx:96",
+        "src/questionCard.tsx:221"
+      ],
+      "state": "draft",
+      "translation": "以后再说"
+    },
     "pHgyxHhK": {
       "source": "Show {$app}",
       "where": [
-        "src/diskQuestionDialog.tsx:96"
+        "src/diskQuestionDialog.tsx:97"
       ],
       "state": "draft",
       "translation": "显示{$app}"
@@ -262,7 +271,7 @@
     "DHGNsPKp": {
       "source": "There may be more than what is shown here.",
       "where": [
-        "src/diskQuestionDialog.tsx:111"
+        "src/diskQuestionDialog.tsx:112"
       ],
       "state": "draft",
       "translation": "可能还有此处未显示的项目。"
@@ -420,14 +429,6 @@
       ],
       "state": "draft",
       "translation": "未请求任何权限"
-    },
-    "3_XRacQ5": {
-      "source": "Not Now",
-      "where": [
-        "src/questionCard.tsx:221"
-      ],
-      "state": "draft",
-      "translation": "以后再说"
     },
     "DoPI_oIz": {
       "source": "Don’t Open",

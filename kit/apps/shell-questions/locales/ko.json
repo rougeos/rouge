@@ -251,10 +251,19 @@
       "state": "draft",
       "translation": "디스크가 추출되지 않음"
     },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/diskQuestionDialog.tsx:96",
+        "src/questionCard.tsx:221"
+      ],
+      "state": "draft",
+      "translation": "나중에"
+    },
     "pHgyxHhK": {
       "source": "Show {$app}",
       "where": [
-        "src/diskQuestionDialog.tsx:96"
+        "src/diskQuestionDialog.tsx:97"
       ],
       "state": "draft",
       "translation": "{$app} 보기"
@@ -262,7 +271,7 @@
     "DHGNsPKp": {
       "source": "There may be more than what is shown here.",
       "where": [
-        "src/diskQuestionDialog.tsx:111"
+        "src/diskQuestionDialog.tsx:112"
       ],
       "state": "draft",
       "translation": "여기에 표시된 것 외에 더 있을 수 있습니다."
@@ -420,14 +429,6 @@
       ],
       "state": "draft",
       "translation": "요청하는 권한이 없음"
-    },
-    "3_XRacQ5": {
-      "source": "Not Now",
-      "where": [
-        "src/questionCard.tsx:221"
-      ],
-      "state": "draft",
-      "translation": "나중에"
     },
     "DoPI_oIz": {
       "source": "Don’t Open",

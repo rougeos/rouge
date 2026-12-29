@@ -93,6 +93,7 @@ export const DiskQuestionDialog: FC<DiskQuestionDialogProps> = props => {
       title={t`Disk Not Ejected`}
       description={description}
       confirmLabel={confirmLabel}
+      cancelLabel={hasLetGo ? t`Not Now` : undefined}
       alternate={isOneApp && !isListed ? { label: t`Show ${app}`, onPress: () => onShow(apps[0]!) } : undefined}
       testID="disk-question"
       onConfirm={canQuit ? onQuitAndEject : onTryAgain}
