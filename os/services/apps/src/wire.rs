@@ -474,9 +474,40 @@ impl Serialize for SourceState {
     }
 }
 
+/// An app that was removed and whose data is kept.
+#[derive(Debug, PartialEq, Eq)]
+pub struct KeptApp {
+    pub id: String,
+    pub name: Or<String>,
+    /// The file of its picture.
+    pub icon: Or<String>,
+    pub removed: u64,
+    pub branches: Vec<KeptBranch>,
+}
+
+impl Serialize for KeptApp {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("id", &self.id)?;
+        or_missing!(m, "name" => self.name, "icon" => self.icon);
+        m.serialize_entry("removed", &self.removed)?;
+        m.serialize_entry("branches", &self.branches)?;
+        m.end()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct KeptBranch {
+    pub branch: String,
+    pub source: String,
+    pub installation: String,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct ListAnswer {
     pub apps: Vec<App>,
+    pub kept: Vec<KeptApp>,
     /// Whether the image's apps could be read: `known`, or `not-known`.
     pub image_apps: &'static str,
     pub shared_disk: Or<u64>,
@@ -490,6 +521,7 @@ impl Serialize for ListAnswer {
         use serde::ser::SerializeMap;
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("apps", &self.apps)?;
+        m.serialize_entry("kept", &self.kept)?;
         m.serialize_entry("image_apps", &self.image_apps)?;
         or_missing!(m, "shared_disk" => self.shared_disk);
         m.serialize_entry("sources", &self.sources)?;
@@ -1134,13 +1166,15 @@ mod tests {
             restart: Ok(true),
         };
         let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched"), mark: Ok("0c".into()) };
+        let kept = KeptApp { id: "org.example.Old".into(), name: Ok("Old".into()), icon: Err("not-given"), removed: 9, branches: vec![KeptBranch { branch: "stable".into(), source: "flathub".into(), installation: "ab".into() }] };
         assert_eq!(
-            text(answer(&ListAnswer { apps: vec![app], image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()), sources_mark: Ok("0b".into()) }, false).unwrap()),
+            text(answer(&ListAnswer { apps: vec![app], kept: vec![kept], image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()), sources_mark: Ok("0b".into()) }, false).unwrap()),
             concat!(
                 r#"{"parameters":{"apps":[{"id":"org.example.Editor","name":"Editor","version_missing":"not-given","source":"flathub","commit":"c","#,
                 r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked","date":9,"installation":"1f-2","installed":8,"#,
                 r#""others":[{"branch":"beta","source":"flathub","installation":"1f-3"}],"open":[{"commit":"b","version_missing":"not-known","date":7,"count":2}],"#,
-                r#""restart":true}],"image_apps":"known","shared_disk":7,"#,
+                r#""restart":true}],"kept":[{"id":"org.example.Old","name":"Old","icon_missing":"not-given","removed":9,"#,
+                r#""branches":[{"branch":"stable","source":"flathub","installation":"ab"}]}],"image_apps":"known","shared_disk":7,"#,
                 r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched","mark":"0c"}],"open_mark":"0a","sources_mark":"0b"}}"#
             )
         );
@@ -1337,7 +1371,7 @@ mod tests {
             mark: mark(is_given),
         };
         let brought = |partial: bool| Brought { id: "b".into(), branch: "1".into(), download: 1, disk: 1, partial };
-        let list = |is_given: bool| ListAnswer { apps: vec![], image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![], open_mark: mark(is_given), sources_mark: mark(is_given) };
+        let list = |is_given: bool| ListAnswer { apps: vec![], kept: vec![], image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![], open_mark: mark(is_given), sources_mark: mark(is_given) };
         let permission = |is_full: bool| Permission {
             kind: PermissionKind::Folder,
             name: "~/x".into(),
@@ -1405,6 +1439,15 @@ mod tests {
         code.insert("Refresh>".into(), seen(&steps.map(|s| json(&s))));
         code.insert("Other".into(), seen(&[json(&other(true)), json(&other(false))]));
         code.insert("Open".into(), seen(&[json(&open(true)), json(&open(false))]));
+        let kept = |is_given: bool| KeptApp {
+            id: "a".into(),
+            name: if is_given { Ok("A".into()) } else { Err("not-given") },
+            icon: if is_given { Ok("/i".into()) } else { Err("not-given") },
+            removed: 1,
+            branches: vec![],
+        };
+        code.insert("Kept".into(), seen(&[json(&kept(true)), json(&kept(false))]));
+        code.insert("KeptBranch".into(), seen(&[json(&KeptBranch { branch: "b".into(), source: "s".into(), installation: "i".into() })]));
         code.insert("Job".into(), seen(&jobs.map(|j| json(&j))));
         code.insert("Watch>".into(), seen(&[json(&watch(true)), json(&watch(false))]));
         for method in ["Settings>", "SetUpdates>"] {

@@ -23,6 +23,7 @@ ONE, TWO, MAKER, LOST, SPEAKS = (f"org.rouge.Test.Jobs.{n}" for n in ("One", "Tw
 # The app that the test's own list has settings for, and one it has none for.
 SET, PLAIN = "org.rouge.Test.Jobs.Set", "org.rouge.Test.Jobs.Plain"
 SETTINGS = "/usr/share/rouge/flatpak/settings"
+RECORDED = "org.rouge.Test.Jobs.Record"
 # Each entry of an app's folder: its kind, mode and owner, whether it is a
 # subvolume of its own, and whether it is marked no-copy-on-write.
 LAYOUT = r"""
@@ -234,6 +235,71 @@ def settings_of_a_first_install(s, note, publish, do, install, apps, guard, star
     s.restart()
 
 
+def records_of_apps(s, note, publish, do, install, apps, guard, starts):
+    """The record of an installed app, ~/apps/<id>/app.toml (T770). Leaves
+    nothing installed."""
+    user, home = s.user, f"/home/{s.user}"
+    folder = f"{home}/apps/{RECORDED}"
+    file = f"{folder}/app.toml"
+
+    def record():
+        return fg.sh(f"cat {file}")[1]
+
+    def identifiers():
+        return re.findall(r'^installation = "([0-9a-f]{32})"$', record(), re.M)
+
+    def kept():
+        return {a["id"]: a for a in s.one("List")[0].get("kept", [])}
+
+    def remove():
+        return do("Remove", {"id": RECORDED, "installations": guard(apps().get(RECORDED, {}))})["row"].get("step")
+
+    published = publish(1, RECORDED)
+    fg.as_user(user, f"rm -rf {folder}")
+    end = do("Install", install(RECORDED))["row"].get("step")
+    first, listed = record(), apps().get(RECORDED, {})
+    was = identifiers()
+    note("an installed app has its record, with the identifier that List gives", published[0] == 0 and end == "done"
+         and f'id = "{RECORDED}"' in first and 'state = "installed"' in first and len(was) == 1 and listed.get("installation") == was[0], (published, end, first, listed))
+
+    paths = f"{file} $XDG_DATA_HOME/../app.toml"
+    tried = starts(RECORDED, f"for f in {paths}; do [ -e $f ] && echo seen $f; done; for f in {paths}; do echo forged > $f; done 2> /dev/null; echo done")[1]
+    note("an app can neither read nor change its own record", tried.splitlines() == ["done"] and record() == first, (tried, record()))
+
+    published = publish(2, RECORDED)
+    end = do("Update", {"id": RECORDED})["row"].get("step")
+    note("an update keeps the identifier", published[0] == 0 and end == "done" and identifiers() == was, (published, end, record()))
+
+    fg.as_user(user, f"mkdir -p {folder}/data; echo mine > {folder}/data/mine")
+    end = remove()
+    gone, listed = record(), kept().get(RECORDED, {})
+    note("a removed app's record says so, and List gives it among the kept ones", end == "done" and 'state = "removed"' in gone and identifiers() == was
+         and [b.get("installation") for b in listed.get("branches", [])] == was and listed.get("name") and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, gone, listed))
+
+    end = do("Install", install(RECORDED))["row"].get("step")
+    again = identifiers()
+    note("installed again it has a new identifier and is kept no longer", end == "done" and len(again) == 1 and again != was and RECORDED not in kept(), (end, record()))
+
+    # What a power cut leaves of a removal: the record says removed, and the
+    # program is there. The next start of the service finishes it.
+    fg.sh(f"sed -i 's/^state = \"installed\"$/state = \"removed\"/' {file}")
+    s.restart()
+    cut = guest_lib.wait_for(lambda: (RECORDED in apps(), RECORDED in kept()), lambda found: found == (False, True), 30)
+    note("a removal that was cut is finished at the next start", cut and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (cut.state, record()))
+
+    # One from before there were records.
+    end = do("Install", install(RECORDED))["row"].get("step")
+    fg.sh(f"rm -rf {file} {home}/config/flatpak/rouge-records/index.json")
+    s.restart()
+    # A call starts the service.
+    made = guest_lib.wait_for(lambda: (apps(), record())[1], lambda text: 'state = "installed"' in text, 30)
+    note("an app that was installed before there were records gets one at the start, its data as it was", end == "done" and made
+         and apps().get(RECORDED, {}).get("installation") in identifiers() and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, made.state))
+    end = remove()
+    fg.as_user(user, f"rm -rf {folder}")
+    s.restart()
+
+
 def changes(s, note, evidence, source, repo, work, port):
     user, home = s.user, f"/home/{s.user}"
     flat, run = f"{home}/config/flatpak", f"/run/user/{s.uid}"
@@ -295,6 +361,7 @@ def changes(s, note, evidence, source, repo, work, port):
     note("the setting for updates outlives the service", off == kept == ({"updates": "off"}, None), (off, kept))
 
     settings_of_a_first_install(s, note, publish, do, install, apps, guard, starts, work)
+    records_of_apps(s, note, publish, do, install, apps, guard, starts)
 
     made = publish(1, ONE, TWO, MAKER)
     # As in a new account: no app of it has brought a bus service, so the bus

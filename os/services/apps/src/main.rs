@@ -31,6 +31,7 @@ mod names;
 mod open;
 mod permissions;
 mod reasons;
+mod records;
 mod refresh;
 mod reserved;
 mod rules;

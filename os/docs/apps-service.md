@@ -147,7 +147,9 @@ For an app with `in_image: true`, `update` is true only when the source has some
 
 **`version`, `commit` and `date` are the installed build's**, the one that the next start uses. An app that was open during an update goes on with the build it was started with, and that one is in `open`. To see whether two builds are the same, compare `commit`, never `version`.
 
-**`installation`** is made at the install, stays through updates, and is another one after a reinstall. An app that was installed from a terminal has one too. Give it back to `Update` and `Remove` as it is, and do not keep it: it is made of the number and the birth time of the app's folder, so it changes without a reinstall when an account is restored or copied to another disk. The answer is then `Changed`: read `List` again.
+**`installation`** is made at the install, stays through updates, and is another one after a reinstall. An app that was installed from a terminal has one too. Give it back to `Update` and `Remove` as it is, and do not keep it: it can change without a reinstall when an account is restored or copied to another disk, and changes once when the record of an app that was there before records is made. The answer is then `Changed`: read `List` again. It is in the app's record, `~/apps/<id>/app.toml`.
+
+**`kept`** beside `apps` has the apps that were removed and whose data is kept: `id`, `name`, `icon` (the path of the file kept in the app's folder), `removed`, and `branches`, each with its `branch`, `source` and `installation` as they were. An app that is installed again is in `apps` and not here. It does not say yet whether there is data, and a folder that the person deletes leaves this list at the service's next start.
 
 Only Flatpak apps are listed. Files, Settings and the other parts of the desktop are not.
 
