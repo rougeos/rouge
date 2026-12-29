@@ -685,7 +685,7 @@
   "kinds": ["icon","image","input","raw","scene","scroll","shell_surface","surface","text","tlist","view","vlist","window"],
   "listen": {
     "adjust": 4096,
-    "alt_key": 1048576,
+    "alt_key": 2097152,
     "context": 2048,
     "dismiss": 1024,
     "double_press": 64,
