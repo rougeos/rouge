@@ -39,6 +39,7 @@ mod seal;
 mod session;
 mod signin;
 mod space;
+mod spare;
 mod steps;
 mod store;
 mod subid;

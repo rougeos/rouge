@@ -2800,6 +2800,7 @@ pub fn run() {
     *PEOPLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(people::Files::new(Path::new(people::DIR)));
     commit_and_publish();
     space::start_loop(rewatch_again, commit_and_publish);
+    crate::spare::start();
     if let Err(e) = userdb::start(snap) {
         rouge_peer::log!("userdb: {e}");
     }
