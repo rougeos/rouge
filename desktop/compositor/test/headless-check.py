@@ -8023,6 +8023,7 @@ def windows_return(renderer, target, work):
         says(at("g") == was, f"on the first screen again it is where it was: {at('g')}, was {was}")
         p("s open t 300 200 3355aa in=one server name=top")
         drag("t", -20, -500)
+        high = at("t")
         bar("layer bar top 0 40 202020 anchor=tlr exclusive=40")
         low = at("t")
         p("s open u " + OPEN + "under")
@@ -8098,7 +8099,8 @@ def windows_return(renderer, target, work):
         p("s close tall")
         bar_comes()
         r = p("s open t 300 200 3355aa in=one server name=top"), at("t")
-        says(low[1] == FRAME_BAR and r[1] == (low[0], 40 + FRAME_BAR, *low[2:]), f"one whose title the shell's bar covered comes back right under that bar: {r}, was {low}")
+        says(high[1] == FRAME_BAR and low == (high[0], 40 + FRAME_BAR, *high[2:]) and r[1] == low,
+             f"one whose title the shell's bar covered comes out right under that bar (T122), and is there when it comes back: {high}, then {low} and {r}")
         p("s close t")
         drag("u", 30, 100)
         moved = at("u")
@@ -31497,6 +31499,8 @@ def material_move(renderer, target, work):
 
 # Where pictures to look at are kept (`--pictures`); None: nowhere.
 PICTURES = [None]
+# The seeds of the random sequences of test/steps/placement.py (`--seeds`); None: its usual ones.
+SEEDS = [None]
 
 
 def fill_wallpaper(renderer, target, work):
@@ -36468,6 +36472,7 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
+    ap.add_argument("--seeds", help="FROM-TO: the random sequences that `placement` goes through, in place of its usual ones")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
     steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, menu_key, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, screen_held, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
@@ -36475,6 +36480,9 @@ def main():
     steps += files
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
+    if a.seeds:
+        first, last = (int(n) for n in a.seeds.split("-"))
+        SEEDS[0] = range(first, last + 1)
     if a.pictures:
         os.makedirs(a.pictures, exist_ok=True)
         PICTURES[0] = a.pictures

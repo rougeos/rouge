@@ -1093,6 +1093,9 @@ impl Comp {
             let before = before.unwrap_or_else(|| self.output_rect(screen));
             if refit && before != u {
                 self.refit_to_usable(screen, before);
+                for w in self.windows().cloned().collect::<Vec<_>>() {
+                    self.reach_again(&w);
+                }
             }
         }
         // The keyboard: an exclusive layer surface takes it; when the layer
