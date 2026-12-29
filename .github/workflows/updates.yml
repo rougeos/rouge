@@ -124,21 +124,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        # No cleanup: measured in base run 50170158209 (task T084), a test
-        # job uses at most about 41 GB more than at its start, so it peaks
-        # near 105 of the disk's 155 GB without one.
-        CLEANUP=skip MIN_FREE_GB=60 os/tools/ci-prepare
-        sudo os/tools/disk-sampler start /tmp/disk
-        os/tools/ci-apt-install qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
-          dosfstools fsverity sbsigntool skopeo zstd e2fsprogs python3-venv python3-cryptography python3-pefile efitools
-        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-        if [ -e /etc/apparmor.d/usr.bin.swtpm ]; then sudo apparmor_parser -R /etc/apparmor.d/usr.bin.swtpm || true; fi
-        python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
-        "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
-        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-        mkdir -p out
+        os/tools/ci-prepare-vm 60 fsverity e2fsprogs efitools
         echo "part=$PART" | tee out/part.txt
         run="${{ inputs.run-id }}"
         if [ -z "$run" ]; then
