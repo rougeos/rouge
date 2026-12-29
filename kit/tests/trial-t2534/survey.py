@@ -197,7 +197,7 @@ def override(*words):
 
 
 def main():
-    apps = list(APPS) if MODE == "clean" else ["org.kde.kcalc"]
+    apps = list(APPS) if MODE == "clean" else ["org.kde.kclock" if MODE == "stale" else "org.kde.kcalc"]
     for own in (CONFIG / "kdeglobals", HOME / ".config/kdeglobals"):
         own.parent.mkdir(parents=True, exist_ok=True)
         own.write_text("[Private]\nsecret=person-only-marker\n")

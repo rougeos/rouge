@@ -65,17 +65,18 @@ printf '[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge\nExec=%s
 apps() { step "apps: $1"; dbus-run-session -- bash "$0" in "$1" >"$O/$1.log" 2>&1; local e=$?; cut -c1-700 "$O/$1.log"; [ $e = 0 ] || red "apps $1: exit $e"; grep -q "^WHOLE $1" "$O/$1.log" || red "apps $1 not whole"; }
 apps clean
 # The faults in the real apps, each on KCalc alone.
-for f in never old marker; do
+for f in never old stale marker; do
   case $f in
     never) file=desktop/portal/src/bin/rouge-gtk-style.rs a='is_ok_and(|(old, _)| old == new)' b='is_ok_and(|(old, _)| !old.is_empty())' ;;
     old) file=desktop/portal/src/settings.rs a='        show.send_replace(next);
 ' b='' ;;
+    stale) file=desktop/portal/src/settings.rs a='Some(Wake::Written) => sent.retain(|setting| !setting.namespace.starts_with(KDE)),' b='Some(Wake::Written) => {}' ;;
     marker) file= ;;
   esac
   if [ -n "$file" ]; then cp "/src/$file" "$O/kept-$f"; python3 -c 'import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert s.count(a)==1; open(p,"w").write(s.replace(a,b))' "/src/$file" "$a" "$b" || { red "not put $f"; continue; }
     (cd /src/desktop/portal && cargo build -q --locked --profile checked) || { red "build $f"; continue; }; fi
   step "apps with the fault: $f"; dbus-run-session -- bash "$0" in "$f" >"$O/$f.log" 2>&1
   if grep -q "^RED-SEEN" "$O/$f.log" && grep -q "^WHOLE $f" "$O/$f.log"; then grep -E "^(CHECK RED|RED-SEEN)" "$O/$f.log" | head -5 | cut -c1-250; else red "fault $f not caught"; tail -30 "$O/$f.log" | cut -c1-300; fi
-  [ -z "$file" ] || cp "$O/kept-$f" "/src/$file"
+  [ -z "$file" ] || { cp "$O/kept-$f" "/src/$file"; (cd /src/desktop/portal && cargo build -q --locked --profile checked) || red "the clean build after $f"; }
 done
 ls "$KIT_JOB_FILES" | wc -l; echo "ENDED bad=$bad"; exit $bad
