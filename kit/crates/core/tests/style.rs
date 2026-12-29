@@ -50,6 +50,18 @@ fn decodes_the_truncation_modes() {
 }
 
 #[test]
+fn decodes_where_a_text_breaks_its_lines() {
+    let mut a = style(json!({"wrap_text": true, "wrap_style": "balance"}));
+    assert_eq!((a.wrap_text, a.wrap_style), (Some(true), Some(WrapStyle::Balance)));
+    a.merge(&style(json!({"wrap_style": "pretty"})));
+    assert_eq!(a.wrap_style, Some(WrapStyle::Pretty));
+    // `text-wrap` takes it back.
+    a.merge(&style(json!({"wrap_style": "auto"})));
+    assert_eq!(a.wrap_style, Some(WrapStyle::Auto));
+    assert!(serde_json::from_value::<Style>(json!({"wrap_style": "stable"})).is_err());
+}
+
+#[test]
 fn decodes_rolls_and_how_removed_children_leave() {
     let s = style(json!({"enter": "roll-up", "exit": "roll-down", "child_exit": "roll-down"}));
     assert_eq!((s.enter, s.exit, s.child_exit), (Some(Transition::RollUp), Some(Transition::RollDown), Some(Transition::RollDown)));
