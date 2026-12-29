@@ -22,6 +22,8 @@ SPACE = 57
 LIMIT_S = 3
 # After an end that is not the person's own: how long no key is pressed before one is the window's again.
 PAUSE = 0.7
+# Before the 1.5 s after which one that is not drawn is declined too.
+AT_ONCE = 1
 
 
 def step(hc, renderer, target, work):
@@ -302,7 +304,7 @@ def answers(hc, c, q, say, asks, secret):
     q.ended(n, "time")
     ok, came, m = q.lets_go(), a.came, next(q.numbers)
     q.puts(**{**ask, "question": m})
-    is_declined = q.says({"op": "decline", "question": m, "why": "cannot"})
+    is_declined = q.says({"op": "decline", "question": m, "why": "cannot"}, within=AT_ONCE)
     q.ended(m, "not_shown")
     said = len(q.words())
     q.puts(answer="right", question=n)
@@ -541,7 +543,7 @@ def no_room(hc, renderer, target, rt, say, ask):
             q.program()
             n = next(q.numbers)
             q.puts(**{**ask, "question": n})
-            say(q.says({"op": "decline", "question": n, "why": "cannot"}) and c.stage() == "open", f"with no place for a password it is declined: {q.words()[-1:]}")
+            say(q.says({"op": "decline", "question": n, "why": "cannot"}, within=AT_ONCE) and c.stage() == "open", f"with no place for a password it is declined: {q.words()[-1:]}")
     finally:
         resource.setrlimit(resource.RLIMIT_MEMLOCK, limit)
 
