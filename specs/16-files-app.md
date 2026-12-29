@@ -503,6 +503,10 @@ Kit T2154 tracks a fresh read after preparation for each file. Compare the accou
 
 The owner also suggested keeping removed apps visible when the person chose to keep their data. [Group them by status](#folder-grouping) by default. Try dimming these rows, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
 
+**Planned checks with Kit (T770, T1331, T2655).** Show one row per removed app even when stable and beta shared its Home. The first list can omit entries beyond 200. If the service reports more entries or cannot read the saved records, a missing row leaves the app’s status unknown. Check that Files can still find the last app if someone removes the first record between pages.
+
+Before acting on a saved choice, read the app again through Kit. An incomplete reading cannot establish that an app is gone, has stopped running or has no built-in copy. If the service cannot tell whether data remains, keep the warning and the option to keep data. Even a positive answer can mean only that the app saved settings. Only the separate storage reading can supply a size.
+
 In the T771 design round, open actions with a context click on the app itself. If Notes is selected and someone opens the menu on Music, the actions belong to Music. Dismissing the menu leaves the original selection alone. A menu opened on a previous installation cannot act on its replacement.
 
 **Decided in [D520](../decisions/D520-files-app-removal.md) (T771).** Moving a removable app to Trash asks whether to remove the app alone or remove the app and its data. Removing the app alone keeps its saved data and settings even when the size is unknown. Cancel changes nothing. Built-in apps stay installed.

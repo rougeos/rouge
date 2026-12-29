@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T20:11Z
+updated: 2026-12-29T20:32Z
 blocked: Waiting for an installed image with the selection repair, graceful Quit in T2648 and pending launches in T2649. Verify CPU order while aiming, another copy pending at first start, search, sorting and reopening.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
@@ -319,3 +319,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Asked OS for three installed checks. Keep an existing copy visible while another waits. Close a first-start question and check for no row or fault. On the next attempt accept after 60 seconds and measure the delay to the row against two seconds.
   - Record when the person answers, when the app starts and when Task Manager shows it. Submitting with every switch off still starts the app. Closing a question after an update can also start it with the earlier permissions.
 - 2026-12-29T20:11Z OS confirmed all three cases in the same trial as Quit. Image 30 has desktop 75. Image 31 can take desktop 76 if it lands in time. No run is scheduled yet. Apps will review the timed screen trees and launch IDs and send the readings to Kit.
+- 2026-12-29T20:32Z The full main workflow 52599325838 passed for 12143bf955, including both Linux builds and macOS. It covers the ordering change. T2648 and T2649 still need the desktop 76 image trial.

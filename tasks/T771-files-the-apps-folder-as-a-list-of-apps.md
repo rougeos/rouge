@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T19:50Z
+updated: 2026-12-29T20:32Z
 blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -246,3 +246,7 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-29T19:50Z Read OS T770 at 4d040d170b. The draft lists removed apps separately, with a saved name and icon when available, removal time and the source and installation ID of every branch. Kit’s current reader skips this list. Sent the draft to Kit for T1331.
   - An older service can omit the list. A saved record alone cannot tell Files whether a document remains. The data check and a fresh read for one app are still pending. Iteration 9 is unchanged.
 - 2026-12-29T19:50Z Kit confirmed T1331 will expose one saved app with its branches once the OS service lands. Kit now expects the record in image 31, with the document check and fresh reading to follow. Timing remains provisional.
+- 2026-12-29T20:32Z Reviewed the T770 draft at 0c63c1eb3a. Files can ask about one app again. Its saved data can be present, absent or unknown. Only a definite no supports the message that there is no saved data.
+  - OS accepted two corrections. A fresh answer must say if the built-in or open apps could be read. A failed read of saved records must stay distinct from an empty list. Kit has started T1331.
+  - With 201 removed apps, the first list supplies 200 IDs and a count. Files cannot ask about the last app without its ID. OS opened T2655. Check a record disappearing between pages. No change to iteration 9.
+- 2026-12-29T20:32Z Kit’s first reader at 3915ce3f97 preserves an unknown data state as undefined. The preview already checks for an explicit false. Kit reports 29 tests passing against each service version. Still waiting for the complete fresh read, change notices and the installed trial.

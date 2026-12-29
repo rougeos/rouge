@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T19:50Z
+updated: 2026-12-29T20:32Z
 blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
@@ -200,3 +200,5 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - When the real source is connected, check the total after quit and after the first sign-in following a restart. Image 28 also reports zero free space if a folder cannot create another file (T2494). The case that borrows space from other accounts is scheduled for image 29.
 - 2026-12-29T19:50Z OS T770 proposes a separate list of removed apps. Sent the draft to Kit for T1331. This gives Settings an app identity for retained data. The disk measurement still supplies the bytes.
   - When stable and beta share one App Home, count it once. If the list is unavailable, keep the breakdown incomplete. The gauge preview is unchanged.
+- 2026-12-29T20:32Z In the T770 draft, a positive data reading can mean the app has saved settings. It gives no file size. Ask the storage service for the bytes.
+  - OS agreed to distinguish an unreadable index from an empty one. The list also says when it omits apps beyond the first 200 (T2655). Leave unmatched bytes unattributed on incomplete readings. Keep a complete account total.
