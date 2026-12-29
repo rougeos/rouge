@@ -4982,6 +4982,14 @@ def without_kernel(text):
     return re.sub(r"\[ *\d+\.\d{6}\] .*\n", "", text.replace("\r", ""))
 
 
+def stick_lines(tid, text):
+    """[(check, "ok" or "FAIL", what was seen)] of a stick's script. Two of its
+    lines can stand in one: a line of the kernel's that began within ours went
+    with the end of ours."""
+    line = rf"{tid} ([a-z][a-z0-9 :']*?) (ok|FAIL): "
+    return re.findall(rf"{line}(.*?)(?={re.sub(r'[(](?![?])', '(?:', line)}|$)", text, re.M)
+
+
 def stick_says(V, tid, m, seconds, first=None):
     """Start the stick M, and note what its script says until it ends and
     switches the machine off -> what the script said."""
@@ -4990,7 +4998,7 @@ def stick_says(V, tid, m, seconds, first=None):
         first(v)
     v.wait(f"{tid} end", seconds)
     text = without_kernel(v.text())
-    for key, good, what in re.findall(rf"{tid} ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
+    for key, good, what in stick_lines(tid, text):
         V.note(tid, key, good == "ok", f"{key}: {what}")
     end = time.time() + 180
     while v.alive() and time.time() < end:
