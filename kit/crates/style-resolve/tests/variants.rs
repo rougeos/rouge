@@ -199,3 +199,13 @@ fn parts_of_one_value() {
     assert!(r.lost_between(&["absolute"], &["left-2"], &["top-2"]).is_some());
     assert!(r.lost_between(&[], &["rounded-t-lg"], &["rounded-b-lg"]).is_some());
 }
+
+/// `flex-auto` grows from the content's size, `flex-1` and `flex-<n>` from nothing; `grow` says
+/// neither, so it keeps what `flex-auto` set (T1677).
+#[test]
+fn flex_auto_starts_from_the_content() {
+    assert_eq!(style("flex-auto"), json!({"grow": 1.0, "shrink": 1.0, "basisAuto": true}));
+    assert_eq!(style("flex-1"), json!({"grow": 1.0, "shrink": 1.0, "basisAuto": false}));
+    assert_eq!(style("flex-2")["basisAuto"], json!(false));
+    assert_eq!(style("flex-auto grow")["basisAuto"], json!(true));
+}

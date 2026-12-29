@@ -46,6 +46,9 @@ pub struct Style {
     pub max_h: Option<Length>,
     pub grow: Option<f32>,
     pub shrink: Option<f32>,
+    /// `grow` starts from the content's size (`flex-auto`), not from nothing.
+    #[serde(rename = "basisAuto")]
+    pub basis_auto: Option<bool>,
     pub aspect: Option<f32>,
     pub pt: Option<f32>,
     pub pr: Option<f32>,

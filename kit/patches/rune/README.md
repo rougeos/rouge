@@ -3735,3 +3735,9 @@ size.
   `crates/backend-rune/src/wrap_style.rs`, 100 texts at 70 widths each.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-29: `5de192a3` (tag `pin-2026-12-29b`), on `687f45ee`.
+
+### Layout: an element may grow from its own size (T1677)
+
+`El::grow` is CSS `flex: g 1 0`, so a box that wraps counts, in a row that wraps, as only as wide as its widest
+child. `El::flex_basis_auto` after it gives `flex: g 1 auto`, which is what `flex-auto` asks for. No patch file;
+checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
