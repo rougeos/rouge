@@ -62,6 +62,7 @@ fn round_trips_through_the_encoder() {
             Op::FocusPlace { id: 1, ask: 13 },
             Op::PresentedIn { id: 1, ask: 14 },
             Op::Handed { ask: 15 },
+            Op::Rest,
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
             Op::Animate { on: false },
             Op::Animate { on: true },

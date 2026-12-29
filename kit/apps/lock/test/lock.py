@@ -631,6 +631,18 @@ def run(work, built):
         rested, _, first = behind("unseen-menu")
         left = left_over("unseen-menu") if first else None
         check("lock.no-menu-as-it-is-seen-again", bool(opened) and rested and bool(first) and not first["cover"] and left == 0 and bare() is not None, {"opened": bool(opened), "at rest": rested, "pixels that differ": left, "the first after it": first})
+        # Nor is one that has just begun to leave by itself: its exit gets no more frames (T2506). At three moments of
+        # its 0.2 s, as a slow computer may be past it at the last or not at it yet at the first.
+        closing = []
+        for after in (0.03, 0.07, 0.11):
+            wait_for(lambda: bare() is not None, 5)
+            key(TAB, ENTER)
+            opened = lists()
+            key(ESCAPE)
+            time.sleep(after)
+            rested, _, first = behind("unseen-closing-menu")
+            closing.append({"opened": bool(opened), "at rest": rested, "pixels that differ": left_over("unseen-closing-menu") if first else None})
+        check("lock.no-closing-menu-as-it-is-seen-again", all(c == {"opened": True, "at rest": True, "pixels that differ": 0} for c in closing), closing)
         # Closed for the compositor too: what is typed next is the field's, and the arrows are no menu's.
         closed = wait_for(lambda: not (program()["menu"] or program()["bar"]), 5)
         typed("abc")

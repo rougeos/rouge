@@ -268,6 +268,23 @@ export function instantly<T>(fn: () => T): T {
   }
 }
 
+/**
+ * Runs `fn` for a picture that is to stand as it is then. What `fn` changed is there at once, as with
+ * `instantly`, and what earlier changes set moving is at its end too: what was on its way out is gone. In
+ * everything the program draws, also when `fn` changes nothing.
+ *
+ * For a shell piece that nobody sees from here on: the display server asks it for no more frames, so what is
+ * half way then stays half way, and is the first thing that is seen again.
+ */
+export function atRest<T>(fn: () => T): T {
+  const result = instantly(fn);
+  if (thread.mounted?.down === "no") {
+    ops.push(["rs"]);
+    scheduleFlush();
+  }
+  return result;
+}
+
 // The lanes that React renders together with those of a synchronous update (getHighestPriorityLanes):
 // the synchronous, the continuous and the default one.
 const RENDERED_WITH_SYNC = 2 | 8 | 32;
