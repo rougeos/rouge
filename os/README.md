@@ -192,7 +192,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 | `test_kargs.py`, `test_machine_id.py`, `test_machine_secret.py`, `test_computer.py`, `test_variant_check.py`, `test_node_modules.py` | `base.yml`, the lint job | unit tests of tools and of files the image installs |
 | `updates.py` | `updates.yml` | [29](../specs/29-image-layers.md) 13.4, 14; [08](../specs/08-base-build.md) 10.1; [docs/install.md](docs/install.md) |
 | `dev-start.py` | `dev.yml`, `dev start` (aarch64) | D189, T214: the arm64 installer disk starts to a login |
-| (shell in the workflow) | `base.yml`, the lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 |
+| [`lint-images`](tools/lint-images) | `base.yml`, the lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 |
 
 Which tests run in which job is written where it is decided, and not repeated here: [`integrity_groups.py`](tests/integrity_groups.py) for `integrity.py`, [`accounts.yml`](../.github/workflows/accounts.yml) and [docs/ci.md](docs/ci.md) ("The accounts jobs after a build") for `accounts.py`, [`updates.yml`](../.github/workflows/updates.yml) for `updates.py`.
 
