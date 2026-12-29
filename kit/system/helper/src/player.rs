@@ -111,6 +111,10 @@ const RATES: RangeInclusive<f64> = 0.1..=10.0;
 /// The most that waits for the loop of each: the app's lines, and what the calls' ends bring.
 const MAX_WAITING: usize = 16;
 
+/// A player's picture may come in a signal as well as in an answer. So few wait that all of them
+/// together hold 64 MB at most.
+const LIMITS: rouge_bus::Limits = bus::limits(MAX_BODY, MAX_BODY, 7);
+
 /// All that the bus sends, until it ends.
 type Signals = stream::Boxed<zbus::Result<Message>>;
 
@@ -481,7 +485,7 @@ impl BeforeBus {
 
 /// One try: the session bus, and the signals that are followed on it.
 async fn connect() -> Result<(Connection, Signals), Failure> {
-    let conn = bus::connection("session bus", Connection::session()).await?;
+    let conn = bus::session(LIMITS).await?;
     let signals = bus::step("subscribe", subscribe(&conn)).await?;
     Ok((conn, signals))
 }
@@ -580,7 +584,7 @@ fn spawn_read(conn: &Connection, tx: &Sender<Event>, outside: &Arc<Outside>, who
             // The position in it is as of its answer.
             let at = Instant::now();
             let body = reply.body();
-            zbus::Result::Ok(if kit_artwork::is_too_large(&body) { None } else { Some((body.deserialize::<Properties>()?.0, at)) })
+            zbus::Result::Ok(if kit_artwork::is_too_large(&body) || rouge_bus::is_cut(&reply) { None } else { Some((body.deserialize::<Properties>()?.0, at)) })
         })
         .await;
         let answer = match read {
@@ -1123,7 +1127,7 @@ impl Model {
         let Some(p) = self.players.get_mut(sender.as_str()).filter(|p| p.known != Known::TooLarge) else { return Heard::Nothing };
         let body = signal.body();
         // A larger one is not opened: what the player answers to its read counts.
-        if member.as_str() == "PropertiesChanged" && !kit_artwork::is_too_large(&body) {
+        if member.as_str() == "PropertiesChanged" && !kit_artwork::is_too_large(&body) && !rouge_bus::is_cut(signal) {
             let Ok((interface, Properties(values), Texts(without))) = body.deserialize::<(&str, Properties, Texts<'_>)>() else { return Heard::Nothing };
             // (A change of anything that is not read of a player has it not read again.)
             if interface == PLAYER_INTERFACE && (!values.is_empty() || without.iter().any(|name| TAKEN.contains(name))) {

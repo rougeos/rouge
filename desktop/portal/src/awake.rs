@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use rouge_portal::app::is_app_id;
-use rouge_portal::bus::{BUS, is_from_bus, send};
+use rouge_bus::{BUS, is_from_bus, send};
 use tokio::sync::{mpsc, oneshot, watch};
 use zbus::message::{Flags, Type};
 use zbus::zvariant::{DynamicType, ObjectPath, Value};

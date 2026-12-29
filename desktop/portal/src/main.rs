@@ -23,7 +23,8 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use rouge_portal::{alive::alive, bus};
+use rouge_bus as bus;
+use rouge_portal::alive::alive;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use zbus::fdo::RequestNameFlags;
@@ -141,7 +142,7 @@ async fn serve(
     let awake_gate = awake::Gate::default();
     let front_end_came = Arc::new(Notify::new());
     let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake), settings: front_end_came.clone() };
-    let connection = bus::connect(ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
+    let connection = bus::connect(rouge_portal::LIMITS, ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
     let parts = async {
         // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events, own("awake.json"));

@@ -465,6 +465,12 @@ ships = true
 keeper = "os"
 
 [[packages]]
+# Built into the portal and the shell's helper, whose locks hold what it needs; this one is its tests'.
+lock = "os/bus/Cargo.lock"
+ships = false
+keeper = "kit"
+
+[[packages]]
 lock = "os/layerkeep/Cargo.lock"
 ships = true
 keeper = "os"

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::num::NonZeroU32;
 
-use rouge_portal::bus::{Takes, is_from_bus};
+use rouge_bus::{Takes, is_from_bus};
 use tokio::sync::mpsc;
 use zbus::Message;
 use zbus::export::async_trait::async_trait;

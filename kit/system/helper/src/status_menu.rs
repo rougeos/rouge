@@ -27,7 +27,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep_until, timeout};
 use zbus::Connection;
 
-use crate::menus::{ANSWER, Address, Ask, Begins, Menu, Tell, unfilled};
+use crate::menus::{ANSWER, Address, Ask, Begins, Menu, REPLY, Tell, unfilled};
 use crate::player::BUS;
 use crate::status_icon::{self, Answer};
 use crate::{bus, lines};
@@ -42,6 +42,8 @@ const BYTES: usize = 64 << 10;
 const TOKEN: usize = 4096;
 /// The least time between two lines.
 const LINE_GAP: Duration = Duration::from_millis(100);
+/// The longest answer is a menu. A menu's signal is heard without its body.
+const LIMITS: rouge_bus::Limits = bus::limits(REPLY, 0, 16);
 
 /// Each icon by its id: where it is, and how many times it was registered.
 pub type Places = BTreeMap<u64, (Address, u64)>;
@@ -309,7 +311,7 @@ async fn find(icon: Address, closing: Vec<watch::Receiver<()>>) -> Found {
     for mut closed in closing {
         while closed.changed().await.is_ok() {}
     }
-    let conn = bus::connection("session bus", Connection::session()).await.map_err(|_| "none")?;
+    let conn = bus::session(LIMITS).await.map_err(|_| "none")?;
     match timeout(ANSWER, status_icon::menu(&conn, &icon.name, &icon.path)).await {
         Ok(Ok(Some(path))) => Ok((conn, Address { name: icon.name, path })),
         Ok(Ok(None) | Err(Answer::NotThere)) => Err("none"),
