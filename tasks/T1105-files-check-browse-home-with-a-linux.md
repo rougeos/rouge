@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T14:17Z
+updated: 2026-12-29T14:35Z
 blocked: Waiting for Kit T2623 and the installed T2423 reader. Recheck Shift selection, folder counts, Back, Rename and focus with actual speech.
 parent: T118
 ---
@@ -92,3 +92,4 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-29T14:16Z blocked: Waiting for the installed reader with D478 speech in T2423. Listen for multi-selection in Large Icons, folder counts after navigation, Back, Rename and focus in the shipping app.
 - 2026-12-29T14:17Z Kit opened T2623 for Shift selection and the stale counts in five of six folder visits. Repeat both routes when that change lands.
 - 2026-12-29T14:17Z blocked: Waiting for Kit T2623 and the installed T2423 reader. Recheck Shift selection, folder counts, Back, Rename and focus with actual speech.
+- 2026-12-29T14:35Z OS T2423 reports that a patched Orca gave the right row count in a test program on arm64. That container had no compositor for a keyboard trial. Kit T2623 is tracing Shift selection in three controls. Keep the six Files folder visits as the check of the combined reader and desktop.
