@@ -1,11 +1,11 @@
 ---
 id: T2482
 title: Computer's settings: a comparison that once never ended in a test
-status: in-progress
+status: done
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:28Z
+updated: 2026-12-29T00:03Z
 ---
 
 ## Goal
@@ -41,3 +41,9 @@ If the wait is in the code and not in the test, Settings could show a change as 
 - 2026-12-28T22:26Z checked: It is known, by reading or by a trial that slows the right step, whether the wait that never ended is the test's or the code's
 - 2026-12-28T22:26Z checked: It is repaired where it is, with the case seen to fail first
 - 2026-12-28T22:28Z On the tree of the 67th build (ae65fc751), read by the coordinator.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). The wait that never ended was the test's, on a busy Mac. It is repaired there.

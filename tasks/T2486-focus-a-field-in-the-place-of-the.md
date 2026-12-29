@@ -1,11 +1,11 @@
 ---
 id: T2486
 title: Focus: a field in the place of the focused one gets no focus when a second change follows at once
-status: in-progress
+status: done
 owner: t741-commands
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:43Z
+updated: 2026-12-29T00:03Z
 ---
 
 ## Goal
@@ -35,3 +35,10 @@ Found with the list of shortcuts (T741): the launcher's key turns the list into 
 - 2026-12-28T22:38Z checked: Windows and shell surfaces both, and a focus that is on something else stays where it is
 - 2026-12-28T22:39Z Read by the coordinator and on the tree of the 67th build (4f6669fec3).
 - 2026-12-28T22:43Z The same on x86_64: the part whole, and the four faults caught (gh-52397821562). Joined on kit/joint-67
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-28T23:34Z In the 67th's framework run one line of the popovers was red once on arm64: a popover with a field was drawn 24 ms after the press, 5 ms without one (os.surface.field.open-soon; 9 and 4 on main). Being measured, the 66th and the 67th in turns on one machine, whether that is this change, the renderer, the compositor or the machine.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). A field that takes the place of the focused one has the focus, also when more changes follow at once.

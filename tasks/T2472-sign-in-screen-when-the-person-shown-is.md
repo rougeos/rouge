@@ -1,11 +1,11 @@
 ---
 id: T2472
 title: Sign-in screen: when the person shown is removed, another one is chosen
-status: in-progress
+status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:07Z
+updated: 2026-12-29T00:03Z
 parent: T2326
 ---
 
@@ -51,3 +51,9 @@ Rare for a person, since an account is usually removed from Settings. But whoeve
   - The second and third give the wait for one who was picked its end. On them (gh-52391004738, gh-52393976910, arm64): the kit's lock 32, sign-in 32 and between 11 lines, 'greeter' 102, 'between_people' 101, 618 unit tests, clippy both ways. The wait without an end, put back, is caught: nobody after 5.6 s.
   - Not seen on a real machine: the test PC, where it was found, has not had this yet.
 - 2026-12-28T22:07Z On the tree of the 67th build (210e99262), read by the coordinator. The whole desktop run was green on both processors.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). When the person shown on the sign-in screen is removed, the next one is there with a password field.

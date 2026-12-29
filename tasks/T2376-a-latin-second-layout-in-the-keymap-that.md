@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:43Z
+updated: 2026-12-28T23:57Z
 parent: T1796
 ---
 
@@ -54,3 +54,13 @@ The compositor gives apps a keymap with one layout. With a Russian one, Control-
   - In the trial with Russian, nine programs of other makers then copied, cut and pasted by their shortcuts, and the terminals interrupted with Control-C. The other order interrupted the running program in one terminal on a copy.
   - Not tried yet: Greek, Hebrew, the Command key and X11 programs.
 - 2026-12-28T22:43Z started
+- 2026-12-28T23:21Z First round on dc581cdea2, before the merge of kit/joint-68: the compositor's steps 182 pass and three faults seen red in them (gh-52401758287), but its unit tests did not compile, a slip in the test; our own apps 657 pass (gh-52401780925).
+  - Other makers' programs with Russian, Greek and Hebrew: copy, cut and select all right, with Control and with Command. Paste in GTK 3 and Firefox, and Kate, are not judged: the trial's probe offered no text type that they take (gh-52401805057, gh-52401827726).
+  - kit/joint-68 merged (612d6b0461); all of it goes again.
+- 2026-12-28T23:21Z Correction to the entry before: two faults were seen red in the steps (the group not locked; such a layout alone). The third, one stray Latin letter, is only in the unit tests, which did not compile, so it is not seen yet.
+  - And Xfce's terminal gave an empty copy; whether it does with American too goes in the second round.
+- 2026-12-28T23:57Z Second round, on 612d6b0461 with kit/joint-68: other makers' programs are right with Control and with Command (gh-52407368271, gh-52407393965): nine in Russian, four in Greek and in Hebrew, three as X11 programs; with the Russian layout alone the same programs copy nothing. Xfce's copy was not judged (empty with American too). Our own apps: 240 pass (gh-52407343953).
+  - The unit test, compiled for the first time, found a real fault: Germany's Russian layout had two letters in each other's place after the American one. It now comes after Germany's American one (28c11ae6a7).
+  - And 23 of the 230 layouts leave keys empty; those now type the American character (gh-52412224179).
+  - Compiling a layout takes 2 ms, one without Latin letters 4 ms.
+  - Going: gh-52412713783 on arm64 with four faults, and the same without them on x86_64.

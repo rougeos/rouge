@@ -5,7 +5,7 @@ status: in-progress
 owner: t160-cursors
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:38Z
+updated: 2026-12-29T00:03Z
 waiting: the owner
 parent: T780
 ---
@@ -41,3 +41,5 @@ The owner's look can come after it is on main.
 - 2026-12-28T21:37Z checked: The names of LibreOffice's apps can be told apart, in the longest of our languages too
 - 2026-12-28T21:37Z checked: Pictures in light and dark, with rows of one and of two lines, are in the task's thread for the owner's look
 - 2026-12-28T21:38Z On the tree of the 67th build (ff9508ec0d). Both pictures looked at by the coordinator. How a long first word is cut is T1603.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z On main with the sixty-seventh build (d3b0f05777). The owner's look can come at any time; the task stays open for it.

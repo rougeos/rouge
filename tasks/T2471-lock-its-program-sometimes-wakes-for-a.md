@@ -5,7 +5,8 @@ status: in-progress
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:25Z
+updated: 2026-12-29T00:00Z
+blocked: waits for the next burst in a joined run
 ---
 
 ## Goal
@@ -46,3 +47,17 @@ It costs nothing that a person sees. The check is red about once in some hundred
   - What it showed of a usual start: the loop sleeps 2 s after its last frame, wakes once by its own time, and gives back what it does not need: it asks a worker thread to trim the heap, asks the compositor once, reads the memory's state from some small files, and sleeps with no time set. All of it takes 3 ms.
   - So one wake is usual, and the work after it is where many short sleeps could come together. That is a guess until a burst is seen.
   - Running: gh-52398691179, 4 at a time, nothing attached to the program: its sleeps are looked at from outside every 2 ms, with the call it is in.
+- 2026-12-28T23:08Z Second trial ended (gh-52398691179, arm64, 4 copies on 4 processors, nothing attached): 302 starts, no burst; the main thread woke 1 to 3 times from the second to the sixth second after its being ready. With the first trial that is 440 starts without one, so load alone is not it.
+  - In about one start in seven the pool's threads woke 6 or 7 times and a timer once, the main thread not more than usual.
+  - Next (third trial): what a joined run has and mine had not is a machine short of memory, that has dropped what it held of the program's files. The step the renderer takes 2 s after its last frame runs code for the first time; read from the disk, each piece puts the main thread to sleep once. The trial has the kernel forget those files before the start, or a second after it, and counts the sleeps beside the reads from the disk.
+- 2026-12-28T23:29Z Third trial (gh-52405402972): 71 starts, no burst, and it names nothing.
+  - It was to read the program's files from the disk again, but they did not leave memory: no fault of the disk in any start. The guess is neither shown nor ruled out.
+  - Over 500 starts in three trials without a burst, so no more trials. Next: the check records what the main thread sleeps in during the first five seconds, and prints it only at a burst.
+- 2026-12-28T23:29Z The third trial (71 starts) named nothing, and over 500 starts gave no burst. No more trials: the check records by itself what the main thread sleeps in, and prints it only when a burst comes in a joined run.
+- 2026-12-28T23:30Z The recorder is in the check: 30c5c4f543 on kit/t2471-lock-wakes, from kit/joint-68. It adds no time, and prints what the first thread slept in only at a burst.
+  - A hosted job runs the part as it is, and then with a burst made by hand, to see the line come.
+- 2026-12-28T23:42Z The recorder's first try is red, and by its own fault: the lock's program lets no other look into it (its system call and its wait are not to be read), so the check stopped there.
+  - It now takes what can be read: each thread's wakes, how many ms lie between those of the first one, its page faults, those from the disk, and its CPU time.
+  - A new job runs the check as it is and with a burst made by hand.
+- 2026-12-29T00:00Z The recorder works (gh-52410602894): the part lock as it is has 34 PASS and no KNOWN line; with a burst made by hand 34 PASS and one KNOWN line, with each thread's wakes, their rhythm, the faults and the CPU time. Handed in for the 68th: base 62847bd06d, head 2836db31db.
+- 2026-12-29T00:00Z blocked: waits for the next burst in a joined run

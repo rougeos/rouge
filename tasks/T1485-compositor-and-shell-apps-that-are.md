@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-24
-updated: 2026-12-28T22:51Z
+updated: 2026-12-28T23:48Z
 parent: T1308
 ---
 
@@ -20,9 +20,9 @@ Today an app that does not read is disconnected once a small buffer is full, and
 ## Done when
 
 - [x] At once, and useful without the rest: the buffer for each app is larger, so that an app which hangs for a moment is not lost
-- [ ] While apps are paused the compositor sends them nothing, waits for none of them, keeps their last picture, and does not call them hung
+- [x] While apps are paused the compositor sends them nothing, waits for none of them, keeps their last picture, and does not call them hung
 - [ ] The dialog takes pointer and keyboard in the frame in which the pause is told; it lists apps and environments by name with their memory, another person's as one line, with End and Go On, and never answers for the person
-- [ ] After going on every app gets the present state (size, focus, screens) and is still there
+- [x] After going on every app gets the present state (size, focus, screens) and is still there
 
 ## Log
 
@@ -48,3 +48,37 @@ Today an app that does not read is disconnected once a small buffer is full, and
   - Other X11 apps are not held up, as each has a server of its own (D196): neither by a grab of the keyboard nor by one of the server.
   - Two apps on one server, which the image never has: a grab of the keyboard stops the other's keys.
   - Nothing to build for it. An app and its server that both stand still are tried next, with the guard's word and without.
+- 2026-12-28T22:55Z An X11 app and its server that both stand still (gh-52402778852, on 1f1a0aceec, which has kit/joint-67 merged and compiles):
+  - With the guard's word: after 3,000 keys and 60 turns to its window it is still there and is not called hung. The other app gets keys meanwhile, and as both go on the first gets keys again.
+  - Without it: cut off within 1,000 keys, as any other app. So the pause covers X11 apps by their server's unit, with nothing more to build.
+- 2026-12-28T23:08Z The step `paused` on e07d4f89ab (gh-52401262875): 27 of its 31 lines are green on both renderers.
+  - As an app goes on after some 600 acts of the person's, it is sent 11 events in all.
+  - The four red lines were the check's own: two read the picture where the black pointer is, one asked twice within a ping's second, one had not read its lines. Repaired in f287de10b7, running as gh-52405394775.
+  - 9 of the first 12 faults are red on the line that is about them; the other three (called hung) need the repaired line and run again.
+- 2026-12-28T23:08Z Two numbers of the entry before this one were wrong: it is 30 of 34 lines that were green on both renderers, and 10 of the first 12 faults that were red on their line. The other two are marked and pong_forgotten, both about an app that is called hung; they run again.
+- 2026-12-28T23:21Z kit-coordinator read src/ of 22151d1226 (kit/joint-68 merged) and joins it for the 68th once the step is green on both renderers (gh-52406453216).
+  - Asked for on top of it, before T2487's switch-on: a question whose program hangs, as nothing else takes a press while it is seen. Written in f198a33d51, not compiled yet:
+  - The program says which state it has drawn. After 20 s with one that it has not, it is ended and started again; one that has just started has 60 s.
+  - 20 s, because the program ends itself after 10 to 20 s where a thread hangs (T2211), and because a new one costs about 115 MB just when there is none.
+  - Open, for T2487: how long a slow draw takes on a computer that is really short of memory. The hosted machines cannot show it.
+- 2026-12-28T23:22Z The step is green on both renderers on 22151d1226, merged with the 68th's tree (gh-52406453216, arm64: 0 failed, 19 s and 20 s, clippy clean). kit-coordinator joins that head.
+  - One of its lines proved too little: the dimming to the last corner at 1.25 was looked at in the exact way, where the picture is as large as the screen, so its fault stayed green. The line now takes the shrink way (a69566b409); step and fault run again in gh-52407515556.
+  - On top of the joined head: a program that does not draw the question is ended and started again, after 20 s, or 60 s when it has just started (f198a33d51). Its check and six faults run in gh-52407386133; no result yet.
+- 2026-12-28T23:24Z Read by the coordinator and in the 68th's joint tree (kit/joint-68).
+- 2026-12-28T23:28Z The whole desktop run on 2421ce1c92 is green (52405534762), read by its lines: no FAIL and no UNJUDGED in the 16 compositor parts.
+  - The step paused ran there on both renderers and on both processors, 0 failed, about 20 s each. It was its first run on x86_64.
+- 2026-12-28T23:29Z The compositor's half (22151d1226) is in the 68th's joint tree. Its whole desktop run on the head before is green on both processors (52405534762).
+- 2026-12-28T23:32Z The dimming line and its fault are proven: at 1.25 in the shrink way the last corner is dimmed on both renderers, and small_scrim is now red on that line (gh-52407515556 on a69566b409, arm64, step 0 failed).
+  - clipboard is red on its two lines, not_dimmed on both of its own (same run).
+  - The faults that waited for a repaired line are each red on their own line and on no other: input_kept, pinged, marked, pong_forgotten, keeps_on, at_rest, not_dimmed (gh-52405394775 on f287de10b7; 634 unit tests pass, the step twice green on both renderers).
+  - With the hang cases the step takes 31 s on each renderer; its share in the plan is set to 33 and 34 s.
+  - Left: the six faults of the rule for a program that does not draw (gh-52407386133).
+- 2026-12-28T23:42Z The rule for a program that does not draw the question: the step is green twice on both renderers, clippy clean, 643 unit tests (gh-52407386133 on f198a33d51, arm64).
+  - Five of its six faults are red on their line: never_ended, press_not_asked, word_not_heard, no_start_time, waits_locked.
+  - next_not_waited stayed green: the check took the number of the press before for the next program's own. The line is sharper now (0c5e22a314) and runs with that fault in gh-52410557196.
+- 2026-12-28T23:48Z next_not_waited is red on its line now, and the step is green on both renderers (gh-52410557196 on 0c5e22a314, arm64). All six faults of the rule for a program that does not draw are proven.
+  - Handed in on top of the head that is joined: 22151d1226..0c5e22a314. The hang cases have not run on x86_64 yet; the joint tree's run does that.
+- 2026-12-28T23:48Z checked: While apps are paused the compositor sends them nothing, waits for none of them, keeps their last picture, and does not call them hung
+- 2026-12-28T23:48Z checked: After going on every app gets the present state (size, focus, screens) and is still there
+- 2026-12-28T23:48Z Items 2 and 4 are checked on what the step shows: real apps that are really stopped, and a stand-in for the base's guard. With the real guard on a computer that runs out of memory it has not been tried; that waits for the guard's own trial on the test PC.
+  - Item 3 is the question itself (T2487).

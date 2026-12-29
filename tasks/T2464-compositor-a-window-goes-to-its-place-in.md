@@ -5,7 +5,7 @@ status: queued
 owner: t2390-dock-windows
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:08Z
+updated: 2026-12-28T23:35Z
 parent: T1941
 ---
 
@@ -38,3 +38,12 @@ It comes after the small pictures in the dock (T2393): the window arrives where 
   - The time of a pass at 4K and scale 2, away and back, beside the fade's, comes first in the hand-in.
   - It follows T2393, for the 68th build.
 - 2026-12-28T22:08Z Written in its first state on kit/t2464-dock-way, with the pictures' branch (T2393) in it, a check that holds the path against the preview's own numbers, and the README. Not built yet: both hosted places are taken by T2393, which comes first.
+- 2026-12-28T23:35Z On the 68th's tree: branch kit/t2464-way.
+  - Of 14 faults put back 12 were seen red (gh-52403383849). One did not compile and one was missed: a window that loses its place when it is turned round. The check now compares a turned window with the numbers of the path.
+  - Running: gh-52409573290, aarch64, with ten faults.
+- 2026-12-28T23:35Z What the owner will see, and judges.
+  - Press a window's yellow button. The window shrinks into its own small picture in the dock: it leaves its place at once, bends a little on its way, and lands where the picture then is. The other small pictures make room as they do today.
+  - Press that picture. The window comes back by the same path, at its full size.
+  - Press while it is still on its way, and it turns round where it is, without a jump.
+  - To judge: is it fast enough, is the bend right, and does it look like one window all the way. The numbers are the preview's, in one table, so a change of speed is a change of a number.
+  - It fades in place, as today, in four cases: with reduced motion, from another screen than the dock's, with no dock, and when the dock does not name a place in a quarter of a second.

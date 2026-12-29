@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T22:49Z
+updated: 2026-12-28T23:04Z
 parent: T1276
 preview: canvas kit/t2219-network: The networks that it knows; The network could not be joined; The question before a restart; No restart: apps are still open
 ---
@@ -19,8 +19,8 @@ It needs the lock program first.
 ## Done when
 
 - [ ] Each row of the page's table "While locked" has a line in the check: volume, brightness, media keys with their pill, battery, network, keyboard layout, sleep, restart, shut down
-- [ ] Nothing of the session is shown: no notification, no title of the music, no name of an app
-- [ ] Restart and Shut Down go by the leave service; Sign Out is not offered
+- [x] Nothing of the session is shown: no notification, no title of the music, no name of an app
+- [x] Restart and Shut Down go by the leave service; Sign Out is not offered
 
 ## Log
 
@@ -124,3 +124,14 @@ It needs the lock program first.
 - 2026-12-28T22:06Z Network at the lock: both outside readings received, judged; one round, 1923a373b0. The whole runs of the merge before it (f50da2c14b) are green on both processors.
   - Now running at 1923a373b0: the compositor and the Kit parts on both processors, and the round's faults (gh-52395537725, gh-52395548678, gh-52395559541, gh-52395572761, gh-52395588562, gh-52395600121).
 - 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T22:57Z Piece 4, a known network joined at the lock, is handed in: kit/t2219-network, b5844f5cd8.
+  - Both outside readings received, judged; one round.
+  - Compositor at the head: gh-52400356401 (arm64) and gh-52400366558 (x86_64), no FAIL.
+  - Kit at 1923a373b0: gh-52395559541 (arm64) and gh-52395572761 (x86_64), no FAIL. Since then only one of Kit's checks changed, and the lock's parts ran again: gh-52398039829 and gh-52398053371.
+  - Not proven: real keys, a real sleep or restart from the lock, both programs real in one run, a real radio.
+- 2026-12-28T23:04Z checked: Nothing of the session is shown: no notification, no title of the music, no name of an app
+- 2026-12-28T23:04Z checked: Restart and Shut Down go by the leave service; Sign Out is not offered
+- 2026-12-28T23:04Z Two of the three items are ticked, by the runs of the piece that is in kit/joint-67.
+  - Nothing of the session: every line to the locked screen's program holds the lock's state, a level or a word of its own list, and nothing else (steps `lock_levels` and `lock_leave`, gh-52400356401).
+  - Restart and Shut Down go by the leave service, and Sign Out ends the program's connection (step `lock_leave`, the same run).
+  - Left besides the owner's look: the row of the keyboard's layout. It is T2485's third piece.

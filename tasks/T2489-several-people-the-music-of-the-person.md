@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:39Z
+updated: 2026-12-28T23:39Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ It is needed before a second sign-in is offered to people.
 
 ## Done when
 
-- [ ] Going behind pauses each player that plays, once, on a stand-in for two players; one that was paused already stays as it was
-- [ ] Coming back to the front starts nothing
-- [ ] A player that does not answer holds nothing up
+- [x] Going behind pauses each player that plays, once, on a stand-in for two players; one that was paused already stays as it was
+- [x] Coming back to the front starts nothing
+- [x] A player that does not answer holds nothing up
 - [ ] Tried on an image with two people
 
 ## Log
@@ -33,3 +33,12 @@ It is needed before a second sign-in is offered to people.
   - Going on a hosted runner now: the helper's check, the feed's, the compositor's and the whole program's under our compositor (gh-52399985282).
 - 2026-12-28T22:33Z The first job was stopped before it judged anything: no run has built these sources, and its command did not build the native module. The same checks run in gh-52400036481, which does.
 - 2026-12-28T22:39Z gh-52400036481 ended early: 166 unit tests of the helper passed, then its script stopped at a folder that was not there, and judged nothing more. The same checks go again on 850de7c302 in gh-52400967683.
+- 2026-12-28T23:02Z gh-52400967683 on 850de7c302: green are the program's four lines (each that plays is paused once, one that stands still holds up nobody, nothing starts again, behind the lock alone it goes on), the compositor's on both renderers, the types and 642 Node tests, and 119 of the helper's 120.
+  - The red one was the check's own: it asked before the helper had a bus, where `unavailable` is right. It now holds the bus's list open, and asks then.
+  - Reading for it showed a fault of mine: a pause that waits for the players had no answer when the bus went first. Repaired in 6f4248b652, with a line of its own.
+  - Two older parts (the icons of apps, the apps left) stopped at a program that my script had not built, so they are not judged yet.
+  - Going: gh-52404494127 (the helper, clean and seven faults) and gh-52404516414 (the program and the feed, clean and eight faults).
+- 2026-12-28T23:24Z Read by the coordinator and in the 68th's joint tree (kit/joint-68).
+- 2026-12-28T23:39Z checked: Going behind pauses each player that plays, once, on a stand-in for two players; one that was paused already stays as it was
+- 2026-12-28T23:39Z checked: Coming back to the front starts nothing
+- 2026-12-28T23:39Z checked: A player that does not answer holds nothing up

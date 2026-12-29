@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:42Z
+updated: 2026-12-28T23:42Z
 parent: T1797
 ---
 
@@ -48,3 +48,13 @@ The key that goes to the next one, the menu bar's item and the list in the accou
 - 2026-12-28T22:42Z Piece 1, the compositor, is written as a draft on kit/joint-67 (branch kit/t2485-layouts, 3813f10b8e). Nothing of it is seen yet: its first run is gh-52401354080.
   - The coordinator has settled two things: Control-Space switches at the lock too, among the layouts alone, and the lock's sign is there with two or more.
   - A switch costs other makers' apps 1 to 11 ms more for the next key, measured by t2395-grid-frame on arm64 (gh-52399328203). None of 60 letters was typed in the old layout.
+- 2026-12-28T23:20Z Piece 1 is read by the coordinator and in kit/joint-68: the compositor takes layouts in the person's list, and Control-Space and the bar's item go to them. Two layouts of one code are US₁ and US₂ in the bar.
+  - 13 faults seen red (gh-52403597866, gh-52405186432, gh-52406345127, gh-52405486007).
+  - Found by reading and repaired before the hand-in: a typing method that gives up took the layout with it, and the lock's picture at rest had the session's layout.
+  - Next: the lock's sign and menu (kit/t2485-lock, the compositor's half runs), then Settings' page.
+- 2026-12-28T23:24Z Read by the coordinator and in the 68th's joint tree (kit/joint-68).
+- 2026-12-28T23:42Z The lock's sign and menu are written (kit/t2485-lock), and nine faults of the compositor's half are seen red, each at its line (gh-52407841907).
+  - A person with two layouts or more reads at the lock which one is on. Control-Space and a menu go to another, and never to Korean or Chinese.
+  - A lock begins with the account's own layout, and it holds whenever the plain cover is seen.
+  - The whole runs on both processors are under way, on the 68th's tree.
+  - Settings' page can add layouts, as a draft on kit/t2485-settings. Its first pictures are being made.

@@ -1,11 +1,11 @@
 ---
 id: T1908
 title: Style: a transition's time and its curve in two variants, and one overwrites the other
-status: in-progress
+status: done
 owner: t2330-app-icon
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T21:29Z
+updated: 2026-12-29T00:03Z
 parent: T614
 ---
 
@@ -55,3 +55,9 @@ The owner says whether the panel then takes 0.3 s or keeps the 0.15 s that they 
 - 2026-12-28T21:28Z checked: Every such style of the library, the shells and the apps is listed, and what each plays before and after
 - 2026-12-28T21:28Z checked: The now playing panel beside the notch takes the time the owner names
 - 2026-12-28T21:29Z Accepted for the 67th build of the desktop: 363cf6eda0.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). A style whose two variants each set a part of one value is refused at build, with both names, in TypeScript and in Rust.

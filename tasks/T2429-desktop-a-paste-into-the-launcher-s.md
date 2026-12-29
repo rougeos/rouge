@@ -1,11 +1,11 @@
 ---
 id: T2429
 title: Desktop: a paste into the launcher's field puts nothing in
-status: in-progress
+status: done
 owner: t2060-lists
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:49Z
+updated: 2026-12-28T23:51Z
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ It is likely the same in each field that the desktop draws itself, as the passwo
 ## Done when
 
 - [x] It is known, with a trace, where a paste into a field of the desktop's own surfaces is lost, and in which of them (launcher, a panel's question, the lock screen's field stays without a paste if it is so on purpose)
-- [ ] Control-V and Command-V put in what was copied in an app, and what was copied in the same field, in the launcher's field and in the Wi-Fi password's field
-- [ ] A check of each that is red without the repair, on arm64 and x86_64
+- [x] Control-V and Command-V put in what was copied in an app, and what was copied in the same field, in the launcher's field and in the Wi-Fi password's field
+- [x] A check of each that is red without the repair, on arm64 and x86_64
 
 ## Log
 
@@ -45,3 +45,13 @@ It is likely the same in each field that the desktop draws itself, as the passwo
 - 2026-12-28T20:22Z Popover patch proven on main (cddf428b06): paste-surfaces 28/0 and wifi-question 13/0, typecheck clean, arm64 gh-52375585082 and x86_64 gh-52375594843. Red without it on arm64 gh-52371177762. Waits for the coordinator's reading, then the next pin.
 - 2026-12-28T21:17Z The paste in a pop-up is on the joint tree of the 66th build (c02d30ecca, pin-2026-12-28f).
 - 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T23:51Z checked: Control-V and Command-V put in what was copied in an app, and what was copied in the same field, in the launcher's field and in the Wi-Fi password's field
+- 2026-12-28T23:51Z checked: A check of each that is red without the repair, on arm64 and x86_64
+- 2026-12-28T23:51Z Items 2 and 3 on the main of the 66th, renderer pin-2026-12-28f: launcher 56/0, wifi-question 15/0, paste-surfaces 28/0 on arm64 (gh-52408651947) and x86_64 (gh-52408661272); with the renderer's two repairs taken out they fail 6, 2 and 16 lines on arm64 (gh-52408641911) and x86_64 (gh-52403495762).
+- 2026-12-28T23:51Z done
+
+## Result
+
+On main with the sixty-sixth build (a936014a4d).
+
+A paste works in the launcher's field and in the question for a network's password, with Control-V and Command-V, for what was copied in an app and in the field itself. Checked on both processors, red without the repair.

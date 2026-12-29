@@ -1,11 +1,11 @@
 ---
 id: T2476
 title: Dialog: a screen reader meets one dialog, with its name
-status: in-progress
+status: done
 owner: t2200-system-menu
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:46Z
+updated: 2026-12-29T00:03Z
 parent: T2200
 ---
 
@@ -47,3 +47,9 @@ The outer one is the dimmed ground behind the dialog. It is modal and has no rol
   - Ready to be joined: kit/t2476-one-dialog 5c65a33e8d, two commits on kit/joint-66 24fb98fb29.
 - 2026-12-28T21:44Z checked: The same is still so on macOS
 - 2026-12-28T21:46Z On the tree of the 67th build (5c65a33e8d), read by the coordinator. The x86_64 and macOS 27 jobs of its whole run have not ended; the 67th's own run has them again.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). A screen reader meets one dialog, by its name and as modal.

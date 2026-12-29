@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T22:49Z
+updated: 2026-12-28T23:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
@@ -139,6 +139,12 @@ Lean: 1
   - So reading Qt apps' menus does not depend on the standard, and with my pick (1) we do it from the start: our apps use ours, Qt apps' menus are read as they send them today.
 - 2026-12-28T10:49Z owner: Ok. We can do that. Use our own standard as part of windows API, and also support the DBus one. We should also prevent other apps from reading the menu of a different app. We should also make sure that our protocol allows updating the menu while the window is already open (to remove an item, or gray out).
 - 2026-12-28T14:03Z agent: A correction to what I wrote on December 27: Electron apps do give their menus to the desktop, whole, as Qt apps do, so our menu bar and launcher will be able to show them. My first test was faulty; of the apps I tried, only GTK's still need a way of their own.
+- 2026-12-28T23:40Z agent: What the round left open, as it is built now. None of it waits for an answer.
+  - A command that is in none of the app's menus says "In Writer" in gray, where the others say their menu.
+  - There is no row for emoji and symbols: the desktop has nothing for it to open yet.
+  - Keys that the list cannot run for you, such as Command-Tab, are not in it.
+  - A command that is on has its check in the launcher. In the list it has none, and a screen reader says "On".
+  - From the launcher the shortcut key goes to the list, and from the list the launcher's key goes back.
 
 ## Done when
 
@@ -348,3 +354,10 @@ Lean: 1
   - One of these faults made the check stop halfway: it goes on now
   - The whole run with x86_64 is started on 5d6a0f3359
 - 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T22:55Z The list of shortcuts (kit/t741-shortcuts-list): its part is green on both processors, 29 lines (gh-52398816448, gh-52396134574), now that T2486 is in it; the compositor's part and its 618 unit tests too (gh-52401533380)
+  - Ten of eleven faults put in are caught (gh-52396150393). The one that is not: a list that does not wait for the app's menus. A check with an app that answers a few milliseconds late is written for it, and runs
+- 2026-12-28T23:10Z Order 6 (5d6a0f3359): its whole run is read (52400640432). Its own part passes, 19 of 19. Red are five lines of others, which are red on three other branches too, so x86_64 did not start; there it has its hosted jobs. It is joined on kit/joint-68
+- 2026-12-28T23:40Z The list of shortcuts is handed in for the 68th: bc8e31ced2 on kit/t741-shortcuts-list
+  - The launcher's part passed three times on each processor (gh-52406182071, gh-52406205663), and so did the compositor's steps, its 632 unit tests and clippy (gh-52406230313, gh-52406252296)
+  - The one fault that had been missed, a list that does not wait for the app's menus, is caught now on both
+- 2026-12-28T23:41Z The list of the shortcuts of the app in front (Command-?) is read by the coordinator and in the 68th's joint tree.

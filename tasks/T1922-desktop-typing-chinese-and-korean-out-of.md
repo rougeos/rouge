@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T22:49Z
+updated: 2026-12-28T23:45Z
 parent: T193
 preview: canvas kit/t1922-settings-page: Keyboard: Korean and Pinyin; Keyboard: the account's own alone; Keyboard: forgetting, the question; Keyboard: forgetting, not confirmed
 ---
@@ -329,3 +329,10 @@ Lean: 1
   - x86_64 did not run on the merged head, as it waits for arm64. It comes with the 67th's whole runs.
   - Open on T1922: the owner's look at Settings' page and at the list; which open apps must be opened again; a trial on the test PC; zhuyin and Traditional with T2308.
 - 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T23:29Z "Forget Learned Words" could start the typing method twice: the person's file was read once more before the request was taken out of it (found in the step `switching` on x86_64).
+  - No word is lost by it. A request is now known by the file it was read from, so one file asks once.
+  - `kit/t1922-forget-once` c6802a914e, on kit/joint-68. Its job runs: gh-52408230376, with the race made wide, with and without the repair.
+- 2026-12-28T23:45Z "Forget Learned Words" starts the method once: `kit/t1922-forget-once` be9d6b3a3c is handed in.
+  - 644 unit tests, both clippy runs and the steps `switching` and `typing` are green on arm64 (gh-52409969895).
+  - With the race made wide the step is green with the repair and red in three lines without it (gh-52408230376).
+  - Not run on x86_64, where it was found.

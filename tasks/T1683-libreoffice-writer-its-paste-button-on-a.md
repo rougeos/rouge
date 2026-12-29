@@ -5,7 +5,7 @@ status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T22:36Z
+updated: 2026-12-28T23:59Z
 ---
 
 ## Goal
@@ -56,3 +56,26 @@ The trial's script is kept by t448-resize-corners.
 - 2026-12-28T22:36Z Decided by the coordinator: the release of a first click on a window behind is held back 30 ms, only where the app has not been told yet of what is copied.
   - In the trials the right text was then pasted 12 of 12 times, for clicks and for taps. Without it a tap pasted the old text every time.
   - The other two ways (the keyboard at the press, or leaving it) do not help taps.
+- 2026-12-28T22:52Z The coordinator chose the held release (2026-12-28): the keyboard and the copy come as the hand lets go, and the release 30 ms after them.
+  - A third trial (gh-52400668683): an app that was told of the copy before fails too, 0 of 7, as it is offered the copy again each time it gets the keyboard. With the release held back 7 of 7, and taps 7 of 7.
+  - So the condition that I build is another one than first thought: an app that draws with GTK 3, and a copy that comes from another app. Every other app gets its release at once, as today. The coordinator knows.
+- 2026-12-28T23:01Z The held release is written, on `kit/t1683-paste` (from `kit/joint-67`); its hosted check is running.
+  - An app on GTK 3 whose window is behind, and who does not know yet of another app's copy, gets the keyboard and the copy as the hand lets go, and the release 30 ms later. Every other app has the release at once, as today.
+- 2026-12-28T23:10Z First hosted check of the held release (gh-52404352372, arm64):
+  - The unit tests (629) and clippy are green, and so are the steps `first_click` (61), `pasted` (D247's, 57) and `toolkits` (157), on both renderers.
+  - The new step `first_click_paste`: 66 lines green, 4 red, two on each renderer. Both were the check asking for too much, and are corrected: the stand-in is offered the copy once more for a drag, and a session that goes behind keeps its keyboard where there is no card.
+  - Now running: the step again, each condition taken out one at a time, and the trial with Writer, GTK 3, GTK 4, Qt, Chromium, Firefox and Electron, clicks and taps.
+- 2026-12-28T23:21Z The trial with the real apps and the held release (gh-52405661073, arm64): one press on the Paste button of a window behind, right after a new copy in another app.
+  - LibreOffice Writer 26.2.7: the new text in 14 of 14 clicks and 14 of 14 taps, also after a copy of its own and when it had been told of the copy before. It was 0 of 27.
+  - GTK 3, GTK 4, Qt, Chromium, Firefox, Electron: 10 of 10 clicks and 10 of 10 taps each.
+  - Firefox is known as Firefox, not as GTK 3: it has the release at once, and pastes the right text.
+  - (The job ends in exit 1 for its last command alone, a count of refusals that found none.)
+- 2026-12-28T23:31Z The new step, `first_click_paste`: 71 lines green on both renderers (gh-52405686625, gh-52405712224).
+  - Each of its conditions taken out, one at a time, 17 of them: each turns its own line red. Among them: a key, a button, a scroll, a pinch, the pointer leaving, the lock, a menu, a drag and a move no longer send the release first; its time that of the sending; every toolkit waiting.
+  - One line is not made red so, since nothing of this change is in it: a drag begun while the button is down starts at once, as before.
+  - `kit/joint-67` as it is now is joined into the branch (head `434b70a20e`; one conflict, two fields side by side). Running on that head: the compositor's build, unit tests, clippy and 15 steps, and the framework's seven parts that run under the compositor.
+- 2026-12-28T23:47Z On the head with `kit/joint-67` (`434b70a20e`, gh-52408990790): 15 of the compositor's steps, 632 unit tests and clippy are green.
+  - `kit/joint-68` is joined (head `74eadb8117`, no conflict; nothing of it is in the button's or the pointer's way). Running on that head: the build, the unit tests, clippy and the steps `first_click_paste`, `first_click`, `pasted` and `toolkits` (gh-52411285255). The framework's seven parts are still running on the head before.
+- 2026-12-28T23:59Z On the head with `kit/joint-68` (`74eadb8117`, gh-52411285255): the build, 649 unit tests, clippy and the steps `first_click_paste` (71), `first_click` (61), `pasted` (57) and `toolkits` (157) are green.
+  - On the head before it (gh-52408999796): the framework's seven parts that run under the compositor are green. One line of them, `column.keep-awake`, was not judged: my job had no client of the check beside the compositor.
+  - A gap of mine, being closed: D247's step ran with stand-ins of no known toolkit, so not in the held order. It runs again with all of them known as GTK 3, and the new step has a line for it (head `68c4320e14`, gh-52412925263).

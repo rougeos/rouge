@@ -1,11 +1,11 @@
 ---
 id: T2474
 title: Compositor: what keeps room at one edge has its place whoever starts first
-status: in-progress
+status: done
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:53Z
+updated: 2026-12-29T00:03Z
 parent: T780
 ---
 
@@ -54,3 +54,9 @@ The place comes from the order in the piece files instead: the desktop's own pro
 - 2026-12-28T21:53Z Ready to land: `kit/t2474-edge-order` at 2f5deb1738, accepted by the coordinator for the 67th.
   - The second whole desktop run is green on both processors (52390594603, 24 of 24 jobs, read by its lines).
   - All three items hold. A start on the test PC has not been looked at with it yet.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). What keeps room at one edge lies in the order of the pieces' files, whichever starts first.
