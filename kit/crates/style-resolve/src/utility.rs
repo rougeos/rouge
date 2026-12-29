@@ -96,7 +96,11 @@ impl Resolver {
             }
             let inner = v[i + 4..j].to_string();
             let (nm, fb) = match inner.split_once(',') { Some((a, b)) => (a.trim().to_string(), Some(b.trim().to_string())), None => (inner.trim().to_string(), None) };
-            let val = self.theme.var(&nm).map(str::to_string).or(fb)?;
+            // The accent a person chose, which only the core knows: the name stays beside our own color.
+            let val = match (nm.strip_prefix("--chosen-"), fb) {
+                (Some(token), Some(own)) => format!("chosen({token}, {own})"),
+                (_, fb) => self.theme.var(&nm).map(str::to_string).or(fb)?,
+            };
             v = format!("{}{}{}", &v[..i], val, &v[j + 1..]);
         }
         Some(v)

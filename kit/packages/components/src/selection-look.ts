@@ -6,8 +6,8 @@
 //
 // - `fill`: a neutral fill, focused or not.
 // - `accent`: the accent while the list has the focus, the neutral fill otherwise (AppKit's
-//   focused list). Its ink is the theme's `accent-ink`, the one of higher contrast on the accent
-//   (accent-ink.ts): white on a deep accent, near-black on a light one (white on the default
+//   focused list). Its ink is the theme's `accent-ink`, the one that reads on the accent
+//   (design/accent.md): white on a deep accent, near-black on a light one (white on the default
 //   yellow would be 1.9:1, below what text needs).
 // - `tint`: a soft tint of the accent under the ordinary text, focused or not.
 // In an inactive window every look falls back to the neutral fill, as AppKit's does.

@@ -1,6 +1,7 @@
 //! Defaults that apply when an app sets nothing. These are our look, not a renderer's; the
 //! design tokens (specs/13-app-framework.md, section 8) will replace them.
 
+use crate::accent::Part;
 use crate::motion::Curve;
 use crate::style::{Color, ColorValue, CornerSmoothing};
 
@@ -236,7 +237,7 @@ pub fn selection() -> ColorValue {
 pub fn selection_from(css: &str) -> ColorValue {
     token(css, "--color-selection:").unwrap_or_else(|| {
         eprintln!("kit: the theme's --color-selection does not read; using the accent at 35%");
-        ColorValue::LightDark { l: Color { a: 89, ..Color::rgb(0xf0b100) }, d: Color { a: 89, ..Color::rgb(0xd08700) } }
+        ColorValue::Chosen { a: Part::Selection, l: Color { a: 89, ..Color::rgb(0xf0b100) }, d: Color { a: 89, ..Color::rgb(0xd08700) } }
     })
 }
 
@@ -446,9 +447,19 @@ fn token(css: &str, key: &str) -> Option<ColorValue> {
     css.find(key).map(|at| &css[at + key.len()..]).and_then(|rest| rest.split_once(';')).and_then(|(v, _)| theme_color(v.trim()))
 }
 
-/// A theme colour, or `light-dark(a, b)` of two, each written `#hex` or `rgb(r g b / a)`; other
-/// forms are not read here.
+/// A theme colour, or `light-dark(a, b)` of two, each written `#hex` or `rgb(r g b / a)`, and either
+/// of them as ours beside the accent a person chose, `var(--chosen-name, ours)`; other forms are not
+/// read here.
 fn theme_color(v: &str) -> Option<ColorValue> {
+    if let Some(inner) = v.strip_prefix("var(--chosen-").and_then(|v| v.strip_suffix(')')) {
+        let (token, own) = inner.split_once(',')?;
+        let part = Part::named(token.trim())?;
+        return Some(match theme_color(own.trim())? {
+            ColorValue::LightDark { l, d } => ColorValue::Chosen { a: part, l, d },
+            ColorValue::Fixed(c) => ColorValue::Chosen { a: part, l: c, d: c },
+            chosen => chosen,
+        });
+    }
     if let Some(inner) = v.strip_prefix("light-dark(").and_then(|v| v.strip_suffix(')')) {
         let (l, d) = inner.split_once(',')?;
         return Some(ColorValue::LightDark { l: one_color(l.trim())?, d: one_color(d.trim())? });
