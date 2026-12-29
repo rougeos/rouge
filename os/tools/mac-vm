@@ -37,8 +37,9 @@ keys made for this disk and deleted after, install with
 os/tools/make-disk-subvol) in an OrbStack machine (MAC_VM_ORB_MACHINE, default
 rouge-base), through the shared lock build/locks/heavy; a second make of the
 same disk waits for the first. The shared disk holds no private key and no
-machine's state. The 3 disks used last are kept: making another removes the
-rest (a machine's clone is not touched). Removing build/mac-vm-disks/ by hand
+machine's state. The 3 disks used last are kept, and up to 6 that were used in
+the last three hours, as several agents test at a time: making another removes
+the rest (a machine's clone is not touched). Removing build/mac-vm-disks/ by hand
 is safe when no make is running. `start` runs QEMU under HVF with no window (a virtio-gpu
 screen, read with `shot`), swtpm, user networking with SSH forwarded to
 127.0.0.1:MAC_VM_SSH_PORT (default 2290), and QMP and the serial console on
@@ -116,10 +117,13 @@ STATE = os.path.join(D, "state.json")
 KEY = os.path.join(D, "ssh", "id_ed25519")
 KNOWN = os.path.join(D, "known_hosts")
 SSH_PORT = int(os.environ.get("MAC_VM_SSH_PORT", "2290"))
-# The sealed, never started disks that machines are cloned from, and how many
-# of them are kept.
+# The sealed, never started disks that machines are cloned from (5 GB each), how
+# many of them are kept, and how many of those used within KEPT_FOR seconds:
+# making one again takes 13 minutes.
 STORE = os.path.join(ROOT, "build", "mac-vm-disks")
 KEPT_DISKS = 3
+KEPT_IN_USE = 6
+KEPT_FOR = 3 * 3600
 # The files that decide what is in such a disk, besides linux_make itself.
 RECIPE_FILES = ("os/tools/load-image", "os/tools/test-keys", "os/tools/seal-image", "os/tools/make-disk-subvol",
                 "os/tools/initramfs-check", "os/tools/oci-labels", "os/files/update/rouge_version.py",
@@ -275,10 +279,12 @@ def seal_disk(artifact, size, key, downloads):
 
 
 def remove_old_disks():
-    """Keeps the KEPT_DISKS sealed disks used last, and removes what cut off
-    makes left. Whatever is of a disk whose lock is held is left alone."""
+    """Keeps the KEPT_DISKS sealed disks used last, more of them while they are
+    in use (KEPT_IN_USE), and removes what cut off makes left. Whatever is of a disk whose lock is held is left alone."""
     disks = sorted(glob.glob(os.path.join(STORE, "*.qcow2")), key=os.path.getmtime, reverse=True)
-    old = [f for d in disks[KEPT_DISKS:] for f in (d, d.removesuffix(".qcow2") + ".json")]
+    since = time.time() - KEPT_FOR
+    kept = max(KEPT_DISKS, sum(os.path.getmtime(d) > since for d in disks[:KEPT_IN_USE]))
+    old = [f for d in disks[kept:] for f in (d, d.removesuffix(".qcow2") + ".json")]
     old += glob.glob(os.path.join(STORE, "*.part"))
     day_ago = time.time() - 86400
     old += [f for f in glob.glob(os.path.join(STORE, "*.downloads")) if os.path.getmtime(f) < day_ago]

@@ -32,7 +32,7 @@ Sealing is the slow part of making a machine, and several agents often want mach
 - What belongs to one machine is not in the shared disk. Its public keys are written into the clone, over 4 KiB of comment lines left for them on the ESP. The SSH key pair, the TPM state and the variable store are the machine's folder's, and the machine area, the SSH host key and the machine ID are made at the first start. The boot's random seed is removed from the ESP. No private key is in the shared disk: the sealing keys are deleted inside the Linux machine.
 - The GPT, btrfs and FAT identifiers are the same in machines of one disk.
 - Two `make`s of one disk at once: one seals, the other waits for it. A disk has its name only when it is whole.
-- The 3 disks used last are kept; making another removes the rest and what cut off makes left. A machine's clone stays. `build/mac-vm-disks/` may be removed by hand when no `make` is running.
+- The 3 disks used last are kept, and up to 6 of those used in the last three hours; making another removes the rest and what cut off makes left. A machine's clone stays. `build/mac-vm-disks/` may be removed by hand when no `make` is running.
 - `make` still asks GitHub for the run's artifact (two calls), also when the disk is there.
 
 ## The screen
