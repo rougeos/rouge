@@ -116,7 +116,7 @@ def an_app(d):
     try:
         ready = d.opened(2) and d.front("Window a") and d.has("Text", "Edit", timeout=30)
         tree = d.tree()
-        name = find(tree, "menu-bar-app-name") or {}
+        name = find(tree, "menu-bar-app-menu-name") or {}
         places = [find(tree, id)["bounds"] for _, id in d.titles(tree)]
         after = name.get("bounds", [0, 0, 0, 0])
         check("app-menus.titles", ready and name.get("label") == "Writer" and after[0] + after[2] <= places[0][0] < places[1][0],
@@ -134,7 +134,7 @@ def an_app(d):
         check("app-menus.opens", came and [r[0] for r in rows] == ["Bold", "Recent"] and "checked" in rows[0][1] and "disabled" not in rows[0][1]
               and bold["bounds"][1] >= at[1] + at[3] and abs(bold["bounds"][0] - at[0]) < 16, {"rows": rows, "row": bold, "title": at, "ms": took})
         print(f"MEASURE app-menus: from the press to its rows in the tree: {took} ms", flush=True)
-        check("app-menus.keeps-the-front", d.has("Text", "Edit", timeout=0.1) and d.node("menu-bar-app-name").get("label") == "Writer", {"titles": d.titles()})
+        check("app-menus.keeps-the-front", d.has("Text", "Edit", timeout=0.1) and d.node("menu-bar-app-menu-name").get("label") == "Writer", {"titles": d.titles()})
         d.click(d.row("Bold"))
         shut = d.is_shut("Window a")
         wait_for(w.ran, 5, 0.02)
@@ -255,7 +255,7 @@ def an_app(d):
 
         w.set({"key": "none", "hasMenus": False})
         wait_for(lambda: d.in_front() == "Window none", 5, 0.02) or d.front("Window none")
-        check("app-menus.none", d.has() and (d.node("menu-bar-app-name") or {}).get("label") == "Writer", {"titles": d.titles(), "name": d.node("menu-bar-app-name")})
+        check("app-menus.none", d.has() and (d.node("menu-bar-app-menu-name") or {}).get("label") == "Writer", {"titles": d.titles(), "name": d.node("menu-bar-app-menu-name")})
     finally:
         w.a.stop()
 
@@ -287,7 +287,7 @@ def name_menu(d):
 
     def opens(name):
         """A press on the name: its menu's rows."""
-        if not wait_for(lambda: (d.node("menu-bar-app-name") or {}).get("label") == name, 5, 0.02):
+        if not wait_for(lambda: (d.node("menu-bar-app-menu-name") or {}).get("label") == name, 5, 0.02):
             return []
         d.click(d.node("menu-bar-app-menu-name"))
         wait_for(lambda: d.node("menu-bar-app-menu-name-menu"), 5, 0.01)

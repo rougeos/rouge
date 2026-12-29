@@ -144,7 +144,7 @@ export const AppMenus: FC<AppMenusProps> = props => {
         testID="menu-bar-app-menu"
         title={({ id: menu, title }) => (
           <TitleBox label={title}>
-            {menu === NAME ? <Name testID="menu-bar-app-name">{title}</Name> : <Title>{title}</Title>}
+            {menu === NAME ? <Name>{title}</Name> : <Title>{title}</Title>}
           </TitleBox>
         )}
         onAction={onAction}

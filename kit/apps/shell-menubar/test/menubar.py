@@ -547,11 +547,11 @@ def main():
         field = find(w.tree(), "sh-field").get("value") or ""
         check("menubar.never-takes-the-keyboard", "abc" in field and "xyz" in field, {"field": field})
 
-        first = label_once(bar, "menu-bar-app-name", "Tasks")
+        first = label_once(bar, "menu-bar-app-menu-name", "Tasks")
         send(ours, {"focus": {"app_id": "org.example.Other", "title": "Untitled"}})
-        other = label_once(bar, "menu-bar-app-name", "org.example.Other")
+        other = label_once(bar, "menu-bar-app-menu-name", "org.example.Other")
         send(ours, {"focus": None})
-        none = label_once(bar, "menu-bar-app-name", None)
+        none = label_once(bar, "menu-bar-app-menu-name", None)
         check("menubar.name-follows-the-feed", first == "Tasks" and other == "org.example.Other" and none is None,
               {"com.rougeos.Tasks": first, "org.example.Other": other, "no focus": none})
 
@@ -561,20 +561,20 @@ def main():
             with open(os.path.join(folder, "package.json")) as f:
                 declared = json.load(f)["kit"]
             send(ours, {"focus": {"app_id": declared["id"], "title": ""}})
-            named[declared["id"]] = [declared["name"], label_once(bar, "menu-bar-app-name", declared["name"])]
+            named[declared["id"]] = [declared["name"], label_once(bar, "menu-bar-app-menu-name", declared["name"])]
         check("menubar.names-our-apps", named["com.rougeos.Files"][0] == "Files" and all(want == got for want, got in named.values()),
               {"wanted, shown": named})
         # An app of another maker: by its desktop entry, there from the start or installed since.
         send(ours, {"focus": {"app_id": "org.example.Editor", "title": ""}})
-        editor = label_once(bar, "menu-bar-app-name", "Editor")
+        editor = label_once(bar, "menu-bar-app-menu-name", "Editor")
         send(ours, {"focus": {"app_id": "org.example.Later", "title": ""}})
-        before = label_once(bar, "menu-bar-app-name", "org.example.Later")
+        before = label_once(bar, "menu-bar-app-menu-name", "org.example.Later")
         entry(image, "org.example.Later", "Installed Since")
-        after = label_once(bar, "menu-bar-app-name", "Installed Since")
+        after = label_once(bar, "menu-bar-app-menu-name", "Installed Since")
         check("menubar.names-installed-apps", (editor, before, after) == ("Editor", "org.example.Later", "Installed Since"),
               {"an entry there": editor, "none yet": before, "installed since": after})
         send(ours, {"focus": None})
-        label_once(bar, "menu-bar-app-name", None)
+        label_once(bar, "menu-bar-app-menu-name", None)
 
         # The desktops.
         def row(numbers, shown):
