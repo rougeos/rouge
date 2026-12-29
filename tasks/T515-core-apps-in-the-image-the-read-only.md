@@ -2,10 +2,10 @@
 id: T515
 title: Core apps in the image: the read-only installation and the step at sign-in that removes an older copy
 status: in-progress
-owner: t-settings-image
+owner: t515-signin
 area: os
 created: 2026-12-22
-updated: 2026-12-29T03:26Z
+updated: 2026-12-29T04:44Z
 ---
 
 ## Goal
@@ -90,3 +90,8 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
   - What cannot be judged stays. The platform that other apps use is never touched.
   - Where an account has no such copy, nothing runs at sign-in.
 - 2026-12-29T03:26Z Coordinator read the stage 3 page: build it. Worktree and local branch made from the twenty-third joint branch.
+- 2026-12-29T04:34Z Stage 3 is built on a local branch: the step at sign-in, its unit tests (red with the rule taken out) and G34's rows, green in a booted container with stand-ins and red without the step. Left: the outside reading, a run on a real image, and the two-image update rows.
+- 2026-12-29T04:35Z Stage 3 is written: base/core-apps-signin 76ada2c726 (local). At sign-in an app's older copy in the account goes, so that the image's newer one runs; a newer copy stays. 169 unit tests pass, and 12 rows in a booted container, each red without the step.
+  - An outside reader has it now. After that: the whole source check, an image, and an update with two images.
+- 2026-12-29T04:40Z The outside reading is in. The rule that decides which copy is newer was found right. The cleaning-up after a removal does more than it needs, so the first question for the next agent is what can be left out of it. Review points are sorted for them.
+- 2026-12-29T04:44Z assigned: t515-signin

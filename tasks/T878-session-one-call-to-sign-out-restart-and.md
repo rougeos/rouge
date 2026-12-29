@@ -2,10 +2,10 @@
 id: T878
 title: Session: one call to sign out, restart and shut down
 status: in-progress
-owner: coordinator
+owner: t878-question
 area: os
 created: 2026-12-23
-updated: 2026-12-29T04:22Z
+updated: 2026-12-29T04:44Z
 ---
 
 ## Goal
@@ -286,3 +286,8 @@ A firmware update being written always holds a restart, whatever you choose here
   - The question's own side has its review points repaired and is merged with the sign-in screen's step (local, 0e5f83abac).
   - The interface of the leave service is written down as com.rougeos.Leave.varlink; its tests are green, and each new rule is being taken out once.
 - 2026-12-29T04:22Z The red side of O37 did not come out red: part O passed whole on the image with the planted fault (52438909049). The agent looks for the reason before the branch goes further.
+- 2026-12-29T04:28Z Second stage, third piece (the leave service asks at Prepare): written, not finished, one local commit marked so on base/admin-question.
+  - Left: ten of 26 rules to be taken out once, the whole suites, four tests, a run on an image and a reading.
+  - This agent ends here; the work goes on with a new one, with a hand-off page.
+- 2026-12-29T04:43Z Third piece taken over by a new agent: the leave suite whole, the rules taken out that are left, four tests.
+- 2026-12-29T04:44Z assigned: t878-question

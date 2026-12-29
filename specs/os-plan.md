@@ -33,9 +33,10 @@ One test decides what comes next: **does it unblock someone who builds on top of
 | 3 | The twenty-fourth joint branch (T2513), with the desktop's sixty-eighth version | The microphone's yes (T2299), a full folder (T2479), Restart and Shut Down on the sign-in screen (T2455), two people at one disk (T2305), the installer's screen (T2512). |
 | 4 | The twenty-fifth, with the desktop's sixty-ninth | Which app holds a disk (T113), our colors in GTK apps (T482). As they are ready: changing between two people (T1940), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878). |
 | 5 | Our boot loader, and installing beside another system (T2351, T1619, D463) | A person with Windows. Offered to nobody before a trial on a real PC. |
-| 6 | A password or a fingerprint for apps in a sandbox (T2530; owner, 2026-12-28) | Password managers and browsers can ask that it is you. Designed beside the administrator's question (T878), which needs the same prompt. |
-| 7 | Folders on a server (T104) | Files on a NAS. |
-| 8 | New keys for the development image (T2294, the owner) | Trust in what a test machine follows. |
+| 6 | A web link from a sandboxed app opens in the browser, right after a press (T2055, D255) | Signing in through the browser, in every app from a store. Seen missing with a real app. |
+| 7 | A password or a fingerprint for apps in a sandbox (T2530; owner, 2026-12-28) | Password managers and browsers can ask that it is you. Designed beside the administrator's question (T878), which needs the same prompt. |
+| 8 | Folders on a server (T104) | Files on a NAS. |
+| 9 | New keys for the development image (T2294, the owner) | Trust in what a test machine follows. |
 
 ## In work or open, by area
 
@@ -60,7 +61,7 @@ Beside the bricks. Each line is one state.
 - The first-start question and its service: on in the development image (T1733, T1734, T2422, T2441).
 - Camera: queued after that question (T1545, D439).
 - Microphone: in the twenty-fourth (T2299). Recording what plays: later (T2320).
-- Location, a web link, showing the screen: in this order after the above (T2055, T2056, T2057, D255).
+- A web link: in work, before the others (T2055, D255). Location and showing the screen: after the above (T2056, T2057).
 - Each person's apps on a network of their own: on `main` (T2333 and T2334 follow).
 - Only the desktop reaches an app's menu: seen on an image (T2367, T741).
 - Sockets in a person's runtime folder: a short list (T2403).

@@ -2,10 +2,10 @@
 id: T1940
 title: Sessions: several people signed in at once, one in front
 status: in-progress
-owner: t1940-between
+owner: t1940-side
 area: os
 created: 2026-12-27
-updated: 2026-12-29T04:17Z
+updated: 2026-12-29T04:51Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -236,3 +236,14 @@ What is missing:
   - G45, two faults: the lines were asked for by the unit, which has only the system's own; and the desktop writes "get ready", where the test looked for "get_ready". The entry of 03:07Z named only the first.
   - Tried on a machine here with the repaired G27 and this service: 75 of 77 rows green. One red row is always so on a developer's machine. The other pressed again while the change before was not yet over and was told busy, as it should be; the test waits for that now.
   - Next: G27 and G45 once more with the repaired tests.
+- 2026-12-29T04:24Z Both red rows are repaired in the tests (e827a88a7e), and the review points of the service and the screen's rules are repaired (e0301ff8ca). Both commits are signed and not pushed.
+  - G27 on a machine here with this service: 76 of 77 rows green, the change between two people to its end. The red one is always red on a developer's machine.
+  - G45 has run here only as far as its setup, where the row that was red is green. The way through the real sign-in screen has still not run on any machine.
+  - 469 tests of the account service and the source checks pass.
+  - Left: the memory limit, for which G45's figures are needed; a reader for the screen's rules; one image run with G27 and G45.
+  - Handed over to the next agent; the handoff is written.
+- 2026-12-29T04:25Z Read by the coordinator and right: e827a88a7e (the tests G27 and G45 ask for what the service and the desktop really say; both red rows were the tests') and e0301ff8ca (review points repaired). 469 unit tests pass. The next image run is ready and starts once the twenty-third's images are built.
+- 2026-12-29T04:43Z t1940-side: G45 trial g45-6 on the Mac begins (one 2 GB machine)
+- 2026-12-29T04:44Z assigned: t1940-side
+- 2026-12-29T04:44Z The sign-in screen's side is pushed with its repaired tests: run 52450796959, for G45 and G27. Beside it the test G45 is tried on a machine of its own.
+- 2026-12-29T04:51Z The outside reading of the rules for what is on the screen is done and judged: one small point is being repaired, with a test.

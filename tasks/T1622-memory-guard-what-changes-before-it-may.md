@@ -2,10 +2,10 @@
 id: T1622
 title: Memory guard: what changes before it may pause apps
 status: in-progress
-owner: t1308-guard
+owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T04:22Z
+updated: 2026-12-29T04:44Z
 parent: T1308
 ---
 
@@ -54,3 +54,6 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T04:18Z Correction to the pins: the twenty-fourth joint branch's compositor and desktop pins have the memory question, main's do not yet. The switch lands after it, never before.
 - 2026-12-29T04:22Z Read by the coordinator: base/guard-switch 288153f787 (three commits). Pausing goes only into images that have the desktop, for now TEST and dev.
   - It lands after the twenty-fourth, whose desktop has the question. Both outside readers have the text now. Its first image run comes after their points.
+- 2026-12-29T04:29Z The first outside reading is in. The coordinator's decision from it: a person's apps are paused only while that person has a desktop that is connected and can ask. With nobody to ask, the guard only watches.
+  - That also settles what was open for an image for people: somebody signed in without a desktop. Review points are being sorted; the second reading is still running.
+- 2026-12-29T04:44Z assigned: t1622-guard
