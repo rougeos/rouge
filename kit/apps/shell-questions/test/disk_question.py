@@ -8,6 +8,8 @@
   stands while the window does; the window gone and nothing holding, the disk is ejected once;
 - Cancel on the notice ejects nothing, then or when the window goes later;
 - no said to the app's own question gives the dialog back, and the window closed later ejects nothing;
+- the same question answered and the window closed by hand at once, before the desktop is told that it
+  stays: nothing is ejected. So too where the question is inside the window, with no dialog;
 - what let go of the disk by itself has it ejected;
 - Files is asked as any app is: its window goes, and the disk is ejected;
 - Files with a copy running lets its window go and holds on: it is named as still open and runs on; the
@@ -198,6 +200,70 @@ def run():
         d.key(ESC)
         goes("disk-question")
 
+        # The person says no and closes the window themselves, before the desktop is told that it stays:
+        # first at a dialog of the app's, then at a question inside its window. Each answer is a press.
+        def press_on(x, y):
+            ask_ok(d.ctl, {"cmd": "test_click", "x": x, "y": y})
+            time.sleep(0.3)
+
+        def middle_of(app, is_dialog):
+            def found():
+                every = ask(d.ctl, {"cmd": "windows"})["windows"]
+                if is_dialog:
+                    # A probe's dialog names no app: it is the one of its size, with the keyboard.
+                    return next((w for w in every if w["focused"] and (w["width"], w["height"]) == (120, 80)), None)
+                of = [w for w in every if w["app_id"] == app]
+                return of[0] if len(of) == 1 else None
+            w = wait_for(found, 8, 0.05)
+            assert w, ("no window to press", is_dialog, ask(d.ctl, {"cmd": "windows"})["windows"])
+            return round(w["x"] + w["width"] / 2), round(w["y"] + w["height"] / 2)
+
+        for name, has_dialog in (("disk.said-no-and-closed-by-hand-ejects-nothing", True),
+                                 ("disk.said-no-inside-the-window-and-closed-ejects-nothing", False)):
+            disks.ejects.clear()
+            disks.held_by(PHOTOS)
+            photos = window(PHOTOS)
+            came = dialog()
+            click("disk-question-confirm")
+            waiting = comes("disk-waiting")
+            if has_dialog:
+                # The probe opens a window as one the person asked for, which counts as a press of theirs.
+                photos.say("asked off")
+                photos.say("d open dlg 120 80 cc2222 over=main")
+                time.sleep(0.5)
+                press_on(*middle_of(PHOTOS, True))
+                photos.say("d close dlg")
+                time.sleep(0.3)
+            press_on(*middle_of(PHOTOS, False))
+            disks.held_by()
+            photos.close()
+            # Longer than the desktop waits for an app to let go.
+            time.sleep(7)
+            stands = d.node("disk-question")
+            check(name, came and waiting and not disks.ejects and stands is not None,
+                  {"came": came, "waiting": waiting, "ejects": disks.ejects, "dialog": stands})
+            d.key(ESC)
+            goes("disk-question")
+
+        # An answer in the app's dialog that lets it close by itself is no press of the person's own.
+        disks.ejects.clear()
+        disks.held_by(PHOTOS)
+        photos = window(PHOTOS)
+        came = dialog()
+        click("disk-question-confirm")
+        waiting = comes("disk-waiting")
+        photos.say("asked off")
+        photos.say("d open dlg 120 80 cc2222 over=main")
+        time.sleep(0.5)
+        press_on(*middle_of(PHOTOS, True))
+        photos.say("d close dlg")
+        disks.held_by()
+        photos.close()
+        ejected = bool(wait_for(lambda: disks.ejects, 8, 0.02))
+        check("disk.saved-in-the-app-the-disk-is-ejected", came and waiting and ejected and disks.ejects == ["a"] and goes("disk-waiting"),
+              {"came": came, "waiting": waiting, "ejects": disks.ejects, "dialog": d.node("disk-question")})
+
+        disks.ejects.clear()
         disks.held_by(PHOTOS)
         came = dialog()
         disks.held_by()
