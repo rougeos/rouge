@@ -101,7 +101,6 @@ impl RuneInspector {
     /// wake. `IDLE_READ` is a frame at 60 Hz, and an unchanged frame count says nothing was drawn
     /// between the two reads. With KIT_SHELL_TRACE each read is said on standard error.
     fn wait_overlay_idle(&self, overlay: &str, timeout_s: f64) -> Result<(), String> {
-        const IDLE_READ: Duration = Duration::from_millis(16);
         let end = Instant::now() + Duration::from_secs_f64(timeout_s);
         let mut before: Option<u64> = None;
         let mut last = Value::Null;
@@ -128,6 +127,9 @@ impl RuneInspector {
         Err(format!("shell surface not idle after {timeout_s} s: {last}"))
     }
 }
+
+/// Between two reads of idle: a frame at 60 Hz.
+const IDLE_READ: Duration = Duration::from_millis(16);
 
 /// What a request takes.
 enum Target {
@@ -612,28 +614,43 @@ impl Inspector for RuneInspector {
         }
         // Idle includes pictures: none still loading (decoded off the frame's path, so the
         // renderer's own idle does not see them), then the frames their arrival asked for. And
-        // it includes the app: every event it was sent answered, every batch applied, and no
-        // input held for that answer (busy.rs, the input hold), within the timeout: the
-        // renderer's own idle sees none of them, and a held click is still to come.
+        // it includes the app: the input it was sent answered, its batches applied, and no input
+        // held for that answer (busy.rs, the input hold), within the timeout: the renderer's own
+        // idle sees none of them, and a held click is still to come.
+        //
+        // And every size it was told (T2448): what is drawn to a measured size (`useViewSize`) is
+        // not in the window until the app has answered. Not the other events that no input made: a
+        // list that scrolls itself sends them without pause. Two reads in a row must find all this
+        // with no other size told between them: a size is told after the layout, which may follow
+        // the renderer saying idle, and an answer may be applied after it too.
         let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
-        // A held input let go sends the app its event: then the app is waited for again.
-        for _ in 0..3 {
+        let mut asked: Option<Instant> = None;
+        let mut before: Option<u64> = None;
+        loop {
             answers(end);
             self.wait_windows_idle(surface, end)?;
-            if (crate::busy::input_outstanding() == (0, 0) && !crate::busy::input_waiting()) || std::time::Instant::now() >= end {
-                break;
+            let (sizes, told) = crate::busy::size_outstanding();
+            let loading = crate::image::loading();
+            let held = crate::busy::input_waiting() || crate::busy::input_outstanding() != (0, 0);
+            let quiet = sizes == (0, 0) && !loading && !held;
+            if quiet && before == Some(told) {
+                return Ok(());
             }
-        }
-        if !crate::image::loading() {
-            return Ok(());
-        }
-        while crate::image::loading() {
-            if std::time::Instant::now() >= end {
-                return Err(format!("not idle after {timeout_s} s: a picture is still loading"));
+            before = quiet.then_some(told);
+            if Instant::now() >= end {
+                return match (loading, sizes.0) {
+                    (true, _) => Err(format!("not idle after {timeout_s} s: a picture is still loading")),
+                    (false, 0) => Ok(()),
+                    (false, _) => Err(format!("not idle after {timeout_s} s: the app has not answered the size it was told")),
+                };
             }
-            std::thread::sleep(Duration::from_millis(20));
+            // Asked, so that the wait is the app's answer time and not the watchdog's pace.
+            if sizes.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
+                crate::busy::ask();
+                asked = Some(Instant::now());
+            }
+            std::thread::sleep(IDLE_READ);
         }
-        self.wait_windows_idle(surface, end)
     }
 
     fn drawn(&self, ids: &[String], surface: Option<&str>) -> Result<Vec<Option<Drawn>>, String> {
