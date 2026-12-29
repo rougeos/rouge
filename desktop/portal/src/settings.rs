@@ -113,6 +113,7 @@ impl From<Value> for zvariant::Value<'static> {
             Value::Switch(is_on) => is_on.into(),
             Value::Text(text) => text.into(),
             Value::Color(red, green, blue) => (red, green, blue).into(),
+            Value::Rgb(_) | Value::Scheme { .. } => value.text().unwrap_or_default().into(),
         }
     }
 }

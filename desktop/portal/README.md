@@ -31,6 +31,8 @@ The bus name is `org.freedesktop.impl.portal.desktop.rouge` on the session bus, 
 
 The fixed values are not decoration. Once the portal answers a single value, GTK 4 takes all of its settings from the portal, and has values of its own for what is missing. With the four appearance keys alone, a GTK 4 window's text grew from 10 to 11 pt and its minimize and maximize buttons went (seen, GTK 4.22.5).
 
+**KDE's names** (T2534): `org.kde.kdeglobals.` `General`, `WM`, `Icons` and seven `Colors:` groups, 93 values that Qt's and KDE's apps ask for, the same as in our `kdeglobals` ([gtk-style.md](docs/gtk-style.md#qts-and-kdes-apps)).
+
 ## Where the setting lives
 
 The key for shortcuts is in `keyboard.json`, beside the file below, `{"shortcutKey": "command"}` or
@@ -84,7 +86,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 
 **It says that it is alive** (`alive.rs`), twice in the 30 seconds that the unit allows, from the one thread that answers. When it stands still, the service manager ends it and starts it again.
 
-**A third program**, `rouge-gtk-style` (`src/bin/`), shares the crate and nothing else: it raises the text of GTK apps at the session's start and ends ([docs/gtk-style.md](docs/gtk-style.md)).
+**A third program**, `rouge-gtk-style` (`src/bin/`), shares with it the reading of how the system looks and nothing else: it raises the text of GTK apps at the session's start, writes KDE's file of ours, and ends ([docs/gtk-style.md](docs/gtk-style.md)).
 
 **A new interface** is a module with its own state and its own task, served beside the others in `main.rs`:
 

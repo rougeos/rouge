@@ -77,6 +77,20 @@ Apps built on libadwaita take our colors while `isColoringOtherApps` is `true` i
 - **What an app colors itself stays:** the page of GNOME's text editor has the colors of its own scheme, between bars in ours.
 - **Not reached:** GTK before 4.20 (GNOME's runtime 48 and older), which knows no `@media` and passes over the blocks; apps on GTK 4 without libadwaita, whose own look has no such names; GTK 3.
 
+## Qt's and KDE's apps
+
+The same program writes `icons/rouge-look/kdeglobals` in the account's data folder (T2534): our font, our colors with the person's accent, light or dark, and the icon theme's name, made as the settings portal's answers under `org.kde.kdeglobals.*` are (`src/kde.rs`). The colors are not behind `isColoringOtherApps`: Qt takes them as one of its settings (D223). A sandbox sees that folder, read only, at `/run/host/user-share/icons`, if the icons folder is there as the app starts, so the program makes it before the session's apps.
+
+The base system's global override for sandboxed apps names it, with KDE's theme:
+
+```
+QT_QPA_PLATFORMTHEME=kde
+PLASMA_INTEGRATION_USE_PORTAL=1
+XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg
+```
+
+The person's own `kdeglobals` is never read, written or moved. High contrast has no colors of its own: the faint words are written as the others. Dolphin turns only in part until it is opened again (T482; the cause is not known).
+
 ## The switch
 
 `$XDG_RUNTIME_DIR/rouge-gtk-style`, for example:

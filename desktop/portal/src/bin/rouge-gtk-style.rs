@@ -3,6 +3,9 @@
 //! that from one style file of the account for each of its versions. GTK 4's also holds our colors for
 //! the apps built on libadwaita, while the person has asked for them (T482, D223).
 //!
+//! And it writes our font and colors for Qt's and KDE's apps (T2534): a `kdeglobals` of ours in the
+//! account's icons folder, which every sandbox sees, and nothing of the person's own.
+//!
 //! It is run at the session's start, before the session's apps, and again when the person changes how the
 //! system looks. It ends each time. Nobody can call it.
 //!
@@ -23,6 +26,7 @@ use std::process::ExitCode;
 
 use rustix::fs::{AtFlags, Mode, OFlags, fchmod, mkdirat, open, openat, renameat, unlinkat};
 use rustix::io::Errno;
+use rouge_portal::appearance::Appearance;
 
 /// 13 points are 17.3 px, which three quarters make our 13 px. A window's own size goes to all that is in
 /// it, and what an app sets for a part of it is in parts of that.
@@ -51,6 +55,10 @@ const COLORED: &str = "isColoringOtherApps";
 const CHOSEN: &str = "accentColor";
 
 const FILE: &str = "gtk.css";
+/// Our folder among the account's icons, and KDE's file in it.
+const LOOK: [&str; 2] = ["icons", "rouge-look"];
+const KDE: &str = "kdeglobals";
+const NEW_KDE: &str = ".kdeglobals.rouge";
 /// Beside it, until it is renamed.
 const NEW: &str = ".gtk.css.rouge";
 const SWITCH: &str = "rouge-gtk-style";
@@ -79,14 +87,61 @@ fn main() -> ExitCode {
         say("the session has no XDG_CONFIG_HOME or no XDG_RUNTIME_DIR");
         return ExitCode::FAILURE;
     };
-    let colors = folder("HOME").map_or_else(String::new, |home| colors(&home.join("config/desktop")));
-    match turn(is_on, &colors, &settings, &runtime) {
-        Ok(_) => ExitCode::SUCCESS,
-        Err(reason) => {
-            say(reason);
-            ExitCode::FAILURE
-        }
+    let home = folder("HOME");
+    let colors = home.as_ref().map_or_else(String::new, |home| colors(&home.join("config/desktop")));
+    // Each is done whether or not the other could be.
+    let data = folder("XDG_DATA_HOME").or_else(|| home.as_ref().map(|home| home.join(".local/share")));
+    let kde = match (&home, &data) {
+        (Some(home), Some(data)) => look(is_on, &home.join("config/desktop"), data).map_err(|reason| format!("Qt's apps keep what they had: {reason}")),
+        _ => Err("the session has no HOME".into()),
+    };
+    let gtk = turn(is_on, &colors, &settings, &runtime).map(drop);
+    let mut code = ExitCode::SUCCESS;
+    for reason in [kde, gtk].into_iter().filter_map(Result::err) {
+        say(reason);
+        code = ExitCode::FAILURE;
     }
+    code
+}
+
+/// Our `kdeglobals` for what the person has chosen, or none when off. A file of how the system looks
+/// that cannot be understood leaves what is there; one that is not there is our own look.
+fn look(is_on: bool, desktop: &Path, data: &Path) -> Result<(), String> {
+    let failed = |error: Errno| error.to_string();
+    let appearance = match open(desktop, FOLDER, Mode::empty()) {
+        Ok(folder) => match read(&folder, APPEARANCE)?.0 {
+            text if text.is_empty() => Appearance::default(),
+            text => Appearance::parse(text.as_bytes())?.0,
+        },
+        Err(Errno::NOENT) => Appearance::default(),
+        Err(error) => return Err(failed(error)),
+    };
+    // Flatpak gives a sandbox the icons only if their folder is there as the app starts, so it is made
+    // here, before the session's apps.
+    let mut folder = open(data, FOLDER, Mode::empty()).map_err(failed)?;
+    for (name, follows) in LOOK.into_iter().zip([true, false]) {
+        if is_on {
+            match mkdirat(&folder, name, Mode::RWXU | Mode::RGRP | Mode::XGRP | Mode::ROTH | Mode::XOTH) {
+                Ok(()) | Err(Errno::EXIST) => {}
+                Err(error) => return Err(failed(error)),
+            }
+        }
+        let flags = if follows { FOLDER } else { FOLDER | OFlags::NOFOLLOW };
+        folder = match openat(&folder, name, flags, Mode::empty()) {
+            Ok(folder) => folder,
+            Err(Errno::NOENT) if !is_on => return Ok(()),
+            Err(error) => return Err(failed(error)),
+        };
+    }
+    if !is_on {
+        return gone(unlinkat(&folder, KDE, AtFlags::empty())).map_err(failed);
+    }
+    let new = rouge_portal::appearance::kde_file(&appearance);
+    // A link, or what cannot be read, is replaced: the folder is ours alone.
+    if read(&folder, KDE).is_ok_and(|(old, _)| old == new) {
+        return Ok(());
+    }
+    replace(folder.as_fd(), NEW_KDE, KDE, &new, Mode::RUSR | Mode::WUSR | Mode::RGRP | Mode::ROTH).map_err(|error| error.to_string())
 }
 
 /// A line for the journal. When it cannot be written there is nobody to tell.
@@ -446,6 +501,52 @@ mod tests {
         account.write("gtk-4.0", b"a { } \xff");
         assert_eq!(account.turn(true), Ok(Vec::new()));
         assert_eq!(account.switch(), None);
+    }
+
+    #[test]
+    fn kde_s_file_is_written_at_each_change_and_the_person_s_is_not_touched() {
+        let account = Account::new("kde");
+        let own = account.0.join("settings").join(KDE);
+        fs::write(&own, "[Private]\nsecret=person-only-marker\n").expect("a file");
+        let data = account.0.join("data");
+        fs::create_dir(&data).expect("a folder");
+        let ours = data.join("icons/rouge-look").join(KDE);
+        let run = |is_on| look(is_on, &account.0.join("desktop"), &data);
+        // A new account: no icons folder and no file of how the system looks.
+        assert_eq!(run(true), Ok(()));
+        assert_eq!(fs::read_to_string(&ours).expect("a file"), rouge_portal::appearance::kde_file(&Appearance::default()));
+        let number = || fs::metadata(&ours).expect("a file").ino();
+        let first = number();
+        assert_eq!((run(true), number()), (Ok(()), first), "a file that is right is not written again");
+        for (appearance, name) in [
+            (r#"{"colorScheme":"dark"}"#, "RougeDark-f0b100"),
+            (r##"{"colorScheme":"dark","accentColor":"#9141ac"}"##, "RougeDark-9141ac"),
+            (r##"{"colorScheme":"light","accentColor":"#2ec27e","contrast":"high"}"##, "RougeLight-2ec27e-high"),
+        ] {
+            account.choose(appearance);
+            assert_eq!(run(true), Ok(()));
+            let text = fs::read_to_string(&ours).expect("a file");
+            assert!(text.contains(&format!("ColorScheme={name}\n")) && !text.contains("person-only"), "{appearance}: {text}");
+        }
+        let last = fs::read_to_string(&ours).expect("a file");
+        account.choose("half a");
+        assert!(run(true).is_err());
+        assert_eq!(fs::read_to_string(&ours).expect("a file"), last, "what was last understood stays");
+        assert_eq!(account.names("data/icons/rouge-look"), [KDE]);
+        assert_eq!(fs::read_to_string(&own).expect("a file"), "[Private]\nsecret=person-only-marker\n");
+        assert_eq!(run(false), Ok(()));
+        assert!(!ours.exists() && own.exists());
+    }
+
+    #[test]
+    fn a_link_in_our_folder_s_place_is_not_followed() {
+        let account = Account::new("kde-link");
+        let (data, elsewhere) = (account.0.join("data"), account.0.join("elsewhere"));
+        fs::create_dir_all(data.join("icons")).expect("a folder");
+        fs::create_dir(&elsewhere).expect("a folder");
+        symlink(&elsewhere, data.join("icons/rouge-look")).expect("a link");
+        assert!(look(true, &account.0.join("desktop"), &data).is_err());
+        assert!(account.names("elsewhere").is_empty());
     }
 
     #[test]

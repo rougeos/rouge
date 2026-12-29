@@ -5,7 +5,6 @@
 //! panic in a call ends that call alone.
 #![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
 
-mod appearance;
 mod awake;
 mod dialogs;
 mod disks;
@@ -23,7 +22,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use rouge_portal::{alive::alive, bus};
+use rouge_portal::{alive::alive, appearance, bus};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use zbus::fdo::RequestNameFlags;
