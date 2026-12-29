@@ -477,9 +477,12 @@ def how_often_and_how_much(desk, a):
     a.tell({"menu": [item(1, "File", [item(5, "New"), item(8, "More", [item(9, "Deep")])]), item(2, "Edit", [item(6, "Cut")])], "isSaid": True})
     back = desk.until(lambda l: titles(l) == ["File", "Edit"], 12)
     report(state_of(got) == "none" and back is not None, "too-long-a-line", f"{str(got)[:200]}, {back}")
-    # A menu that is open rests between two readings: from its opening on, after another that was slow, and where the
-    # person opens one meanwhile.
+    # Between two readings there is a rest: of the titles, and of a menu that is open, from its opening on, after another
+    # that was slow, and where the person opens one meanwhile.
     desk.rest(), a.calls()
+    at = a.readings("GetLayout 0 1", 1.5)
+    report(len(at) >= 4 and the_least_between(at) > 0.2, "the-titles-rest", f"{len(at)}, {the_least_between(at):.3f} s between two at the least")
+    a.calls()
     desk.ask(50, open=1)
     at = a.readings("GetLayout 1 5", 1.5)
     report(len(at) >= 4 and the_least_between(at) > 0.2, "an-open-menu-rests", f"{len(at)}, {the_least_between(at):.3f} s between two at the least")

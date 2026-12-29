@@ -866,7 +866,7 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
   the window in front is its program's only main window, and that program registered one menu.
 - **What an app sends** is held to limits (`helper/src/menus/menu.rs`): 2,000 items a reading, 5 levels, 255 characters a title,
   1 MB an answer, and 1 MB as it is told. A menu below the fifth level is shown as a gray item. Of a menu that nobody has open
-  its title alone is passed on, however much the app says. Control and direction characters are taken out,
+  its title alone is passed on, however much the app says, and each is read four times a second at the most. Control and direction characters are taken out,
   and none of it goes in a log.
 - **Its own memory** is limited to 64 MB, five times what it needs for the largest menus that it reads. Past that it ends, and the shell starts it again after a pause.
 - **An app that does not answer** in a second is `silent`, and holds up nothing: the menu of the window in front is a task

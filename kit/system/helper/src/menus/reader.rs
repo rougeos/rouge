@@ -25,7 +25,7 @@ const WAITING: usize = 16;
 const OPEN: usize = 64;
 /// Changes that come together are read once.
 const GATHER: Duration = Duration::from_millis(50);
-/// From the end of one reading of an open menu to the next one of it: it is read whole, and that is a long line for a program
+/// From the end of one reading of a menu to the next one of it. It can be a long line, also of the titles alone, for a program
 /// that draws in the thread that takes it.
 const BETWEEN: Duration = Duration::from_millis(250);
 /// The signals heard in a second. Past them the app is not listened to for a second, then read once.
@@ -120,7 +120,7 @@ impl Menu {
             // (Now, then as the app has changed something.)
             top: Told { due: Some(Instant::now()), ..Told::new() },
             pauses: PAUSES.iter(),
-            rest: Duration::ZERO,
+            rest: BETWEEN,
             seen: Vec::new(),
             hash: RandomState::new(),
         };
@@ -401,7 +401,7 @@ impl Reader {
             self.top.set_read();
             if items.is_ok() {
                 self.pauses = PAUSES.iter();
-                self.rest = if self.begins == Begins::Open { BETWEEN } else { Duration::ZERO };
+                self.rest = BETWEEN;
             } else {
                 // (An app may be on the bus before its menu is.)
                 self.top.due = self.pauses.next().map(|pause| self.top.at + *pause);
