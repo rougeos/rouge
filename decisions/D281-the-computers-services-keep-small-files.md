@@ -46,7 +46,6 @@ Files of our own design, in JSON:
 - **Installing and updating apps:** jobs that are not finished, and updates that wait.
 - **Screen and keyboard light:** the levels.
 - **Who saved a network, who paired a device.**
-- **How far the first setup got:** one record of the setup's own program, which is still being built, in a small folder that the system gives it. An empty file beside it marks that the recovery key was shown. No password, key or network secret goes there, and the folder is emptied once there is an account ([os/docs/setup.md](../os/docs/setup.md)).
 
 Files of our own design, in a simpler form:
 
@@ -54,6 +53,10 @@ Files of our own design, in a simpler form:
 - **Power mode:** one word, forgotten at a restart.
 - **App secrets:** 64 random bytes for each app.
 - **Crash records:** a folder for each crash, with the kernel's own text.
+
+Not settled yet:
+
+- **How far the first setup got.** The system gives the setup's own program a small folder for it, which is emptied once there is an account. The program is still being built, and the format of its answers is open (T497). One empty file there marks that the recovery key was shown. No password, key or network secret goes in ([os/docs/setup.md](../os/docs/setup.md)).
 
 Files of other projects, in their formats:
 
