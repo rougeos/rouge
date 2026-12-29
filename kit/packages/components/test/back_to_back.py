@@ -37,6 +37,9 @@ def main():
     try:
         a.wait_first_frame()
         a.wait_sockets()
+        # The order of the presses is judged and not the segmented control's motion, whose end each
+        # `settle` would wait for (43 s became 133 with it: T1893, T1394).
+        a.inspect.call("reduced_motion", on=True)
         a.inspect.idle(5)
         time.sleep(0.3)
         states = lambda id: node(a, id).get("states") or []
