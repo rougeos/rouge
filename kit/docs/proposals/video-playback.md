@@ -1,7 +1,7 @@
 # Playing a video file (T1749)
 
-A study. Stages 1 and 2 are built (T2627: `kit.playsSound`, `crates/video` and its check, `tests/play.rs`);
-the proof at the end came before them. "Read" means read in the source at our pins,
+A study. Stages 1 to 3 are built (T2627: `kit.playsSound`, `crates/video` and its check, `tests/play.rs`;
+T2632: `useVideo` and `<Video>`, [video.md](../video.md)); the proof at the end came before them. "Read" means read in the source at our pins,
 "measured" means the proof's run, "believed" means neither.
 
 ## The recommendation
