@@ -73,7 +73,7 @@ Apps built on libadwaita take our colors while `isColoringOtherApps` is `true` i
 - **High contrast takes them away**, also in an app that runs: both blocks ask for `(prefers-contrast: no-preference)`.
 - **A person's own accent stays theirs.** Our file holds our own yellow only. When `accentColor` is another color, the lines of the accent are left out, and libadwaita shows the nearest of its nine, as it does without our colors.
 - **An app keeps an accent of its own** when it sets it as libadwaita documents it, by the variable `--accent-bg-color`. Ours are the named colors that those variables are made from. The words on it are then our dark ink, unless the app sets `--accent-fg-color` too: on a dark accent they are hard to read.
-- **An app reads the file once, as it starts.** So the switch acts on apps opened after it.
+- **An app reads the file once, as it starts.** So the switch, and an accent chosen while ours is shown, act on apps opened after it.
 - **What an app colors itself stays:** the page of GNOME's text editor has the colors of its own scheme, between bars in ours.
 - **Not reached:** GTK before 4.20 (GNOME's runtime 48 and older), which knows no `@media` and passes over the blocks; apps on GTK 4 without libadwaita, whose own look has no such names; GTK 3.
 
