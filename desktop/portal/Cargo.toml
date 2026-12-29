@@ -27,6 +27,10 @@ rouge-bus = { path = "../../os/bus" }
 # brings besides ours is MIT or Apache 2.0.
 kit-core = { path = "../../kit/crates/core" }
 
+# The unit tests of an app's own link stand the clock still (links/app.rs). No further crate.
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["test-util"] }
+
 [features]
 # For checks on a machine without login sessions, where `rouge-peer` refuses everybody: the socket of
 # `rouge-portal-notices` takes any caller. The system is never built with it.
