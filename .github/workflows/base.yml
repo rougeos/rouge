@@ -2386,7 +2386,8 @@ jobs:
     - name: One page
       if: always()
       run: |
-        { echo '### The read-back'; echo '```'; cat out/sign.txt out/read.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        # out/sign.txt is the rehearsal's alone: on main it is not there.
+        { echo '### The read-back'; echo '```'; cat out/sign.txt out/read.txt 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   dev-tag:
     name: dev tag
