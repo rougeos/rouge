@@ -90,15 +90,17 @@ def step(hc, renderer, target, work):
         q("unmaximize")
         say(hc.wait_for(lambda: is_cut(j), 5), f"and cut again out of it: {look(j)}")
         q("fullscreen on")
+        q(f"buffer {hc.SIZE[0]} {hc.SIZE[1]}")
         got = hc.wait_for(lambda: hc.close(hc.pixel(picture(), *place(j)), APP), 5)
         say(got, f"full screen, nothing of it is cut: {hc.pixel(picture(), *place(j))} at {place(j)}")
         q("fullscreen off")
+        q("buffer 300 200")
         say(hc.wait_for(lambda: is_cut(j), 5), f"and it is cut again after: {look(j)}")
         # Our frame instead: the top corners are the bar's.
         q("decoration server")
-        x, y = place(j)
-        got = hc.wait_for(lambda: hc.close(hc.pixel(picture(), x, place(j)[1]), APP), 5)
-        say(got, f"asked for our frame, its content's top corner under the bar is not cut: {hc.pixel(picture(), *place(j))}")
+        inner = lambda: hc.pixel(picture(), place(j)[0] + 2, place(j)[1] + 1)
+        got = hc.wait_for(lambda: hc.close(inner(), APP), 5)
+        say(got, f"asked for our frame, its content's top corner under the bar is not cut: {inner()}")
     finally:
         for p in probes:
             p.close()
