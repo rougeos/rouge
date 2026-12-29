@@ -646,7 +646,7 @@ export const AppMenus = entry("Menu bar: the app's menus", () => (
         <Screen
           state={{ label, app: { appId: `org.example.${app}`, title: "" }, battery: CASES.tasks.battery, menus, firstMenu: 100 * i + 1, openMenu: open === undefined ? undefined : { title: open, state } }}
           wallpaper="dark"
-          height={open === undefined ? 64 : state === "ready" ? 250 : 100}
+          height={open === undefined ? 64 : state === "ready" ? 216 : 100}
           hasExtras={false}
           center="rest"
           playing={playing}
@@ -657,7 +657,7 @@ export const AppMenus = entry("Menu bar: the app's menus", () => (
       The menus of the app in front, after its name, as the Desktop prototype's black bar has them. An app with no menus has its name alone. The last titles have no place yet where something plays.
     </Note>
   </Page>
-), { group: GROUP, size: [SCREEN[0] + 48, 1150], padding: 24, background: "sunken" });
+), { group: GROUP, size: [SCREEN[0] + 48, 1080], padding: 24, background: "sunken" });
 
 /** One desktop, which shows nothing; then the first, a middle one and the last of several. */
 const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];
