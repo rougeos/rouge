@@ -24887,8 +24887,8 @@ def launcher_edges(renderer, target, work):
     - whether it is open is in the feed's state line, and how often it was;
     - a key given up is none: the next is a new one;
     - kept, the feedback it asks for is `discarded`, a popup of its is
-      dismissed at once, and it is not told that it left the output as it is
-      drawn at another size; as it closes, a popup with no grab goes too;
+      dismissed at once, and it is told nothing of the output as it is drawn
+      at another size; as it closes, a popup with no grab goes too;
     - asked for no size, it has the output's, kept and open;
     - its picture taken away is answered with nothing, and it can come back;
     - a panel of a process that ended is let go, and nothing that a connection
@@ -25037,7 +25037,7 @@ def launcher_edges(renderer, target, work):
         check(r[1:] == (seen, not_seen + 1), f"{renderer}: kept, the feedback it asks for is discarded: {(seen, not_seen)}, then {r[1:]} (T972)")
         r = desk(f"popup-ask {PANEL}")
         check(r == "done 1 configured false", f"{renderer}: kept, a popup of its is dismissed at once: {r} (T972)")
-        was = desk("output-told")  # (it is on it, or there is nothing to be told)
+        was = desk("output-told")  # (it came on it and left it: steps/kept_panels.py)
         for size in ("260 150", "240 140"):
             desk(f"layer-draw {PANEL} {size} 22cc22")
         r = desk("output-told")
