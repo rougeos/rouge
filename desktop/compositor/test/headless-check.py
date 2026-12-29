@@ -6127,6 +6127,26 @@ def windows_come_back(renderer, target, work):
         end()
         says(marks() == (False, False) and on_disk() == [(*e[:2], e[1] == "two" and e[0] == "Film", False) for e in FIVE], f"the next time they are written as they are: {on_disk()}")
 
+        # What the person laid over another's whole title bar comes back as it was: no window steps aside at a
+        # sign-in (T2589). Film's second window is put where its first is, in what is read.
+        fills()
+        laid = json.loads(whole)
+        its = lambda k, name: k["app"] == FILM and (k["name"]["name"] if isinstance(k["name"], dict) else k["name"]) == name
+        under = next(k["place"]["rect"] for k in laid["places"] if its(k, "one"))
+        for k in laid["places"] + [e for e in laid["entries"] if e["name"]]:
+            if its(k, "two"):
+                k["place"]["rect"] = under
+        with open(record, "w") as f:
+            json.dump(laid, f)
+        begin()
+        comes(([FILM], []))
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f1 " + OPEN + "one")
+        film("s open f2 " + OPEN + "two")
+        says(at("f1") == at("f2") == was["f1"], f"both are where they were, the second over the first: {at('f1')}, {at('f2')}, the place {was['f1']} (T2589)")
+        end()
+
         # One that the person opens from the shell meanwhile, and that shows no token (T1396).
         fills()
         begin()

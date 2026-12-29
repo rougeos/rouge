@@ -41,19 +41,9 @@ def step(hc, renderer, target, work):
     def screens():
         return ask("scale")["outputs"]
 
-    # A session, so that what was open comes back at the next start as at a sign-in.
-    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-    note.bind(os.path.join(rt, "notify"))
-    tools = os.path.join(rt, "bin")
-    os.mkdir(tools)
-    with open(os.path.join(tools, "systemctl"), "w") as f:
-        f.write("#!/bin/sh\nexit 0\n")
-    os.chmod(os.path.join(tools, "systemctl"), 0o755)
-
     def begin():
         n[0] += 1
-        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100", "STATE_DIRECTORY": kept,
-               "NOTIFY_SOCKET": note.getsockname(), "PATH": tools + ":" + os.environ.get("PATH", "")}
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100", "STATE_DIRECTORY": kept}
         now["comp"], now["ctl"], now["env"], now["log"] = hc.start(renderer, target, rt, f"wayland-covered-{n[0]}", env, ("--shell-folders", folder))
         for name in listeners:
             pieces[name] = hc.ShellProbe(listeners[name])
@@ -214,7 +204,7 @@ def step(hc, renderer, target, work):
             return f"title of {key}"
 
         p = files()
-        session = p("s get one - 1").split()[-1]
+        p("s get one - 1")
         home = named(p, "a", "home", SMALL)
         corner = at(home)
         large = named(p, "b", "doc", LARGE)
@@ -237,28 +227,8 @@ def step(hc, renderer, target, work):
         large = named(p, "b", "doc", LARGE)
         say(at(large) == corner, f"the step is not kept as its place: {at(large)}, the corner {corner}")
         p("s close b")
-
-        # What the person laid over another comes back at a sign-in as it was.
-        home = named(p, "a", "home", SMALL)
-        move(home, corner)
-        large = named(p, "b", "doc", LARGE)
-        # (What comes back is what a person has seen.)
-        is_seen = lambda: all(w["seen"] for w in windows())
-        assert hc.wait_for(is_seen, 5), f"they were not seen: {windows()}"
-        move(large, corner)
-        before = at(home), at(large)
-        assert hc.wait_for(lambda: not ask("test_places")["due"], 5), "the places are not written"
-        time.sleep(0.3)
-        end()
-        begin()
-        p = files()
-        p(f"s get one {session} 1")
-        home = named(p, "a", "home", SMALL)
-        large = named(p, "b", "doc", LARGE)
-        say((at(home), at(large)) == before, f"at a sign-in both are where they were, one over the other: {(at(home), at(large))}, {before}")
     finally:
         if now:
             end()
         for l in listeners.values():
             l.close()
-        note.close()
