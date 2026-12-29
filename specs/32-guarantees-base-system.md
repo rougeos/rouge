@@ -263,7 +263,33 @@ All in a 4 GiB, 4-processor aarch64 VM under HVF on an Apple Silicon Mac, from t
 | Takes a USB keyboard from its driver through raw USB | Not if the USB permission never covers input-class devices (section 5; ASSUMED) |
 | Raises its own priority | gamemode (review, C5); rtkit's per-user limits (ASSUMED) |
 | Stops the desktop from answering | The watchdog ends and restarts it after a deadline (section 5); the desktop is built not to stall (T109) |
-| Wayland floods, frozen client, grabs | Compositor's part (kit, T109) |
+| Wayland floods, frozen client, grabs | The desktop's share, below |
+
+#### The desktop's share (T109)
+
+What an app can do to the compositor and the shell's programs, and what holds. Each is tried with a program that does it on purpose. The names are the steps of `desktop/compositor/test/headless-check.py`, unless another file is named.
+
+| Attack | Holds against it | Check |
+| --- | --- | --- |
+| Writes to the desktop without a pause | Each app has its turn: one read of a client, then the next one, and after 4 ms input, drawing and the heartbeat | `turns`, with 1, 4 and 40 programs |
+| Makes windows, surfaces or objects without end, or shows very large pictures | A limit for each, for all of an app's processes and connections together. Past it that app is ended, and the log says why | `shares` |
+| Many apps, each within its limits, are too much together | Where the compositor's own memory passes half of the computer's, the app that made it grow is ended, never a program of the desktop's | `shares` |
+| Sends long lists of what to draw again or what is opaque | Bounded for a surface and for an app; the picture stays the same | `crowds`, `shares` |
+| Never reads what it is sent | Kept for a while, then disconnected | `behind`, `asked_unread` |
+| Opens connections, or holds descriptors, without end | A share for each process and app, and a reserve that no app gets | `connections`, `buffers_held` |
+| Does not answer any more | Its windows are marked, and can still be moved from anywhere in them | `stuck` |
+| Stands still because the memory guard paused it | Its windows stay, and what waits for it is bounded | `paused` |
+| Holds the keyboard or the pointer | Only an open menu can, after the person's own press, and it ends with a press elsewhere. No other way is offered | `protocol`, `popup_grabs`, `popup_keyboard` |
+| Stays in fullscreen | The person can always take it out, without the app | `modes` |
+| Comes to the front by itself | Not without a token from the person's own press | `activation` |
+| Lies over everything, or reads the screen | What does that is offered to the desktop's own programs alone | `sandboxed`, `shell` |
+| Sends numbers that make no sense, or builds trees without end | Numbers are cut as they come in; 32 parents at most | `shares`, `surface_parents`, `popup_parents` |
+| Makes a drawing fail | The next frame is drawn all the same | `faults` |
+| The journal stands still | Nobody waits for it: lines are left out, and the log says how many | `turns` |
+| Floods the portal, or puts a pipe where it reads a file | Other callers are answered; nothing waits for what is behind a name | `desktop/portal/test/check.py` (`flooded`), `cargo test` there |
+| The portal is ended while an app keeps the screen on | It is started again and goes on with that | `desktop/portal/test/awake.py` (`goes_on`) |
+
+The limits, and what real apps were counted with, are in the compositor's README, "What an app may have".
 
 ---
 
