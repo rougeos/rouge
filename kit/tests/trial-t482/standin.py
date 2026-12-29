@@ -1,18 +1,20 @@
 """T482, a trial that never lands: our settings portal, which also answers KDE's names (org.kde.kdeglobals.*), from
-kit/design's tokens. It answers from the same file as ours and says each change."""
-import json, os
+kit/design's tokens. It answers from the same file as ours and says each change. `standin.py file`: the same values as
+KDE's file (kdeglobals), once, and no service."""
+import json, os, sys
 from pathlib import Path
 
 from gi.repository import Gio, GLib
 
-STATE = Path(os.environ["XDG_CONFIG_HOME"]) / "desktop/appearance.json"
+STATE = Path(os.environ.get("STANDIN_STATE") or os.environ["XDG_CONFIG_HOME"] + "/desktop/appearance.json")
 XML = """<node><interface name="org.freedesktop.impl.portal.Settings">
 <method name="ReadAll"><arg type="as" direction="in"/><arg type="a{sa{sv}}" direction="out"/></method>
 <method name="Read"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="v" direction="out"/></method>
 <signal name="SettingChanged"><arg type="s"/><arg type="s"/><arg type="v"/></signal>
 <property name="version" type="u" access="read"/></interface></node>"""
 TEXT = lambda v: GLib.Variant("s", v)
-FONT, FIXED = "Inter Variable,9.75,-1,5,400,0,0,0,0,0", "Fira Code,9,-1,5,400,0,0,0,0,0"
+# Qt 6's sixteen fields. With ten it takes the weight for one of Qt 5's, and 400 for the blackest.
+FONT, FIXED = "Inter Variable,9.75,-1,5,400,0,0,0,0,0,0,0,0,0,0,1", "Fira Code,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 # Token by token: chrome, surface-1, surface-2, material-control (dark: over the chrome), the two inks, accent-active as a link.
 COLORS = {"light": dict(window="#e5e5e5", view="#ffffff", other="#fafafa", button="#ffffff", ink="#1a1a1a", faint="#6b6b6b", link="#956c00"),
           "dark": dict(window="#181818", view="#121212", other="#262626", button="#525252", ink="#e7e7e7", faint="#9b9b9b", link="#d08700")}
@@ -72,5 +74,8 @@ def there(connection, _name):
     GLib.timeout_add(200, look)
 
 
+if sys.argv[1:] == ["file"]:
+    print("\n".join(f"[{name.removeprefix('org.kde.kdeglobals.')}]\n" + "".join(f"{key}={value.unpack()}\n" for key, value in keys.items()) for name, keys in values().items() if name.startswith("org.kde.")))
+    sys.exit()
 Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.impl.portal.desktop.rouge", Gio.BusNameOwnerFlags.NONE, there, None, lambda *_: os._exit(3))
 GLib.MainLoop().run()

@@ -12,6 +12,7 @@ if [ "${1:-}" = in ]; then
   old=$(flatpak --user remote-ls flathub --app --columns=application,runtime 2>/dev/null | grep -E "org.gnome.Platform/$(uname -m)/48$" | grep -E "^(io.github|dev|com.github|org.gnome)" | sort | head -1 | cut -f1); echo "$old" >"$O/old"
   [[ " ${PARTS:-today} " == *" today "* ]] || only="org.gnome.Calculator org.gnome.TextEditor org.gnome.gedit org.pulseaudio.pavucontrol $old"
   [ "${PARTS:-}" != "rust accent" ] || only=org.gnome.gedit
+  [ "${PARTS:-}" != qtfile ] || only="org.kde.kcalc org.qbittorrent.qBittorrent org.kde.dolphin org.kde.kclock $base"
   for app in ${only:-$(python3 -B "$here/survey.py" names) $base}; do
     flatpak --user install -y --noninteractive flathub "$app" >"$O/install.log" 2>&1 || { echo "not installed: $app: $(tail -1 "$O/install.log")"; continue; }
     flatpak --user info "$app" | grep -E "^ *(ID|Version|Runtime):" | tr -s ' ' | tr '\n' ' '; echo

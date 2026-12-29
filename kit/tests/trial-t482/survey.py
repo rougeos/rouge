@@ -27,6 +27,8 @@ def said(word, /, **what):
 
 
 broken = []
+# How KDE's file is written from now on: None, "in place" (the same file) or "renamed" (a new one over it).
+kde_file = None
 
 
 def goes_on(step):
@@ -46,6 +48,12 @@ def choose(state):
     STATE.parent.mkdir(parents=True, exist_ok=True)
     new = STATE.with_suffix(".new")
     new.write_text(json.dumps(state))
+    if kde_file:
+        # The file first, as the portal's word makes a running app read it again. It is made from the new state.
+        text = subprocess.run([sys.executable, "-B", str(HERE / "standin.py"), "file"], env={**os.environ, "STANDIN_STATE": str(new)}, capture_output=True, text=True, check=True).stdout
+        put = CONFIG / ("kdeglobals" if kde_file == "in place" else ".kdeglobals.new")
+        put.write_text(text)
+        put.rename(CONFIG / "kdeglobals")
     new.rename(STATE)
 
 
@@ -340,7 +348,42 @@ def accent():
         comp.stop()
 
 
-part = {"today": today, "start": start, "qt": qt, "colors": colors, "accent": accent}[sys.argv[1]]
+def qtfile():
+    """KDE's own file, which a sandbox reads only when it is let: beside the portal's names, alone, and written in two
+    ways. And with none of it: our font as what the sandbox's font settings call sans-serif."""
+    global kde_file
+    apps = ("org.kde.kcalc", "org.qbittorrent.qBittorrent", "org.kde.dolphin", "org.kde.kclock")
+    for app in apps:
+        said("ASKS", app=app, permissions=[l for l in subprocess.run(["flatpak", "--user", "info", "--show-permissions", app], capture_output=True, text=True).stdout.splitlines() if l.startswith(("filesystems", "[Env", "QT", "PLASMA", "KDE"))])
+
+    def each(tag, backend, env, names):
+        serve(backend)
+        comp = Compositor(f"wl-file-{seen}")
+        try:
+            if env:
+                probe(comp, "qt", tag, env)
+            for app in names:
+                one(comp, app, tag, env)
+        finally:
+            comp.stop()
+
+    alias = "".join(f"<alias binding='same'><family>{generic}</family><prefer><family>{ours}</family></prefer></alias>" for generic, ours in (("sans-serif", "Inter Variable"), ("Sans Serif", "Inter Variable"), ("monospace", "Fira Code")))
+    for app in apps:
+        conf = HOME / ".var/app" / app / "config/fontconfig/fonts.conf"
+        conf.parent.mkdir(parents=True, exist_ok=True)
+        conf.write_text(f"<?xml version='1.0'?><!DOCTYPE fontconfig SYSTEM 'urn:fontconfig:fonts.dtd'><fontconfig>{alias}</fontconfig>")
+    each("alias", "ours", None, apps)
+    for app in apps:
+        (HOME / ".var/app" / app / "config/fontconfig/fonts.conf").unlink()
+    subprocess.run(["flatpak", "--user", "override", "--filesystem=xdg-config/kdeglobals:ro"], check=True)
+    kde_file = "in place"
+    each("file, all", "standin", KDE, apps)
+    each("file alone", "ours", None, apps)
+    kde_file = "renamed"
+    each("file, renamed", "standin", KDE, ("org.kde.dolphin",))
+
+
+part = {"qtfile": qtfile, "today": today, "start": start, "qt": qt, "colors": colors, "accent": accent}[sys.argv[1]]
 try:
     part()
 except Exception:
