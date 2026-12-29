@@ -49,10 +49,12 @@ The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): nam
 | `run ID [--] COMMAND...` | Starts the engine and the main container where they do not run, and runs the command in the first folder. Its exit code is the command's |
 | `socket ID` | Starts the engine and prints its socket's address, for a Podman or Docker client |
 | `stop ID` | Ends the engine and every container of it |
-| `list` | JSON: `id`, `name`, `image`, `folders`, `engine` (`running`, `stopped`, `failed`) and `containers` (`name`, `image`, `state`). Starts nothing |
+| `list` | JSON: `id`, `name`, `image`, `folders`, `engine` (`running`, `stopped`, `failed`), `why` where it was ended or did not start, and `containers` (`name`, `image`, `state`). Starts nothing |
 | `remove ID` | Stops it and deletes the store and the record. The folders stay |
+| `rename ID NAME` | Another name |
+| `folders ID --folder DIR...` | Other folders, from the engine's next start; says so where one runs |
 
-`create`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/user`, with no symbolic link, colon or line break in its path.
+`create`, `rename`, `folders`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/user`, with no symbolic link, colon or line break in its path.
 
 **What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's. Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
 
@@ -70,7 +72,25 @@ The engine has a user namespace of its own, below the one that owns the person's
 
 The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
 
-**Not yet:** rename and changing folders; the engine ending when no container runs (the socket closes what waits when the service exits, so that end must not lose a call: os/docs/service.md); an engine started anew when the person's network is; the graphics card (its description is not in the view); the Varlink interface.
+**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays.
+
+### When an engine ends
+
+The process that the unit starts stays outside the view (`src/env/life.rs`). It ends the engine and keeps the socket.
+
+**No container for five minutes.** A container runs as long as its monitor (`conmon`) does; the monitor of a command run in one is not counted, as Podman keeps it five minutes longer. One deadline is armed, and only while no container runs: an end of a process of the engine arms it anew. With a container running, nothing wakes.
+
+**No call is lost.** The service does not exit, so the socket is never emptied ([os/docs/service.md](../../docs/service.md)). At the deadline Podman is stopped (`SIGSTOP`), so that it takes no connection, and then the kernel's table of sockets is read. With a connection that Podman has taken and that is still open, or a container, it goes on. Without one it is killed: a call that came in the meantime has not been taken, waits in the socket's queue, and starts the next engine. A client that stays connected with no container keeps the engine; it is looked at again after twice as long each time, an hour at most.
+
+While there is no engine the unit is still active, `list` says `stopped`, and the file `idle-<id>` beside `why-<id>` says which of the two it is.
+
+**Dev mode off** ends every engine at once, with all its containers, and none starts again until it is on. The account's file is watched (inotify), no timer. Records and stores stay. "Not known" ends nothing and begins nothing.
+
+**Another network of the person's.** The holder writes which network it has to `$XDG_RUNTIME_DIR/rouge-person-net/network`. An engine in another one ends; `why` says so, and the next call starts one in the new network. A holder that comes back with the same network changes nothing.
+
+In these two cases the unit ends, so the calls that wait are closed.
+
+**Not yet:** the graphics card (its description is not in the view); the Varlink interface.
 
 ## Tests
 

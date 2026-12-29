@@ -7,11 +7,16 @@
 //! person is 0. Without that network the launcher does not come this far.
 //! The engine then has a user namespace of its own below that one, with the
 //! same ID map, and uses the person's network.
+//!
+//! `engine` is the process that the unit starts. It stays outside the view and
+//! decides how long there is an engine (`life`); `start` makes one.
 
+use crate::life;
 use crate::record::{Person, Record, Res, by_fd, open_directory};
 use std::ffi::{CStr, CString};
+use std::fs::File;
 use std::io::{BufRead, BufReader, Error, Read, Write};
-use std::os::fd::OwnedFd;
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -407,14 +412,15 @@ fn own_user_namespace() -> Res<()> {
     })?;
     here.write_all(b"u")
         .map_err(|e| format!("a socket pair: {e}"))?;
-    if wait(child) != 0 {
+    if wait(child, None) != 0 {
         return Err("the ID map of the engine's user namespace could not be written".into());
     }
     Ok(())
 }
 
-/// Waits until `child` ends, and takes away every other process that ends.
-fn wait(child: libc::pid_t) -> i32 {
+/// Waits until `child` ends, and takes away every other process that ends,
+/// saying so to `tell`.
+pub fn wait(child: libc::pid_t, mut tell: Option<&mut File>) -> i32 {
     loop {
         let mut status = 0;
         let ended = unsafe { libc::waitpid(-1, &mut status, 0) };
@@ -428,12 +434,18 @@ fn wait(child: libc::pid_t) -> i32 {
         if ended < 0 && Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
             return 1;
         }
+        if ended > 0
+            && let Some(tell) = &mut tell
+        {
+            // A pipe that is full says it already.
+            let _ = tell.write(b".");
+        }
     }
 }
 
 /// Podman's service, until it ends. What it says goes on to the journal; the
 /// last line of a service that failed is why the engine did not start.
-fn serve(person: &Person, record: &Record) -> Res<i32> {
+fn serve(person: &Person, record: &Record, tell: &mut File) -> Res<i32> {
     let mut service = podman(person, record)?
         .stderr(Stdio::piped())
         .spawn()
@@ -450,7 +462,7 @@ fn serve(person: &Person, record: &Record) -> Res<i32> {
             }
         }
     });
-    let code = wait(service.id() as libc::pid_t);
+    let code = wait(service.id() as libc::pid_t, Some(tell));
     if code == 0 {
         return Ok(0);
     }
@@ -465,60 +477,73 @@ fn serve(person: &Person, record: &Record) -> Res<i32> {
     Err(format!("Podman ended with {code}: {last}"))
 }
 
-/// The view, and Podman's service in it, in a user namespace of its own.
-fn run(person: &Person, record: &Record) -> Res<i32> {
-    ok("unshare", unsafe { libc::unshare(libc::CLONE_NEWNS) })?;
-    ok("mount", unsafe {
-        libc::mount(
-            std::ptr::null(),
-            c"/".as_ptr(),
-            std::ptr::null(),
-            libc::MS_REC | libc::MS_PRIVATE,
-            std::ptr::null(),
-        )
+/// Starts Podman's service in a view of its own, as process 1 of the engine's
+/// processes: when it ends, they all do. Gives its number, and a pipe that
+/// says when a process of it ended and closes when all have.
+pub fn start(person: &Person, id: &str) -> Res<(libc::pid_t, File)> {
+    // Anew each time: its folders may be others by now.
+    let record = person.load(id)?;
+    // Opened here, as it is not in the view.
+    let mut why = File::create(person.why_of(id)).map_err(|e| format!("why: {e}"))?;
+    let mut ends = [0; 2];
+    ok("pipe", unsafe {
+        libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK)
     })?;
-    kernel_files()?;
-    own_user_namespace()?;
-    ok("unshare", unsafe {
-        libc::unshare(libc::CLONE_NEWNS | libc::CLONE_NEWPID | libc::CLONE_NEWIPC)
-    })?;
-    // SAFETY: there is one thread.
-    let child = unsafe { libc::fork() };
-    ok("fork", child)?;
+    // SAFETY: two descriptors that the call has just made.
+    let [reading, mut telling] = ends.map(|fd| File::from(unsafe { OwnedFd::from_raw_fd(fd) }));
+    let flags = libc::CLONE_NEWNS | libc::CLONE_NEWPID | libc::CLONE_NEWIPC | libc::SIGCHLD;
+    // SAFETY: there is one thread, and with no stack this is a fork.
+    let child = unsafe { libc::syscall(libc::SYS_clone, flags, 0, 0, 0, 0) } as libc::pid_t;
+    ok("clone", child)?;
     if child != 0 {
-        return Ok(wait(child));
+        return Ok((child, reading));
     }
-    // Process 1 of the engine's processes: when it ends, they all do.
+    drop(reading);
     let served = (|| {
         ok("prctl", unsafe {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL)
         })?;
-        enter(person, record)?;
-        serve(person, record)
+        enter(person, &record)?;
+        serve(person, &record, &mut telling)
     })();
     match served {
         Ok(code) => std::process::exit(code),
-        Err(e) => Err(e),
+        Err(e) => {
+            let _ = why.write_all(e.as_bytes());
+            rouge_peer::log!("rouge-env: the engine of {id} does not start: {e}");
+            std::process::exit(1)
+        }
     }
 }
 
-/// Runs the engine of `id` until it ends. Why it did not start is left for
-/// `rouge-env` to say: a person cannot read the journal.
+/// Runs the engine of `id` for as long as it may. Why it did not start is left
+/// for `rouge-env` to say: a person cannot read the journal.
 pub fn engine(id: &str) -> Res<i32> {
     let uid = std::env::var("_CONTAINERS_ROOTLESS_UID")
         .ok()
         .and_then(|u| u.parse().ok())
         .ok_or("the engine is started through the person's network (rouge-person-net podman)")?;
     let person = Person::of(uid)?;
-    // Opened here, as it is not in the view.
-    let why = std::fs::File::create(person.why_of(id)).ok();
+    let _ = std::fs::remove_file(person.why_of(id));
     let done = (|| {
-        let record = person.load(id)?;
+        person.load(id)?;
         leave_the_top()?;
-        run(&person, &record)
+        ok("unshare", unsafe { libc::unshare(libc::CLONE_NEWNS) })?;
+        ok("mount", unsafe {
+            libc::mount(
+                std::ptr::null(),
+                c"/".as_ptr(),
+                std::ptr::null(),
+                libc::MS_REC | libc::MS_PRIVATE,
+                std::ptr::null(),
+            )
+        })?;
+        kernel_files()?;
+        own_user_namespace()?;
+        life::live(&person, id)
     })();
-    if let (Err(e), Some(mut why)) = (&done, why) {
-        let _ = why.write_all(e.as_bytes());
+    if let Err(e) = &done {
+        let _ = std::fs::write(person.why_of(id), e);
     }
     done.map_err(|e| format!("the engine of {id} does not start: {e}"))
 }

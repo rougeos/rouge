@@ -1,0 +1,306 @@
+//! The engine's life, seen from outside its view: it ends when no container
+//! has run for a while and starts again at the next call, and it ends for good
+//! when dev mode goes off or the person's network is another one.
+//!
+//! The process that the unit starts stays for all of that. It holds the socket
+//! that the service manager listens on and never exits to save memory, as the
+//! socket closes what waits when the service exits (os/docs/service.md). So a
+//! call that comes while the engine ends waits in the socket's queue for the
+//! next one. Nothing here wakes by itself but one deadline, armed only while
+//! no container runs.
+
+use crate::record::{Person, Res, dev_mode_of};
+use crate::view;
+use std::ffi::CString;
+use std::fs::File;
+use std::io::{Error, Read};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+/// How long no container runs before the engine ends.
+const IDLE: Duration = Duration::from_secs(300);
+/// A client that stays connected is looked at again, less and less often.
+const BUSY: Duration = Duration::from_secs(3600);
+/// The socket of the service manager.
+const SOCKET: i32 = 3;
+
+/// Why an engine may not go on, as `rouge-env list` says it.
+const OFF: &str = "dev mode is off for this account";
+const UNKNOWN: &str = "whether dev mode is on for this account is not known";
+const ELSEWHERE: &str = "your network was replaced, and the environment was stopped";
+
+/// The accounts' files and the holder's note of its network. An event on any
+/// of it says only: look again.
+struct Watch {
+    events: File,
+    folders: [(std::path::PathBuf, u32); 3],
+}
+
+impl Watch {
+    fn new(person: &Person) -> Res<Watch> {
+        // SAFETY: the new descriptor is ours alone.
+        let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
+        if fd < 0 {
+            return Err(format!("inotify: {}", Error::last_os_error()));
+        }
+        // SAFETY: as above.
+        let events = File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        let changed = libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE;
+        let watch = Watch {
+            events,
+            folders: [
+                // The account service takes its folder away and makes it anew.
+                ("/run/rouge".into(), libc::IN_CREATE | libc::IN_MOVED_TO),
+                ("/run/rouge/accounts-list".into(), changed),
+                (person.runtime.join("rouge-person-net"), changed),
+            ],
+        };
+        watch.add()?;
+        Ok(watch)
+    }
+
+    fn add(&self) -> Res<()> {
+        for (folder, what) in &self.folders {
+            let path = CString::new(folder.as_os_str().as_bytes()).expect("a path");
+            // SAFETY: a descriptor that is open and a text that lives through it.
+            let added =
+                unsafe { libc::inotify_add_watch(self.events.as_raw_fd(), path.as_ptr(), *what) };
+            let e = Error::last_os_error();
+            if added < 0 && e.kind() != std::io::ErrorKind::NotFound {
+                return Err(format!("{}: {e}", folder.display()));
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes what came, and watches a folder that has come since.
+    fn heard(&mut self) -> Res<()> {
+        let mut events = [0; 4096];
+        while self.events.read(&mut events).is_ok_and(|n| n > 0) {}
+        self.add()
+    }
+}
+
+/// Whether the holder says that the person's network is not the one this
+/// process is in.
+fn elsewhere(person: &Person) -> bool {
+    let said = std::fs::read_to_string(person.runtime.join("rouge-person-net/network"));
+    let own = std::fs::metadata("/proc/self/ns/net");
+    match (said.ok().and_then(|s| s.trim().parse::<u64>().ok()), own) {
+        (Some(now), Ok(own)) => now != own.ino(),
+        _ => false,
+    }
+}
+
+/// Why a running engine has to end: only what is known ends one.
+fn must_end(person: &Person) -> Option<&'static str> {
+    if dev_mode_of(person.uid) == Some(false) {
+        Some(OFF)
+    } else if elsewhere(person) {
+        Some(ELSEWHERE)
+    } else {
+        None
+    }
+}
+
+/// Why an engine may not begin: only at "on".
+fn must_not_begin(person: &Person) -> Option<&'static str> {
+    match dev_mode_of(person.uid) {
+        None => Some(UNKNOWN),
+        _ => must_end(person),
+    }
+}
+
+/// The processes of the unit that are called `name`.
+fn processes(name: &str) -> Vec<libc::pid_t> {
+    let mut found = Vec::new();
+    let mut groups = vec![std::path::PathBuf::from("/sys/fs/cgroup")];
+    while let Some(group) = groups.pop() {
+        let inside = std::fs::read_dir(&group).into_iter().flatten().flatten();
+        groups.extend(
+            inside
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                .map(|e| e.path()),
+        );
+        let listed = std::fs::read_to_string(group.join("cgroup.procs")).unwrap_or_default();
+        for pid in listed.lines().filter_map(|l| l.parse().ok()) {
+            let comm = std::fs::read_to_string(format!("/proc/{pid}/comm"));
+            if comm.is_ok_and(|c| c.trim_end() == name) {
+                found.push(pid);
+            }
+        }
+    }
+    found
+}
+
+/// A container runs as long as its monitor does. A command run in one has a
+/// monitor too, which Podman keeps for five minutes after it: not counted.
+fn containers_run() -> bool {
+    processes("conmon").iter().any(|pid| {
+        std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|words| {
+            !words
+                .split(|&b| b == 0)
+                .any(|w| w == b"--exec-process-spec")
+        })
+    })
+}
+
+/// Whether the engine has taken a connection that is still open. One that
+/// waits to be taken has no inode yet. `None`: not to be told.
+fn connected(socket: &Path) -> Option<bool> {
+    // The socket is in the network of the service manager, our parent, and
+    // not in ours.
+    // SAFETY: no conditions.
+    let manager = unsafe { libc::getppid() };
+    let table = std::fs::read(format!("/proc/{manager}/net/unix")).ok()?;
+    let socket = socket.to_str()?;
+    let mut listens = false;
+    let mut taken = false;
+    for line in String::from_utf8_lossy(&table).lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        if words.len() == 8 && words[7] == socket {
+            if words[3] == "00010000" {
+                listens = true;
+            } else if words[6] != "0" {
+                taken = true;
+            }
+        }
+    }
+    // Without the listener the table is not the one we look for.
+    listens.then_some(taken)
+}
+
+fn signal(pid: libc::pid_t, what: i32) {
+    // SAFETY: no conditions.
+    unsafe { libc::kill(pid, what) };
+}
+
+fn stopped(pid: libc::pid_t) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .and_then(|s| {
+            s.rsplit_once(") ")
+                .map(|(_, rest)| rest.starts_with(['T', 't', 'Z']))
+        })
+        .unwrap_or(true)
+}
+
+/// Ends every process of the engine, and returns once none is left.
+fn end(engine: libc::pid_t) {
+    signal(engine, libc::SIGKILL);
+    view::wait(engine, None);
+}
+
+/// Ends the engine if nobody uses it. Podman is held still while we look, so
+/// that it takes no call in between: what comes now waits for the next engine.
+/// `mark` is made before it ends, so that `list` does not ask it, and so start
+/// it again.
+fn end_if_unused(engine: libc::pid_t, socket: &Path, mark: &Path) -> bool {
+    let podman = processes("podman");
+    for &pid in &podman {
+        signal(pid, libc::SIGSTOP);
+    }
+    let still = Instant::now() + Duration::from_secs(2);
+    while !podman.iter().all(|&p| stopped(p)) && Instant::now() < still {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let unused =
+        !containers_run() && connected(socket) == Some(false) && File::create(mark).is_ok();
+    if unused {
+        end(engine);
+    } else {
+        for &pid in &podman {
+            signal(pid, libc::SIGCONT);
+        }
+    }
+    unused
+}
+
+/// Which of `files` have something to say, waiting until `until` at the latest.
+fn poll<const N: usize>(files: [i32; N], until: Option<Instant>) -> Res<[bool; N]> {
+    let mut watched = files.map(|fd| libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    });
+    let ms = until.map_or(-1, |u| {
+        let left = u.saturating_duration_since(Instant::now());
+        i32::try_from(left.as_millis() + 1).unwrap_or(i32::MAX)
+    });
+    // SAFETY: as many as are named.
+    let got = unsafe { libc::poll(watched.as_mut_ptr(), N as libc::nfds_t, ms) };
+    if got < 0 && Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+        return Err(format!("poll: {}", Error::last_os_error()));
+    }
+    Ok(watched.map(|p| got > 0 && p.revents != 0))
+}
+
+/// Runs the engine of `id`, and runs it again, until it fails or may not go on.
+pub fn live(person: &Person, id: &str) -> Res<i32> {
+    let idle = std::env::var("ROUGE_ENV_IDLE_SECONDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .map_or(IDLE, Duration::from_secs);
+    let mark = person.idle_of(id);
+    // Watched before it is looked at: no change falls in between.
+    let mut watch = Watch::new(person)?;
+    let ended = |why: &str| {
+        std::fs::write(person.why_of(id), why).map_err(|e| format!("why: {e}"))?;
+        Ok(0)
+    };
+    loop {
+        if let Some(why) = must_not_begin(person) {
+            return ended(why);
+        }
+        let _ = std::fs::remove_file(&mark);
+        let (engine, mut reaped) = view::start(person, id)?;
+        let mut patience = idle;
+        let mut deadline = Some(Instant::now() + idle);
+        loop {
+            let [from_engine, changed] =
+                poll([reaped.as_raw_fd(), watch.events.as_raw_fd()], deadline)?;
+            if changed {
+                watch.heard()?;
+                if let Some(why) = must_end(person) {
+                    // Said first: `list` then does not ask the engine.
+                    let said = ended(why);
+                    end(engine);
+                    return said;
+                }
+            }
+            if from_engine {
+                // The end of the pipe is the end of the engine.
+                if !reaped.read(&mut [0; 256]).is_ok_and(|n| n > 0) {
+                    return Ok(view::wait(engine, None));
+                }
+                // Something of it ended, a container's monitor perhaps.
+                patience = idle;
+                deadline = (!containers_run()).then(|| Instant::now() + idle);
+            } else if deadline.is_some_and(|d| d <= Instant::now()) {
+                if containers_run() {
+                    deadline = None;
+                } else if end_if_unused(engine, &person.socket_of(id), &mark) {
+                    break;
+                } else {
+                    patience = (patience * 2).min(BUSY);
+                    deadline = Some(Instant::now() + patience);
+                }
+            }
+        }
+        loop {
+            let [call, changed] = poll([SOCKET, watch.events.as_raw_fd()], None)?;
+            if changed {
+                watch.heard()?;
+                if let Some(why) = must_end(person) {
+                    return ended(why);
+                }
+            }
+            if call {
+                break;
+            }
+        }
+    }
+}

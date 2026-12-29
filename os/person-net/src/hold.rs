@@ -16,6 +16,7 @@ use crate::sys::{self, hear, ok, say, Child, Namespaces, Res};
 use std::collections::HashMap;
 use std::fs::File;
 use std::net::{TcpListener, UdpSocket};
+use std::os::unix::fs::MetadataExt;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::Command;
@@ -165,6 +166,17 @@ fn restore(uid: u32, files: Vec<(String, OwnedFd)>) -> Res<Namespaces> {
     Ok(ns)
 }
 
+/// Says which network this is, in a file beside the socket: what stays in the
+/// network learns from it that there is another one (os/services/environments).
+fn note(ns: &Namespaces) -> Res<()> {
+    let inode = ns.net.metadata().map_err(|e| format!("the network: {e}"))?.ino();
+    let folder = format!("{}/rouge-person-net", std::env::var("XDG_RUNTIME_DIR").map_err(|_| "no XDG_RUNTIME_DIR")?);
+    let new = format!("{folder}/network.new");
+    std::fs::write(&new, format!("{inode}\n"))
+        .and_then(|()| std::fs::rename(&new, format!("{folder}/network")))
+        .map_err(|e| format!("{folder}/network: {e}"))
+}
+
 /// How many who asked stay connected, to learn that the holder has ended.
 const STAYING: usize = 8;
 
@@ -194,6 +206,10 @@ pub fn hold() -> Res<()> {
             ns
         }
     };
+    // The network is given out all the same.
+    if let Err(e) = note(&ns) {
+        sys::journal(3, &e);
+    }
     let gives = [&ns.user, &ns.net, &ns.mounts, &ns.inner].map(|f| f.as_raw_fd());
 
     let mut names: Option<Names> = None;
