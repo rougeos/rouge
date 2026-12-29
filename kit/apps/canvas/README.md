@@ -323,8 +323,8 @@ kit/apps/canvas/dev/preview-mac --task T232 --close
   number has since gone to another program is closed too (`test/preview-record.test.mjs`). The window's log is
   `build/kit-mac/preview-<ID>-<worktree>.log`.
 - The window is the canvas in focus mode (`KIT_CANVAS_MODE=focus`, `src/focusCanvas.tsx`): no
-  sidebar, no size or background (the entries' own), light or dark, the zoom, a switch between the
-  entries when there are several. Its state, inspect socket and control session are its own
+  sidebar, no size or background (the entries' own), light or dark, the zoom, a tab for each
+  entry when there are several, on as many lines as they need. Its state, inspect socket and control session are its own
   (`preview-<ID>` in the worktree's run and state folders), so it runs beside that worktree's
   canvas and the main checkout's.
 - **The native module.** The build stamps beside each module the files it was built from
