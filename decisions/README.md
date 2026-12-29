@@ -76,7 +76,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D77](D077-a-task-board.md) | A task board, one Markdown file per task that agents keep current, and an app built with our framework to watch them | decided | 2026-12-16 |
 | [D78](D078-the-task-board-routes-work.md) | The task board routes work, by area to a coordinator, and to the owner's inbox when a task waits on them | decided | 2026-12-16 |
 | [D79](D079-kit-checks-on-github-actions-asynchronously.md) | The framework's full checks run on GitHub Actions, on standard runners, and nobody waits for them | decided | 2026-12-16 |
-| [D122](D122-mit-license.md) | The license is MIT, for now | decided | 2026-12-11 |
+| [D122](D122-mit-license.md) | The license is MIT, for now | superseded | 2026-12-11 |
 | [D139](D139-open-source-product-standard.md) | Open source, held to the standard of a commercial product; cloud services may be closed | decided | 2026-12-14 |
 | [D162](D162-github-team-plan-and-50-gb-cache.md) | The GitHub organization is on the Team plan, with a 50 GB build cache | decided | 2026-12-17 |
 | [D163](D163-continuous-improvement-agents.md) | Continuous improvement agents that stress-test the desktop and report bugs | decided | 2026-12-17 |
@@ -84,6 +84,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D194](D194-versions-follow-the-reference-apps-scheme.md) | Versions follow the reference app's scheme, 1.<UTC date>.<N>, with the date and N taken from the commit | decided | 2026-12-21 |
 | [D221](D221-attribution-licensed-data-with-notices.md) | Three sets of data under Creative Commons Attribution licences go in the repository, each with a notice; the product will show the notices | decided | 2026-12-22 |
 | [D401](D401-github-enterprise-plan.md) | The GitHub organization is on the Enterprise plan, for 500 jobs at once | decided | 2026-12-22 |
+| [D477](D477-gpl3-with-permissive-kit-and-cla.md) | The repository is GPL-3.0-only, with kit under MIT OR Apache-2.0, external GPL kept separate, and a CLA for relicensing | decided | 2026-12-29 |
 
 ### Base and build
 
