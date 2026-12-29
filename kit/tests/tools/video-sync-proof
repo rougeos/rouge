@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# The proof of docs/proposals/video-playback.md (T1749), for a hosted job: it needs no root, no sound
+# device and no window. It installs GStreamer from conda-forge into a folder of its own (the hosted
+# container has none), makes a clip with numbered frames and a click at every tenth, plays it with a
+# pause and a seek, and compares when each frame and its click were due and handed over.
+#
+#   kit/tests/tools/remote run --hosted BRANCH -- 'tests/tools/video-sync-proof'
+#
+# FAULT=late-audio or FAULT=no-flush puts a fault in, to see the lines turn red.
+set -euo pipefail
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+case $(uname -m) in x86_64) plat=linux-64 ;; aarch64) plat=linux-aarch64 ;; *) echo "no packages for this machine"; exit 2 ;; esac
+curl -fsSL --retry 3 --max-time 300 "https://micro.mamba.pm/api/micromamba/$plat/latest" -o "$dir/mm.tar.bz2"
+python3 -I -c 'import sys, tarfile; open(sys.argv[2], "wb").write(tarfile.open(sys.argv[1]).extractfile("bin/micromamba").read())' "$dir/mm.tar.bz2" "$dir/micromamba"
+chmod +x "$dir/micromamba"
+"$dir/micromamba" create -q -y -r "$dir/root" -p "$dir/env" -c conda-forge python=3.12 pygobject gstreamer gst-plugins-base gst-plugins-good >/dev/null
+cat > "$dir/proof.py" <<'PY'
+import os, sys, time, array
+import gi
+gi.require_version("Gst", "1.0")
+from gi.repository import Gst
+
+Gst.init(None)
+FAULT = os.environ.get("FAULT", "")
+FPS, RATE, FRAMES, EVERY, W, H = 25, 48000, 250, 10, 320, 64
+FRAME = Gst.SECOND // FPS
+clip = os.path.join(sys.argv[1], "clip.webm")
+
+def run_to_end(p):
+    p.set_state(Gst.State.PLAYING)
+    m = p.get_bus().timed_pop_filtered(60 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+    p.set_state(Gst.State.NULL)
+    return m
+
+def generate():
+    p = Gst.parse_launch(
+        f"appsrc name=v format=time caps=video/x-raw,format=GRAY8,width={W},height={H},framerate={FPS}/1 "
+        "! videoconvert ! vp8enc deadline=1 keyframe-max-dist=50 ! queue ! m. "
+        f"appsrc name=a format=time caps=audio/x-raw,format=F32LE,rate={RATE},channels=1,layout=interleaved "
+        f"! audioconvert ! opusenc ! queue ! m. webmmux name=m ! filesink location={clip}")
+    v, a = p.get_by_name("v"), p.get_by_name("a")
+    p.set_state(Gst.State.PLAYING)
+    for n in range(FRAMES):
+        # The frame's number in eight blocks of black and white.
+        row = b"".join((b"\xeb" if n >> bit & 1 else b"\x10") * (W // 8) for bit in range(8))
+        s = array.array("f", bytes(RATE // FPS * 4))
+        if n % EVERY == 0:
+            for i in range(96):  # 2 ms of click, at the frame's own start
+                s[i] = 0.9 if i // 12 % 2 == 0 else -0.9
+        for src, data in ((v, row * H), (a, s.tobytes())):
+            b = Gst.Buffer.new_wrapped(data)
+            b.pts, b.duration = n * FRAME, FRAME
+            src.emit("push-buffer", b)
+    v.emit("end-of-stream"); a.emit("end-of-stream")
+    m = p.get_bus().timed_pop_filtered(60 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+    p.set_state(Gst.State.NULL)
+    assert m and m.type == Gst.MessageType.EOS, "BROKEN: the clip was not made"
+
+frames, clicks = [], []   # (stream ns, running ns, monotonic ns at handover, frame number)
+last_click = [-Gst.SECOND]
+epoch = [0]
+
+def times(sample):
+    b, seg = sample.get_buffer(), sample.get_segment()
+    return b, seg.to_stream_time(Gst.Format.TIME, b.pts), seg.to_running_time(Gst.Format.TIME, b.pts)
+
+def on_frame(sink):
+    now = time.monotonic_ns()
+    b, st, rt = times(sink.emit("pull-sample"))
+    ok, m = b.map(Gst.MapFlags.READ)
+    stride = len(m.data) // H
+    n = sum(1 << bit for bit in range(8) if m.data[stride * (H // 2) + bit * W // 8 + W // 16] > 128)
+    b.unmap(m)
+    frames.append((st, rt, now, n, epoch[0]))
+    return Gst.FlowReturn.OK
+
+def on_sound(sink):
+    now = time.monotonic_ns()
+    sample = sink.emit("pull-sample")
+    b, st, rt = times(sample)
+    ok, m = b.map(Gst.MapFlags.READ)
+    s = array.array("f", bytes(m.data))
+    b.unmap(m)
+    for i, x in enumerate(s):
+        at = st + i * Gst.SECOND // RATE
+        if abs(x) > 0.3 and at - last_click[0] > Gst.SECOND // 10:
+            d = i * Gst.SECOND // RATE
+            clicks.append((at, rt + d, now + d, epoch[0]))
+            last_click[0] = at
+    return Gst.FlowReturn.OK
+
+failed, passed = 0, 0
+def check(ok, text):
+    global failed, passed
+    passed, failed = passed + bool(ok), failed + (not ok)
+    print(("ok    " if ok else "FAIL  ") + text)
+
+def player(path):
+    p = Gst.parse_launch(
+        f"filesrc name=f ! decodebin name=d "
+        "d. ! queue ! videoconvert ! video/x-raw,format=GRAY8 ! appsink name=v sync=true emit-signals=true "
+        "d. ! queue ! audioconvert ! audio/x-raw,format=F32LE,channels=1 ! appsink name=a sync=true emit-signals=true")
+    p.get_by_name("f").set_property("location", path)
+    p.get_by_name("v").connect("new-sample", on_frame)
+    p.get_by_name("a").connect("new-sample", on_sound)
+    if FAULT == "late-audio":
+        p.get_by_name("a").set_property("ts-offset", 120 * Gst.MSECOND)
+    return p
+
+def ms(ns):
+    return ns / 1e6
+
+def settle(p):
+    r = p.get_state(10 * Gst.SECOND)
+    assert r[0] == Gst.StateChangeReturn.SUCCESS, f"BROKEN: the pipeline did not settle: {r[0]}"
+
+def position(p):
+    return p.query_position(Gst.Format.TIME)[1]
+
+def pairs(which, label):
+    due, handed, sounds = [], [], [c for c in clicks if c[3] == which]
+    for st, rt, now, e in sounds:
+        n = round(st / FRAME / EVERY) * EVERY
+        f = [f for f in frames if f[3] == n and f[4] == which]
+        if not f:
+            continue   # a click at the edge of a pause or a seek, its frame in the other stretch
+        due.append(ms(rt - f[0][1]))
+        handed.append(ms(now - f[0][2]))
+    print(f"      {label}: {len(due)} clicks; click minus frame, ms, by their times: "
+          f"{min(due, default=0):.2f} to {max(due, default=0):.2f}; as handed over: "
+          f"{min(handed, default=0):.2f} to {max(handed, default=0):.2f}")
+    check(len(due) >= 3 and max(map(abs, due)) <= 5, f"{label}: each click is due within 5 ms of its frame")
+    check(len(handed) >= 3 and max(map(abs, handed)) <= FRAME / 2e6, f"{label}: each click is handed over within half a frame of its frame")
+
+generate()
+p = player(clip)
+p.set_state(Gst.State.PAUSED); settle(p)
+ok, duration = p.query_duration(Gst.Format.TIME)
+check(ok and abs(duration - FRAMES * FRAME) < 2 * FRAME, f"duration: {ms(duration):.0f} ms")
+p.set_state(Gst.State.PLAYING); time.sleep(2.5)
+p.set_state(Gst.State.PAUSED); settle(p)
+held, at = len(frames), position(p)
+time.sleep(1.0)
+check(len(frames) == held, f"paused: no frame in 1 s ({len(frames) - held} came)")
+check(abs(position(p) - at) < Gst.MSECOND, f"paused: the position stays at {ms(at):.0f} ms")
+epoch[0] = 1
+p.set_state(Gst.State.PLAYING); time.sleep(2.0)
+# A seek back, so that a frame of the old position is told from the new one by its number.
+p.set_state(Gst.State.PAUSED); settle(p)
+before = position(p)
+epoch[0] = 2
+last_click[0] = -Gst.SECOND
+target = 30 * FRAME   # 1.2 s
+flags = Gst.SeekFlags.ACCURATE | (Gst.SeekFlags(0) if FAULT == "no-flush" else Gst.SeekFlags.FLUSH)
+mark = len(frames)
+t = time.monotonic_ns()
+check(p.seek_simple(Gst.Format.TIME, flags, target), "the seek is taken")
+if FAULT != "no-flush":
+    settle(p)
+print(f"      seek from {ms(before):.0f} to {ms(target):.0f} ms, settled after {ms(time.monotonic_ns() - t):.0f} ms")
+p.set_state(Gst.State.PLAYING); time.sleep(2.0)
+after = [f[3] for f in frames[mark:]]
+check(after[:1] == [30], f"after the seek the first frame is number 30 (got {after[:1]})")
+stale = [b for a, b in zip(after, after[1:]) if b != a + 1]
+check(not stale and after and max(after) < 100, f"after the seek no frame of the old position ({len(after)} frames, jumps to {stale[:4]})")
+m = p.get_bus().timed_pop_filtered(30 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+check(m is not None and m.type == Gst.MessageType.EOS, "the end is told")
+check(frames and frames[-1][3] == FRAMES - 1, f"the last frame is number {frames[-1][3] if frames else None}")
+p.set_state(Gst.State.NULL)
+pairs(0, "playing")
+pairs(1, "after the pause")
+pairs(2, "after the seek")
+
+bad = os.path.join(sys.argv[1], "not-a-video.webm")
+with open(bad, "wb") as f:
+    f.write(os.urandom(65536))
+m = run_to_end(player(bad))
+err = m.parse_error()[0] if m and m.type == Gst.MessageType.ERROR else None
+check(err is not None, f"unsupported content is told: {err.domain + ' ' + str(err.code) if err else m}")
+
+print("GStreamer " + Gst.version_string())
+print(f"{'PASS' if not failed else 'FAIL'}: {failed} failed, {passed} passed")
+sys.exit(1 if failed else 0)
+PY
+GST_PLUGIN_SYSTEM_PATH="$dir/env/lib/gstreamer-1.0" GST_REGISTRY="$dir/registry.bin" "$dir/env/bin/python" -I "$dir/proof.py" "$dir"
