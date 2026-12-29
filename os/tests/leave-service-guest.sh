@@ -56,7 +56,21 @@ cat > /run/lv2-loop <<'E2'
 # a program inside a person's session: runs what it is given
 while true; do read -r c < "/run/lv2/ask-$1"; bash -c "$c" > "/run/lv2/out-$1" 2>&1; echo >> "/run/lv2/done-$1"; done
 E2
-chmod 755 /run/lv2-loop
+cat > /run/lv2-leader <<'E2'
+#!/usr/bin/python3 -I
+"""The same for the sign-in screen's session. "itself ..." is a call that this program makes, which leads the session as the compositor does."""
+import contextlib, runpy, subprocess, sys
+while True:
+    with open(f"/run/lv2/ask-{sys.argv[1]}") as f: c = f.readline().strip()
+    with open(f"/run/lv2/out-{sys.argv[1]}", "w") as out, contextlib.redirect_stdout(out):
+        first, *rest = c.split()
+        if first == "itself":
+            own, sys.argv = sys.argv, ["lv2-client.py", *rest]
+            runpy.run_path("/run/lv2-client.py"); sys.argv = own
+        else: subprocess.run(["bash", "-c", c], stdout=out, stderr=out)
+    with open(f"/run/lv2/done-{sys.argv[1]}", "a") as f: print(file=f)
+E2
+chmod 755 /run/lv2-loop /run/lv2-leader
 c="python3 -I /run/lv2-client.py"
 # as PERSON COMMAND: inside their session, until it has ended (60 s at most)
 as() {
@@ -64,10 +78,10 @@ as() {
     for _ in $(seq 300); do [ "$(wc -l < "/run/lv2/done-$1")" -gt "$n" ] && break; sleep 0.2; done
     cat "/run/lv2/out-$1"
 }
-# session PERSON VT [PAM-SERVICE CLASS]: in front, as after switching to that person
+# session PERSON VT [PAM-SERVICE CLASS PROGRAM]: in front, as after switching to that person
 session() {
     systemd-run -q --collect --unit="lv2-$1" -p User="$1" -p PAMName="${3:-rouge-signin}" -E XDG_SESSION_CLASS="${4:-user}" -E XDG_SESSION_TYPE=tty \
-        -E XDG_SEAT=seat0 -E XDG_VTNR="$2" /run/lv2-loop "$1"
+        -E XDG_SEAT=seat0 -E XDG_VTNR="$2" "/run/${5:-lv2-loop}" "$1"
     for _ in $(seq 100); do systemctl -q is-active "user@$(id -u "$1").service" && break; sleep 0.2; done
     chvt "$2"; sleep 1
 }
@@ -133,9 +147,11 @@ E2
     sleep 7
     echo "both-stay $(loginctl list-sessions --no-legend | awk '$4 == "seat0" && $3 != "root" {print $3}' | sort | tr '\n' ' ')$(for u in ann bob; do mountpoint -q /home/$u && echo -n 'open '; done)$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown)"
     # The sign-in screen's session in front of both, then behind Ann's.
-    session rouge-greeter 7 rouge-greeter greeter
-    echo "greeter-others $(as rouge-greeter "$c Restart")"; echo "greeter-signout $(as rouge-greeter "$c SignOut")"; echo "greeter-hides $(as ann "$c Restart")"
-    chvt 9; sleep 1; echo "greeter-behind $(as rouge-greeter "$c Restart")"
+    session rouge-greeter 7 rouge-greeter greeter lv2-leader
+    echo "greeter-others $(as rouge-greeter "itself Restart")"; echo "greeter-signout $(as rouge-greeter "itself SignOut")"
+    # Another program of its user's, in that session too.
+    echo "greeter-beside $(as rouge-greeter "$c Restart")"; echo "greeter-beside-prepares $(as rouge-greeter "$c Prepare what=restart")"; echo "greeter-hides $(as ann "$c Restart")"
+    chvt 9; sleep 1; echo "greeter-behind $(as rouge-greeter "itself Restart")"
     systemctl stop lv2-rouge-greeter
     systemd-run -q --collect --unit=lv2-line systemd-inhibit --what=shutdown --mode=block --who=firmware "--why=Being written" sleep infinity; listed firmware root
     echo "held $(as ann "$c ShutDown")"; echo "prepare-held $(as ann "$c Prepare what=shutDown")"
@@ -220,8 +236,8 @@ E2
     for _ in $(seq 50); do [ "$(old)" = 0 ] && break; sleep 0.1; done; echo "gone $(old)"
     echo "last-word $(journalctl -b -o cat --no-pager -t rouge-leave | tail -1)"
     # Nobody is signed in: the sign-in screen's restart is ordered, and its target is masked.
-    session rouge-greeter 7 rouge-greeter greeter
-    systemctl mask --runtime -q reboot.target; echo "greeter-alone $(as rouge-greeter "$c Restart")"; systemctl unmask --runtime -q reboot.target
+    session rouge-greeter 7 rouge-greeter greeter lv2-leader
+    systemctl mask --runtime -q reboot.target; echo "greeter-beside-alone $(as rouge-greeter "$c Restart")"; echo "greeter-alone $(as rouge-greeter "itself Restart")"; systemctl unmask --runtime -q reboot.target
     systemctl stop lv2-rouge-greeter
     echo "big $(sha256sum -c --status /home/ann/user/big.sum 2>/dev/null && echo whole || echo NOT)"
     session ann 9; line ann; listed Files ann
