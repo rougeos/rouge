@@ -13,6 +13,8 @@ Type=notify
 ExecStart=/usr/libexec/rouge-person-net/rouge-person-net hold
 Restart=always
 RestartSec=1
+RestartSteps=3
+RestartMaxDelaySec=5
 # The four namespaces stay with the manager over an end and a restart, so that
 # this comes back with the same network: running apps and containers keep
 # theirs. An explicit stop lets them go.

@@ -1204,6 +1204,42 @@ def check_base_unit(where, path, names, bad):
         check_refused(where, unit_lines(path, bad, where), bad)
 
 
+# The desktop's socket that still keeps systemd's own limit on starts.
+KEEPS_TRIGGER_LIMIT = {"rouge-portal-notices.socket"}
+
+
+def check_socket_starts(units, bad):
+    """A service of ours whose start fails costs next to nothing and is not
+    stopped for good (os/docs/service.md, "A start that fails"). UNITS is
+    {name: (where, path)} of the rouge-* sockets and services."""
+    for name, (where, path) in sorted(units.items()):
+        if not name.endswith(".socket") or name in KEEPS_TRIGGER_LIMIT:
+            continue
+        sock = {k: v for s, k, v in unit_lines(path, bad, where) if s == "Socket"}
+        # One start by design (rouge-x11@.socket).
+        if sock.get("TriggerLimitIntervalSec") == "infinity" and sock.get("TriggerLimitBurst") == "1":
+            continue
+        if sock.get("TriggerLimitIntervalSec") != "0":
+            bad.append(f"{where}: TriggerLimitIntervalSec=0 is missing: systemd's own limit stops the socket until the next start")
+        if sock.get("Accept", "no") not in ("no", "false", "0", "off"):
+            continue
+        if sock.get("FlushPending") not in ("yes", "true", "1", "on"):
+            bad.append(f"{where}: FlushPending=yes is missing: a waiting caller starts a service that cannot start over and over")
+        other = sock.get("Service") or name.removesuffix(".socket") + ".service"
+        if other not in units:
+            continue
+        where, path = units[other]
+        service = {k: v for s, k, v in unit_lines(path, bad, where) if s == "Service"}
+        if service.get("Restart", "no") == "no":
+            continue
+        longest = number(service.get("RestartMaxDelaySec", ""))
+        # systemd does not forget how often it started a unit again, so a long
+        # longest wait would be met after any few crashes since the start.
+        if service.get("RestartSteps", "0") in ("", "0") or longest is None or longest > 10:
+            bad.append(f"{where}: RestartSteps= and RestartMaxDelaySec= of at most 10 (seconds) are needed: the tries "
+                       "of a program that fails grow apart, and no caller waits long")
+
+
 def check_base_units(root, users, reserved, bad):
     """Every rouge-* unit in the image is a registered service's or a
     reserved name's, so the reserved list cannot fall behind; and each one
@@ -1212,6 +1248,9 @@ def check_base_units(root, users, reserved, bad):
     for d in ("usr/lib/systemd/system", "usr/lib/systemd/user", "etc/systemd/system", "etc/systemd/user"):
         for path in sorted(glob.glob(os.path.join(root, d, "rouge-*"))):
             check_base_unit(f"{d}/{os.path.basename(path)}", path, names, bad)
+        check_socket_starts({os.path.basename(path): (f"{d}/{os.path.basename(path)}", path)
+                             for path in glob.glob(os.path.join(root, d, "rouge-*"))
+                             if os.path.isfile(path) and not os.path.islink(path)}, bad)
 
 
 def check_sysusers_folder(root, users, bad):
@@ -1381,6 +1420,7 @@ def check_unit_sources(names, bad):
     check_refused); the name of a rouge-* drop-in folder is judged too, and,
     as in the image, not what is in it. Any other .service is held to the
     lines about the run folder and the kernel's settings."""
+    units = {}
     for top in ("os", "desktop", "hardware"):
         for root, dirs, files in os.walk(os.path.join(REPO, top)):
             dirs[:] = sorted(d for d in dirs if d not in ("target", "node_modules", "tests"))
@@ -1394,10 +1434,13 @@ def check_unit_sources(names, bad):
                     continue
                 if f.startswith("rouge-"):
                     check_base_unit(rel, path, names, bad)
+                    if not os.path.islink(path):
+                        units[f] = (rel, path)
                 elif f.endswith(".service") and not os.path.islink(path):
                     lines = unit_lines(path, bad, rel)
                     check_run_folder(rel, lines, bad)
                     check_kernel_settings(rel, lines, bad)
+    check_socket_starts(units, bad)
 
 
 def check_element_units(names, bad):
