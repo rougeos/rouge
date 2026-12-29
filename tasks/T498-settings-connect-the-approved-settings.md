@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T01:04Z
+updated: 2026-12-29T02:54Z
 blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
 parent: T118
 ---
@@ -289,3 +289,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T00:07Z Desktop 67 landed in d3b0f05777. For a network indicator without a name, Kit provides network.connection (T2219). Use keyboardLayouts and layoutName for the computer and account layouts (T2481). A saved layout that is unavailable needs fallback wording. T2492 sound names remain in desktop 68.
 - 2026-12-29T01:04Z OS moved the T2299 microphone and package explanation trial from image 23 to image 24. The first approval left an app recording silence on the test image. OS is investigating why the microphone rule missed that answer.
   - Image 23 allows recording without a system microphone question. About omits reasons and saving microphone returns UnknownWord. Keep the unsupported switch hidden. In the trial check the first approval on the active recording before testing a later change in Settings.
+- 2026-12-29T02:54Z Gave Kit examples for T1630 from the current designs. The Storage gauge needs one section part (T802). Update Apps Automatically needs a changed status announced once while focus stays on the switch (T852).
+  - Check Again is an example of an action. Show All Files navigates and keeps its chevron. Neither design has been changed.

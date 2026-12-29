@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T02:00Z
+updated: 2026-12-29T02:54Z
 blocked: Waiting for the T2032 sidebar review, T2497 on main and an installed trial on disposable drives. Verify the fresh reading with another account, Save on NTFS with desktop 67 or later and chooser handoff with T2035 and T2305.
 parent: T117
 ---
@@ -323,3 +323,8 @@ Start with a focused design round and the interface with the system. Check the i
   - The installed trial and the T2032 design review remain open.
 - 2026-12-29T02:00Z Kit confirmed both cases are required before T111 joins the desktop. An app with no ordinary quit path keeps running and the person can try again. Cancel in Save ends the pending eject.
   - Check Files holding the disk with a window open and with a copy in progress. With two apps, let one quit and cancel Save in the other. Close that window a minute later and verify no eject follows.
+- 2026-12-29T02:54Z Reviewed Kit’s T1627 proposal for dragging files into another app. Columns uses List, the Files view called List uses Table and Large Icons uses IconGrid. The first proposed trial covers one List row.
+  - Asked Kit to cover holding and rechecking the original volume before delivery, including a mount change since the row was prepared. Release on cancellation or refusal. A receiver reporting a move does not satisfy D548.
+  - No change to automatic closing or the sidebar preview.
+- 2026-12-29T02:54Z Kit accepted the drag checks before Files uses the feature. Its first trial between apps is read-only. The next step covers a stale selection, a volume held through handoff, exact filename bytes and release on cancellation.
+  - The receiver gets the modifier at drop. A cross-disk drop defaults to Copy (D563). Kit deletes nothing and a refused Move stays refused. The precise way to check identity is still a proposal.

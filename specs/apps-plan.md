@@ -21,6 +21,8 @@ Use Kit’s shared sound names in Settings with desktop 68 (T2492, T2477). Trans
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
 
+Try Kit’s section changes (T1630) with the Storage gauge and the automatic app updates switch (T802, T852). Check that a screen reader announces a changed save status once and keeps focus on the switch. Repeated readings of the same status should stay quiet.
+
 Desktop 66 lets the signed-in person change their password (T2446). On image 23, try a disposable account, sign out and check that only the new password works (T2447). Check which actions each account allows (T2406, T2424). Show Dev Mode only for the signed-in person when the service offers it (T2458). Distinguish an unknown state from Off.
 
 Try Kit’s protected recovery key display against the installed service (T1984) for adding a person, replacing a key and turning on advanced protection. Confirm only after the whole key has appeared. Dismissing the page must end the offer.
@@ -52,6 +54,8 @@ Try the first click on an installed system and decide what happens after power l
 With a disk in use, check that only the desktop asks to quit apps and eject. Cancel in Save, close the window later and confirm the disk stays mounted. Try a background copy with no windows open. Separately, fill the request queue and check that Files offers to try later (T2031, T111).
 
 Keep automatic closing off until Kit holds each volume before delivering files and all 50 handoffs in the [joint trial](16-files-app.md#external-disks) pass again (T2031, T2305, T2325). Check Open With, a selection split between apps, dragging to an app and the file dialog. Retry only files known to have missed delivery because the volume closed.
+
+For a drag from Files (T1627), try Columns first. Replace the mount between drawing the row and dragging it. Check that the new disk supplies no file and that Escape and refused drops release the hold. A receiver reporting a move cannot by itself authorize removal of the original ([D548](../decisions/D548-files-verified-move.md)).
 
 With the desktop 67 refusals installed, test [replacement on a full NTFS drive](16-files-app.md#external-disks) in both Save layouts (T2031, T659, T2468, T2479). Keep Save on external disks disabled until the original bytes are verified after refusal and after a second writer fills the drive between confirmation and saving.
 
