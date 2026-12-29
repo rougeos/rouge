@@ -514,6 +514,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             // Each app has its turn (T109; crates/wayland-backend): one is read, then the next. What is
             // left after `CLIENTS_TURN` waits until input, drawing and all else had theirs.
             let until = Instant::now() + CLIENTS_TURN;
+            // SAFETY: as below.
+            unsafe { display.get_mut() }.backend().turn_ends(until);
             loop {
                 // SAFETY: the display is not dropped while the loop runs.
                 match unsafe { display.get_mut().dispatch_clients(state) } {

@@ -24,12 +24,65 @@
                              self.kill(DisconnectReason::ConnectionClosed);
 --- a/src/rs/server_impl/common_poll.rs
 +++ b/src/rs/server_impl/common_poll.rs
-@@ -77,28 +77,22 @@
+@@ -1,6 +1,7 @@
+ use std::{
+     os::unix::io::{AsRawFd, BorrowedFd, OwnedFd},
+     sync::{Arc, Mutex},
++    time::Instant,
+ };
+ 
+ use super::{
+@@ -15,8 +16,12 @@
+ };
+ 
+ #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
+-use rustix::event::{epoll, Timespec};
++use rustix::event::{epoll, eventfd, EventfdFlags, Timespec};
+ 
++/// The poll set's word for the queue of those that wait: no client's number.
++#[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
++const WAITING: u64 = u64::MAX;
++
+ #[cfg(any(
+     target_os = "dragonfly",
+     target_os = "freebsd",
+@@ -48,9 +53,28 @@
+         ))]
+         let poll_fd = kqueue().map_err(Into::into).map_err(InitError::Io)?;
+ 
+-        Ok(Self { state: Arc::new(Mutex::new(State::new(poll_fd))) })
++        #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
++        let waiting_fd = {
++            let fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
++                .map_err(Into::into)
++                .map_err(InitError::Io)?;
++            epoll::add(&poll_fd, &fd, epoll::EventData::new_u64(WAITING), epoll::EventFlags::IN)
++                .map_err(Into::into)
++                .map_err(InitError::Io)?;
++            fd
++        };
++        // (Nothing waits in a queue there.)
++        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "redox")))]
++        let waiting_fd = poll_fd.try_clone().map_err(InitError::Io)?;
++
++        Ok(Self { state: Arc::new(Mutex::new(State::new(poll_fd, waiting_fd))) })
+     }
+ 
++    /// From this moment on a client's requests are left for a later call, after at least one.
++    pub fn turn_ends(&self, end: Instant) {
++        self.state.lock().unwrap().turn_ends = Some(end);
++    }
++
+     pub fn flush(&self, client: Option<ClientId>) -> std::io::Result<()> {
+         self.state.lock().unwrap().flush(client)
+     }
+@@ -77,28 +101,27 @@
          ret
      }
  
 +    /// Reads one client's socket once and does what it asked. The kernel goes round those that wait
-+    /// (epoll_wait(2)), so each has its turn. 0: nobody waits.
++    /// (epoll_wait(2)), so each has its turn. Those that `turn_ends` stopped come one a call, first
++    /// come first, and have one place in the kernel's round together. 0: nobody waits.
      #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
      pub fn dispatch_all_clients(&self, data: &mut D) -> std::io::Result<usize> {
          use std::os::unix::io::AsFd;
@@ -56,13 +109,17 @@
 -                }
 -            }
 +        for event in events.drain(..) {
-+            let id = InnerClientId::from_u64(event.data.u64());
++            let id = match event.data.u64() {
++                WAITING => self.state.lock().unwrap().next_waiting(),
++                id => Some(InnerClientId::from_u64(id)),
++            };
 +            // remove the cb while we call it, to gracefully handle reentrancy
-+            dispatched = self.dispatch_events_for(data, id).unwrap_or(0).max(1);
++            let count = id.and_then(|id| self.dispatch_events_for(data, id).ok());
++            dispatched = count.unwrap_or(0).max(1);
              let cleanup = self.state.lock().unwrap().cleanup();
              cleanup(&self.handle(), data);
          }
-@@ -147,13 +141,14 @@
+@@ -147,13 +170,19 @@
          client_id: InnerClientId,
      ) -> std::io::Result<usize> {
          let mut dispatched = 0;
@@ -70,6 +127,11 @@
          let handle = self.handle();
          let mut state = self.state.lock().unwrap();
          loop {
++            // A request is done: the next one waits when the caller's turn is over.
++            let over = dispatched > 0 && state.turn_ends.is_some_and(|end| Instant::now() >= end);
++            if over && state.wait_its_turn(client_id.clone()) {
++                break;
++            }
              let action = {
                  let state = &mut *state;
                  if let Ok(client) = state.clients.get_client_mut(client_id.clone()) {
@@ -78,3 +140,118 @@
                          Ok(v) => v,
                          Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                              if dispatched > 0 {
+--- a/src/rs/server_impl/handle.rs
++++ b/src/rs/server_impl/handle.rs
+@@ -1,10 +1,12 @@
+ use std::{
++    collections::VecDeque,
+     ffi::CString,
+     os::unix::{
+         io::{OwnedFd, RawFd},
+         net::UnixStream,
+     },
+     sync::{Arc, Mutex, Weak},
++    time::Instant,
+ };
+ 
+ use crate::{
+@@ -26,11 +28,17 @@
+     pub(crate) registry: Registry<D>,
+     pub(crate) pending_destructors: Vec<PendingDestructor<D>>,
+     pub(crate) poll_fd: OwnedFd,
++    /// Clients whose turn ended before they were done, first come first. They are out of the poll set
++    /// meanwhile; `waiting_fd` is in it for them all, and is ready while somebody waits.
++    pub(crate) waiting: VecDeque<InnerClientId>,
++    pub(crate) waiting_fd: OwnedFd,
++    /// When the caller wants to have its thread back.
++    pub(crate) turn_ends: Option<Instant>,
+     pub(crate) default_max_buffer_size: usize,
+ }
+ 
+ impl<D> State<D> {
+-    pub(crate) fn new(poll_fd: OwnedFd) -> Self {
++    pub(crate) fn new(poll_fd: OwnedFd, waiting_fd: OwnedFd) -> Self {
+         let debug =
+             matches!(std::env::var_os("WAYLAND_DEBUG"), Some(str) if str == "1" || str == "server");
+         Self {
+@@ -38,6 +46,9 @@
+             registry: Registry::new(),
+             pending_destructors: Vec::new(),
+             poll_fd,
++            waiting: VecDeque::new(),
++            waiting_fd,
++            turn_ends: None,
+             default_max_buffer_size: DEFAULT_MAX_BUFFER_SIZE,
+         }
+     }
+@@ -45,6 +56,8 @@
+     pub(crate) fn cleanup<'a>(&mut self) -> impl FnOnce(&super::Handle, &mut D) + 'a {
+         let dead_clients = self.clients.cleanup(&mut self.pending_destructors);
+         self.registry.cleanup(&dead_clients, &self.pending_destructors);
++        self.waiting.retain(|id| self.clients.get_client(id.clone()).is_ok());
++        self.quiet_if_nobody_waits();
+         // return a closure that will do the cleanup once invoked
+         let pending_destructors = std::mem::take(&mut self.pending_destructors);
+         move |handle, data| {
+@@ -57,9 +70,44 @@
+                 );
+             }
+             std::mem::drop(dead_clients);
++        }
++    }
++
++    /// Puts a client at the end of the queue. False: it is gone or ended, and there is nothing to keep.
++    pub(crate) fn wait_its_turn(&mut self, id: InnerClientId) -> bool {
++        #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
++        if let Ok(client) = self.clients.get_client(id.clone()) {
++            if !client.killed && rustix::event::epoll::delete(&self.poll_fd, client).is_ok() {
++                self.waiting.push_back(id);
++                let _ = rustix::io::write(&self.waiting_fd, &1u64.to_ne_bytes());
++                return true;
++            }
++        }
++        false
++    }
++
++    /// The first of the queue, back in the poll set.
++    #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
++    pub(crate) fn next_waiting(&mut self) -> Option<InnerClientId> {
++        use rustix::event::epoll;
++
++        let id = self.waiting.pop_front();
++        self.quiet_if_nobody_waits();
++        let id = id?;
++        let client = self.clients.get_client_mut(id.clone()).ok()?;
++        let data = epoll::EventData::new_u64(id.as_u64());
++        if epoll::add(&self.poll_fd, &*client, data, epoll::EventFlags::IN).is_err() {
++            client.kill(DisconnectReason::ConnectionClosed);
+         }
++        Some(id)
+     }
+ 
++    fn quiet_if_nobody_waits(&mut self) {
++        if self.waiting.is_empty() {
++            let _ = rustix::io::read(&self.waiting_fd, &mut [0; 8]);
++        }
++    }
++
+     pub(crate) fn flush(&mut self, client: Option<ClientId>) -> std::io::Result<()> {
+         if let Some(ClientId { id: client }) = client {
+             match self.clients.get_client_mut(client) {
+--- a/src/server_api.rs
++++ b/src/server_api.rs
+@@ -580,6 +580,14 @@
+     #[inline]
+     pub fn poll_fd(&self) -> BorrowedFd<'_> {
+         self.backend.poll_fd()
++    }
++
++    /// From `end` on, a client's requests are left for a later call of
++    /// [`Backend::dispatch_all_clients`], after at least one.
++    #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
++    #[inline]
++    pub fn turn_ends(&mut self, end: std::time::Instant) {
++        self.backend.turn_ends(end)
+     }
+ 
+     /// Dispatches all pending messages from the specified client.

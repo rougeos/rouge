@@ -1,10 +1,12 @@
 use std::{
+    collections::VecDeque,
     ffi::CString,
     os::unix::{
         io::{OwnedFd, RawFd},
         net::UnixStream,
     },
     sync::{Arc, Mutex, Weak},
+    time::Instant,
 };
 
 use crate::{
@@ -26,11 +28,17 @@ pub struct State<D: 'static> {
     pub(crate) registry: Registry<D>,
     pub(crate) pending_destructors: Vec<PendingDestructor<D>>,
     pub(crate) poll_fd: OwnedFd,
+    /// Clients whose turn ended before they were done, first come first. They are out of the poll set
+    /// meanwhile; `waiting_fd` is in it for them all, and is ready while somebody waits.
+    pub(crate) waiting: VecDeque<InnerClientId>,
+    pub(crate) waiting_fd: OwnedFd,
+    /// When the caller wants to have its thread back.
+    pub(crate) turn_ends: Option<Instant>,
     pub(crate) default_max_buffer_size: usize,
 }
 
 impl<D> State<D> {
-    pub(crate) fn new(poll_fd: OwnedFd) -> Self {
+    pub(crate) fn new(poll_fd: OwnedFd, waiting_fd: OwnedFd) -> Self {
         let debug =
             matches!(std::env::var_os("WAYLAND_DEBUG"), Some(str) if str == "1" || str == "server");
         Self {
@@ -38,6 +46,9 @@ impl<D> State<D> {
             registry: Registry::new(),
             pending_destructors: Vec::new(),
             poll_fd,
+            waiting: VecDeque::new(),
+            waiting_fd,
+            turn_ends: None,
             default_max_buffer_size: DEFAULT_MAX_BUFFER_SIZE,
         }
     }
@@ -45,6 +56,8 @@ impl<D> State<D> {
     pub(crate) fn cleanup<'a>(&mut self) -> impl FnOnce(&super::Handle, &mut D) + 'a {
         let dead_clients = self.clients.cleanup(&mut self.pending_destructors);
         self.registry.cleanup(&dead_clients, &self.pending_destructors);
+        self.waiting.retain(|id| self.clients.get_client(id.clone()).is_ok());
+        self.quiet_if_nobody_waits();
         // return a closure that will do the cleanup once invoked
         let pending_destructors = std::mem::take(&mut self.pending_destructors);
         move |handle, data| {
@@ -57,6 +70,41 @@ impl<D> State<D> {
                 );
             }
             std::mem::drop(dead_clients);
+        }
+    }
+
+    /// Puts a client at the end of the queue. False: it is gone or ended, and there is nothing to keep.
+    pub(crate) fn wait_its_turn(&mut self, id: InnerClientId) -> bool {
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
+        if let Ok(client) = self.clients.get_client(id.clone()) {
+            if !client.killed && rustix::event::epoll::delete(&self.poll_fd, client).is_ok() {
+                self.waiting.push_back(id);
+                let _ = rustix::io::write(&self.waiting_fd, &1u64.to_ne_bytes());
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The first of the queue, back in the poll set.
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
+    pub(crate) fn next_waiting(&mut self) -> Option<InnerClientId> {
+        use rustix::event::epoll;
+
+        let id = self.waiting.pop_front();
+        self.quiet_if_nobody_waits();
+        let id = id?;
+        let client = self.clients.get_client_mut(id.clone()).ok()?;
+        let data = epoll::EventData::new_u64(id.as_u64());
+        if epoll::add(&self.poll_fd, &*client, data, epoll::EventFlags::IN).is_err() {
+            client.kill(DisconnectReason::ConnectionClosed);
+        }
+        Some(id)
+    }
+
+    fn quiet_if_nobody_waits(&mut self) {
+        if self.waiting.is_empty() {
+            let _ = rustix::io::read(&self.waiting_fd, &mut [0; 8]);
         }
     }
 

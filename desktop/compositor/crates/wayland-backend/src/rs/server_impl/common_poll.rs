@@ -1,6 +1,7 @@
 use std::{
     os::unix::io::{AsRawFd, BorrowedFd, OwnedFd},
     sync::{Arc, Mutex},
+    time::Instant,
 };
 
 use super::{
@@ -15,7 +16,11 @@ use crate::{
 };
 
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
-use rustix::event::{epoll, Timespec};
+use rustix::event::{epoll, eventfd, EventfdFlags, Timespec};
+
+/// The poll set's word for the queue of those that wait: no client's number.
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
+const WAITING: u64 = u64::MAX;
 
 #[cfg(any(
     target_os = "dragonfly",
@@ -48,7 +53,26 @@ impl<D> InnerBackend<D> {
         ))]
         let poll_fd = kqueue().map_err(Into::into).map_err(InitError::Io)?;
 
-        Ok(Self { state: Arc::new(Mutex::new(State::new(poll_fd))) })
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
+        let waiting_fd = {
+            let fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
+                .map_err(Into::into)
+                .map_err(InitError::Io)?;
+            epoll::add(&poll_fd, &fd, epoll::EventData::new_u64(WAITING), epoll::EventFlags::IN)
+                .map_err(Into::into)
+                .map_err(InitError::Io)?;
+            fd
+        };
+        // (Nothing waits in a queue there.)
+        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "redox")))]
+        let waiting_fd = poll_fd.try_clone().map_err(InitError::Io)?;
+
+        Ok(Self { state: Arc::new(Mutex::new(State::new(poll_fd, waiting_fd))) })
+    }
+
+    /// From this moment on a client's requests are left for a later call, after at least one.
+    pub fn turn_ends(&self, end: Instant) {
+        self.state.lock().unwrap().turn_ends = Some(end);
     }
 
     pub fn flush(&self, client: Option<ClientId>) -> std::io::Result<()> {
@@ -78,7 +102,8 @@ impl<D> InnerBackend<D> {
     }
 
     /// Reads one client's socket once and does what it asked. The kernel goes round those that wait
-    /// (epoll_wait(2)), so each has its turn. 0: nobody waits.
+    /// (epoll_wait(2)), so each has its turn. Those that `turn_ends` stopped come one a call, first
+    /// come first, and have one place in the kernel's round together. 0: nobody waits.
     #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
     pub fn dispatch_all_clients(&self, data: &mut D) -> std::io::Result<usize> {
         use std::os::unix::io::AsFd;
@@ -90,9 +115,13 @@ impl<D> InnerBackend<D> {
         epoll::wait(poll_fd.as_fd(), buffer, Some(&Timespec::default()))?;
 
         for event in events.drain(..) {
-            let id = InnerClientId::from_u64(event.data.u64());
+            let id = match event.data.u64() {
+                WAITING => self.state.lock().unwrap().next_waiting(),
+                id => Some(InnerClientId::from_u64(id)),
+            };
             // remove the cb while we call it, to gracefully handle reentrancy
-            dispatched = self.dispatch_events_for(data, id).unwrap_or(0).max(1);
+            let count = id.and_then(|id| self.dispatch_events_for(data, id).ok());
+            dispatched = count.unwrap_or(0).max(1);
             let cleanup = self.state.lock().unwrap().cleanup();
             cleanup(&self.handle(), data);
         }
@@ -145,6 +174,11 @@ impl<D> InnerBackend<D> {
         let handle = self.handle();
         let mut state = self.state.lock().unwrap();
         loop {
+            // A request is done: the next one waits when the caller's turn is over.
+            let over = dispatched > 0 && state.turn_ends.is_some_and(|end| Instant::now() >= end);
+            if over && state.wait_its_turn(client_id.clone()) {
+                break;
+            }
             let action = {
                 let state = &mut *state;
                 if let Ok(client) = state.clients.get_client_mut(client_id.clone()) {
