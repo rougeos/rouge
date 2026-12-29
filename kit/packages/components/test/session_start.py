@@ -108,9 +108,11 @@ def pieces(work, strip, name, wanted=PIECES):
     os.mkdir(folder)
     for name, app, order, extra in wanted:
         out = os.path.join(folder, name + ".shell")
-        r = subprocess.run([node, CLI, "shell-piece", "--name", name, "--installed", os.path.join(KIT, "apps", app),
+        # The development strip is the framework's; the desktop's own programs are beside it.
+        at = os.path.join(KIT, *(("apps",) if app == "dev-strip" else ("..", "desktop", "apps")), app)
+        r = subprocess.run([node, CLI, "shell-piece", "--name", name, "--installed", at,
                             "--launcher", launcher, "--order", str(order), "--out", out, *extra],
-                           cwd=os.path.join(KIT, "apps", app), capture_output=True, text=True)
+                           cwd=at, capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError(f"shell-piece {name}: {r.stderr.strip()}")
     return folder

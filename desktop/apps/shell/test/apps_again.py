@@ -32,7 +32,7 @@ import glob, json, os, re, select, shutil, signal, socket, subprocess, sys, temp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
-for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
+for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402

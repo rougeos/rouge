@@ -57,7 +57,7 @@ import glob, json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, t
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
-for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
+for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test"), ("..", "desktop", "apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from kitapp import App, find  # noqa: E402
 from assistive import assistive  # noqa: E402

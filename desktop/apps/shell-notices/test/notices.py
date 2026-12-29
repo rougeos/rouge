@@ -35,7 +35,7 @@ import glob, importlib.util, json, os, re, select, shutil, signal, socket, sqlit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
-for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
+for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
