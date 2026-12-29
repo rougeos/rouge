@@ -22,15 +22,6 @@ import { useAppNameMenu, type AppNameMenuController } from "./useAppNameMenu.ts"
 import { useFocusedApp } from "./useFocusedApp.ts";
 
 //
-// Props.
-//
-
-interface AppMenusProps {
-  /** Previews only: the menu with this title open. */
-  readonly initiallyOpen?: string;
-}
-
-//
 // Constants.
 //
 
@@ -38,6 +29,15 @@ interface AppMenusProps {
 const NAME = "name";
 /** As many letters of the app's name as a row of its menu shows. */
 const NAME_MOST = 32;
+
+//
+// Props.
+//
+
+interface AppMenusProps {
+  /** Previews only: the menu with this title open. */
+  readonly initiallyOpen?: string;
+}
 
 //
 // Style.
