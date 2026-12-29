@@ -1,7 +1,7 @@
 #!/bin/bash
 # T2334, a trial for a hosted runner only: which sockets common Flathub apps open after a start.
 # Each app runs in a network with a dummy interface only: nothing it sends leaves the runner.
-#   os/tools/listen-trial.sh [SECONDS]
+#   os/tools/listen-trial.sh [SECONDS [APPS]]
 set -u
 wait_s=${1:-60}
 out=${OS_JOB_FILES:?on a hosted runner only}
@@ -13,7 +13,8 @@ apps="org.mozilla.firefox org.chromium.Chromium com.discordapp.Discord org.teleg
 com.transmissionbt.Transmission org.qbittorrent.qBittorrent com.spotify.Client org.videolan.VLC
 org.openttd.OpenTTD net.supertuxkart.SuperTuxKart org.localsend.localsend_app me.kozec.syncthingtk
 org.jellyfin.JellyfinServer tv.kodi.Kodi com.visualstudio.code org.libreoffice.LibreOffice
-org.mozilla.Thunderbird"
+org.mozilla.thunderbird"
+[ -z "${2:-}" ] || apps=$2
 for a in $apps; do
   flatpak install --user -y --noninteractive flathub "$a" >/dev/null 2>"$out/install-$a.log" || echo "INSTALL-FAILED $a: $(tail -1 "$out/install-$a.log")"
 done
@@ -55,6 +56,7 @@ run_one() { # label app args...
   wait "$job" 2>/dev/null
 }
 for a in $apps; do run_one "$a" "$a"; done
+[ -z "${2:-}" ] || { run_one code-wait com.visualstudio.code --wait --disable-gpu; run_one discord-nogpu com.discordapp.Discord --disable-gpu; run_one spotify-nogpu com.spotify.Client --disable-gpu; exit 0; }
 # Hosting, asked for on the command line in place of the menu's button.
 run_one openttd-host org.openttd.OpenTTD -D
 run_one supertuxkart-host net.supertuxkart.SuperTuxKart --lan-server=trial --no-graphics
