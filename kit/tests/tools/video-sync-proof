@@ -155,6 +155,8 @@ target = 30 * FRAME   # 1.2 s
 flags = Gst.SeekFlags.ACCURATE | (Gst.SeekFlags(0) if FAULT == "no-flush" else Gst.SeekFlags.FLUSH)
 mark = len(frames)
 t = time.monotonic_ns()
+if FAULT == "no-flush":
+    p.set_state(Gst.State.PLAYING)   # without a flush a paused pipeline never takes the seek
 check(p.seek_simple(Gst.Format.TIME, flags, target), "the seek is taken")
 if FAULT != "no-flush":
     settle(p)
