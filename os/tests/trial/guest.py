@@ -211,10 +211,48 @@ def mini():
 
 
 def who():
-    sh("useradd -M t2657 2>/dev/null")
-    say(sh(f"findmnt -T {ag.IMAGES}; findmnt -t btrfs,tmpfs -o TARGET,SOURCE,FSTYPE,OPTIONS"))
-    say("writable by an ordinary user on a disk file system:")
-    say(sh("for d in $(find / -xdev -type d -perm -0002 2>/dev/null; find /var /run /etc /sysroot /usr/local /opt /srv -type d -perm -0002 2>/dev/null) ; do findmnt -no FSTYPE -T $d | grep -q btrfs && echo \"$d $(stat -c '%a %U' $d)\"; done | sort -u"))
+    """What an ordinary signed-in person can write on the partition itself,
+    and how many pieces a folder's image comes to with everyday writing."""
+    ag.load()
+    if "c1" not in ag.S["users"]:
+        ag.new_space_user("c1")
+    ok, _, reply = ag.signin("c1", ag.passwords_of("c1"))
+    uid = ag.S["users"]["c1"]["uid"]
+    say("sign-in", ok, "uid", uid)
+    say("folders a signed-in person can write on a disk file system (find as that uid):")
+    say(sh(f"setpriv --reuid={uid} --regid={uid} --init-groups find / /sysroot /var/log/journal /var/lib/rouge -xdev -writable \\( -type d -o -type f \\) 2>/dev/null "
+           "| xargs -r -d '\\n' findmnt -rno FSTYPE,SOURCE,TARGET -T 2>/dev/null | sort | uniq -c"))
+    img = f"{ag.IMAGES}/c1.home"
+    images = ag.IMAGES
+
+    def frag(tag):
+        os.sync()
+        say(f"{tag}: {sh(f'filefrag {img}')} fs_meta={json.dumps(numbers(images))}")
+    frag("after sign-in")
+
+    def work():
+        d = "/home/c1/user/many"
+        os.makedirs(d, exist_ok=True)
+        for i in range(30000):
+            with open(f"{d}/{i}", "wb") as f:
+                f.write(os.urandom(8192))
+        os.sync()
+        for i in range(0, 30000, 2):
+            os.unlink(f"{d}/{i}")
+        os.sync()
+        with open("/home/c1/user/big", "wb") as f:
+            for _ in range(1024):
+                f.write(os.urandom(1 << 20))
+        fd = os.open("/home/c1/user/big", os.O_WRONLY)
+        for i in range(20000):
+            os.pwrite(fd, os.urandom(4096), (i * 2654435761 % 262144) * 4096)
+            if i % 50 == 0:
+                os.fsync(fd)
+        os.close(fd)
+        return 1
+    say(ag.as_user("c1", work))
+    frag("after 30,000 small files, half removed, 1 GiB and 20,000 rewrites in it")
+    ag.signout("c1")
 
 
 if sys.argv[1] == "full":
