@@ -183,9 +183,8 @@ def step(hc, renderer, target, work):
         b("kevents")
         got(b)
         press(MENU + 10, 10)
-        pings = b("pings").split()[1]
         n = says(on_b, ["Control", "T"])
-        hc.wait_for(lambda: b("pings").split()[1] != pings, 2, 0.01)  # (the choice is taken: the app is asked)
+        time.sleep(0.2)  # (the choice is taken; the app, asleep before it answers, says nothing until then)
         for _ in range(2):
             hc.press(ctl, 30)
         c("d mark ask modal")
