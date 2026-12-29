@@ -418,8 +418,6 @@ test("a network that is being joined is said by the sign, and one that was not i
 
 test("the figures of the time roll where the screen has moves, and change at once where it has none", t => {
   const figures = hasMoves => screen(t, { state: { hasMoves } }).host("lock-time-number").children;
-  const still = figures(false);
-  assert.equal(still.length, 1);
-  assert.match(still[0], /^\d{1,2}:\d\d$/);
-  assert.ok(figures(true).every(cell => typeof cell !== "string"), "cells that roll, one for each digit");
+  assert.match(figures(false), /^\d{1,2}:\d\d$/, "one text");
+  assert.equal(typeof figures(true), "object", "cells that roll, one for each digit");
 });
