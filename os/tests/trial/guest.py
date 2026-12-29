@@ -203,10 +203,10 @@ def mini():
     buf = mmap.mmap(-1, 4096); buf.write(os.urandom(4096))
     for case in ("unwritten", "written"):
         m = f"{root}/mnt-{case}"
-        sh(f"mkdir -p {m}; truncate -s 3G {root}/{case} && mkfs.btrfs -q -f {root}/{case} && mount -o loop,enospc_debug {root}/{case} {m}")
-        sh(f"touch {m}/img && chattr +C {m}/img && fallocate -l 1G {m}/img")
+        sh(f"mkdir -p {m}; truncate -s 700M {root}/{case} && mkfs.btrfs -q -f {root}/{case} && mount -o loop,enospc_debug {root}/{case} {m}")
+        sh(f"touch {m}/img && chattr +C {m}/img && fallocate -l 256M {m}/img")
         if case == "written":
-            sh(f"dd if=/dev/urandom of={m}/img bs=1M count=1024 conv=notrunc,fsync")
+            sh(f"dd if=/dev/urandom of={m}/img bs=1M count=256 conv=notrunc,fsync")
         os.sync()
         size = 1 << 30
         k = 0
@@ -225,12 +225,15 @@ def mini():
             j += 1
         os.sync()
         say(f"== {case}: filled; meta_files={meta['files']} unallocated={unallocated(m)}\n  {json.dumps(numbers(m))}")
-        trace_on(); trace_read(); sh("dmesg -C")
+        trace_on()
+        tw("events/btrfs/btrfs_space_reservation/filter", 'type == "space_info:enospc" && bytes == 393216')
+        tw("options/stacktrace", "1")
+        trace_read(); sh("dmesg -C")
         fd = os.open(f"{m}/img", os.O_WRONLY | os.O_DIRECT)
         ok = bad = 0
         first = None
         for i in range(20000):
-            off = (i * 2654435761 % (1 << 18)) * 4096
+            off = (i * 2654435761 % (1 << 16)) * 4096
             try:
                 os.pwrite(fd, buf, off); ok += 1
             except OSError as e:
@@ -240,7 +243,8 @@ def mini():
         os.close(fd)
         tr = trace_read()
         say(f"  direct 4 KiB writes into the set-aside file: ok={ok} refused={bad} first_refused={json.dumps(first)}\n  after: {json.dumps(numbers(m))}")
-        say(*refused_at(tr), sep="\n  ")
+        say(*tr[:30], sep="\n  ")
+        tw("options/stacktrace", "0")
         sh(f"umount -l {m}")
     sh(f"rm -rf {root}")
 
