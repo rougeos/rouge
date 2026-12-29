@@ -50,18 +50,21 @@ OFTEN = {
     "add_desktop": 2, "go": 3, "dock_hides": 2, "lock": 2, "unlock": 3,
 }
 
-# Faults that were found, each by the sequence that shows it: an event's numbers are as in `events`.
+# Faults that were found, each by the sequence that shows it: an event's numbers are as in `events`. And the
+# side of the window that the last event leaves where it was, for an edge that a person moves.
 FRAMED, OWN = ("open", [0, 0.3, 0.3, 0]), ("open", [0, 0.3, 0.3, 0.9])
 TO_LEFT, TO_RIGHT = ("move", [0, 0, 0.5, 0.69]), ("move", [0, 1, 0.5, 0.31])
 FOUND = {
-    "its top edge is pulled under the menu bar": [FRAMED, ("resize", [0, 0, 0.5, 0])],
-    "its top edge is pushed down behind the dock": [FRAMED, ("resize", [0, 0, 0.5, 1])],
-    "it hangs over the left side and its right edge is pushed there": [FRAMED, TO_LEFT, ("resize", [0, 0.4, 0, 0.5])],
-    "it hangs over the right side and its left edge is pushed there": [OWN, TO_RIGHT, ("resize", [0, 0.3, 1, 0.5])],
-    "it hangs over the left side and its app makes it smaller": [OWN, TO_LEFT, ("own_size", [0, 0, 0.5])],
-    "it is at the top of a screen that becomes the main one": [OWN, ("add_screen", [0, 0]), ("move", [0, 0.69, 0, 0.31]), ("remove_screen", [0])],
-    "it is at the bottom as the dock comes back": [OWN, ("dock_hides", []), ("move", [0, 0.4, 1, 0.31]), ("dock_hides", [])],
-    "it is dragged down behind the dock": [FRAMED, ("move", [0, 0.4, 1, 0.31])],
+    "its top edge is pulled under the menu bar": ([FRAMED, ("resize", [0, 0, 0.5, 0])], "bottom"),
+    "its top edge is pushed down behind the dock": ([FRAMED, ("own_size", [0, 0.5, 1]), ("resize", [0, 0, 0.5, 1])], "bottom"),
+    "it hangs over the left side and its right edge is pushed there": ([FRAMED, TO_LEFT, ("resize", [0, 0.4, 0, 0.5])], "left"),
+    "it hangs over the right side and its left edge is pushed there": ([OWN, TO_RIGHT, ("resize", [0, 0.3, 1, 0.5])], "right"),
+    "it hangs over the left side and its app makes it smaller": ([OWN, TO_LEFT, ("own_size", [0, 0, 0.5])], None),
+    # (To the other screen, and then up it: the first of the two stops at the first screen's bar.)
+    "it is at the top of a screen that becomes the main one":
+        ([OWN, ("add_screen", [0, 0]), ("move", [0, 0.69, 0.5, 0.31]), ("move", [0, 0.69, 0, 0.31]), ("remove_screen", [0])], None),
+    "it is at the bottom as the dock comes back": ([OWN, ("dock_hides", []), ("move", [0, 0.4, 1, 0.31]), ("dock_hides", [])], None),
+    "it is dragged down behind the dock": ([FRAMED, ("move", [0, 0.4, 1, 0.31])], None),
 }
 
 
@@ -166,9 +169,12 @@ class World:
         return far(rx, 0, max(a[0] + a[2] for a in areas) - 1), far(ry, 0, max(a[1] + a[3] for a in areas) - 1)
 
     def grip(self, w, r):
-        """Where a window is taken to be dragged: often close to its side, so that most of it can go out of sight."""
+        """Where a window is taken: at a side, where the keys that move it resize it, or close to one and to its top, so
+        that most of it can go out of sight."""
         x, y, width, height = self.seen(w)
-        return far(r, x + 1, x + width - 2) if r < 0.3 or r > 0.7 else far(r, x + 8, x + width - 9), y + height * (r * 10 % 1)
+        if r < 0.3 or r > 0.7:
+            return far(r, x + 1, x + width - 2), y + height * (r * 10 % 1)
+        return far(r, x + 12, x + width - 13), y + (height / 2 if r > 0.5 else BAR + 12 if w["decorated"] else 12)
 
     # A person's hands.
 
@@ -588,9 +594,12 @@ def step(hc, renderer, target, work):
             size = max(size // 2, 1)
         return events
 
-    for what, some in FOUND.items():
-        got = run(some)
-        hc.check(not got, f"{renderer}: a window stays in reach when {what}" + (f": {got[2]}" if got else "") + " (T122)")
+    side = {"left": lambda x, y, w, h: x, "right": lambda x, y, w, h: x + w, "bottom": lambda x, y, w, h: y + h}
+    for what, (some, stays) in FOUND.items():
+        places = []
+        got = run(some, lambda did, world: places.append(outline(world.win("A"))))
+        seen = got[2] if got else f"{places[-2:]}, its {stays} is to stay" if stays and side[stays](*places[-2]) != side[stays](*places[-1]) else ""
+        hc.check(not seen, f"{renderer}: a window stays in reach when {what}" + (f": {seen}" if seen else "") + " (T122)")
 
     seeds, begun, count = hc.SEEDS[0] or SEEDS, time.monotonic(), 0
     for seed in seeds:
