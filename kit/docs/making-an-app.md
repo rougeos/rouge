@@ -258,8 +258,8 @@ An app that plays sound says so in its `kit` section:
 
 - **The package then asks its sandbox for the sound server's socket** (`sockets=pulseaudio`), and playing needs
   no question (D190). Without it the packaged app is silent.
-- **The same socket would carry recording.** The image's rule keeps the microphone shut until the person says
-  yes ([os/files/microphone](../../os/files/microphone/README.md)).
+- **The same socket carries recording.** The rule that keeps the microphone shut until the person says yes is
+  so far in the TEST and dev images only ([os/files/microphone](../../os/files/microphone/README.md)).
 - **An app in the image** may declare it; nothing is written from it.
 
 ### An app that installs apps
