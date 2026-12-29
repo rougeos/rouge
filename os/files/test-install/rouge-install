@@ -905,7 +905,9 @@ def read_table(seq):
         # sfdisk names no partitions where there are none.
         return {"label": table.get("label"), "sectorsize": int(table.get("sectorsize", 512)), "partitions": [
             {"number": int(re.search(r"(\d+)$", p["node"]).group(1)), "start": int(p["start"]), "size": int(p["size"]),
-             "type": p["type"].upper(), "uuid": (p.get("uuid") or "").upper(), "attrs": p.get("attrs") or ""}
+             "type": p["type"].upper(), "uuid": (p.get("uuid") or "").upper(), "attrs": p.get("attrs") or "",
+             # Marked active: an MBR table's alone.
+             **({"bootable": True} if p.get("bootable") else {})}
             for p in table.get("partitions") or ()]}
     except (ToolHung, ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -3090,7 +3092,7 @@ class Install:
                 journal("not released: " + "; ".join(errors))
             self.entry = self.start_entry()
             if self.o.get("protect"):
-                self.protection = self.protect(p1)
+                self.protection = self.protect(p1, p2)
                 journal(f"start-up protection: {json.dumps(self.protection)}")
             return t1 - t0, t2 - t1, deployed[0]
         for d in (target, esp, top, work):
@@ -3114,7 +3116,7 @@ class Install:
         # else leads to ours, after a cut among the keys' writes too.
         self.entry = self.start_entry()
         if self.o.get("protect"):
-            self.protection = self.protect(p1)
+            self.protection = self.protect(p1, p2)
             journal(f"start-up protection: {json.dumps(self.protection)}")
         self.phase = "done"
         return t1 - t0, t2 - t1, deployed[0]
@@ -3345,18 +3347,28 @@ class Install:
         except Exception as e:  # noqa: BLE001
             journal(f"the screen's words of an unfinished installation were not removed: {e}")
 
-    def windows_loaders(self, folder):
-        """Copies, in folder, of Windows' boot manager from the start-up
-        partitions of the disks that stay, for rouge-enroll to judge: not of
-        the disk installed to (the given start-up partition that stays is
-        rouge-enroll's --beside-esp) nor of the running system's. One that
-        cannot be mounted raises."""
+    def stays_behind(self, folder):
+        """What could start a system on the disks that stay, from their
+        start-up partitions: not those of the disk installed to whole nor of
+        the running system's. -> (copies, in folder, of each Windows boot
+        manager, for rouge-enroll to judge; whether another program that our
+        key did not sign is on a partition without one; whether a disk has a
+        table of the old kind (MBR) with a partition marked active, or one
+        that cannot be listed: an older Windows may start from it without
+        UEFI, and Secure Boot would lock it out). A partition that cannot be
+        mounted or read raises."""
         # A disk installed to whole holds only ours afterwards; into given
         # partitions its other start-up partitions stay.
         stay = running_disks() | (set() if self.given else {self.t["name"]})
-        listed = sh("lsblk", "--json", "--list", "--paths", "--output", "NAME,PKNAME,PARTTYPE", limit=READ_SECONDS)
-        at, out = f"{folder}/stays", []
+        listed = sh("lsblk", "--json", "--list", "--paths", "--output", "NAME,PKNAME,PARTTYPE,TYPE,PTTYPE",
+                    limit=READ_SECONDS)
+        at, loaders, programs, old = f"{folder}/stays", [], False, False
         for row in json.loads(listed.stdout)["blockdevices"]:
+            if row.get("type") == "disk":
+                if row.get("pttype") == "dos" and os.path.basename(row["name"]) not in stay:
+                    table = read_table(row["name"])
+                    old = old or table is None or any(p.get("bootable") for p in table["partitions"])
+                continue
             # A start-up partition, of a GPT or of an MBR table.
             if (row.get("parttype") or "").upper() not in (ESP_TYPE, "0XEF") \
                     or os.path.basename(row.get("pkname") or "") in stay:
@@ -3365,21 +3377,29 @@ class Install:
             self.mount_esp(row["name"], at, "ro," + STRANGE)
             try:
                 if windows_there(at):
-                    out.append(f"{folder}/loader{len(out)}.efi")
-                    shutil.copyfile(f"{at}/{WINDOWS_LOADER}", out[-1])
+                    loaders.append(f"{folder}/loader{len(loaders)}.efi")
+                    shutil.copyfile(f"{at}/{WINDOWS_LOADER}", loaders[-1])
+                else:
+                    signed = own_signers(self.arch)
+                    for path in under(at, ())[1]:
+                        if path.lower().endswith(".efi"):
+                            programs = programs or not signed & ((rouge_signer.inspect(path) or {}).get("signers") or set())
             finally:
                 sh("umount", at)
                 self.mounts.remove(at)
-        return out
+        return loaders, programs, old
 
-    def protect(self, p1):
+    def protect(self, p1, p2):
         """The computer's start-up keys, once the installation is done: what
         became of them. Nothing here fails the installation. An older set of
         ours is left as it is: the update's to renew. What db and KEK hold stays
         (--keep-held). Where another system stays, a db emptied of all but ours
-        gets nothing (--beside). Into given partitions that is Windows, on
-        whose start-up partition our loader is. Nothing is written either where
-        a Windows boot manager that stays would not start under these lists.
+        gets nothing (--beside), nor does a KEK so emptied. Into given
+        partitions that is Windows, on whose start-up partition our loader is.
+        Nothing is written either where a Windows boot manager that stays would
+        not start under these lists, nor before the lists as they are were
+        saved on the new system (@machine). Where only Windows' files are seen
+        and nothing that stays could start them, no system stays.
         """
         if not protection_offered(self.given):
             return protection(why="not_offered")
@@ -3397,16 +3417,16 @@ class Install:
                 return protection(state, setup_mode=said.get("setup_mode"))
             if state in ("foreign_on", "foreign_off"):
                 return protection(state, "not_ours", setup_mode=said.get("setup_mode"))
-            if state == "keys_gone":
-                return protection(state, "nothing_to_keep", setup_mode=said.get("setup_mode"))
-            if status or state != "setup":
+            # db emptied: that stops the keys only where a system stays.
+            gone = state == "keys_gone"
+            kept_back = protection(state, "nothing_to_keep", setup_mode=said.get("setup_mode"))
+            if gone and self.shared:
+                return kept_back
+            if not gone and (status or state != "setup"):
                 return protection(why=said.get("why") or "not_known", setup_mode=said.get("setup_mode"))
             folder = tempfile.mkdtemp(prefix="rouge-enroll.", dir="/var/tmp")
-            where, other = f"{folder}/esp", f"{folder}/other"
+            where, other, machine = f"{folder}/esp", f"{folder}/other", f"{folder}/machine"
             try:
-                likes = start_files(self.image, folder)
-                os.makedirs(where, exist_ok=True)
-                self.mount_esp(p1, where, "ro," + STRANGE)
                 try:
                     shared = []
                     if self.shared:
@@ -3416,14 +3436,32 @@ class Install:
                     try:
                         if shared and not windows_there(other):
                             return protection(why="not_offered")
-                        others = [a for f in self.windows_loaders(folder) for a in ("--other-loader", f)]
+                        loaders, programs, old = self.stays_behind(folder)
                     except (OSError, ToolFailed, ToolHung, ValueError, KeyError, TypeError) as e:
-                        journal(f"start-up protection: Windows' boot manager: {e}: {getattr(e, 'detail', '')}")
-                        return protection(state, "other_unreadable", setup_mode=said.get("setup_mode"))
+                        journal(f"start-up protection: what stays: {e}: {getattr(e, 'detail', '')}")
+                        return kept_back if gone else \
+                            protection(state, "other_unreadable", setup_mode=said.get("setup_mode"))
+                    alone = not (self.shared or loaders or programs or old)
+                    if gone and not alone:
+                        return kept_back
+                    if old:
+                        return protection(state, "other_not_read", setup_mode=said.get("setup_mode"))
+                    if alone:
+                        beside = []
+                    likes = start_files(self.image, folder)
+                    os.makedirs(where, exist_ok=True)
+                    self.mount_esp(p1, where, "ro," + STRANGE)
+                    try:
+                        os.makedirs(machine, exist_ok=True)
+                        self.mount("-t", "btrfs", "-o", f"subvol=@machine,{STRANGE}", p2, machine)
+                    except (OSError, ToolFailed, ToolHung) as e:
+                        journal(f"start-up protection: the new system's storage: {e}: {getattr(e, 'detail', '')}")
+                        return protection(state, "not_saved", setup_mode=said.get("setup_mode"))
+                    others = [a for f in loaders for a in ("--other-loader", f)]
                     status, said = enroll("write", "--keep-held", *beside, *others, "--esp", where, *shared,
-                                          "--like", *likes)
+                                          "--like", *likes, "--save", f"{machine}/{SAVED_LISTS}")
                 finally:
-                    for at in (f"{folder}/stays", other, where):
+                    for at in (machine, f"{folder}/stays", other, where):
                         if at in self.mounts:
                             sh("umount", at)
                             self.mounts.remove(at)
@@ -3745,6 +3783,9 @@ ENROLL = "/usr/bin/rouge-enroll"
 # Windows' boot manager on its start-up partition (FAT: case aside).
 WINDOWS_LOADER = "EFI/Microsoft/Boot/bootmgfw.efi"
 TEST_IMAGE = "/usr/libexec/rouge-test"
+# Where on the new system's own storage (@machine: kept over updates, emptied
+# by a factory reset) the firmware's lists as they were go.
+SAVED_LISTS = "firmware-keys-before"
 
 
 def windows_there(folder):

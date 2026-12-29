@@ -5,7 +5,7 @@
     rouge-enroll look  [--keys DIR] [--keep-db CERT]... [--keep-kek CERT]...
     rouge-enroll check [--keys DIR] [--keep-db CERT]... [--keep-kek CERT]...
     rouge-enroll write [--keys DIR] [--keep-db CERT]... [--keep-kek CERT]...
-                       [--notices DIR] [--other-loader FILE]... --esp DIR... --like FILE...
+                       [--notices DIR] [--other-loader FILE]... [--save DIR] --esp DIR... --like FILE...
 
 All three take --keep-held and --beside.
 
@@ -24,7 +24,14 @@ reads its boot manager (each --other-loader, and Windows' on each --beside-esp)
 and writes only where the signature holds, leads to something db holds, and
 nothing of that chain, nor the program itself, is in dbx ("other_would_not_start").
 One that cannot be read so is "other_unreadable"; with --beside and none at all,
-"other_not_read". Nothing is written in any of these.
+"other_not_read". Nothing is written in any of these. Where another system
+stays (--beside, --beside-esp or --other-loader) and KEK holds no certificate
+but ours, its later updates of the lists could not be applied: "kek_gone".
+
+--save: before the first write PK, KEK, db and dbx go to files of their names
+in DIR, attributes and bytes as efivarfs gives them (an empty file: there was
+none), readable by root alone, on the disk and read back; where that cannot be
+done, "not_saved". A copy that is there is never written over.
 
 --esp is where a start-up partition is mounted (/boot), and may be given more
 than once; --like names files of the system that runs this. One line of JSON
@@ -308,11 +315,16 @@ class Firmware:
     def path(self, name):
         return os.path.join(self.folder, f"{name}-{VARIABLES[name]}")
 
+    def raw(self, name):
+        """The variable as efivarfs gives it, the attributes in front; empty
+        when there is none."""
+        return rouge_signer.read(self.path(name), rouge_signer.LIST_MAX + 4) or b""
+
     def read(self, name):
         """The variable's contents without its attributes; None when there is
         none. An empty file is none: efivarfs shows one until the first write
         of a new variable, and takes it away itself where that write fails."""
-        data = rouge_signer.read(self.path(name), rouge_signer.LIST_MAX + 4)
+        data = self.raw(name)
         if not data:
             return None
         rouge_signer.need(len(data) >= 4, f"{name} cut short")
@@ -781,8 +793,35 @@ def judge_other(crypto, path, db, dbx, withdrawn, refused):
 
 # -- the writes ----------------------------------------------------------------
 
+def save(firmware, folder):
+    """PK, KEK, db and dbx as they are, into folder, and known to be there."""
+    try:
+        held = {f"{name}-{VARIABLES[name]}": firmware.raw(name) for name in ("PK", "KEK", "db", "dbx")}
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        os.chmod(folder, 0o700)
+        for name, data in held.items():
+            fd = os.open(os.path.join(folder, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(fd)
+                # So that what is read back comes from the disk.
+                os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        for at in (folder, os.path.dirname(os.path.abspath(folder))):
+            fd = os.open(at, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        for name, data in held.items():
+            if rouge_signer.read(os.path.join(folder, name), len(data)) != data:
+                raise OSError(f"{name} does not read back")
+    except (OSError, rouge_signer.Unreadable) as e:
+        raise Refused("not_saved", f"the firmware's lists could not be saved: {e}") from None
+
+
 def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=None, done=None, held=False,
-          beside=False, beside_esps=(), other_loaders=()):
+          beside=False, beside_esps=(), other_loaders=(), copy_to=None):
     """Everything, in order; `done` collects the names of what was written."""
     done = [] if done is None else done
     # Both read before anything is written: a flag that cannot be read stops it.
@@ -803,6 +842,11 @@ def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=No
     if beside and not others_in_db(firmware, keys):
         raise Refused("nothing_to_keep", "db holds no certificate for the other system, which would not start under "
                       "Secure Boot: restore the factory keys in the firmware's settings, then delete the platform key alone")
+    # Its later updates of db and dbx are signed under a key in KEK.
+    if (beside or beside_esps or other_loaders) and not certificates(firmware.read("KEK")) - set(once(keys.db + keys.kek)):
+        raise Refused("kek_gone", "KEK holds no certificate that the other system's later updates of the lists are "
+                      "signed under: restore the factory keys in the firmware's settings, then delete the platform "
+                      "key alone")
     before = {name: contents(firmware, name) for name in ("db", "KEK", "dbx")} if held else {}
     withdrawn, refused = refusals(was_dbx)
     withdrawn = withdrawn.union(*(n["hashes"] for n in notices))
@@ -815,6 +859,8 @@ def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=No
                       "under Secure Boot is not known")
     for path in others:
         judge_other(crypto, path, firmware.read("db") or b"", was_dbx, withdrawn, refused)
+    if copy_to:
+        save(firmware, copy_to)
 
     lock()
     key, cert = crypto.platform_key()
@@ -886,6 +932,7 @@ def main(argv=None, firmware=None, lock=lock_memory, efivars=EFIVARS):
     parser.add_argument("--beside", action="store_true")
     parser.add_argument("--beside-esp", action="append", default=[])
     parser.add_argument("--other-loader", action="append", default=[])
+    parser.add_argument("--save")
     parser.add_argument("--esp", action="append", default=[])
     parser.add_argument("--like", action="append", default=[], nargs="+")
     try:
@@ -911,7 +958,7 @@ def main(argv=None, firmware=None, lock=lock_memory, efivars=EFIVARS):
                 likes.add(hashlib.sha256(data).digest())
             write(firmware, crypto, keys, rouge_signer.notices(a.notices), a.esp, likes, lock=lock, done=done,
                   held=held, beside=a.beside, beside_esps=a.beside_esp,
-                  other_loaders=a.other_loader)
+                  other_loaders=a.other_loader, copy_to=a.save)
         out, status = dict(state(firmware, crypto, keys, held, a.beside), wrote=done), 0
         if a.command == "look":
             out["lists"] = lists(firmware, crypto, keys)

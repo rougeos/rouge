@@ -424,16 +424,21 @@ Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) sta
 
 **The installer keeps what the firmware holds** (`--keep-held`, task T2625), also on a computer with no other system: ours are appended to db and KEK, no list is written anew, and everything held before is read back before the platform key goes in. So Windows and option ROMs go on starting where the person deleted the platform key alone. Only the platform key is replaced.
 
-The installer's service asks for this by itself where it can (`Computer.protection`; `InstallPlan.protection` and `protect` once a disk is chosen; `Watch.protection` at the end). Where it failed, `Watch.protection_note` says why in a code the screens can word: `windows_would_not_start` (`other_would_not_start` below), `windows_keys_missing`, or `not_written` for every other reason. These are said at the end of an installation and give no advice: nothing in the installed system writes our keys later, and with the factory keys restored and Secure Boot on our system would not start. The screens do not yet have words for all of it.
+The installer's service asks for this by itself where it can (`Computer.protection`; `InstallPlan.protection` and `protect` once a disk is chosen; `Watch.protection` at the end). Where it failed, `Watch.protection_note` says why in a code the screens can word: `windows_would_not_start` (`other_would_not_start` below), `windows_keys_missing` (`kek_gone`), or `not_written` for every other reason. These are said at the end of an installation and give no advice: nothing in the installed system writes our keys later, and with the factory keys restored and Secure Boot on our system would not start. The screens do not yet have words for all of it.
 
 | What stays on the computer | Keys |
 | --- | --- |
 | nothing, or files | written |
 | Windows, on another disk that stays | written beside its own |
 | Windows, by `rouge-install --into-boot --protect` with Windows' boot manager on the start-up partition | written beside its own |
+| Windows' files (another disk), and nothing there that could start them | written, as for a computer with no other system |
 | Windows, with db emptied of all but ours | nothing written (`keys_gone`). The plan says so before the installation: a person who then restores the factory keys and deletes the platform key alone gets ours written by it |
 | Windows whose boot manager db and dbx would not let start, or that cannot be read | nothing written (below) |
+| Windows, with KEK emptied of all but ours | nothing written (`kek_gone`, below) |
+| a disk that stays with an MBR table that has a partition marked active, or cannot be listed | nothing written (`other_not_read`) |
 | Linux, LVM, encrypted or unreadable disks; other given partitions | not offered |
+
+"Nothing there that could start them" means: every start-up partition of every disk that stays was found, mounted and read, and none holds Windows' boot manager or any other program (`*.efi`) that our loader's signer did not sign. With such a program and no Windows boot manager it stays `other_not_read`. An MBR disk with an active partition stops the keys even without Windows' files: an older Windows may start from it without UEFI, and Secure Boot would lock it out.
 
 **Windows must start under what is about to be enforced.** A db that is not empty may still hold only the maker's certificate, or the other of Microsoft's two. So before the first write `rouge-enroll` reads each Windows boot manager that stays: on the start-up partition shared with it, and on every start-up partition of the other disks (`EFI/Microsoft/Boot/bootmgfw.efi`). Its signature has to hold and lead, through the certificates it carries, to one that db holds (or db names the program's digest); nothing of that chain, nor the program, may be in dbx.
 
@@ -441,12 +446,16 @@ The installer's service asks for this by itself where it can (`Computer.protecti
 | --- | --- |
 | `other_would_not_start` | db holds nothing it is signed under, or dbx withdraws it |
 | `other_unreadable` | a boot manager, or another disk's start-up partition, cannot be read or checked |
-| `other_not_read` | Windows stays and no boot manager of it was found |
+| `other_not_read` | another system may stay and no Windows boot manager was found, or an MBR disk that stays has an active partition or cannot be listed |
+| `kek_gone` | another system stays and KEK holds no certificate but ours: that system's later updates of db and dbx are signed under a key in KEK and could not be applied |
+| `not_saved` | the lists as they are could not be saved on the new system first (below) |
 | `no_start_entry` | beside a shared start-up partition, our entry could not be put in the start list, so nothing would lead to our system |
 
-In each, nothing is written and the installation is good. A dbx entry of a kind that is not read (other than SHA-256 digests and certificates), or a certificate in it that cannot be read, is `other_unreadable`. A platform key that is already there while the firmware says setup mode stops everything (`not_setup`), and a refusal that shows up in dbx after the programs were judged keeps the platform key out (`read_back`). No SBAT or version rule that Windows or its maker may add is: that a boot manager starts is judged by its signature alone.
+In each, nothing is written and the installation is good. After `kek_gone` the installed system has no way to write our keys later. Before an installation, a person who restores the factory keys and deletes the platform key alone gets ours written beside them; after it, restoring the factory keys with Secure Boot on would keep our system from starting. A dbx entry of a kind that is not read (other than SHA-256 digests and certificates), or a certificate in it that cannot be read, is `other_unreadable`. A platform key that is already there while the firmware says setup mode stops everything (`not_setup`), and a refusal that shows up in dbx after the programs were judged keeps the platform key out (`read_back`). No SBAT or version rule that Windows or its maker may add is: that a boot manager starts is judged by its signature alone.
 
 `rouge-install --protect` runs it once an installation is done and our start entry is written, in a virtual machine of the TEST image only, for the image's own system, and compares with that image's files; nothing it meets fails the installation. The command on a whole disk does not look for Windows on another disk, so there an emptied db is not told as `keys_gone` (the screens do); its boot manager is judged all the same, and nothing is written.
+
+**The lists as they were.** Before the first write, PK, KEK, db and dbx are saved on the new installation in `/var/lib/rouge/machine/firmware-keys-before/`, one file each, named as in efivarfs: four bytes of attributes, then the value (an empty file: there was none). Root alone can read them. They are written through to the disk and read back before anything is written to the firmware. The folder is on `@machine`, so updates keep it and a factory reset removes it. They say what the computer held, so that someone can see what changed, or put a list back with a firmware's own tools or `efitools` if an append ever replaced one. Nothing restores them by itself. `rouge-enroll write` run by hand saves them only with `--save DIR`.
 
 - **A cut among the writes** leaves setup mode, in which nothing is enforced: both systems start, and a new run of `rouge-enroll write` adds what is missing. After the platform key both are under Secure Boot.
 - **Undoing it:** restore the factory keys in the firmware's settings. Our certificates and platform key go, and our system then needs Secure Boot off.

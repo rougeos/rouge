@@ -129,6 +129,10 @@ class Made(E.Firmware):
     def read(self, name):
         return self.kept.get(name)
 
+    def raw(self, name):
+        data = self.read(name)
+        return struct.pack("<I", E.ATTRIBUTES) + data if data else b""
+
     def write(self, name, attributes, payload):
         if self.cut is not None and len(self.writes) >= self.cut:
             raise Cut()
@@ -772,6 +776,60 @@ def main(d):
     check("an input error on the shared partition's boot manager, another one passing: nothing is written",
           (status, said.get("why")), (1, "other_unreadable"))
 
+    # The other system's later updates of the lists are signed under KEK: with
+    # it emptied of all but ours, nothing is written beside that system.
+    for what, kek in (("emptied", b""), ("holding ours alone", E.signature_list([ours_kek]))):
+        for args, other_ in ((("--beside",), windows), (("--keep-held", "--other-loader", windows), None)):
+            fw = holding()
+            fw.kept["KEK"] = kek
+            status, said = run(fw, *args, loader=other_)
+            check(f"{args[0]}, KEK {what}: nothing is written", (status, said.get("why"), fw.writes,
+                  said.get("setup_mode")), (1, "kek_gone", [], True))
+    fw = holding()
+    fw.kept["KEK"] = b""
+    status, said = run(fw, "--keep-held")
+    check("KEK emptied and no other system: written", (status, said.get("state")), (0, "ours_off"))
+
+    # --save: the four variables as they are, on the disk before the first write.
+    names_ = {n: f"{n}-{E.VARIABLES[n]}" for n in ("PK", "KEK", "db", "dbx")}
+
+    class Saved(Holding):
+        at = None
+
+        def write(self, name, attributes, payload):
+            if not self.writes:
+                self.first = copies(self.at)
+            super().write(name, attributes, payload)
+
+    def copies(folder):
+        out = {}
+        for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            with open(os.path.join(folder, n), "rb") as f:
+                out[n] = f.read()
+        return out
+
+    fw = Saved()
+    fw.at = os.path.join(d, "machine", "firmware-keys-before")
+    os.makedirs(os.path.dirname(fw.at))
+    was = {file: fw.raw(n) for n, file in names_.items()}
+    status, said = run(fw, "--beside", "--save", fw.at)
+    check("save: done", (status, said.get("state")), (0, "ours_off"))
+    check("save: attributes and bytes of all four, there before the first write; one that is not there is empty",
+          (fw.first, was[names_["PK"]], was[names_["db"]][:4]), (was, b"", struct.pack("<I", E.ATTRIBUTES)))
+    check("save: root's alone, and unchanged by the writes",
+          (os.stat(fw.at).st_mode & 0o777, {os.stat(os.path.join(fw.at, n)).st_mode & 0o777 for n in copies(fw.at)},
+           copies(fw.at)), (0o700, {0o600}, was))
+    refused("save: an earlier copy is never written over", "not_saved", "--beside", "--save", fw.at, firmware=Holding())
+    check("  and it is still the first", copies(fw.at), was)
+    refused("save: a folder that cannot be made", "not_saved", "--save", os.path.join(like[0], "x"), firmware=Holding())
+    real_read = S.read
+    S.read = lambda path, limit: b"other" if str(path).startswith(os.path.join(d, "unsound")) else real_read(path, limit)
+    try:
+        refused("save: a copy that does not read back", "not_saved", "--save", os.path.join(d, "unsound"),
+                firmware=Holding())
+    finally:
+        S.read = real_read
+
     # A set of ours that other roots signed: the lists differ, the platform
     # key has the name that `write` gives it. Under another name it is not ours.
     def held(platform):
@@ -820,6 +878,8 @@ def main(d):
         check("one write: the attributes, then the value", f.read(), struct.pack("<I", E.ATTRIBUTES) + b"abc")
     real.write("db", E.ATTRIBUTES | E.APPEND, b"de")
     check("read gives the value, and an append comes after it", real.read("db")[:3], b"abc")
+    check("raw gives the attributes too, and nothing for no variable",
+          (real.raw("db")[:7], real.raw("KEK")), (struct.pack("<I", E.ATTRIBUTES) + b"abc", b""))
 
     # lock_memory as it is, in a process of its own.
     lock = subprocess.run([sys.executable, "-I", "-c", f"""
