@@ -6,7 +6,7 @@ Orca reads the screen aloud (task T2423, D478). It is a program of the person's 
 
 | Element | What |
 | --- | --- |
-| `reader/orca.bst` | Orca 51.2, one patch of ours, and the unit (`os/files/reader/`) |
+| `reader/orca.bst` | Orca 51.2, our patches (`os/patches/orca/`), and the unit (`os/files/reader/`) |
 | `reader/dasbus.bst` | dasbus 1.7, the D-Bus library Orca uses |
 | `reader/at-spi2-core.bst` | at-spi2-core 2.62.2, laid over freedesktop-sdk's 2.54.0 |
 
@@ -28,6 +28,6 @@ What a program can notice:
 
 It has no network, a read-only system and home, a `/tmp` of its own and no new privileges, as our other user units. Its settings are a key file in its state folder (`~/config/xdg/state/rouge-screen-reader`), since the image has no dconf; its config, data and cache folders point there too. It leaves `DISPLAY` out, because with it Orca changes an X server's keys with a program the image does not have. It runs Python with `-I`.
 
-The patch takes away three ways in: the remote control over the session bus (`org.gnome.Orca1.Service`), `orca-customizations.py`, and the person's own extensions.
+The first patch takes away three ways in: the remote control over the session bus (`org.gnome.Orca1.Service`), `orca-customizations.py`, and the person's own extensions.
 
 `MemoryDenyWriteExecute=` is set; the reader starts and speaks with it.

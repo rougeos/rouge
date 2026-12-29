@@ -1,11 +1,13 @@
-The patch in this folder is not under the repository's MIT licence.
+The patches in this folder are not under the repository's MIT licence.
 
-It changes Orca (https://gitlab.gnome.org/GNOME/orca, version 51.2), which is under the GNU
-Lesser General Public License, version 2.1 or, at your option, any later version. The change is
+They change Orca (https://gitlab.gnome.org/GNOME/orca, version 51.2), which is under the GNU
+Lesser General Public License, version 2.1 or, at your option, any later version. The changes are
 under the same licence. Its text is in COPYING, as the project ships it.
 
   0001  no remote control over the bus, and no code from the person's folder. Not reported; the
         owner decides.
+  0002  a table's size is asked for again before it is said. Not reported; the
+        owner decides.
 
-It is applied when the image is built (os/elements/reader/orca.bst), so the source of the reader
-in the image is that version of Orca with this file.
+They are applied when the image is built (os/elements/reader/orca.bst), so the source of the reader
+in the image is that version of Orca with these files.
