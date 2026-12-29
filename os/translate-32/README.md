@@ -101,6 +101,9 @@ four are the ones worth knowing.
 
 - **Refused:** debuggers (`ptrace`), a program's own filter for requests, `io_uring`, and the
   kernel's asynchronous reading. Programs have ways without the last two.
+- **Refused too:** the first, shorter forms of what shared memory, semaphores and queues of messages
+  tell and take (`ipc` without `IPC_64`), but for the limits of shared memory. C libraries of the last
+  twenty years use the later ones.
 - **Another program's file:** `/proc/NUMBER/exe` of another 32-bit process names the translator. A
   program's own link names its own file, by every way there.
 - **A program's own file that was renamed, removed or replaced** while it runs is not found through
