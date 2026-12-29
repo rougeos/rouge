@@ -89,6 +89,8 @@ pub struct Entry {
     pub is_on_bus: bool,
     /// A Flatpak's (`X-Flatpak`, which Flatpak writes as it exports an entry).
     pub is_flatpak: bool,
+    /// Says it is a web browser (`Categories` holds `WebBrowser`), and is not only one that takes links.
+    pub is_web_browser: bool,
     /// Runs in a terminal (`Terminal`).
     pub needs_terminal: bool,
     /// Its command line, and the program without which it counts as not installed.
@@ -229,6 +231,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
         is_unlisted: false,
         is_on_bus: false,
         is_flatpak: false,
+        is_web_browser: false,
         needs_terminal: false,
         exec: None,
         try_exec: None,
@@ -253,6 +256,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
             "NoDisplay" => e.is_unlisted = is_true(value),
             "DBusActivatable" | "X-Rouge-OnBus" => e.is_on_bus |= is_true(value),
             "X-Flatpak" => e.is_flatpak = !value.is_empty(),
+            "Categories" => e.is_web_browser = value.split(';').any(|category| category == "WebBrowser"),
             "Terminal" => e.needs_terminal = is_true(value),
             "Exec" => e.exec = text(value),
             "TryExec" => e.try_exec = text(value),
