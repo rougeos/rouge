@@ -1,0 +1,225 @@
+#!/bin/sh
+# Our boot loader on a start-up partition that stays another system's (Windows,
+# task T1619). It is one file there, EFI/ROUGE/BOOT<ARCH>.EFI, in a folder of our
+# own, and BOOT<ARCH>.NEW while it is written. Nothing of ours writes, replaces or
+# deletes any other. So bootctl never runs on such a partition: it also replaces
+# the file the firmware falls back to, and puts one where there is none.
+#
+# Where /efi is in use it is such a partition, mounted read-only. On an installed
+# system this alone opens it, writes there and shuts it, one at a time:
+#
+#   shared-efi           what systemd-boot-update.service runs: our loader there
+#                        is replaced where it is of an older version than this
+#                        system's, and put back where it is missing in our
+#                        folder. Nothing else opens it: what a cut left goes when
+#                        it is opened for one of these. Where this system has no
+#                        /efi: bootctl, as systemd has it.
+#   shared-efi replace   replaced by any other than this system's (rouge-update
+#                        keys)
+#   shared-efi close     shut, whatever became of what opened it (ExecStopPost=)
+#
+# What is older goes by bootctl's rule (systemd 261, bootctl-install.c): the same
+# version in other bytes (built or signed anew) and a higher one (after going
+# back) stay. Going by the bytes would open the partition at every start then.
+# One whose version cannot be read stays too, and that is an error. So is
+# anything by one of our names that is not a file, or not a folder.
+#
+# By those two names, in our folder, a file is taken for ours whoever wrote it.
+# The installer made sure of the folder, and asks for a signature itself.
+#
+# It is opened only where fsck.vfat finds nothing broken there, which looks and
+# writes nothing: written to, damage could cost the other system a file. The
+# rule for that is one with the installer's (fat_damage in rouge_signer.py). That
+# system checks its own drive; until then the loader there stays as it is.
+# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+set -eu
+efi=${ROUGE_TEST_EFI:-/efi}
+from=${ROUGE_TEST_LOADER:-/usr/lib/systemd/boot/efi}
+signer=${ROUGE_TEST_SIGNER:-/usr/lib/rouge/update/rouge_signer.py}
+options=nosuid,nodev,noexec,noatime,nosymfollow
+how=${1:-update}
+
+# By what the file system says of itself. Where that cannot be told: an error.
+close() {
+    state=$(findmnt -nro FSTYPE,FS-OPTIONS -M "$efi") || return 1
+    case "$state," in
+    *"vfat ro,"*) ;;
+    *"vfat "*) mount -o "remount,ro,$options" "$efi" ;;
+    esac
+}
+
+# Whether nothing is broken there, or it is said what is.
+sound() {
+    python3 -I "$signer" fat "$(findmnt -nro SOURCE -t vfat -M "$efi")" && return 0
+    echo "shared-efi: the file system at $efi is damaged, as said above, or its check did not end; nothing is written there until the system that uses it (Windows) has checked it (there, as administrator: mountvol S: /s, then chkdsk S: /f, then mountvol S: /d)" >&2
+    return 1
+}
+
+writable() {
+    sound || exit 1
+    mount -o "remount,rw,$options" "$efi"
+}
+
+# What was renamed or removed is on the disk. FAT writes a renamed file's entry
+# with the file and not with its folder, so the whole file system first; that
+# sends no flush to the drive, which the folder's does (our bootc's patch 0002).
+settle() {
+    sync --file-system "$efi" && sync "$efi/EFI/ROUGE"
+}
+
+# "261.5" of a systemd-boot that says so in its first 16 MiB, else nothing.
+version() {
+    head -c 16777216 "$1" | LC_ALL=C grep -a -o '#### LoaderInfo: systemd-boot [0-9][A-Za-z0-9.+~^-]* ####' |
+        head -n 1 | sed 's/^.*systemd-boot //; s/ ####$//'
+}
+
+# Whether two files are the same. One that cannot be read is an error, not a
+# difference.
+same() {
+    if ! { one=$(sha256sum <"$1") && other=$(sha256sum <"$2"); }; then
+        echo "shared-efi: $1 and $2 cannot be compared; our boot loader is left as it is" >&2
+        exit 1
+    fi
+    [ "$one" = "$other" ]
+}
+
+# Who signed a program, or "nobody": a copy that was cut has no signature, which
+# is at a program's end. One that cannot be read can be whole all the same.
+signed_by() {
+    said=0
+    by=$(python3 -I "$signer" signer "$1") || said=$?
+    case $said in
+    0) ;;
+    3) by=nobody ;;
+    *)
+        echo "shared-efi: $1 cannot be read; nothing is written or removed" >&2
+        exit 1
+        ;;
+    esac
+}
+
+# Whether what a cut left under the second name is whole and ours.
+whole() { # HALF NEW
+    signed_by "$2"
+    us=$by
+    signed_by "$1"
+    [ "$by" != nobody ] && [ "$by" = "$us" ]
+}
+
+older() { # THERE NEW
+    there=$(version "$1")
+    new_=$(version "$2")
+    if [ -z "$there" ] || [ -z "$new_" ]; then
+        echo "shared-efi: the version of our boot loader cannot be read (there: '$there', this system's: '$new_'); it is left as it is" >&2
+        exit 1
+    fi
+    [ "$there" != "$new_" ] || return 1
+    said=0
+    systemd-analyze compare-versions "$new_" gt "$there" >/dev/null || said=$?
+    if [ "$said" -gt 1 ]; then
+        echo "shared-efi: $there and $new_ cannot be compared ($said); our boot loader is left as it is" >&2
+        exit 1
+    fi
+    return "$said"
+}
+
+if ! mountpoint -q "$efi"; then
+    [ "$how" != close ] || exit 0
+    # A computer that has this partition and could not mount it is not one
+    # without it: bootctl would look for another.
+    if [ "$how" = update ] && [ "$(systemctl show -P LoadState efi.mount)" = not-found ]; then
+        exec bootctl --variables=no --graceful update
+    fi
+    echo "shared-efi: $efi is not mounted" >&2
+    exit 1
+fi
+umask 077
+exec 9>"${ROUGE_TEST_LOCK:-/run/rouge-shared-efi.lock}"
+flock -w 60 9
+trap 'close || exit 1' EXIT
+trap 'exit 1' HUP INT TERM
+[ "$how" != close ] || exit 0
+# An automount is mounted by the first look into it, and says here if it cannot.
+# So does a folder that cannot be read: to a test it would not be there.
+find "$efi" -mindepth 1 -maxdepth 3 >/dev/null
+
+set -- "$from"/systemd-boot*.efi.signed
+[ -e "$1" ] || exit 0
+if [ $# != 1 ]; then
+    echo "shared-efi: this system has more than one boot loader" >&2
+    exit 1
+fi
+arch=${1##*/systemd-boot}
+folder=$efi/EFI/ROUGE
+half=$folder/BOOT$(printf %s "${arch%.efi.signed}" | tr '[:lower:]' '[:upper:]')
+loader=$half.EFI
+half=$half.NEW
+if { [ -e "$efi/EFI" ] && [ ! -d "$efi/EFI" ]; } || { [ -e "$folder" ] && [ ! -d "$folder" ]; } ||
+    { [ -e "$loader" ] && [ ! -f "$loader" ]; } ||
+    { [ -e "$half" ] && [ ! -f "$half" ]; }; then
+    echo "shared-efi: what is at $folder is not ours; nothing is written" >&2
+    exit 1
+fi
+# FAT finds a file by its short name too, which its folder's list does not show:
+# then what is there has another name, and is somebody else's. Nor does its check
+# mind two entries with one long name, of which one can be somebody else's.
+for at in "$efi/EFI" "$folder" "$loader" "$half"; do
+    if [ -e "$at" ] && [ "$(find "${at%/*}" -mindepth 1 -maxdepth 1 -iname "${at##*/}" | wc -l)" -ne 1 ]; then
+        echo "shared-efi: $at leads to something with another name, or is there twice; nothing is written" >&2
+        exit 1
+    fi
+done
+if [ ! -e "$loader" ]; then
+    # Without our folder nothing of ours was there; only a withdrawn key asks.
+    [ "$how" = replace ] || [ -d "$folder" ] || exit 0
+elif [ "$how" = replace ]; then
+    ! same "$1" "$loader" || exit 0
+else
+    older "$loader" "$1" || exit 0
+fi
+only=
+if [ ! -e "$loader" ] && [ -e "$half" ] && whole "$half" "$1"; then
+    only=yes
+fi
+# Room for the copy, with what a cut left counted as free: a partition that is
+# full would else be opened and written to at every start. In bytes: df rounds
+# anything larger up. The only whole one gets its name all the same: that needs
+# no room, and happens once.
+free=$(df -P -B 1 "$efi" | sed -n '2s/.* \([0-9][0-9]*\)  *[0-9]*% .*/\1/p')
+needs=$(wc -c <"$1")
+left=0
+[ ! -e "$half" ] || left=$(wc -c <"$half")
+if [ -z "$only" ] && [ $((${free:-0} + left)) -lt $((needs)) ]; then
+    echo "shared-efi: there is no room at $efi for this version's boot loader (it needs $((needs)) bytes, and ${free:-0} are free); nothing is written" >&2
+    exit 1
+fi
+writable
+mkdir -p "$folder"
+# The only whole one keeps a name of its own before another is written.
+if [ "$only" ]; then
+    mv "$half" "$loader"
+    settle
+fi
+if [ ! -e "$loader" ] || ! same "$1" "$loader"; then
+    if [ -e "$half" ]; then
+        rm -f "$half"
+        settle
+    fi
+    # Made by us, and never one that is there.
+    if ! { (set -C && : >"$half") && cp "$1" "$half" && settle; }; then
+        rm -f "$half"
+        settle
+        exit 1
+    fi
+    # The one before keeps a name until the new one has its own on the disk:
+    # wherever this stops, and at any cut, one of the two is there whole.
+    if [ -e "$loader" ]; then
+        mv --exchange "$half" "$loader"
+        settle
+        rm -f "$half"
+    else
+        mv "$half" "$loader"
+    fi
+    settle
+fi
+echo "shared-efi: our boot loader is replaced with this version's"

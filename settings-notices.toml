@@ -25,6 +25,7 @@ text = [
     "os/accounts/LICENSE",
     "os/picture-helper/LICENSE",
     "os/memory-guard/LICENSE",
+    "os/disk-views/LICENSE",
     "os/metadata-room/LICENSE",
     "os/person-net/LICENSE",
     "os/services/answers/LICENSE",
@@ -185,7 +186,6 @@ license = "MIT"
 used = "inside the compositor"
 keeper = "kit"
 text = ["desktop/compositor/crates/wayland-backend/LICENSE.txt", "desktop/compositor/crates/wayland-backend/NOTICE"]
-image = "not yet: the compositor's element installs the texts of the crates it fetches, and this one is in the tree (T109)"
 
 [[notice]]
 name = "Code taken from Smithay's examples"
@@ -316,6 +316,24 @@ used = "apps"
 keeper = "os"
 text = ["os/patches/flatpak/NOTICE", "os/patches/flatpak/COPYING"]
 elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
+decision = "D423"
+
+[[notice]]
+name = "xdg-desktop-portal, with our patch"
+license = "LGPL-2.1-or-later"
+used = "what apps in a sandbox may ask of the desktop"
+keeper = "os"
+text = ["os/patches/xdg-desktop-portal/NOTICE", "os/patches/xdg-desktop-portal/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/xdg-desktop-portal on the image"
+decision = "D423"
+
+[[notice]]
+name = "systemd-boot, with our patch"
+license = "LGPL-2.1-or-later"
+used = "starting the computer"
+keeper = "os"
+text = ["os/patches/systemd/NOTICE"]
+elsewhere = "/usr/share/licenses/rouge/start-up-loader on the image"
 decision = "D423"
 
 [[notice]]
@@ -470,6 +488,11 @@ keeper = "apps"
 
 [[packages]]
 lock = "os/accounts/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/disk-views/Cargo.lock"
 ships = true
 keeper = "os"
 

@@ -64,6 +64,7 @@ reserved rouge-crash-logs
 reserved rouge-dev-apps
 reserved rouge-dev-keys
 reserved rouge-dev-user
+reserved rouge-disk-views
 reserved rouge-esp-pieces
 reserved rouge-flatpak-remotes
 reserved rouge-game
@@ -82,6 +83,7 @@ reserved rouge-memory
 reserved rouge-metadata-room
 reserved rouge-mtest
 reserved rouge-person-net
+reserved rouge-question
 reserved rouge-screen
 reserved rouge-session
 reserved rouge-shell

@@ -1,0 +1,245 @@
+Subject: Ask whether it is you: a permission of its own (D475)
+
+An app whose package may talk to polkit (system bus policy
+org.freedesktop.PolicyKit1) asks for "reauthentication". Where the image's
+ceiling has "ask reauthentication", a start waits for the person's answer
+as for the other words. After a yes the app's system bus proxy lets it call
+CheckAuthorization, CancelCheckAuthorization and EnumerateActions on
+polkit's authority and read its properties, and nothing else of polkit's.
+The proxy cannot look at a call's arguments. After a no, or without the
+line, nothing of polkit's is added, and the ceiling still caps the name.
+
+The service that keeps answers is ours, so this is not for upstream as it
+is. Against Flatpak 1.18.6, after 0014.
+
+---
+diff --git a/common/flatpak-answers.c b/common/flatpak-answers.c
+index 61bbc97..9e2fcfa 100644
+--- a/common/flatpak-answers.c
++++ b/common/flatpak-answers.c
+@@ -99,14 +99,19 @@ names (const char *name, const char *other)
+   return strncmp (name, other, l) == 0 && (other[l] == '\0' || other[l] == '.');
+ }
+ 
++/* The name by which an app asks whether it is the person (D475). */
++#define POLKIT_NAME "org.freedesktop.PolicyKit1"
++
+ /* What the app itself asks for. Its package says it: an override or the
+  * command line asks nothing. */
+ static gboolean
+-declares (GKeyFile *metakey, gboolean *files_out, gboolean *notifications_out, GError **error)
++declares (GKeyFile *metakey, gboolean *files_out, gboolean *notifications_out,
++          gboolean *reauthentication_out, GError **error)
+ {
+   g_autoptr(FlatpakContext) own = flatpak_app_compute_permissions (metakey, NULL, error);
+   gboolean files = FALSE;
+   gboolean notifications = FALSE;
++  gboolean reauthentication = FALSE;
+   GHashTableIter iter;
+   gpointer key, value;
+ 
+@@ -121,8 +126,13 @@ declares (GKeyFile *metakey, gboolean *files_out, gboolean *notifications_out, G
+   while (g_hash_table_iter_next (&iter, &key, &value))
+     notifications |= GPOINTER_TO_INT (value) >= FLATPAK_POLICY_TALK && names (key, "org.freedesktop.Notifications");
+ 
++  g_hash_table_iter_init (&iter, own->system_bus_policy);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    reauthentication |= GPOINTER_TO_INT (value) >= FLATPAK_POLICY_TALK && names (key, POLKIT_NAME);
++
+   *files_out = files;
+   *notifications_out = notifications;
++  *reauthentication_out = reauthentication;
+   return TRUE;
+ }
+ 
+@@ -132,14 +142,16 @@ GStrv
+ flatpak_answers_declared (GKeyFile *metakey, GError **error)
+ {
+   g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
+-  gboolean files, notifications;
++  gboolean files, notifications, reauthentication;
+ 
+-  if (!declares (metakey, &files, &notifications, error))
++  if (!declares (metakey, &files, &notifications, &reauthentication, error))
+     return NULL;
+   if (notifications)
+     g_ptr_array_add (words, g_strdup ("notifications"));
+   if (files)
+     g_ptr_array_add (words, g_strdup ("files"));
++  if (reauthentication)
++    g_ptr_array_add (words, g_strdup ("reauthentication"));
+   g_ptr_array_add (words, NULL);
+   return (GStrv) g_ptr_array_free (g_steal_pointer (&words), FALSE);
+ }
+@@ -149,14 +161,16 @@ static GStrv
+ words_asked (FlatpakCeiling *ceiling, GKeyFile *metakey, GError **error)
+ {
+   g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
+-  gboolean files, notifications;
++  gboolean files, notifications, reauthentication;
+ 
+-  if (!declares (metakey, &files, &notifications, error))
++  if (!declares (metakey, &files, &notifications, &reauthentication, error))
+     return NULL;
+   if (files && flatpak_ceiling_asks (ceiling, "files"))
+     g_ptr_array_add (words, g_strdup ("files"));
+   if (notifications && flatpak_ceiling_asks (ceiling, "notifications"))
+     g_ptr_array_add (words, g_strdup ("notifications"));
++  if (reauthentication && flatpak_ceiling_asks (ceiling, "reauthentication"))
++    g_ptr_array_add (words, g_strdup ("reauthentication"));
+   g_ptr_array_add (words, NULL);
+   return (GStrv) g_ptr_array_free (g_steal_pointer (&words), FALSE);
+ }
+@@ -544,8 +558,8 @@ wait_for_go (const char *app_id, JsonNode *parameters, gboolean was_asked, Flatp
+ }
+ 
+ /* Lets the ceiling pass what the person allowed, as far as the app itself asks
+- * for it. Of the words only "files" gives anything here: at each notification
+- * the portal asks rouge-answers itself. */
++ * for it. Of the words "files" and "reauthentication" give something here: at
++ * each notification the portal asks rouge-answers itself. */
+ void
+ flatpak_answers_apply (FlatpakCeiling *ceiling, GKeyFile *metakey, const char * const *yes)
+ {
+@@ -554,6 +568,9 @@ flatpak_answers_apply (FlatpakCeiling *ceiling, GKeyFile *metakey, const char *
+   if (asked != NULL && yes != NULL &&
+       g_strv_contains ((const char * const *) asked, "files") && g_strv_contains (yes, "files"))
+     flatpak_ceiling_add_user_folder (ceiling);
++  if (asked != NULL && yes != NULL &&
++      g_strv_contains ((const char * const *) asked, "reauthentication") && g_strv_contains (yes, "reauthentication"))
++    flatpak_ceiling_add_reauthentication (ceiling);
+ }
+ 
+ static void
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index 00935dd..4db28c0 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -107,6 +107,7 @@ struct FlatpakContext
+   /* Set by flatpak_context_apply_ceiling: the portals the bus proxy lets
+    * the app reach. Until a ceiling is applied, none. */
+   gboolean               ceiling_applied;
++  gboolean               ceiling_reauthentication; /* may ask polkit */
+   gboolean               ceiling_implicit_own;   /* the own of the app's id */
+   gboolean               ceiling_portals_any;
+   GStrv                  ceiling_portals;          /* interfaces of org.freedesktop.portal.Desktop */
+@@ -230,6 +231,7 @@ gboolean        flatpak_ceiling_allows_run    (FlatpakCeiling *ceiling,
+ gboolean        flatpak_ceiling_asks          (FlatpakCeiling *ceiling,
+                                                const char     *word);
+ void            flatpak_ceiling_add_user_folder (FlatpakCeiling *ceiling);
++void            flatpak_ceiling_add_reauthentication (FlatpakCeiling *ceiling);
+ void            flatpak_context_apply_ceiling (FlatpakContext *context,
+                                                FlatpakCeiling *ceiling);
+ 
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index f3ada4d..6d469f5 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -3333,7 +3333,7 @@ flatpak_context_get_needs_session_bus_proxy (FlatpakContext *context)
+ gboolean
+ flatpak_context_get_needs_system_bus_proxy (FlatpakContext *context)
+ {
+-  return g_hash_table_size (context->system_bus_policy) > 0;
++  return g_hash_table_size (context->system_bus_policy) > 0 || context->ceiling_reauthentication;
+ }
+ 
+ static gboolean
+@@ -3739,6 +3739,23 @@ flatpak_context_add_bus_filters (FlatpakContext *context,
+       break;
+ 
+     case FLATPAK_SYSTEM_BUS:
++      /* Asking whether it is the person, and nothing else of polkit's (D475).
++       * The proxy cannot look at a call's arguments: which action is asked
++       * about is for who answers to judge. */
++      if (context->ceiling_reauthentication)
++        {
++          static const char *calls[] = {
++            "org.freedesktop.PolicyKit1.Authority.CheckAuthorization",
++            "org.freedesktop.PolicyKit1.Authority.CancelCheckAuthorization",
++            "org.freedesktop.PolicyKit1.Authority.EnumerateActions",
++            "org.freedesktop.DBus.Properties.Get",
++            "org.freedesktop.DBus.Properties.GetAll",
++          };
++
++          for (gsize i = 0; i < G_N_ELEMENTS (calls); i++)
++            flatpak_bwrap_add_arg_printf (bwrap, "--call=org.freedesktop.PolicyKit1=%s@/org/freedesktop/PolicyKit1/Authority",
++                                          calls[i]);
++        }
+       ht = context->system_bus_policy;
+       break;
+ 
+@@ -5270,7 +5287,7 @@ static const char *ceiling_kinds[] = {
+ 
+ static const char *ceiling_run_values[] = { "devel", "runtime", NULL };
+ /* What the person is asked about (flatpak-answers.c). */
+-static const char *ceiling_ask_values[] = { "files", "notifications", NULL };
++static const char *ceiling_ask_values[] = { "files", "notifications", "reauthentication", NULL };
+ static const char *ceiling_user_dirs[] = {
+   "xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-pictures",
+   "xdg-public-share", "xdg-templates", "xdg-videos", NULL
+@@ -5301,6 +5318,7 @@ struct FlatpakCeiling
+ {
+   char       *app_id;
+   char       *error;
++  gboolean    reauthentication; /* the person's yes */
+   gboolean    any[CEILING_N_KINDS];
+   GHashTable *values[CEILING_N_KINDS]; /* value => GINT (a mode for filesystems, else 1) */
+   GPtrArray  *installed; /* the other installed apps' ids, lowercase; NULL until asked */
+@@ -5370,6 +5388,35 @@ flatpak_ceiling_asks (FlatpakCeiling *ceiling, const char *word)
+   return word != NULL ? g_hash_table_contains (words, word) : g_hash_table_size (words) > 0;
+ }
+ 
++/* The person said yes to "reauthentication" (D475): an app that may talk to
++ * polkit after every layer may ask it, and no more (below). */
++void
++flatpak_ceiling_add_reauthentication (FlatpakCeiling *ceiling)
++{
++  ceiling->reauthentication = TRUE;
++}
++
++/* Whether the merged policy, before the ceiling, lets the app talk to NAME:
++ * the line for NAME itself decides (so that an override takes it away), else
++ * a family that has it. */
++static gboolean
++ceiling_policy_talks_to (GHashTable *policy, const char *name)
++{
++  gpointer value;
++  GHashTableIter iter;
++  gpointer key;
++
++  if (g_hash_table_lookup_extended (policy, name, NULL, &value))
++    return GPOINTER_TO_INT (value) >= FLATPAK_POLICY_TALK;
++
++  g_hash_table_iter_init (&iter, policy);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    if (GPOINTER_TO_INT (value) >= FLATPAK_POLICY_TALK && g_str_has_suffix (key, ".*") &&
++        strncmp (name, key, strlen (key) - 1) == 0)
++      return TRUE;
++  return FALSE;
++}
++
+ /* The person said yes to "files": what the line "filesystem ~/user" gives. */
+ void
+ flatpak_ceiling_add_user_folder (FlatpakCeiling *ceiling)
+@@ -6119,6 +6166,8 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+         }
+     }
+ 
++  context->ceiling_reauthentication =
++    ceiling->reauthentication && ceiling_policy_talks_to (context->system_bus_policy, "org.freedesktop.PolicyKit1");
+   ceiling_cap_policy (ceiling, CEILING_SEE, CEILING_TALK, CEILING_OWN, context->session_bus_policy);
+   ceiling_cap_policy (ceiling, CEILING_SYSTEM_SEE, CEILING_SYSTEM_TALK, CEILING_SYSTEM_OWN,
+                       context->system_bus_policy);
+diff --git a/common/flatpak-installation.c b/common/flatpak-installation.c
+index 070db1c..940087f 100644
+--- a/common/flatpak-installation.c
++++ b/common/flatpak-installation.c
+@@ -240,7 +240,7 @@ flatpak_get_permissions_with (const char *app_id,
+  * @error: return location for a #GError
+  *
+  * Tells which of the words that a person can be asked about the app's package
+- * asks for: "notifications" and "files", in this order. The same on every
++ * asks for: "notifications", "files" and "reauthentication", in this order. The same on every
+  * machine: no override, no ceiling and no answer has a part in it.
+  *
+  * Returns: (transfer full) (array zero-terminated=1): the words, or %NULL on error

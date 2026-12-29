@@ -38,7 +38,7 @@
 # rouge-menus takes the name com.rougeos.Menus on the person's own bus, so a
 # change to it goes to both outside readers too (kit/system/README.md, "The menus
 # program"). It has no unit, no socket and no file for the bus: the desktop's
-# program starts it as its child, from the version on whose piece says so.
+# program starts it as its child, for the first window that has menus.
 #
 # Built from our repository at the commit kit/node-host.bst is pinned to
 # (a build step refuses another: the package that starts it and the helper
@@ -46,9 +46,9 @@
 # which vendors every crate of kit/system/Cargo.lock at fetch time and pins
 # the tree by a digest. kit/system is a Cargo workspace of its own, with its
 # own lock: none of its crates enters kit's workspace, the renderer's build
-# or the compositor's. The helper is two packages of ours: kit-system, and
-# the library half of kit-artwork, which it links (what a song is, and what a
-# request for its picture says). The programs kit-artwork and rouge-menus are
+# or the compositor's. The helper is three packages of ours: kit-system, and
+# two that it links, the library half of kit-artwork (what a song is, and what a
+# request for its picture says) and rouge-who (os/who: who uses a disk). The programs kit-artwork and rouge-menus are
 # compiled from no crate that the helper is not; the licence step reads all three. The lock names 81 crates besides ours; Cargo
 # resolves a lock for every platform, so all 81 are vendored, and 58 are
 # compiled on Linux, the same on x86_64 and aarch64. Moving the commit: with the others built
@@ -59,7 +59,7 @@
 # compiled crates, which the framework's coordinator keeps with the lock.
 # The build fails if the crates compiled here (cargo tree, for the three programs
 # and this platform) are not exactly that table's, if the packages of our own
-# among them are not kit-system, kit-artwork and rouge-menus alone, if the vendored
+# among them are not kit-system, kit-artwork, rouge-menus and rouge-who alone, if the vendored
 # folders are not exactly the lock's packages, if a compiled crate has neither
 # a licence file nor a licence field, or if its licence is MPL or GPL-family with no
 # permissive choice. Of the 23 crates vendored but never compiled, r-efi
@@ -71,7 +71,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: d3b0f05777c7bc0a0d18bb4c3854416834a9716c
+  ref: 74d797e860d0b53aa476fece59344bebe2e9fcc2
 - kind: cargo-vendor
   manifest: kit/system/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
@@ -200,6 +200,6 @@ config:
       n=$((n + 1))
     done < compiled.txt
     # In compiled.txt's order, by name.
-    [ "$ours" = " kit-artwork kit-system rouge-menus " ] || { echo "licences: packages of our own compiled:$ours, kit-artwork, kit-system and rouge-menus expected"; exit 1; }
+    [ "$ours" = " kit-artwork kit-system rouge-menus rouge-who " ] || { echo "licences: packages of our own compiled:$ours, kit-artwork, kit-system, rouge-menus and rouge-who expected"; exit 1; }
     [ "$n" -eq "$nl" ] || { echo "licences: $n crates compiled, $nl in kit/system/README.md's list"; exit 1; }
     echo "licences: $have vendored crates ($want in the lock file); $n compiled crates, as the README lists, with their licence files"

@@ -54,12 +54,25 @@ config:
   - install -Dm644 -t "%{install-root}%{userunitdir}" services/apps/units/*
   # The sockets are on in every person's session, and the units beside the
   # service start at a connection. The service itself is there from the start,
-  # for its own updates.
+  # for its own updates. The step at sign-in (T515) says Before=basic.target:
+  # default.target's start pulls it in, and it comes before all the rest.
   - install -d "%{install-root}%{userunitdir}/default.target.wants"
   - |
-    for u in rouge-apps.service rouge-apps.socket rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket rouge-apps-hold.socket; do
+    for u in rouge-apps.service rouge-apps-sweep.service rouge-apps.socket rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket rouge-apps-hold.socket; do
       ln -s "../$u" "%{install-root}%{userunitdir}/default.target.wants/$u"
     done
+  # The step starts only where the account has a copy under a kept id, by the
+  # names in its unit: each name of the image's list has its two lines there.
+  - |
+    u=services/apps/units/rouge-apps-sweep.service
+    list=/usr/share/rouge/flatpak/reserved-ids
+    names=$(sed '1d; /^#/d; /^$/d' "$list")
+    [ -n "$names" ] || { echo "no name in $list"; exit 1; }
+    want=$(for n in $names; do
+      printf 'ConditionPathExistsGlob=|%%h/config/flatpak/app/%s.*\nConditionPathExistsGlob=|%%h/config/flatpak/runtime/%s.*\n' "$n" "$n"
+    done)
+    has=$(grep '^ConditionPathExistsGlob=' "$u")
+    [ "$want" = "$has" ] || { printf 'the unit of the step at sign-in does not name the kept ids.\nThe list asks for:\n%s\nThe unit has:\n%s\n' "$want" "$has"; exit 1; }
   # The licence of every crate in the binaries: ours and each vendored one.
   # A crate needs a licence text (LICENSE, LICENCE, COPYING, any case); a
   # NOTICE is installed beside it but is not one.

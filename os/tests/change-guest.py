@@ -247,7 +247,7 @@ def change():
     for x in (a, b):
         ready = x.hears(0, answer="ready")
         need(f"change: {x.name}'s session is told that another person can be brought forward",
-             ready.get("heard") == {"answer": "ready", "people": 1, "others": True} and wait(lambda: connected(x), 5), words(x.log()))
+             ready.get("heard") == {"answer": "ready", "people": 2, "others": True} and wait(lambda: connected(x), 5), words(x.log()))
 
     def asks(who, other):
         """WHO asks for OTHER: where both logs stood, the time, and the number."""

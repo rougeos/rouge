@@ -25,8 +25,10 @@
 # ignores SIGTERM, so that a stop of the scope does not end it before the app
 # (task T2292); 0016, an app's Home is a folder of its own on the disk
 # (os/docs/apps.md, task T2297, decision D448); 0017, the apps that share the
-# network started through a program that a file names (os/person-net); 0019,
-# an app's /tmp is its tmp folder (task T2546, decision D474). Replaces
+# network started through a program that a file names (os/person-net); 0018,
+# an app may ask whether it is the person, after their yes, and do nothing
+# else with polkit (os/docs/flatpak-ceiling.md, task T2530, D475); 0019, an
+# app's /tmp is its tmp folder (task T2546, decision D474). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).

@@ -5,6 +5,7 @@ import json
 import lzma
 import os
 import re
+import shlex
 import shutil
 import tempfile
 import threading
@@ -780,6 +781,31 @@ def g36_menu_reach(v, user, checks, ev):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
 
+def g39_microphone(v, user, checks, ev):
+    """G39: os/tests/microphone-guest.py, in G3's machine after G36."""
+    for name in ("microphone-guest.py", "microphone-orders.lua"):
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), name), f"/run/g3/{name}")
+    _, o = v.run(f"python3 -I /run/g3/microphone-guest.py {user} 2>&1 | tail -1", timeout=400)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(json.dumps(r["seen"])[:12000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+# G24's recording. The app has only what its small test runtime brings
+# (flatpak-repo.sh): the recording comes out of the sandbox through the pipe,
+# and the machine's python3 counts it. pacat says "write() failed: Broken pipe"
+# once head has its bytes and closes the pipe: that is how it ends.
+# The app records for some seconds, and while it does: what it is linked to is
+# written down (sound-graph.py), and a program outside the sandbox records the
+# same source. Where that one hears nothing, the test's own source is silent.
+G24_RECORD = "pacat --record --raw --device=g24-null | head -c 960000"
+G24_OUTSIDE = "pacat --record --raw --device=g24-null | head -c 192000"
+G24_COUNT = r'import sys; d = sys.stdin.buffer.read(); print("recorded=%d\nsound=%d" % (len(d), len(d) - d.count(0)))'
+
+
 def t_session():
     """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
     the TEST image, in a VM with a virtio display (software rendering). A
@@ -831,6 +857,8 @@ def t_session():
             "of it is left, $XDG_RUNTIME_DIR/rouge-gtk-style names gtk-3.0 and gtk-4.0, and the account's two gtk.css hold our part between "
             "its marks; with `off` in a drop-in the switch and both files are gone, and on again they are back; a line of the person's own "
             "after our part is there, once, after an `on` and after an `off`. "
+            "Our colors (T482) are in GTK 4's gtk.css within 10 s of the person's asking for them in ~/config/desktop/appearance.json, "
+            "and gone within 10 s of their taking that back; they are not there before. "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
@@ -919,9 +947,37 @@ except (ValueError, KeyError, TypeError):
               "are registered, one whose id that name begins with included; an app that asks to own it registers "
               "with the desktop that holds it and cannot take its place")
     ev36, checks36 = [], {}
+    title39 = "An app gets nothing from the microphone until the person said yes to that app"
+    crit39 = ("os/tests/microphone-guest.py, as root beside the person's sound servers (task T2299, os/files/microphone). The "
+              "microphone is made up and plays a tone, and what is judged is what was recorded. The image's ceiling has an ask "
+              "line: without one the desktop's dialog does not listen, and nobody would be asked. Two Flatpak apps with the "
+              "sound permission; the person's answers are given to rouge-permissions as the desktop gives them, and to "
+              "rouge-answers as Settings does. Without an answer an app sees one microphone and hears silence, and the question "
+              "about the microphone alone comes with the app's own reason; three looks of a tenth of a second are told each and "
+              "ask nothing. With the yes the same recording has the tone, also one that asks not to be moved, the app sees the "
+              "real microphone alone, and the other app still has none. After a no an app gets no sound and sees no source, is not asked "
+              "about again, and plays. What the computer plays is silence for an app after a yes, after a no and without an "
+              "answer, and asking for it asks the person nothing. Where the computer has no microphone the question comes too. "
+              "When the session manager starts again, a program outside and an app with a yes have the tone again, and one with "
+              "a no does not. While rouge-answers does not come up, an app with a yes, pacat outside a sandbox and playing go "
+              "on. Then a change is announced that it does not say: the rule calls it, the last tone comes within 3 s, and "
+              "playing and pacat outside go on; once it is said the tone is back. A no in Settings ends the sound within 1 s "
+              "(what it was is written down), also of a recording that asks not to be moved, is told as refused for ten seconds, "
+              "and a yes there gives the tone. A connection that was shown the silent microphone keeps it with the yes, loses it "
+              "with a no, and a new one does not see it. pacat and pw-record (which the desktop uses) outside a sandbox hear the "
+              "tone. With one device that both plays and records, apps play with every answer and record with a yes, and a link "
+              "made by hand from it to an app without one is taken down. The rule itself and its plugin hold with made-up events "
+              "too (microphone-orders.lua). With both services masked and the folder of the changes away the sound servers "
+              "start, an app plays and hears nothing, and pacat outside hears the tone; when they are back the yes counts. The "
+              "rule and its plugin wrote no fault, and warned of what was away. Then the rule is covered in the same machine, "
+              "and both apps, one without an answer and one with a no, must hear the tone: else this test shows nothing. The "
+              "sound servers run as the image has them again.")
+    ev39, checks39 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
-              "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
+              "a silent stream plays; a yes to the microphone given before the app's first start is gone after it; with "
+              "the person's yes given then, and still kept, a recording gets the sound that the test feeds into a "
+              "source of its own (without the yes it would be silence, T2299); there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
               "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it. "
               "The output of the machine's sound card (QEMU's, a line out) reads as its kind, not as its chip (T2477). "
@@ -1239,6 +1295,44 @@ except (ValueError, KeyError, TypeError):
                       f"sleep 1 && {mgr} pactl list short sources", timeout=60)
         checks24["the null source is there"] = rc == 0 and "g24-null" in o
         ev24.append(f"--- the sources (rc {rc})\n{o}")
+        # Something to hear in one of that source's two channels (no byte of
+        # it is zero, so about half of what is recorded is not), and the
+        # person's yes to the app, as Settings gives it: without the yes the app
+        # would get as many bytes, all of them silence (T2299, os/files/microphone).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "microphone-guest.py"), "/run/g3/microphone-guest.py")
+        v.run("yes | head -c 6000000 > /run/g3/g24.raw; chmod 644 /run/g3/g24.raw", timeout=60)
+        rc, o = rcrun(f"{mgr} systemd-run --user --collect -q -u g24-sound pw-play --raw --format=s16 --rate=48000 "
+                      "--channels=1 --target=0 -P '{ node.name=g24-sound }' /run/g3/g24.raw && sleep 1 && "
+                      f"{mgr} pw-link g24-sound:output_MONO g24-null:input_FL", timeout=60)
+        ev24.append(f"--- the sound into the source (rc {rc})\n{o}")
+
+        def answers24(method, **parameters):
+            _, out = v.run(f"{U} python3 -I /run/g3/microphone-guest.py call /run/rouge-answers/answers "
+                           f"com.rougeos.Answers.{method} {shlex.quote(json.dumps(parameters))} 2>&1 | tail -1", timeout=60)
+            ev24.append(f"--- {method}: {out.strip()[-600:]}")
+            try:
+                reply = json.loads(out.strip().splitlines()[-1])[1]
+                return None if "error" in reply else reply["parameters"]
+            except (ValueError, IndexError, KeyError, TypeError):
+                return None
+
+        def yes24():
+            revision = (answers24("Read") or {}).get("revision")
+            return answers24("Save", app="org.rouge.Test.Sound", origin="settings",
+                             answers=[{"word": "microphone", "yes": True}], revision=revision) is not None
+
+        def kept24():
+            """What Read says is kept for the app and the microphone."""
+            apps = (answers24("Read", app="org.rouge.Test.Sound") or {}).get("apps") or [{}]
+            return next((w.get("state") for w in apps[0].get("words", []) if w.get("word") == "microphone"), None)
+
+        # An app's first start drops what was said about it before
+        # (os/services/answers/README.md, "The dialog at a start": "Another
+        # install than the one kept is another app, and so is the first one:
+        # what was said before is dropped in the same save."). A yes given
+        # before it is tried here; the test's own is given after it, when a
+        # person can give one in Settings. The next step is that first start.
+        is_early = yes24()
         # The machine has a beeper and the kernel a driver that makes a sound
         # card of it (T1828).
         _, o = v.run("ls -d /sys/devices/platform/pcspkr; grep -c '/snd-pcsp' /usr/lib/modules/$(uname -r)/modules.dep; "
@@ -1251,9 +1345,31 @@ except (ValueError, KeyError, TypeError):
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
         got = dict(l.split("=", 1) for l in o.splitlines() if "=" in l and not l.startswith("rc="))
         ev24.append(f"--- inside the app (rc {rc})\n{o}")
+        checks24["a yes given before the app's first start does not count"] = is_early and kept24() == "unanswered"
+        is_yes = yes24()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-graph.py"), "/run/g3/sound-graph.py")
+        checks24["the person's yes is kept right before the recording"] = is_yes and kept24() == "yes"
+        rc, o = rcrun(f"timeout 60 {U} flatpak run --command=bash org.rouge.Test.Sound -c '{G24_RECORD}' "
+                      f"| python3 -I -c '{G24_COUNT}' > /run/g3/g24.app & sleep 3; "
+                      f"{mgr} pw-dump -r /run/user/{uid}/pipewire-0-manager | python3 -I /run/g3/sound-graph.py; "
+                      f"timeout 20 {U} sh -c '{G24_OUTSIDE}' | python3 -I -c '{G24_COUNT}' | sed s/^/outside-/; "
+                      "wait; cat /run/g3/g24.app", timeout=120, lines=30)
+        got |= dict(l.split("=", 1) for l in o.splitlines() if l.startswith(("recorded=", "sound=", "outside-sound=")))
+        ev24.append(f"--- the app's recording, what hears what, and the same source outside (rc {rc})\n{o}")
+        _, o = v.run(f"journalctl _UID={uid} -b -o short-monotonic --no-pager -t wireplumber "
+                     "| grep -aE 'rouge-microphone|rouge-local-call|CRITICAL|traceback' | tail -12 | cut -c1-300", timeout=60)
+        ev24.append(f"--- what the microphone's rule said\n{o}")
         checks24["the server answers the app"] = got.get("info") == "0"
         checks24["the app plays"] = got.get("play") == "0"
-        checks24["the app records"] = got.get("recorded", "").strip() == "19200"
+        heard, outside = (got.get(k, "").strip() for k in ("sound", "outside-sound"))
+        if outside.isdigit() and int(outside) > 48000:
+            checks24["with the person's yes the app records the source's sound"] = (
+                is_yes and got.get("recorded", "").strip() == "960000" and heard.isdigit() and int(heard) > 240000)
+        else:
+            checks24["the test's source is silent: nothing is said of the app's recording"] = False
+        # The tests after this one begin without the yes.
+        answers24("Forget", app="org.rouge.Test.Sound")
+        v.run(f"{mgr} systemctl --user stop g24-sound", timeout=60)
         checks24["the app has no device folder"] = got.get("devices") == "no"
         checks24["the app is refused a module"] = got.get("load", "0") != "0" and "denied" in got.get("answer", "").lower()
         rc, o = rcrun(f"{mgr} pactl load-module module-null-sink sink_name=g24-host; echo load=$?; "
@@ -1265,6 +1381,8 @@ except (ValueError, KeyError, TypeError):
         # G32, beside the same sound servers.
         g32_portal_connections(v, user, checks32, ev32)
         g36_menu_reach(v, user, checks36, ev36)
+        # G39, the same: the microphone and the person's answers.
+        g39_microphone(v, user, checks39, ev39)
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
@@ -1398,7 +1516,7 @@ except (ValueError, KeyError, TypeError):
                 return dict(re.findall(r"^(\w+)=(.*?) *$", o, re.M))
             program = "/usr/libexec/rouge-portal/rouge-gtk-style"
             none = {"own3": "0,0", "own4": "0,0"}
-            run = {"state": "active exited success", "procs": "0"}
+            run = {"state": "inactive dead success", "procs": "0"}
             on = {**run, "does": f"{program} on", "switch": "gtk-3.0 gtk-4.0", "css3": "3", "css4": "3",
                   "file3": "yes", "file4": "yes", **none}
             off = {**run, "does": f"{program} off", "switch": "none", "css3": "0", "css4": "0",
@@ -1424,6 +1542,20 @@ except (ValueError, KeyError, TypeError):
             checks["a line of the person's own after our part is there, once, after an on and after an off"] = (
                 read[3:] == [on_own, off_own, on_own])
             ev.append(f"--- the larger text of GTK apps: as shipped, off, on; then with the person's line: on, off, on: {json.dumps(read)}")
+
+            # Our colors in the apps built on libadwaita (T482): the .path unit
+            # has the file written again at each change of the person's own.
+            lines = f"$(grep -c '@define-color window_bg_color' {styles}/gtk-4.0/gtk.css)"
+
+            def lines_once(more, awaited):
+                v.run(f"{U} sh -c 'printf \"{{\\\"colorScheme\\\":\\\"dark\\\"{more}}}\" > ~/config/desktop/.new && "
+                      "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
+                _, o = v.run(f"for n in $(seq 50); do c={lines}; [ \"$c\" = {awaited} ] && break; sleep 0.2; done; echo $c", timeout=60)
+                return o.strip()
+            # One line for light and one for dark. Then all is as it was.
+            told = [v.run(f"echo {lines}")[1].strip(), lines_once(',\\"isColoringOtherApps\\":true', 2), lines_once("", 0)]
+            checks["our colors are in GTK 4's style file soon after the person asks for them, and gone soon after they do not"] = told == ["0", "2", "0"]
+            ev.append(f"--- our colors for libadwaita, lines in gtk-4.0/gtk.css: before, asked for, taken back: {told}")
 
         # G4: what else the session has, recorded for spec 34's list.
         _, have = v.run(
@@ -1816,7 +1948,9 @@ except (ValueError, KeyError, TypeError):
     record("G32", title32, crit32, ok32, f"checks: {checks32}\n" + "\n".join(ev32))
     ok36 = verdict(checks36, lost and len(checks36) < 11) if lost else all(checks36.values()) and len(checks36) == 11
     record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
-    ok24 = verdict(checks24, lost and len(checks24) < 12) if lost else all(checks24.values()) and len(checks24) == 12
+    ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
+    record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
+    ok24 = verdict(checks24, lost and len(checks24) < 14) if lost else all(checks24.values()) and len(checks24) == 14
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
@@ -2269,7 +2403,9 @@ def t_external_disks():
             "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
             "a question that a disk does not know, asked while nothing is written, changes nothing where the disk has no memory of its own; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
-            "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
+            "After a sign-out the disk is closed and the next person can open it. Two people can have one volume open, each in a folder "
+            "that the other does not get into, with every file their own; what one of them holds keeps the disk from being ejected, and the answer names who; the eject of one is told to both; "
+            "one can sign out and come back while the other goes on; and when the disk is pulled out, both folders go. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
             "While an app runs that was given such a file (a scope with Flatpak's name stands in for it), the portal's "
             "holds.json names the volume and the app, the person's alone to read, and names nothing once it has ended. "
@@ -2362,6 +2498,7 @@ def t_external_disks():
         g("with-files")
         g("card")
         g("unit")
+        g("unit-views")
         plug("two")
         for case in ("two", "busy", "let-go"):
             g(case)
@@ -2444,6 +2581,11 @@ def t_external_disks():
         g("handed-back")
         g("behind")
         v.unplug("two")
+        # Pulled out while two people have it open.
+        plug("two")
+        g("shared")
+        v.unplug("two")
+        g("shared-pulled")
         # Pulled out during the eject; the service ended during it.
         plug("two", write_rate=slow)
         g("cut")
@@ -2457,6 +2599,10 @@ def t_external_disks():
         g("signout")
         v.unplug("two", write_rate=slow)
         g("setup-again")
+        # One of two signs out, the other one goes on, and the first one is back.
+        plug("two")
+        g("shared-left")
+        v.unplug("two")
         # Each text file, and what the service's user may do at all.
         plug("a")
         g("rights")
@@ -2579,8 +2725,25 @@ def t_external_disks():
         "holds-file": "ann:600 the volume, for the app", "holds-ended": "nothing held",
         "handed-with": off, "handed-back-old": r"ended: .*", "handed-back-new": r"reads: .*", "handed-back-old-still": r"ended: .*",
         # Who is at the screen.
-        "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+, not_safe; used by ann", "behind-file": used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
-        "behind-front-open": r"Refused in_use .*", "behind-front-eject": r"Refused in_use .*", "behind-open": r"Refused behind .*", "behind-eject": off,
+        "locked-open": r"Refused locked .*", "behind-file-front": used + r"also open for ann; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "behind-file": used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "behind-open": r"Refused behind .*",
+        # Two people at one disk: each has a folder of their own, and one eject is for both.
+        "views-socket": "root 711 / rouge-disks 600", "views-person": "no answer: Permission denied", "views-root": "no answer.*", "views-other-unit": "no answer.*",
+        "views-refused": "2", "views-rights": "cap_setgid cap_setuid cap_sys_admin; user", "views-exposure": r".* \d\.\d \S+.*",
+        "shared-open": r"ok /run/media/bob/[0-9a-f]{8}-\d+-p2-v\d+ \(.*", "shared-again": "True",
+        "shared-file-front": used + r"also open for ann; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "shared-file": used + r"also open for bob; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open", "shared-folder": "as udisks makes ann's",
+        "shared-bob": "0: TWO01-2 / bob:bob / bob:bob", "shared-ann": "0: of bob / ann:ann / ann:ann", "shared-both": "0: of bob / of ann",
+        "shared-apart-ann": r"[12]: .*Permission denied.*", "shared-apart-bob": r"[12]: .*Permission denied.*", "shared-run": r"126: .*Permission denied",
+        "shared-busy": r"NotEjected busy p2 held by ann .*", "shared-busy-file": r"busy p2, asked by person, power -; " + used + r"also open for ann; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
+        "shared-busy-ann": r"busy p2, asked by person \(bob\), power -; " + used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open", "shared-other": "True",
+        "shared-eject": off, "shared-eject-file": done, "shared-eject-gone": "gone", "shared-eject-ann": r"done, asked by person \(bob\), power off; not listed",
+        "both-open-ann": r"ok /run/media/ann/\S+ \(.*", "both-open-bob": r"ok /run/media/bob/\S+-v\d+ \(.*", "both-open": "1",
+        **{f"both-pulled-{x}": "not listed; was open True, was writing not_known, during a sleep False" for x in ("ann", "bob")},
+        "both-pulled-views": "gone", "both-pulled-holder": "still there",
+        "left-open-ann": r"ok /run/media/ann/\S+-p2-\d+ \(.*", "left-open-bob": r"ok /run/media/bob/\S+-v\d+ \(.*", "left-write": "0: saved", "left-signout": "0",
+        "left-closed": "gone; " + used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open", "left-goes-on": "0: of bob / saved",
+        "left-back": r"ok /run/media/ann/\S+-v\d+ \(.*", "left-reads": "0: of bob / more / ann", "left-eject": off, "left-eject-file": done, "left-eject-gone": "gone",
         "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + safe + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
         "signout-file": "gone", "signout-data": r"60 of 60 MB whole.*", "signout-bob-eject": off,
         # Each text file, with it and without it.
@@ -2613,9 +2776,9 @@ def t_external_disks():
         "card-together": "no end and not_safe, then done and safe",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
-                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
+                                                   ("plain", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": r"failed, asked by person, power -; " + unsure + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "killed-anew-eject-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
-        "end-unit": "active, started again 4 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+        "end-unit": "active, started again 4 times", "end-views": "0 running, 0 failed", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]

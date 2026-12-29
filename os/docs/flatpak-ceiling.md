@@ -119,7 +119,7 @@ refused). `flatpak info --show-permissions` prints the same line.
 | `portal` | an interface name of the desktop portal (`org.freedesktop.portal.FileChooser`) | which of `org.freedesktop.portal.Desktop`'s interfaces the app may call |
 | `portal-service` | a portal's own bus name (`org.freedesktop.portal.Documents`, `org.freedesktop.portal.Flatpak`) | which other portal services the app may call |
 | `run` | `devel`, `runtime` | `flatpak run --devel`; a runtime other than the app's own |
-| `ask` | `files`, `notifications`, in the image's ceiling only, no `OPEN-ANY` | caps nothing: the person is asked about it at an app's first start |
+| `ask` | `files`, `notifications`, `reauthentication`, in the image's ceiling only, no `OPEN-ANY` | caps nothing: the person is asked about it at an app's first start |
 
 How each is applied:
 
@@ -295,8 +295,8 @@ other. The TEST image has neither: no `#open` block since
 [D451](../../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md),
 and no `#yes` block since it asks.
 
-**A product image must ask.** Its ceiling has the lines `ask files` and
-`ask notifications`, or the lint refuses it: without them our Flatpak asks
+**A product image must ask.** Its ceiling has the lines `ask files`,
+`ask notifications` and `ask reauthentication`, or the lint refuses it: without them our Flatpak asks
 nobody, and an app that needs files starts without them. On any image the
 lint refuses `ask files` beside a line that gives `~/user`, a part of it,
 the home or `host`: that would be given before the answer.
@@ -332,8 +332,12 @@ socket is never given.
   KVM, Bluetooth, raw USB, smart cards, `--devel` and other runtimes.
   The sound permission gives the sandbox the sound server's socket and no
   device files (patch 0010; ALSA programs go through the server by the
-  runtime's default), and through it an app plays and records; the server
-  loads no module for a program (`os/files/sound/`; T1740, G24).
+  runtime's default), and through it an app plays; the server
+  loads no module for a program (`os/files/sound/`; T1740, G24). It records
+  from the microphone only after the person's yes to that app: a rule beside
+  the sound server ([os/files/microphone](../files/microphone/README.md);
+  T2299, G39), in the TEST/dev image so far. The app gets a socket of its own
+  for it, `pulse/apps`, where the image has one (patch 0010 too).
 - **The two style files** (D235, T761, T1188), on the owner's word:
   `filesystem xdg-config/gtk-4.0/gtk.css:ro` and
   `filesystem xdg-config/gtk-3.0/gtk.css:ro`, in the ceiling and in the
@@ -477,15 +481,54 @@ comes by itself, or comes back after the desktop's program ended, gets the
 keyboard when it is pressed. So a Return that the person was typing elsewhere
 does not open an app by accident.
 
-**The two words, and what an app declares for them:**
+**The words of the first dialog, and what an app declares for them:**
 
 | Word | The app's package has | A yes gives |
 | --- | --- | --- |
 | `files` | `host`, `home`, a folder of the person's that is not hidden, one of the `xdg-` user folders, `/home`, `/media`, `/run/media` or `/mnt` | `filesystem ~/user`, to read and write |
 | `notifications` | `talk` or `own` for `org.freedesktop.Notifications` | nothing here: whoever shows notices reads the answer at each one |
+| `reauthentication` | `talk` or `own` for `org.freedesktop.PolicyKit1` on the system bus | the right to ask polkit, and no more ([below](#whether-it-is-you)) |
 
 Only the package counts, never an override or the command line. A yes to
 something that the app does not declare gives nothing.
+
+Another word, `microphone`, is kept with them and is no part of a start yet:
+Flatpak does not send it. The person is asked about it alone, once the app
+wants to record.
+
+### Whether it is you
+
+An app, such as a password manager, can ask the computer whether the person
+at the screen is who they say (D475, task T2530, patch `0018`). Its package
+declares that it talks to polkit:
+
+    [System Bus Policy]
+    org.freedesktop.PolicyKit1=talk
+
+- **The switch** starts on for every app, also one that nobody confirmed. An
+  update that declares it for the first time asks again, with that line.
+- **After a yes** the app's system bus proxy lets it call, on
+  `/org/freedesktop/PolicyKit1/Authority` alone: `CheckAuthorization`,
+  `CancelCheckAuthorization`, `EnumerateActions`, and the two calls that read
+  properties. Registering an agent, listing or ending kept authorizations and
+  everything else of polkit's is refused by the proxy.
+- **The proxy cannot look at a call's arguments.** The app may name any
+  action and any subject that polkit takes from an ordinary caller. An action
+  that polkit allows without a password answers yes. For every other one the
+  answer depends on who puts the password question, which is not built: it is
+  to answer only the names of [the list](apps.md#asking-whether-it-is-you).
+- **After a no** the app gets no name of polkit's. An app that declares
+  nothing else on the system bus then has no system bus at all. A grant file
+  or an override cannot give more than the ceiling: the lint refuses a
+  ceiling that gives polkit beside this `ask` line.
+- **An override** that takes the name away (`--system-no-talk-name`) also
+  takes away what a yes gives.
+- **A running app keeps what it started with.** The proxy's rules are made at
+  the start and cannot be changed. A no or a yes in Settings counts from the
+  app's next start, as for `files`.
+- **No ceiling of a shipped image has the line yet.** The first dialog must
+  know the word first: one that does not leaves it out of its answer, and
+  that is kept as a no.
 
 **Without an `ask` line** Flatpak asks neither service, and an app starts as
 if the patch were not there. A grant file with an `ask` line is refused, like

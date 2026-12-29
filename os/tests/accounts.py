@@ -18,7 +18,7 @@ Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20,
 F14 and F31, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
-answer: RP1 to RP8, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
+answer: RP1 to RP9, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), SP (only the system's programs outside a
@@ -444,6 +444,8 @@ def part_o():
            ok, json.dumps(p)[:800] + "\n" + slots + "\n" + a_on + "\n" + a_off + "\n" + a_last)
 
     r = b.ag("stopanswers", "u2", timeout=900)["result"]
+    opening = {k: r.pop(k) for k in ("held_opening", "left_while_held", "all_out_opening", "stop_waits_for_it", "opening_answer",
+                                     "left_after", "stop_opening")}
     ok = (r["held"] and r["stop_waits"] and r["answered"][0] is True and ["signout", True] in r["end_lines"]
           and r["stop"].get("rc") == 0 and r["held_for_good"] and r["unanswered"]
           and r["stop_bounded"].get("rc") == 0 and 2 <= r["stop_bounded"]["s"] < 10)
@@ -462,6 +464,17 @@ def part_o():
            "the hold let go: the sign-in is refused Busy before its folder is opened, and at the end no folder of the "
            "account is mounted and no mapping of it is left",
            ok, json.dumps(r, indent=1))
+
+    # Done, or refused because its resize was told to end: both are answers.
+    signed_in, answer = opening["opening_answer"]
+    how = "done" if signed_in else "refused by the stop" if refused_by_the_stop(answer) else "neither done nor refused by the stop"
+    ok = (opening["held_opening"] and all(opening["left_while_held"]) and opening["all_out_opening"] and opening["stop_waits_for_it"]
+          and not how.startswith("neither") and opening["stop_opening"].get("rc") == 0 and opening["left_after"] == [[], []])
+    record("O37", "The service's stop waits for a sign-in that is opening its folder, and closes it (T2455)",
+           "a sign-in held with its volume open and mounted, let go 5 s after the stop has begun to sign everyone out, which "
+           "is longer than the 2 s that O34 judges: the stop is still waiting then, the sign-in is answered (done, or refused "
+           "Busy by the stop), the stop ends with 0, and no mapping of the folder and no mount of it is left",
+           ok, f"the sign-in was {how}\n" + json.dumps(opening, indent=1))
 
     b.poweroff()
     b.boot()
@@ -2021,7 +2034,7 @@ TABLE = [
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first
     # start (not measured on a runner yet).
     stressed("P-kill", functools.partial(part_p, "kill"), "short-3"),
-    Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 8)),
+    Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 9)),
     stressed("A", part_a, "short-3"),
     # 400 s and 160 s.
     stressed("B-power", functools.partial(part_b, "power"), "short-4"),

@@ -54,6 +54,7 @@
 use crate::check::ended;
 use crate::greet;
 use crate::own;
+use crate::question;
 use crate::turns::hung_up;
 use crate::util;
 use serde_json::json;
@@ -62,7 +63,7 @@ use std::net::Shutdown;
 use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 /// The longest a line waits for its connection to take it, where changes are made.
@@ -117,7 +118,7 @@ impl Out {
     }
 
     /// The other end has closed, or the leader has ended. Waits for no writer.
-    fn gone(&self) -> bool {
+    pub fn gone(&self) -> bool {
         ended(self.leader.as_raw_fd()) || hung_up(self.watched.as_raw_fd())
     }
 
@@ -324,13 +325,37 @@ struct Running {
 }
 
 #[derive(Default)]
-struct State {
+pub struct State {
     spoke: Vec<Spoke>,
     /// The sessions whose `change` is being looked at or made: one each.
     pending: Vec<String>,
     running: Option<Running>,
-    /// The highest number given to a change.
+    /// The highest number given to a change or a question.
     last: u64,
+    /// The question for an administrator's password (question.rs): never beside a
+    /// change.
+    pub asked: question::Asked,
+}
+
+impl State {
+    pub fn next_number(&mut self) -> u64 {
+        self.last = since_start().max(self.last + 1);
+        self.last
+    }
+
+    pub fn is_changing(&self) -> bool {
+        self.running.is_some()
+    }
+
+    /// Whether `out` has said `people` and no other connection has its place.
+    pub fn is_connected(&self, out: &Arc<Out>) -> bool {
+        self.spoke.iter().any(|s| Arc::ptr_eq(&s.out, out))
+    }
+
+    /// The connection of `whose` that can be put a question.
+    pub fn takes_questions(&self, whose: impl Fn(&Spoke) -> bool) -> Option<Arc<Out>> {
+        self.spoke.iter().find(|s| whose(s) && s.version >= question::VERSION && !s.out.gone()).map(|s| s.out.clone())
+    }
 }
 
 /// The sessions whose compositors can be said words to. Its lock is never held
@@ -338,6 +363,8 @@ struct State {
 #[derive(Default)]
 pub struct Sessions {
     state: Mutex<State>,
+    /// Something is new with the question.
+    pub news: Condvar,
     /// None: the image makes no changes between people.
     changes: Option<Changes>,
 }
@@ -377,7 +404,7 @@ fn since_start() -> u64 {
 impl Sessions {
     /// Where changes between people are made.
     pub fn making_changes(screens: impl Screens + 'static, limits: Limits, turn: &'static Mutex<()>) -> Sessions {
-        Sessions { state: Default::default(), changes: Some(Changes { screens: Box::new(screens), limits, turn }) }
+        Sessions { state: Default::default(), news: Condvar::new(), changes: Some(Changes { screens: Box::new(screens), limits, turn }) }
     }
 
     /// The image's own switch: `ROUGE_BETWEEN_PEOPLE=on` in the service's unit.
@@ -388,11 +415,17 @@ impl Sessions {
         }
     }
 
+    /// The service's own.
+    pub fn shared() -> &'static Arc<Sessions> {
+        static ALL: OnceLock<Arc<Sessions>> = OnceLock::new();
+        ALL.get_or_init(|| Arc::new(Sessions::of_the_image()))
+    }
+
     pub fn makes_changes(&self) -> bool {
         self.changes.is_some()
     }
 
-    fn state(&self) -> MutexGuard<'_, State> {
+    pub fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -451,15 +484,15 @@ impl Sessions {
     }
 
     /// A change that brings the session `to` forward begins. None while another
-    /// runs.
+    /// runs. A question that stands ends.
     pub fn begin(&self, to: &str) -> Option<Making<'_>> {
         let mut state = self.state();
         if state.running.is_some() {
             return None;
         }
-        state.last = since_start().max(state.last + 1);
-        let (change, heard) = (state.last, Arc::new(Answers::default()));
+        let (change, heard) = (state.next_number(), Arc::new(Answers::default()));
         state.running = Some(Running { change, to: to.into(), heard: heard.clone() });
+        question::gives_way(state, &self.news);
         Some(Making { sessions: self, change, heard })
     }
 
@@ -1280,7 +1313,7 @@ mod tests {
             lines.read_line(&mut line).unwrap();
             serde_json::from_str::<Value>(&line).unwrap()
         };
-        assert_eq!(hears(), json!({"answer": "ready", "people": 1, "others": true}));
+        assert_eq!(hears(), json!({"answer": "ready", "people": 2, "others": true}));
         (&near).write_all(b"{\"op\":\"people\",\"version\":1,\"shown\":true}\n{\"op\":\"change\",\"user\":\"tom\"}\n").unwrap();
         let n = hears()["change"].as_u64().unwrap();
         assert_eq!(tom.hears(), json!({"say": "get_ready", "change": n, "picked": true}));

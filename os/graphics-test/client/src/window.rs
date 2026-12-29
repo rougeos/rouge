@@ -41,6 +41,8 @@ pub struct State {
     /// The preferred scale, in 120ths (120 = 1.0).
     pub scale120: u32,
     pub frame_done: bool,
+    /// The size the compositor asked of the toplevel, 0 where it asked none.
+    pub asked: (u32, u32),
     /// Buffers the compositor has released, by index (shm mode).
     pub released: Vec<bool>,
 }
@@ -91,8 +93,13 @@ impl Window {
         let toplevel = xdg.get_toplevel(&qh, ());
         toplevel.set_title(format!("rouge-gfx-client {}", args.mode));
         toplevel.set_app_id(format!("rouge-gfx-{}", args.mode));
-        toplevel.set_min_size(args.width as i32, args.height as i32);
-        toplevel.set_max_size(args.width as i32, args.height as i32);
+        // `still` fills the screen: its size is the compositor's to say.
+        if args.mode == "still" {
+            toplevel.set_fullscreen(None);
+        } else {
+            toplevel.set_min_size(args.width as i32, args.height as i32);
+            toplevel.set_max_size(args.width as i32, args.height as i32);
+        }
         // The token a launcher starts an app with, presented with the first
         // window before it has a picture, as a toolkit does (T1397).
         if args.activates {
@@ -118,6 +125,13 @@ impl Window {
         };
         while !win.state.configured {
             win.queue.blocking_dispatch(&mut win.state).map_err(|e| format!("dispatch: {e}"))?;
+        }
+        let (w, h) = win.state.asked;
+        if args.mode == "still" && w > 0 && h > 0 {
+            win.logical = (w, h);
+            if let Some(vp) = &win.viewport {
+                vp.set_destination(w as i32, h as i32);
+            }
         }
         Ok(win)
     }
@@ -199,8 +213,10 @@ impl Dispatch<XdgSurface, ()> for State {
 
 impl Dispatch<XdgToplevel, ()> for State {
     fn event(st: &mut Self, _: &XdgToplevel, ev: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let xdg_toplevel::Event::Close = ev {
-            st.closed = true;
+        match ev {
+            xdg_toplevel::Event::Close => st.closed = true,
+            xdg_toplevel::Event::Configure { width, height, .. } => st.asked = (width.max(0) as u32, height.max(0) as u32),
+            _ => {}
         }
     }
 }

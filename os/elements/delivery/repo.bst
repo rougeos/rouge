@@ -14,9 +14,10 @@
 #                does not have it, and the tests' stand-in for the Platform
 #                needs it (T1017)
 #
-# Written by the image's own Flatpak. The commits' time is fixed, so that the
-# same files give the same commits; publishing commits them again with the
-# time of the publication.
+# Written by the image's own Flatpak. The commits' time is `app-date`
+# (include/delivery.yml), so that the same files give the same commits and the
+# step at sign-in can tell which of two copies is newer; publishing commits
+# them again with the time of the publication.
 # License texts: none. It enters no image (a test of the delivery).
 kind: manual
 
@@ -37,6 +38,9 @@ build-depends:
 - filename: delivery/files-trial.bst
   config:
     location: /delivery/tests/files-trial
+
+(@):
+- include/delivery.yml
 
 variables:
   strip-binaries: ''
@@ -61,7 +65,7 @@ config:
       # The icon check's own sandbox cannot start inside the build's.
       # --files: a runtime's are looked for in usr/ otherwise.
       PATH="$PWD/bin:$PATH" flatpak build-export --disable-sandbox --no-update-summary --arch=%{arch} --files=files \
-        --timestamp=2011-11-11T11:11:11Z --subject="as built" "$1" "$2" "$(cat "$2/branch")"
+        --timestamp=%{app-date} --subject="as built" "$1" "$2" "$(cat "$2/branch")"
     }
     for d in /delivery/framework /delivery/apps/*; do export_to repo "$d"; done
     for d in /delivery/tests/*; do export_to tests "$d"; done

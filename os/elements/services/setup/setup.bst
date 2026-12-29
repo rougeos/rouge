@@ -1,7 +1,7 @@
-# rouge-setup, the setup screens (task T1561): their user and, for now, a
-# placeholder for them. The installer's stick starts it (test/install.bst,
-# whose rouge-stick.target wants it); the installer's own service runs as
-# root and is not part of this. In the TEST/dev image only
+# rouge-setup, the setup screens (task T1561): their user and the units that
+# show them. The installer's stick starts its own (T2512; test/install.bst,
+# whose rouge-stick.target wants it); the installer's service runs as root
+# and is not part of this. In the TEST/dev image only
 # (os/files/product-absent).
 # The first start's setup (task T1757) is its other unit; what that unit may
 # do, and what root does around it, is the base's (rouge/setup-rights.bst).

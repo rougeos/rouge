@@ -6,6 +6,7 @@
 //! a cancellable: see worker.rs.
 //! The declarations are Flatpak 1.18.6's (`common/flatpak-*.h`).
 
+use crate::permissions::METADATA_MAX;
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::os::unix::ffi::OsStrExt;
@@ -52,7 +53,6 @@ mod ffi {
         pub fn g_quark_to_string(q: u32) -> Text;
         pub fn g_ptr_array_unref(a: *mut GPtrArray);
         pub fn g_bytes_get_data(b: *mut c_void, size: *mut usize) -> *const c_void;
-        pub fn g_bytes_unref(b: *mut c_void);
         pub fn g_strfreev(texts: Texts);
         pub fn g_set_printerr_handler(f: Option<Print>) -> Option<Print>;
         pub fn g_set_print_handler(f: Option<Print>) -> Option<Print>;
@@ -73,6 +73,7 @@ mod ffi {
         pub fn g_key_file_load_from_data(f: File, data: Text, size: usize, flags: c_int, e: Failure) -> c_int;
         pub fn g_key_file_get_groups(f: File, n: *mut usize) -> Texts;
         pub fn g_key_file_get_keys(f: File, group: Text, n: *mut usize, e: Failure) -> Texts;
+        pub fn g_key_file_get_string(f: File, group: Text, key: Text, e: Failure) -> *mut c_char;
         pub fn g_key_file_get_value(f: File, group: Text, key: Text, e: Failure) -> *mut c_char;
         pub fn g_key_file_get_string_list(f: File, group: Text, key: Text, n: *mut usize, e: Failure) -> Texts;
         pub fn g_key_file_set_value(f: File, group: Text, key: Text, value: Text);
@@ -134,7 +135,7 @@ mod ffi {
         pub fn flatpak_installed_ref_get_is_current(r: Object) -> c_int;
         pub fn flatpak_installed_ref_get_appdata_name(r: Object) -> Text;
         pub fn flatpak_installed_ref_get_appdata_version(r: Object) -> Text;
-        pub fn flatpak_installed_ref_load_metadata(r: Object, c: Object, e: Failure) -> *mut c_void;
+        pub fn flatpak_installed_ref_get_deploy_dir(r: Object) -> Text;
         pub fn flatpak_remote_ref_get_installed_size(r: Object) -> u64;
         pub fn flatpak_remote_ref_get_download_size(r: Object) -> u64;
         pub fn flatpak_remote_ref_get_metadata(r: Object) -> *mut c_void;
@@ -149,6 +150,7 @@ mod ffi {
         pub fn flatpak_transaction_set_no_pull(t: Object, is_on: c_int);
         pub fn flatpak_transaction_set_disable_prune(t: Object, is_on: c_int);
         pub fn flatpak_transaction_set_disable_auto_pin(t: Object, is_on: c_int);
+        pub fn flatpak_transaction_set_disable_dependencies(t: Object, is_on: c_int);
         pub fn flatpak_transaction_set_disable_related(t: Object, is_on: c_int);
         pub fn flatpak_transaction_add_dependency_source(t: Object, i: Object);
         pub fn flatpak_transaction_add_install(t: Object, remote: Text, r: Text, paths: *const Text, e: Failure) -> c_int;
@@ -409,15 +411,16 @@ impl Installed {
         (its.kind, of.kind, &its.arch, &its.branch, &self.source) == (Kind::Runtime, Kind::App, &of.arch, &of.branch, &app.source) && its.id.strip_suffix(TRANSLATION) == Some(&of.id)
     }
 
-    /// The app's own file of what it is and asks for, of this very build.
+    /// The app's own file of what it is and asks for, of this very build. Read
+    /// here, since the library reads the whole of it: of one that is too long
+    /// there is a byte more than METADATA_MAX.
     pub fn metadata(&self) -> Result<Vec<u8>, Error> {
-        // SAFETY: a live FlatpakInstalledRef; the GBytes is ours, freed once.
-        unsafe {
-            let b = call(|e| ffi::flatpak_installed_ref_load_metadata(self.object.ptr(), null_mut(), e))?;
-            let metadata = bytes(b.as_ptr());
-            ffi::g_bytes_unref(b.as_ptr());
-            Ok(metadata)
-        }
+        use std::io::Read;
+        // SAFETY: a live FlatpakInstalledRef; the text is its own.
+        let folder = unsafe { text(ffi::flatpak_installed_ref_get_deploy_dir(self.object.ptr())) }.unwrap_or_default();
+        let mut metadata = Vec::new();
+        let read = std::fs::File::open(Path::new(&folder).join("metadata")).and_then(|f| f.take(METADATA_MAX as u64 + 1).read_to_end(&mut metadata));
+        read.map(|_| metadata).map_err(|e| Error { domain: "metadata".into(), code: e.raw_os_error().unwrap_or_default(), message: e.to_string() })
     }
 }
 
@@ -847,6 +850,17 @@ impl Transaction {
         did(|e| unsafe { ffi::flatpak_transaction_add_update(self.0.ptr(), piece.as_ptr(), list, null(), e) })
     }
 
+    /// For a removal that takes what it is told and no more, and frees the
+    /// room: no runtime that it leaves unused goes with it, and Flatpak itself
+    /// drops the refs and prunes.
+    pub fn for_older_copies(&self) {
+        // SAFETY: a live transaction.
+        unsafe {
+            ffi::flatpak_transaction_set_disable_dependencies(self.0.ptr(), 1);
+            ffi::flatpak_transaction_set_disable_prune(self.0.ptr(), 0);
+        }
+    }
+
     pub fn remove(&self, piece: &str) -> Result<(), Error> {
         let piece = name(piece);
         did(|e| unsafe { ffi::flatpak_transaction_add_uninstall(self.0.ptr(), piece.as_ptr(), e) })
@@ -975,9 +989,20 @@ impl KeyFile {
     }
 
     pub fn read(data: &[u8]) -> Result<KeyFile, Error> {
+        KeyFile::load(data, 0)
+    }
+
+    /// With the lines of every language: else only those of this program's own
+    /// are there.
+    pub fn with_translations(data: &[u8]) -> Result<KeyFile, Error> {
+        const G_KEY_FILE_KEEP_TRANSLATIONS: c_int = 1 << 1;
+        KeyFile::load(data, G_KEY_FILE_KEEP_TRANSLATIONS)
+    }
+
+    fn load(data: &[u8], flags: c_int) -> Result<KeyFile, Error> {
         let file = KeyFile::new();
         // SAFETY: the bytes live through the call, which reads `len` of them.
-        did(|e| unsafe { ffi::g_key_file_load_from_data(file.0.as_ptr(), data.as_ptr().cast(), data.len(), 0, e) })?;
+        did(|e| unsafe { ffi::g_key_file_load_from_data(file.0.as_ptr(), data.as_ptr().cast(), data.len(), flags, e) })?;
         Ok(file)
     }
 
@@ -1009,6 +1034,13 @@ impl KeyFile {
     pub fn value(&self, group: &str, key: &str) -> Result<String, Error> {
         let (group, key) = (name(group), name(key));
         let value = call(|e| unsafe { ffi::g_key_file_get_value(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), e) })?;
+        Ok(unsafe { taken(value.as_ptr()) }.unwrap_or_default())
+    }
+
+    /// A key's value as the text it is, its escapes read.
+    pub fn text(&self, group: &str, key: &str) -> Result<String, Error> {
+        let (group, key) = (name(group), name(key));
+        let value = call(|e| unsafe { ffi::g_key_file_get_string(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), e) })?;
         Ok(unsafe { taken(value.as_ptr()) }.unwrap_or_default())
     }
 

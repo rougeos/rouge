@@ -11,6 +11,9 @@ After=systemd-boot-update.service
 # Nothing waits for it: it waits itself until this start is good.
 Type=exec
 ExecStart=/usr/bin/rouge-update keys
+# A start-up partition that another system shares is opened for the loader
+# (T1619): it is shut again if this is killed meanwhile.
+ExecStopPost=/usr/libexec/rouge/shared-efi close
 # One more group of calls is refused (os/docs/service.md, task T1228).
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM
