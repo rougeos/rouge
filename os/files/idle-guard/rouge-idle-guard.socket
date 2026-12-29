@@ -7,9 +7,7 @@ Description=Idle sleep guard (socket)
 [Socket]
 ListenStream=/run/rouge-idle-guard/socket
 SocketMode=0666
-# The same socket, under the name of its second interface
-# (com.rougeos.StartChoice, T2351).
-Symlinks=/run/rouge-start-choice/socket
+FileDescriptorName=sleep
 DirectoryMode=0755
 Accept=no
 # A start that fails costs one try for each caller, and never stops the

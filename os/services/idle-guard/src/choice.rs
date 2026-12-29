@@ -10,9 +10,11 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Map, Value, json};
 
 use crate::varlink::Answer;
 
@@ -23,6 +25,8 @@ const BLOCK: &str = "/sys/class/block";
 const UDEV: &str = "/run/udev/data";
 /// The most of a disk's name that is passed on, in characters.
 const NAME_MAX: usize = 64;
+/// After a look that told nothing, no other for this long.
+const LOOK_AGAIN: Duration = Duration::from_secs(30);
 const OURS: &str = "ours";
 const WINDOWS: &str = "auto-windows";
 // rouge-update's exit statuses.
@@ -109,8 +113,11 @@ pub struct Choice {
     file: PathBuf,
     pub disks: Disks,
     run: Run,
-    /// One order at a time: each caller hears what became of its own.
-    ordering: Mutex<()>,
+    /// One order at a time: each caller hears what became of its own. Holds
+    /// when the last look told nothing.
+    ordering: Mutex<Option<Instant>>,
+    /// What the file says is not to be served: an order ended without telling.
+    stale: AtomicBool,
 }
 
 pub fn error(name: &str) -> Answer {
@@ -152,15 +159,25 @@ pub fn message(view: Option<&View>, may_set: bool, more: bool) -> String {
     reply.to_string()
 }
 
+/// The program's exit status where `show` says that it ran and ended by
+/// itself; else 1. A signal's number is in the same field.
+fn exit_status(show: &str) -> i32 {
+    let field = |name: &str| show.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix('='));
+    match (field("ExecMainCode"), field("ExecMainStatus")) {
+        (Some("1" | "exited"), Some(status)) => status.trim().parse().ok().filter(|&s| s != 0).unwrap_or(1),
+        _ => 1,
+    }
+}
+
 fn systemctl(order: &str) -> Result<(), i32> {
     let unit = format!("rouge-start-choice@{order}.service");
     let run = |args: &[&str]| Command::new("/usr/bin/systemctl").args(args).arg(&unit).output();
     match run(&["start"]) {
         Ok(o) if o.status.success() => Ok(()),
         _ => {
-            let status = run(&["show", "-P", "ExecMainStatus"]).ok().and_then(|o| String::from_utf8(o.stdout).ok());
+            let show = run(&["show", "-p", "ExecMainCode", "-p", "ExecMainStatus"]).ok().and_then(|o| String::from_utf8(o.stdout).ok());
             let _ = run(&["reset-failed"]);
-            Err(status.and_then(|s| s.trim().parse().ok()).unwrap_or(1))
+            Err(show.map_or(1, |s| exit_status(&s)))
         }
     }
 }
@@ -171,7 +188,7 @@ impl Choice {
     }
 
     fn with(file: PathBuf, disks: Disks, run: Run) -> Choice {
-        Choice { file, disks, run, ordering: Mutex::new(()) }
+        Choice { file, disks, run, ordering: Mutex::new(None), stale: AtomicBool::new(false) }
     }
 
     /// The loader's list and what is there now.
@@ -189,61 +206,91 @@ impl Choice {
     }
 
     fn read(&self) -> Option<State> {
+        if self.stale.load(SeqCst) {
+            return None;
+        }
         serde_json::from_slice(&std::fs::read(&self.file).ok()?).ok()
     }
 
-    /// What holds; looked at first where nothing has in this run of the system.
+    /// Looks, and takes what the file then says for fresh. With `ordering` held.
+    fn look(&self, failed: &mut Option<Instant>) -> Option<State> {
+        let ran = (self.run)("look").is_ok();
+        self.stale.store(!ran, SeqCst);
+        let state = self.read();
+        *failed = state.is_none().then(Instant::now);
+        state
+    }
+
+    /// What holds; looked at first where that is not known.
     pub fn state(&self) -> Option<State> {
         self.read().or_else(|| {
-            let _one = self.ordering.lock().unwrap_or_else(|e| e.into_inner());
-            let _ = (self.run)("look");
-            self.read()
+            let mut failed = self.ordering.lock().unwrap_or_else(|e| e.into_inner());
+            // Another may have looked while we waited.
+            self.read().or_else(|| match *failed {
+                Some(at) if at.elapsed() < LOOK_AGAIN => None,
+                _ => self.look(&mut failed),
+            })
         })
     }
 
     /// Hands `order` to the unit. Where that fails, what holds is read again
-    /// before it is said.
-    fn order(&self, order: &str, holds: impl Fn(&State) -> bool) -> Answer {
-        let _one = self.ordering.lock().unwrap_or_else(|e| e.into_inner());
-        let ok = Answer::Reply(r#"{"parameters":{}}"#.into());
-        match (self.run)(order) {
-            Ok(()) => ok,
-            Err(NOT_LISTED) => error("NotListed"),
-            Err(DISK_GONE) => error("DiskGone"),
-            Err(status) => {
-                rouge_peer::log!("rouge-idle-guard: rouge-start-choice@{order}.service ended with {status}");
-                match (self.run)("look").ok().and_then(|()| self.read()) {
-                    Some(state) if holds(&state) => ok,
-                    _ => error("Failed"),
-                }
+    /// before it is said. `changed` is told, whatever became of it.
+    fn order(&self, order: &str, changed: &dyn Fn()) -> Answer {
+        let mut failed = self.ordering.lock().unwrap_or_else(|e| e.into_inner());
+        let answer = match (self.run)(order) {
+            Ok(()) => {
+                self.stale.store(false, SeqCst);
+                Answer::Reply(r#"{"parameters":{}}"#.into())
             }
-        }
+            Err(status) => {
+                self.stale.store(true, SeqCst);
+                if !matches!(status, NOT_LISTED | DISK_GONE) {
+                    rouge_peer::log!("rouge-idle-guard: rouge-start-choice@{order}.service ended with {status}");
+                }
+                self.look(&mut failed);
+                error(match status {
+                    NOT_LISTED => "NotListed",
+                    DISK_GONE => "DiskGone",
+                    _ => "Failed",
+                })
+            }
+        };
+        drop(failed);
+        changed();
+        answer
     }
 
     /// `method` without the interface's name. `may_set` says whether this
-    /// caller may.
-    pub fn answer(&self, method: &str, id: Option<&str>, seconds: Option<u64>, more: bool, may_set: &dyn Fn() -> bool) -> Answer {
-        let bare = id.is_none() && seconds.is_none();
+    /// caller may; `changed` wakes the watchers.
+    pub fn answer(&self, method: &str, parameters: &Map<String, Value>, more: bool, may_set: &dyn Fn() -> bool, changed: &dyn Fn()) -> Answer {
+        let only = |name: &str| (parameters.len() == 1).then(|| parameters.get(name)).flatten();
         match method {
-            "Get" if bare && !more => Answer::Reply(message(self.view().as_ref(), may_set(), false)),
-            "Watch" if bare && more => Answer::WatchChoice,
+            "Get" if parameters.is_empty() && !more => Answer::Reply(message(self.view().as_ref(), may_set(), false)),
+            "Watch" if parameters.is_empty() && more => Answer::WatchChoice,
             "SetDefault" | "SetSeconds" => {
                 if !may_set() {
                     return error("NotAllowed");
                 }
-                match (method, id, seconds, more) {
-                    ("SetDefault", Some(id), None, false) => {
-                        // Only a word of the list goes on.
-                        if id != OURS {
-                            let Some(view) = self.view() else { return error("Failed") };
-                            if !view.windows.iter().any(|(w, _)| w == id) {
-                                return error("NotListed");
-                            }
+                if more {
+                    return error("InvalidParameter");
+                }
+                if method == "SetDefault" {
+                    let Some(id) = only("id").and_then(Value::as_str) else { return error("InvalidParameter") };
+                    // Only a word of the list goes on.
+                    if id != OURS {
+                        let Some(view) = self.view() else { return error("Failed") };
+                        if !view.windows.iter().any(|(w, _)| w == id) {
+                            return error("NotListed");
                         }
-                        self.order(&format!("default-{id}"), |s| s.default.as_deref() == (id != OURS).then_some(id))
                     }
-                    ("SetSeconds", None, Some(n @ 1..=60), false) => self.order(&format!("seconds-{n}"), |s| s.seconds == n),
-                    _ => error("InvalidParameter"),
+                    self.order(&format!("default-{id}"), changed)
+                } else {
+                    let Some(n @ 1..=60) = only("seconds").and_then(Value::as_u64) else { return error("InvalidParameter") };
+                    let Some(view) = self.view() else { return error("Failed") };
+                    if view.windows.is_empty() {
+                        return error("NotListed");
+                    }
+                    self.order(&format!("seconds-{n}"), changed)
                 }
             }
             "Get" | "Watch" => error("InvalidParameter"),

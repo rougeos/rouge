@@ -38,14 +38,19 @@ fn reply(a: Answer) -> serde_json::Value {
     serde_json::from_str(&r).unwrap()
 }
 
+fn call(c: &Choice, method: &str, parameters: Value, may: bool) -> Answer {
+    let Value::Object(parameters) = parameters else { panic!() };
+    c.answer(method, &parameters, false, &|| may, &|| {})
+}
+
 fn set(c: &Choice, id: &str, may: bool) -> Answer {
-    c.answer("SetDefault", Some(id), None, false, &|| may)
+    call(c, "SetDefault", json!({"id": id}), may)
 }
 
 #[test]
 fn what_is_read() {
     let (c, _) = choice("read", TWO, Ok(()));
-    let got = reply(c.answer("Get", None, None, false, &|| false))["parameters"].clone();
+    let got = reply(call(&c, "Get", json!({}), false))["parameters"].clone();
     assert_eq!(got["default"], "ours");
     assert_eq!(got["seconds"], 5);
     assert_eq!(got["may_set"], false);
@@ -55,7 +60,7 @@ fn what_is_read() {
     assert_eq!(got["systems"][2]["disk"], "Old Disk");
     assert_eq!(got["systems"][1]["disk"], "");
     let (c, _) = choice("gone", r#"{"windows":[],"default":"auto-windows-1a2b3c4d","seconds":3}"#, Ok(()));
-    let got = reply(c.answer("Get", None, None, false, &|| true))["parameters"].clone();
+    let got = reply(call(&c, "Get", json!({}), true))["parameters"].clone();
     assert_eq!((got["default"].clone(), got["default_is_gone"].clone()), (json!("ours"), json!(true)));
     assert_eq!(got["systems"].as_array().unwrap().len(), 1);
 }
@@ -63,7 +68,7 @@ fn what_is_read() {
 #[test]
 fn a_disk_taken_out_leaves_the_list_and_comes_back() {
     let (c, orders) = choice("pulled", r#"{"windows":["auto-windows-1a2b3c4d"],"default":"auto-windows-1a2b3c4d","seconds":5}"#, Ok(()));
-    let get = || reply(c.answer("Get", None, None, false, &|| true))["parameters"].clone();
+    let get = || reply(call(&c, "Get", json!({}), true))["parameters"].clone();
     let watch = c.disks.watch().expect("a watch");
     let record = c.disks.udev.join("b8:17");
     let kept = std::fs::read(&record).unwrap();
@@ -91,7 +96,7 @@ fn a_disks_name_is_printable_and_short() {
 fn a_wrong_caller_orders_nothing() {
     let (c, orders) = choice("caller", TWO, Ok(()));
     assert_eq!(set(&c, "auto-windows", false), error("NotAllowed"));
-    assert_eq!(c.answer("SetSeconds", None, Some(3), false, &|| false), error("NotAllowed"));
+    assert_eq!(call(&c, "SetSeconds", json!({"seconds": 3}), false), error("NotAllowed"));
     assert!(orders.lock().unwrap().is_empty());
 }
 
@@ -101,13 +106,13 @@ fn only_a_word_of_the_list_reaches_the_unit() {
     for id in ["auto-windows-00000000", "auto-windows-1A2B3C4D", "x", "ours.service", "auto-windows x", "../ours", ""] {
         assert_eq!(set(&c, id, true), error("NotListed"), "{id}");
     }
-    for n in [0, 61, u64::MAX] {
-        assert_eq!(c.answer("SetSeconds", None, Some(n), false, &|| true), error("InvalidParameter"));
+    for n in [json!(0), json!(61), json!(-1), json!(3.5), json!("3"), json!(null)] {
+        assert_eq!(call(&c, "SetSeconds", json!({"seconds": n}), true), error("InvalidParameter"));
     }
-    assert_eq!(c.answer("SetDefault", Some("ours"), Some(3), false, &|| true), error("InvalidParameter"));
+    assert_eq!(call(&c, "SetDefault", json!({"id": "ours", "seconds": 3}), true), error("InvalidParameter"));
     assert!(orders.lock().unwrap().is_empty());
     assert_eq!(reply(set(&c, "auto-windows-1a2b3c4d", true))["parameters"], json!({}));
-    assert_eq!(reply(c.answer("SetSeconds", None, Some(3), false, &|| true))["parameters"], json!({}));
+    assert_eq!(reply(call(&c, "SetSeconds", json!({"seconds": 3}), true))["parameters"], json!({}));
     assert_eq!(*orders.lock().unwrap(), ["default-auto-windows-1a2b3c4d", "seconds-3"]);
 }
 
@@ -117,10 +122,53 @@ fn what_the_unit_says() {
     assert_eq!(set(&c, "auto-windows-1a2b3c4d", true), error("DiskGone"));
     let (c, _) = choice("listed", TWO, Err(NOT_LISTED));
     assert_eq!(set(&c, "auto-windows", true), error("NotListed"));
-    // Failed only after what holds was read again.
-    let (c, orders) = choice("failed", TWO, Err(1));
+    // Failed only after what holds was read again, and Failed stays Failed.
+    let (c, orders) = choice("failed", r#"{"windows":["auto-windows"],"default":"auto-windows","seconds":5}"#, Err(1));
     assert_eq!(set(&c, "auto-windows", true), error("Failed"));
     assert_eq!(*orders.lock().unwrap(), ["default-auto-windows", "look"]);
-    let (c, _) = choice("held", r#"{"windows":["auto-windows"],"default":"auto-windows","seconds":5}"#, Err(1));
-    assert_eq!(reply(set(&c, "auto-windows", true))["parameters"], json!({}));
+}
+
+#[test]
+fn what_cannot_be_read_again_is_not_served_as_fresh() {
+    let file = std::env::temp_dir().join(format!("rouge-start-choice-stale-{}", std::process::id()));
+    std::fs::write(&file, TWO).unwrap();
+    let orders = Arc::new(Mutex::new(Vec::new()));
+    let heard = orders.clone();
+    let run: Run = Box::new(move |order| {
+        heard.lock().unwrap().push(order.to_string());
+        Err(1)
+    });
+    let c = Choice::with(file, disks("stale"), run);
+    let woken = std::cell::Cell::new(0);
+    let Value::Object(three) = json!({"seconds": 3}) else { panic!() };
+    assert_eq!(c.answer("SetSeconds", &three, false, &|| true, &|| woken.set(woken.get() + 1)), error("Failed"));
+    assert_eq!(woken.get(), 1);
+    // The old file is there all the same; and one look, not one for each call.
+    for _ in 0..3 {
+        assert_eq!(call(&c, "Get", json!({}), true), error("Failed"));
+    }
+    assert_eq!(*orders.lock().unwrap(), ["seconds-3", "look"]);
+}
+
+#[test]
+fn a_call_that_orders_nothing_wakes_nobody() {
+    let (c, _) = choice("wake", TWO, Ok(()));
+    for (method, parameters, may) in [("SetSeconds", json!({"seconds": 3}), false), ("SetDefault", json!({"id": "x"}), true), ("SetX", json!({}), true)] {
+        let Value::Object(parameters) = parameters else { panic!() };
+        c.answer(method, &parameters, false, &|| may, &|| panic!("woken"));
+    }
+}
+
+#[test]
+fn seconds_need_a_windows_that_is_there() {
+    let (c, orders) = choice("absent", r#"{"windows":["auto-windows-ffffffff"],"default":null,"seconds":5}"#, Ok(()));
+    assert_eq!(call(&c, "SetSeconds", json!({"seconds": 3}), true), error("NotListed"));
+    assert!(orders.lock().unwrap().is_empty());
+}
+
+#[test]
+fn only_a_program_that_ended_by_itself_has_a_status() {
+    assert_eq!(exit_status("ExecMainCode=1\nExecMainStatus=4\n"), 4);
+    assert_eq!(exit_status("ExecMainStatus=3\nExecMainCode=2\n"), 1);
+    assert_eq!(exit_status("ExecMainCode=0\nExecMainStatus=0\n"), 1);
 }

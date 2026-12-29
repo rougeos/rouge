@@ -12,7 +12,7 @@ Units, udev rule and logind settings: `os/files/idle-guard`. Element: `rouge/idl
 
 ## Which system starts (T2351, D463)
 
-The same program answers `com.rougeos.StartChoice` ([the calls](com.rougeos.StartChoice.varlink)) on `/run/rouge-start-choice/socket`, a second name of its socket: it runs for the whole computer already and knows who is an administrator. It writes nothing of the firmware and judges no rule of the loader's:
+The same program answers `com.rougeos.StartChoice` ([the calls](com.rougeos.StartChoice.varlink)) on `/run/rouge-start-choice/socket`, a second socket with connections and watchers of its own, so that its callers take none of the sleep part's: it runs for the whole computer already and knows who is an administrator. It writes nothing of the firmware and judges no rule of the loader's:
 
 - An order is the name of a unit, `rouge-start-choice@WORD.service` (`os/files/update`): `look`, `default-ID`, `seconds-N`. One at a time, so that each caller hears what became of its own.
 - The unit runs `rouge-update start-choice`, which owns what starts next. It holds the id against the loader's own list again, writes with `bootctl`, reads the variables back and leaves what holds in `/run/rouge/start-choice/state.json`.

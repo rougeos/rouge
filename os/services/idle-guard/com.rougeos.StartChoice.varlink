@@ -42,7 +42,7 @@ error NotAllowed ()
 error BadRequest ()
 # Seconds out of range, or a parameter missing or extra, or `more` wrong.
 error InvalidParameter ()
-# An id that is not in the list; for SetSeconds, there is no Windows.
+# An id that is not in the list; for SetSeconds, no Windows is there.
 error NotListed ()
 # That Windows' disk was taken out during the call.
 error DiskGone ()

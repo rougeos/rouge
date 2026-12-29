@@ -4,7 +4,8 @@
 # it again against the loader's own list.
 [Unit]
 Description=Set what starts by itself (rouge-update start-choice %i)
-ConditionPathIsDirectory=/sys/firmware
+# Assert, so that a unit that could not run is never a success.
+AssertPathIsDirectory=/sys/firmware
 After=local-fs.target
 WantsMountsFor=/boot
 StartLimitIntervalSec=0
