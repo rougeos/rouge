@@ -157,7 +157,9 @@ for d in "$HOME" "$HOME"/* "$HOME"/*/* /home /run/user /run/user/*; do echo "$d:
 [ -e "$HOME/user/as-mine" ] && echo "a file of the person's" >> seen
 (exec 3<> /dev/tcp/127.0.0.1/PORT) 2> /dev/null && echo "a network" >> seen
 [ -s maker ] && echo "its file" >> seen
-sleep 3 # long enough to be looked at, from outside, where it runs
+# Long enough to be looked at from outside, for where it runs. The runtime has
+# no sleep.
+SECONDS=0; while ((SECONDS < 4)); do :; done
 E
     sed -i "s/PORT/$port/" "$d/files/bin/apply_extra"; chmod 755 "$d/files/bin/apply_extra" ;;
   *.Speaks)
