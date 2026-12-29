@@ -710,7 +710,7 @@ impl Comp {
                     }
                 }
                 Say::Choose(user) => {
-                    let may_ask = self.lock_program_may_ask().is_some() && !self.between.changes() && !self.asking.has_input();
+                    let may_ask = self.lock_program_may_ask().is_some() && !self.between.changes();
                     match user {
                         _ if !may_ask => {}
                         user if !self.lock.is_greeter => self.between_asks(user.as_deref()),

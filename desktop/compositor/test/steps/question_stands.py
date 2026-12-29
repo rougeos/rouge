@@ -321,7 +321,8 @@ def presses(hc, c, q, say, asks, secret):
     q.click()
     q.d.says({"start": "restart"})
     time.sleep(0.2)
-    say(not changes() and q.state("stands"), f"the words for the locked screen do nothing here: {changes()}")
+    did = changes(), q.d.told().get("leave")
+    say(did == ([], None) and q.state("stands"), f"the words for the locked screen do nothing here: {did}")
     # Beside it.
     before = c.win("pointer")
     for state in ("press", "release"):
