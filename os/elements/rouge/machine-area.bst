@@ -3,7 +3,7 @@
 # holding shared config and the account service's records (the account
 # cards). The account service starts only once it is open. See
 # files/machine-area/rouge-machine-area.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

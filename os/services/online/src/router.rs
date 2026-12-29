@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Which of the cards have a router that does not answer, as the kernel's own
 //! tables say (specs/42-networks.md, section 2.2). Nothing is sent, and no
 //! socket is opened: it is read what came of what others sent.

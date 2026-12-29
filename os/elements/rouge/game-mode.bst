@@ -1,7 +1,7 @@
 # Game mode, the base's half (task T1955): a user unit the desktop starts while
 # a game is in front, and the program it runs (files/game-mode). Integrity test
 # G3. Listed by rouge/system.bst.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

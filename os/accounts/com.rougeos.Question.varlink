@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # The desktop's question for an administrator's password: what a service of ours
 # that needs a yes says to the account service, and what it hears (T878, D422; spec
 # 26 section 18.4). question-examples.jsonl beside it has every line of this and of

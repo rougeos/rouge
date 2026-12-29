@@ -167,6 +167,46 @@ static void counters(void)
     close(watch);
 }
 
+/* A number of files far above what the table of them holds, with sets that end where the memory does. */
+static void more_than_there_are(void)
+{
+    /* A table of files is as large as the highest file needed when it was made: a copy of a copy that has
+       only low ones is the smallest there is. */
+    fflush(stdout);
+    for (int copy = 0; copy < 2; copy++) {
+        pid_t child = fork();
+        if (child) {
+            waitpid(child, 0, 0);
+            if (copy)
+                _exit(0);
+            return;
+        }
+        syscall(SYS_close_range, 16, ~0u, 0);
+    }
+    char *pages = mmap(0, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    mprotect(pages + 4096, 4096, PROT_NONE);
+    unsigned *set = (unsigned *)(pages + 4096) - 32;
+    struct timeval now = { 0, 0 };
+    struct timespec no_time = { 0, 0 };
+    set[0] = 1u << ready[0], set[31] = 0x55;
+    SHOW(syscall(SYS__newselect, 100000, set, 0, 0, &now));
+    NUMBER("found", set[0]);
+    NUMBER("untouched", set[31]);
+    SHOW(syscall(SYS_pselect6, 100000, set, 0, 0, &no_time, 0));
+    SHOW(syscall(SYS__newselect, 2000000, 0, 0, 0, &now));
+    SHOW(syscall(SYS__newselect, -1, 0, 0, 0, &now));
+    /* The table is small here, and the sets hold as much as it does. */
+    unsigned *two = (unsigned *)(pages + 4096) - 2;
+    two[0] = 1u << ready[0], two[1] = 0;
+    SHOW(syscall(SYS__newselect, 1024, two, 0, 0, &now));
+    NUMBER("found", two[0]);
+    /* Of an operation that there is not, the rest is not looked at. */
+    unsigned word = 0;
+    SHOW(syscall(SYS_futex, &word, 0x200, 0, (void *)1, 0, 0));
+    fflush(stdout);
+    _exit(0);
+}
+
 int main(void)
 {
     pipe(ready);
@@ -176,5 +216,6 @@ int main(void)
     lists();
     words();
     counters();
+    more_than_there_are();
     return 0;
 }

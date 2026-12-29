@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! rouge-network: what the desktop, Settings and the setup of a new computer
 //! speak to about networks (os/services/network/README.md). As its own user,
 //! with no capability and no network of its own.

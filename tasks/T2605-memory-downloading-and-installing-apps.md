@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T14:28Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
 ---
 
 ## Goal
@@ -30,3 +31,4 @@ A place of its own, between the two, is one way: normal weight, a limit on memor
 - 2026-12-29T14:24Z Image rows added and seen failing without the change, then holding with it; the memory guard neither pauses nor lists what is in the slice. For the coordinator to read on base/install-slice.
 - 2026-12-29T14:28Z Read and in the twenty-ninth joint branch. Measured with an app of 1.4 GB: at its peak an installation takes 0.8 GB of memory and not 1.5, in the same time, and apps opened meanwhile wait less at worst.
   - The coordinator reworded the first point: a paused download would be ended by its own time limit, so it has a limit on memory and is not paused.
+- 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.

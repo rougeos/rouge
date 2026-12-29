@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:51Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 31, which is put together once image 30 is on main.
 ---
 
 ## Goal
@@ -40,3 +41,4 @@ To find out first: whether a write into room that is already set aside can need 
   - Found on a real size of 600 GB: when the system's own programs fill the disk to its last byte, a person's open folder could turn read-only. The system now keeps a little room for that moment, 256 MB at most.
   - The cost is small: 6 ms at a start, and no work in the first minute.
   - The root test passes on x86_64 and on arm64. The run in a whole system (52595956588) is still to be read.
+- 2026-12-29T21:36Z blocked: Built and read; in image 31, which is put together once image 30 is on main.

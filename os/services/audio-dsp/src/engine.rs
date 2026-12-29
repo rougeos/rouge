@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Unified Stage 1 Signal-Path Speaker Protection Engine (`T600`).
 //!
 //! Single-loop state machine (`run_signal_path_service`) with zero separate heartbeat

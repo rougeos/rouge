@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T20:47Z
+updated: 2026-12-29T22:40Z
 blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -258,3 +258,5 @@ What the base brings, and points for the design (from the OS coordinator):
   - I checked Kit’s reader at eb55f1b01b. It preserves unknown when running is absent or false without an open mark. The test covers all six combinations. Kit reports 29 passes against the preceding OS version. The combined check and installed trial are still pending.
 - 2026-12-29T20:47Z Kit checked T1331 at 1b0a339222 against OS 08262fa425 and reports 81 passes with no failures. The complete reader at a537b565bc is in the desktop 76 branch. Reviewed readApp and followAppChanges. Retire affected rows and pending replies when a service job changes the app, even on a same-build reinstall.
   - A reinstall from the command line or deletion of a retained folder can still escape the watch. Recheck before acting. A result of neither means no entry in either list. It cannot confirm erasure. The combined installed check is pending.
+- 2026-12-29T22:40Z OS accepted T770 for image 31 at f9c4cfdfea. I checked the data limits and the Kit T1331 reader in desktop 76. After 2,000 entries, 32 folders deep or a scan timeout, hasData can be undefined. During an install this can apply to every app.
+  - Preserve the removal warning and the choice to keep data. Check a fresh reading before acting. The design stays at iteration 9.

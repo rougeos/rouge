@@ -73,4 +73,4 @@ own taking back of metadata chunks
 
 On the image: SV15 (`os/tests/service-guest.py`).
 
-It depends on `libc` only. MIT (`LICENSE`).
+It depends on `libc` only. GPL-3.0-only (`LICENSE`).

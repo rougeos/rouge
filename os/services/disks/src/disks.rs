@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The rules: whose a disk is, how a volume is opened, and what has to be true
 //! before a disk may be taken out.
 //!

@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-29T19:47Z
+updated: 2026-12-29T22:55Z
 parent: T346
 ---
 
@@ -77,3 +77,12 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
   - Our Flatpak starts a server of its own for each such app, and never gives it another one's.
   - 27 of 27 checks pass on a virtual machine; without the change 13 of them fail.
   - Before it lands: both outside readings, then a full run. Sound and a real graphics card were not tried.
+- 2026-12-29T21:27Z Coordinator: the review points are repaired and a third trial on the test image is running; it is read when it ends. Then the branch goes into image 31.
+- 2026-12-29T21:27Z Coordinator: the third trial is read. An app that may use the graphics card opens as before. One that may not gets no server yet: the second kind of server, new with the review points, does not start. That is repaired and tried again before the branch goes anywhere.
+- 2026-12-29T22:16Z Review points repaired on the branch. A trial on a virtual machine passes all rows but four about an app's helper sandbox, where the test found no helper to look at; that is being looked into.
+- 2026-12-29T22:24Z The helper-sandbox rows are still open: an app's helper sandbox ends at once on a test machine, with the system's own Flatpak too, and the reason is not found yet. Everything else passes on the virtual machine; a video player that needs X11 opens and plays.
+- 2026-12-29T22:25Z Looking at why a sub-sandbox asked of the portal ends at once in the trial: the child's own words first.
+- 2026-12-29T22:25Z Coordinator: the repairs after the readings are read and accepted. The second kind of server, for an app that is not given the graphics card, did not start because a library of another maker ended it when there is no card; it reads only the common one now, and starts. A no to X11 now also means a no to its fallback.
+  - VLC opens and plays, and its title reaches the compositor. Open: four checks of a sandbox that an app starts inside its own. They are red with the image's own Flatpak too; the cause is being looked for.
+- 2026-12-29T22:51Z Cause found (gh-52629778450): the portal does its part. The test's own gdbus call put other bytes on the bus for the long command word, so the child ran an empty python and ended with status 0. The test now sends the command byte by byte.
+- 2026-12-29T22:55Z The whole trial of F35 and F36 runs again with the repaired call (gh-52631807771), with a Flatpak broken on purpose for the rows about sub-sandboxes.

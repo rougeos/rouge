@@ -1,6 +1,6 @@
 # The cargo-vendor source: Rust crates for an element
 
-`cargo-vendor` (`os/plugins/cargo-vendor.py`, MIT, task T221) gives an element the crates of a Cargo workspace, so that `cargo build --offline --frozen` works in BuildStream's sandbox, which has no network. It replaces the community plugin `cargo2` for our own elements: that plugin is LGPL while this repository is MIT (D122), and it could not read the renderer fork (git crates only among workspace members, inheritance missing in some dependency tables).
+`cargo-vendor` (`os/plugins/cargo-vendor.py`, GPL-3.0-only, task T221) gives an element the crates of a Cargo workspace, so that `cargo build --offline --frozen` works in BuildStream's sandbox, which has no network. It replaces the community plugin `cargo2` for our own elements: that plugin is LGPL while this repository is MIT (D122), and it could not read the renderer fork (git crates only among workspace members, inheritance missing in some dependency tables).
 
 ## How it works
 
@@ -92,7 +92,7 @@ BST_COMMAND=python3 os/tools/bst -B -m unittest -v tests/cargo_vendor.py
 
 ## How the plugin was written
 
-From public documentation only, so that it can be MIT:
+From public documentation only, so that it can be under our own licence:
 
 - BuildStream 2's API reference for `Source` and `Plugin` (the documentation in `buildstream/source.py` and `buildstream/plugin.py` of BuildStream 2.8, which is what docs.buildstream.build publishes): the ref methods, track, fetch, stage, previous sources, `is_cached`, `get_unique_key`, and how a project declares a local plugin;
 - BuildStream's own core source plugins `local`, `tar` and `remote` (Apache-2.0), read as examples of that interface;

@@ -1,4 +1,4 @@
-The patches in this folder are not under the repository's MIT licence.
+The patches in this folder are not under the licence of Rouge's own code.
 
 They change xdg-desktop-portal (https://github.com/flatpak/xdg-desktop-portal, version 1.22.2),
 which is under the GNU Lesser General Public License, version 2.1 or, at your option, any later

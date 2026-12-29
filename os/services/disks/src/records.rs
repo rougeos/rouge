@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What is known of each disk: whether everything that was written is on it, and if not, whether
 //! anybody was told. The next process of this service takes it over.
 

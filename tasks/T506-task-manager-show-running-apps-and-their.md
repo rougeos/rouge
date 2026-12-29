@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T22:10Z
-blocked: Waiting for image 31 with desktop 76 for installed launch checks on both processors. Repeat on desktop 77 with the T2649 first event repair.
+updated: 2026-12-29T23:03Z
+blocked: Kit will send the next desktop 77 run to repeat the second-copy test in T2649. The clean launch check still needs the installed image on both architectures.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -339,3 +339,19 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T22:10Z Compared desktop 76 at cbe2a7b0b6 with the arm64 trial at 5c17a68ba9. Task Manager, the helper, the Kit system reader and the compositor sources match. T2649 still covers the first event with another copy open.
   - Kit reproduced an empty command line at first observation in 24 of 300 starts. Its repair is on kit/t2649-first-event. Check both the row count and the expanded group from the first event.
 - 2026-12-29T22:10Z blocked: Waiting for image 31 with desktop 76 for installed launch checks on both processors. Repeat on desktop 77 with the T2649 first event repair.
+- 2026-12-29T22:48Z unblocked: The first desktop 77 run includes the first event repair from T2649. Repeating the two mistaken counts from desktop 76 in the same disposable arm64 setup before the installed check.
+- 2026-12-29T22:48Z Verified 958be9d6e6 includes 6ed56132ca and the reviewed Task Manager folder at ca70e4c5b0. Desktop 52630481003 and Kit 52630485417 are still building. The image 28 sealed disk remains cached. Preparing a fresh clone and the same Papaya launch sequence.
+- 2026-12-29T22:48Z The cached disk took one second to clone. The first trial took 742 seconds to download, queue and seal it. Using the same image and size avoids all three steps.
+- 2026-12-29T22:49Z The 2 GiB arm64 VM reached SSH in 19.9 seconds. Prepared the same test app on a fresh account. Recording the live desktop helper and sampling the Task Manager tree at a target interval of 20 ms.
+- 2026-12-29T22:51Z The 2 GiB TEST guest paused the Flatpak install together with Files, Demo and Tasks. The installer was still frozen after 130 seconds, with about 506 MiB available. Stopping the guest’s memory guard during this trial so its pauses cannot change what the launcher shows. This trial cannot check behavior under memory pressure.
+- 2026-12-29T22:52Z The test install completed after the guest memory guard released the four paused units. The guard restarted. Its log showed 1,016 MiB room and no full stall at sign-in. Told OS and Kit about the 140-second pause.
+  - At 22:51 UTC the compositor artifact was available but the matching helper was still building. Checking the bundle and timing probes meanwhile.
+- 2026-12-29T22:53Z OS confirmed T1542 affects TEST images 25 to 30. A 2 GiB VM cannot reach the automatic resume threshold above 2 GiB. OS is preparing a fix for image 31. Per OS guidance I stopped the guard and its two activation sockets in the disposable guest for the launch measurements. All times from this trial are with that guard off.
+- 2026-12-29T22:55Z Both arm64 artifacts for 958be9d6e6 are running on the image 28 guest. The mounted Task Manager bundle matches my local build byte for byte. Opened it from the launcher. The memory guard was inactive and no units remained paused.
+- 2026-12-29T22:56Z On the 2 GiB arm64 guest with memory guard off, Don’t Open left no row or warning and the service reported exited 193. In 524 tree samples before the press the count stayed right. The separate helper subscriber still sent starting without a waiting flag, then waits=true 102 ms later. Told Kit. Repeating with a copy open.
+- 2026-12-29T22:58Z On 958be9d6e6 the first launch stayed out of 3,154 tree samples for 64.96 seconds. With the only switch off, Open to the first row took at most 0.467 s. The VM was arm64 with 2 GiB and the memory guard off. The recording wrapper timed out after the result. The saved samples cover the full wait and a further 15 seconds after Open.
+  - Updated Papaya with one copy running. Before the answer the collapsed group showed two processes at 43, 63, 84 and 104 ms. After expanding, closing the new copy and repeating, the pending launch appeared as a second row at 20, 41, 61 and 83 ms. The T2649 repair has not fixed this case. Sent both recordings to Kit and OS.
+- 2026-12-29T22:59Z Recorded two test launches as the signed-in test account at Kit’s request. Both units had Type=exec. In each case the process was still starting under the session manager before Flatpak ran. The executable became readable at 30.72 and 19.50 ms. The first report still lacked the waiting flag. Shared the trace with OS and Kit.
+- 2026-12-29T23:00Z Aligned the first report with the test guest’s own clock. On two launches the helper sent its first report 6.39 and 13.13 ms after the unit appeared. The program was identifiable at 39.63 and 30.19 ms respectively. Kit confirmed the next repair will use the service manager’s starting state. The updated desktop 77 run will follow.
+- 2026-12-29T23:00Z blocked: Kit will send the next desktop 77 run to repeat the second-copy test in T2649. The clean launch check still needs the installed image on both architectures.
+- 2026-12-29T23:03Z Restored the image’s desktop and memory guard and shut down the test VM. The guest journal confirms the memory guard stayed off throughout the recorded launches.

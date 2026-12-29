@@ -63,6 +63,7 @@ static void marks(void)
     SHOW(ioctl(file, FS_IOC_FIEMAP, map));
     NUMBER("parts", map->fm_mapped_extents);
     SHOW(ioctl(file, TCGETS, room));
+    SHOW(ioctl(file, _IOWR('d', 0x46, long[2]), (void *)1));
     close(file);
 }
 
@@ -257,6 +258,8 @@ static void graphics(const char *path)
     struct picture picture = { 0 };
     SHOW(ioctl(file, _IOWR('d', 0x3a, picture), &picture));
     SHOW(ioctl(file, _IOWR('d', 0x46, long[2]), &picture));
+    /* Intel's request for a value has this code; another driver has its own under it. */
+    SHOW(ioctl(file, _IOWR('d', 0x46, long[2]), (void *)1));
     close(file);
 }
 

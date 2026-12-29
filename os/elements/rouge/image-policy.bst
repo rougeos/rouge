@@ -6,7 +6,7 @@
 # GitHub (.github/workflows/base.yml, job dev-sign; os/tools/dev-keys).
 # TEST/dev image only: no product image may trust them (D107, D133; what a
 # product trusts is T246's), so this element is in os/files/product-absent.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

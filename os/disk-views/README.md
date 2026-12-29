@@ -86,4 +86,4 @@ A plain `umount`, never a forced one, and then the folder. If something holds it
 
 The second need the tools that make FAT, exFAT, NTFS, ext4 and Btrfs. `tests/limit.py` measures how long the program itself waits, and says how it is run. All run in `accounts-root.yml`. On the TEST image: G29 (`os/tests/external-disks-guest.py`), through rouge-disks.
 
-It depends on `libc` and on `rouge-peer`. MIT (`LICENSE`).
+It depends on `libc` and on `rouge-peer`. GPL-3.0-only (`LICENSE`).

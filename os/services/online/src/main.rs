@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! rouge-online: what the network that the computer is on lets through
 //! (os/services/online/README.md). One round of questions, one line on its
 //! output, and it ends:

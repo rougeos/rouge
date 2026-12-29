@@ -3,7 +3,7 @@
 # of their own, after the TEST image: task T320); then, beside each other,
 # lint and measurements on both architectures and, on x86_64, the integrity
 # tests (integrity.yml). Images pass between jobs as
-# workflow artifacts. Published, on main only: the lab's image (lab.yml,
+# workflow artifacts. Published, on main only: the sealed x86_64 image (dev-seal.yml,
 # ghcr.io/rougeos/rouge-lab) and the TEST/dev image with its installer disks
 # (dev.yml and the job dev-tag: ghcr.io/rougeos/rouge-dev and the Release
 # rouge-dev, D189).
@@ -28,13 +28,13 @@ on:
   # which no image contains yet (T2078; its own workflow checks it).
   push:
     branches: [main, 'base/**']
-    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/dev-seal.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/dev-seal.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -59,8 +59,8 @@ on:
         type: choice
         options: [short, full]
         default: short
-      lab-disk:
-        description: Seal the TEST image with the lab key (D133) and publish it installed on a disk, for the hardware lab
+      dev-seal:
+        description: Seal the TEST image with the development keys (D133), publish it and install it on the hardware lab's disk
         type: boolean
         default: false
       variant:
@@ -1680,7 +1680,7 @@ jobs:
   # The lint and the measurements of each architecture's images, beside the
   # tests: every check that the image job ran before (task T084), on the
   # same images, loaded from the archives the tests use. A failed check
-  # fails the run; the lab disk waits for it, so that nothing that failed a
+  # fails the run; the job dev-seal waits for it, so that nothing that failed a
   # check is published.
   lint-x86_64:
     name: lint (${{ matrix.arch }})
@@ -2108,17 +2108,18 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
 
-  # The hardware lab's disk (lab/README.md, spec 25): the TEST image sealed
-  # with the lab's long-lived test key (D133), on every push to main and by
-  # hand. Only lab.yml names the lab-signing environment.
-  lab:
+  # The x86_64 TEST image sealed with the development version's long-lived
+  # test keys (D133), and the hardware lab's disk made from it (lab/README.md,
+  # spec 25), on every push to main and by hand. Only dev-seal.yml, and the job
+  # signing-keys above, name the lab-signing environment.
+  dev-seal:
     needs: [image-x86_64, lint-x86_64, plan]
-    if: (github.ref == 'refs/heads/main' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
+    if: (github.ref == 'refs/heads/main' || inputs.dev-seal) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read
       actions: read
       packages: write
-    uses: ./.github/workflows/lab.yml
+    uses: ./.github/workflows/dev-seal.yml
     # The lab-signing environment's secrets reach a called workflow only
     # when the caller passes secrets on (they arrived empty without this).
     secrets: inherit
@@ -2127,20 +2128,20 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
 
   # The TEST/dev image for anyone (D189, task T214): dev.yml, called once an
-  # architecture, pushes rouge-dev:SHA-x86_64 (the lab job's image, copied)
+  # architecture, pushes rouge-dev:SHA-x86_64 (dev-seal's image, copied)
   # and rouge-dev:SHA-aarch64 (sealed there with throwaway TEST keys), makes
   # the installer disks, starts the arm64 one and makes its Release file.
   # The arm64 half waits only for its image and lint, so that it is done by
-  # the time the tests are. On main (x86_64 after the lab job); on any other
+  # the time the tests are. On main (x86_64 after the job dev-seal); on any other
   # ref only with [dev] in the head commit's message, as a rehearsal against
   # a registry on the runner (nothing is published from a branch).
   dev-x86_64:
-    needs: [image-x86_64, lint-x86_64, lab, plan]
+    needs: [image-x86_64, lint-x86_64, dev-seal, plan]
     if: >-
       always() && !cancelled()
       && needs.image-x86_64.result == 'success' && needs.lint-x86_64.result == 'success'
       && (inputs.kernel || 'rouge') == 'rouge'
-      && ((github.ref == 'refs/heads/main' && needs.lab.result == 'success')
+      && ((github.ref == 'refs/heads/main' && needs.dev-seal.result == 'success')
           || (github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[dev]')))
     permissions:
       contents: read
@@ -2150,7 +2151,7 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
       arch: x86_64
-      lab-digest: ${{ github.ref == 'refs/heads/main' && needs.lab.outputs.digest || '' }}
+      seal-digest: ${{ github.ref == 'refs/heads/main' && needs.dev-seal.outputs.digest || '' }}
       version: ${{ needs.plan.outputs.version }}
 
   dev-aarch64:
@@ -2170,7 +2171,7 @@ jobs:
 
   # The dev image's moving tag and its Release (D189, task T214). On main:
   # the index rouge-dev:SHA of the two images; `latest` moved to it by
-  # os/tools/lab-tag --profile dev (only when every job
+  # os/tools/dev-tag --profile dev (only when every job
   # of the run passed, never backwards, anything unreadable stops it); only
   # then the Release rouge-dev replaced with this run's installer disks and
   # its git tag moved to this commit (no workflow of ours starts on a tag,
@@ -2385,11 +2386,12 @@ jobs:
     - name: One page
       if: always()
       run: |
-        { echo '### The read-back'; echo '```'; cat out/sign.txt out/read.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        # out/sign.txt is the rehearsal's alone: on main it is not there.
+        { echo '### The read-back'; echo '```'; cat out/sign.txt out/read.txt 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   dev-tag:
     name: dev tag
-    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64, dev-sign, dev-read-back, plan]
+    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, dev-seal, dev-x86_64, dev-aarch64, dev-sign, dev-read-back, plan]
     if: >-
       always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
       && (github.ref != 'refs/heads/main' || (needs.dev-sign.result == 'success' && needs.dev-read-back.result == 'success'))
@@ -2405,7 +2407,7 @@ jobs:
     env:
       SHA: ${{ github.sha }}
       # The version of the commit (D194, task T325): the tag rouge-dev:VERSION
-      # (os/tools/lab-tag) and the Release's title and notes.
+      # (os/tools/dev-tag) and the Release's title and notes.
       VERSION: ${{ needs.plan.outputs.version }}
       PUBLISH: ${{ github.ref == 'refs/heads/main' }}
       REGISTRY_IMAGE: docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
@@ -2440,11 +2442,11 @@ jobs:
         set -o pipefail
         docker run -d --name registry -p 127.0.0.1:5000:5000 "$REGISTRY_IMAGE" > /dev/null
         for i in $(seq 30); do curl -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
-        # x86_64 as on main: the lab image's stand-in first, then the copy
+        # x86_64 as on main: the sealed image's stand-in first, then the copy
         # registry to registry under the second name.
         os/tools/dev-publish push oci-archive:image/rouge-dev-x86_64.oci.tar localhost:5000/rouge-lab:$SHA | tee out/push.txt
-        lab=$(sed -n 's/.* @ //p' out/push.txt | tail -1)
-        os/tools/dev-publish push "docker://localhost:5000/rouge-lab@$lab" localhost:5000/rouge-dev:$SHA-x86_64 | tee -a out/push.txt
+        sealed=$(sed -n 's/.* @ //p' out/push.txt | tail -1)
+        os/tools/dev-publish push "docker://localhost:5000/rouge-lab@$sealed" localhost:5000/rouge-dev:$SHA-x86_64 | tee -a out/push.txt
         os/tools/dev-publish push oci-archive:image/rouge-dev-aarch64.oci.tar localhost:5000/rouge-dev:$SHA-aarch64 | tee -a out/push.txt
         rm -rf image
         for a in x86_64 aarch64; do
@@ -2501,18 +2503,18 @@ jobs:
       run: |
         set -o pipefail
         if [ "$PUBLISH" = true ]; then
-          os/tools/lab-tag --profile dev move "$SHA" "$INDEX" "$VERSION" | tee out/tag.txt
+          os/tools/dev-tag --profile dev move "$SHA" "$INDEX" "$VERSION" | tee out/tag.txt
         else
           echo "# the decision the real package gives this run (read only):" > out/tag.txt
           # Before main's first push the package does not exist, and the
           # registry's answer for it is not "no such tag": the check stops.
           # (Its error line is printed as text, not as the run's annotation.)
-          os/tools/lab-tag --profile dev check "$SHA" "$INDEX" "$VERSION" | sed 's/^::error[^:]*::/error: /' | tee -a out/tag.txt \
+          os/tools/dev-tag --profile dev check "$SHA" "$INDEX" "$VERSION" | sed 's/^::error[^:]*::/error: /' | tee -a out/tag.txt \
             || echo "(the check stopped: read only, not judged here)" | tee -a out/tag.txt
           echo "# the rehearsal, against the runner's registry (this checkout's head stands for main's):" >> out/tag.txt
-          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" "$VERSION" | tee -a out/tag.txt
+          DEV_TAG_REF=localhost:5000/rouge-dev os/tools/dev-tag --profile dev rehearse "$SHA" "$INDEX" "$VERSION" | tee -a out/tag.txt
           echo "# again: the tag already holds it" >> out/tag.txt
-          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" "$VERSION" | tee -a out/tag.txt
+          DEV_TAG_REF=localhost:5000/rouge-dev os/tools/dev-tag --profile dev rehearse "$SHA" "$INDEX" "$VERSION" | tee -a out/tag.txt
           for t in latest "$VERSION"; do
             got=$(skopeo inspect --raw --tls-verify=false "docker://localhost:5000/rouge-dev:$t" | sha256sum | cut -d' ' -f1)
             echo "localhost:5000/rouge-dev:$t @ sha256:$got" | tee -a out/tag.txt
@@ -2553,7 +2555,7 @@ jobs:
 
   # The variant's tags (task T1877), after its image is signed and read back:
   # VERSION, then `latest`, of rouge-VARIANT-dev, never backwards
-  # (os/tools/lab-tag), one run at a time, after the read-back (which also asks
+  # (os/tools/dev-tag), one run at a time, after the read-back (which also asks
   # that the name can be read with no login). A branch's rehearsal does this in variant-dev.
   variant-tag:
     name: variant tag
@@ -2586,7 +2588,7 @@ jobs:
         set -o pipefail
         ref="ghcr.io/rougeos/rouge-$VARIANT-dev"
         os/tools/dev-publish variant-steps "$ref" "$VARIANT"
-        os/tools/lab-tag --profile "$VARIANT" move "$GITHUB_SHA" "$DIGEST" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+        os/tools/dev-tag --profile "$VARIANT" move "$GITHUB_SHA" "$DIGEST" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
         os/tools/dev-publish prune "$ref" --apply
 
   accounts:
