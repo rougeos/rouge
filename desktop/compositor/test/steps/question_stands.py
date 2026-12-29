@@ -341,7 +341,8 @@ def answers(hc, c, q, say, asks, secret):
     m = q.stands(ask)
     q.types("we")
     c.press(hc.ENTER)
-    say(q.until(check="checking") and a.approved[-1][0]["question"] == m and a.approved[-1][1] == b"we", f"and then the next one's password is sent: {a.approved[-1][0]}")
+    is_sent = lambda: a.approved[-1][0]["question"] == m and a.approved[-1][1] == b"we"
+    say(q.until(check="checking") and hc.wait_for(is_sent, AT_ONCE), f"and then the next one's password is sent: {a.approved[-1][0]}")
     q.puts(answer="unavailable", question=m, reason="over")
     say(q.lets_go(), "an answer that says that it is over takes it away")
     q.ended(m, "time")
