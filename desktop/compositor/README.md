@@ -3334,20 +3334,30 @@ there with other rights, of another owner, or as a link, is not used: a line in 
 Nested and headless, nothing is kept without `STATE_DIRECTORY`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman`
 overrides the renderer's choice (a drop-in's `Environment=`); the session never sets it.
 
-On the dev image, until the element exists (as root; `dev` is signed in):
+### On a TEST machine
+
+`os/tools/desktop-loop` puts a build on a running Mac VM of the TEST image and restarts `dev`'s session with
+it, with no image built. It is a trial on your own machine, not a check.
 
 ```sh
-# copy the stripped binary (built with --features test-hooks, for --control) to
-# /home/dev/user/rouge-compositor, then:
-mkdir -p /run/systemd/system/rouge-session@dev.service.d
-cat > /run/systemd/system/rouge-session@dev.service.d/60-mine.conf <<'EOF'
-[Service]
-ExecStart=
-ExecStart=/home/dev/user/rouge-compositor --control --start open
-EOF
-systemctl daemon-reload
-rouge-session start dev
+os/tools/mac-vm make RUN_ID && os/tools/mac-vm start   # once (os/docs/mac-vm.md)
+os/tools/desktop-loop --branch kit/NAME                # the branch's newest CI build
+os/tools/desktop-loop --run RUN_ID                     # or one `desktop` run's
+os/tools/desktop-loop path/to/rouge-compositor         # or a local one
+os/tools/desktop-loop --undo                           # the image's again; a restart does it too
 ```
+
+- It says `UP` and exits 0 when the session runs that very file, not restarted, 5 s after it was ready.
+  Otherwise it shows the journal of the start, puts the image's compositor back and exits 1.
+- CI builds only for a branch that changes the compositor (and `main`), and keeps the program 3 days.
+- A local build is aarch64 Linux, with libraries no newer than the image's (above), built with
+  `--features test-hooks` for the control socket. It need not be stripped.
+- Only the compositor changes. The shell's programs are the image's: a change to what passes between them
+  needs both, so an image.
+- With 2048 MB and the windows the session opens, the "Out of Memory" window may come up; the VM's default
+  is 4096.
+- Measured on 2026-12-29 (2048 MB VM, a CI build of 128 MB): about 50 s from the command to `UP`, about half
+  of it the download; `--undo` 9 s; a local 16 MB file 15 s.
 
 ## Troubleshooting
 

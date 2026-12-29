@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""A build of our compositor on a running TEST machine, as the session's
+compositor, without building an image (task T210; how to use it:
+desktop/compositor/README.md, "On a TEST machine").
+
+    os/tools/desktop-loop FILE              a local aarch64 rouge-compositor
+    os/tools/desktop-loop --branch NAME     the newest desktop-bin-arm64 of a
+                                            branch's `desktop` runs
+    os/tools/desktop-loop --run RUN_ID      that of one `desktop` run
+    os/tools/desktop-loop --undo            the image's compositor again
+    os/tools/desktop-loop self-test
+
+The machine is os/tools/mac-vm's (MAC_VM_DIR chooses which), running a TEST
+image. The program goes to /run/desktop-loop/ and a drop-in of the session's
+unit under /run/systemd/system names it: both are gone at the next restart.
+Only the compositor is replaced; the shell's programs stay the image's.
+`--user NAME` is the person whose session it is (default: dev). Exit 0: it
+came up. Exit 1: it did not, and the image's compositor was put back.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+CHECKOUT = os.path.dirname(os.path.dirname(HERE))
+ARTIFACT = "desktop-bin-arm64"
+PUT_DIR = "/run/desktop-loop"
+PUT = PUT_DIR + "/rouge-compositor"
+# The command of the TEST image's session (os/files/test-session/
+# 40-rouge-test-open.conf), with our program's path; self-test holds them alike.
+OPTIONS = "--control --start open --cursor-theme /usr/share/icons/rouge"
+# A build for people has neither the control socket nor its option.
+PLAIN_OPTIONS = "--start open --cursor-theme /usr/share/icons/rouge"
+# How long the compositor must stay up, after it said it is ready.
+SETTLE = 5
+
+
+class Fault(Exception):
+    pass
+
+
+def say(text):
+    print(f"desktop-loop: {text}", flush=True)
+
+
+def machine(script, data=None):
+    """Runs `script` as root on the machine: (exit status, what it printed)."""
+    r = subprocess.run([sys.executable, os.path.join(HERE, "mac-vm"), "ssh", script],
+                       **({"input": data} if data is not None else {"stdin": subprocess.DEVNULL}),
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return r.returncode, r.stdout.decode(errors="replace")
+
+
+def dropin_of(user):
+    # 60: after the image's 40- and rouge-session's own 50-.
+    return f"/run/systemd/system/rouge-session@{user}.service.d/60-desktop-loop.conf"
+
+
+def read_build(path):
+    """(the program, its options). Only an aarch64 ELF program is taken."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < 20 or data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", data, 18)[0] != 183:
+        raise Fault(f"{path} is not an aarch64 Linux program: the Mac VM is aarch64")
+    return data, OPTIONS if b"--control-path" in data else PLAIN_OPTIONS
+
+
+def preflight(user, run):
+    code, out = run(
+        "command -v rouge-session >/dev/null || exit 3\n"
+        '. /etc/os-release; case "$VARIANT" in "TEST and development"*) ;; *) exit 3 ;; esac\n'
+        f"mountpoint -q /home/{user} || exit 4")
+    if code == 3:
+        raise Fault("the machine does not run a TEST image: nothing done")
+    if code == 4:
+        raise Fault(f"{user} is not signed in on the machine (rouge-accounts signin {user})")
+    if code:
+        raise Fault(f"the machine does not answer (os/tools/mac-vm status):\n{out.strip()}")
+
+
+def undo_script(user):
+    d = dropin_of(user)
+    return (f"if [ ! -e {d} ]; then rm -rf {PUT_DIR}; echo 'nothing was put here'; exit 0; fi\n"
+            f"rouge-session stop {user} >/dev/null 2>&1\n"
+            f"rm -f {d}; rmdir {os.path.dirname(d)} 2>/dev/null\n"
+            f"rm -rf {PUT_DIR}; systemctl daemon-reload\n"
+            f"rouge-session start {user}")
+
+
+def undo(user, run=machine):
+    preflight(user, run)
+    code, out = run(undo_script(user))
+    if code:
+        say(out.strip())
+        say("the drop-in is gone, but the session did not start: restart the machine")
+        return 1
+    say("nothing was put here: nothing done" if "nothing was put here" in out
+        else "the image's compositor runs the session again")
+    return 0
+
+
+def put(path, user, run=machine, sleep=time.sleep):
+    data, options = read_build(path)
+    sha = hashlib.sha256(data).hexdigest()
+    started = time.monotonic()
+    preflight(user, run)
+    say(f"copying {len(data) / 2**20:.0f} MB, sha256 {sha[:12]}"
+        + ("" if options == OPTIONS else " (a build for people: no control socket, so no `rouge-session scale`)"))
+    code, out = run(
+        f"set -e; mkdir -p {PUT_DIR}; chmod 755 {PUT_DIR}; cat >{PUT}.new; chmod 755 {PUT}.new\n"
+        f"echo '{sha}  {PUT}.new' | sha256sum -c --quiet; mv {PUT}.new {PUT}", data)
+    if code:
+        raise Fault(f"the copy failed; the session is as it was:\n{out.strip()}")
+    d = dropin_of(user)
+    say(f"restarting {user}'s session with it")
+    code, out = run(
+        f"set -e; rouge-session stop {user} >/dev/null 2>&1 || true\n"
+        f"mkdir -p {os.path.dirname(d)}\n"
+        f"printf '[Service]\\nExecStart=\\nExecStart={PUT} {options}\\n' >{d}\n"
+        f"systemctl daemon-reload\n"
+        f"date +%s >{PUT_DIR}/since\n"
+        # Its own words name the image's path: kept for a start that fails.
+        f"rouge-session start {user} >{PUT_DIR}/start.log 2>&1 || {{ grep '^rouge-session:' {PUT_DIR}/start.log | grep -v 'our compositor'; exit 1; }}")
+    facts = {}
+    if not code:
+        sleep(SETTLE)
+        unit = f"rouge-session@{user}.service"
+        code, seen = run(
+            f"pid=$(systemctl show -P MainPID {unit})\n"
+            f"echo state=$(systemctl show -P ActiveState {unit})\n"
+            f"echo restarts=$(systemctl show -P NRestarts {unit})\n"
+            'echo exe=$(readlink /proc/$pid/exe)\n'
+            'echo sha=$(sha256sum /proc/$pid/exe | cut -c1-64)')
+        facts = dict(l.split("=", 1) for l in seen.splitlines() if "=" in l)
+    if facts == {"state": "active", "restarts": "0", "exe": PUT, "sha": sha}:
+        say(f"UP: the session's compositor is this build (sha256 {sha[:12]}), {time.monotonic() - started:.0f} s "
+            f"after the start of the copy. Back: os/tools/desktop-loop --undo, or restart the machine")
+        return 0
+    if out.strip() and not facts:
+        say(out.strip())
+    if facts:
+        say(f"seen {SETTLE} s after ready: {facts}")
+    # This start's lines only: the unit's, then the compositor's.
+    _, log = run(f"since=@$(cat {PUT_DIR}/since)\n"
+                 f"journalctl -b -u rouge-session@{user}.service --since $since --no-pager -n 8 -o cat\n"
+                 f"journalctl -b -t rouge-compositor _UID=$(id -u {user}) --since $since --no-pager -n 20 -o cat")
+    say("the journal of this start:\n" + log.strip())
+    say("DID NOT COME UP: putting the image's compositor back")
+    undo(user, run)
+    return 1
+
+
+def gh(*args):
+    r = subprocess.run(["gh", *args], capture_output=True, text=True, cwd=CHECKOUT)
+    if r.returncode:
+        raise Fault(f"GitHub did not answer: {r.stderr.strip()[-300:]}")
+    return r.stdout
+
+
+def newest_of(artifacts, branch):
+    """The newest artifact of `branch` that is still kept, or None."""
+    mine = [a for a in artifacts if a["workflow_run"]["head_branch"] == branch and not a["expired"]]
+    return max(mine, key=lambda a: a["created_at"], default=None)
+
+
+def fetch(run_id, folder):
+    say(f"fetching {ARTIFACT} of run {run_id}")
+    gh("run", "download", str(run_id), "-n", ARTIFACT, "-D", folder)
+    return os.path.join(folder, "rouge-compositor")
+
+
+def main(argv):
+    args = list(argv)
+    user = "dev"
+    if "--user" in args:
+        i = args.index("--user")
+        user = "".join(args[i + 1:i + 2])
+        del args[i:i + 2]
+    if args == ["self-test"]:
+        return self_test()
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]*", user):
+        raise Fault("--user takes a user's name")
+    if args == ["--undo"]:
+        return undo(user)
+    if len(args) == 1 and not args[0].startswith("-"):
+        return put(args[0], user)
+    if len(args) != 2 or args[0] not in ("--run", "--branch"):
+        print(__doc__)
+        return 2
+    run_id = args[1]
+    if args[0] == "--branch":
+        listed = json.loads(gh("api", f"repos/{{owner}}/{{repo}}/actions/artifacts?name={ARTIFACT}&per_page=100"))
+        a = newest_of(listed["artifacts"], args[1])
+        if not a:
+            raise Fault(f"no {ARTIFACT} of branch {args[1]}: a `desktop` run makes it when the branch changes "
+                        "the compositor, and it is kept 3 days")
+        run_id = a["workflow_run"]["id"]
+        say(f"{args[1]} at {a['workflow_run']['head_sha'][:10]}")
+    elif not run_id.isdigit():
+        raise Fault("--run takes a run's number")
+    folder = tempfile.mkdtemp(prefix="desktop-loop-")
+    try:
+        return put(fetch(run_id, folder), user)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def self_test():
+    """The order of the steps and what is judged, with a stand-in for the
+    machine: no machine and no GitHub."""
+    import contextlib
+    import io
+    bad = []
+
+    def expect(what, ok):
+        if not ok:
+            bad.append(what)
+            print(f"FAIL: {what}")
+
+    def program(folder, extra=b"--control-path", arch=183):
+        path = os.path.join(folder, "rouge-compositor")
+        with open(path, "wb") as f:
+            f.write(b"\x7fELF\x02\x01\x01" + bytes(11) + struct.pack("<H", arch) + extra)
+        return path
+
+    def stand_in(seen=None, preflight_code=0, start_code=0):
+        calls = []
+
+        def run(script, data=None):
+            calls.append((script, data))
+            if "os-release" in script:
+                return preflight_code, ""
+            if "echo state=" in script:
+                return 0, "".join(f"{k}={v}\n" for k, v in (seen or {}).items())
+            if "ExecStart=" in script:
+                return start_code, "the session ended" if start_code else ""
+            return 0, ""
+        return run, calls
+
+    def quiet(f, *args, **more):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                return f(*args, **more), out.getvalue()
+            except Fault as e:
+                return "fault", str(e)
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = program(folder)
+        sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+        good = {"state": "active", "restarts": "0", "exe": PUT, "sha": sha}
+        run, calls = stand_in(good)
+        code, out = quiet(put, path, "dev", run, lambda s: None)
+        scripts = [s for s, _ in calls]
+        expect("a build that stays up is reported up", code == 0 and "UP:" in out)
+        expect("checked, copied, started, then looked at", len(calls) == 4 and calls[1][1] is not None
+               and "os-release" in scripts[0] and "ExecStart=" in scripts[2] and "echo state=" in scripts[3])
+        expect("the copy is checked against the file's sum", sha in scripts[1])
+        expect("the drop-in names our copy, with the control socket", f"ExecStart={PUT} {OPTIONS}\\n" in scripts[2])
+        for what, change in (("restarted", {"restarts": "1"}), ("another program", {"exe": "/usr/libexec/rouge-compositor"}),
+                             ("another build", {"sha": "0" * 64}), ("not active", {"state": "activating"})):
+            run, calls = stand_in({**good, **change})
+            code, out = quiet(put, path, "dev", run, lambda s: None)
+            expect(f"{what}: not up, and the image's compositor is put back",
+                   code == 1 and "DID NOT COME UP" in out and calls[-1][0] == undo_script("dev"))
+        run, calls = stand_in(good, start_code=1)
+        code, out = quiet(put, path, "dev", run, lambda s: None)
+        expect("a start that fails puts the image's compositor back",
+               code == 1 and "the session ended" in out and calls[-1][0] == undo_script("dev"))
+        for status, word in ((3, "TEST image"), (4, "not signed in"), (255, "does not answer")):
+            run, calls = stand_in(preflight_code=status)
+            code, out = quiet(put, path, "dev", run)
+            expect(f"preflight {status}: nothing is copied", code == "fault" and word in out and len(calls) == 1)
+        run, calls = stand_in()
+        code, out = quiet(put, program(folder, arch=62), "dev", run)
+        expect("an x86_64 program never reaches the machine", code == "fault" and not calls)
+        expect("a build for people gets no --control",
+               read_build(program(folder, extra=b""))[1] == PLAIN_OPTIONS)
+    d = dropin_of("dev")
+    u = undo_script("dev")
+    expect("undo with nothing put restarts nothing", u.startswith(f"if [ ! -e {d} ]") and "exit 0; fi" in u.splitlines()[0])
+    expect("undo takes the drop-in away before it starts the session",
+           0 <= u.find(f"rm -f {d}") < u.find("daemon-reload") < u.find("rouge-session start dev"))
+    with open(os.path.join(CHECKOUT, "os", "files", "test-session", "40-rouge-test-open.conf")) as f:
+        expect("the options are those of the TEST image's session",
+               f"ExecStart=/usr/libexec/rouge-compositor {OPTIONS}\n" in f.read())
+
+    def of(branch, when, expired=False):
+        return {"workflow_run": {"head_branch": branch}, "created_at": when, "expired": expired}
+    listed = [of("kit/a", "1"), of("kit/a", "3", True), of("kit/b", "4"), of("kit/a", "2")]
+    expect("the newest kept artifact of the branch", newest_of(listed, "kit/a") is listed[3])
+    expect("none of a branch that has none", newest_of(listed, "kit/c") is None)
+    print(f"desktop-loop self-test: {len(bad)} failed")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (Fault, OSError) as e:
+        print(f"desktop-loop: {e}", file=sys.stderr)
+        sys.exit(1)
