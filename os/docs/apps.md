@@ -195,13 +195,26 @@ An app installed as a Flatpak may not take an id of ours (T527, D227). The list 
 - **With what.** The app's platform, and the extensions of both, are looked for in that installation alone. `--app-path`, `--app-fd`, `--usr-path`, `--usr-fd` and the portal's forms of them are refused, an empty `/app` included.
 - **Installing.** Nothing under such an id is installed or updated anywhere else. It is refused as soon as the id is known, whether it comes from a source, a `.flatpakref`, a bundle or an image: before a source is added, and before it is downloaded.
 - **A new name.** A source can say that an app has a new name, and Flatpak then installs that one in its place and moves the data to it. It does neither for an id of ours, and downloads nothing: `~/apps/<id>/` stays with the image's app. A former id that is not a valid name is refused.
-- **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started." A step at sign-in that removes the other copy is T515's, and is not built yet.
+- **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started." The step at sign-in (below) removes the other copy when it is not newer than the image's.
 - **If the list cannot be read,** every id counts as kept, so that only the image's apps start. It is read as strictly as the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md), "The files"), and a list with no name in it is a fault. `os/tools/flatpak-ceiling-lint reserved` checks it in each image.
 - **When the list grows,** a computer may already have an app from elsewhere under the new name. Before our app takes that id, a step must remove the other copy and move its `~/apps/<id>/` aside, since ours would otherwise start on the other app's data (T515; not built).
 - **A developer.** `kit-react dev` is no Flatpak and does not change. A packaged build of one of our apps needs an id outside `com.rougeos`.
 - **A test** that installs an app of ours puts another list over the image's with a bind mount, as root (`os/tests/app-delivery-guest.py`). Test `F17` of `os/tests/accounts.py` checks the rule, with a stand-in for the image's installation.
 
 What the compositor and our services may rely on, and what they may not, is in [service.md](service.md), "An app of ours, by its id".
+
+## The step at sign-in
+
+Flatpak takes an account's copy of an app before the image's, whatever their age. So at each sign-in, before anything of the session starts, an account's copy that is not newer than the image's is removed (D403). `rouge-apps --sweep`, `rouge-apps-sweep.service` (`os/services/apps/src/sweep.rs`).
+
+- **Which pieces.** Apps and extensions under a kept id that the image also has, on the same branch. Never a platform, driver or translation of another's, nor an app the image does not have.
+- **Not newer** means: the same commit; or both commits have a real time and the account's is not later. A build stamped 2011-11-11 has no real time. The image's are stamped `app-date` (`os/include/delivery.yml`), which follows the pinned commit (`os/tools/app-date-check`).
+- **What cannot be judged stays,** and the journal says so.
+- **Data stays.** Flatpak is not asked to delete data, and the program can write nothing but the account's Flatpak folder (Landlock).
+- **What goes** is exactly the chosen refs, in one Flatpak transaction that also prunes, so their room is given back. A runtime that is left unused stays.
+- **Flatpak's triggers** (menu, icon and file-type caches) are run by the step itself, since without them the caches go on naming the removed copy. They run without Flatpak's sandbox, under the step's own limits: they can write the account's Flatpak folder, read `/usr`, `/etc` and `/proc`, and open no TCP connection; Unix sockets stay reachable. What they read there is what the account's own apps export. A mark in the folder has a cut run's triggers run at the next sign-in.
+- **When.** The unit is wanted by `default.target` and ordered before `basic.target`. With no copy under a kept id its conditions fail and no process starts. The sign-in goes on when the step is done, or after 5 s. It has no session bus (the bus starts later), so a call to it cannot hang.
+- **After going back** to an older image the removed copy does not come back: the older image's copy runs.
 
 ## The list of system apps
 

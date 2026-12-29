@@ -625,7 +625,7 @@ pub fn clean(apps: &Apps, keeps_pulls: bool) -> Result<(), Failure> {
 /// last asked. Flatpak keeps that in a folder of ostree's, which takes away
 /// every file there that has not the name of a source: `List` would not know
 /// of any update until the next time.
-fn keeping_the_lists<T>(cache: &Path, clean: impl FnOnce() -> T) -> T {
+pub fn keeping_the_lists<T>(cache: &Path, clean: impl FnOnce() -> T) -> T {
     let (lists, aside) = (cache.join("summaries"), cache.join("summaries.kept"));
     let names = |folder: &Path| std::fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.file_name()).collect::<Vec<_>>();
     let _ = std::fs::remove_dir_all(&aside);
