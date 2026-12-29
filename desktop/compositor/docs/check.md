@@ -1006,9 +1006,11 @@ a few seconds ends the run when the branch changes nothing of the workflow's pat
 hands them on as an artifact, and eight jobs side by side take them and each run one part of the check
 (`--shard K/N`, the job's place in the matrix; T2128) in four slices at once (`--slices 4`, T1394). The unit
 tests, clippy and the cursor theme's check are a job of their own, which no part waits for. The verdict comes
-after about 8 minutes when runners are free (7 min 38 s to 7 min 53 s, runs 52425889766 and 52427243822 on
-2026-12-29): the build about 3 minutes, a part about 4. Without the slices it took 13 (run 52142566336), and
-with four parts that each built for themselves 23 (run 52132740676). Both architectures pass the same 8,272 lines.
+after about 8 minutes when runners are free: 7 min 54 s, 9 min 26 s and 7 min 54 s on arm64 (runs 52502960718,
+52511038181 and 52512661260 on 2026-12-29), and a minute more with x86_64. It waits for the build (2 to 4
+minutes) and then the slowest part (about 5 minutes); `portal` and `starts`, which run from the start, take 7 to 8.
+Without the slices it took 20 minutes on the same day (run 52498444481), and with four parts that each built for
+themselves 23 (run 52132740676). Both architectures pass the same 12,388 lines.
 
 **A wait for the clients** (`caught_up`): where a step has nothing of its own to wait for, it asks each
 probe to `sync` (it has then taken all the compositor told it, and the compositor has its answers) and
