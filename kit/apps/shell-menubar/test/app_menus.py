@@ -43,6 +43,7 @@ from painter import ask, wait_for  # noqa: E402
 CTRL, KEY_N, GRAVE, LEFT, RIGHT, UP = 29, 49, 41, 105, 106, 103
 SYSTEM = "menu-bar-system"
 TITLE = re.compile(r"^menu-bar-app-menu-(-?\d+)$")
+MENU = re.compile(r"^menu-bar-app-menu--?\d+-menu$")
 ROW = re.compile(r"^menu-bar-app-menu--?\d+-menu(-row:-?\d+-menu)*-row:-?\d+$")
 
 
@@ -66,9 +67,10 @@ class Bar(Commands):
         return next((id for title, id in self.titles() if title == name), None)
 
     def open(self, tree=None):
-        """The titles whose menus are open."""
+        """The titles whose menus are open, and the key of a menu that is open and has no title in the bar."""
         tree = tree or self.tree()
-        return [title for title, id in self.titles(tree) if find(tree, f"{id}-menu")]
+        titles = {f"{id}-menu": title for title, id in self.titles(tree)}
+        return [titles.get(n["id"], n["id"]) for n in walk(tree) if MENU.match(n.get("id") or "")]
 
     def rows(self):
         """The rows of the open menu: each one's words, and its states."""
