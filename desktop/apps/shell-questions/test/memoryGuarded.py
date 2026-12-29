@@ -25,8 +25,10 @@ import json, os, signal, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
-for folder in ((KIT, "tests", "lib"), (KIT, "packages", "components", "test"), (KIT, "..", "desktop", "apps", "shell-launcher", "test"), (KIT, "..", "desktop", "compositor", "test", "steps")):
+for folder in ((KIT, "tests", "lib"), (KIT, "packages", "components", "test"), (KIT, "..", "desktop", "apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(*folder))
+# (At the end: a step there is named typing.py, which in front would stand for the standard library's.)
+sys.path.append(os.path.join(KIT, "..", "desktop", "compositor", "test", "steps"))
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from paused import Guard  # noqa: E402
