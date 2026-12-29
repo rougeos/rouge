@@ -31,10 +31,10 @@ ProtectSystem=strict
 ReadOnlyPaths=/run
 # Where the desktop reads for which apps a drive is held (holds.json), and which requests to keep the
 # screen on are open (awake.json): this program goes on with those when it is started again. For whom a
-# drive was held it finds out anew.
+# drive was held it finds out anew, and removes the old list itself: the unit has one command and no other
+# Exec line, or PrivateNetwork= below does not hold (os/docs/service.md, "The per-user unit").
 RuntimeDirectory=rouge-portal
 RuntimeDirectoryPreserve=restart
-ExecStartPre=-/usr/bin/rm -f %t/rouge-portal/holds.json
 # It reads ~/config/desktop and writes nothing, so it has no StateDirectory=.
 ProtectHome=read-only
 # No PrivateTmp=: a person may choose a file in /tmp or save one there, and in a private one the
