@@ -5,12 +5,15 @@
 //! It is started as `rouge-person-net podman rouge-env engine ID`, so that it
 //! is already in the person's network and in the user namespace in which the
 //! person is 0. Without that network the launcher does not come this far.
+//! The engine then has a user namespace of its own below that one, with the
+//! same ID map, and uses the person's network.
 
 use crate::record::{Person, Record, Res, by_fd, open_directory};
 use std::ffi::{CStr, CString};
-use std::io::Error;
+use std::io::{Error, Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -70,10 +73,11 @@ impl View {
         mount(source, &target, c"", libc::MS_BIND | libc::MS_REC, c"")
     }
 
-    fn file(&self, source: &str) -> Res<()> {
-        let target = self.at(Path::new(source));
+    fn file(&self, source: &Path) -> Res<()> {
+        let target = self.at(source);
+        make_dir(target.parent().ok_or("a file with no folder")?)?;
         std::fs::File::create(&target).map_err(|e| format!("{}: {e}", target.display()))?;
-        mount(Path::new(source), &target, c"", libc::MS_BIND, c"")
+        mount(source, &target, c"", libc::MS_BIND, c"")
     }
 
     fn filesystem(&self, kind: &CStr, path: &str, flags: libc::c_ulong, data: &CStr) -> Res<()> {
@@ -194,17 +198,15 @@ fn enter(person: &Person, record: &Record) -> Res<()> {
     }
     let none = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC;
     root.filesystem(c"proc", "/proc", none, c"")?;
-    // A sysfs of its own has nothing mounted in it that could be uncovered.
-    // Its cgroups are the unit's own.
-    root.filesystem(c"sysfs", "/sys", none, c"")?;
-    root.filesystem(c"cgroup2", "/sys/fs/cgroup", none, c"")?;
+    // As `kernel_files` has mounted them.
+    root.bind(Path::new("/sys"), Path::new("/sys"))?;
 
     root.filesystem(c"tmpfs", "/dev", libc::MS_NOSUID, c"mode=0755")?;
     make_dir(&root.0.join("dev/net"))?;
     for node in [
         "null", "zero", "full", "random", "urandom", "tty", "fuse", "net/tun",
     ] {
-        root.file(&format!("/dev/{node}"))?;
+        root.file(Path::new(&format!("/dev/{node}")))?;
     }
     root.filesystem(
         c"devpts",
@@ -246,6 +248,14 @@ fn enter(person: &Person, record: &Record) -> Res<()> {
     if resolved.is_dir() {
         root.bind(resolved, resolved)?;
         root.read_only("/run/systemd/resolve")?;
+    }
+    // Where it leads somewhere else, that one file.
+    if let Ok(real) = std::fs::canonicalize("/etc/resolv.conf")
+        && !["/etc", "/usr", "/run/systemd/resolve"]
+            .iter()
+            .any(|d| real.starts_with(d))
+    {
+        root.file(&real)?;
     }
     make_dir(&root.0.join("var/lib"))?;
 
@@ -344,6 +354,63 @@ fn leave_the_top() -> Res<()> {
     std::fs::write(own.join("cgroup.procs"), "0").map_err(|e| format!("{}: {e}", own.display()))
 }
 
+/// What only the user namespace that owns the person's network may mount: a
+/// sysfs that shows that network, with nothing mounted in it that could be
+/// uncovered, and the unit's own cgroups.
+fn kernel_files() -> Res<()> {
+    let none = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC;
+    mount(Path::new("sysfs"), Path::new("/sys"), c"sysfs", none, c"")?;
+    let groups = Path::new("/sys/fs/cgroup");
+    mount(Path::new("cgroup2"), groups, c"cgroup2", none, c"")
+}
+
+/// Every ID of a map as itself: what a namespace below has, to have the same.
+fn same_map(map: &str) -> String {
+    map.lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let (inside, _, count) = (words.next()?, words.next()?, words.next()?);
+            Some(format!("{inside} {inside} {count}\n"))
+        })
+        .collect()
+}
+
+/// Goes into a user namespace of its own with the ID map of this one. A child
+/// that stays behind writes the map: only from here may more than one ID be
+/// given.
+fn own_user_namespace() -> Res<()> {
+    let mut maps = Vec::new();
+    for name in ["uid_map", "gid_map"] {
+        let map = std::fs::read_to_string(format!("/proc/self/{name}"))
+            .map_err(|e| format!("{name}: {e}"))?;
+        maps.push((name, same_map(&map)));
+    }
+    let (mut here, mut there) = UnixStream::pair().map_err(|e| format!("a socket pair: {e}"))?;
+    let parent = std::process::id();
+    // SAFETY: there is one thread.
+    let child = unsafe { libc::fork() };
+    ok("fork", child)?;
+    if child == 0 {
+        drop(here);
+        let written = there.read_exact(&mut [0]).is_ok()
+            && maps
+                .iter()
+                .all(|(name, map)| std::fs::write(format!("/proc/{parent}/{name}"), map).is_ok());
+        // SAFETY: no conditions.
+        unsafe { libc::_exit(i32::from(!written)) }
+    }
+    drop(there);
+    ok("a user namespace", unsafe {
+        libc::unshare(libc::CLONE_NEWUSER)
+    })?;
+    here.write_all(b"u")
+        .map_err(|e| format!("a socket pair: {e}"))?;
+    if wait(child) != 0 {
+        return Err("the ID map of the engine's user namespace could not be written".into());
+    }
+    Ok(())
+}
+
 /// Waits until `child` ends, and takes away every other process that ends.
 fn wait(child: libc::pid_t) -> i32 {
     loop {
@@ -362,18 +429,9 @@ fn wait(child: libc::pid_t) -> i32 {
     }
 }
 
-/// Runs the engine of `id` until it ends.
-pub fn engine(id: &str) -> Res<i32> {
-    let uid = std::env::var("_CONTAINERS_ROOTLESS_UID")
-        .ok()
-        .and_then(|u| u.parse().ok())
-        .ok_or("the engine is started through the person's network (rouge-person-net podman)")?;
-    let person = Person::of(uid)?;
-    let record = person.load(id)?;
-    leave_the_top()?;
-    ok("unshare", unsafe {
-        libc::unshare(libc::CLONE_NEWNS | libc::CLONE_NEWPID | libc::CLONE_NEWIPC)
-    })?;
+/// The view, and Podman's service in it, in a user namespace of its own.
+fn run(person: &Person, record: &Record) -> Res<i32> {
+    ok("unshare", unsafe { libc::unshare(libc::CLONE_NEWNS) })?;
     ok("mount", unsafe {
         libc::mount(
             std::ptr::null(),
@@ -383,6 +441,11 @@ pub fn engine(id: &str) -> Res<i32> {
             std::ptr::null(),
         )
     })?;
+    kernel_files()?;
+    own_user_namespace()?;
+    ok("unshare", unsafe {
+        libc::unshare(libc::CLONE_NEWNS | libc::CLONE_NEWPID | libc::CLONE_NEWIPC)
+    })?;
     // SAFETY: there is one thread.
     let child = unsafe { libc::fork() };
     ok("fork", child)?;
@@ -390,21 +453,42 @@ pub fn engine(id: &str) -> Res<i32> {
         return Ok(wait(child));
     }
     // Process 1 of the engine's processes: when it ends, they all do.
-    let code = (|| {
+    let served = (|| {
         ok("prctl", unsafe {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL)
         })?;
-        enter(&person, &record)?;
-        let service = podman(&person, &record)?
+        enter(person, record)?;
+        let service = podman(person, record)?
             .spawn()
             .map_err(|e| format!("podman: {e}"))?;
         Ok::<_, String>(wait(service.id() as libc::pid_t))
     })();
-    match code {
+    match served {
         Ok(code) => std::process::exit(code),
         Err(e) => {
-            rouge_peer::log!("rouge-env: the engine of {id} does not start: {e}");
+            rouge_peer::log!("rouge-env: the engine of {} does not start: {e}", record.id);
             std::process::exit(1)
         }
+    }
+}
+
+/// Runs the engine of `id` until it ends.
+pub fn engine(id: &str) -> Res<i32> {
+    let uid = std::env::var("_CONTAINERS_ROOTLESS_UID")
+        .ok()
+        .and_then(|u| u.parse().ok())
+        .ok_or("the engine is started through the person's network (rouge-person-net podman)")?;
+    let person = Person::of(uid)?;
+    let record = person.load(id)?;
+    leave_the_top()?;
+    run(&person, &record)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_namespace_below_has_every_id_as_itself() {
+        let map = "         0       1000          1\n         1     100000      65536\n";
+        assert_eq!(super::same_map(map), "0 0 1\n1 1 65536\n");
     }
 }

@@ -11,7 +11,7 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE9; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE12; one line each, exit 1 when one failed.
 """
 import glob
 import json
@@ -34,9 +34,11 @@ RUNTIME = f"/run/user/{UID}"
 ENV_PROG = "/usr/libexec/rouge-environments/rouge-env"
 NET_PROG = "/usr/libexec/rouge-person-net/rouge-person-net"
 ACCOUNT = f"/run/rouge/accounts-list/{UID}.json"
+# The network's element's settings of Podman, where the image has them.
+NETCONF = "/usr/share/rouge/person-net/containers.conf"
 UNITS = f"{HOME}/.config/systemd/user"
 TMP = "/run/t2353-test"
-BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat"]
+BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo"]
 IMAGE = "localhost/env-test"
 FAILED = []
 
@@ -98,7 +100,7 @@ def dev_mode(on):
 
 
 def setup(built):
-    for p in (NET_PROG, ENV_PROG, ACCOUNT):
+    for p in (NET_PROG, ENV_PROG, ACCOUNT, NETCONF):
         if os.path.lexists(p):
             sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
     try:
@@ -122,6 +124,9 @@ def setup(built):
         os.makedirs(os.path.dirname(prog), exist_ok=True)
         shutil.copy(os.path.join(built, src), prog)
         os.chmod(prog, 0o755)
+    os.makedirs(os.path.dirname(NETCONF), exist_ok=True)
+    shutil.copy(f"{ROOT}/person-net/containers.conf", NETCONF)
+    os.chmod(NETCONF, 0o644)
     os.makedirs(os.path.dirname(ACCOUNT), exist_ok=True)
     dev_mode(True)
     rc, out = sh(["systemctl", "start", f"user@{UID}.service"])
@@ -150,11 +155,14 @@ def make_image(tar):
     """A root file system from this machine's own programs."""
     root = f"{TMP}/rootfs"
     files = set()
-    for b in BINS:
-        path = shutil.which(b, path="/usr/bin:/usr/sbin")
-        files.add((path, f"/usr/bin/{b}"))
-        for lib in re.findall(r"(/\S+\.so[^\s]*)", sh(["ldd", path])[1]):
+    # sudo's own parts, with a PAM service that asks nothing.
+    plugins = ["/usr/libexec/sudo/sudoers.so", glob.glob("/usr/lib*/security/pam_permit.so")[0]]
+    for b in BINS + plugins:
+        path = b if b.startswith("/") else shutil.which(b, path="/usr/bin:/usr/sbin")
+        files.add((path, b if b.startswith("/") else f"/usr/bin/{b}"))
+        for lib in re.findall(r"(/\S+\.so[^\s'`]*)(?= \(0x)", sh(["ldd", path])[1]):
             files.add((lib, lib))
+    files |= {(lib, lib) for lib in glob.glob("/usr/libexec/sudo/libsudo_util.so*")}
     for src, dst in files:
         os.makedirs(os.path.dirname(root + dst), exist_ok=True)
         shutil.copy(src, root + dst)
@@ -163,6 +171,18 @@ def make_image(tar):
             os.symlink(os.readlink(f"/{d}"), f"{root}/{d}")
     for d in ("proc", "dev", "sys", "tmp", "etc", "run", "m"):
         os.makedirs(f"{root}/{d}", exist_ok=True)
+    pam = "".join(f"{k} required pam_permit.so\n" for k in ("auth", "account", "password", "session"))
+    for path, text, mode in (
+            ("etc/passwd", "root:x:0:0::/root:/bin/sh\ndev:x:1000:1000::/tmp:/bin/sh\n", 0o644),
+            ("etc/group", "root:x:0:\ndev:x:1000:\n", 0o644),
+            ("etc/sudoers", "ALL ALL=(ALL) NOPASSWD: ALL\n", 0o440),
+            ("etc/pam.d/sudo", pam, 0o644), ("etc/pam.d/sudo-i", pam, 0o644), ("etc/pam.d/other", pam, 0o644)):
+        os.makedirs(os.path.dirname(f"{root}/{path}"), exist_ok=True)
+        with open(f"{root}/{path}", "w") as f:
+            f.write(text)
+        os.chmod(f"{root}/{path}", mode)
+    os.chmod(f"{root}/usr/bin/sudo", 0o4755)
+    os.chmod(f"{root}/tmp", 0o1777)
     subprocess.run(["tar", "-C", root, "--owner=0", "--group=0", "--numeric-owner", "-cf", tar, "."], check=True)
     os.chmod(tar, 0o644)
 
@@ -210,6 +230,13 @@ def engine_pid(env):
             if b"service" in cmd and cmd[0].endswith(b"podman"):
                 return int(pid)
     return None
+
+
+def network_pid(env):
+    """A process that stays in the network the engine was started in. Podman's
+    own may not: it takes its threads, the first one too, into the networks it
+    makes for containers."""
+    return int(ctl("show", "-p", "MainPID", "--value", f"rouge-environments-engine@{env}.service")[1])
 
 
 def unit_processes(env):
@@ -450,11 +477,14 @@ def ee9(env, other):
     """Remove deletes the engine's store and the record, and keeps the folders."""
     store = f"{HOME}/config/environments/{env}/store"
     env_cmd("run", env, "--", "true")
+    podman(env, "volume", "create", "t-vol")
+    podman(env, "run", "--rm", "--network=host", "-v", "t-vol:/m", IMAGE, "sh", "-c", "chmod 1777 /m; sudo -u dev touch /m/theirs")
     # A link in the store, out of it: what it names stays.
     os.symlink(PRIVATE, f"{store}/out")
     subordinate = sh(f"find {store} ! -uid {UID} | head -1")[1]
     rc, out = env_cmd("remove", env)
     check("EE9 remove: store and record gone, folders kept", {
+        "the store held files of another ID": subordinate != "",
         "removed": rc == 0,
         "the environment's folder is gone": not os.path.lexists(f"{HOME}/config/environments/{env}"),
         "its runtime folder too": not os.path.lexists(f"{RUNTIME}/rouge-environments/run-{env}"),
@@ -463,6 +493,89 @@ def ee9(env, other):
         "a link in the store was not followed": os.path.exists(f"{PRIVATE}/MARK-private"),
         "list has the other one only of the two": state_of(env) is None and state_of(other) is not None,
     }, {"out": out, "subordinate": subordinate})
+
+
+def in_network(pid, *args, **kw):
+    return subprocess.run(["nsenter", "-t", str(pid), "-n", *args], capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, timeout=60, **kw)
+
+
+def network_of(pid):
+    return "".join(in_network(pid, "ip", *a).stdout for a in (["-4", "-o", "addr"], ["-4", "route"], ["-o", "link"]))
+
+
+def ee10(env):
+    """A privileged container uses the person's network; its setup is not the container's."""
+    engine_socket(env)
+    pid = network_pid(env)
+    before = network_of(pid)
+    forward = in_network(pid, "cat", "/proc/sys/net/ipv4/ip_forward").stdout
+    attempts = {
+        "an address": "ip addr add 198.51.100.7/32 dev lo",
+        "a route": "ip route add 198.51.100.0/24 dev lo",
+        "a link": "ip link add t-dummy type dummy",
+        "a setting": f"echo {1 - int(forward or 0)} > /proc/sys/net/ipv4/ip_forward",
+    }
+    script = "; ".join(f"if {c} 2>/dev/null; then echo done:{n.split()[-1]}; else echo refused:{n.split()[-1]}; fi"
+                       for n, c in attempts.items())
+    rc, out = podman(env, "run", "--rm", "--network=host", "--privileged", IMAGE, "sh", "-c", script)
+    after = network_of(pid)
+    forward_after = in_network(pid, "cat", "/proc/sys/net/ipv4/ip_forward").stdout
+    # The same, in a network that is the container's own: the probe can do it.
+    rc2, own = podman(env, "run", "--rm", "--network=none", "--privileged", IMAGE, "sh", "-c",
+                      attempts["an address"] + " && ip -4 -o addr show dev lo")
+    checks = {f"{n} is refused": f"refused:{n.split()[-1]}" in out.split() for n in attempts}
+    checks["the person's network is as it was"] = before != "" and before == after and forward == forward_after
+    checks["in a network of its own it may"] = rc2 == 0 and "198.51.100.7" in own
+    check("EE10 a privileged container uses the person's network and may not set it up", checks,
+          {"rc": rc, "out": out, "after": after, "own": own})
+
+
+def ee11(env):
+    """Containers with a network of their own, as compose makes them."""
+    engine_socket(env)
+    pid = network_pid(env)
+    rc, out = podman(env, "network", "create", "t-net")
+    rc1, out1 = podman(env, "run", "-d", "--name", "t-srv", "--network", "t-net", "-p", "18080:8000", IMAGE,
+                       "socat", "TCP-LISTEN:8000,fork,reuseaddr", "SYSTEM:echo hello")
+    rc2, by_name = podman(env, "run", "--rm", "--network", "t-net", IMAGE, "socat", "-u", "TCP:t-srv:8000,retry=50,interval=0.2", "-")
+    published = in_network(pid, "socat", "-u", "TCP:127.0.0.1:18080,retry=50,interval=0.2", "-")
+    # An app of the person's that listens on localhost, at the address that
+    # os/person-net/README.md gives for it.
+    app = subprocess.Popen(["nsenter", "-t", str(pid), "-n", "socat", "-u", "SYSTEM:echo from-app",
+                            "TCP-LISTEN:18081,bind=127.0.0.1,reuseaddr,fork"], stdin=subprocess.DEVNULL)
+    rc3, from_app = podman(env, "run", "--rm", "--network", "t-net", IMAGE, "socat", "-u",
+                           "TCP:169.254.1.3:18081,retry=50,interval=0.2", "-")
+    app.kill()
+    app.wait()
+    podman(env, "rm", "-f", "-t", "0", "t-srv")
+    rc4, out4 = podman(env, "network", "rm", "t-net")
+    check("EE11 containers with a network of their own", {
+        "the network is made": rc == 0,
+        "a container runs in it": rc1 == 0,
+        "another reaches it by name": rc2 == 0 and by_name.splitlines()[-1:] == ["hello"],
+        "what it publishes is on the localhost of the person's network": published.stdout == "hello\n",
+        "and it reaches an app there": from_app.splitlines()[-1:] == ["from-app"],
+        "the network is removed": rc4 == 0,
+    }, {"out": out, "srv": out1, "by_name": by_name, "published": [published.stdout, published.stderr],
+        "from_app": from_app, "rm": out4, "journal": journal(env)})
+
+
+def ee12(env):
+    """sudo in a container, and a user of its own there."""
+    engine_socket(env)
+    rc, out = podman(env, "run", "--rm", "--network=host", "--user", "1000", IMAGE, "sh", "-c", "id -u; sudo -n id -u")
+    podman(env, "volume", "create", "t-vol")
+    rc2, out2 = podman(env, "run", "--rm", "--network=host", "-v", "t-vol:/m", IMAGE, "sh", "-c",
+                       "chmod 1777 /m; sudo -u dev touch /m/theirs && stat -c %u /m/theirs")
+    rc3, out3 = podman(env, "run", "--rm", "--network=host", "--userns=keep-id", "-v", f"{SECOND}:/m", IMAGE, "sh", "-c",
+                       "id -u; touch /m/kept-id")
+    st = os.stat(f"{SECOND}/kept-id") if os.path.exists(f"{SECOND}/kept-id") else None
+    check("EE12 sudo and users of its own in a container", {
+        "a user becomes root with sudo": rc == 0 and out.split()[-2:] == ["1000", "0"],
+        "root acts as another user": rc2 == 0 and out2.split()[-1:] == ["1000"],
+        "a container that keeps the person's ID writes as the person": rc3 == 0 and st is not None and st.st_uid == UID,
+    }, {"sudo": out, "user": out2, "keep-id": out3})
 
 
 def cleanup():
@@ -479,7 +592,7 @@ def cleanup():
             if rc == 0:
                 break
             time.sleep(0.2)
-    for p in (NET_PROG, ENV_PROG, ACCOUNT):
+    for p in (NET_PROG, ENV_PROG, ACCOUNT, NETCONF):
         if os.path.lexists(p):
             os.unlink(p)
         try:
@@ -493,7 +606,7 @@ def main():
     if len(sys.argv) != 2 or os.geteuid() != 0:
         sys.exit(__doc__)
     built = os.path.abspath(sys.argv[1])
-    for p in (NET_PROG, ENV_PROG, ACCOUNT, TMP):
+    for p in (NET_PROG, ENV_PROG, ACCOUNT, NETCONF, TMP):
         if os.path.lexists(p):
             sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
     try:
@@ -510,6 +623,9 @@ def main():
         guard("EE7", lambda: ee7(env))
         guard("EE8", lambda: ee8(env, other))
         guard("EE9", lambda: ee9(env, other))
+        guard("EE10", lambda: ee10(other))
+        guard("EE11", lambda: ee11(other))
+        guard("EE12", lambda: ee12(other))
     finally:
         cleanup()
     print(f"{len(FAILED)} failed: {', '.join(FAILED)}" if FAILED else "all passed")
