@@ -5,7 +5,7 @@ status: in-progress
 owner: t2361-enroll
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:25Z
+updated: 2026-12-28T22:43Z
 parent: T1558
 ---
 
@@ -22,7 +22,7 @@ The real keys do not exist yet. It is built and tested with test keys.
 ## Done when
 
 - [ ] A page says what is written, in which order, what each power cut leaves, and how a person gets back
-- [ ] On virtual firmware the installer writes the keys, and the computer then starts our system and refuses another one
+- [x] On virtual firmware the installer writes the keys, and the computer then starts our system and refuses another one
 - [ ] With Windows beside it, both start
 - [ ] Read by both outside readers before it lands
 
@@ -77,3 +77,13 @@ The real keys do not exist yet. It is built and tested with test keys.
 - 2026-12-28T19:13Z The program that writes our start-up keys is on main (c679471ad, run 52346729081), tried on virtual firmware with throwaway keys. Left: the installer calls it, Windows beside it, a real computer.
 - 2026-12-28T20:25Z main merged into base/protect-screens with no conflict and pushed (fda80be15, base run 52378509267). Parts I, IK, IC, IG and IS by hand once its image is up.
 - 2026-12-28T20:25Z The branch has main in it and is on its image run (52378509267). The installer's parts run on that image next. For the landing: an install beside another system writes no start-up keys, and the installer's answer to the screens has to say so there.
+- 2026-12-28T21:27Z Updates run 52382774682 on fda80be15: I, IC, IG, IS and I10 pass; I20 and PT-IK fail. The one failed check in I20 is a wait of 240 s that ran out: with the disk alone the test firmware asked the network first, about 260 s a start. A test-only fix is committed locally, waiting to be read.
+- 2026-12-28T21:27Z 0f4a8bcf51 read and pushed; part IK runs again as updates run 52389173817 on the image of 52378509267.
+- 2026-12-28T22:19Z Updates run 52389173817 green (IK again, 3 of 3): rouge-install --protect writes the keys, the installed system starts with Secure Boot on, a loader that somebody else signed is refused, a cut before the platform key is finished by the next run. On virtual x86_64 firmware with throwaway keys; not through the screens.
+- 2026-12-28T22:19Z checked: On virtual firmware the installer writes the keys, and the computer then starts our system and refuses another one
+- 2026-12-28T22:19Z Committed on base/protect-screens (d1ab234f58, not pushed): the installer's plan has a protection field, 'not offered' where another system stays on a disk that is not erased, or one that cannot be told. Unit tests 0 failed, red with the check taken out (4); check-sources 37 passed, 4 not run on the Mac.
+- 2026-12-28T22:22Z Two more rows for I20 committed, not pushed, not run yet: a second installation over our keys writes nothing; the power cut after the installation and before any key is written. check-sources 37 passed, 4 not run on the Mac.
+- 2026-12-28T22:28Z Open: a small USB stick or a data disk plugged in turns start-up protection off (a disk whose contents are not known counts as one that may hold a system). To be looked at again before real computers.
+- 2026-12-28T22:28Z Committed, not pushed: what an installation erases decides which systems stay, so into given partitions none is offered; a test for a system that arrives between the plan and the start. Both red with their lines taken out; check-sources 37 passed, 4 not run on the Mac.
+- 2026-12-28T22:43Z Updates run 52398479437 (ec3c68ee58, virtual x86_64 firmware, throwaway keys) green. A second installation over our keys wrote nothing (84 s after the row before it). A cut before the writes: the installed system starts, in setup mode, nothing written (102 s).
+- 2026-12-28T22:43Z Same run: I20 passes whole, about 10 minutes; I10 passes, about 2 minutes after its first check line. Nothing new to tick: item 2 already is, Windows beside it is not shown.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2452-slow-start
 area: os
 created: 2026-12-28
-updated: 2026-12-28T21:06Z
+updated: 2026-12-28T22:40Z
 parent: T1540
 ---
 
@@ -37,3 +37,7 @@ Asked for by Kit for the start without a black moment (T1631). The screen of a c
 - 2026-12-28T19:53Z Follow-up, not to be done now: rouge-screen-late.service fails after 60 s while the first run holds the lock, seen only in the journal.
 - 2026-12-28T20:24Z A limit, from reading: while an attempt holds the screen without finishing a picture, the word is not seen; it shows only between attempts. Raised with the coordinator.
 - 2026-12-28T21:06Z The image test of the slow start is green. A further change for a start that fails is committed locally and not tried yet; notes written for who goes on.
+- 2026-12-28T21:26Z Tried on a virtual machine: the local changes are not yet enough for a start that fails; one more piece is proposed to the coordinator, not built.
+- 2026-12-28T22:16Z Committed: the initramfs's service manager writes no status line. dracut run with the module places all the new files; boot checks next.
+- 2026-12-28T22:29Z Tried on a virtual machine with the new files in the initramfs: a failed start counts and restarts, four runs out of four where the check's condition held.
+- 2026-12-28T22:40Z Both other branches are merged and the source checks pass. Committed locally, waiting for the coordinator's reading before the push.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:07Z
+updated: 2026-12-29T00:02Z
 parent: T2034
 ---
 
@@ -25,7 +25,7 @@ It never errs the other way: a drive is not called ejected when something is mis
 
 - [ ] It is known which programs of the image send a disk commands of their own while it is open, and how often: the firmware updater, the disk service under ours, udev's own when all devices are gone through again
 - [ ] With each of them running while a stick is open for writing, its eject ends `done`; shown by a test that is red before the repair
-- [ ] An eject that did lose a write still ends `failed`: the tests with a disk that refuses a write stay as they are and stay green
+- [x] An eject that did lose a write still ends `failed`: the tests with a disk that refuses a write stay as they are and stay green
 - [ ] Firmware updates of drives inside the computer still work
 
 ## Log
@@ -63,3 +63,7 @@ It never errs the other way: a drive is not called ejected when something is mis
 - 2026-12-28T17:56Z The records are one word for each disk now (base/disks-refused, not pushed). In one range with T2305, at the coordinator.
 - 2026-12-28T18:27Z One more case is covered: a disk is not called safe when something else was opened on it during an opening that failed. In T2305's range, at the coordinator.
 - 2026-12-28T20:07Z Written and in the twenty-second joint branch's tree. Its image run (52367461543) is under way; its rows close the open points.
+- 2026-12-28T21:47Z The external disks' test is green by hand on a real image with the repair (integrity run 52385946786, G29); it lands with the twenty-second joint version.
+- 2026-12-28T23:27Z Built and tested on an image (G29). It is in the twenty-second joint branch, whose second full run is going (52404729987), and is on main when that lands.
+- 2026-12-29T00:02Z checked: An eject that did lose a write still ends `failed`: the tests with a disk that refuses a write stay as they are and stay green
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). A question that a disk refuses no longer makes an eject a failed one, and a lost write still does (G29). Left: which programs ask, and firmware updates inside the computer.

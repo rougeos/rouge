@@ -5,7 +5,7 @@ status: done
 owner: t1813-accounts
 area: os
 created: 2026-12-26
-updated: 2026-12-28T19:28Z
+updated: 2026-12-28T23:29Z
 parent: T863
 ---
 
@@ -276,6 +276,9 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-28T19:13Z checked: Read by both outside readers before it merges
 - 2026-12-28T19:13Z The fourth stage is on main with the eighteenth joint branch (run 52346729081): an administrator adds a person, and a new recovery key is made. AC14 and AC15 pass on the image.
 - 2026-12-28T19:28Z done
+- 2026-12-28T23:29Z The root tests on one kind of hosted machine, the newer one: run 52405718111 (base/root-tests-2604, 21a5f38819) is green, all four jobs.
+  - Beside run 52404729995, with the same tests on two kinds: 17 min 4 s for the longest job against 14 min 2 s, and one job fewer (the test that needed a machine of its own is among the others now).
+  - The 3 minutes are spread over some ten tests that write or move much data, up to 41 s each; two others were 24 s faster. One run of each: how much of it is the machine of the day is not known.
 
 ## Result
 
