@@ -676,16 +676,19 @@ export const AppMenus = entry("Menu bar: the app's menus", () => (
 const nameMenu = (label: string, appId: string, name: string, menus: readonly string[]) =>
   entry(`Menu bar: the menu under the app's name, ${label}`, () => (
     <Page>
-      <Screen
-        state={{ label, app: { appId, title: "" }, battery: CASES.tasks.battery, menus, openMenu: { title: name, state: "ready" } }}
-        wallpaper="dark"
-        height={320}
-        hasExtras={false}
-        center="rest"
-        playing="none"
-      />
+      {/* (In a `Preview`, an open menu leaves the rest of the canvas to be read and pressed.) */}
+      <Preview>
+        <Screen
+          state={{ label, app: { appId, title: "" }, battery: CASES.tasks.battery, menus, openMenu: { title: name, state: "ready" } }}
+          wallpaper="dark"
+          height={180}
+          hasExtras={false}
+          center="rest"
+          playing="none"
+        />
+      </Preview>
     </Page>
-  ), { group: GROUP, size: [SCREEN[0] + 48, 420], padding: 24, background: "sunken" });
+  ), { group: GROUP, size: [SCREEN[0] + 48, 228], padding: 24, background: "sunken" });
 
 const LONG_NAME = "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt";
 
