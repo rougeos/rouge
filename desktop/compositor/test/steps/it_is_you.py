@@ -97,7 +97,8 @@ class Window:
         w, over = ws[at], ws[at + 1:]
         inside = lambda o, x, y: o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"]
         points = ((w["x"] + dx, w["y"] + dy) for dx in range(5, w["width"], 10) for dy in range(5, w["height"], 10))
-        x, y = next(p for p in points if not any(inside(o, *p) for o in over))
+        x, y = next((p for p in points if not any(inside(o, *p) for o in over)), (None, None))
+        assert x is not None, f"nothing of window {self.id} is free to click: {ws}"
         self.hc.told_to(self.c.ctl, {"cmd": "test_click", "x": x, "y": y})
         ok = self.hc.wait_for(lambda: any(v["id"] == self.id and v["focused"] for v in self.q.windows()), 3)
         assert ok, f"window {self.id} is not focused: {self.q.windows()}"
@@ -508,8 +509,9 @@ def missed(hc, c, q, say, ask, window):
     click()
     say(hc.wait_for(lambda: presses() == before + 2, 2), f"a press there later is the window's: {presses() - before}")
     # (Else they lie over the windows of what follows.)
-    front.probe("unmap")
-    big.probe("unmap")
+    for w in (front, big):
+        w.probe.close()
+    assert hc.wait_for(lambda: not {front.id, big.id} & {o["id"] for o in q.windows()}, 3), f"they are still there: {q.windows()}"
 
 
 def early(hc, c, q, say, ask, window):
