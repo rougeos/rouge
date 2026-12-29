@@ -10,7 +10,8 @@ program's feed puts the key `memory` in the state lines, and keeps the program's
 - by the keyboard alone an app is reached and ended; the units of one app are one row and one order;
 - an app that ends says so, and its button takes no second press; after it the question says whether that
   was enough;
-- an order that is not taken is told, and the question stands;
+- an order that is not taken is told, and the question stands; also one that is refused after its app was said
+  to be quitting, and then nothing is said of what came of it;
 - it says that its picture is there for each number that a state has, also where nothing else changed;
 - with twelve apps, another person's and a long name, the title and Resume are in sight;
 - nothing of it is there behind the lock; it goes when nothing is paused, and the keyboard is where it was;
@@ -334,6 +335,20 @@ def heard():
         about = {app: (reader.prop((find(f"Force Quit {app}", BUTTON) or {}).get("path", "/"), "Accessible", "Description") or "") for app in ("Mail", "Draw")}
         check("memory.a-reader-hears-what-each-holds", "3 windows, 900 MB" in about["Mail"] and "1 window, 700 MB" in about["Draw"], about)
 
+        # Refused late: the compositor says so first, and then the list with nothing that is quitting (paused.rs).
+        mail, draw = unit("1", MAIL, 900, 3), unit("2", DRAW, 700, 1)
+        with reader.events() as e:
+            m.tell([{**mail, "ending": True}, draw])
+            quitting = bool(wait_for(lambda: "Quitting" in m.row(f"memory-app-app {MAIL}"), 3))
+            m.write("say", '{"memory":"refused"}')
+            failed = bool(wait_for(lambda: m.d.node("memory-failed"), 3))
+            m.tell([mail, draw])
+            back = bool(wait_for(lambda: "Quitting" not in m.row(f"memory-app-app {MAIL}"), 3))
+            time.sleep(0.5)
+        late = said(e.lines)
+        check("memory.one-refused-late-says-that-alone", quitting and failed and back and bool(m.d.node("memory-failed")) and "Everything is paused" in m.said("memory-question") and late == ["Quitting Mail\u2026", "That did not work. Try again."],
+              {"quitting": quitting, "told": failed, "back": back, "still told": bool(m.d.node("memory-failed")), "heard": late})
+
         # What follows a Force Quit by the keyboard, for two apps after each other.
         for _ in range(6):
             if m.focus() == f"memory-end-app {MAIL}":
@@ -341,7 +356,7 @@ def heard():
             m.d.key(TAB)
             time.sleep(0.1)
         at, heard, focus = m.focus(), [], []
-        mail, draw, film = unit("1", MAIL, 900, 3), unit("2", DRAW, 700, 1), unit("3", "org.example.Film", 90, 1)
+        film = unit("3", "org.example.Film", 90, 1)
         for units in ([{**mail, "ending": True}, draw, film], [draw, film], [{**draw, "ending": True}, film], [film]):
             with reader.events() as e:
                 m.tell(units)

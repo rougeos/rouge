@@ -452,7 +452,7 @@
     "TF9o5oN0": {
       "source": "Development Environment",
       "where": [
-        "src/pausedApps.ts:56"
+        "src/pausedApps.ts:90"
       ],
       "state": "draft",
       "translation": "Entwicklungsumgebung"
@@ -460,7 +460,7 @@
     "H_JjlGvy": {
       "source": "Background Task",
       "where": [
-        "src/pausedApps.ts:56"
+        "src/pausedApps.ts:90"
       ],
       "state": "draft",
       "translation": "Hintergrundprozess"
