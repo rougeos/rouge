@@ -8,8 +8,8 @@ PartOf=graphical-session.target
 Before=xdg-desktop-portal.service
 Requires=rouge-portal-notices.socket
 After=rouge-portal-notices.socket
-# However often it was ended, it is started again. What ends one that dies at every start while the
-# desktop waits is the socket's own limit; the bus starts both again at the next notice.
+# However often it was ended, it is started again. One that dies at every start has the calls that wait
+# closed by the socket, and is tried once for each new one.
 StartLimitIntervalSec=0
 
 [Service]
