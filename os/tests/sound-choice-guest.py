@@ -5,12 +5,15 @@ connected, is not taken while a screen is connected (os/files/sound/rouge-output
 
 Run as the signed-in person in the TEST image, beside their sound servers:
 
-    sound-choice-guest.py CARD       CARD is the made-up sound card (os/files/sound-card); prints one line of JSON
+    sound-choice-guest.py CARD       CARD is the made-up sound card (os/files/sound-card)
 
-For the names the machine has a sound card with a line out (QEMU's), as only the session manager's own monitor
-names outputs. For the choice the machine has no socket to plug into, so the machine's card is turned off for these steps and two cards are made up, one with a digital output and one with a
-screen's, and an output that gives no sound stands for each, with the numbers that the session manager gives
-such outputs, raised so that each is above any real output of the machine.
+It prints one line of JSON.
+
+For the names the machine has a sound card with a line out (QEMU's), as only the session manager's own
+monitor names outputs. For the choice the machine has no socket to plug into, so the machine's card is turned
+off for these steps and two cards are made up, one with a digital output and one with a screen's. An output
+that gives no sound stands for each, with the numbers that the session manager gives such outputs, raised so
+that each is above any real output of the machine.
 """
 import json
 import select
@@ -24,8 +27,13 @@ cards, outputs, turned_off = [], [], []
 
 
 def run(*cmd):
+    """The command's answer. What it says beside it (pactl's line about a cookie, say) is kept apart."""
     p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
-    return (p.stdout + p.stderr).strip()
+    if p.stderr.strip():
+        said = seen.setdefault("said beside an answer", [])
+        if (line := f"{cmd[0]}: {p.stderr.strip()[:200]}") not in said:
+            said.append(line)
+    return p.stdout.strip()
 
 
 def card(name, socket):
