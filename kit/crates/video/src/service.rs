@@ -969,8 +969,11 @@ mod tests {
         while stream.ready.len() < 6 {
             stream.exchange(Some(Duration::from_secs(2))).unwrap();
         }
-        // It has gone, its writing side with it.
+        // It has gone, and that it has gone is read while every picture is still held.
         thread.join().unwrap();
+        while stream.failed.is_none() {
+            stream.exchange(Some(Duration::from_secs(2))).unwrap();
+        }
         let mut read = 0;
         while let Some(output) = stream.take() {
             let Output::Picture(p) = output else { panic!("sound") };
