@@ -26,7 +26,7 @@ def step(hc, renderer, target, work):
     listener.bind(sock)
     listener.listen(1)
     with open(os.path.join(folder, "dock.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {sock}\nfeed = yes\ndock = {DOCK}\n")
+        f.write(f"command = {probe} --connect {sock}\nfeed = yes\ndock = {DOCK}\nmenu = {DOCK}\nquestions = question\n")
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-dock-move-{renderer}", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500"}, ("--shell-folders", folder))
     d, probes = None, []
@@ -43,13 +43,7 @@ def step(hc, renderer, target, work):
                 p("decoration server")
             p("frame 500")
             i = next(w["id"] for w in d.windows() if w["id"] not in before)
-            w = d.win(i)
-            for c in (CTRL, META):
-                d.key(c, "press")
-            d.ask("test_drag", x=w["x"] + 130, y=w["y"] + 80, to_x=x + 130, to_y=y + 80)
-            for c in (META, CTRL):
-                d.key(c, "release")
-            assert d.at(i) == (x, y), d.win(i)
+            d.bring(i, x, y)
             return p, i
 
         a, A = app("a", 60, 100, "3355aa")
@@ -151,8 +145,65 @@ def step(hc, renderer, target, work):
         say(out == (False, True) and again == (True, full) and got == (home, (260, 160)),
             f"a key takes it out of it, Escape maximizes it again, and it goes back to the place that it had before: {out}, {again}, {got}, {home} is meant")
 
-        # Another desktop: its own, which goes as it leaves.
+        # Another screen, of the same scale and of another, and one that is maximized before and after.
         one = d.win(A)["desktop"]
+        for scale, is_full in ((1, False), (1.5, False), (1.5, True)):
+            beside = d.ask("test_screen_add", width=900, height=750, scale=scale)["output"]
+            if is_full:
+                a("maximize")
+                a("frame 500")
+            was = placed(d, A), a("scale-told")
+            d.move(A)
+            d.by(hc.SIZE[0] + 200 - d.pointer()[0], 40)
+            a("frame 500")
+            far = d.win(A), a("scale-told")
+            d.key(ESCAPE)
+            a("frame 500")
+            got = placed(d, A), a("scale-told")
+            is_away = far[0]["x"] > hc.SIZE[0] and far[0]["desktop"] != one and (far[1] != was[1]) == (scale != 1) and not far[0]["maximized"]
+            say(is_away and got == was and not d.held(),
+                f"Escape brings it back from another screen, at scale {scale}{' and maximized' if is_full else ''}: {got}, {was} is meant, from {far[0]['x']},{far[0]['y']} at {far[1]}")
+            d.ask("test_screen_remove", output=beside)
+            time.sleep(0.3)
+        a("unmaximize")
+        a("frame 500")
+        say(d.at(A) == home, f"and to the place that it had before: {d.at(A)}, {home} is meant")
+
+        # What the system asks meanwhile. A question that comes by itself takes no keyboard.
+        d.move(A)
+        had = seen(d.dock)
+        d.says(question="up", number="7", app="org.example.App")
+        d.dock("layer question overlay 200 100 993366 keyboard=exclusive")
+        time.sleep(0.6)  # (Until a press on it can count: questions.rs, SETTLED.)
+        at = d.at(A)
+        for c in (DOWN, LETTER):
+            d.key(c)
+        d.chord(CTRL, ESCAPE)
+        got = d.at(A), d.held(), d.win(A)["focused"], seen(d.dock)
+        say(got == ((at[0], at[1] + STEP), True, True, had), f"with a question up the keys are still the move's, and the system menu's key does nothing: {got}, from {at}, {had}")
+        d.press_at(400, 300)
+        got = d.held(), seen(d.dock)[1], d.counts("7", 1)
+        d.press_at(400, 300)
+        then = seen(d.dock)[1], d.counts("7", 2)
+        say(got == (False, had[1], False) and then == (had[1] + 1, True), f"the press that puts it down over the question is no answer, and the next one is: {got}, {then}, {had[1]} before")
+        d.says(question="down", number="7")
+        d.dock("layer-destroy question")
+
+        # Something that takes it, as for a password.
+        d.move(A)
+        d.by(15, 15)
+        at, had = d.at(A), seen(d.dock)
+        d.dock("layer password overlay 200 100 663399 keyboard=exclusive")
+        time.sleep(0.3)
+        for c in (LETTER, RIGHT, ENTER):
+            d.key(c)
+        got = d.at(A), d.held(), d.told("moving"), seen(d.dock)[0] - had[0]
+        d.dock("layer-destroy password")
+        time.sleep(0.3)
+        say(got == (at, False, [], 3) and d.win(A)["focused"], f"a surface that takes the keyboard ends it, and has what is typed: {got}, {at} is meant, and then the window has it: {d.win(A)['focused']}")
+        d.bring(A, *home)
+
+        # Another desktop: its own, which goes as it leaves.
         d.chord(CTRL, META, RIGHT)
         time.sleep(0.8)
         e, E = app("e", 260, 220, "aa33aa")
@@ -251,6 +302,11 @@ def seen(p):
     return int(keys[1]), int(pointer[3]), int(keys[5]), pointer[5:]
 
 
+def placed(d, i):
+    w = d.win(i)
+    return w["x"], w["y"], w["width"], w["height"], w["desktop"], w["maximized"], w["in_sight"], w["focused"]
+
+
 class Moved:
     """The dock's surface in the place of the dock, and a person's hands."""
 
@@ -291,14 +347,36 @@ class Moved:
     def by(self, dx, dy):
         self.ask("test_motion", dx=dx, dy=dy)
 
-    def press_window(self, i):
-        x, y = self.at(i)
+    def bring(self, i, x, y):
+        was = self.at(i)
+        for c in (CTRL, META):
+            self.key(c, "press")
+        self.ask("test_drag", x=was[0] + 130, y=was[1] + 80, to_x=x + 130, to_y=y + 80)
+        for c in (META, CTRL):
+            self.key(c, "release")
+        assert self.at(i) == (x, y), self.win(i)
+
+    def press_at(self, x, y):
         for state in ("press", "release"):
-            self.ask("test_button", x=x + 130, y=y + 80, state=state)
+            self.ask("test_button", x=x, y=y, state=state)
         time.sleep(0.3)
 
+    def press_window(self, i):
+        x, y = self.at(i)
+        self.press_at(x + 130, y + 80)
+
+    def says(self, **line):
+        assert self.dock("feed-write " + (json.dumps(line) + "\n").encode().hex()) == "wrote"
+
+    def counts(self, number, press):
+        """Whether the last press is an answer to that question (questions.rs)."""
+        self.says(question="answered", number=number, press=press)
+        judged = lambda: next((l["question"]["judged"] for l in reversed(self.lines()) if "judged" in l.get("question", {})), {})
+        self.hc.wait_for(lambda: judged().get("press") == press, 3)
+        return judged()["counts"] if judged().get("press") == press else None
+
     def say_move(self, i):
-        assert self.dock("feed-write " + (json.dumps({"move": i}) + "\n").encode().hex()) == "wrote"
+        self.says(move=i)
         time.sleep(0.4)
 
     def move(self, i, is_let_go=True):
@@ -312,8 +390,10 @@ class Moved:
     def told(self, what):
         """The windows of which the dock was last told that."""
         time.sleep(0.4)  # (Four times a second at most: dock.rs, LIST_EVERY.)
-        lines = [json.loads(l) for l in json.loads(self.dock("feed"))["lines"]]
-        return [w["window"] for w in next((l["windows"] for l in reversed(lines) if "windows" in l), []) if w.get(what)]
+        return [w["window"] for w in next((l["windows"] for l in reversed(self.lines()) if "windows" in l), []) if w.get(what)]
+
+    def lines(self):
+        return [json.loads(l) for l in json.loads(self.dock("feed"))["lines"]]
 
 
 def locked(hc, renderer, target, work, say):

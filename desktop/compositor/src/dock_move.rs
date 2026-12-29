@@ -15,6 +15,10 @@
 //! - **What ends a drag ends it**: the lock, the session that goes behind, a screen that goes or changes, a
 //!   window that closes, is minimized or changes its mode. The window stays where it is, which is in reach at
 //!   every moment (`mode_reach`). What is kept here goes with the grab (`MoveGrab::unset`).
+//! - **A surface of the shell that takes the keyboard ends it too**, as one that asks for a password: what is
+//!   typed there moves no window (`focus_layer`). A question that comes by itself takes none (questions.rs).
+//!   It stands beside the move, whose keys these still are, and the press that puts the window down is no
+//!   answer to it, wherever it falls.
 //! - The dock is told which window it is (`"moving":true`), for what a screen reader says.
 
 use smithay::{

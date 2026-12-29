@@ -9,7 +9,8 @@
 //!   (`menu = …`, pieces.rs), of that piece's process that runs now, on the
 //!   screen with the pointer, else on any.
 //! - **Not now**: locked; a surface holds the keyboard exclusively; a menu or
-//!   another grab is open (the key goes into it); a button is held; the front
+//!   another grab is open (the key goes into it); a button is held, or a window
+//!   moved from the dock (dock_move.rs); the front
 //!   window there is fullscreen, so the bar is not seen (T1639 changes that);
 //!   the bar's process is not answering. The key then goes where keys go.
 //!   While an app is being chosen (switcher.rs) its modifier is held, so this
@@ -63,11 +64,12 @@ impl Comp {
 
     /// Whether a key of the system may move the keyboard now: not locked, no surface but the column
     /// beside the desktop (edge.rs) holds it for itself, no menu or other grab is open, nothing is
-    /// dragged and no button is held.
+    /// dragged, no window is moved from the dock (dock_move.rs) and no button is held.
     pub fn takes_system_key(&self) -> bool {
         !self.lock.is_shut()
             && self.exclusive_over_edge().is_none()
             && self.drag.is_none()
+            && self.dock_move.is_none()
             && self.buttons_down.is_empty()
             && !self.seat.get_keyboard().unwrap().is_grabbed()
     }
