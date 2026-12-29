@@ -2010,20 +2010,20 @@ def t_sign_in_look():
 
 
 def t_two_desktops():
-    """G45 (task T1940; D252; spec 26 section 18.4): two people signed in, each
-    with the image's own desktop, and a change from one's locked screen to the
-    other's by the button there, both ways (os/tests/two-desktops-guest.py,
-    which says what is played by the test)."""
-    title = "From one person's locked screen to the other's, with two real desktops: only one's own password opens it, and nothing else is seen"
-    crit = ("Two people are signed in, each with the image's own desktop and a window of one color in it. On the locked screen of the "
-            "one in front the button for somebody else is pressed with the machine's pointer. The other's own locked screen has "
-            "its first picture within 4 s of the press, drawn by its program, with the keyboard and the pointer; both sessions are "
-            "locked by the login service's word. The password of the one who asked, typed there on the machine's keyboard, is refused, and "
-            "the other's own opens it. Then the same the other way. The machine's screen is read all the time, at least 20 times "
-            "each way: from the lock until the right password neither window is on it, and after it the other's own alone. A picture that "
-            "stands for less than the time between two readings can be missed; the longest such time is written down. PLAYED BY "
-            "THE TEST: the sign-in screen, and the name that the button's word gets, as the sign-in screen cannot be one of the two "
-            "yet. Written down: the seconds from the press to the first picture, the memory, and pictures (G45-*.png)")
+    """G45 (task T1940; D252; spec 26 section 18.4): two people, each with the
+    image's own desktop, and the ways from one to the other by the sign-in
+    screen (os/tests/two-desktops-guest.py). Only the hands are the test's."""
+    title = "From one person to another and back by the sign-in screen, with two real desktops: only one's own password opens each, and nothing else is seen"
+    crit = ("One person signs in at the sign-in screen with the machine's keyboard, locks, and presses the button for somebody else with "
+            "its pointer: the sign-in screen comes, started for this. With less memory than a second desktop needs the second person is "
+            "refused and nothing of theirs is opened; with enough they sign in, and their desktop opens by the account service's word. "
+            "Then twice a change between the two: button, sign-in screen, Return on the one who is signed in, with no password there and "
+            "the last time with that little memory. Their own locked screen has its first picture within 4 s, drawn by its program, "
+            "with the keyboard and the pointer; the other's password is refused there and their own opens it. After each change nothing of "
+            "the sign-in screen runs. The machine's screen is read all the time: from a lock until the next right password neither window is "
+            "on it, and after it that person's own alone. A picture that stands for less than the time between two readings can be missed; "
+            "the longest such time is written down. Written down too: the seconds from each press to the picture, the memory, and "
+            "pictures (G45-*.png)")
     here = os.path.dirname(os.path.abspath(__file__))
     folder = tempfile.mkdtemp(prefix="g45-")
     qsock = os.path.join(folder, "qmp.sock")
@@ -2035,9 +2035,10 @@ def t_two_desktops():
     a, b = "g27a", "g27b"
     password = {a: "g45first12345", b: "g45second6789"}
     color = {a: "12e84f", b: "e812c4"}
-    ev, checks, seen = [], {}, []
+    ev, checks, seen, locked = [], {}, [], []
     t0 = time.time()
-    v = vm(overlay("G45"), "G45", extra_args=args)
+    # Room for a second desktop beside the first, by the service's own limit (os/accounts/src/room.rs).
+    v = vm(overlay("G45"), "G45", memory=4096, extra_args=args)
     # One command at a time on QEMU's socket, and none of them for long: the screen is read between two of a press.
     turn, over = threading.Lock(), threading.Event()
 
@@ -2127,39 +2128,79 @@ def t_two_desktops():
         checks[f"{name}: {user}'s own window is on the screen, and not the other's"] = now == {user}
         return now == {user}
 
-    def way(f, user, other):
-        """From USER's desktop to OTHER's. False: something is missing that the rest stands on."""
+    def picks(f, user):
+        """USER, at the sign-in screen: the first of the list from the left, or the one after them."""
+        typed(f, ["left", "left", *(["right"] if user == b else [])])
+        time.sleep(0.5)
+        keep(f, f"{user}-picked")
+
+    def to_the_sign_in_screen(f, user):
+        """From USER's open desktop. False: something is missing that the rest stands on."""
         if not phase("lock", user):
             return False
         w, h, px = keep(f, f"{user}-locked")
-        at, begin, right = button(px, w), time.time(), None
+        at = button(px, w)
         ev.append(f"--- the button on {user}'s locked screen: {at}")
         checks[f"{user}'s locked screen has the bar that the button stands beside"] = at is not None
         if at is None:
             return False
+        locked.append(time.time())
         pressed(f, *at, w, h)
-        came = phase("came", user, other)
-        keep(f, f"{other}-comes")
-        if came:
-            typed(f, [*password[user], "ret"])
-            phase("refused", user, other)
-            keep(f, f"{other}-refused")
-            typed(f, password[other])
-            right = time.time()
-            typed(f, ["ret"])
-            phase("opened", user, other)
-        end = right or time.time()
-        n, windows, dark, gap = between(begin, end)
-        checks[f"{user} to {other}: neither's window is on the screen from the lock until the right password"] = n >= 20 and not windows
-        ev.append(f"--- {user} to {other}: {n} pictures read in {end - begin:.1f} s, the longest time without one {gap:.2f} s, {dark} all "
-                  f"dark; windows seen: {sorted(windows) or 'none'}")
-        if not right:
-            return False
-        is_own = own_window(f, other, f"{other}-open")
+        came = phase("asked", user)
+        keep(f, f"{user}-to-the-sign-in-screen")
+        return came
+
+    def not_seen(user, right):
+        """Until USER's password, from the lock before it, nobody's window; after it only theirs."""
+        n, windows, dark, gap = between(locked[-1], right)
+        checks[f"way {len(locked)}: neither's window is on the screen from the lock until {user}'s password"] = n >= 20 and not windows
+        ev.append(f"--- way {len(locked)}, to {user}: {n} pictures read in {right - locked[-1]:.1f} s, the longest time without one "
+                  f"{gap:.2f} s, {dark} all dark; windows seen: {sorted(windows) or 'none'}")
+        is_own = own_window(f, user, f"{user}-open-{len(locked)}")
         n, windows, _, gap = between(right, time.time())
-        checks[f"{user} to {other}: after it {user}'s window is not on the screen"] = n > 0 and user not in windows
+        checks[f"way {len(locked)}: after it no window but {user}'s is on the screen"] = n > 0 and not windows - {user}
         ev.append(f"--- after the right password: {n} pictures, the longest time without one {gap:.2f} s; windows seen: {sorted(windows) or 'none'}")
         return is_own
+
+    def signs_in(f, user):
+        """At the sign-in screen, USER picked."""
+        typed(f, password[user])
+        right = time.time()
+        typed(f, ["ret"])
+        return phase("signed_in", user, color[user]) and right
+
+    def second(f):
+        """B signs in beside A, refused once for the memory."""
+        if not to_the_sign_in_screen(f, a) or not phase("full"):
+            return False
+        picks(f, b)
+        typed(f, [*password[b], "ret"])
+        refused = phase("no_room", b)
+        keep(f, "no-room")
+        if not phase("free") or not refused:
+            return False
+        right = signs_in(f, b)
+        return right and not_seen(b, right)
+
+    def back(f, user, other, is_full=False):
+        """From USER's desktop to OTHER's, who is signed in."""
+        if not to_the_sign_in_screen(f, user) or is_full and not phase("full"):
+            return False
+        picks(f, other)
+        typed(f, ["ret"])
+        came = phase("came", other)
+        keep(f, f"{other}-comes")
+        if is_full:
+            phase("free")
+        if not came:
+            return False
+        typed(f, [*password[user], "ret"])
+        phase("refused", user, other)
+        keep(f, f"{other}-refused")
+        typed(f, password[other])
+        right = time.time()
+        typed(f, ["ret"])
+        return phase("opened", user, other) and not_seen(other, right)
 
     try:
         v.start()
@@ -2176,9 +2217,11 @@ def t_two_desktops():
             qmp(f, "qmp_capabilities")
             reader = threading.Thread(target=reads, args=(f,), daemon=True)
             try:
-                if phase("setup", *(f"{u}:{password[u]}:{color[u]}" for u in (a, b))) and own_window(f, b, "both-signed-in"):
-                    reader.start()
-                    _ = way(f, b, a) and way(f, a, b)
+                if phase("setup", *(f"{u}:{password[u]}" for u in (a, b))):
+                    picks(f, a)
+                    if signs_in(f, a) and own_window(f, a, "one-signed-in"):
+                        reader.start()
+                        _ = second(f) and back(f, b, a) and back(f, a, b, is_full=True)
             finally:
                 over.set()
                 if reader.is_alive():
@@ -2190,10 +2233,10 @@ def t_two_desktops():
     finally:
         over.set()
         v.stop()
-    both = [f"{x} to {y}: neither's window is on the screen from the lock until the right password" for x, y in ((a, b), (b, a))]
+    last = f"way 3: after it no window but {b}'s is on the screen"
     ev.insert(0, f"--- G45 took {time.time() - t0:.0f} s")
     # Each step is tried only if the one before it was well, so the last ones have to be there.
-    record("G45", title, crit, all(x in checks for x in both) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+    record("G45", title, crit, last in checks and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
 def t_session_anvil():

@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
-"""G45 in the guest (task T1940; spec 26 section 18.4): two people signed in,
-each with the image's own desktop, and a change from one to the other.
+"""G45 in the guest (task T1940; spec 26 section 18.4): two people, each with the
+image's own desktop, and the ways from one to the other by the sign-in screen.
 
-What is real: the account service with its switch on (ROUGE_BETWEEN_PEOPLE=on,
-for this test alone), both compositors, both programs that draw the locked
-screen, the press on the button there, and what is typed.
-
-PLAYED BY THE TEST:
-- the sign-in screen, by G20's stand-in;
-- the name. The button asks for the sign-in screen, which cannot be one of the
-  two yet. A go-between on the line of the program that draws (`asks`) puts the
-  other's name into that one word, and passes on everything else as it is.
+Nothing is played by the test but the hands. What is real: the account service
+with its switch on (ROUGE_BETWEEN_PEOPLE=on, for this test alone), the sign-in
+screen, both desktops, the three programs that draw them, the press on the
+button, and what is typed. What each did is read from its own lines in the
+journal and from the socket that tells the lock's state (--control).
 
 Run as root beside two-people-guest.py and greeter-guest.py: `two-desktops-guest.py
 PHASE [USER ...]`. It prints `check NAME: True|False ...`, `fact NAME: ...` and at
@@ -21,95 +17,24 @@ import importlib.util
 import json
 import os
 import pwd
-import select
+import re
 import socket
 import sys
 import time
 
 RUN = "/run/g27"  # where two-people-guest.py looks for its own helper
-SAID = "/run/g20"  # that helper's folder: a person's program may write in it
-LINE = "ROUGE_SHELL_LOCK"
-# The image's piece that draws the locked screen, and the machine's in its place.
-PIECE, OWN = "/usr/share/rouge/shell.d/lock.shell", "/etc/rouge/shell.d/lock.shell"
-OTHER = {"g27a": "g27b", "g27b": "g27a"}
-LIMIT = 4
+SCREEN = "rouge-greeter"  # the sign-in screen's user, and its unit
+PEOPLE = "g27a", "g27b"
+FULL = "g45-full.service"
+# What a sign-in beside somebody needs, in MiB (os/accounts/src/room.rs).
+ROOM = 1536
 
-
-# --- the go-between, as the person --------------------------------------------
-
-def passed(who, note, text):
-    """A line of the program's: the word for somebody else gets the name."""
-    if json.loads(text) != {"choose": None}:
-        return text
-    note(choose=OTHER[who])
-    return json.dumps({"choose": OTHER[who]}).encode()
-
-
-def asks(*command):
-    """The program itself, as the process that the compositor started, with a
-    process of ours between the two."""
-    who = pwd.getpwuid(os.getuid()).pw_name
-    theirs = socket.socket(fileno=int(os.environ[LINE]))
-    ours, its = socket.socketpair()
-    if who in OTHER and os.fork() == 0:
-        its.close()
-        os.close(int(os.environ["WAYLAND_SOCKET"]))
-        between(who, theirs, ours)
-        os._exit(0)
-    if who in OTHER:
-        theirs.set_inheritable(False)
-        its.set_inheritable(True)
-        os.environ[LINE] = str(its.fileno())
-    os.execv(command[0], command)
-
-
-def between(who, theirs, ours):
-    log = open(f"{SAID}/line-{who}", "a")
-
-    def note(**what):
-        log.write(json.dumps({"t": round(time.monotonic(), 3), **what}) + "\n")
-        log.flush()
-
-    was, rest = None, {theirs: b"", ours: b""}
-    while True:
-        for s in select.select([theirs, ours], [], [])[0]:
-            got = s.recv(65536)
-            if not got:
-                return
-            *whole, rest[s] = (rest[s] + got).split(b"\n")
-            for x in whole:
-                if s is ours:
-                    theirs.sendall(passed(who, note, x) + b"\n")
-                    continue
-                ours.sendall(x + b"\n")
-                state = json.loads(x)
-                now = {k: state.get(k) for k in ("stage", "typed", "check", "why", "field", "others", "change")}
-                if "stage" in state and now != was:
-                    note(**now)
-                    was = now
-
-
-# --- the test, as root ----------------------------------------------------------
 
 def helpers():
     spec = importlib.util.spec_from_file_location("two_people_guest", f"{RUN}/two-people-guest.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
-
-
-def told(user):
-    """What the go-between of USER's session has noted."""
-    try:
-        with open(f"{SAID}/line-{user}") as f:
-            return [json.loads(x) for x in f if x.endswith("\n")]
-    except OSError:
-        return []
-
-
-def last(user):
-    """The last state that USER's program was told."""
-    return next((x for x in reversed(told(user)) if "stage" in x), {})
 
 
 def control(user, cmd):
@@ -140,65 +65,89 @@ def is_marked(user):
 
 
 def tty(user):
-    return f"tty{p.session(user).get('VTNr')}"
+    return "tty1" if user == SCREEN else f"tty{p.session(user).get('VTNr')}"
 
 
-def memory():
+def lines(user, since=0.0):
+    """What USER's compositor has said from SINCE on: (seconds since the start, text)."""
+    by = f"-u {SCREEN}.service" if user == SCREEN else f"-t rouge-compositor _UID={p.uid(user)}"
+    said = p.out(f"journalctl -b {by} -o short-monotonic --no-pager")
+    found = (re.match(r"\[ *([0-9.]+)\] \S+ \S+?: (.*)", x) for x in said.splitlines())
+    return [(float(m[1]), m[2]) for m in found if m and float(m[1]) >= since]
+
+
+def says(user, text, since=0.0):
+    """The last such line and its time; (None, None) if there is none."""
+    return next(((t, x) for t, x in reversed(lines(user, since)) if text in x), (None, None))
+
+
+def came_at(user):
+    """When USER's screen came to the front last: what it said before that is of an earlier way."""
+    if user == SCREEN:
+        return int(p.out(f"systemctl show -P ExecMainStartTimestampMonotonic {SCREEN}.service") or 0) / 1e6
+    return says(user, "the first frame after the session")[0] or 0.0
+
+
+def available():
     with open("/proc/meminfo") as f:
         said = dict(x.split(":", 1) for x in f)
-    p.fact("memory", f"{int(said['MemAvailable'].split()[0]) // 1024} of {int(said['MemTotal'].split()[0]) // 1024} MiB available")
+    return int(said["MemAvailable"].split()[0]) // 1024, int(said["MemTotal"].split()[0]) // 1024
 
 
-def signs_in(user, password, color):
-    """USER at the sign-in screen's stand-in; then a window of one color, by
-    which their desktop is known on the screen."""
-    p.PASSWORD = password
-    ok = p.sign_in(user) and p.wait(lambda: p.front() == tty(user), 10)
-    # The service closes the sign-in screen behind them, and asks the rules once more.
-    p.wait(lambda: not p.g.active("rouge-greeter.service"), 20)
-    time.sleep(0.5)
-    p.wait(lambda: p.out(f"systemctl is-active rouge-screen@{user}") in ("inactive", "failed"), 20)
-    is_open = p.wait(lambda: stage(user) == "open", 20)
-    p.check(f"{user} is signed in, and their own desktop opens", ok and is_open, f"{p.where()} {control(user, 'lock_state')}")
+def memory(name):
+    p.fact(f"memory, {name}", "%d of %d MiB available" % available())
+
+
+def screen_ends(user):
+    """The sign-in screen is stopped behind USER, with all that it ran."""
+    gone = p.wait(lambda: not p.g.active(f"{SCREEN}.service") and not p.out(f"pgrep -u {p.uid(SCREEN)} -f rouge-compositor"), 20)
+    p.check(f"the sign-in screen is stopped behind {user}'s desktop, with nothing left of the change", gone
+            and p.wait(lambda: not glob.glob("/run/rouge/accounts/try-*") and not os.path.exists("/run/rouge/accounts/changing"), 5)
+            and p.front() == tty(user), p.where())
+
+
+def screen_is_ready(name):
+    ready = p.wait(lambda: p.g.greeter_front() and is_seen(SCREEN), 30)
+    p.check(f"{name}: the sign-in screen is in front, drawn by its program", ready, f"{p.where()} {control(SCREEN, 'lock_state')}")
+
+
+def setup(*people):
+    """PEOPLE: name and password of each, joined by a colon."""
+    g = p.g
+    for user, password in (x.split(":") for x in people):
+        rc, o = p.sh(f"rouge-accounts create {user} --size 1G", env={"NEWPASSWORD": password})
+        p.check(f"{user} created", rc == 0, o[-200:] if rc else "")
+    # The product's own command lines, so not open from the start, with the socket that tells the lock's state.
+    for unit in ("rouge-session@.service", f"{SCREEN}.service"):
+        with open(f"/usr/lib/systemd/system/{unit}") as f:
+            real = [x.strip() for x in f if x.startswith("ExecStart=")]
+        g.drop_in(unit, "90-g45", f"[Service]\nExecStart=\n{real[0]} --control\n")
+    g.drop_in("rouge-accounts.service", "g45", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
+    # Nobody is signed in: a planned stop of the service signs everybody out.
+    p.sh("systemctl restart rouge-accounts")
+    p.wait(lambda: p.sh("rouge-accounts list")[0] == 0, 30)
+    p.sh(f"systemctl restart {SCREEN}")
+    screen_is_ready("with nobody signed in")
+    p.check("the account service has told it whether it was picked",
+            p.wait(lambda: says(SCREEN, "the account service: get_ready")[0], 10), [x for _, x in lines(SCREEN)[-8:]])
+    memory("with nobody signed in")
+
+
+def signed_in(user, color):
+    """USER's password was typed at the sign-in screen; then a window of one
+    color, by which their desktop is known on the screen."""
+    is_open = p.wait(lambda: p.front() == tty(user) and stage(user) == "open", 40)
+    p.check(f"{user} signs in, and their own desktop is in front and open", is_open,
+            f"{p.where()} {control(user, 'lock_state')} {[x for _, x in lines(SCREEN)[-6:]]}")
+    word = says(user, "the account service: open")[1]
+    p.check(f"{user}'s desktop has opened by the account service's word, and there is no file for it",
+            word is not None and not os.path.exists(f"/run/rouge-session/{user}.permit"), word)
+    screen_ends(user)
     u = pwd.getpwnam(user)
     p.sh(f"setpriv --reuid={u.pw_uid} --regid={u.pw_gid} --init-groups -- env -i PATH=/usr/bin XDG_RUNTIME_DIR=/run/user/{u.pw_uid} "
          f"systemd-run --user --quiet --collect --unit=g45-window -- /usr/libexec/rouge-test/graphics/rouge-gfx-client shm "
          f"--color {color} --size 700x300 --seconds 3000")
-    memory()
-
-
-def setup(*people):
-    """PEOPLE: name, password and color of each, joined by a colon."""
-    g = p.g
-    os.makedirs(SAID, exist_ok=True)
-    os.chmod(SAID, 0o777)
-    people = [x.split(":") for x in people]
-    for user, password, _ in people:
-        rc, o = p.sh(f"rouge-accounts create {user} --size 1G", env={"NEWPASSWORD": password})
-        p.check(f"{user} created", rc == 0, o[-200:] if rc else "")
-    # The product's own command line, so not open from the start, with the socket that tells the lock's state.
-    with open("/usr/lib/systemd/system/rouge-session@.service") as f:
-        real = [x.strip() for x in f if x.startswith("ExecStart=")]
-    g.drop_in("rouge-session@.service", "90-g45", f"[Service]\nExecStart=\n{real[0]} --control\n")
-    g.drop_in("rouge-accounts.service", "g45", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
-    g.drop_in("rouge-greeter.service", "g45", f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/greeter-guest.py greeter\n")
-    with open(PIECE) as f:
-        command = next(x.split("=", 1)[1].strip() for x in f if x.startswith("command"))
-    p.sh("mkdir -p /etc/rouge/shell.d && chmod 755 /etc/rouge /etc/rouge/shell.d")
-    with open(OWN, "w") as f:
-        f.write(f"command = /usr/bin/python3 -I {RUN}/two-desktops-guest.py asks {command}\nlock = yes\n")
-    os.chmod(OWN, 0o644)
-    # Nobody is signed in: a planned stop of the service signs everybody out.
-    p.sh("systemctl restart rouge-accounts")
-    p.wait(lambda: p.sh("rouge-accounts list")[0] == 0, 30)
-    p.sh("systemctl restart rouge-greeter")
-    p.wait(g.greeter_front, 30)
-    signs_in(*people[0])
-    p.sign_in_screen()
-    signs_in(*people[1])
-    p.check("both are signed in, each with a desktop that knows the words", all(
-        p.running(u) and p.wait(lambda: control(u, "lock_state").get("between", {}).get("others"), 10) for u in OTHER),
-        f"{p.where()} {[control(u, 'lock_state') for u in OTHER]}")
+    memory(f"with {user}'s desktop in front")
 
 
 def lock(user):
@@ -206,44 +155,93 @@ def lock(user):
     p.check(f"{user} locks their screen", p.wait(lambda: is_seen(user), 10), control(user, "lock_state"))
 
 
-def came(user, other):
-    """USER has pressed the button: OTHER's locked screen comes."""
-    asked = p.wait(lambda: any("choose" in x for x in told(user)[-20:]), 5)
-    t = next((x["t"] for x in reversed(told(user)) if "choose" in x), None)
-    p.check(f"the press on {user}'s locked screen asks for somebody else", asked, told(user)[-3:])
-    if not asked:
+def done(user, since):
+    """How long after SINCE USER's compositor heard that the change is done; None: another end, or none."""
+    p.wait(lambda: says(user, "the change to another person:", since)[0], 20)
+    t, line = says(user, "the change to another person:", since)
+    return round(t - since, 2) if line and "Done" in line else None
+
+
+def asked(user):
+    """USER has pressed the button: the sign-in screen comes."""
+    since = came_at(user)
+    p.wait(lambda: says(user, "another person is asked for", since)[0], 5)
+    t = says(user, "another person is asked for", since)[0]
+    p.check(f"the press on {user}'s locked screen asks for somebody else", t is not None)
+    if t is None:
         return
-    here = p.wait(lambda: p.front() == tty(other), 15)
-    pid = p.compositor(other)
+    took = done(user, t)
+    p.check(f"from {user}'s locked screen: the sign-in screen is said to be there", took is not None, [x for _, x in lines(user, t)])
+    p.fact(f"from the press on {user}'s screen to the sign-in screen's first picture", f"{took} s")
+    screen_is_ready(f"from {user}'s locked screen")
+    p.check(f"{user}'s desktop is behind it, locked by the login service's word", stage(user) == "locked" and is_marked(user), p.where())
+    p.check("it was started for this, with the list of both", p.wait(lambda: "the accounts: 2" in " ".join(x for _, x in lines(SCREEN, t)), 5),
+            [x for _, x in lines(SCREEN, t)])
+    memory(f"with the sign-in screen over {user}'s desktop")
+
+
+def came(user):
+    """Return on USER at the sign-in screen, who is signed in: their locked screen comes."""
+    since = came_at(SCREEN)
+    p.wait(lambda: says(SCREEN, "another person is asked for", since)[0], 5)
+    t = says(SCREEN, "another person is asked for", since)[0]
+    p.check(f"Return on {user}, who is signed in, asks for their desktop with no password", t is not None, [x for _, x in lines(SCREEN)[-6:]])
+    if t is None:
+        return
+    here = p.wait(lambda: p.front() == tty(user), 15)
+    pid = p.compositor(user)
     p.wait(lambda: p.shown_after(pid, t) is not None, 15)
     took = p.shown_after(pid, t)
-    p.check(f"{other}'s first picture is on the screen within {LIMIT} s of the press on {user}'s",
-            here and took is not None and took < LIMIT, f"{took} {p.where()}")
-    p.fact(f"from the press on {user}'s screen to {other}'s first picture", f"{took if took is None else round(took, 2)} s")
-    p.check(f"it is {other}'s own locked screen, drawn by its program", p.wait(lambda: is_seen(other), 10), control(other, "lock_state"))
-    p.check("both are locked by the login service's word", is_marked(user) and is_marked(other), p.where())
-    keys = {u: p.keys_of(p.compositor(u)) for u in OTHER}
-    p.check(f"the keyboard and the pointer are {other}'s, and {user}'s desktop has none",
-            p.all_are(keys[other], "live") and "live" not in keys[user].values(), keys)
+    p.check(f"{user}'s first picture is on the screen within 4 s", here and took is not None and took < 4, f"{took} {p.where()}")
+    p.fact(f"from Return at the sign-in screen to {user}'s first picture", f"{took if took is None else round(took, 2)} s")
+    p.check(f"it is {user}'s own locked screen, drawn by its program", p.wait(lambda: is_seen(user), 10), control(user, "lock_state"))
+    p.check("both are locked by the login service's word", all(is_marked(u) for u in PEOPLE), p.where())
+    screen_ends(user)
+    keys = {u: p.keys_of(p.compositor(u)) for u in PEOPLE}
+    p.check(f"the keyboard and the pointer are {user}'s, and the other desktop has none",
+            p.all_are(keys[user], "live") and all("live" not in keys[u].values() for u in PEOPLE if u != user), keys)
     p.fact("the account service said", p.out("journalctl -b -u rouge-accounts -o cat --no-pager | grep 'between people' | tail -3") or "nothing")
-    memory()
 
 
 def refused(user, other):
     """USER's password was typed on OTHER's locked screen."""
-    wrong = p.wait(lambda: last(other).get("check") == "wrong", 20)
-    p.check(f"{user}'s password does not open {other}'s desktop", wrong and stage(other) == "locked", f"{last(other)} {stage(other)}")
+    since = came_at(other)
+    wrong = p.wait(lambda: says(other, "the password check: Wrong", since)[0], 20)
+    p.check(f"{user}'s password does not open {other}'s desktop", wrong and stage(other) == "locked",
+            f"{[x for _, x in lines(other, since)]} {stage(other)}")
 
 
 def opened(user, other):
     """OTHER's own was typed there."""
-    p.check(f"{other}'s own password opens it", p.wait(lambda: stage(other) == "open", 20), f"{last(other)} {stage(other)}")
-    p.check(f"{user}'s desktop is behind and locked meanwhile, and heard no key", stage(user) == "locked" and is_marked(user)
-            and p.running(user) and p.front() == tty(other) and not last(user).get("typed"), f"{last(user)} {p.where()}")
+    p.check(f"{other}'s own password opens it", p.wait(lambda: stage(other) == "open", 20), f"{lines(other)[-3:]} {stage(other)}")
+    p.check(f"{user}'s desktop is behind and locked meanwhile", stage(user) == "locked" and is_marked(user)
+            and p.running(user) and p.front() == tty(other), p.where())
+
+
+def full():
+    """Memory is taken, and locked in place, until less is there than a second desktop needs."""
+    free = available()[0]
+    take = free - (ROOM - 150)
+    code = f"import ctypes, mmap, time; m = mmap.mmap(-1, {max(take, 1)} << 20); ctypes.CDLL(None).mlockall(1); print(m[0]); time.sleep(3000)"
+    if take > 0:
+        p.sh(f"systemd-run --quiet --collect --unit={FULL} -p LimitMEMLOCK=infinity -p OOMScoreAdjust=-900 -- /usr/bin/python3 -I -c '{code}'")
+    p.check("less memory is there than a second desktop needs", p.wait(lambda: available()[0] < ROOM - 50, 20), "%d of %d MiB, %d before" % (*available(), free))
+
+
+def free():
+    p.sh(f"systemctl stop {FULL}")
+    p.check("there is enough again", p.wait(lambda: available()[0] >= ROOM, 20), "%d of %d MiB" % available())
+
+
+def no_room(user):
+    """USER's password was typed at the sign-in screen, with too little memory."""
+    p.wait(lambda: says(SCREEN, "the sign-in: Unavailable")[0], 20)
+    line = says(SCREEN, "the sign-in: Unavailable")[1]
+    p.check(f"{user} is refused for the memory, and nothing of theirs is opened", line is not None and "memory" in line
+            and p.sh(f"mountpoint -q /home/{user}")[0] != 0 and not p.running(user) and p.g.greeter_front(), f"{line} {p.where()}")
 
 
 if __name__ == "__main__":
-    if sys.argv[1] != "asks":
-        p = helpers()
+    p = helpers()
     globals()[sys.argv[1]](*sys.argv[2:])
     print(f"end {sys.argv[1]}", flush=True)

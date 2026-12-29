@@ -92,6 +92,9 @@ class Stand:
                 time.sleep(1)
             if self.mode() != "draws nothing":
                 self.say(op="drawn", change=self.change)
+        elif what.get("say") == "open":
+            self.change = what["change"]
+            self.say(op="will_open", change=self.change)
         elif what.get("say") == "lock":
             self.change = what["change"]
             self.say(op="locked", change=self.change)
@@ -125,7 +128,7 @@ class Stand:
         if do["do"] == "leave" and self.line:
             self.lost()
         elif do["do"] == "change" and self.line:
-            self.say(op="change", user=do["user"])
+            self.say(op="change", **({"user": do["user"]} if do.get("user") else {}))
 
 
 def helpers():
@@ -249,6 +252,10 @@ def change():
         need(f"change: {x.name}'s session is told that another person can be brought forward",
              ready.get("heard") == {"answer": "ready", "people": 1, "others": True} and wait(lambda: connected(x), 5), words(x.log()))
 
+    for x in (a, b):
+        check(f"change: {x.name}'s session was told to open as it came forward, with no file for it",
+              x.hears(0, say="open").get("heard", {}).get("change") and not os.path.exists(f"/run/rouge-session/{x.name}.permit"), words(x.log()))
+
     def asks(who, other):
         """WHO asks for OTHER: where both logs stood, the time, and the number."""
         n, m, t = len(who.log()), len(other.log()), clock()
@@ -279,6 +286,19 @@ def change():
     no = a.hears(n, answer="unavailable", reason="error")
     check("change: one behind is refused after a second, and nobody is told to get ready",
           no and no["t"] - t >= 1 and front() == b.tty() and not b.log()[m:], said(a, n, b, m))
+
+    # For nobody by name: G20's stand-in for the sign-in screen starts, and never
+    # says a word of a change.
+    n, t = len(b.log()), clock()
+    b.do(do="change")
+    number = b.hears(n, step="changing").get("heard", {}).get("change")
+    came = wait(lambda: g.active("rouge-greeter.service"), 8)
+    noted = os.path.exists("/run/rouge/accounts/changing")
+    back = b.hears(n, limit=20, answer="back", change=number, reason="start")
+    gone = wait(lambda: not g.active("rouge-greeter.service"), 10)
+    check("change: a sign-in screen that is started and does not draw is given up after 10 s and stopped, and the one who asked stays in front",
+          came and noted and back and 9 < back["t"] - t < 13 and all(x["front"] for x in b.log()[n:]) and gone and front() == b.tty()
+          and not os.path.exists("/run/rouge/accounts/changing"), f"after {seconds(t, back)} s, {words(b.log()[n:])} {where()}")
 
     # The other draws nothing.
     a.mode("draws nothing")
@@ -333,8 +353,9 @@ def change():
 
     # The known limit (spec 26 section 18.4): recorded, not judged.
     p.sign_in_screen()
+    # (A sign-in is shown by the desktop's own word.)
+    a.mode()
     if p.sign_in(p.A) and wait(lambda: front() == a.tty(), 10):
-        a.mode()
         closed(p.A)
         n, m, _, number = asks(a, b)
         a.hears(n, answer="done", change=number)

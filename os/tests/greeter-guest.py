@@ -633,14 +633,15 @@ def notify(text):
 
 def told_ready(s):
     """The first line of an admitted connection, read before anything is asked:
-    nothing else can come before that."""
+    nothing else can come before that. It says more where changes between two
+    people are switched on, as in the last part of G27."""
     got = b""
     while not got.endswith(b"\n"):
         b = s.recv(100)
         if not b:
             break
         got += b
-    return got == b'{"answer":"ready"}\n'
+    return got in (b'{"answer":"ready"}\n', b'{"answer":"ready","people":1,"others":true}\n')
 
 
 def stand_greeter():
