@@ -70,7 +70,17 @@ async function bundleCanvas(folders, outfile) {
   const packages = packagesOf(inputs);
   const catalogs = compileCatalogs({ app: APP, packages });
   writeCatalogs(outfile, catalogs);
-  return { ms: Math.round(performance.now() - t0), warnings: r.warnings.length, packages, languages: Object.keys(catalogs) };
+  return { ms: Math.round(performance.now() - t0), warnings: r.warnings.length, shown: packagesOf(entryInputs(r.metafile.inputs)), languages: Object.keys(catalogs) };
+}
+
+/** The files the entries are made of: what they import, and what that imports. The canvas's own
+ *  window is in the bundle too, and draws nothing of a picture. */
+function entryInputs(inputs) {
+  const reached = new Set([`canvas:${VIRTUAL}`]);
+  for (const path of reached) {
+    for (const { path: next } of inputs[path]?.imports ?? []) reached.add(next);
+  }
+  return [...reached].filter((path) => !path.includes(":")).map((path) => resolve(path));
 }
 
 /** `import text from "./file?raw"`: the file's text as a string, as Vite gives it in dev mode
@@ -169,10 +179,10 @@ async function settle(sock, s) {
 
 /** For each language asked for, the packages shown whose texts are drawn in English all the same.
  *  Throws for a language that has no catalog at all. */
-function checkLocales(locales, { packages, languages }) {
+function checkLocales(locales, { shown, languages }) {
   const missing = locales.filter((tag) => !hasCatalog(tag, languages));
   if (missing.length) throw new Error(`--locale: no catalog for ${missing.join(", ")} in what is shown; there is ${["en", ...languages].join(", ")}`);
-  const withTexts = packages.filter((dir) => codeMessages(dir).size);
+  const withTexts = shown.filter((dir) => codeMessages(dir).size);
   return locales.map((locale) => ({ locale, inEnglish: withTexts.filter((dir) => !hasCatalog(locale, languagesOf(dir))).map((dir) => relative(dirname(KIT), dir)) }));
 }
 
