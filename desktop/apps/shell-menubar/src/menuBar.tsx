@@ -14,6 +14,7 @@
 // the surface is clear.
 import type { FC } from "react";
 import { ShellSurface } from "@rouge-kit/react";
+import { SwitcherSaid } from "@rouge-kit/shell-switcher/said";
 import { BarCenter } from "./barCenter.tsx";
 import { PLAIN_BAR } from "./barShape.ts";
 import { RecordingDot } from "./recordingDot.tsx";
@@ -44,6 +45,7 @@ export const MenuBar: FC = () => {
       >
         <TopBar shape={PLAIN_BAR} />
         <BarCenter shape={PLAIN_BAR} />
+        <SwitcherSaid />
       </ShellSurface>
       <RecordingDot />
       {question || begun ? (

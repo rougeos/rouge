@@ -540,7 +540,9 @@ def checks(n):
     after = sorted(r["id"] for r in n.listed())
     check("notices.the-rows-hold", after == before and len(after) > 0, {"before": before, "after": after})
     state = json.dumps(d.node("control-center-do-not-disturb"))
-    check("notices.do-not-disturb-holds", "Do Not Disturb, On" in state, {"tile": state})
+    tile = d.node("control-center-do-not-disturb") or {}
+    # The pressed state says that it is on: the name does not say it again.
+    check("notices.do-not-disturb-holds", tile.get("label") == "Do Not Disturb" and "checked" in tile.get("states", []), {"tile": state})
 
     # Open Again starts the app, and its notice goes.
     n.close_column()
@@ -791,8 +793,17 @@ def heard():
                 wait_for(lambda: said(e.lines), 5)
                 time.sleep(0.5)
             told.append((came, said(e.lines)))
-        check("notices.heard.the-first", up and told[0] == (True, ["Chat: Mia"]), {"told": told[0]})
-        check("notices.heard.the-next", told[1][0] and told[1][1][:1] == ["Chat: Ben"], {"told": told[1]})
+        check("notices.heard.the-first", up and told[0] == (True, ["Chat: Mia. Lunch?"]), {"told": told[0]})
+        check("notices.heard.the-next", told[1][0] and told[1][1][:1] == ["Chat: Ben. Are you there?"], {"told": told[1]})
+        # And at the focus: what one presses to open it says the text after its name.
+        opens = [(x.get("label"), x.get("description")) for x in n.nodes(r"banner-app-\d+-open")]
+        check("notices.heard.the-text-at-the-focus", bool(opens) and all(d for _, d in opens) and any(d == "Are you there?" for _, d in opens), {"told": opens})
+        # The battery's tile is no control: what is read of it is its texts.
+        n.open_column()
+        texts = lambda: [x["name"] for x in reader.walk() if x["name"].startswith(("Battery,", "60%"))]
+        wait_for(texts, 5)
+        read = texts()
+        check("notices.heard.the-battery-by-name", len(read) == 1 and read[0].startswith("Battery, "), {"read": read})
     except (LookupError, RuntimeError) as e:
         check("notices.heard.run", False, {"error": repr(e)})
     finally:
