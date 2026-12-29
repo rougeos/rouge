@@ -273,8 +273,9 @@ export function instantly<T>(fn: () => T): T {
  * `instantly`, and what earlier changes set moving is at its end too: what was on its way out is gone. In
  * everything the program draws, also when `fn` changes nothing.
  *
- * For a shell piece that nobody sees from here on: the display server asks it for no more frames, so what is
- * half way then stays half way, and is the first thing that is seen again.
+ * Which of the two: `instantly` for a change that is seen and should not move; `atRest` only for one of the
+ * desktop's own surfaces as it is covered or put to rest. The display server asks that one for no more frames,
+ * so what is half way then stays half way, and is the first thing that is seen again.
  */
 export function atRest<T>(fn: () => T): T {
   const result = instantly(fn);

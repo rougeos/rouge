@@ -729,7 +729,7 @@ surface is closed or cannot be drawn: then say nothing.
 handed one over, so what moves in that one stays half way, and is the first thing seen again: a menu that had just
 begun to leave stood in the lock's first picture in half of the rounds on a busy computer. So a state at rest is set inside
 `atRest(() => …)`, which lands what it changes and all that moves already. `instantly` is not enough: it leaves alone
-what an earlier change set going.
+what an earlier change set going, and is for a change that is seen and should not move.
 
 **It comes and goes with the screen** (T2220; `useLockMove.ts`). The compositor moves the desktop and fades this
 piece's whole picture over it, by its own clock; what is in the picture grows and blurs here, once the stage is

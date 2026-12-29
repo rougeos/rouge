@@ -78,6 +78,8 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   that lands, so a surface that is given no more frames would keep it half way. With this op everything the
   program draws is at its end in the frame that draws the batch: what the batch changes, what moved already,
   and what was leaving, which is gone. `atRest(fn)` from `@rouge-kit/react` sends it after what `fn` changes.
+  Which of the two: `instantly` for a change that is seen and should not move, `atRest` only for one of the
+  desktop's own surfaces as it is covered or put to rest.
 - **Both in one frame** (T2394). Two batches can reach one frame, and one batch can hold changes of
   both kinds (`an`, above). Each change keeps its own: what lands is there at once, with what it
   holds, and what moves goes on its curve, also inside something that lands. Where both change one
