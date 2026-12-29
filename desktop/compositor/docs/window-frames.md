@@ -66,6 +66,8 @@ learns every window's title, which it needs and which a shell process may know.
   around it, clips the content's corners with the mask, and handles the bar itself: a press drags,
   a double press does what the classic Mac does (zoom), the buttons close, minimize and zoom. The
   app's title (`xdg_toplevel.set_title`) goes to the painter.
+  (KDE's older protocol leaves a gap here: an app that makes its object and asks for nothing is told
+  that server side is the default, and gets no frame. No app was seen to do that, T1680.)
 - **An app that draws its own frame** (never binds, or a GTK header bar app that keeps it; our own
   apps through section 4): we draw nothing around it, apart from the shadow and the corners of a
   window that declared them (section 5). It moves when it asks, and always by section 3's ways.
