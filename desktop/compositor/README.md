@@ -1356,6 +1356,25 @@ shares no build with the renderer.
     headless compositor of its own, and prints one table. On a card that draws in tiles a query
     round one step may mislead: the table holds the steps' sum against one query round the whole
     pass. A software painter's times say nothing about a card.
+- **A blur that follows what is painted** (task T2491; `set_tint`, version 3 of the same protocol;
+  `src/blur.rs`, `Follow`). For what fades, scales and leaves within a surface of the shell, as the
+  banners do: rectangles would show the blur whole behind a card that is hardly there. The surface
+  tells once where such parts may be (the whole of it) and its tint's opacity at rest, t. At each pixel
+  the blur's share over what is behind, sharp, is a·(1 − t) / (t·(1 − a)), 1 from t on, with a the
+  opacity of the surface's own pixel. A part painted at a strength of k is then exactly k of the part
+  at rest and 1 − k of what is behind, for a fade, a scale and a blurred edge alike.
+  - The opacity is read from the picture of the surface that the same frame draws over it, so the two
+    are never a frame apart. The blur is kept as any other and only cut again when the surface draws.
+  - Only the shell's surfaces may ask (`not_shell`, a protocol error, for any other client).
+  - On pixman the cut is made on the CPU, by the share at each pixel. Those are made from the surface drawn
+    alone, once for each of its pictures, so a film behind it costs the cut only. What three banners
+    over one cost there is in T2491.
+  - Once the last five blurs of one took more than a quarter of a frame there (`FREEZE_OVER_MS`, their
+    median) while something played behind it, the surfaces that come after have the tint alone, for the
+    session. A caret that blinks is not something that plays. No surface changes while it is seen, so a
+    film loses frames under the first one only.
+  - It holds a second picture beside the blur's, which the bound on the materials' pictures does not count.
+    It is the shell's alone, so there is one for each of its surfaces at the most.
 - **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
   A client may leave the color over its material to the compositor: it tells the color and its
   opacity, and paints nothing there. The compositor draws it over the blur and under the surface,
@@ -2984,6 +3003,10 @@ What a client can and cannot do today:
   - Frozen is only for a move by the compositor's own grab: a client that moves its own
     rectangles is blurred again, within the same caps. A frozen drag held still asks for no
     frame, and its end asks for one.
+- **A blur that follows what is painted** (T2491, `set_tint`; for the two outside readers). The request is
+  refused to every client but the shell's processes, which the compositor starts itself (`is_shell`). The
+  opacity is one number from 0 (none) to 255, and any other is refused. What it reads is the client's own
+  surface, in the compositor alone.
 - **The material's fill** (T816, `set_fill`; for the two outside readers). Any client can ask for
   one, and nothing comes back to it: no event says that a fill is tinted, by what, or that the
   tint changed.
@@ -3240,6 +3263,15 @@ The scene of this stage (windows and a cursor, no effects) is copies of shared-m
 which pixman does directly, while llvmpipe runs a GL pipeline on the CPU for the same copies.
 This is to be measured again when the compositor draws effects (shadows, blur), where pixman
 may no longer be enough.
+
+### The recording dot
+
+The shell shows that a program records as an orange item in its bar, and where that bar is not seen,
+as a small dot in a surface of the overlay layer with the namespace `recording-dot` (T110). The
+compositor draws that surface only on a screen whose front window is full screen, so that the dot
+goes and the bar's sign is seen in one frame: the shell is told nothing about full screen, and a
+program that draws the dot learns no app's name by it. Another surface of that name is drawn no
+differently. It takes no press.
 
 ## Check
 
