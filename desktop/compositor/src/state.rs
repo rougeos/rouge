@@ -614,6 +614,7 @@ impl Comp {
         crate::app_menus::offer(&dh);
         let sessions = crate::sessions::Sessions::new(&dh);
         let waiting = crate::waiting::global(&dh);
+        crate::quit_orders::global(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let leaving = crate::leaving::Leaving::new(&dh);
         let window_pictures = crate::pictures::WindowPictures::new(&dh);
@@ -3436,6 +3437,9 @@ pub struct ClientState {
     pub app_by_unit: Option<String>,
     /// It runs in the unit of the desktop's portal service (globals.rs).
     pub is_portal: bool,
+    /// The control group of the unit it ran in when it connected, and the service manager's id of
+    /// that unit's start (awake.rs).
+    pub unit_start: Option<(String, String)>,
     /// The unit that the guard may pause it with, as it was when it connected; and whether it has
     /// (paused.rs).
     pub unit: Option<String>,
