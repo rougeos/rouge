@@ -462,6 +462,45 @@ it. G32 checks it in a signed-in person's session, for now with connections
 stood in for: the image's front end offers apps neither a screen nor a camera
 yet.
 
+## Talking with another app, and its menu
+
+**What `talk` for a name gives.** Every method call, on every object and
+interface of the connection that holds the name, and the signals it
+broadcasts. A menu on that connection can be read and pressed. There is no
+`talk` for a menu alone, or for everything but the menu. `see` gives no call.
+(Read in `flatpak-proxy.c` of xdg-dbus-proxy 0.1.9.)
+
+**What the image's list does** (the TEST image's, and the same lines in the
+product's):
+
+- **Allows** `talk` for three names a session program answers:
+  `com.canonical.AppMenu.Registrar`, `org.kde.StatusNotifierWatcher` and
+  `org.freedesktop.FileManager1`. Every app may call whatever answers one, so
+  no menu belongs on that connection.
+- **Refuses** `talk` for every other name. It is dropped from what an app asks
+  for, by its package, an override or the command line. So is the whole bus
+  (`socket session-bus`).
+- **Asks** nothing: no question to the person gives a name.
+- A grant file could add a `talk` line. The image's one grant has none.
+
+Names an app may `own` are ruled under [Kinds](#kinds).
+
+**Our own apps** keep their menu on a second connection that takes no name,
+ever. No `talk` line can point at it.
+
+**The check** is integrity G36 (`os/tests/menu-reach-guest.py`), with
+stand-ins for the apps and the desktop. Another sandboxed app reaches that
+connection neither by a name nor by a number and hears no change of its menu,
+the desktop does, and no sandboxed app takes the registrar's name.
+
+**Left open** (T2367):
+
+- Apps of other makers may keep a menu on a connection with a name, and a
+  `talk` line for it would open the menu. Accepted for them
+  ([Settled, 1](../../kit/docs/proposals/app-commands-on-the-desktop.md#settled)).
+- That `talk` reaches the holder's menu was read, not tried on an image.
+- A program outside every sandbox has the whole bus, menus included.
+
 ## The ceiling and the first dialog
 
 The ceiling is the most that any app gets without a question. It is in the
