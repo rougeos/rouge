@@ -116,9 +116,9 @@ export function useSelectable(o: SelectableOptions) {
     }
   });
   /** `isExtending`: Shift, Command or Select All, which add to a choice and take from it. */
-  const note = (keys: readonly string[], isExtending: boolean) => {
+  const note = (keys: readonly string[], chosenNext: ReadonlySet<string>, isExtending: boolean) => {
     const added = keys.filter((k) => !st.selected.has(k));
-    const removed = [...st.selected].filter((k) => !keys.includes(k));
+    const removed = [...st.selected].filter((k) => !chosenNext.has(k));
     const isAnother = !isExtending && keys.length === 1 && added.length === 1;
     unsaid.current = undefined;
     if (process.platform === "darwin" || o.mode !== "multiple" || added.length + removed.length === 0 || isAnother) return;
@@ -132,7 +132,7 @@ export function useSelectable(o: SelectableOptions) {
 
   const commit = (next: SelectionState, isExtending = false) => {
     const keys = o.order.filter((k) => next.selected.has(k));
-    note(keys, isExtending);
+    note(keys, next.selected, isExtending);
     // An app that answers late still shows the selection before: it hears of a move back to it.
     const isKnown = isSame(keys, [...st.selected]) && isSame(keys, held.told.at(-1) ?? keys);
     const told = isKnown ? undefined : keys;
