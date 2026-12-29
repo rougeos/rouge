@@ -55,6 +55,10 @@
 #     the environment (os/tools/swap-kernel without --kit).
 # Self-test: os/tools/seal-image-test.
 #
+# A boot loader that is not our build (rouge/start-up-loader.bst) stops the
+# sealing too. Only a test that seals an image of main from before we built
+# our own says so with SEAL_LOADER_NOT_OURS=1 (integrity.yml's old image).
+#
 # SEAL_STICK=1, in the environment (with SEAL_OUT): also write
 # SEAL_OUT/stick.efi, the installer stick's boot image (task T1561): the
 # same kernel, initramfs and root (one composefs digest), with the stick's
@@ -168,7 +172,8 @@ fi
 #    It is ours, with its patch (rouge/start-up-loader.bst), and not the
 #    platform's that it was written over.
 bootdir=usr/lib/systemd/boot/efi
-LC_ALL=C grep -a -q '^systemd-boot\.rouge,' "${root}/${bootdir}/systemd-boot${efi}.efi" \
+[ -n "${SEAL_LOADER_NOT_OURS:-}" ] \
+  || LC_ALL=C grep -a -q '^systemd-boot\.rouge,' "${root}/${bootdir}/systemd-boot${efi}.efi" \
   || { echo "seal-image: the boot loader in this image is not our build" >&2; exit 1; }
 touch -r "${root}/${bootdir}" "${work}/mtime-ref"
 tool /usr/lib/systemd/systemd-sbsign sign \
