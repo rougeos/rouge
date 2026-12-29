@@ -9,7 +9,7 @@ SECONDS = (28, 28)  # pixman and gles on a hosted runner, as the check prints th
 
 DOCK = "org.rouge.Shell.dock"
 # The kernel's numbers.
-ESCAPE, ENTER, CTRL, LETTER, SHIFT = 1, 28, 29, 30, 42
+ESCAPE, TAB, ENTER, CTRL, LETTER, SHIFT = 1, 15, 28, 29, 30, 42
 UP, LEFT, RIGHT, DOWN, META = 103, 105, 106, 108, 125
 SECONDARY = 0x111
 # A server frame's bar, and how far an arrow key goes.
@@ -199,7 +199,8 @@ def step(hc, renderer, target, work):
         b("frame 500")
         mode, told = d.win(B)["mode"]["mode"], d.told("fullscreen")
         # (Behind another: in front it covers the dock.)
-        d.ask("test_focus", id=A)
+        d.chord(META, TAB)
+        time.sleep(0.3)
         d.move(B)
         say((mode, told, d.held(), d.win(B)["mode"]["mode"]) == ("fullscreen", [B], False, "fullscreen"), f"not one that is full screen, which the dock is told of: {mode}, {told}, held {d.held()}")
         b("fullscreen off")
