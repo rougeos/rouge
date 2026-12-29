@@ -13,6 +13,27 @@ os/tools/ci-wait wait RUN_ID --rerun           # starts the failed jobs again, t
 
 It asks GitHub for nothing by itself: all agents read one answer, the hundred newest runs, kept in `build/github-runs.json` of the main checkout and asked for again when it is a minute old (`kit/tests/tools/github_runs.py`, T918). Only the jobs of an ended run cost a call, once for everyone. So any number may wait, and none needs a loop of its own; `latest` may miss a push of the last minute. A call that fails prints `not known` and is never read as finished or failed; when GitHub refuses calls, the wait says until when and goes on. A wait takes the attempt that is newest when it starts: only an answer asked for since then ends it. GitHub can answer with the earlier attempt's result for a while after `gh run rerun` (three wrong readings, T2110), so start a rerun with `wait RUN_ID --rerun`: it runs `gh run rerun RUN_ID --failed`, looks a minute later whether the attempt's number has risen, asks once more if not, and then says that it was never queued (exit 3). Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
 
+## An agent's own short job: `os/tools/hosted`
+
+A service's tests, a small build, a small virtual machine: on a hosted runner, many at once, instead of the one line on the owner's Mac (T2606).
+
+```sh
+id=$(os/tools/hosted start base/x -- 'cd os/services/answers && cargo test --locked')
+os/tools/hosted wait "$id"       # the output once it has ended; exits with the command's status
+os/tools/hosted status "$id"     # also: log, stop, list, and run for start and wait in one
+os/tools/hosted start --setup vm --image RUN_ID base/x -- '...'
+```
+
+- **It is public**: the command, the output and the files, from the moment it runs. Never in one: a secret, a personal detail, a path of someone's machine. A repair of a security fault that is not out yet does not go there, nor its branch or its words. The tool refuses `main`, a home folder's path, a private key or a token, packed ones included. That catches slips only: what a command prints is public.
+- **A trial, not a check.** Nothing lands on a green one.
+- Push the branch first (`[skip ci]`). It must hold `.github/workflows/os-job.yml`, so merge `main` once if it does not.
+- The command runs at the repository's root, on the runner itself (systemd, a user manager, `sudo`), with `$CI`, `$OS_JOB_FILES` (files written there come back in `build/hosted-jobs/ID/files`, up to 500 MB) and nothing else of the runner's variables. It has 45 minutes.
+- x86_64 (with `/dev/kvm`) unless `--arm64`; `--both` only when both are wanted, since runners are shared. Whether an arm64 runner has `/dev/kvm` is said at the end of each run.
+- Rust is the version the elements build with; `--rust runner` takes the runner's. `--setup vm` installs QEMU, swtpm and the disk tools; `--setup disks` the file system tools.
+- `--image RUN_ID` puts that base run's `image-x86_64` (or `image-aarch64`) artifact in `$OS_JOB_IMAGE`, so a virtual machine needs no build.
+- Runners differ in speed: compare no figures from them.
+- The workflow reads only, holds no secret, and no step of it uses the Actions cache. Its command has `sudo` on a runner that is thrown away, so this is no wall against a command made to get round it: no step after the command may ever get more than reading. The words, refusals and reading of a run are `kit/tests/tools/remote`'s; `os/tools/hosted self-test` (in `check-sources`) holds the refusals and reads the workflow.
+
 ## Getting a run on a work branch
 
 `base.yml` runs on pushes to `main`, on pushes to a work branch (`base/<name>`) and on pull requests; `accounts-root.yml` runs on the same pushes when they change `os/accounts`. A branch adds nothing to a workflow to get its runs (until 2026-12-24 each added its own name to the push trigger, which was the largest single source of merge conflicts, task T1389).
