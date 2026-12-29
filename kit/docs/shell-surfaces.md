@@ -644,11 +644,12 @@ what to end when memory runs out and everything of theirs is paused (T2487): `ap
 (`watchPausedMemory`, `orderOfMemory`; desktop/compositor/docs/memory-line.md), and alone judges which press
 counts.
 
-- The surface is there from the program's first frame on with nothing in it, and its size never changes: what
-  is needed at that moment is not made then. It is not made with the first frame: `notifyOnNextCommit` waits
-  until every shell surface that the commit changed is on the screen, which this one is not. It is as large as
-  the question and not the screen, whose clear buffer would be 33 MB on a 4K screen. The compositor leaves it
-  out of the picture until there is a question, and dims the screen under it then.
+- The surface is made with nothing in it as soon as the compositor has the program's first pictures, and its
+  size never changes: what is needed when memory runs out is not made then. Made with those pictures, it would
+  keep `notifyOnNextCommit` from ever answering for them, which waits until every shell surface that the commit
+  changed is on the screen. It is as large as the question and not the screen, whose clear buffer would be 33 MB
+  on a 4K screen. The compositor leaves it out of the picture until there is a question, and dims the screen
+  under it then.
 - The dialog dims nothing itself and leaves room for its shadow (`hasOwnSurface`). Its focus starts at Resume
   (`shouldFocusButtons`), which loses nothing: somebody who types on as it comes up would otherwise press the
   first Force Quit with Space.
