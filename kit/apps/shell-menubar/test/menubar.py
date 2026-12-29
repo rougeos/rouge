@@ -53,6 +53,8 @@ window, test/app/shell.tsx in the components' tests):
   is no wake; at the next one the bar says the new minute, and the minute after it comes at its start
   and not when the timer of before the sleep ends; of two wakes within a second the last one's minute is
   shown; and a wake in the minute that is shown draws nothing;
+- as the minute turns, from 4:09 to 4:12 PM, neither the clock nor any item before it moves (T2505), and
+  the times that the clock's room is taken from are told to nobody: one time is heard, the one it is;
 - the battery is the power service's (T2223), a stand-in (kit/system's fake-power) on a system bus
   of its own: it reads "Battery 57%", and a press opens its menu with the charge, the power source and
   the time, which follow the service while it is open: on battery, charging, full, and with no
@@ -81,7 +83,7 @@ headless session:
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
+import errno, fcntl, json, os, re, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -957,6 +959,35 @@ def wake_checks(sound, image):
             counts.append(bar.inspect.frames())
         check("menubar.clock-a-wake-in-the-same-minute-draws-nothing", counts[0] == counts[1] == counts[2] and shown() == clock_words(at(), 0).split(),
               {"frames before, a second on, and a second after the wake": counts})
+
+        # The minutes that differ most in width: none, one and two of them are the narrow 1.
+        def at_the_end():
+            """Each item of the bar's end and where it is; and every time of day in the bar, as it is told."""
+            placed, times = {}, []
+
+            def walk(node, within):
+                within = within or (node.get("role") == "group" and node.get("label") == "Status")
+                if within and node.get("role") == "button":
+                    placed[node["id"]] = node["bounds"]
+                for text in (node.get("label"), node.get("description"), node.get("value")):
+                    times.extend(re.findall(r"\d+:\d\d", str(text or "")))
+                for child in node.get("children", []):
+                    walk(child, within)
+
+            walk(bar.tree(), False)
+            return placed, times
+
+        rows = {}
+        for wakes, minute in enumerate((9, 10, 11, 12), 9):
+            sleeps((16 * 60 + minute - int(at() // 60)) % (24 * 60), second=20)
+            told(wakes)
+            rows[f"4:{minute:02d}"] = (shows_soon(2) is not None, *at_the_end())
+        first = rows["4:09"][1]
+        check("menubar.clock-the-minute-moves-nothing",
+              len(first) >= 2 and "menu-bar-clock" in first and all(is_shown and placed == first for is_shown, placed, _ in rows.values()),
+              {when: placed for when, (_, placed, _) in rows.items()})
+        check("menubar.clock-tells-one-time", all(set(times) == {when} for when, (_, _, times) in rows.items()),
+              {when: times for when, (_, _, times) in rows.items()})
     finally:
         bar.stop()
         ours.close()
