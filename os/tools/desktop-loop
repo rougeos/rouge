@@ -165,8 +165,10 @@ def gh(*args):
 
 
 def newest_of(artifacts, branch):
-    """The newest artifact of `branch` that is still kept, or None."""
-    mine = [a for a in artifacts if a["workflow_run"]["head_branch"] == branch and not a["expired"]]
+    """The newest artifact of `branch` that is still kept, or None. A fork's
+    branch may have the same name: only this repository's own count."""
+    mine = [a for a in artifacts if a["workflow_run"]["head_branch"] == branch and not a["expired"]
+            and a["workflow_run"]["head_repository_id"] == a["workflow_run"]["repository_id"]]
     return max(mine, key=lambda a: a["created_at"], default=None)
 
 
@@ -205,7 +207,9 @@ def main(argv):
         say(f"{args[1]} at {a['workflow_run']['head_sha'][:10]}")
     elif not run_id.isdigit():
         raise Fault("--run takes a run's number")
-    folder = tempfile.mkdtemp(prefix="desktop-loop-")
+    build = os.path.join(CHECKOUT, "build")
+    os.makedirs(build, exist_ok=True)
+    folder = tempfile.mkdtemp(prefix="desktop-loop-", dir=build)
     try:
         return put(fetch(run_id, folder), user)
     finally:
@@ -292,9 +296,11 @@ def self_test():
         expect("the options are those of the TEST image's session",
                f"ExecStart=/usr/libexec/rouge-compositor {OPTIONS}\n" in f.read())
 
-    def of(branch, when, expired=False):
-        return {"workflow_run": {"head_branch": branch}, "created_at": when, "expired": expired}
-    listed = [of("kit/a", "1"), of("kit/a", "3", True), of("kit/b", "4"), of("kit/a", "2")]
+    def of(branch, when, expired=False, repository=1):
+        return {"workflow_run": {"head_branch": branch, "head_repository_id": repository, "repository_id": 1},
+                "created_at": when, "expired": expired}
+    listed = [of("kit/a", "1"), of("kit/a", "3", True), of("kit/b", "4"), of("kit/a", "2"),
+              of("kit/a", "5", repository=2)]
     expect("the newest kept artifact of the branch", newest_of(listed, "kit/a") is listed[3])
     expect("none of a branch that has none", newest_of(listed, "kit/c") is None)
     print(f"desktop-loop self-test: {len(bad)} failed")
