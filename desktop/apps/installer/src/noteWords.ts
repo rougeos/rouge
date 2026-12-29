@@ -68,3 +68,12 @@ export function warningWords({ code, names }: InstallerNote): Text {
     default: return t`There is more to know about this disk or this computer, and this stick has no words for it.`;
   }
 }
+
+// Why the computer's start-up keys are not set, on an installation that is good.
+export function keysWords(note: InstallerNote | undefined): Text {
+  switch (note?.code) {
+    case "windows_would_not_start": return t`Windows would not start with Secure Boot under the keys this computer holds, so none were changed. Restore the factory keys in the computer's own settings, then delete only the platform key.`;
+    case "windows_keys_missing": return t`This computer's start-up keys were not changed: a list that Windows needs for its updates is empty. Restore the factory keys in the computer's own settings, then delete only the platform key.`;
+    default: return t`This computer's start-up keys could not be set. Rouge works all the same, but its start is not protected.`;
+  }
+}

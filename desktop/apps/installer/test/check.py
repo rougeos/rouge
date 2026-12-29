@@ -32,7 +32,8 @@ BUNDLE = os.path.join(APP, "dist", "app.mjs")
 
 class Relay:
     """The service's socket as the program has it. `calls` are the methods asked, `heard` what each was
-    answered and when, `hides` the disks left out of Probe's answers. `start_after` takes the next Start
+    answered and when, `hides` the disks left out of Probe's answers, `ends` what an installation's good end
+    says otherwise than the stand-in. `start_after` takes the next Start
     from the program unanswered, and gives it to the service that many seconds later, or never (inf). A caller that leaves is passed on:
     the service holds a place for each connection, and has eight."""
 
@@ -40,7 +41,7 @@ class Relay:
         self.path, self.upstream = path, upstream
         self.calls, self.heard, self.hides, self.open = [], [], set(), []
         self.since = time.monotonic()
-        self.start_after = None
+        self.start_after, self.ends = None, {}
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(path)
         self.listener.listen(8)
@@ -87,6 +88,8 @@ class Relay:
                     disks = answer.get("parameters", {}).get("disks")
                     if method == "Probe" and disks is not None:
                         answer["parameters"]["disks"] = [d for d in disks if d["id"] not in self.hides]
+                    if method == "Watch" and answer.get("parameters", {}).get("state") == "installed":
+                        answer["parameters"].update(self.ends)
                     said.append(answer.get("error") or answer.get("parameters", {}).get("state") or "answered")
                     caller.sendall(json.dumps(answer).encode() + b"\0")
         except OSError:
@@ -264,6 +267,24 @@ def ending(name, ending, words):
         s.stop()
 
 
+def start_up_keys():
+    """Said before the disk is erased, and how it went at the end: a reason that has words of its own, and one
+    that has none."""
+    others = {"windows_would_not_start": "Windows would not start with Secure Boot", "of_another_day": "Rouge works all the same"}
+    for code, words in [(None, "start-up keys are set."), *others.items()]:
+        s = Stick(seconds=2)
+        try:
+            if code:
+                s.relay.ends = {"protection": "failed", "protection_note": {"code": code, "names": {}, "sentence": "Not to be shown."}}
+            before = s.to_the_question() and "start-up keys will be set" in s.says()
+            s.press("installer-erase")
+            done = s.comes("installer-installed", 200)
+            check(f"installer.start-up-keys.{code or 'set'}", before and done and words in s.says() and "Not to be shown" not in s.says(),
+                  {"before": before, "done": done, "says": s.says()})
+        finally:
+            s.stop()
+
+
 def swallowed_start():
     s = Stick(seconds=15)
     try:
@@ -326,6 +347,7 @@ def main():
     heard()
     ending("installer.failed-before-anything-was-written", "failed_early", ["failed before anything was changed", "Nothing on the disk was changed"])
     ending("installer.failed-after", "failed_late", ["could not be copied", "may be lost"])
+    start_up_keys()
     swallowed_start()
     late_start()
     lost()
