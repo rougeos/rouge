@@ -1,6 +1,6 @@
 # Menus declared by a package (T2537)
 
-**Status: the format is settled (the desktop's coordinator, 2026-12-29). Nothing of it is built yet.** It is for whoever packages an app that shows no menus in the desktop's
+**Status: the format is settled (the desktop's coordinator, 2026-12-29). Of it, the reader is built (step 1 of section 6).** It is for whoever packages an app that shows no menus in the desktop's
 menu bar. The package adds one file, `menus.json`. The desktop draws those menus, and a row presses the app's own
 shortcut for the person. It builds on [app-commands-on-the-desktop.md](app-commands-on-the-desktop.md).
 

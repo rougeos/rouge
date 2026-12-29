@@ -5,6 +5,11 @@
 //! standard output. It ends when its input ends, and when the bus does. A menu that is open as its input ends is closed
 //! in its app first, if that is quick.
 //!
+//! **Declared menus.** A sandboxed app with no menu of its own to show may have them in a file (declared.rs, package.rs;
+//! kit/docs/proposals/declared-menus.md, whose section 4 says who wins). They are told as an app's are, under a binding
+//! of their own, and give way to the app's own at its first reading that has a menu, never while one of theirs is open.
+//! `rouge-menus check FILE [--entry DESKTOP_ENTRY]` says which rules a packager's file breaks, and starts nothing.
+//!
 //! In:
 //! - `{"registered":{"name":":1.42","menus":[{"window":1,"path":"/menu/1"}]}}`: what a program before
 //!   this one said last of that connection. All of them before
@@ -40,17 +45,21 @@
 //! **Two connections.** The menus are read and pressed on one that has the name [`READER`], which no app in a
 //! sandbox can take and which our own apps answer alone. It answers nobody. The registrar has another, since a
 //! socket is read in order: whatever calls it without end holds up no menu here.
+mod declared;
+mod instead;
+mod package;
 mod registrar;
 mod whose;
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures_lite::StreamExt;
 use futures_lite::future::or;
-use kit_system::menus::{ANSWER, Address, Ask, Begins, Menu, PAUSES, Task};
+use kit_system::menus::{ANSWER, Address, Ask, Begins, Menu, PAUSES, Task, Tell};
 use kit_system::{input, lines};
 use rustix::process::{Resource, Rlimit, setrlimit};
 use serde_json::{Value as Json, json};
@@ -60,6 +69,8 @@ use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::message::Type;
 use zbus::{Connection, MatchRule, MessageStream};
 
+use instead::Instead;
+use package::Declared;
 use registrar::{Kept, Registered, Registrar};
 use whose::{Client, GroupOf, Who};
 
@@ -98,8 +109,15 @@ enum Heard {
     BusEnded,
 }
 
-/// `group_of`: a process's control group, which the checks stand in for.
-pub fn run(group_of: GroupOf) -> ExitCode {
+pub use package::IMAGE_FOLDER;
+
+/// `group_of`: a process's control group, and `image`: the image's folder of declared menus (IMAGE_FOLDER), which the
+/// checks stand in for.
+pub fn run(group_of: GroupOf, image: PathBuf) -> ExitCode {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if !args.is_empty() {
+        return check(&args);
+    }
     kit_system::give_large_pieces_back();
     if let Err(why) = setrlimit(Resource::Data, Rlimit { current: Some(MOST_MEMORY), maximum: Some(MOST_MEMORY) }) {
         eprintln!("rouge-menus: no limit of its own memory: {why}");
@@ -110,10 +128,48 @@ pub fn run(group_of: GroupOf) -> ExitCode {
         .thread_keep_alive(Duration::from_millis(1))
         .build()
         .expect("a runtime of one thread");
-    runtime.block_on(serve(group_of))
+    runtime.block_on(serve(group_of, image))
 }
 
-async fn serve(group_of: GroupOf) -> ExitCode {
+/// `check FILE [--entry DESKTOP_ENTRY]`: a line for each rule that the file breaks, and 1 for any. Reads those files
+/// and nothing else.
+fn check(args: &[std::ffi::OsString]) -> ExitCode {
+    let (file, entry) = match args {
+        [verb, file] if verb == "check" => (file, None),
+        [verb, file, option, entry] if verb == "check" && option == "--entry" => (file, Some(entry)),
+        _ => {
+            eprintln!("usage: rouge-menus check FILE [--entry DESKTOP_ENTRY]");
+            return ExitCode::FAILURE;
+        }
+    };
+    // (Its kind and size before it is read.)
+    let read = |path: &Path| -> Result<Vec<u8>, String> {
+        let is = std::fs::metadata(path).map_err(|why| why.to_string())?;
+        if !is.is_file() {
+            return Err("it is not a plain file".into());
+        }
+        if is.len() > declared::MOST_BYTES {
+            return Err(declared::TOO_LARGE.into());
+        }
+        std::fs::read(path).map_err(|why| why.to_string())
+    };
+    let of = |path: &std::ffi::OsString| read(Path::new(path)).map_err(|why| println!("{}: {why}", Path::new(path).display()));
+    let Ok(bytes) = of(file) else { return ExitCode::FAILURE };
+    let entry = match entry.map(of) {
+        Some(Ok(bytes)) => Some(declared::Entry::read(&bytes)),
+        Some(Err(())) => return ExitCode::FAILURE,
+        None => None,
+    };
+    match declared::check(&bytes, entry.as_ref(), true) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(broken) => {
+            broken.iter().for_each(|broken| println!("{broken}"));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn serve(group_of: GroupOf, image: PathBuf) -> ExitCode {
     let (tx, mut heard) = channel(WAITING);
     let conn = match timeout(ANSWER * 3, connect(tx.clone())).await {
         Ok(Ok(conn)) => conn,
@@ -142,6 +198,8 @@ async fn serve(group_of: GroupOf) -> ExitCode {
     let mut desk = Desk {
         conn,
         group_of,
+        image,
+        languages: declared::languages(|name| std::env::var(name).ok()),
         tx,
         registered: registered.clone(),
         registrar: None,
@@ -241,6 +299,9 @@ struct Front {
     /// While it is looked up whether that is its own.
     looking: Option<Task>,
     menu: Option<Menu>,
+    /// What the app has declared, and that being shown, until its own menu takes over.
+    declared: Option<Arc<Declared>>,
+    instead: Option<Instead>,
 }
 
 impl Front {
@@ -255,6 +316,8 @@ impl Front {
             chosen: None,
             looking: None,
             menu: None,
+            declared: None,
+            instead: None,
         })
     }
 
@@ -270,11 +333,20 @@ impl Front {
     fn line(&self) -> Json {
         json!({ "window": self.window, "binding": self.binding })
     }
+
+    /// The declared menus, while they are what is shown.
+    fn shown(&self) -> Option<&Instead> {
+        self.instead.as_ref().filter(|instead| !instead.is_over())
+    }
 }
 
 struct Desk {
     conn: Connection,
     group_of: GroupOf,
+    /// The image's folder of declared menus.
+    image: PathBuf,
+    /// The person's, best first.
+    languages: Vec<String>,
     tx: Sender<Heard>,
     registered: Arc<Registered>,
     /// Once the shell has asked for it.
@@ -296,14 +368,21 @@ struct Desk {
 impl Desk {
     async fn line(&mut self, line: &Json) {
         if let Some(told) = line.get("front") {
-            let new = Front::read(told);
+            let mut new = Front::read(told);
             if let (Some(new), Some(old)) = (&new, &mut self.front)
                 && new.is_same(old)
             {
                 old.is_only = new.is_only;
                 return self.choose();
             }
-            // (The one before ends here, with whatever it waited for.)
+            // (The one before ends here, with whatever it waited for. What the same window declared stays, so that
+            // a menu of it that is open stays too.)
+            if let Some(new) = &mut new {
+                match self.front.take().filter(|old| old.window == new.window && old.client == new.client) {
+                    Some(old) => (new.declared, new.instead) = (old.declared, old.instead),
+                    None => new.declared = self.declared_by(new.client.as_ref()),
+                }
+            }
             self.front = new;
             return self.bind();
         }
@@ -323,7 +402,12 @@ impl Desk {
             return;
         }
         let id = |name: &str| line[name].as_i64().and_then(|id| i32::try_from(id).ok());
-        let front = self.front.as_mut().filter(|front| line["window"] == front.window && line["binding"] == front.binding);
+        let front = self.front.as_mut().filter(|front| line["window"] == front.window);
+        // What is asked of a declared menu goes to no app.
+        if let Some(instead) = front.as_ref().and_then(|front| front.shown()).filter(|instead| line["binding"] == instead.binding) {
+            return instead.line(line);
+        }
+        let front = front.filter(|front| line["binding"] == front.binding && front.shown().is_none());
         let menu = front.and_then(|front| front.menu.as_mut());
         if let Some(id) = id("press") {
             let is_sent = match menu {
@@ -387,10 +471,50 @@ impl Desk {
     /// the log.)
     fn ends(&mut self) {
         let Some(front) = self.front.as_mut().filter(|front| front.menu.is_some() || front.looking.is_some()) else { return };
-        self.bindings += 1;
-        front.binding = self.bindings;
         front.let_go();
+        // (What is declared and shown stays as it is.)
+        if front.shown().is_some() || self.show_declared() {
+            return;
+        }
+        self.bindings += 1;
+        if let Some(front) = self.front.as_mut() {
+            front.binding = self.bindings;
+        }
         self.nothing(None);
+    }
+
+    /// What the app of that client has declared, read now.
+    fn declared_by(&mut self, client: Option<&Client>) -> Option<Arc<Declared>> {
+        let Some(Client::Sandbox { app, instance }) = client else { return None };
+        if !kit_artwork::process::is_app_id(app) {
+            return None;
+        }
+        let files = kit_artwork::process::app_files(app, instance);
+        match package::find(app, files.as_deref(), &self.image) {
+            Ok(declared) => declared.map(Arc::new),
+            Err(rule) => {
+                self.say_once(format!("{app}: {}: {rule}: left out", package::PACKAGE_FILE));
+                None
+            }
+        }
+    }
+
+    /// The declared menus of the window in front are what is shown, under their own number: told if they were not
+    /// shown. False if it has none.
+    fn show_declared(&mut self) -> bool {
+        let Some(front) = self.front.as_mut() else { return false };
+        let Some(declared) = &front.declared else { return false };
+        if front.shown().is_none() {
+            let rows = declared.menus.rows(&self.languages, declared.entry.as_ref());
+            if rows.is_empty() {
+                return false;
+            }
+            self.bindings += 1;
+            let instead = Instead::new(front.window, self.bindings, rows);
+            instead.tell_top();
+            (front.binding, front.instead) = (self.bindings, Some(instead));
+        }
+        true
     }
 
     fn owned(&mut self, is_owned: Option<bool>) {
@@ -433,11 +557,16 @@ impl Desk {
     fn bind(&mut self) {
         let Some(front) = &self.front else { return };
         let choice = self.choice(front);
+        // (The declared menus first: a binding is never lower than one told before.)
+        let is_declared = self.show_declared();
         self.bindings += 1;
         let (conn, group_of, tx, binding) = (self.conn.clone(), self.group_of, self.tx.clone(), self.bindings);
         let front = self.front.as_mut().expect("it is there");
         front.let_go();
         (front.binding, front.chosen) = (binding, choice.as_ref().ok().cloned());
+        if let Some(instead) = &front.instead {
+            instead.expects(binding);
+        }
         match (choice, front.client.clone()) {
             (Ok((service, path)), Some(client)) => {
                 front.looking = Some(Task(tokio::spawn(async move {
@@ -445,7 +574,8 @@ impl Desk {
                     let _ = tx.send(Heard::Found(binding, found)).await;
                 })));
             }
-            (choice, _) => self.nothing(choice.err().flatten()),
+            (choice, _) if !is_declared => self.nothing(choice.err().flatten()),
+            _ => {}
         }
     }
 
@@ -453,8 +583,15 @@ impl Desk {
         let Some(front) = self.front.as_mut().filter(|front| front.binding == binding && front.looking.is_some()) else { return };
         front.looking = None;
         match found {
-            Ok(address) => front.menu = Some(Menu::read(self.conn.clone(), address, Begins::Closed, front.line(), Arc::new(lines::send))),
-            Err(why) => self.nothing(Some(why)),
+            Ok(address) => {
+                let tell: Tell = match front.shown() {
+                    Some(instead) => instead.teller(),
+                    None => Arc::new(lines::send),
+                };
+                front.menu = Some(Menu::read(self.conn.clone(), address, Begins::Closed, front.line(), tell));
+            }
+            Err(why) if front.shown().is_none() => self.nothing(Some(why)),
+            Err(_) => {}
         }
     }
 
@@ -466,7 +603,11 @@ impl Desk {
         lines::send(&line);
         let Some(why) = why else { return };
         let who = front.client.as_ref().map(ToString::to_string).unwrap_or_default();
-        let reason = format!("{who}: {why}: no menu");
+        self.say_once(format!("{who}: {why}: no menu"));
+    }
+
+    /// In the log, each line once.
+    fn say_once(&mut self, reason: String) {
         if self.reasons.len() < REASONS && !self.reasons.contains(&reason) {
             eprintln!("rouge-menus: {reason}");
             self.reasons.insert(reason);
