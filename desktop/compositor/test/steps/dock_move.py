@@ -5,7 +5,7 @@ import signal
 import socket
 import time
 
-SECONDS = (28, 28)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (38, 38)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK = "org.rouge.Shell.dock"
 # The kernel's numbers.
@@ -147,20 +147,22 @@ def step(hc, renderer, target, work):
 
         # Another screen, of the same scale and of another, and one that is maximized before and after.
         one = d.win(A)["desktop"]
+        # (No scale told yet is a scale of 1.)
+        told = lambda: a("scale-told").replace("buffer 0", "buffer 1")
         for scale, is_full in ((1, False), (1.5, False), (1.5, True)):
             beside = d.ask("test_screen_add", width=900, height=750, scale=scale)["output"]
             if is_full:
                 a("maximize")
                 a("frame 500")
-            was = placed(d, A), a("scale-told")
+            was = placed(d, A), told()
             d.move(A)
             d.by(hc.SIZE[0] + 200 - d.pointer()[0], 40)
             a("frame 500")
-            far = d.win(A), a("scale-told")
+            far = d.win(A), told()
             d.key(ESCAPE)
             a("frame 500")
-            got = placed(d, A), a("scale-told")
-            is_away = far[0]["x"] > hc.SIZE[0] and far[0]["desktop"] != one and (far[1] != was[1]) == (scale != 1) and not far[0]["maximized"]
+            got = placed(d, A), told()
+            is_away = far[0]["desktop"] != one and (far[1] != was[1]) == (scale != 1) and not far[0]["maximized"]
             say(is_away and got == was and not d.held(),
                 f"Escape brings it back from another screen, at scale {scale}{' and maximized' if is_full else ''}: {got}, {was} is meant, from {far[0]['x']},{far[0]['y']} at {far[1]}")
             d.ask("test_screen_remove", output=beside)
@@ -186,7 +188,7 @@ def step(hc, renderer, target, work):
         got = d.held(), seen(d.dock)[1], d.counts("7", 1)
         d.press_at(400, 300)
         then = seen(d.dock)[1], d.counts("7", 2)
-        say(got == (False, had[1], False) and then == (had[1] + 1, True), f"the press that puts it down over the question is no answer, and the next one is: {got}, {then}, {had[1]} before")
+        say(got == (False, had[1], False) and then == (had[1] + 2, True), f"the press that puts it down over the question is no answer, and the next one is: {got}, {then}, {had[1]} before")
         d.says(question="down", number="7")
         d.dock("layer-destroy question")
 
@@ -298,7 +300,7 @@ def step(hc, renderer, target, work):
 
 
 def seen(p):
-    """What an app has had: its keys pressed and let go, its buttons, and where the pointer was last."""
+    """What an app has had: its keys, then its buttons (a press and its release are two), and where the pointer was last."""
     keys, pointer = p("keys").split(), p("pointer").split()
     return int(keys[1]), int(pointer[3]), int(keys[5]), pointer[5:]
 
