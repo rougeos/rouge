@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T21:11Z
+updated: 2026-12-29T04:18Z
 blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
@@ -194,3 +194,5 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately.
   - Connect authorized real sources and verify the installed screen and both architectures.
   - With T2297, check an app whose only saved file is in its own Home. Count it once under the app and once in the same total after removing the program, now as retained data. Exclude it from personal folders and reclaimable cache.
+- 2026-12-29T04:18Z T1630 at b8c1c9b5a5 supplies SectionPart on Kit’s branch. Its own inset is 12 pt on each side. When it lands, put the gauge, legend and explanation in one part. Remove the extra background, corners and padding in StorageCapacity and keep the accessible group name.
+  - Pass the search highlight through isMarked as for battery history in T372. Keep the navigation arrow on Show All Files. Iteration 4 is unchanged.

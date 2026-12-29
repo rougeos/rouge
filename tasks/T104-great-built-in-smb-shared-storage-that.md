@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-29T03:30Z
+updated: 2026-12-29T04:43Z
 ---
 
 ## Goal
@@ -182,3 +182,6 @@ The work, in the coordinator's reading:
 - 2026-12-29T03:22Z The service's first outside reading is in. Review points are being repaired.
 - 2026-12-29T03:22Z Review points are being repaired.
 - 2026-12-29T03:30Z Both outside readings are in, for the service and its small part. Review points are being repaired, the ones about saved work first.
+- 2026-12-29T04:16Z Review points are being repaired.
+- 2026-12-29T04:34Z Review points are being repaired. The work goes on with a new agent.
+- 2026-12-29T04:43Z Review points are being repaired.

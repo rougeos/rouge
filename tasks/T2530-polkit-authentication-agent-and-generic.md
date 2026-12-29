@@ -1,11 +1,13 @@
 ---
 id: T2530
 title: Polkit: authentication agent and generic auth_self policy for sandboxed Flatpaks
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T04:09Z
+updated: 2026-12-29T04:49Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -17,6 +19,40 @@ Sandboxed Flatpak apps run with PR_SET_NO_NEW_PRIVS (blocking setuid PAM helpers
 Provide:
 - Full Polkit support (polkitd plus Rouge's own Polkit Authentication Agent wired to password / Touch ID / fingerprint via PAM, coordinated with Kit for the prompt surface).
 - A default OS-provided Polkit policy / generic auth_self action that sandboxed Flatpak apps can call, plus evaluation of standard .policy actions for known high-demand apps (such as dev.ardia.linux.reauthenticate and 1Password's Polkit action ID) where apps require fixed action names.
+
+## Choice
+
+Which apps may ask the computer to check that it is really you?
+
+Some apps want to be sure that you are the one at the keyboard before they show something secret. A password manager does it before it opens, a browser before it shows a saved password. You said on 28 December that sandboxed apps should be able to do this with the computer's own password prompt.
+
+**How it is today:** they cannot. A password manager has to ask for its own long password every time.
+
+**Settled in any case:**
+
+- The app asks, and the computer shows its own prompt. You type your account's password there. The app never sees it and is told only yes or no.
+- A yes counts once. The next time, the app has to ask again. It gives the app no right to change anything on the computer.
+- The prompt says which app asked. That name comes from the computer. Where we do not know the app, the prompt shows the app's own name and says that it is only the app's word.
+- After a no, the same app has to wait 5 seconds before it can ask again, and a minute after three times no.
+- A fingerprint comes later, once the computer can read one.
+
+**What you decide** is who may bring up that prompt:
+
+a) Every app. It works in any app as soon as it is installed. The other side: any app, also a bad one, can make the prompt appear when it likes, and you may get used to typing your password when an app wants it.
+
+b) Only apps on a list that we keep, for example 1Password. You see the prompt less often, and only from apps that we have looked at. The other side: in every other app the feature does not work until we add it with an update of the system, which can take weeks.
+
+c) Every app, but you are asked once for each, when you open it for the first time, and can change it later. You keep the say. The other side: one more question for each such app, before you have seen what the app wants it for.
+
+**An example:** you install a password manager that we have never heard of. With a) it opens with your account's password. With b) you type its own long password until we have added it. With c) it is as with a), if you said yes at its first start.
+
+I lean to a). A yes is worth little to a bad app, since it counts once and opens nothing on the computer, and with b) small apps would always come last. If you would rather see this prompt seldom, b) is the better choice. It costs us about the same to build.
+
+1. Every app may ask
+2. Only apps on a list that we keep
+3. Every app, after a yes at its first start
+
+Lean: 1
 
 ## Done when
 
@@ -34,3 +70,15 @@ Provide:
   - com.1password.1Password.authorizeSshAgent (auth_self + org.freedesktop.policykit.owner)
   - Ardia's action ID: dev.ardia.linux.reauthenticate (auth_self).
   - Both Flatpaks already grant --system-talk-name=org.freedesktop.PolicyKit1.
+- 2026-12-29T04:17Z started
+- 2026-12-29T04:44Z assigned: t2530-reauth
+- 2026-12-29T04:47Z A design page is being written: who asks, who checks, what the person reads. Nothing is built.
+- 2026-12-29T04:48Z assigned: os-coordinator
+- 2026-12-29T04:48Z The design page is read and accepted by the coordinator. Nothing is built yet.
+  - The desktop shows the prompt, the same as the administrator's question (T878). The account service checks the password. The app is told only yes or no.
+  - A yes means only that it is this person, for this one call. It gives no right on the system.
+  - The names that apps may use are one list in the image. A new name is added by a reviewed change; one that needs more than the person's own password is the owner's to decide.
+  - The desktop's half is with Kit as a proposal. Which apps may ask is a question for the owner.
+- 2026-12-29T04:49Z t2530-list: trial of the yes to polkit, then the list and its build check, on base/reauth-list
+- 2026-12-29T04:49Z asked: Which apps may ask the computer to check that it is really you? Some apps want to be sure that you are the one at the keyboard before they show something secret. A password manager does it before it opens, a browser before it shows a saved password. You said on 28 December that sandboxed apps should be able to do this with the computer's own password prompt. **How it is today:** they cannot. A password manager has to ask for its own long password every time. **Settled in any case:** - The app asks, and the computer shows its own prompt. You type your account's password there. The app never sees it and is told only yes or no. - A yes counts once. The next time, the app has to ask again. It gives the app no right to change anything on the computer. - The prompt says which app asked. That name comes from the computer. Where we do not know the app, the prompt shows the app's own name and says that it is only the app's word. - After a no, the same app has to wait 5 seconds before it can ask again, and a minute after three times no. - A fingerprint comes later, once the computer can read one. **What you decide** is who may bring up that prompt: a) Every app. It works in any app as soon as it is installed. The other side: any app, also a bad one, can make the prompt appear when it likes, and you may get used to typing your password when an app wants it. b) Only apps on a list that we keep, for example 1Password. You see the prompt less often, and only from apps that we have looked at. The other side: in every other app the feature does not work until we add it with an update of the system, which can take weeks. c) Every app, but you are asked once for each, when you open it for the first time, and can change it later. You keep the say. The other side: one more question for each such app, before you have seen what the app wants it for. **An example:** you install a password manager that we have never heard of. With a) it opens with your account's password. With b) you type its own long password until we have added it. With c) it is as with a), if you said yes at its first start. I lean to a). A yes is worth little to a bad app, since it counts once and opens nothing on the computer, and with b) small apps would always come last. If you would rather see this prompt seldom, b) is the better choice. It costs us about the same to build. (1: Every app may ask; 2: Only apps on a list that we keep; 3: Every app, after a yes at its first start)
+- 2026-12-29T04:49Z The desktop's coordinator read the design. It fits but for one point, answered by message: the account service and not the compositor should be the one that polkit asks.

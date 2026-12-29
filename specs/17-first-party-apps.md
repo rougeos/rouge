@@ -338,6 +338,14 @@ The system can turn its automatic update into a manual one with the same job ID.
 
 An app can close while its Software page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
 
+## Opening Settings from status menus
+
+Each desktop status menu should offer a direct route to its page in Settings (T2533, T498, owner feedback on 28 December 2026). Under [D234](../decisions/D234-an-app-invites-to-a-page-of-settings.md), a press opens the page. Changing a setting takes another action inside Settings.
+
+Use `wifi` for Wi-Fi, `bluetooth` for Bluetooth, `keyboard` for the input menu, `sound` for Sound and `battery` for Battery or Power. Kit and Settings share the [list of available pages](../kit/packages/apps/src/settingsLink.ts). Offer a menu item only with a working destination. Delivery of a link confirms receipt alone.
+
+A link takes precedence over the last saved page at launch. With the window already open, raise it and clear the search, even if it hid the current page. Keep the size. Ordinary starts restore the saved page. Ignore unknown or unavailable destinations without disturbing the current view. Password remains available only from inside Settings.
+
 ## Wi-Fi and Bluetooth in Settings
 
 Follow the Wi-Fi choice of the account at the screen, including when people switch accounts. Only the person at the screen can change networks. Show a hardware address, if needed, as belonging to the current network ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)). The preference for automatic sign-in checks is separate (T2159).

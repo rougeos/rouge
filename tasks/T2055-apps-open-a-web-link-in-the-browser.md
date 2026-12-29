@@ -1,11 +1,11 @@
 ---
 id: T2055
 title: Apps: open a web link in the browser, right after a press
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t2055-links
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:51Z
+updated: 2026-12-29T04:55Z
 parent: T1733
 ---
 
@@ -26,3 +26,18 @@ The system's part is the request an app makes for this. It is refused today.
 
 - [ ] A sandboxed app opens a web link in the browser after a press, shown on an image; without a press, with another kind of link or with a file, nothing opens
 - [ ] Kit and Apps know how an app asks
+
+## Log
+
+- 2026-12-29T04:53Z started
+- 2026-12-29T04:53Z assigned: t2055-links
+- 2026-12-29T04:53Z A person meets: a sandboxed app cannot open a web link, so a sign-in in the browser cannot finish.
+  - A design page with a container trial is being written; nothing is built into the image.
+- 2026-12-29T04:53Z Moved to the front of the permission work.
+  - Seen with a real app on the test PC: a link to its sign-in page opens nothing, so nobody can sign in through the browser. It is so in every sandboxed app.
+  - The rule is decided (D255): web links only, and only right after a press. The design comes first, since switching the request on by itself would not keep that rule.
+- 2026-12-29T04:55Z The work is shared out with Kit.
+  - The base: the program that takes such requests refuses everything but web links, and always asks the desktop first.
+  - The desktop: says yes only when the app had a press a moment ago, and names the person's browser.
+  - It is switched on in the image only when both halves are there and have been read.
+  - The way back from the browser into the app is the second step.
