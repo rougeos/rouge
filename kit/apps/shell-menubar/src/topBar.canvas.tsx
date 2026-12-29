@@ -962,3 +962,18 @@ export const ClockStates = entry("Menu bar: the clock's states", () => (
     </Fakes>
   </Page>
 ), { group: GROUP, size: [220 + 48, 4 * (18 + 28) + 7 * 12 + 48], padding: 24, background: "sunken" });
+
+/** The hour and the minute, in the afternoon and as the hour gains a figure. */
+const MINUTES: readonly (readonly [hour: number, minute: number])[] = [[16, 9], [16, 10], [16, 11], [16, 12], [21, 59], [22, 0]];
+
+/** The clock keeps its width as the minute turns, so what is before it stands still (T2505). It moves as the
+ *  hour gains or loses a figure. */
+export const ClockMinutes = entry("Menu bar: the clock through the minutes", () => (
+  <Page>
+    {MINUTES.map(([hour, minute]) => (
+      <Fakes key={`${hour}:${minute}`} fakes={[fake(useClock, () => ({ now: Date.UTC(2026, 0, 15, hour, minute), offset: 0 })), fake(useBattery, () => ({ battery: CASES.tasks.battery }))]}>
+        <ClockCell testID={`clock-${hour}-${minute}`}><BatteryStatus /><Clock onPress={() => {}} /></ClockCell>
+      </Fakes>
+    ))}
+  </Page>
+), { group: GROUP, size: [220 + 48, MINUTES.length * 28 + (MINUTES.length - 1) * 12 + 48], padding: 24, background: "sunken" });
