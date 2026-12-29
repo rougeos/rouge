@@ -184,8 +184,8 @@ export interface BaseProps {
    *  selected (`aria-selected`), and is offered the press only while it is not, because the
    *  platforms ask to take an element out of a selection by pressing it. */
   pressSelects?: boolean;
-  onFocus?: (e: unknown) => void;
-  onBlur?: (e: unknown) => void;
+  onFocus?: (e: FocusEvent) => void;
+  onBlur?: (e: FocusEvent) => void;
   /** The focus entered this element or a descendant (true), or left them all (false): moved
    *  elsewhere in the window, or the focused descendant went away. A move between two
    *  descendants sends nothing, nor does the window losing the keyboard (the focus stays where it
@@ -386,6 +386,15 @@ export interface PressEvent {
    *  and on what is marked destructive; `false` for a touch, a key or assistive technology, and
    *  on a shell surface. */
   isActivating: boolean;
+}
+
+/** The element got the focus (`onFocus`) or lost it (`onBlur`). */
+export interface FocusEvent {
+  readonly type: "focus" | "blur";
+  readonly target: HostNode;
+  /** The focus came by the keyboard, the one a ring is drawn for. False for a pointer's, and in
+   *  `onBlur`. */
+  readonly isFromKeyboard: boolean;
 }
 
 /** A key named in `keys`, pressed while the element or a descendant had focus. */

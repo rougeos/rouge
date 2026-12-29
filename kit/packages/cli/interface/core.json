@@ -86,7 +86,7 @@
       {"message":"bad batch","t":"error"}
     ],
     "focus": [
-      {"id":7,"on":true,"t":"focus"}
+      {"id":7,"keyboard":true,"on":true,"t":"focus"}
     ],
     "focusedfirst": [
       {"ask":7,"found":true,"t":"focusedfirst"}
