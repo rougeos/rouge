@@ -1643,6 +1643,8 @@ pixman is its default on a software device, because this stage only copies buffe
 
 **Decided (2026-12-28, D270): the look of the dock.** Icons of 48 points with 12 between them and on every side; it can hide by itself; the name over an icon is always the app's; a pinned folder opens as a card as wide as its files, two to four, or as a standard menu. A prototype, not built (T780). The record: [D270](../decisions/D270-the-docks-look.md).
 
+**The dock by keyboard (T2613).** Control-F3 brings the keyboard to the dock; on a keyboard whose F3 sends its picture's key without Fn, Control with that key. Left and Right go along it, Home and End to its ends, a letter to the next item of that name; Return and Space open, Up and the menu key open the item's menu. Escape, the key again or a press elsewhere gives the keyboard back. No window is ever sent the key, and an app's declared menus cannot take it. It does nothing where the dock cannot be seen (over a fullscreen window), behind the lock and under a question for an administrator.
+
 **Decided (2026-12-28, D271): the desktop's corners.** The area under the menu bar has rounded corners, 18 points with continuous curvature, on by default. Full screen is to have them too; until that is built (T1639) a window that fills the screen is whole. The lock's cover and the sign-in screen are drawn whole. The record: [D271](../decisions/D271-the-desktops-corners-are-rounded.md).
 
 **Decided (2026-12-28, D272): the offer to open the apps again.** When the apps did not come back by themselves (D242), a notification like any other offers them, with Open and Not Now. The record: [D272](../decisions/D272-the-offer-to-open-apps-again-is-a-notification.md).
