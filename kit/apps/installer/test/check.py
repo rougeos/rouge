@@ -8,6 +8,7 @@ call, can say of the disks what the stand-in does not, and can end.
 - the last question names the disk, and Return alone starts nothing;
 - a disk that comes or goes asks the choice again, before the question is answered and as it is;
 - Start is sent once; a program that was killed and started again shows the run and sends none;
+- a Start that the service never gets gives the choice back, and one that it gets late is followed;
 - every ending says what became of the disk, and a lost service says that it is not known.
 
 Linux, after the app's build, inside a session: python3 test/check.py"""
@@ -28,13 +29,15 @@ BUNDLE = os.path.join(APP, "dist", "app.mjs")
 
 class Relay:
     """The service's socket as the program has it. `calls` are the methods asked, `heard` what each was
-    answered and when, `hides` the disks left out of Probe's answers. A caller that leaves is passed on:
+    answered and when, `hides` the disks left out of Probe's answers. `start_after` takes the next Start
+    from the program unanswered, and gives it to the service that many seconds later, or never (inf). A caller that leaves is passed on:
     the service holds a place for each connection, and has eight."""
 
     def __init__(self, path, upstream):
         self.path, self.upstream = path, upstream
         self.calls, self.heard, self.hides, self.open = [], [], set(), []
         self.since = time.monotonic()
+        self.start_after = None
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(path)
         self.listener.listen(8)
@@ -57,13 +60,20 @@ class Relay:
             said += piece
         method = json.loads(said[:-1])["method"].rsplit(".", 1)[1]
         self.calls.append(method)
+        if method == "Start" and self.start_after is not None:
+            after, self.start_after = self.start_after, None
+            caller.close()
+            if after == float("inf"):
+                return
+            time.sleep(after)
         service = socket.socket(socket.AF_UNIX)
         service.connect(self.upstream)
         service.sendall(said)
         self.open += [caller, service]
         said = [round(time.monotonic() - self.since, 1), method]
         self.heard.append(said)
-        threading.Thread(target=self.leave, args=(caller, service), daemon=True).start()
+        if caller.fileno() >= 0:
+            threading.Thread(target=self.leave, args=(caller, service), daemon=True).start()
         rest = b""
         try:
             while piece := service.recv(65536):
@@ -222,6 +232,44 @@ def ending(name, ending, words):
         s.stop()
 
 
+def swallowed_start():
+    s = Stick(seconds=15)
+    try:
+        s.to_the_question()
+        s.relay.start_after = float("inf")
+        s.press("installer-erase")
+        time.sleep(4)
+        held = s.has("installer-confirm") and s.starts() == 1
+        back = s.comes("installer-disks", 120)
+        said = s.says()
+        # Nothing is held: the disk is chosen anew, and the question asked, before a second Start.
+        plans = s.relay.calls.count("Plan")
+        s.press("installer-choose-11")
+        asked = s.comes("installer-confirm") and s.relay.calls.count("Plan") == plans + 1
+        s.press("installer-erase")
+        runs = s.comes("installer-progress")
+        check("installer.a-start-that-never-arrives-gives-the-choice-back",
+              held and back and "could not be started" in said and asked and runs and s.starts() == 2,
+              {"held": held, "back": back, "asked": asked, "runs": runs, "starts": s.starts(), "says": said, "log": s.logged()})
+    finally:
+        s.stop()
+
+
+def late_start():
+    s = Stick(seconds=15)
+    try:
+        s.to_the_question()
+        s.relay.start_after = 5
+        s.press("installer-erase")
+        runs = s.comes("installer-progress", 120)
+        # Past the wait for a Start that is not there: the page stays with the run.
+        time.sleep(7)
+        check("installer.a-late-start-is-followed", runs and s.has("installer-progress") and s.starts() == 1,
+              {"runs": runs, "starts": s.starts(), "says": s.says(), "log": s.logged()})
+    finally:
+        s.stop()
+
+
 def lost():
     s = Stick(seconds=30)
     try:
@@ -242,6 +290,8 @@ def main():
     the_way()
     ending("installer.failed-before-anything-was-written", "failed_early", ["failed before anything was changed", "Nothing on the disk was changed"])
     ending("installer.failed-after", "failed_late", ["could not be copied", "may be lost"])
+    swallowed_start()
+    late_start()
     lost()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))

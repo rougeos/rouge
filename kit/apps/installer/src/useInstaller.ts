@@ -5,6 +5,8 @@
 //   one that was started again in the middle shows it and starts nothing.
 // - Start is sent once, for the plan that the last question showed, and only if the disks are still as
 //   they were when that disk was chosen. Otherwise the choice is asked again.
+// - A Start whose end was not seen (or Busy) may never begin: with the service answering and nothing run
+//   for a while, the choice of a disk is asked again. One that begins late is followed as any run.
 // - With the service lost, nothing is said of how the installation ended, or whether it began.
 import { useEffect, useRef, useState } from "react";
 import { controller, log } from "@rouge-kit/react";
@@ -47,6 +49,11 @@ export interface InstallerController {
 
 /** How often the disks are looked at again while one is being chosen. */
 const PROBE_MS = 3000;
+/** How long a Start that may not have been taken is waited for, with the service answering. */
+const UNSURE_MS = 10_000;
+
+/** A Start of which nothing came, in the words that the service has for one. */
+const NOT_STARTED: InstallerNote = { code: "start", names: {}, sentence: "The installation could not be started." };
 
 //
 // Helpers.
@@ -70,6 +77,8 @@ export const useInstaller = controller(function useInstaller(): InstallerControl
   const [choosing, setChoosing] = useState<number>();
   const [isStarting, setIsStarting] = useState(false);
   const starting = useRef(false);
+  /** A Start went out, and whether the service has it is not known. */
+  const [isUnsure, setIsUnsure] = useState(false);
 
   useEffect(() => followInstall(next => {
     setState(next);
@@ -112,6 +121,23 @@ export const useInstaller = controller(function useInstaller(): InstallerControl
       setHasChanged(true);
     }
   }, [isStale]);
+
+  const isWaiting = isUnsure && !isLost && state?.state === "idle";
+  useEffect(() => {
+    if (!isWaiting) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      log("[installer] Start: nothing runs");
+      starting.current = false;
+      setIsStarting(false);
+      setIsUnsure(false);
+      setChosen(undefined);
+      setHasChanged(true);
+      setNote(NOT_STARTED);
+    }, UNSURE_MS);
+    return () => clearTimeout(timer);
+  }, [isWaiting]);
 
   const back = () => {
     setChosen(undefined);
@@ -172,6 +198,8 @@ export const useInstaller = controller(function useInstaller(): InstallerControl
     // is not asked again meanwhile; a call that never left may be pressed again.
     if (result.kind === "notSent") {
       over();
+    } else if (result.kind !== "done") {
+      setIsUnsure(true);
     }
   };
 
