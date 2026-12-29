@@ -723,6 +723,10 @@ def greeter(hc, renderer, target, rt, say):
             if draws:
                 l.d = hc.LockDrawer(listener, 10)
             yield a, l
+        except AssertionError:
+            # It ends the slice, and the compositor's log goes with its folder.
+            print(f"the service: {a.came} connections, {len(a.conns)} open, {a.words}; the compositor's log ends:", l.logged()[-6000:], sep="\n")
+            raise
         finally:
             if l.d:
                 l.d.p.close()
