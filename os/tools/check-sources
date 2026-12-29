@@ -58,6 +58,9 @@ CHECKS = [
     # The version helper and the label rewrite of sealing (T325).
     check("self-test of the version helper and os/tools/oci-labels",
           PY + ["os/files/update/rouge_version.py", "self-test"], PY + ["os/tools/oci-labels", "self-test"]),
+    # The time that the image's apps are stamped with follows the pin (T515).
+    check("the date of the image's apps is not older than their pinned commit",
+          PY + ["os/tools/app-date-check", "self-test"], PY + ["os/tools/app-date-check"]),
     # Every element of ours is in a cache list, or of a kind not cached on
     # purpose (T411), and in a group of the reproducibility check or named as
     # not compared (T264).

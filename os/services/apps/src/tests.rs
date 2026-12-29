@@ -4363,3 +4363,138 @@ fn change_and_restart(apps: &Apps, ask: &Ask) {
     let parts = pull(apps, ask).unwrap();
     assert_eq!(halves::place(apps, &fresh("home"), &parts), Ok(Word::Placed { changed: true, restart: true }));
 }
+
+// --- The step at sign-in (sweep.rs; T515, D403) ------------------------------
+
+// The ids are not com.rougeos's: our Flatpak installs those in the image's
+// installation only, and these tests run on it.
+const JUNE: &str = "2026-06-01T00:00:00Z";
+const MAY: &str = "2026-05-01T00:00:00Z";
+const JULY: &str = "2026-07-01T00:00:00Z";
+/// What a build that was given no time has.
+const NONE: &str = "2011-11-11T11:11:11Z";
+
+/// An installation with these pieces, each `KIND ID BRANCH DATE WORDS`.
+fn installation(what: &str, pieces: &[(&str, &str, &str, &str, &str)]) -> PathBuf {
+    let (dir, arch) = (fresh(what), arch());
+    let mut script = String::from("ostree --repo=source init --mode=archive\n");
+    for (kind, id, branch, date, words) in pieces {
+        let (metadata, flag) = match *kind {
+            "app" => (format!("[Application]\\nname={id}\\nruntime=org.example.Platform/{arch}/1\\n"), ""),
+            _ => (format!("[Runtime]\\nname={id}\\n"), "--runtime"),
+        };
+        script += &format!(
+            "rm -rf piece; mkdir -p piece/files piece/export\nprintf '{metadata}' > piece/metadata\necho '{words}' > piece/files/words\nflatpak build-export {flag} --files=files --timestamp={date} --subject=x --no-update-summary source piece {branch}\n"
+        );
+    }
+    script += "flatpak build-update-repo source\nflatpak remote-add --user --no-gpg-verify source \"file://$PWD/source\"\n";
+    for (kind, id, branch, ..) in pieces {
+        script += &format!("flatpak install --user -y --noninteractive --no-deps --no-related source {kind}/{id}/{arch}/{branch}\n");
+    }
+    sh(&dir, &script);
+    dir
+}
+
+fn kept_list(dir: &Path) -> PathBuf {
+    let file = dir.join("reserved-ids");
+    std::fs::write(&file, "rouge-reserved-ids 1\norg.example.kept\n").unwrap();
+    file
+}
+
+fn has(dir: &Path, kind: &str, id: &str, branch: &str) -> bool {
+    dir.join(kind).join(id).join(arch()).join(branch).join("active/files").exists()
+}
+
+#[test]
+fn what_is_not_newer() {
+    let build = |commit: &str, date| crate::flatpak::Build { commit: commit.into(), date, version: None };
+    let not_newer = |a: (&str, u64), i: (&str, u64)| crate::sweep::is_not_newer(&build(a.0, a.1), &build(i.0, i.1));
+    let fixed = 1_321_009_871;
+    for (account, image, is, what) in [
+        (("a", 5), ("a", 5), true, "the same build"),
+        (("a", fixed), ("a", fixed), true, "the same build, with no time"),
+        (("a", 4), ("b", 5), true, "older"),
+        (("a", 5), ("b", 5), true, "the same time, another build: a change of our packaging alone"),
+        (("a", 6), ("b", 5), false, "newer"),
+        (("a", 4), ("b", fixed), false, "the image's build has no time"),
+        (("a", fixed), ("b", 5), false, "the account's build has no time"),
+        (("a", fixed), ("b", fixed), false, "neither has one"),
+        (("a", 0), ("b", 5), false, "no time recorded"),
+    ] {
+        assert_eq!(not_newer(account, image), is, "{what}");
+    }
+}
+
+#[test]
+fn an_older_copy_goes_at_sign_in_and_everything_else_stays() {
+    const KIT: &str = "org.example.kept.Kit";
+    let image = installation(
+        "image",
+        &[
+            ("app", "org.example.kept.Old", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Same", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Repacked", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Newer", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Undated", "stable", NONE, "image"),
+            ("app", "org.example.kept.Branch", "stable", JUNE, "image"),
+            ("app", "org.example.Theirs", "stable", JUNE, "image"),
+            ("runtime", KIT, "1", JUNE, "image"),
+            ("runtime", "org.example.Platform", "1", JUNE, "image"),
+        ],
+    );
+    let account = installation(
+        "account",
+        &[
+            ("app", "org.example.kept.Old", "stable", MAY, "account"),
+            ("app", "org.example.kept.Same", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Repacked", "stable", JUNE, "account"),
+            ("app", "org.example.kept.Newer", "stable", JULY, "account"),
+            ("app", "org.example.kept.Undated", "stable", MAY, "account"),
+            ("app", "org.example.kept.Branch", "beta", MAY, "account"),
+            ("app", "org.example.kept.OnlyHere", "stable", MAY, "account"),
+            ("app", "org.example.Theirs", "stable", MAY, "account"),
+            ("runtime", KIT, "1", MAY, "account"),
+            ("runtime", "org.example.Platform", "1", MAY, "account"),
+        ],
+    );
+    // What the person gave, and what the app keeps: beside the installation,
+    // where the step is not asked to look, and in it.
+    sh(&account, "flatpak override --user --filesystem=/tmp org.example.kept.Old\nmkdir -p apps/org.example.kept.Old; echo mine > apps/org.example.kept.Old/kept");
+    let apps = Apps { account: account.clone(), image, reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
+    let mut gone: Vec<String> = crate::sweep::sweep(&apps).iter().map(|p| p.id.clone()).collect();
+    gone.sort();
+    assert_eq!(gone, ["org.example.kept.Old", KIT, "org.example.kept.Repacked", "org.example.kept.Same"].map(String::from).into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>());
+    for id in ["org.example.kept.Old", "org.example.kept.Same", "org.example.kept.Repacked"] {
+        assert!(!has(&account, "app", id, "stable"), "{id}");
+    }
+    assert!(!has(&account, "runtime", KIT, "1"));
+    for (kind, id, branch) in [("app", "org.example.kept.Newer", "stable"), ("app", "org.example.kept.Undated", "stable"), ("app", "org.example.kept.Branch", "beta"), ("app", "org.example.kept.OnlyHere", "stable"), ("app", "org.example.Theirs", "stable"), ("runtime", "org.example.Platform", "1")] {
+        assert!(has(&account, kind, id, branch), "{id} stays");
+    }
+    assert!(std::fs::read_to_string(account.join("overrides/org.example.kept.Old")).unwrap().contains("/tmp"));
+    assert_eq!(std::fs::read_to_string(account.join("apps/org.example.kept.Old/kept")).unwrap(), "mine\n");
+    assert!(!account.join(crate::sweep::MARK).exists());
+    assert!(crate::sweep::sweep(&apps).is_empty(), "a second time there is nothing");
+}
+
+#[test]
+fn what_cannot_be_read_stays_and_a_cut_is_tidied_up() {
+    let pieces = [("app", "org.example.kept.Old", "stable", MAY, "x")];
+    let image = installation("image", &[("app", "org.example.kept.Old", "stable", JUNE, "y")]);
+    let account = installation("account", &pieces);
+    let apps = Apps { account: account.clone(), image: image.clone(), reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
+    // Without the list, or with an image whose record is broken, nothing goes.
+    let no_list = Apps { reserved: account.join("none"), ..apps.clone() };
+    assert!(crate::sweep::sweep(&no_list).is_empty());
+    let deploy = image.join("app/org.example.kept.Old").join(arch()).join("stable/active/deploy");
+    let record = std::fs::read(&deploy).unwrap();
+    std::fs::write(&deploy, "broken").unwrap();
+    assert!(crate::sweep::sweep(&apps).is_empty());
+    assert!(has(&account, "app", "org.example.kept.Old", "stable"));
+    std::fs::write(&deploy, record).unwrap();
+    // As a run that was cut leaves it: the mark, and a build half put away.
+    std::fs::write(account.join(crate::sweep::MARK), "").unwrap();
+    std::fs::create_dir_all(account.join(".removed/half")).unwrap();
+    assert_eq!(crate::sweep::sweep(&apps).len(), 1);
+    assert!(!account.join(".removed/half").exists() && !account.join(crate::sweep::MARK).exists());
+}
