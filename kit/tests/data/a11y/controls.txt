@@ -69,7 +69,7 @@
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
             43 name="Hover" states=8,11,24,25,30 ifaces=Accessible,Component
           43 name="Rename\u2026" states=8,11,24,25,30 ifaces=Accessible,Action,Component
-          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          39 name="" states=8,24,25,30 ifaces=Accessible,Action,Component
             39 name="" states=8,24,25,30 ifaces=Accessible,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component

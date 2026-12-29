@@ -889,7 +889,7 @@ impl Comp {
     pub(crate) fn keyboard_window(&self) -> Result<Option<Window>, ()> {
         let focus = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive());
         let is_exclusive = self.exclusive_layer().is_some();
-        if is_exclusive || self.lock.is_shut() || (self.is_opening() && focus.is_none()) {
+        if is_exclusive || self.input_is_taken() || (self.is_opening() && focus.is_none()) {
             return match self.keyboard_had() {
                 Some(had) => self.window_back(Some(&had)).map(Some).ok_or(()),
                 None if is_exclusive => Err(()),

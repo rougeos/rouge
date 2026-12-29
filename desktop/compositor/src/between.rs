@@ -432,7 +432,7 @@ impl Comp {
         if !std::mem::take(&mut self.between.is_open) {
             return;
         }
-        self.asking = Default::default();
+        self.asking_ends();
         let locks = self.between.locks;
         self.between_over();
         self.between.locks = locks;

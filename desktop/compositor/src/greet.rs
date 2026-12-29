@@ -47,6 +47,7 @@ use crate::{
     between::{TOLD, WORDS},
     check::{self, PasswordSet},
     lock::Sign,
+    password::For,
     state::Comp,
 };
 
@@ -195,7 +196,7 @@ impl Greet {
     /// one at least who is not just being signed out. (While a sign-in runs the
     /// service may close what the one before it had opened.)
     pub fn has_field(&self) -> bool {
-        self.sign_in.runs() || self.chosen.is_some() && self.people.iter().any(|p| p.state != "closing")
+        self.runs() || self.chosen.is_some() && self.people.iter().any(|p| p.state != "closing")
     }
 
     /// Whether the list has that person.
@@ -260,7 +261,7 @@ impl Greet {
 
     /// Whether a sign-in runs.
     pub fn runs(&self) -> bool {
-        self.sign_in.runs()
+        self.sign_in.runs().is_some()
     }
 
     /// Whether the service has been asked to sign somebody in, and has not answered.
@@ -397,7 +398,7 @@ impl Comp {
             [one] if one.raw() == keysyms::KEY_Escape && self.check.greet.can_go_back() => Way::Back,
             _ => return None,
         };
-        let is_free = !(held.ctrl || held.alt || held.logo) && !self.check.greet.runs() && self.password.dots() == 0;
+        let is_free = !(held.ctrl || held.alt || held.logo) && !self.check.greet.runs() && self.password.dots(For::Lock) == 0;
         is_free.then_some(way)
     }
 
@@ -479,7 +480,7 @@ impl Comp {
         };
         (self.check.greet.step, self.check.greet.why) = (None, None);
         let asks = format!("{{\"op\":\"signin\",\"user\":\"{user}\"");
-        self.accounts_ask(SIGN_IN, asks, self.check.limit(check::LIMIT), |state| {
+        self.accounts_ask(SIGN_IN, For::Lock, asks, self.check.limit(check::LIMIT), |state| {
             state.greet_ends("there was no answer in time");
             state.lock_says(Sign::Cannot);
         })
@@ -507,7 +508,7 @@ impl Comp {
             }
             Said::Answer(answer) => answer,
         };
-        let (took, is_in_time) = self.accounts_answered(SIGN_IN)?;
+        let (took, is_in_time) = self.accounts_answered(SIGN_IN, None)?;
         tracing::info!("the sign-in: {answer:?} after {:.1} s", took.as_secs_f64());
         // It answers one request on each.
         self.check.greet.sign_in.leave();
@@ -541,7 +542,7 @@ impl Comp {
     /// not, and the service takes back what it did, if the session is not on its way to
     /// the front yet. Nothing is left of the password, sent or not.
     pub fn greet_ends(&mut self, why: &str) {
-        if self.accounts_over(SIGN_IN) {
+        if self.accounts_over(SIGN_IN).is_some() {
             tracing::info!("the sign-in is given up: {why}");
             self.check.greet.sign_in.leave();
         }
@@ -550,7 +551,7 @@ impl Comp {
     /// There is no connection for it, or none any more. The next Return makes one.
     fn greet_lost(&mut self, why: &dyn Display) {
         self.check.greet.sign_in.leave();
-        if self.accounts_over(SIGN_IN) {
+        if self.accounts_over(SIGN_IN).is_some() {
             tracing::warn!("the sign-in has no answer: {why}");
             self.lock_says(Sign::Cannot);
         }

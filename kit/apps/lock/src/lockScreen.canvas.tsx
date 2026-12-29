@@ -10,9 +10,10 @@ import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
 import type { Between, LockLayouts, LockState, PasswordSet } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
+import { SCREEN } from "./lockStatus.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { useRecording } from "@rouge-kit/shell-menubar/useRecording";
-import { SCREEN, useBarKeys, type BarKeysController } from "./useBarKeys.ts";
+import { useBarKeys, type BarKeysController } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
 import { useFieldHint } from "./useFieldHint.ts";
 import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
@@ -37,7 +38,7 @@ const H = 900;
 
 const LOCKED: LockState = {
   number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined,
-  leave: undefined, join: undefined, signIn: undefined, between: undefined,
+  leave: undefined, join: undefined, signIn: undefined, between: undefined, question: undefined,
 };
 const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
 
