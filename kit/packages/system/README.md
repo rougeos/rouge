@@ -729,7 +729,7 @@ const ended = await disks.eject(disk.attachment);
   began: it does not say whose request succeeded.
 - A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
   `unplug`, `setOthers`, `otherEjects`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`,
-  `loseReply`, `setRest`, `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is
+  `holdState`, `loseReply`, `setRest`, `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is
   the service without rests, which gives a disk to one person at a time.
 - On a built system: `test/disksTrial.mjs`.
 
@@ -764,6 +764,50 @@ In a test, `setOthers(attachment, [{ name: "bob", holds: [volume] }])` says who 
 Each disk has `takingOut: { now, since, why }`. `now` is `safe`, `notSafe` or `notKnown`, and only
 `safe` is a yes. An older service, a newer word and a file older than one already read are
 `notKnown`. What was said for an earlier `since` is over.
+
+**Before a sentence such as "Safe to unplug" is drawn, ask `disks.isSafeNow(attachment, since)`**, with
+the `since` of the state that it is made from. `disks.state` is a watch, which can be late, and
+somebody else at the computer may have opened the disk a moment before.
+
+```ts
+import { useEffect, useMemo, useState } from "react";
+import { controller } from "@rouge-kit/react";
+import { disks, type Disk } from "@rouge-kit/system/disks";
+
+/** Whether the disk's file still says `safe`, asked once for the showing that calls it. */
+export const useIsSafeToUnplug = controller(function useIsSafeToUnplug({ attachment, takingOut: { since } }: Disk) {
+  /** A new question for each disk and number: the answer to an earlier one is never taken for it. */
+  const question = useMemo(() => ({ attachment, since }), [attachment, since]);
+  const [confirmed, setConfirmed] = useState<typeof question>();
+  useEffect(() => {
+    let isOver = false;
+    void disks.isSafeNow(question.attachment, question.since).then((isSafe) => {
+      if (isSafe && !isOver) setConfirmed(question);
+    });
+    return () => {
+      isOver = true;
+    };
+  }, [question]);
+  return confirmed === question;
+});
+```
+
+The sentence is a component of its own, which draws nothing until the hook says yes. It is mounted
+anew for each showing:
+
+```tsx
+{disk.takingOut.now === "safe" && <SafeToUnplug key={`${disk.attachment}:${disk.takingOut.since}`} disk={disk} />}
+```
+
+- An answer is for one showing. Take the component away when the state is no longer `safe`, when the
+  place that shows it is hidden, and when the disk is opened again; the next showing asks for itself.
+  One that stays while it is hidden is not asked again when it is shown. A hook of your own must not
+  keep the answer by its number alone: a disk that comes back under a late watch has the same one.
+- It reads the file once more. The answer is yes only for `safe` with the same `since`. No disk
+  service, an older one and a file older than one already read are each no yes.
+- It says nothing of the next moment: go on following `disks.state`, which takes the sentence away.
+- In a test, `holdState()` keeps what follows `disks.state` from being told anything until `release()`,
+  while the file and the calls go on. `setOthers` meanwhile is somebody else who opens the disk.
 
 The service closes a volume that nobody has used for a few seconds, so that the drive can be pulled
 out without an eject. It does so only where **every** `open` of the opening said `canRest: true`. A
