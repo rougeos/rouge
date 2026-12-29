@@ -1,0 +1,19 @@
+import { createContext } from "react";
+
+// The ways the bar may look, while the owner compares them (T2595; apps/prototypes/lock-screen/
+// lockControlLooks.canvas.tsx). The shipped screens give none, and are drawn as before.
+
+/** `today`: the popup material. `clear`: a faint white pane, nothing blurred (setup's soft controls,
+ *  T497). `smoke`: a dark pane over a blur, white signs. `plain`: today's material, without the line
+ *  round it and the grounds of its buttons. */
+export type BarLookKind = "today" | "clear" | "smoke" | "plain";
+
+export interface BarLookValue {
+  readonly kind: BarLookKind;
+  /** As with reduced transparency: nothing behind shows through. */
+  readonly isOpaque: boolean;
+  /** For previews: the item, by its `testID`, drawn pressed. */
+  readonly pressed?: string;
+}
+
+export const BarLook = createContext<BarLookValue>({ kind: "today", isOpaque: false });
