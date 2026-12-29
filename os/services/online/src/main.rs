@@ -9,6 +9,9 @@
 //! - `no_internet`: two servers of ours are both silent
 //! - `unknown`: nothing that says more
 //!
+//! With `router` for its one argument it asks nobody: it says which cards
+//! have a router that does not answer (router.rs).
+//!
 //! The servers are named in the file that is its one argument (server.rs).
 //! Without one it asks nobody's address alone, and says `sign_in` or `unknown`.
 //!
@@ -17,6 +20,7 @@
 
 mod question;
 mod round;
+mod router;
 mod server;
 mod tls;
 
@@ -94,11 +98,25 @@ fn ask_nobody() -> Answer {
     }
 }
 
-fn main() {
-    let server = std::env::args_os().nth(1).and_then(|path| Server::read(Path::new(&path)));
-    let answer = server.and_then(|s| ask_servers(&s)).unwrap_or_else(ask_nobody);
+fn say(line: impl fmt::Display) {
     // Whoever asked may have left.
-    let _ = std::io::stdout().write_all(format!("{answer}\n").as_bytes());
+    let _ = std::io::stdout().write_all(format!("{line}\n").as_bytes());
+}
+
+fn main() {
+    let argument = std::env::args_os().nth(1);
+    if argument.as_deref() == Some("router".as_ref()) {
+        // Without the tables, no line: nothing is known.
+        // As bytes: a name of a link can be any.
+        let read = |table: &str| std::fs::read(format!("/proc/self/net/{table}")).map(|b| String::from_utf8_lossy(&b).into_owned());
+        if let (Ok(route), Ok(arp)) = (read("route"), read("arp")) {
+            say(router::line(&route, &arp));
+        }
+        return;
+    }
+    let server = argument.and_then(|path| Server::read(Path::new(&path)));
+    let answer = server.and_then(|s| ask_servers(&s)).unwrap_or_else(ask_nobody);
+    say(answer);
 }
 
 #[cfg(test)]

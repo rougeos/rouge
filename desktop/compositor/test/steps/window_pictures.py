@@ -194,7 +194,7 @@ def step(hc, renderer, target, work):
         got = sum(any(hc.close(at(x, y), v, 3) for v in (WIDE, PART, TALL)) for x in range(WIDTH) for y in range(HEIGHT))
         kept = held()["sizes"]
         hc.ask(ctl, {"cmd": "unlock"})
-        assert hc.stage_is(ctl, "open"), "it does not open"
+        assert hc.lock_opened(ctl), "it does not open"
         say(got == 0 and kept == before and not off(see(), shown), f"on the locked screen there is none, and each is there again after it: {got} points, {kept}, {off(see(), shown)}")
 
         # The dock's program ends and starts again.
@@ -251,11 +251,12 @@ def step(hc, renderer, target, work):
 
         # Nothing of them moves by itself.
         time.sleep(0.5)
-        drawn = lambda: ask(cmd="frames")["frames"]["drawn"]  # noqa: E731
-        before = drawn()
+        # (A pass that finds nothing to draw wakes the machine as well.)
+        passes = lambda: [ask(cmd="frames")["frames"][k] for k in ("drawn", "empty")]  # noqa: E731
+        before = passes()
         time.sleep(1)
-        after = drawn()
-        say(after == before, f"with all of them there and nothing changing, no frame is drawn: {after - before} in a second")
+        after = passes()
+        say(after == before, f"with all of them there and nothing changing, no frame is drawn or tried: {before}, then {after}")
 
         # What breaks the rules ends the piece that does.
         ends = {}

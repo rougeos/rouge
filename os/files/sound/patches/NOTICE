@@ -1,0 +1,8 @@
+The patch in this folder changes WirePlumber (https://gitlab.freedesktop.org/pipewire/wireplumber,
+version 0.5.19), which is under the MIT licence. Our change is under the same one.
+
+What it changes, and why, is written at its head. In short:
+
+  0001  the monitor for sound cards asks a library of the system's, where there is one, for an output's name
+
+It is applied to a copy of the one script when the image is built (os/elements/rouge/sound.bst).

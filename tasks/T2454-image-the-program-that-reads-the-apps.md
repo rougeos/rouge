@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:42Z
+updated: 2026-12-29T05:19Z
 parent: T741
 ---
 
@@ -32,3 +32,4 @@ What it needs:
 
 - 2026-12-28T19:42Z assigned: os-coordinator
 - 2026-12-28T19:42Z Taken: it goes into the image with the change that moves the desktop's pin to the sixty-sixth version (the twenty-third joint branch).
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.

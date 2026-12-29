@@ -1,7 +1,7 @@
 # The desktop's own notices in the desktop's one program under our compositor (apps/shell-notices,
 # T1781): each made to happen, its banner, the column, the lock and Do Not Disturb, over the system
 # helper's stand-ins. UNJUDGED without the compositor's binary, which every shard fetches.
-part notices 6
+part notices 3
 # The stand-ins are the ones the build job put beside the native module (target/addon), or a
 # checkout's own build (system/target/release); with neither, they are built here where cargo is,
 # and notices.py says in one FAIL line when there are none.

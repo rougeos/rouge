@@ -1,11 +1,11 @@
 ---
 id: T1603
 title: Text: a long name over two lines breaks at a word, and is cut only on its last line
-status: in-progress
+status: done
 owner: t160-cursors
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T00:07Z
+updated: 2026-12-29T03:19Z
 parent: T780
 ---
 
@@ -54,3 +54,10 @@ So this is a change on the fork, with a move of the pin, and not a change of a c
   - Its proof on the pin is gh-52410761618 (arm64) and gh-52410785553 (x86_64), with truncate-middle, truncate-fade, icon-grid, app-icons, table-columns, table-rows, place-keys, edge-fade and the backend's tests, not read yet, and the joint tree's whole run 52407135616.
 - 2026-12-29T00:06Z pin-2026-12-28h (T1603) with the right parts, green on both processors: gh-52410761618 (arm64), gh-52410785553 (x86_64). truncate-middle and seven other parts, and the backend's 142 tests.
 - 2026-12-29T00:07Z Pin h's own proof is read by the coordinator: green whole on both processors, truncate-middle 45 of 45. It is in the sixty-eighth's joint tree, and closes once that is on main.
+- 2026-12-29T01:47Z blocked: Done; waits for the landing of the desktop's 68th build alone.
+- 2026-12-29T03:19Z done
+
+## Result
+
+A long name over two lines breaks at a word, in the launcher and wherever a name is cut.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

@@ -2,7 +2,7 @@
 # that runs as a person may read and ask, first of all Settings (T1813). This
 # file is the truth for names and types. examples.jsonl beside it has one line
 # for each call, each way it can end and each kind of file, with its `stage`
-# where that is not the first. All six are built.
+# where that is not the first. All seven are built.
 #
 # Reading:  /run/rouge/accounts-list/<uid>.json, one List, replaced whole.
 # Asking:   /run/rouge/accounts-ask, one call a connection. Only Confirm comes
@@ -11,8 +11,8 @@
 # The file comes before the reply. When a call replies, the file says already
 # what the call did, or something newer. So show what the file says, never what
 # a reply said. The one exception is RemoveOwn, which replies as it begins. Where
-# a file could not be written, the call ends in NotKnown, also if its change was
-# made.
+# a file could not be written, or there is none for the caller, the call ends in
+# NotKnown, also if its change was made or there was nothing to change.
 #
 # Who may call: a person's programs outside a sandbox; root and services may
 # not. The kernel says who calls. Anybody else, and a person who is no
@@ -24,7 +24,8 @@
 #   not done: Refused, NotYet or BadRequest. Nothing has changed.
 #   not known: NotKnown, or a connection that closes without a reply. Read the
 #     file, and send nothing again by itself. The person may press again: a
-#     first press that did count makes the second one `changed` or `taken`.
+#     first press that did count makes the second one `changed` or `taken`, or
+#     done with nothing more changed: SetAppDataChanges and SetDevMode.
 # Wait as long as the connection stands, with no time limit of your own. A wait
 # for somebody else's turn ends in `busy` after 10 seconds. A removal can take
 # minutes.
@@ -34,15 +35,16 @@
 # that ends in _password, is one, and no other is. No file ever holds one.
 # `password` is always the caller's own; their recovery key does in its place,
 # but not in NewRecoveryKey, Protect, Unprotect and ResetPassword. One that is empty, longer than 1024
-# bytes or not UTF-8 is Refused `value`. A call that carries a password has no
-# backslash in it; one that has is BadRequest, unread.
+# bytes or not UTF-8 is Refused `value`. A call that can carry a password has no
+# backslash in it, with one or without; one that has is BadRequest, unread.
 #
 # A recovery key is in the reply of Add, NewRecoveryKey and Protect, once, and
 # nowhere else. Let the part of the window that the system draws show it, so that it is
 # never in an app's state, a log or a saved view. Close the connection when the
 # person leaves that page.
 #
-# A revision is a whole number from 0 to 2^53 - 1.
+# A revision is a whole number from 0 to 2^53 - 1. An account at the last one
+# takes no change any more: `failed`, whatever words are in its `may`.
 #
 # New fields, words, reasons and errors may come. In the file and in a reply,
 # pass over a field you do not know, and take a reason you do not know for the
@@ -118,9 +120,9 @@ type Account (
   # own, Remove for another), administrator (SetAdministrator), app_data_changes
   # (SetAppDataChanges): to switch it to what it is not now. On the reader's own
   # row also: add (Add), a new account, one of an administrator only where
-  # reset_waits_for is not own_keys; advanced_protection (Protect, Unprotect), to
-  # switch that to what it is not now. On another's also: reset_password
-  # (ResetPassword). A word is there only once its call is built, and only while the
+  # reset_waits_for is not own_keys; advanced_protection (Protect, Unprotect) and
+  # dev_mode (SetDevMode), to switch that to what it is not now. On another's also:
+  # reset_password (ResetPassword). A word is there only once its call is built, and only while the
   # call would not be refused for what the accounts are now.
   may: []string,
 
@@ -132,11 +134,16 @@ type Account (
   # Where the row of another administrator has neither remove nor administrator, only
   # that person can give others a new password. They pass that on to the other
   # administrators, each of whom has signed in once, when their password is right in
-  # an Add, Remove, RemoveOwn, SetAdministrator or ResetPassword. To sign in is not
-  # enough.
+  # an Add, Remove, RemoveOwn, SetAdministrator, ResetPassword or SetDevMode. To sign
+  # in is not enough.
   needs_sign_in: ?bool,
 
   # ---- Of the reader's own account only ----
+
+  # Stage 7. Dev mode, in an administrator's row. Absent: there is none, so off.
+  # Nobody else is told. The whole file missing is not off: it is not known.
+  # Then begin nothing that needs it, and end nothing that has it.
+  dev_mode: ?bool,
 
   # What is saved, such as fr_CH.UTF-8. Absent: the computer's holds. A new one
   # holds from the next sign-in: LANG says which one holds now.
@@ -306,6 +313,20 @@ method Confirm() -> (account: string, revision: int)
 method SetAppDataChanges(account: string, revision: int, app_data_changes: bool) -> (revision: int)
 
 
+# ---- Dev mode ----
+
+# Stage 7. Of the caller's own account, an administrator's: anybody else is Refused
+# `not_allowed`. What is so already stays, and the revision with it, but a
+# password that comes along is looked at all the same.
+# To switch it on: the row's revision, and `password`; without one the call is
+# Refused `value`, `password`. To switch it off, any revision will do, and there is
+# no password: with one it is BadRequest.
+# It goes off by itself, in the same change, when the account stops being an
+# administrator's, and stays off if it is made one again.
+# The reply says that it is written, not that anything has started or ended.
+method SetDevMode(revision: int, dev_mode: bool, password: ?string) -> (revision: int)
+
+
 # ---- An administrator's ----
 
 # Stage 4. `name` is the sign-in name. first_password is no proof: it opens the
@@ -373,7 +394,8 @@ method ResetPassword(password: string, account: string, revision: int, new_passw
 #   space: no room on the disk for the new account (Add)
 #   memory: not enough now to take the call, or to check a password
 #   busy: somebody else's turn, for 10 seconds
-#   repair: the account's password slot is damaged
+#   repair: the account's password slot is damaged. SetAppDataChanges and SetDevMode
+#     go off all the same, but not where a change of the password was cut as well
 #   failed: an error; the journal says which
 # field: with value and taken, the parameter's own name, such as new_password.
 # seconds: with wrong and early.

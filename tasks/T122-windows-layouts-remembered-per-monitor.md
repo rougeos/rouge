@@ -1,11 +1,11 @@
 ---
 id: T122
 title: Windows: layouts remembered per monitor, never off screen, snapping, a tiling mode (D172)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t1528-wallpaper
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:35Z
+updated: 2026-12-29T02:19Z
 ---
 
 ## Goal
@@ -61,3 +61,15 @@ Beside it: an app's window that comes back after a relaunch (T423), and the user
   - a tiling mode.
   - Open points are Q167. Created by the OS coordinator from the owner's message; the kit coordinator owns it.
 - 2026-12-23T19:35Z reworded item 4 of 'Done when'; it was: Snapping, and a tiling mode
+- 2026-12-29T01:44Z assigned: t1528-wallpaper
+- 2026-12-29T01:44Z Two parts begin now; neither builds what the owner has not agreed to.
+  - A trial of today's placement with random sequences: screens that come, go, turn or change their scale, windows moved, minimized, on other desktops, in full screen, a sleep and a wake. It looks for a window that is fully off every screen, or whose bar cannot be reached. What it finds is repaired.
+  - The core principles of window placement as a draft of one or two pages, with a recommendation for the open points (Q167), for the owner to agree or change.
+- 2026-12-29T01:45Z started
+- 2026-12-29T01:52Z Part 1 is written: test/steps/placement.py goes through random sequences, the same for a seed, of screens, windows, the dock and the lock, and asks after each event that every window is on a desktop with 40 points of its top to press. A sequence that fails is made shorter and printed. Its first run on a hosted runner finds what it finds; the repairs come one at a time. The draft of the principles is written meanwhile.
+- 2026-12-29T02:19Z The trial finds real faults (60 sequences, 14 red, in run gh-52429629054). Each ends with a window whose top cannot be pressed.
+  - A person drags a window's top edge up under the menu bar, or down behind the dock.
+  - One that hangs over a side has its other edge pushed to that side, or its app makes it smaller.
+  - With two screens: the main one goes, the menu bar comes to the other, and covers the top of a window that the person had moved there.
+  - A window dragged down with its bar behind the dock.
+  - One rule repairs them: the edges of a resize stop where a move does, and a window that is out of reach for another reason comes back by as little as that takes. In a hosted run now, with each repair taken out again to see its line go red. The draft of the principles is read by the coordinator, and changed as asked.

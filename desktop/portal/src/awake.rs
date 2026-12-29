@@ -10,22 +10,26 @@
 //!   on its way, is found gone.
 //! - **What is remembered of an app's requests** is kept by its connection, and no other one's can push
 //!   it out.
+//! - **What is open outlasts this program** (`kept`): started again, it goes on with it.
 //! - **Everything is in one place**, changed by one task, in the order the bus has it.
 mod compositor;
+mod kept;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use rouge_portal::app::is_app_id;
 use rouge_portal::bus::{BUS, is_from_bus, send};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use zbus::message::{Flags, Type};
 use zbus::zvariant::{DynamicType, ObjectPath, Value};
 use zbus::{Connection, Message};
 
 use crate::dialogs::{CHOOSER, FRONT_END, REQUEST};
 use crate::{PATH, say};
+use kept::Kept;
 
 const INHIBIT: &str = "org.freedesktop.impl.portal.Inhibit";
 /// Every request's path begins so. The app's name on the bus and a word of its own follow.
@@ -58,8 +62,8 @@ pub enum Event {
     Elsewhere(String),
     /// The front end ends the request of this path, which may be another portal's.
     Closed(String),
-    /// Another front end has the name, or none.
-    FrontEnd,
+    /// Another front end has the name: its connection's, or "" where none has it.
+    FrontEnd(String),
     /// This connection to the bus has ended. With a number, it is that watch that found it gone.
     Gone(String, Option<u64>),
     /// The bus does not take the watch of this number, for this connection.
@@ -92,9 +96,9 @@ impl Gate {
             }
             Type::Signal if is_from_bus(message) && header.member()? == "NameOwnerChanged" => {
                 let body = message.body();
-                let (name, ..) = body.deserialize::<(&str, &str, &str)>().ok()?;
+                let (name, _, owner) = body.deserialize::<(&str, &str, &str)>().ok()?;
                 match name {
-                    FRONT_END => Some(Event::FrontEnd),
+                    FRONT_END => Some(Event::FrontEnd(owner.into())),
                     // Whatever comes of it: who has a connection's name after a change is not who asked.
                     _ => name.starts_with(':').then(|| Event::Gone(name.into(), None)),
                 }
@@ -299,6 +303,11 @@ impl Requests {
         (is_open || caller.past.iter().any(|past| past.closed.is_none())).then_some(is_open)
     }
 
+    /// Each one's path, and its app.
+    fn open(&self) -> Vec<(&str, &str)> {
+        self.callers.values().flat_map(|caller| &caller.open).map(|(path, app)| (path.as_str(), app.as_str())).collect()
+    }
+
     fn apps(&self) -> BTreeSet<String> {
         self.callers.values().flat_map(|caller| caller.open.values()).cloned().collect()
     }
@@ -317,28 +326,55 @@ pub struct Awake {
     out: Vec<Message>,
     apps: watch::Sender<BTreeSet<String>>,
     said: HashMap<&'static str, Instant>,
+    /// The file of what is open, until it is read as this begins.
+    file: Option<PathBuf>,
+    kept: Option<Kept>,
 }
 
 impl Awake {
-    /// And what keeps the compositor told, which is to run beside it.
-    pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>) -> (Self, impl Future<Output = String> + Send + 'static) {
+    /// And what keeps the compositor told, which is to run beside it. `file`: where what is open is kept.
+    pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>, file: Option<PathBuf>) -> (Self, impl Future<Output = String> + Send + 'static) {
         let (apps, wanted) = watch::channel(BTreeSet::new());
         let told = compositor::tell(bus.clone(), wanted);
-        (Self { bus, events, gate, requests: Requests::default(), followed: HashMap::new(), watches: 0, out: Vec::new(), apps, said: HashMap::new() }, told)
+        (Self { bus, events, gate, requests: Requests::default(), followed: HashMap::new(), watches: 0, out: Vec::new(), apps, said: HashMap::new(), file, kept: None }, told)
     }
 
-    /// Returns only when it cannot go on, and says why.
-    pub async fn run(mut self) -> String {
+    /// Returns only when it cannot go on, and says why. `named`: the bus gave this program its name. Until then
+    /// another one may have it, and what is kept is that one's to go on with.
+    pub async fn run(mut self, named: oneshot::Receiver<()>) -> String {
+        if named.await.is_err() {
+            return "this program has no name on the bus".into();
+        }
+        let mut done = self.go_on().await;
         loop {
-            let Some(event) = self.events.recv().await else { return "nothing more is heard of the bus".into() };
-            let done = match self.take(event, Instant::now()) {
-                Ok(()) => send(&self.bus, &mut self.out).await,
-                Err(error) => Err(error.into()),
+            let failed = match done {
+                Ok(()) => send(&self.bus, &mut self.out).await.err().map(|error| error.to_string()),
+                Err(error) => Some(error.to_string()),
             };
-            if let Err(error) = done {
+            if let Some(error) = failed {
                 return format!("the requests to keep the screen on ended: {error}");
             }
+            let Some(event) = self.events.recv().await else { return "nothing more is heard of the bus".into() };
+            done = self.take(event, Instant::now());
         }
+    }
+
+    /// With what was open as an earlier run of this program ended. What came since then waits.
+    async fn go_on(&mut self) -> zbus::Result<()> {
+        let (kept, open) = Kept::read(self.file.take(), &self.bus).await;
+        self.kept = Some(kept);
+        let now = Instant::now();
+        for (path, app) in open {
+            if self.requests.ask(&path, &app, IDLE, now) == Outcome::Held
+                && let Some(name) = connection_of(&path)
+            {
+                self.follow(&name)?;
+            }
+        }
+        // (The file says all of this already.)
+        self.requests.has_changed = false;
+        self.apps.send_replace(self.requests.apps());
+        Ok(())
     }
 
     fn take(&mut self, event: Event, now: Instant) -> zbus::Result<()> {
@@ -348,7 +384,10 @@ impl Awake {
             Event::Elsewhere(path) => self.requests.refuse(&path, now),
             Event::Closed(path) => self.requests.close(&path, now),
             // Nobody could close them any more.
-            Event::FrontEnd => {
+            Event::FrontEnd(owner) => {
+                if let Some(kept) = &mut self.kept {
+                    kept.follow(owner);
+                }
                 self.requests = Requests { has_changed: true, ..Requests::default() };
                 let followed: Vec<String> = self.followed.keys().cloned().collect();
                 followed.iter().try_for_each(|name| self.follow(name))?;
@@ -371,15 +410,24 @@ impl Awake {
         for name in [changed, self.requests.made_room.take()].into_iter().flatten() {
             self.follow(&name)?;
         }
-        if std::mem::take(&mut self.requests.has_changed) {
-            let apps = self.requests.apps();
-            self.apps.send_if_modified(|last| {
-                let is_new = *last != apps;
-                *last = apps;
-                is_new
-            });
-        }
+        self.tell();
         Ok(())
+    }
+
+    /// The compositor, and the file.
+    fn tell(&mut self) {
+        if !std::mem::take(&mut self.requests.has_changed) {
+            return;
+        }
+        if let Some(kept) = &mut self.kept {
+            kept.write(&self.requests.open());
+        }
+        let apps = self.requests.apps();
+        self.apps.send_if_modified(|last| {
+            let is_new = *last != apps;
+            *last = apps;
+            is_new
+        });
     }
 
     /// Says whose requests it changed.
@@ -503,6 +551,16 @@ mod tests {
             "/org/freedesktop/portal/desktop/request/142/a", "/org/freedesktop/portal/desktop/request/_42/a",
             "/org/freedesktop/portal/desktop/request/1_4_2/a", "/org/freedesktop/portal/desktop/request/org_example/a", "/org/freedesktop/portal/desktop/session/1_42/a"] {
             assert_eq!(connection_of(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_new_front_end_comes_with_its_name() {
+        let gate = Gate::default();
+        for owner in [":1.9", ""] {
+            let signal = Message::signal("/org/freedesktop/DBus", BUS, "NameOwnerChanged").and_then(|signal| signal.sender(BUS)).and_then(|signal| signal.build(&(FRONT_END, ":1.3", owner)));
+            let event = gate.admit(&signal.expect("a signal"), Some(":1.3"));
+            assert!(matches!(&event, Some(Event::FrontEnd(new)) if new == owner), "{event:?}");
         }
     }
 

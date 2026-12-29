@@ -127,6 +127,8 @@ named `A`–`Z`, digits, punctuation (`[`, `/`, `Mod++` for the plus key), `Up`,
 isPhysical }`, read through the same parser. A key held down acts again each time it repeats, a
 chord too (`Mod+Z` goes on undoing), unless its stroke says `doesRepeat: false`. A sequence
 (`Mod+K Mod+S`) is shown by `Shortcut` but cannot be bound (below, "Left out").
+`shortcutOfKeys` writes the keys as another app's menu names them (`Control`, `Super`, `plus`) in this notation, to be
+shown; one it does not know is `undefined`, and that row has no shortcut.
 
 An entry's form decides its platforms: a string or a list is every platform; `{ default, mac }`
 splits them; `"none"` is no key, and it is still an entry, so a command is never forgotten.
@@ -421,7 +423,9 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   window, and draws `CommandMenuBar` from it in the global bar, so the bar, the window's keys and the
   window's own menu row all come from that app's `commands.ts`. For the real shell, each
   window's menus are on the session bus, which answers the desktop's own menu bar and launcher and nobody else
-  ([the design](proposals/app-commands-on-the-desktop.md)). An app does nothing for that, and still draws its menus.
+  ([the design](proposals/app-commands-on-the-desktop.md)). An app does nothing for that.
+  The launcher finds the commands in them (T741). An app made with Qt or Electron keeps its menus in its own window for
+  now, so the launcher finds that app and none of its commands.
 - **The person's choice on our desktop** (D257): Command, which is the default, or Control, said by
   the settings portal (`com.rougeos.desktop.keyboard`, `shortcut-key`: `command` or `control`; any
   other word changes nothing). The renderer's portal worker reads and follows it, so a start waits
@@ -437,18 +441,23 @@ nothing and reports a `missing-input` error, which the inspect report lists.
 
 The registry publishes a document to the core in the same batch as the commit that changed it
 (`native.publishCommands`, the `cm` operation). It holds the menus as drawn, with each item's
-state. That document is what the shell's menu bar will read (D80), and what a window without a
+state. That document is what the shell's menu bar reads (D80), and what a window without a
 global bar draws in the window.
 
 **Each menu, submenu, separator and item has a number** in that document. It keeps it while its window is
 there, whatever its title, its state or the language, and no number is given twice while the app runs. So a
 press on a menu read long ago runs the same item or nothing.
 
+The bar of our desktop shows the menus of the window in front after its app's name (T2369). It has their titles, and
+asks for what is in one as the person opens it, so an app's `isEnabled` and `isChecked` are drawn as they are then, and
+as they change while it is open. An item that is chosen runs in the window that it was shown for, once that has the
+keyboard again, or nowhere. An app does nothing for it but give its menus to `useCommandRegistry`.
+
 The core runs an item by its number, with the `menuitem` event ([protocol.md](protocol.md)). `CommandWindow`
 hears it and the registry runs the item as its key would (`runMenuItem`): from outside any scope, and nothing
-where it is disabled, behind a dialog or gone. What the desktop's bar will send it by is not built yet
-([the plan](proposals/app-commands-on-the-desktop.md)); the inspect interface's `menuitem` request sends it now, and
-the desktop prototype calls the registry directly.
+where it is disabled, behind a dialog or gone. The desktop's bar and launcher send it over the session bus
+([the design](proposals/app-commands-on-the-desktop.md)), and so does the inspect interface's `menuitem` request; the
+desktop prototype calls the registry directly.
 
 ## What the inspect interface reports
 

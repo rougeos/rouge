@@ -24,7 +24,14 @@ def step(hc, renderer, target, work):
     with open(os.path.join(beside, "how"), "w") as f:
         json.dump({"start": "at once", "keys": "answers"}, f)
     say = lambda ok, what: hc.check(ok, f"{renderer}: pinyin: {what}")
-    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "XDG_DATA_HOME": os.path.join(rt, "data")}
+    # The list in a folder of its own: that of the person who runs this is read while the step runs, and would take its
+    # place.
+    config = os.path.join(rt, "config")
+    os.mkdir(config, 0o700)
+    with open(os.path.join(config, "keyboard.json"), "w") as f:
+        json.dump({"methods": [{"typing": "korean"}, {"typing": "pinyin"}]}, f)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "ROUGE_SHORTCUT_KEY_FOLDER": config,
+           "XDG_DATA_HOME": os.path.join(rt, "data")}
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-pinyin", env)
     a = None
 
@@ -87,7 +94,8 @@ def step(hc, renderer, target, work):
         path = os.path.join(rt, "libgdk-3.so.0")
         with open(path, "wb") as f:
             f.write(b"x" * 4096)
-        method(list=["korean", "pinyin"], saves_ms=400)
+        method(saves_ms=400)
+        assert hc.wait_for(lambda: method()["added"], 5, 0.01), "the list is not taken"
         a = hc.Probe(target, dict(cenv, PROBE_MAPS=path))
         a("toplevel 300 200 3355aa")
         a("t new 1")

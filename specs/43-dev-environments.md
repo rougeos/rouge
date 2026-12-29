@@ -4,7 +4,7 @@ The design for environments that belong to a person, not to the computer, and fo
 
 **Decided:** what follows from [D409](../decisions/D409-apps-and-dev-environments.md), D420, [D432](../decisions/D432-a-person-links-an-app-and-a-server-in-each-environment.md) and [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md); the last section says what the owner answered. The rest is the design that the pieces are built from, and changes with what they find.
 
-**Built:** the helper with its first call is in every image since 2026-12-28 (T2355): it answers for host commands and runs none. Dev mode's switch comes next (T2352), and environments, the terminal and links are tasks of their own (T2353, T2354, T2356).
+**Built:** the helper with its first call is in every image since 2026-12-28 (T2355): it answers for host commands and runs none. Dev mode's switch is built in the account service (T2352), and environments, the terminal and links are tasks of their own (T2353, T2354, T2356).
 
 "Tried" means in a virtual machine (aarch64, with the apps micro and CPU-X from Flathub) or in the earlier trial of T475. "Measured" means in the same machine.
 

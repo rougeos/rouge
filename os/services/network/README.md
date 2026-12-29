@@ -19,6 +19,8 @@ What the desktop, Settings and the setup of a new computer speak to about networ
 | `src/network.rs` | That one thread: what is under way, what the file says, when to look around. |
 | `src/people.rs` | What is kept of each account: whether it has Wi-Fi off, and which networks it saved. |
 | `src/online.rs` | The question to [rouge-online](../online/README.md), and what it may answer. |
+| `src/cable.rs` | Where the computer's cables are networkd's: which card has which place, and when an address is asked for again ([specs/42-networks.md](../../../specs/42-networks.md)). |
+| `src/networkd.rs` | What networkd says of the links, and the asking of [rouge-cable-write](../cable-write/README.md). |
 | `src/manager.rs` | NetworkManager's calls, messages and numbers, and nothing of ours. What replaces it one day replaces this file. |
 
 1. The caller is checked, before anything it sent is read and once more after it.
@@ -45,6 +47,10 @@ Whether a network wants a sign-in page, and whether the internet is there (T751)
 - With `sign_in` the file may name an address to open (`sign_in_open`): the server of ours that the network caught the question to. Without it, that is `http://192.0.2.1/`.
 
 The saved networks and their passwords are in NetworkManager's folder in the machine area. A profile in memory that no join of this process made is of one before it: joined, it is saved; else it is taken away. So is one that could not be saved, once the computer is off that network. One of a join that was given up is never saved, also when it is joined all the same.
+
+## What the cables cost at rest
+
+Only where the cables are networkd's. While a card has a carrier, one wake-up every 15 s: 240 an hour. At each, the cards are looked at, since networkd says nothing when an address takes the place of one of the same kind (on the bus 4 messages with one card, 960 an hour, and 2 more for each further card). While a card has an IPv4 address too, [rouge-online](../online/README.md#whether-a-router-answers) is asked about the routers every 30 s: 120 programs started an hour, each about 30 ms of processor time with what systemd does for it (measured in a container on aarch64), so some 4 s an hour. With no carrier on any card, no wake-up: everything that can change is told. The links of containers are not asked about; what they say still wakes the service when they come and go.
 
 ## Whose the switch and the networks are
 

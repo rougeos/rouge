@@ -5,7 +5,7 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-28T13:50Z
+updated: 2026-12-29T03:41Z
 waiting: the owner
 preview: web branding/t1645-directions: /
 ---
@@ -113,3 +113,4 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
 - 2026-12-28T12:47Z Opened the signed branch off screen through the same Vite runner the Tasks preview uses. The homepage loaded with its menu bar, and T2374 still displays all six icon options. Both requests returned 200 and both servers shut down.
 - 2026-12-28T13:37Z Owner reports a Vite timeout in Tasks. The launch record has the correct target. Checking the 45-second server start limit and the first request on that exact branch.
 - 2026-12-28T13:50Z T2388 landed in f65c34ca9. The homepage and thread opened through the Tasks launcher on main in 18.5 s. No Tasks restart or change to the design branch is needed.
+- 2026-12-29T03:41Z The owner added the Ardia website as a visual reference on 2026-12-28. Its opening scene stays recognizable as the browser appears around it. For the OS, keep the desktop visible from the start and carry one piece of work through several actions. No change to the current review.

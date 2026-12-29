@@ -5,7 +5,7 @@ status: in-progress
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T23:48Z
+updated: 2026-12-29T02:54Z
 parent: T1276
 ---
 
@@ -82,3 +82,12 @@ It needs the lock program first.
 - 2026-12-28T23:48Z The whole runs of eb57e0eccd are read. Desktop 52405246391: green, 8 of 8 parts on arm64 and on x86_64. Kit 52405241384: all of arm64 and macOS green but one line that is not this piece's, the window's report in `unit` (T2393), repaired in the 68th's tree. For that line the kit's x86_64 jobs did not run on this branch.
   - Ticked with them: the moves over the real desktop, and the fades with Reduce Motion. Both outside readings received, judged.
   - Open: the times of the frames on both real machines. The pack for that is with the OS coordinator.
+- 2026-12-29T01:22Z One line of the step desktop_corners was red once in the joint run 52421230149 (OpenGL at 1, arm64): after the lock opens the bar lay a fifth of a pixel too low.
+  - By reading: the picture a check gets is the last frame's, and the lock is open by the clock, up to a frame earlier. The red picture fits the move 845 ms into its 1000, so that frame took about 150 ms on that runner.
+  - The check waits now for the first frame without the lock, and so does window_pictures, which looked at the same moment (kit/t2220-corners). A trial that holds the moment, and two faults, are running.
+- 2026-12-29T01:35Z gh-52424613721 ended red, by my trial alone: it asked for the lock in a way this start does not take. The rest of it is as meant.
+  - desktop_corners, window_pictures and lock_moves pass on both renderers with the new wait. With the corners left out after a lock, and with a rest of the lock left after it opened, the line after the opening is red.
+  - The trial runs again, repaired (gh-52426291319).
+- 2026-12-29T01:43Z The trial shows it (gh-52426291319): with slow frames a picture taken at the moment of "open" is the move's last frame with OpenGL, in 26 of 40 openings. After the next frame it was the desktop at rest in all 80, on both renderers.
+  - So nothing was wrong with the move, only with the moment the check looked. kit/t2220-corners (8c9553710c) is handed in.
+- 2026-12-29T02:54Z What the softening of the lock's moves costs was read on a real graphics card, a fast one, in the whole form: nothing red, and nothing that a person could notice. A small card is still to be read, on the laptop.

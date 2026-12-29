@@ -317,11 +317,16 @@ pub fn round3(n: f64) -> f64 {
 
 // ---------------------------------------------------------------- colours
 
+/// The tokens made from the accent a person chose, by the names the core knows (its `accent::Part`).
+const CHOSEN: [&str; 8] = ["accent", "accent-active", "on-accent", "accent-ink", "on-accent-ink", "accent-tint", "focus-ring", "selection"];
+
 /// sRGB 0..1 with alpha, or a light/dark pair.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Col {
     One([f64; 4]),
     Pair([f64; 4], [f64; 4]),
+    /// Our own pair, and the token whose place the accent a person chose takes.
+    Chosen(&'static str, [f64; 4], [f64; 4]),
     Current,
 }
 
@@ -331,6 +336,7 @@ impl Col {
         match self {
             Col::One(c) => Col::One(s(c)),
             Col::Pair(l, d) => Col::Pair(s(l), s(d)),
+            Col::Chosen(token, l, d) => Col::Chosen(token, s(l), s(d)),
             Col::Current => Col::Current,
         }
     }
@@ -338,6 +344,7 @@ impl Col {
         match self {
             Col::One(c) => serde_json::Value::String(hex(c)),
             Col::Pair(l, d) => serde_json::json!({"l": hex(l), "d": hex(d)}),
+            Col::Chosen(token, l, d) => serde_json::json!({"l": hex(l), "d": hex(d), "a": token}),
             Col::Current => serde_json::Value::Null,
         }
     }
@@ -377,7 +384,8 @@ fn num_or_pct(x: &str) -> f64 {
     if let Some(p) = x.strip_suffix('%') { p.parse::<f64>().unwrap_or(0.0) / 100.0 } else { x.parse().unwrap_or(0.0) }
 }
 
-/// The port of `parseColorRaw`: hex, `oklch()`, `rgb()`, `light-dark()`, named colours.
+/// The port of `parseColorRaw`: hex, `oklch()`, `rgb()`, `light-dark()`, named colours, and
+/// `chosen()`, which is what `var(--chosen-name, ours)` of the theme is read as.
 pub fn parse_color(v: &str) -> Option<Col> {
     let v = v.trim().to_ascii_lowercase();
     match v.as_str() {
@@ -396,6 +404,15 @@ pub fn parse_color(v: &str) -> Option<Col> {
     let open = v.find('(')?;
     if !v.ends_with(')') { return None; }
     let (name, body) = (&v[..open], &v[open + 1..v.len() - 1]);
+    if name == "chosen" {
+        let (token, own) = body.split_once(',')?;
+        let token = CHOSEN.into_iter().find(|t| *t == token.trim())?;
+        return match parse_color(own)? {
+            Col::One(c) => Some(Col::Chosen(token, c, c)),
+            Col::Pair(l, d) => Some(Col::Chosen(token, l, d)),
+            _ => None,
+        };
+    }
     if name == "light-dark" {
         let p = split_top(body, ',');
         if p.len() != 2 { return None; }

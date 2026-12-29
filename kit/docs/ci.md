@@ -98,9 +98,9 @@ And what a trial of your own does not say by itself:
 
 ## What the jobs run
 
-On `main`, thirty-seven jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
+On `main`, thirty-eight jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
 pictures, conformance in two, ten behaviour shards) and our compositor's build (below, "Our
-compositor"), on arm64 the behaviour check and the debug check, and one macOS job (below). On a `kit/` branch, nineteen:
+compositor"), on arm64 the behaviour check, the debug check and unit-first, and one macOS job (below). On a `kit/` branch, twenty:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -113,6 +113,7 @@ started from the prepared image when there is one.
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES='test-hooks kit-node-host/web'`, the hooks never in the image's build), `vinput` and the stand-in web engine, `kit-web-stand-in` (for the `web-view` part, T2054), `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), with the helper's three stand-ins installed beside it (`kit-system-fake-helper`, `-units`, `-power`, for the `notices` part, T1781; the same cargo build makes them, and the image installs none), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the seven files to the other jobs |
 | unit | what needs no cargo: `npm ci`, `npm run typecheck`, `npm test`, `kit-react intl check --all` (no translation file of the library or an app is broken; under a second), the Python tests of the checks' own tools (`tests/ci/*_test.py`; `run_folder_test.py`: importing the checks' library makes no folder on the machine; T1171), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network). The fast check in `npm test` (`tests/tools/lock-check.mjs`) and the image resolver both require a `package.json` in every visible folder under `apps/` (T257, T2114) |
+| unit-first (arm64 only) | the part of `unit` that needs nothing built, from the start of the run and beside the build (T1394): the types, the translations, the Python tests, the package resolver, and the tests of every package but those named in `needs_module` in `tests/ci/suite.sh` (`tests/ci/packages.py`, two minutes a package at most). `unit (arm64)` then runs the named ones alone; on x86_64 and on the short path `unit` runs all of it. A package whose tests come to need the native module is red here with "kit_node_host.node not found": add it to `needs_module` |
 | unit-rust | what needs cargo (the unit tests are two jobs side by side; T2140): `npm ci`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job (one job then) and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587). Then the two steps on the runner below |
 | behaviour-1 to -10 | the behaviour checks in ten shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
@@ -421,7 +422,7 @@ judged by the jobs that read `apps/`, and nothing is built:
 | Job, on arm64 and on x86_64 at once | What reads `apps/` there |
 | --- | --- |
 | `apps unit` | the whole `unit` suite: the apps' own tests (`npm test`), their types against the framework (`npm run typecheck`, `tsc -p kit`, whose list holds `../apps/*/src`), their translations, the structure rules |
-| `apps apps-screens` | the behaviour parts `files-home` and `settings`, and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
+| `apps apps-screens` | the behaviour parts `files-home`, `settings` and `app-menus` (Files' commands in the desktop's bar; about half a minute), and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
 
 `kit/tests/ci/apps-readers` is the list of what reads `apps/`, and `tests/ci/plan_test.py` is red when
 a file under `kit/` or `tools/` begins to read it and is not there. `apps/` is the repository's
@@ -519,6 +520,9 @@ take parts from the longest.
 It takes the median of the runs, and moves one file's parts at a time from the longest shard to the
 shortest for as long as that helps, so that few parts move. `tasks` and `worker` count and stay.
 
+It is done at each joint tree (`kit/joint-*`), by the kit coordinator, with `shards.py even` and the
+times of that tree's newest whole run, as its last commit: after it no new part changes its shard.
+
 Last done on 2026-12-24 (T1127), with the times of runs 51480052907 and 51486420154, when the fifth
 shard was made and the unit tests left the pictures' job. Nine moves: `prototypes`, `lists`,
 `lifetime`, `launches` and `scroll-place` to shard 5, `compositor-gone` and `radio-tab` to 1,
@@ -545,6 +549,10 @@ once, and every run takes them from everyone else.
 Nine and ten followed, on the eight's first warm run on `main` (52166184257): there the build and
 then the longest shard bound the verdict, at 20 minutes. The parts' seconds went from 742 to 764 in
 each of eight to 597 to 609 in each of ten; a job adds one to two minutes of set-up.
+
+The ten were made even again on 2026-12-29 (T1394), with the times of run 52412193045: from 733 to
+1368 seconds a shard to 928 or 929 in each. Two days had put 53 new parts in (2403 s) and made the
+others 864 s longer, so ten even shards now take half as long again as when they were made.
 
 In the record below the numbers of shards are those of the day each was written; a part's shard is
 the one its file names.
@@ -973,10 +981,14 @@ jobs now start from an image that already holds all of that.
   only the unit-rust job downloads it, and runs cargo with `CARGO_NET_OFFLINE=true`.
   Without it (no file made, the artifact expired or not downloaded), cargo fetches as before:
   about 17 s a job, nearly all of it the renderer's git repository from github.com.
-- **Bounds on what still downloads:** the pulls, 4 minutes a try, twice for the prepared image and
-  three times for the base; dnf (fall-back only) drops a mirror slower than 256 KB/s for 20 s and
-  stops an attempt after 5 minutes, once more after that; the Node download, 20 s to connect, 2
-  minutes and at least 100 KB/s an attempt, three attempts; the renderer, the
+- **Bounds on what still downloads:** the checkout, where git gives up a connection under 1 KB/s
+  for 30 s and the step asks again, three times in all (`GIT_HTTP_LOW_SPEED_*` in our workflows: 7
+  of about 1,850 checkouts on 2026-12-28 stood still for 5 to 8 minutes); the pulls, 4 minutes a
+  try, twice for the prepared image and three times for the base; dnf (fall-back only) drops a
+  mirror slower than 256 KB/s for 20 s and stops an attempt after 5 minutes, once more after that;
+  the tools of the steps `small state` and `disks on real mounts`, the same with 150 s and 80 s an
+  attempt (`tests/ci/install-tools.sh`); the Node download, 20 s to connect, 2 minutes and at
+  least 100 KB/s an attempt, three attempts; the renderer, the
   built files and our compositor come with `os/tools/ci-get-artifact`, which opens a connection
   again that is silent or slow for 30 s and gives up after 15 minutes; the other artifacts with the
   ready-made step, stopped after 5; the whole container step after 25. The tool asks GitHub's API
@@ -1013,15 +1025,19 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
 - Within a run: the native module, `vinput` and `scroll_trace` go from the build job to the test
   jobs as the artifact `kit-bin-<arch>` (kept 7 days).
 - Between runs: the compiled renderer (`kit/target/release` and cargo's downloaded sources) as
-  the artifact `kit-renderer-<arch>-<renderer commit>-rust<toolchain>` (kept 30 days). A build
-  uses the newest one from `main` or from its own branch, and makes a new one only when none
-  exists, so it is rebuilt when the pin or the toolchain moves. Cargo still rebuilds whatever is
-  stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
+  the artifact `kit-renderer-<arch>-<renderer commit>-rust<toolchain>-<sum>` (kept 30 days). The sum
+  is of all that says how it is built (`inputs` in `tests/ci/renderer.sh`: the lock, the profiles, the
+  build's commands, the container's image and compilers), so a branch that builds it another way has an artifact of its own.
+  A branch's build uses the newest one from any branch of this repository, `main`'s from `main` or a
+  joint tree (`kit/joint-*`), and makes a new one only when none exists (T1394: on 2026-12-28 six of
+  eleven cold arm64 builds, 240 s each, were of a pin that another branch had built). Cargo
+  still rebuilds whatever is stale in it, which is always our own crates. A run started by hand
+  with `fresh` ignores it.
   **A landing on `main` that moves the renderer's pin is followed at once by a kit run on `main`**
-  (`gh workflow run kit.yml --ref main`): until it has kept its build, every new branch and every
-  hosted job that compiles builds the renderer from nothing.
+  (`gh workflow run kit.yml --ref main`): until it, or the joint tree's run
+  before it, has kept its build, every branch and hosted job that compiles builds the renderer from nothing.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
-  commit>-rust<toolchain>` (737 MB).
+  commit>-rust<toolchain>-<sum>` (737 MB).
 - Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
   (T371), as the artifact `kit-image-fonts-<arch>-<image digest>` (about 120 MB, kept 30 days).
   Only the shard that runs the part fetches it. When none exists, that shard reads the dev
@@ -1045,6 +1061,11 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   packages and versions (sway 1.11, Mesa's software renderers, Node 26.15.0 from nodejs.org,
   Rust 1.99.1), 4 vCPU and 16 GB, no GPU. The container needs the `SYS_NICE` capability, because
   Fedora's sway binary carries it as a file capability.
+- Without a GPU, what a program draws for the first time is compiled on the processor, by a thread of
+  the graphics driver. Meanwhile the program draws nothing and answers no reading of its tree: 0.3 s
+  as the desktop's first window opens on x86_64, up to 1.1 s at its first blur on arm64 (T2517). That
+  thread is called as the main one is, for on Linux a thread starts with the name of the one that made
+  it. So a profile tells threads apart by number (the main one has the process's), not by name.
 - Fonts: the same Fedora font packages as the build machine plus Inter and Fira Code from `kit/fonts/files`.
 - The session's `stop` prints "Permission denied" for the container's own processes, which run
   as another user; it is harmless.

@@ -99,7 +99,7 @@ async function download(set) {
 // The accent of the design tokens (kit/design/theme.css): the light value of --color-accent.
 function themeAccent() {
   const css = fs.readFileSync(path.join(here, "..", "theme.css"), "utf8");
-  const m = css.match(/--color-accent:\s*light-dark\(\s*(#[0-9a-fA-F]{3,8})/) ?? css.match(/--color-accent:\s*(#[0-9a-fA-F]{3,8})/);
+  const m = css.match(/--color-accent:[^;#]*(#[0-9a-fA-F]{3,8})/);
   if (!m) throw new Error("no --color-accent in theme.css");
   return m[1].toLowerCase();
 }

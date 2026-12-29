@@ -10,7 +10,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 
 | Path | What lives there |
 | --- | --- |
-| `project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64`, `aarch64`), `kernel` (`fdsdk`, the project default, or `rouge`, the default of every workflow), `accounts` (`own`, the default, or `homed`). |
+| `project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64`, `aarch64`), `kernel` (`fdsdk`, the project default, or `rouge`, the default of every workflow). |
 | `elements/freedesktop-sdk.bst` | The junction to freedesktop-sdk, at a pinned tag. |
 | `elements/plugins/` | Junctions to the BuildStream plugin packages. |
 | `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools, Node (`nodejs.bst`, in the TEST image only for now; [docs/node.md](docs/node.md)), the font preferences (`fonts.bst`; [docs/fonts.md](docs/fonts.md)). |
@@ -25,14 +25,20 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `elements/variants/<name>/` | A hardware variant's own elements ([docs/hardware-variant.md](docs/hardware-variant.md)); its files are under `files/variants/<name>/`. |
 | `services/<name>/` | The source and units of the services that are ours: Rust crates, or units only. A service's source may also live elsewhere (the portal's is in `desktop/portal/`). |
 | `peer/` | The crate `rouge-peer`: who is on the other end of a service's socket ([docs/service.md](docs/service.md)). |
+| `who/` | The crate `rouge-who`: which of a person's own apps holds a folder or a disk, for the desktop's dialog ([its page](who/README.md)). |
 | `patches/<name>/` | Changes we carry on someone else's source that no one element's `files/` folder holds (Flatpak's); listed in [docs/upstream.md](docs/upstream.md). |
 | `files/<name>/` | Files that an element installs, in a folder named after the element or its area (see the exceptions below). |
 | `files/splash/` | The picture of start-up: the script that writes the placeholder, installed by `bootc-config.bst` ([docs/sealing.md](docs/sealing.md) section 2.7). |
 | `include/` | YAML shared by several elements: `oci-image.yml` (the body of every image element), `accounts-sources.yml` and `graphics-test-sources.yml` (a crate's source plus its pinned crate list), `aliases.yml` (source URL aliases). |
 | `plugins/` | Our local BuildStream plugins: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)); `cargo-vendor`, a source that gives an element the crates of a Cargo workspace, vendored by Cargo and pinned by digest ([docs/cargo-source.md](docs/cargo-source.md)). |
-| `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the default service; `homed/` those of the earlier front end over systemd-homed ([23](../specs/23-accounts-build.md)). |
+| `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the service. |
 | `picture-helper/` | The program that gives the pixels of a picture or a PDF page nobody vouches for, and the decoders it starts in a sandbox, a Rust crate ([docs/picture-helper.md](docs/picture-helper.md)). |
 | `layerkeep/` | The tool that cuts the image into layers, a Rust crate ([29](../specs/29-image-layers.md) section 11). |
+| `memory-guard/` | The memory guard, a Rust crate: when memory runs out it pauses apps for the person to choose; as shipped pausing is off ([its README](memory-guard/README.md), [32](../specs/32-guarantees-base-system.md) section 2.2). |
+| `metadata-room/` | A Rust crate that gives the bookkeeping of the computer's btrfs partition its room, once ([its README](metadata-room/README.md)). |
+| `person-net/` | A network of its own for each signed-in person's apps and containers, a Rust crate ([its README](person-net/README.md), T2143). |
+| `system-programs/` | The rule in the kernel about programs that are not the system's, and the program that loads it; it only writes down so far ([docs/system-programs.md](docs/system-programs.md)). |
+| `video-translator/` | A VA-API driver of ours for video decoders that speak the kernel's stateless interface, a Rust crate ([its README](video-translator/README.md)). |
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
@@ -64,6 +70,13 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [bluetooth-service.md](docs/bluetooth-service.md) | The Bluetooth service, proposed: who may call it, how a pairing goes, what it asks of BlueZ and its tests; the interface is in [services/bluetooth](services/bluetooth/com.rougeos.Bluetooth.varlink) (T2252). |
 | [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
 | [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
+| [dev-keys.md](docs/dev-keys.md) | The development image's keys: what the owner does, once. |
+| [perf-review/](docs/perf-review/) | The weekly performance reviews, one page each. |
+| [setup.md](docs/setup.md) | The first start's setup: when its program runs and what it is given (T1757). |
+| [system-programs.md](docs/system-programs.md) | Only the system's programs run outside a sandbox: what the rule does today (D413, D438). |
+| [typing.md](docs/typing.md) | Typing Korean and Chinese: what the image holds, for the desktop's side. |
+| [web-engine-delivery.md](docs/web-engine-delivery.md) | Delivering the web engine: the extension, its packaging and tests (T1662). |
+| [x11-apps.md](docs/x11-apps.md) | X11 apps, an X server for each: the base's half (T919). |
 | [upstream.md](docs/upstream.md) | The running list of changes we carry that their projects should have. |
 
 ### `os/tools/`
@@ -142,13 +155,16 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | [dev.yml](../.github/workflows/dev.yml) | Called by `base.yml` once per architecture: on `main` with our kernel (x86_64 after the lab job), or on a work branch whose head commit names `[dev]` | The TEST/dev image `rouge-dev` and its installer disks (D189). On `main` it pushes `rouge-dev:SHA-ARCH`; anywhere else it rehearses against a registry on the runner. On aarch64 it also starts the installer disk to a login (`os/tests/dev-start.py`). `base.yml`'s job `dev sign` then signs it on `main`, and `dev tag` moves `latest` and replaces the Release. |
 | [kernel.yml](../.github/workflows/kernel.yml) | By hand only; a push that changes the kernel already builds it in `base.yml` | Builds our kernel alone, with its wall time and peak disk recorded. |
 | [repro.yml](../.github/workflows/repro.yml) | Once a day on `main`; by hand | The reproducibility check: builds again every element whose present key has no verdict yet, in five jobs, and compares each with what `main`'s last green run ships ([docs/ci.md](docs/ci.md)). |
+| [web-engine.yml](../.github/workflows/web-engine.yml) | Called by `base.yml` when the engine, the delivery or the apps service changed, or the head commit names `[web-engine]` | Builds the web engine's extension and a TEST app with a web view, in a job of its own; publishes and signs nothing ([docs/web-engine-delivery.md](docs/web-engine-delivery.md)). |
+| [variant-publish.yml](../.github/workflows/variant-publish.yml) | Called by `base.yml` in a run started by hand with `variant` and `variant-publish` | A hardware variant's development image: sealed with throwaway TEST keys, checked for firmware, installed and started in a VM; pushed from `main` only. |
+| [video-translator.yml](../.github/workflows/video-translator.yml) | Pushes to `main` or to a work branch, and pull requests, that change `os/video-translator` (but its Markdown); by hand | The video translator's tests, also under Miri, the linter, fuzzing and films through the kernel's virtual decoder. |
 
 `kit.yml` belongs to the app framework, not to the OS. `reference/fedora-bootc/` is the earlier Fedora image, kept as a comparison baseline only ([its README](../reference/fedora-bootc/README.md)).
 
 ## Naming, as the tree does it today
 
 - **Element folders by role:** `rouge/` for the product, `test/` for the TEST image only, `kernel/`, `nvidia/`, `services/<name>/`, `variants/<name>/`, `oci/<image>/`. Element names are lower case with hyphens.
-- **Files beside their element:** `os/files/<name>/`, with `<name>` the element's name or its area. Exceptions: `files/bootc/` serves `bootc-config.bst` and `bootc.bst`; `files/oci/` serves `rouge/oci-tools.bst`; `files/test/` serves `test/autologin.bst` and `test/sleep-evidence.bst`; `files/test-graphics/` serves `test/graphics-helper.bst`; the account service keeps its files in its crate (`os/accounts/own/`, `os/accounts/homed/`).
+- **Files beside their element:** `os/files/<name>/`, with `<name>` the element's name or its area. Exceptions: `files/bootc/` serves `bootc-config.bst` and `bootc.bst`; `files/oci/` serves `rouge/oci-tools.bst`; `files/test/` serves `test/autologin.bst` and `test/sleep-evidence.bst`; `files/test-graphics/` serves `test/graphics-helper.bst`; the account service keeps its files in its crate (`os/accounts/own/`).
 - **Installed names:** our units, programs and drop-ins start with `rouge-` (`rouge-machine-area.service`, `50-rouge-volatile.toml`); helpers go under `/usr/libexec/rouge/`. Test-only things say `rouge-test` (`rouge-test-journal.service`, `05-rouge-test.preset`, `/usr/libexec/rouge-test/`).
 - **Images:** `rouge`, `rouge-test`, `rouge-nvidia`, and `rouge-lab` for the lab's package. Exception: their `os-release` variant IDs are `base`, `test` and `nvidia`.
 - **Graphics test tools** go by several names: `os/graphics-test/`, `files/test-graphics/`, `include/graphics-test-sources.yml`, `test/gfx-client.bst`, `rouge-test-graphics`.
@@ -178,7 +194,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 - **A script that runs inside a test's machine:** `os/tests/<name>-guest.py`, with what it shares with the others in `os/tests/guest_lib.py`: the `Verdicts` of its checks, and `test_machine_only()`, which one that powers off, restarts, partitions or formats begins with. `Box.push` and `push_file` take `guest_lib.py` along.
 - **A new suite:** `os/tests/<name>.py`, a workflow of its own that `base.yml` calls, and a row in the table below.
 - **A tool:** `os/tools/`, if a workflow or a person runs it. A library used only by tests belongs in `os/tests/`, even though `vmtest.py` is not there yet.
-- **A workflow step:** in the workflow that owns the job. Checks of the built image now sit in `base.yml`'s "Lint and measure" step, as shell.
+- **A workflow step:** in the workflow that owns the job. A new check of the built image goes into [`os/tools/lint-images`](tools/lint-images), which `base.yml`'s lint job runs, not into the workflow.
 - **A lab tool:** `lab/`, with a line in [lab/README.md](../lab/README.md).
 
 ## Tests
@@ -189,10 +205,10 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 | `integrity.py` | `integrity.yml` | [21](../specs/21-boot-integrity.md), [08](../specs/08-base-build.md), [22](../specs/22-sleep-and-power.md), [24](../specs/24-performance.md), [28](../specs/28-hardware-profiles.md), [32](../specs/32-guarantees-base-system.md), [34](../specs/34-session.md) |
 | `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1; [03](../specs/03-app-model.md) (Flatpak) |
 | `test_harness.py`, `test_request_times.py`, `test_person_times.py` | `accounts.yml`, step "Harness rules" | [26](../specs/26-account-service.md) 12 |
-| `test_kargs.py`, `test_machine_id.py`, `test_machine_secret.py`, `test_computer.py`, `test_variant_check.py`, `test_node_modules.py` | `base.yml`, the lint job | unit tests of tools and of files the image installs |
+| `test_kargs.py`, `test_machine_id.py`, `test_machine_secret.py`, `test_computer.py`, `test_variant_check.py`, `test_node_modules.py`, `test_setup_state.py`, `test_rouge_screen.py`, `test_esp_pieces.py`, `test_wake_holders.py`, `test_app_catalogue.py` | `base.yml`, the lint job | unit tests of tools and of files the image installs |
 | `updates.py` | `updates.yml` | [29](../specs/29-image-layers.md) 13.4, 14; [08](../specs/08-base-build.md) 10.1; [docs/install.md](docs/install.md) |
 | `dev-start.py` | `dev.yml`, `dev start` (aarch64) | D189, T214: the arm64 installer disk starts to a login |
-| (shell in the workflow) | `base.yml`, the lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 |
+| [`lint-images`](tools/lint-images) | `base.yml`, the lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 |
 
 Which tests run in which job is written where it is decided, and not repeated here: [`integrity_groups.py`](tests/integrity_groups.py) for `integrity.py`, [`accounts.yml`](../.github/workflows/accounts.yml) and [docs/ci.md](docs/ci.md) ("The accounts jobs after a build") for `accounts.py`, [`updates.yml`](../.github/workflows/updates.yml) for `updates.py`.
 

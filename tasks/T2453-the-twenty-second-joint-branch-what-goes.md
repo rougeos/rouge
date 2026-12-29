@@ -5,7 +5,7 @@ status: done
 owner: joint-22
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T04:22Z
 ---
 
 ## Goal
@@ -55,6 +55,22 @@ A piece whose own run is red comes out again. Others may join before the full ru
 - 2026-12-29T00:02Z checked: Every piece that needs an image run of its own has a green one, or is out again
 - 2026-12-29T00:02Z checked: A full run on the branch's head is green, and the branch is on main
 - 2026-12-29T00:02Z done
+- 2026-12-29T00:34Z The second round of the twenty-third joint branch stands locally, but for one test that waits for its run by hand.
+  - In it now: the desktop's sixty-seventh version, the names of sound outputs, and the microphone's repaired rows. The source checks pass, 42 of 42; no image has been built from it yet.
+  - The test of a shrink that is cut off was not judged because the test image has grown by 372 MB on the same disk. Its machine gets a disk of 14 GiB.
+- 2026-12-29T00:57Z The twenty-third joint branch goes on without the microphone's rule (T2299), which comes with a later branch.
+  - Its three merges are reverted on a branch of its own. The source checks pass, 42 of 42, and so do the tests of the services it touched. No image has been built from it yet.
+- 2026-12-29T01:19Z The shrinking folder's test is green on the twenty-third's image, and this time it was judged: the account service was ended in the middle of a shrink, and nothing was lost.
+  - The test with two real desktops (G45) runs on the same image now. The full run's tests have begun.
+- 2026-12-29T01:43Z The first full run (52406749707) is read: 67 jobs green, and red only the three tests whose repair was already green on an image by itself: the cable with a router that is away (NC12), and the two of the dev mode's switch (AC19, AC20).
+  - The second round is pushed and in its full run (52427324947), without the microphone. It holds those repairs, the desktop's sixty-seventh version, the names of the sound outputs, and the word on the screen when a start is slow.
+- 2026-12-29T03:17Z The twenty-third's second full run stopped at both images, at a check of ours: it looks for the names of the tests' options in the desktop's program for people, and the desktop now hands another program an option of the same name.
+  - The check is repaired and was tried on real builds. The third run is 52439662278, on what was built already, with main merged.
+- 2026-12-29T04:22Z The twenty-third's third full run (52439662278) is over: both images, both lints and every ARM job are green, and three test groups on x86_64 are red. All three are faults of the tests.
+  - PA: the serial console lost part of one line, and the test knew a start by that line alone. Now any of three lines is enough.
+  - NC12: the test counted how often a new address was asked for, but for every card of the machine and not only for the cable it judges.
+  - NW16: the test's own radio was not heard once, while the network was joined again. It is looked for once more now; joining is judged in other parts.
+  - Three red groups mean a second full run by our own rule: e41fcde35e (with main merged), run 52448023589.
 
 ## Result
 

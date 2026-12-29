@@ -28,6 +28,11 @@
 //   its own, when the key found no panel ready. The program can say
 //   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`; and
 //   to a compositor whose line has `"launcherOnPress":true`, `{"launcher":"open"}` (`openLauncher`).
+//   `"launcherView":"apps"` or `"shortcuts"` is what the panel is to show (T741): it changes before the
+//   panel is shown, and while it is. The program says `{"launcher":"open","view":"shortcuts"}` for a
+//   press on the panel's button for the other (`goToLauncherView`). `"launcherViews":4` beside it is new at
+//   each change, and the program says `{"launcher":"drawn","n":4}` once its picture of that is with the
+//   compositor (`sayLauncherDrawn`), which shows the panel then.
 // - For the piece that is told how each app is (`readsAppStates`, `apps = yes`; T662), the state line
 //   also has `"apps"` and `"programs"`, and the focus names one of them (desktop/compositor/README.md,
 //   "How each app is"). It can say two things back: ask them whether they answer (`askApps`), and end
@@ -45,18 +50,32 @@
 //   `"why"` says what gave the edge back. The program says `{"area":"in","end":392}`,
 //   `{"area":"back"}` and, for all that the compositor moves, `{"motion":"reduced"}` or `"full"`. A
 //   compositor that says no `area` cannot do any of it, and is told nothing. Its state line also
-//   says `"locked"`: whether the screen is locked (T1781). And
+//   says `"locked"`: whether the screen is locked (T1781). `"wakes":2` (T1866) is how often the
+//   computer woke: a timer here stands still while it sleeps, so what shows the time of day looks again
+//   at each (`watchWakes`). The first count read is where the program starts from. And
 //   `"desktops":{"all":[1,3],"inSight":3}` (T629): the desktops of the bar's screen, from left to
 //   right, by numbers that are never used again. The program says `{"desktop":3}` to go to one.
 //   For a person who types in several ways (T1922) there is
 //   `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`,
-//   and the program says `{"method":{"typing":"korean"}}` for one of them. `plain` says why the keys type
+//   and the program says `{"method":{"typing":"korean"}}` for one of them. (A layout more, T2485:
+//   `{"layout":"ch","variant":"fr","name":"French (Switzerland)"}`, by the first two.) `plain` says why the keys type
 //   plain letters all the same: `"app"`, the one in front takes no text, or `"field"`, which may want a password.
 // - For the piece that draws the system's questions (`questions`, T1734), the state line also says
 //   `"question":{"mayShow":true,"hidden":0}`: false while no question may be seen (the lock), and
 //   `hidden` counts how often that began, so that one that was over before the line came is heard
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
 //   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
+//
+// - For the piece that asks what to end when memory runs out (`memory`, T2487), the state line also
+//   says `"memory":{"enough":true,"units":[…]}` while everything is paused, whole at each change, and
+//   `{"locked":true}` alone while the screen is locked. The program says
+//   `{"memory":"end","ids":["4711"]}` or `{"memory":"goOn"}`, each for one press of the person's; one
+//   that is not taken is answered with `{"memory":"refused"}`. Where the key has an `"n":7`, the program
+//   says `{"memory":"drawn","n":7}` once its picture of that is with the compositor, which ends a program
+//   that does not. The lines are written down in desktop/compositor/docs/memory-line.md.
+// - For the piece that shows notifications as they come (`bannerSurface`, `banners = …`; T2431), a line of
+//   its own each time the key that goes to what waits is pressed, Control-Command-N:
+//   `{"waiting":"question"}` or `"banner"`, whose surface has the keyboard then, or `"nothing"`.
 //
 // - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
 //   `"awake":[{"id":"org.example.Video","stopped":false}]`, the apps that keep the screen on or would
@@ -81,10 +100,18 @@
 // - For the piece that shows the dock (`dockSurface`, `dock = …`; T2390), the state line also says
 //   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
 //   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
-//   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
-//   called is private: no line of a log here has it. One that is minimized has `"minimized":true`, and
+//   says `{"bring":12}` for a press of the person's: that window comes forward. And `{"move":12}`: it comes
+//   forward and the pointer moves it, until the person puts it down (T2456). What a window is
+//   called is private: no line of a log here has it. One that is full screen has `"fullscreen":true`, the one
+//   that is moved so now `"moving":true`. One that is minimized has `"minimized":true`, and
 //   `"picture":[48,30]` where the compositor has a small picture of it, in pixels: the size alone (T2393). It says `{"dock":"look"}` too, as an app that could
 //   not open gets its mark: a dock that hides is shown for a few seconds.
+//
+// - For the piece that shows the apps' menus (`showsAppMenus`, `app_menus = yes`; T741), the focus also says
+//   which window it is, whose, and where its menus are: `"window":12,"isOnly":true,"client":{…},"menus":{…}`.
+//   That goes to the program that reads them (@rouge-kit/shell-app-menus), as it is. The program says
+//   `{"app_menu":"press","window":12,"n":5}` for an item that the person chose, and is answered on a line of its
+//   own, `{"app_menu":"now","n":5}` or `"refused"`: only after `now` may the item go to the app.
 //
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
 //   also says `"canEnd":true`, and while an order stands `"ending":{"left":[{"id":"…","answers":true}]}`
@@ -138,6 +165,32 @@ export interface QuestionFeed {
   readonly judged?: { readonly press: number; readonly counts: boolean };
 }
 
+/** One thing that is paused: a unit of the person's service manager. An app can have several. */
+export interface PausedUnit {
+  readonly id: string;
+  /** The app's id; undefined where the unit names none. */
+  readonly app: string | undefined;
+  /** The unit's own name. */
+  readonly name: string;
+  readonly isContainer: boolean;
+  readonly windowCount: number;
+  readonly bytes: number;
+  /** It was told to end, and is not gone yet. */
+  readonly isEnding: boolean;
+}
+
+/** Memory ran out and everything is paused: what the compositor says of it. */
+export interface PausedMemory {
+  /** The person's own, the largest first. */
+  readonly units: readonly PausedUnit[];
+  /** What other people's take together; 0 where they have none. */
+  readonly otherBytes: number;
+  /** False: pausing frees no more, and only ending one helps. */
+  readonly isEnough: boolean;
+  /** Of this state, for `sayMemoryDrawn`; undefined from a compositor that does not ask for that. */
+  readonly number?: number;
+}
+
 /** What the piece that draws the questions says of one. The token is a secret, never logged. */
 export type QuestionLine =
   | { readonly question: "up"; readonly number: string; readonly app: string; readonly token: string | undefined }
@@ -146,8 +199,20 @@ export type QuestionLine =
   /** `saved`: the person's yes is kept, and the app opens. */
   | { readonly question: "down"; readonly number: string; readonly saved?: true };
 
+/** Where the key that goes to what waits led: the surface has the keyboard, or nothing waits. */
+export type WaitingPlace = "question" | "banner" | "nothing";
+
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
+
+/** What the launcher's panel shows: the apps, or the list of shortcuts. */
+export type LauncherView = "apps" | "shortcuts";
+
+/** What the launcher's panel is to show, and the number of it: another at each change. */
+export interface ToldLauncherView {
+  readonly view: LauncherView;
+  readonly number: number;
+}
 
 /** An app that keeps the screen on, or would if the person had not stopped it. */
 export interface AwakeApp {
@@ -191,8 +256,9 @@ export interface DesktopRow {
 
 /** One of the ways the person types, as the compositor says it and as it is asked for. */
 export type TypingMethod =
-  /** The account's own layout: its code ("us"), and what the keyboard's data calls it, in English ("English (US)"). */
-  | { readonly layout: string; readonly name: string }
+  /** A layout, the account's own the first: its code ("ch"), its variant ("fr") if it is one, and what the
+   *  keyboard's data calls it, in English ("French (Switzerland)"). */
+  | { readonly layout: string; readonly variant?: string; readonly name: string }
   /** One that makes other letters of the keys: "korean". */
   | { readonly typing: string };
 
@@ -237,6 +303,19 @@ export interface FocusedApp {
   readonly appId: string;
   /** The window's title; empty when it has none. */
   readonly title: string;
+}
+
+/** The window in front, for the program that reads its menus (kit/system/menus). */
+export interface FrontWindow {
+  /** As `FocusedApp.appId`, and a claim as much. Empty for no app. */
+  readonly appId: string;
+  /** The compositor's number for it, never given to another. */
+  readonly window: number;
+  /** Its program has no other main window. */
+  readonly isOnly: boolean;
+  /** Whose window it is, and where it says that its menus are, in the compositor's words. Undefined: it has none. */
+  readonly client: unknown;
+  readonly menus: unknown;
 }
 
 /** Who a program is to the compositor: an app by the id of the unit it runs in, or a program by itself
@@ -293,6 +372,9 @@ export interface ToldWindow {
   readonly isInFront: boolean;
   /** It is in the dock, and not on its desktop. */
   readonly isMinimized: boolean;
+  readonly isFullscreen: boolean;
+  /** The pointer and the arrow keys move it now (`moveWindow`). */
+  readonly isMoving: boolean;
   /** Of a minimized one: the width and height, in pixels, of the small picture that the compositor has of
    *  it and draws where the dock says (`WindowPicturePlace`, T2393). None: it has none. */
   readonly picture: readonly [number, number] | undefined;
@@ -320,9 +402,14 @@ const LEAVE_ORDERS = ["sleep", "restart", "shutDown", "back"] as const satisfies
 
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
  *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
- *  longest state line has 162 thousand, with 64 windows, 65 programs and 32 apps that ask for attention,
- *  and 320 at most for each app that runs beside them. */
-const MOST_PENDING = 256 * 1024;
+ *  longest state line has 203 thousand, with 64 windows, 65 programs, 32 apps that ask for attention and
+ *  128 apps that run beside them; and while memory has run out, 1200 more for each of 512 units at the
+ *  most. */
+const MOST_PENDING = 1024 * 1024;
+
+/** The longest line that the compositor takes, in bytes and without its end. At a longer one it hears
+ *  no more of the program. */
+const MOST_SAID = 512;
 
 //
 // The feed, read once for the process.
@@ -331,7 +418,9 @@ const MOST_PENDING = 256 * 1024;
 const focusListeners = new Set<(app: FocusedApp | undefined) => void>();
 const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
 const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
+const waitingListeners = new Set<(place: WaitingPlace) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
+const launcherViewListeners = new Set<(told: ToldLauncherView) => void>();
 const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
 const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
@@ -348,6 +437,10 @@ const typingListeners = new Set<(typing: TypingState | undefined) => void>();
 let typing: TypingState | undefined;
 const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
+const wakeListeners = new Set<() => void>();
+let wakes: number | undefined;
+const behindListeners = new Set<(isBehind: boolean) => void>();
+let behind: boolean | undefined;
 const canLockListeners = new Set<(canLock: boolean) => void>();
 let canLock: boolean | undefined;
 let areLevelsWanted = false;
@@ -356,9 +449,13 @@ let awake: Awake | undefined;
 const appsListeners = new Set<(told: ToldApps | undefined) => void>();
 const questionListeners = new Set<(feed: QuestionFeed | undefined) => void>();
 let question: QuestionFeed | undefined;
+const memoryListeners = new Set<(paused: PausedMemory | undefined) => void>();
+const memoryRefusedListeners = new Set<() => void>();
+let pausedMemory: PausedMemory | undefined;
 let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
+const quitListeners = new Set<(said: QuitSaid) => void>();
 const leaveListeners = new Set<(order: LeaveOrder, number: number) => void>();
 const joinListeners = new Set<(order: JoinOrder) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
@@ -366,8 +463,14 @@ let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
 let launcherOpenings: number | undefined;
 let opensLauncherOnPress = false;
+let launcherView: ToldLauncherView | undefined;
 let toldApps: ToldApps | undefined;
 let toldAppsLine = "";
+const frontListeners = new Set<(front: FrontWindow | undefined) => void>();
+let front: FrontWindow | undefined;
+/** The presses for a window that the compositor has not answered, by their numbers. */
+const handOvers = new Map<number, (mayRun: boolean) => void>();
+let lastHandOver = 0;
 const windowsListeners = new Set<(windows: readonly ToldWindow[] | undefined) => void>();
 let toldWindows: readonly ToldWindow[] | undefined;
 let toldWindowsLine = "";
@@ -379,6 +482,25 @@ function publishFocus(app: FocusedApp | undefined): void {
   }
   focus = app;
   focusListeners.forEach((listener) => listener(app));
+}
+
+function publishFront(next: FrontWindow | undefined): void {
+  if (JSON.stringify(next) === JSON.stringify(front)) {
+    return;
+  }
+  front = next;
+  frontListeners.forEach((listener) => listener(next));
+}
+
+/** The window in front that a line names, for a piece that is told whose it is. */
+function frontOf(value: unknown): FrontWindow | undefined {
+  const { app_id: appId, window, isOnly, client, menus } = (value ?? {}) as Record<string, unknown>;
+  return typeof window === "number" && client !== undefined ? { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, client, menus } : undefined;
+}
+
+function endHandOver(n: number, mayRun: boolean): void {
+  handOvers.get(n)?.(mayRun);
+  handOvers.delete(n);
 }
 
 function publishCapsLock(isOn: boolean | undefined): void {
@@ -395,6 +517,14 @@ function publishLauncher(state: LauncherState, openings: number | undefined): vo
   launcher = state;
   launcherOpenings = openings;
   events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
+}
+
+function publishLauncherView(view: unknown, number: unknown): void {
+  if ((view === "apps" || view === "shortcuts") && typeof number === "number" && number !== launcherView?.number) {
+    const told: ToldLauncherView = { view, number };
+    launcherView = told;
+    launcherViewListeners.forEach((listener) => listener(told));
+  }
 }
 
 const isSameList = (one: readonly string[], other: readonly string[]) => one.length === other.length && one.every((id, i) => id === other[i]);
@@ -424,6 +554,29 @@ function questionOf(value: unknown): QuestionFeed | undefined {
   const { press, counts } = (judged !== null && typeof judged === "object" ? judged : {}) as { press?: unknown; counts?: unknown };
   return { mayShow: mayShow === true, hidden: typeof hidden === "number" ? hidden : 0, up: typeof up === "string" ? up : undefined, isAsked: asked === true,
     judged: typeof press === "number" ? { press, counts: counts === true } : undefined };
+}
+
+function publishMemory(next: PausedMemory | undefined): void {
+  if (JSON.stringify(next) === JSON.stringify(pausedMemory)) {
+    return;
+  }
+  pausedMemory = next;
+  memoryListeners.forEach((listener) => listener(next));
+}
+
+/** What a state line says is paused: undefined while nothing is, and behind the lock. */
+function pausedMemoryOf(value: unknown): PausedMemory | undefined {
+  const { units, others, enough, n } = (value !== null && typeof value === "object" ? value : {}) as { units?: unknown; others?: unknown; enough?: unknown; n?: unknown };
+  if (!Array.isArray(units)) {
+    return undefined;
+  }
+  const own = units.flatMap((unit: unknown): PausedUnit[] => {
+    const { id, app, name, kind, windows, bytes, ending } = (unit !== null && typeof unit === "object" ? unit : {}) as Readonly<Record<string, unknown>>;
+    return typeof id === "string" && typeof name === "string"
+      ? [{ id, app: typeof app === "string" ? app : undefined, name, isContainer: kind === "container", windowCount: typeof windows === "number" ? windows : 0, bytes: typeof bytes === "number" ? bytes : 0, isEnding: ending === true }]
+      : [];
+  });
+  return { units: own, otherBytes: typeof others === "number" ? others : 0, isEnough: enough !== false, ...(typeof n === "number" && { number: n }) };
 }
 
 function publishAppsOffered(offer: readonly string[]): void {
@@ -472,6 +625,23 @@ function publishLocked(isLocked: boolean): void {
   lockedListeners.forEach((listener) => listener(isLocked));
 }
 
+/** The first count is where this program starts from, and no wake. */
+function publishWakes(count: number): void {
+  const isWake = wakes !== undefined && count !== wakes;
+  wakes = count;
+  if (isWake) {
+    wakeListeners.forEach((listener) => listener());
+  }
+}
+
+function publishBehind(isBehind: boolean): void {
+  if (isBehind === behind) {
+    return;
+  }
+  behind = isBehind;
+  behindListeners.forEach((listener) => listener(isBehind));
+}
+
 function publishArea(next: DesktopArea | undefined): void {
   if (next?.end === area?.end && next?.backs === area?.backs && next?.why === area?.why) {
     return;
@@ -500,8 +670,8 @@ function publishTyping(next: TypingState | undefined): void {
 function typingOf(value: unknown): TypingState | undefined {
   const { methods, on, plain } = (value !== null && typeof value === "object" ? value : {}) as { methods?: unknown; on?: unknown; plain?: unknown };
   const isMethod = (method: unknown): method is TypingMethod => {
-    const { layout, name, typing: its } = (method !== null && typeof method === "object" ? method : {}) as { layout?: unknown; name?: unknown; typing?: unknown };
-    return typeof its === "string" || (typeof layout === "string" && typeof name === "string");
+    const { layout, variant = "", name, typing: its } = (method !== null && typeof method === "object" ? method : {}) as { layout?: unknown; variant?: unknown; name?: unknown; typing?: unknown };
+    return typeof its === "string" || (typeof layout === "string" && typeof variant === "string" && typeof name === "string");
   };
   if (!Array.isArray(methods) || !methods.every(isMethod) || typeof on !== "number" || methods[on] === undefined) {
     return undefined;
@@ -643,9 +813,9 @@ function windowsOf(value: unknown): readonly ToldWindow[] | undefined {
     return undefined;
   }
   return value.flatMap((row: unknown) => {
-    const { window, id, program, title, front, minimized, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const { window, id, program, title, front, minimized, fullscreen, moving, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const app = typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined;
-    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, picture: sizeOf(picture) }] : [];
+    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, isFullscreen: fullscreen === true, isMoving: moving === true, picture: sizeOf(picture) }] : [];
   });
 }
 
@@ -706,11 +876,14 @@ function openFeed(): void {
     // not seen.
     if ("focus" in message) {
       publishLocked(message.locked === true);
+      publishBehind(message.behind === true);
       publishCanLock(message.canLock === true);
       areLevelsWanted = message.levels === true;
       publishEnding(endingOf(message.canEnd, message.ending));
       publishFocus(focusOf(message.focus));
+      publishFront(frontOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
+      publishMemory(pausedMemoryOf(message.memory));
       publishWindows(message.windows);
     }
     if (Array.isArray(message.apps)) {
@@ -725,6 +898,20 @@ function openFeed(): void {
       const key = message.key as SystemKey;
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
+    }
+    if (message.memory === "refused") {
+      memoryRefusedListeners.forEach((listener) => listener());
+    }
+    if (message.waiting === "question" || message.waiting === "banner" || message.waiting === "nothing") {
+      const place = message.waiting;
+      waitingListeners.forEach((listener) => listener(place));
+    }
+    if (typeof message.app_menu === "string" && typeof message.n === "number") {
+      endHandOver(message.n, message.app_menu === "now");
+    }
+    if (message.quit === "refused" || message.quit === "kept") {
+      const said = { word: message.quit, by: message.by as QuitSender, appId: typeof message.id === "string" ? message.id : undefined } as const;
+      quitListeners.forEach((listener) => listener(said));
     }
     if (message.end === "refused") {
       endRefusedListeners.forEach((listener) => listener());
@@ -759,6 +946,9 @@ function openFeed(): void {
     if ("area" in message) {
       publishArea(areaOf(message.area));
     }
+    if (typeof message.wakes === "number") {
+      publishWakes(message.wakes);
+    }
     if ("desktops" in message) {
       publishDesktops(desktopsOf(message.desktops));
       // (Beside it, and left out for a person with one way to type.)
@@ -768,6 +958,8 @@ function openFeed(): void {
       launcherListeners.forEach((listener) => listener("wanted"));
     } else if (message.launcher === "opened" || message.launcher === "closed") {
       opensLauncherOnPress = message.launcherOnPress === true;
+      // (Before "opened": what is shown then.)
+      publishLauncherView(message.launcherView, message.launcherViews);
       publishLauncher(message.launcher, typeof message.launcherOpenings === "number" ? message.launcherOpenings : undefined);
     }
   };
@@ -785,6 +977,8 @@ function openFeed(): void {
   socket.on("close", () => {
     log("[shell-feed] the compositor's feed ended: nothing of it is shown");
     publishFocus(undefined);
+    publishFront(undefined);
+    [...handOvers.keys()].forEach((n) => endHandOver(n, false));
     publishCapsLock(undefined);
     publishArea(undefined);
     publishDesktops(undefined);
@@ -799,6 +993,7 @@ function openFeed(): void {
     publishApps(undefined, "");
     publishWindows(undefined);
     publishQuestion(undefined);
+    publishMemory(undefined);
   });
 }
 
@@ -811,6 +1006,31 @@ export function watchFocus(listener: (app: FocusedApp | undefined) => void): { r
   openFeed();
   focusListeners.add(listener);
   return { now: focus, stop: () => focusListeners.delete(listener) };
+}
+
+/** The window in front and where its menus are (undefined: none is, or the compositor does not say), and each
+ *  change of it; returns the way to stop. For @rouge-kit/shell-app-menus. */
+export function watchFrontWindow(listener: (front: FrontWindow | undefined) => void): { readonly now: FrontWindow | undefined; readonly stop: () => void } {
+  openFeed();
+  frontListeners.add(listener);
+  return { now: front, stop: () => frontListeners.delete(listener) };
+}
+
+/** Hands over to a window (`FrontWindow.window`), for an item of its menus that the person chose with a press on
+ *  this program: what is open of this program goes, and the window has the keyboard. Whether the item may run in
+ *  it now: only in the window that is in front, once a press, and only if it is so within a second. */
+export function handOverTo(window: number): Promise<boolean> {
+  // (To a compositor that told of no such window it is no word, and it would hear nothing more.)
+  if (front === undefined || !Number.isSafeInteger(window) || window < 0) {
+    return Promise.resolve(false);
+  }
+  const n = ++lastHandOver;
+  return new Promise((resolve) => {
+    handOvers.set(n, resolve);
+    if (!sayBack("an item of an app's menus could not be told", { app_menu: "press", window, n })) {
+      endHandOver(n, false);
+    }
+  });
 }
 
 /** Caps Lock now (undefined: not known), and each change of it; returns the way to stop. */
@@ -839,6 +1059,15 @@ export function sayLevel({ kind, level, isMuted }: SystemLevel): void {
   }
 }
 
+/** Each press of the key that goes to what waits, Control-Command-N (an event, not a state): put the
+ *  focus on the first control there, or show where notifications stay. Not told as the key gives the
+ *  keyboard back. Returns the way to stop. */
+export function watchWaitingKey(listener: (place: WaitingPlace) => void): () => void {
+  openFeed();
+  waitingListeners.add(listener);
+  return () => waitingListeners.delete(listener);
+}
+
 /** How the launcher's panel stands (undefined: the compositor does not show one), and each thing that
  *  becomes of it, in order; returns the way to stop. */
 export function watchLauncher(listener: (event: LauncherEvent) => void): { readonly now: LauncherState | undefined; readonly stop: () => void } {
@@ -859,6 +1088,28 @@ export function launcherOpening(): number | undefined {
 export function openLauncher(): void {
   if (opensLauncherOnPress) {
     sayBack("the launcher could not be opened", { launcher: "open" });
+  }
+}
+
+/** What the launcher's panel is to show (undefined: the compositor knows of one view only), and each change of
+ *  it, which can come before the panel is shown; returns the way to stop. */
+export function watchLauncherView(listener: (told: ToldLauncherView) => void): { readonly now: ToldLauncherView | undefined; readonly stop: () => void } {
+  openFeed();
+  launcherViewListeners.add(listener);
+  return { now: launcherView, stop: () => launcherViewListeners.delete(listener) };
+}
+
+/** The panel's picture of what it was told with this `number` is with the compositor, which may have the panel
+ *  wait for it, off the screen. */
+export function sayLauncherDrawn(number: number): void {
+  sayBack("what the launcher has drawn could not be told", { launcher: "drawn", n: number });
+}
+
+/** Has the panel show this, for a press of the person's on this program, each good for one. It opens if it is
+ *  not there. `watchLauncherView` says when it is so. */
+export function goToLauncherView(view: LauncherView): void {
+  if (launcherView !== undefined) {
+    sayBack("the launcher could not be turned", { launcher: "open", view });
   }
 }
 
@@ -892,6 +1143,42 @@ export function endProgram(program: number): void {
   sayBack("a program could not be ended", { apps: "end", program });
 }
 
+/** The longest line that the compositor hears, in bytes (feed.rs, `HEARD_MAX`). At a longer one it
+ *  hears nothing more of this program. */
+const HEARD_MAX = 512;
+/** The most apps that the compositor takes in one order (apps.rs, `QUIT`). */
+const QUIT_MOST = 64;
+
+/** What gives an order to quit: each has one of its own that stands. */
+export type QuitSender = "disk" | "dock";
+
+/** Has the compositor ask every window of these apps to close, at a press of the person's on this
+ *  program; with none, takes that order back. An app's unsaved question comes forward by itself.
+ *  Returns the apps of the order: those that fit in one line, as one press is one order. */
+export function quitApps(by: QuitSender, ids: readonly string[]): readonly string[] {
+  const sent = [...ids];
+  while (sent.length > QUIT_MOST || Buffer.byteLength(JSON.stringify({ apps: "quit", by, ids: sent })) > HEARD_MAX) {
+    sent.pop();
+  }
+  sayBack("the apps could not be asked to quit", { apps: "quit", by, ids: sent });
+  return sent;
+}
+
+/** What the compositor says of an order of `by`: it was not taken, or a window of the app `appId` stays
+ *  (its question was answered with no, or it did not close). */
+export interface QuitSaid {
+  readonly by: QuitSender;
+  readonly word: "refused" | "kept";
+  readonly appId: string | undefined;
+}
+
+/** Each of those lines; returns the way to stop. */
+export function watchQuit(listener: (said: QuitSaid) => void): () => void {
+  openFeed();
+  quitListeners.add(listener);
+  return () => quitListeners.delete(listener);
+}
+
 /** The person's windows, the one used last first (undefined: the compositor does not say, as behind the
  *  lock), and each change of them; returns the way to stop. */
 export function watchWindows(listener: (windows: readonly ToldWindow[] | undefined) => void): { readonly now: readonly ToldWindow[] | undefined; readonly stop: () => void } {
@@ -903,11 +1190,22 @@ export function watchWindows(listener: (windows: readonly ToldWindow[] | undefin
 /** Has a window come forward with the keyboard, and its desktop with it (`ToldWindow.window`), minimized
  *  or not: for a press of the person's on this program, each good for one. */
 export function bringWindow(window: number): void {
-  // (Anything else is no word to the compositor, which would hear nothing more of this program.)
-  if (toldWindows !== undefined && Number.isSafeInteger(window) && window >= 0) {
+  if (isWindowNumber(window)) {
     sayBack("a window could not be brought forward", { bring: window });
   }
 }
+
+/** Has a window come forward too, and the pointer move it with no button held: until a press or Return
+ *  puts it down, or Escape puts it back. Its app need not answer. By the same rules, and not for a window
+ *  that is minimized or full screen. */
+export function moveWindow(window: number): void {
+  if (isWindowNumber(window)) {
+    sayBack("a window could not be moved", { move: window });
+  }
+}
+
+/** Anything else is no word to the compositor, which would hear nothing more of this program. */
+const isWindowNumber = (window: number): boolean => toldWindows !== undefined && Number.isSafeInteger(window) && window >= 0;
 
 /** Has a dock that hides shown for a moment: there is something in it to be seen now. It is heard once in
  *  10 seconds, and not while a window covers the screen; for a dock that does not hide it is nothing. */
@@ -918,16 +1216,18 @@ export function showDock(): void {
 }
 
 /** One line to the compositor. Beside the socket that reads: a compositor that hears nothing refuses it
- *  here, and the feed goes on. `failed`: what is logged then. */
-function sayBack(failed: string, line: object): void {
+ *  here, and the feed goes on. `failed`: what is logged then. Whether it was sent. */
+function sayBack(failed: string, line: object): boolean {
   const fd = shellFeed();
   if (fd === undefined) {
-    return;
+    return false;
   }
   try {
     writeSync(fd, `${JSON.stringify(line)}\n`);
+    return true;
   } catch (e) {
     log(`[shell-feed] ${failed}: ${(e as Error).message}`);
+    return false;
   }
 }
 
@@ -1093,6 +1393,22 @@ export function watchLocked(listener: (isLocked: boolean) => void): { readonly n
   return { now: shellFeed() === undefined ? false : locked, stop: () => lockedListeners.delete(listener) };
 }
 
+/** Calls `listener` each time the computer wakes, or its sleep was called off; returns the way to stop. For
+ *  what shows the time of day, as a timer stands still in a sleep: `lookAtClock` (@rouge-kit/system). */
+export function watchWakes(listener: () => void): () => void {
+  openFeed();
+  wakeListeners.add(listener);
+  return () => wakeListeners.delete(listener);
+}
+
+/** Whether another person's session is in front of this one (undefined: not said yet), and each change
+ *  of it; returns the way to stop. Only the program with the system keys is told. */
+export function watchBehind(listener: (isBehind: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  behindListeners.add(listener);
+  return { now: shellFeed() === undefined ? false : behind, stop: () => behindListeners.delete(listener) };
+}
+
 /** Whether an order to lock is taken now: a password can be checked, and this program is the one
  *  whose file says `may_lock` (undefined: not said yet); and each change of it. Returns the way to
  *  stop. Without a feed there is no lock. */
@@ -1213,7 +1529,7 @@ export function askForDesktop(desktop: number): void {
 /** Asks for one of the ways of typing that the compositor told. What is on comes to `watchTyping`. */
 export function askForTyping(method: TypingMethod): void {
   if (typing !== undefined) {
-    sayOfArea({ method: "typing" in method ? { typing: method.typing } : { layout: method.layout } });
+    sayOfArea({ method: "typing" in method ? { typing: method.typing } : { layout: method.layout, variant: method.variant } });
   }
 }
 
@@ -1243,6 +1559,55 @@ export function sayOfQuestion(line: QuestionLine): boolean {
     return true;
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of the question: ${(e as Error).message}`);
+    return false;
+  }
+}
+
+/** What is paused now because memory ran out (undefined: nothing is), and each change of it; returns
+ *  the way to stop. */
+export function watchPausedMemory(listener: (paused: PausedMemory | undefined) => void): { readonly now: PausedMemory | undefined; readonly stop: () => void } {
+  openFeed();
+  memoryListeners.add(listener);
+  return { now: pausedMemory, stop: () => memoryListeners.delete(listener) };
+}
+
+/** Hears that an order was not taken; returns the way to stop. */
+export function onMemoryOrderRefused(listener: () => void): () => void {
+  memoryRefusedListeners.add(listener);
+  return () => memoryRefusedListeners.delete(listener);
+}
+
+/** The picture of the state `number` is with the compositor. */
+export function sayMemoryDrawn(number: number): void {
+  sayOfMemory({ memory: "drawn", n: number });
+}
+
+/** Orders those units to end, or everything to go on, for the press that is under way. Of more units
+ *  than one line has room for, the first ones: the others stay listed. Nothing is said while nothing is
+ *  paused: a compositor without these words ends what it hears from the program at a line it does not
+ *  know. Returns whether the line was written. */
+export function orderOfMemory(order: { readonly end: readonly string[] } | "goOn"): boolean {
+  if (order === "goOn") {
+    return sayOfMemory({ memory: "goOn" });
+  }
+  let line = { memory: "end", ids: order.end };
+  while (Buffer.byteLength(JSON.stringify(line)) > MOST_SAID) {
+    line = { ...line, ids: line.ids.slice(0, -1) };
+  }
+  return sayOfMemory(line);
+}
+
+/** Says a line about what is paused, while something is. Returns whether it was written. */
+function sayOfMemory(line: object): boolean {
+  const fd = shellFeed();
+  if (fd === undefined || pausedMemory === undefined) {
+    return false;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+    return true;
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of the memory: ${(e as Error).message}`);
     return false;
   }
 }

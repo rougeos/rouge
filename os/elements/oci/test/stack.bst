@@ -17,6 +17,8 @@ depends:
 - test/install.bst
 - test/sleep-evidence.bst
 - test/memory-tests.bst
+# A made-up sound card, for integrity G24 (task T2477).
+- test/sound-card.bst
 # Virtual Bluetooth controllers, to pair with (task T896).
 - test/btvirt.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).
@@ -67,6 +69,10 @@ depends:
 # The questions about it, and the starts that wait for them (the same task):
 # TEST/dev image only until the desktop draws them (os/files/product-absent).
 - services/permissions/permissions.bst
+# The microphone stays shut until the person said yes to an app (task T2299),
+# with those two: TEST/dev image only until the sound server's next version
+# (os/files/product-absent).
+- rouge/microphone.bst
 # The computer's networks for the person at the screen (task T898), with what
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).
@@ -104,7 +110,8 @@ depends:
 - kit/lock.bst
 # The framework's helper for system values, kit-system (task T571, D228),
 # beside the native module: what an app reads the battery and the sound
-# output through. dev/TEST image only, with the framework.
+# output through; and rouge-menus (T2454), the desktop's reader of the apps'
+# menus. dev/TEST image only, with the framework.
 - kit/system.bst
 # The picture helper (task T675, os/docs/picture-helper.md): how the
 # framework, Files and Quick Look get the pixels of a picture or a PDF page
@@ -142,6 +149,8 @@ depends:
 # service, rouge-signin.
 - test/session.bst
 - test/setup-standin.bst
+# The stick's screens until Kit's program is there (T2512).
+- test/installer-screen-standin.bst
 
 (?):
 # Nvidia's driver, as in rouge-nvidia, for the lab's machine (spec 28

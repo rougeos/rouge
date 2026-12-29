@@ -45,8 +45,9 @@
 # makes itself (no unit sets StateDirectory for it; T426, G19). Its
 # Cargo.lock vendors the same crates as 54089050's, with Smithay seven
 # commits on (ffdc374; T796, T683), and zbus with what it needs, for what the
-# login service says and is told (T426, T1552). One crate of ours comes by path from
-# outside its folder: the glide after a flick (desktop/touchpad/glide, T755).
+# login service says and is told (T426, T1552). Two crates come by path and are not
+# vendored: the glide after a flick (desktop/touchpad/glide, T755), which is ours, and
+# wayland-backend with a change of ours (crates/wayland-backend, T109).
 #
 # Sources: desktop/compositor/ lives outside os/, which is all that
 # os/tools/bst sees, so the element takes our repository at a pinned commit
@@ -70,10 +71,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: a9c965b0422a0284e0ef98885ebad8d110f6de03
+  ref: 74d797e860d0b53aa476fece59344bebe2e9fcc2
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
-  ref: dd85e27a63654478a46a77ecf6780bfb9fa50cfab813066d7053a2b110d3be7a
+  ref: 512591319f207328b3221a2ed6d2fa17b9f940c0bc67c1f3ff19cfbb8759c05c
 
 # As test/anvil.bst, without its patch tool.
 variables:

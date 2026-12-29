@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T08:57Z
-blocked: Waiting on the owner’s choice in OS T1910 and an image check in T1071. D545 remains the starting point until the owner answers.
+updated: 2026-12-29T03:41Z
+blocked: On an image with T2297, compare a normal Save and reopen in gedit with an editor that asks Files to save through the system dialog. The second case needs T659 and T1701. Compare actual file contents after relaunch.
 parent: T659
 ---
 
@@ -96,3 +96,8 @@ Lean: 1
 - 2026-12-27T05:22Z blocked: Waiting on the owner’s choice in OS T1910 and an image check in T1071. D545 remains the starting point until the owner answers.
 - 2026-12-27T08:57Z I checked the tenth OS merge, cea48e6ac. The launcher now tells apps with access to the person’s full user folder where Downloads is. In T1958 a file saved there survived. A browser on the test computer still needs to repeat that save and close.
   - T1138 lets LibreOffice use the extra name it needs to start. The headless test passed on Linux. Verify a window on the published image. Neither change settles how to handle writes in temporary Home.
+- 2026-12-29T03:37Z unblocked
+- 2026-12-29T03:37Z The owner chose a separate Home on disk for every app in T1910. D448 supersedes the earlier refusal in D545. T1071 and T2297 are complete. Checking the image evidence for exit, relaunch and an app that requests the system dialog.
+- 2026-12-29T03:41Z T2297 landed in c679471ad3. I read F29 in x86_64 image run 52346729081, job 161947034730. The first launch lacked the document, Save exited normally and the next launch read the original contents. The disk and snapshot held them too. This row passed even though the job failed elsewhere.
+  - The older arm64 trial in T1071 showed gedit keeping a document through reinstall with retained data. Text Editor kept a draft when the system dialog was unavailable. The successful portal comparison in T935 ran on stock Flatpak outside our image. Neither result demonstrates Save through Files on the installed desktop.
+- 2026-12-29T03:41Z blocked: On an image with T2297, compare a normal Save and reopen in gedit with an editor that asks Files to save through the system dialog. The second case needs T659 and T1701. Compare actual file contents after relaunch.

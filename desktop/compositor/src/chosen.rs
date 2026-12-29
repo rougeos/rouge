@@ -48,7 +48,7 @@ use crate::{
     shortcut_key,
     state::Comp,
     test_hooks::{self, Hook},
-    wallpaper::{Wallpaper, mean, over_gradient},
+    wallpaper::{Coarse, Wallpaper, mean, over_gradient},
 };
 
 const NAME: &str = "wallpaper.json";
@@ -87,8 +87,9 @@ pub struct Loaded {
     pub px: Size<i32, Physical>,
     pub size: (i32, i32),
     pub pixels: Vec<u8>,
-    /// Its mean (wallpaper.rs).
+    /// Its mean, and its colors by place (wallpaper.rs).
     pub color: [u8; 3],
+    pub coarse: Coarse,
     took: Duration,
 }
 
@@ -211,7 +212,7 @@ fn serve(folder: &Path, helper: &Path, asks: mpsc::Receiver<Ask>, turn: &AtomicU
             pixels
         });
         let made = match pixels {
-            Ok(pixels) => Ok(Loaded { color: mean(&pixels), name: ask.name, px: ask.px, size, pixels, took: from.elapsed() }),
+            Ok(pixels) => Ok(Loaded { color: mean(&pixels), coarse: Coarse::of(&pixels, (size.0 as usize, size.1 as usize)), name: ask.name, px: ask.px, size, pixels, took: from.elapsed() }),
             Err(why) => {
                 // A copy goes when another is chosen, which the loop hears a moment later: it is given that.
                 let is_replaced = ask.name.is_some() && named(&folder.join(NAME)).is_some_and(|name| name != ask.name);
@@ -514,7 +515,8 @@ impl Comp {
     fn wallpaper_color(&mut self) {
         let main = self.pass_size(self.main_screen()).unwrap_or_default();
         self.wallpaper.color = self.wallpaper.color_at(main);
-        self.set_tint(self.wallpaper.color);
+        // (Another picture, though its mean be the same.)
+        self.set_tint_anew(self.wallpaper.color);
     }
 
     /// The picture under way does not come.

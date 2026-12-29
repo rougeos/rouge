@@ -32,7 +32,14 @@ def step(hc, renderer, target, work):
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(sock)
     listener.listen(1)
-    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "XDG_DATA_HOME": os.path.join(rt, "data")}
+    # The list in a folder of its own: that of the person who runs this is read while the step runs, and would take its
+    # place.
+    config = os.path.join(rt, "config")
+    os.mkdir(config, 0o700)
+    with open(os.path.join(config, "keyboard.json"), "w") as f:
+        json.dump({"methods": [{"typing": "pinyin"}]}, f)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "ROUGE_SHORTCUT_KEY_FOLDER": config,
+           "XDG_DATA_HOME": os.path.join(rt, "data")}
     with hc.lock_with(renderer, target, rt, "wayland-word-list", "right", env, pieces={"words": f"command = {probe} --connect {sock}\nfeed = yes\nwords = {NS}\n"}) as c:
         ctl, other = c.ctl, c.menu
         piece = hc.ShellProbe(listener)
@@ -98,7 +105,7 @@ def step(hc, renderer, target, work):
         path = os.path.join(rt, "libgdk-3.so.0")
         with open(path, "wb") as f:
             f.write(b"x" * 4096)
-        method(list=["pinyin"])
+        assert until(lambda: method()["added"]), "the list is not taken"
         a = hc.Probe(target, dict(c.cenv, PROBE_MAPS=path))
         a("toplevel 300 200 3355aa")
         a("t new 1")

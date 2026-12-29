@@ -25,11 +25,13 @@ text = [
     "os/accounts/LICENSE",
     "os/picture-helper/LICENSE",
     "os/memory-guard/LICENSE",
+    "os/disk-views/LICENSE",
     "os/metadata-room/LICENSE",
     "os/person-net/LICENSE",
     "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
+    "os/services/cable-write/LICENSE",
     "os/services/disks/LICENSE",
     "os/services/bluetooth/LICENSE",
     "os/services/environments/LICENSE",
@@ -179,6 +181,13 @@ keeper = "kit"
 text = ["desktop/compositor/protocols/xdg-session-management-v1.xml"]
 
 [[notice]]
+name = "wayland-backend, as changed"
+license = "MIT"
+used = "inside the compositor"
+keeper = "kit"
+text = ["desktop/compositor/crates/wayland-backend/LICENSE.txt", "desktop/compositor/crates/wayland-backend/NOTICE"]
+
+[[notice]]
 name = "Code taken from Smithay's examples"
 license = "MIT"
 used = "inside the compositor"
@@ -293,12 +302,38 @@ text = ["os/files/bootc/patches/NOTICE"]
 elsewhere = "/usr/share/licenses/rouge/bootc on the image"
 
 [[notice]]
+name = "WirePlumber, with our patch"
+license = "MIT"
+used = "sound"
+keeper = "os"
+text = ["os/files/sound/patches/NOTICE"]
+elsewhere = "/usr/share/licenses/freedesktop-sdk/wireplumber on the image"
+
+[[notice]]
 name = "Flatpak, with our patches"
 license = "LGPL-2.1-or-later"
 used = "apps"
 keeper = "os"
 text = ["os/patches/flatpak/NOTICE", "os/patches/flatpak/COPYING"]
 elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
+decision = "D423"
+
+[[notice]]
+name = "xdg-desktop-portal, with our patch"
+license = "LGPL-2.1-or-later"
+used = "what apps in a sandbox may ask of the desktop"
+keeper = "os"
+text = ["os/patches/xdg-desktop-portal/NOTICE", "os/patches/xdg-desktop-portal/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/xdg-desktop-portal on the image"
+decision = "D423"
+
+[[notice]]
+name = "systemd-boot, with our patch"
+license = "LGPL-2.1-or-later"
+used = "starting the computer"
+keeper = "os"
+text = ["os/patches/systemd/NOTICE"]
+elsewhere = "/usr/share/licenses/rouge/start-up-loader on the image"
 decision = "D423"
 
 [[notice]]
@@ -453,6 +488,11 @@ keeper = "apps"
 
 [[packages]]
 lock = "os/accounts/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/disk-views/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -640,3 +680,8 @@ keeper = "kit"
 lock = "web/dev/preview-app/package-lock.json"
 ships = false
 keeper = "kit"
+
+[[packages]]
+lock = "os/who/Cargo.lock"
+ships = true
+keeper = "os"

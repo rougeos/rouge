@@ -6,6 +6,8 @@
 //!   the windows, whoever came first, and also after one has ended and started again.
 //! - **On one level** it says too which is drawn over the other: the one nearer to the windows. The dock has
 //!   its place in that order also while it hides and keeps no room (hiding.rs).
+//! - **The question** about the paused apps (`memory` in its piece's file, paused.rs) is over all others of
+//!   its level, whichever was shown later.
 //! - **The windows** learn nothing of it. What is left for them is the same sum in any order.
 
 use smithay::{
@@ -24,6 +26,12 @@ fn piece(l: &LayerSurface, shell: &[ShellProc]) -> Option<usize> {
     let i = l.wl_surface().client()?.get_data::<ClientState>()?.shell?;
     let is_dock = shell.get(i).is_some_and(|p| p.dock.as_deref() == Some(l.namespace()));
     (is_dock || matches!(l.cached_state().exclusive_zone, ExclusiveZone::Exclusive(_))).then_some(i)
+}
+
+/// Whether a surface is the question's about the paused apps.
+fn is_over_all(l: &LayerSurface, shell: &[ShellProc]) -> bool {
+    let of = l.wl_surface().client().and_then(|c| c.get_data::<ClientState>()?.shell);
+    of.and_then(|i| shell.get(i)).is_some_and(|p| p.memory.as_deref() == Some(l.namespace()))
 }
 
 /// The order for these to be in, from the edge on: each goes before the first of a piece with a smaller number.
@@ -47,11 +55,16 @@ fn swap_configured(l: &LayerSurface, is: bool) -> bool {
 
 /// Bring the map into that order. Called before it is laid out, when what a surface asks for may have changed.
 pub fn settle(map: &mut LayerMap, shell: &[ShellProc]) {
-    if map.layers().filter_map(|l| piece(l, shell)).is_sorted_by(|a, b| a >= b) {
+    let over = map.layers().position(|l| is_over_all(l, shell));
+    if map.layers().filter_map(|l| piece(l, shell)).is_sorted_by(|a, b| a >= b) && over.is_none_or(|at| at + 1 == map.len()) {
         return;
     }
     let layers: Vec<LayerSurface> = map.layers().cloned().collect();
-    let order = settled(&layers.iter().map(|l| piece(l, shell)).collect::<Vec<_>>());
+    let mut order = settled(&layers.iter().map(|l| piece(l, shell)).collect::<Vec<_>>());
+    if let Some(over) = over {
+        order.retain(|i| *i != over);
+        order.push(over);
+    }
     let same = order.iter().enumerate().take_while(|(at, i)| at == *i).count();
     // The map can only be taken from and added to, and lays itself out each time. The sizes on the way are told
     // to nobody: the library tells none to a surface that waits for its first configure, as each now seems to.
@@ -70,7 +83,7 @@ pub fn settle(map: &mut LayerMap, shell: &[ShellProc]) {
             l.layer_surface().send_pending_configure();
         }
     }
-    tracing::debug!("the room at the edges is in the order of the pieces again");
+    tracing::debug!("the layer surfaces are in the order of the pieces again");
 }
 
 #[cfg(test)]

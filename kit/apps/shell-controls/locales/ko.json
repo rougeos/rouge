@@ -318,7 +318,7 @@
         "src/bluetoothTile.tsx:48",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
-        "src/soundTile.tsx:38"
+        "src/soundTile.tsx:37"
       ],
       "state": "draft",
       "translation": "켬"
@@ -342,7 +342,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:95"
+        "src/controlColumn.tsx:111"
       ],
       "state": "draft",
       "translation": "제어 및 알림"
@@ -350,7 +350,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:96"
+        "src/controlColumn.tsx:119"
       ],
       "state": "draft",
       "translation": "빠른 제어"
@@ -435,7 +435,7 @@
     "_RvKRCPr": {
       "source": "Unnamed Device",
       "where": [
-        "src/soundMenu.ts:13"
+        "src/soundMenu.ts:14"
       ],
       "state": "draft",
       "translation": "이름 없는 기기"
@@ -443,7 +443,7 @@
     "DqbwqcA7": {
       "source": "Sound Status Not Available",
       "where": [
-        "src/soundMenu.ts:27"
+        "src/soundMenu.ts:28"
       ],
       "state": "draft",
       "translation": "사운드 상태를 사용할 수 없음"
@@ -451,7 +451,7 @@
     "WRO4DJbk": {
       "source": "Couldn’t Switch to {$name}",
       "where": [
-        "src/soundMenu.ts:32"
+        "src/soundMenu.ts:33"
       ],
       "state": "draft",
       "translation": "{$name}(으)로 전환할 수 없음"
@@ -459,8 +459,8 @@
     "fx5vX_gZ": {
       "source": "Sound",
       "where": [
-        "src/soundMenu.ts:35",
-        "src/soundTile.tsx:42"
+        "src/soundMenu.ts:36",
+        "src/soundTile.tsx:41"
       ],
       "state": "draft",
       "translation": "사운드"
@@ -468,7 +468,7 @@
     "idNgGApC": {
       "source": "No Volume Control",
       "where": [
-        "src/soundMenu.ts:36"
+        "src/soundMenu.ts:37"
       ],
       "state": "draft",
       "translation": "음량 조절 불가"
@@ -476,7 +476,7 @@
     "_cF7Rs7l": {
       "source": "Volume",
       "where": [
-        "src/soundMenu.ts:36",
+        "src/soundMenu.ts:37",
         "src/volumeBar.tsx:34"
       ],
       "state": "draft",
@@ -485,7 +485,7 @@
     "gh06VDcP": {
       "source": "Output",
       "where": [
-        "src/soundMenu.ts:39"
+        "src/soundMenu.ts:40"
       ],
       "state": "draft",
       "translation": "출력"
@@ -493,7 +493,7 @@
     "QjCdtikl": {
       "source": "No Output Devices",
       "where": [
-        "src/soundMenu.ts:39"
+        "src/soundMenu.ts:40"
       ],
       "state": "draft",
       "translation": "출력 기기 없음"
@@ -501,7 +501,7 @@
     "XU5AOgQ5": {
       "source": "Input",
       "where": [
-        "src/soundMenu.ts:41"
+        "src/soundMenu.ts:42"
       ],
       "state": "draft",
       "translation": "입력"
@@ -509,7 +509,7 @@
     "bBMVPw0Y": {
       "source": "No Input Devices",
       "where": [
-        "src/soundMenu.ts:41"
+        "src/soundMenu.ts:42"
       ],
       "state": "draft",
       "translation": "입력 기기 없음"
@@ -517,7 +517,7 @@
     "VHwky7LX": {
       "source": "Sound Settings…",
       "where": [
-        "src/soundMenu.ts:42"
+        "src/soundMenu.ts:43"
       ],
       "state": "draft",
       "translation": "사운드 설정…"
@@ -541,7 +541,7 @@
     "4ooABID9": {
       "source": "Sound Options",
       "where": [
-        "src/soundTile.tsx:46"
+        "src/soundTile.tsx:45"
       ],
       "state": "draft",
       "translation": "사운드 옵션"
@@ -607,7 +607,7 @@
     "uEEHCrcM": {
       "source": "The password is wrong.",
       "where": [
-        "src/wifiPassword.tsx:70"
+        "src/wifiPassword.tsx:80"
       ],
       "state": "draft",
       "translation": "암호가 잘못되었습니다."
@@ -615,15 +615,15 @@
     "mTcxW54f": {
       "source": "Enter the password.",
       "where": [
-        "src/wifiPassword.tsx:70"
+        "src/wifiPassword.tsx:80"
       ],
       "state": "draft",
-      "translation": "암호를 입력하세요."
+      "translation": "암호를 입력하십시오."
     },
     "3c5NVJp3": {
       "source": "Wi-Fi Password",
       "where": [
-        "src/wifiPassword.tsx:73"
+        "src/wifiPassword.tsx:83"
       ],
       "state": "draft",
       "translation": "Wi-Fi 암호"
@@ -631,7 +631,7 @@
     "xHbgoN6o": {
       "source": "Password for “{$name}”",
       "where": [
-        "src/wifiPassword.tsx:75"
+        "src/wifiPassword.tsx:85"
       ],
       "state": "draft",
       "translation": "“{$name}” 암호"
@@ -639,8 +639,8 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/wifiPassword.tsx:77",
-        "src/wifiPassword.tsx:79"
+        "src/wifiPassword.tsx:87",
+        "src/wifiPassword.tsx:89"
       ],
       "state": "draft",
       "translation": "암호"
@@ -648,8 +648,8 @@
     "sqa3-Ipz": {
       "source": "Show Password",
       "where": [
-        "src/wifiPassword.tsx:88",
-        "src/wifiPassword.tsx:89"
+        "src/wifiPassword.tsx:98",
+        "src/wifiPassword.tsx:99"
       ],
       "state": "draft",
       "translation": "암호 보기"
@@ -657,7 +657,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/wifiPassword.tsx:92"
+        "src/wifiPassword.tsx:102"
       ],
       "state": "draft",
       "translation": "취소"
@@ -665,7 +665,7 @@
     "t8Lc2Xqq": {
       "source": "Joining…",
       "where": [
-        "src/wifiPassword.tsx:93"
+        "src/wifiPassword.tsx:103"
       ],
       "state": "draft",
       "translation": "연결 중…"
@@ -673,7 +673,7 @@
     "0wdd7XGK": {
       "source": "Join",
       "where": [
-        "src/wifiPassword.tsx:93"
+        "src/wifiPassword.tsx:103"
       ],
       "state": "draft",
       "translation": "연결"

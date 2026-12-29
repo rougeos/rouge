@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T00:06Z
+updated: 2026-12-29T03:19Z
 parent: T1308
 ---
 
@@ -21,7 +21,7 @@ Today an app that does not read is disconnected once a small buffer is full, and
 
 - [x] At once, and useful without the rest: the buffer for each app is larger, so that an app which hangs for a moment is not lost
 - [x] While apps are paused the compositor sends them nothing, waits for none of them, keeps their last picture, and does not call them hung
-- [ ] The dialog takes pointer and keyboard in the frame in which the pause is told; it lists apps and environments by name with their memory, another person's as one line, with End and Go On, and never answers for the person
+- [x] The dialog takes pointer and keyboard in the frame in which the pause is told; it lists apps and environments by name with their memory, another person's as one line, with End and Go On, and never answers for the person
 - [x] After going on every app gets the present state (size, focus, screens) and is still there
 
 ## Log
@@ -84,3 +84,9 @@ Today an app that does not read is disconnected once a small buffer is full, and
   - Item 3 is the question itself (T2487).
 - 2026-12-29T00:06Z The guard's line held through 1,500 quick rounds of pauses and their end, on both renderers, pictures asked all the time (gh-52412527323, x86_64, 0c5e22a314).
   - Asked by T2487's agent, whose check saw it closed once in six runs, with no log kept. Not reproduced.
+- 2026-12-29T01:26Z The step paused no longer depends on when the desktop looks at the bar (kit/t1485-paused-check, db782167e3). It was red under load, by the check's own setting.
+  - Run 20261229-012215-e878: 18 of 18 green with pixman, six at a time, and once with gles. With a paused app that keeps the screen on, 6 of 6 red.
+- 2026-12-29T01:27Z The step `paused` was red under load on both processors, and the fault was the check's: its stand-in bar reads only when asked, and the desktop looked whether it had read after twice the time each time. It looks each second now: 18 of 18 with six at a time, and with the fault put back (a paused app keeps the screen on) 6 of 6 red. In the desktop's 68th build.
+- 2026-12-29T03:07Z Nothing is being done here now. The repair of the step paused is in the sixty-eighth joint branch (49efcaaa60, the same file as db782167e3), and waits for its landing. What is left is the trial with the real guard on the test PC.
+- 2026-12-29T03:08Z checked: At once, and useful without the rest: the buffer for each app is larger, so that an app which hangs for a moment is not lost
+- 2026-12-29T03:19Z checked: The dialog takes pointer and keyboard in the frame in which the pause is told; it lists apps and environments by name with their memory, another person's as one line, with End and Go On, and never answers for the person

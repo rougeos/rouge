@@ -18,7 +18,8 @@
 //!   drag W H RRGGBB DX DY [held]    a drag from the window with a new picture as its icon, on the
 //!                                   last press heard
 //!   icon W H RRGGBB DX DY [held]    that picture's next one
-//!   finish                          every held picture is filled and its fence signaled
+//!   finish [N]                      the first N held pictures, or all, are filled and their fences
+//!                                   signaled
 //!   keep                            a process of 5 seconds is left holding the node, so that the
 //!                                   fences stay unsignaled when this client is killed
 //!   acks off|on, ack                whether a configure is acknowledged as it comes; the last one
@@ -120,8 +121,9 @@ impl Client {
         surface.commit();
     }
 
-    fn finish(&mut self) {
-        for (mut db, fence, color) in std::mem::take(&mut self.held) {
+    /// The first `count` of the held pictures.
+    fn finish(&mut self, count: usize) {
+        for (mut db, fence, color) in self.held.drain(..count.min(self.held.len())).collect::<Vec<_>>() {
             self.fill(&mut db, color);
             // DRM_IOCTL_VGEM_FENCE_SIGNAL: the fence, no flags.
             let signal = [fence, 0];
@@ -275,7 +277,7 @@ fn main() {
                     }
                 }
             }
-            "finish" => c.finish(),
+            "finish" => c.finish(words.get(1).map_or(usize::MAX, |n| n.parse().expect("a number"))),
             "keep" => {
                 // SAFETY: the flag of a descriptor that is ours and open.
                 unsafe { libc::fcntl(c.card.0.as_raw_fd(), libc::F_SETFD, 0) };

@@ -90,8 +90,9 @@ class Start:
     """One start of the compositor on a card of its own, with all that was seen of it. Of use after
     the `with` block: `seen`, `said` (the service manager's lines) and `log`."""
 
-    def __init__(self, target, renderer, picture, lit=RIGHT, how="locked", args=(), is_in=True, **env):
+    def __init__(self, target, renderer, picture, lit=RIGHT, how="locked", args=(), is_in=True, has_manager=True, **env):
         self.target, self.renderer, self.picture, self.lit, self.how, self.args, self.is_in = target, renderer, picture, lit, how, args, is_in
+        self.has_manager = has_manager
         self.more, self.said, self.code = env, [], None
 
     def __enter__(self):
@@ -117,7 +118,7 @@ class Start:
             assert self.reader.stdout.readline() == "lit\n", "the screen cannot be lit or read"
         os.mkdir(path("bin"))
         with open(path("bin/systemctl"), "w") as f:
-            f.write("#!/bin/sh\nexit 0\n")
+            f.write(f"#!/bin/sh\nexit {0 if self.has_manager else 1}\n")
         os.chmod(path("bin/systemctl"), 0o755)
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         note.bind(path("notify"))
@@ -270,8 +271,25 @@ def setup(target, renderer, image, order):
     check(first is not None and first >= asked, f"{name}: the picture stood until its program drew ({said}; {((first or 0) - asked) * 1e3:.0f} ms after it was told to)")
     shown = next((what for what in c.shows() if what.startswith("other")), "nothing")
     check("#30a060" in shown, f"{name}: its first picture is there whole, not on its way in: {shown}")
+    ready = (c.at("READY=1") or 0) - c.began
+    check(1.9 < ready < 3, f"{name}: ready at the limit of 2 s all the same ({ready:.1f} s after the start)")
     commits = [t for t in c.since("commits") if t < asked]
     check(len(commits) == 2, f"{name}: and it was not drawn again and again meanwhile ({len(commits)} commits: a second buffer is always filled)")
+
+    # Its window comes at once, as on the stick that installs: ready as that is on the screen (T2522).
+    name = f"{renderer}, setup with a window"
+    with listener("program") as (s, path, _):
+        with Start(target, renderer, image, how="open", args=("--no-shell-folders", "--shell", f"{probe} --connect {path}")) as c:
+            program = hc.ShellProbe(s, 20)
+            said = program(f"toplevel {RIGHT[0]} {RIGHT[1]} 30a060 fullscreen")
+            c.has("READY=1")
+            time.sleep(0.5)
+        program.close()
+    is_ready_with_frame(c, name)
+    first = next((what for what in c.shows() if what != "picture"), "nothing")
+    check("#30a060" in first, f"{name}: that frame is its window: {first}")
+    why = [line[-90:] for line in c.log().splitlines() if "READY=1 " in line]
+    check(len(why) == 1 and "every shell process is in" in why[0], f"{name}: and that is why it is ready, not the bound: {why} ({said})")
 
     name = f"{renderer}, setup with nothing to show"
     with Start(target, renderer, image, how="open", args=("--no-shell-folders", "--shell", "sleep 600"), ROUGE_COMPOSITOR_TEST_SETUP_DRAWS_MS="3000") as c:
@@ -280,6 +298,22 @@ def setup(target, renderer, image, order):
         code = c.process.poll()
     check(ended and code == 1 and 2.9 < took < 5 and "no frame in 3 s" in c.log(), f"{name}: it ends by itself, and says why (status {code}, after {took:.1f} s)")
     check(set(c.shows()) == {"picture"}, f"{name}: and only the picture was seen: {c.shows()}")
+
+    # On the stick that installs nobody answers `systemctl --user` (T2512).
+    name = f"{renderer}, setup with no service manager of its own"
+    with listener("program") as (s, path, _):
+        with Start(target, renderer, image, how="open", has_manager=False, args=("--no-shell-folders", "--shell", f"{probe} --connect {path}")) as c:
+            program = hc.ShellProbe(s, 20)
+            said = program(order)
+            shown, ready = c.has("STATUS=shown 1"), c.has("READY=1")
+            runs = c.process.poll() is None
+        program.close()
+    check(shown and ready and runs and "the setup goes on with no service manager" in c.log(), f"{name}: it starts all the same, and says so in the log: {said}, shown {shown}, ready {ready}, runs {runs}")
+    name = f"{renderer}, a person's desktop with none"
+    with Start(target, renderer, image, has_manager=False, XDG_SESSION_CLASS="user") as c:
+        ended = hc.wait_for(lambda: c.process.poll() is not None, 10, 0.02)
+        code = c.process.poll()
+    check(ended and code == 1 and "systemctl --user set-environment" in c.log(), f"{name}: it ends, as its apps could not be started (status {code})")
 
 
 def drawn_by_program(target, renderer, image):

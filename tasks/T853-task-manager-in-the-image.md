@@ -1,11 +1,11 @@
 ---
 id: T853
 title: Task Manager in the image
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T05:25Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ It reads the processor and memory use of this account's running apps from the ke
 ## Done when
 
 - [x] Task Manager is among the image's apps, with its entry and its icon, in the desktop's pin that first has it
-- [ ] In the image, it shows a running installed app and an app of the image with figures that agree with the service manager's
+- [x] In the image, it shows a running installed app and an app of the image with figures that agree with the service manager's
 - [ ] It shows only the signed-in account's own apps, shown by a test with two people signed in
 
 ## Log
@@ -53,3 +53,10 @@ It reads the processor and memory use of this account's running apps from the ke
   - Item 2 is not ticked: the figures compared are of plain test units, not of an installed app or an app of the image.
 - 2026-12-28T22:51Z checked: Task Manager is among the image's apps, with its entry and its icon, in the desktop's pin that first has it
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). Task Manager starts from the launcher in the development image. Its figures are checked with the twenty-third.
+- 2026-12-29T02:46Z started
+- 2026-12-29T02:46Z On the test PC, with the twenty-second image: the Task Manager opens from the launcher and lists the running apps, of the image and of the store. Its memory figures are the service manager's less the files kept in memory: Firefox 381.6 MB for 383, Chromium 257.7 for 256 (its two parts together), Settings 73.4 for 73, Files 91.3 for 92. The service manager's own figure for Firefox, with the files, is 966 MB.
+  - Not looked at: two people signed in.
+- 2026-12-29T02:46Z checked: In the image, it shows a running installed app and an app of the image with figures that agree with the service manager's
+- 2026-12-29T05:01Z Quit and Force Quit are being switched on (T2544, the owner's wish of 28 December). The base needs nothing new for it.
+  - When a desktop version with it is in the image, the test gets three rows: Quit closes an app that has a helper, Force Quit ends one that does not answer, and another person's programs stay as they are.
+- 2026-12-29T05:25Z Apps has approved its half of Quit and Force Quit (T2544). The rows for the image wait for the desktop version that has it together with T1151.

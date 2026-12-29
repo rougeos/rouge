@@ -64,6 +64,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
 | `display` | a display's name (its connector's, `HDMI-A-1`); none | The display it is on; none: the main display. One that is not there gives the main display too, with a line, until it is. |
 | `isDisplayRequired` | default false | With `display`: while there is no display of that name the surface is not shown, with a line, and it is once there is. A display that was just connected can be named to an app before its own connection knows it. |
+| `isOpaque` | default false | The app's word that every pixel of the surface is covered by something opaque, from its first picture on and at all times. Nothing behind it is drawn then, and the display server may count on it (the lock does, T2220). Where it is not so, what is seen there is what was there before, not what is behind. Only the locked screen says it. |
 | `onClose` | a function | The display server took away a surface that was shown (its display went away), told once. The surface is hidden and its element stays: another `display`, or mounting it anew (another `key`), shows it again. |
 
 A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
@@ -240,12 +241,16 @@ export const Launcher: FC = () => (
 - **The corners are the element's own**, as no window's outline cuts them. The compositor draws
   continuous corners of one radius, of whole points and at most 32: `corner-continuous` with
   `rounded-*`. With other corners the whole surface keeps its opaque form, and one line says so.
+- **An element with an entrance or an exit** (`enter-*`, `exit-*`) has the blur as far as it is painted, in
+  each frame on the way: half faded in, it is half the plate over half of what is behind, sharp. Nothing is
+  to be written for it. Such an element may have any corners, and every marked element of its surface paints
+  its own background then, which the wallpaper does not tint.
 - **Its shadow is round it and never under it**, so it does not darken what shows through.
 - Nothing opaque of the surface's own may lie under it, as in a window. At most 16 elements of a surface
   are the material.
 - The inspect interface's `window` request has, in `material`, what was told of each surface that has
-  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `late`, whether the
-  compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
+  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `tint` (the opacity of 255 that
+  the blur follows, for parts that come and go), `late`, whether the compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
   one each time a surface is made.
 
 How it is asked, and what is the compositor's to paint, is in [protocol.md](protocol.md), "The window's
@@ -377,7 +382,9 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 not a state, so every one comes, in order, and a held level repeats from the compositor
 (`"repeat":true`). While a piece takes them, no app gets those keys. While the screen is locked its state
 line has `"levels":true` too, and it says what a key made of a level,
-`{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it.
+`{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it. While
+another person's session is in front the state line has `"behind":true` (`watchBehind`; T2489): the
+program pauses what plays then (`apps/shell/src/pauseMusicBehind.ts`).
 
 The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
 T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
@@ -385,6 +392,13 @@ T1516) has `"canLock"` in its state line: `true` while a person's order to lock 
 `{"lock":"now"}`. The order counts only when the person's last press went to that piece, and once for
 each press, so it is sent as the menu's line is chosen, not later. A screen reader's action is no such
 press yet. What is typed at the lock is never on the feed, and Caps Lock is told once the screen opens.
+
+The one piece that declares `showsAppMenus` (the launcher; `app_menus = yes` in its piece file, T741) has more in `focus`:
+the window's number, whether it is the app's only one, whose it is, and where its menus are. An item that the person chose
+is handed over first: `{"app_menu":"press","window":12,"n":5}`, with a press as the lock's order. The compositor
+answers `"now"` once that window has the keyboard and its app answers, and `"refused"` if another window is in front by
+then. In `@rouge-kit/shell-feed`: `watchFrontWindow`, `handOverTo`. A part takes the menus themselves from
+`@rouge-kit/shell-app-menus` (`readFrontMenus`; `watchAppMenuBar` and `openInAppMenu`; `chooseInAppMenu`), and what an app calls its items goes into no log.
 
 The one piece that declares `ordersSessionEnd` (the menu bar; `ends = yes`, T933) has `"canEnd":true`
 in its state line. Before a sign-out, a restart or a shutdown it says `{"end":"begins"}`, with a press
@@ -459,6 +473,12 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
 - Under another compositor nothing says `"closed"`, and nothing keeps the panel off the screen. So
   the app mounts it only once `now` is there, or a first event comes.
 - `openLauncher()` opens the panel for a press on a button of the program's own, the dock's (T780). The compositor takes the word once for a press, and only for one on a surface of this program.
+- The panel shows one of two (T741): the apps at Command-Space, or the list of shortcuts at Command-?. Which is the
+  compositor's to say, before the panel is on the screen and while it is: `watchLauncherView`. Away, it is always
+  the apps, drawn and ready. At the list's key the compositor waits until the app says that the list is drawn
+  (`sayLauncherDrawn`, once `surfacesHanded` has answered), 50 ms at the most. So the app draws the list in one go, with
+  the shortcuts of the app in front in it.
+- `goToLauncherView(view)` goes to the other one, for a press on the panel's own button. It counts as `openLauncher` does.
 - `askForLauncher(opening)` asks for the panel back, to say that an app started from it did not open.
   `opening` is what `launcherOpening()` gave as the app was started. The compositor shows the panel only
   for the last app started, while nobody has the keyboard for it and nothing was typed meanwhile
@@ -517,12 +537,23 @@ that declares `areaSurface` (below) is told of those of the bar's screen in its 
 says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
 several (`useDesktops`, apps/shell-menubar).
 
+## The computer woke
+
+The same state line has `"wakes":2` (T1866): how often the computer woke, or a sleep was called off, since the
+compositor started. A program's timers stand still while the computer sleeps, so one that is set to the next
+minute comes late by the time that was left of it. Anything that shows the time of day may use the count: it
+looks at the clock again when the count is another than before. The first count that a program reads is where it
+starts from, and no wake. The menu bar's clock does this with `watchWakes(lookAtClock)` (apps/shell-feed and
+`@rouge-kit/system`), which also has every listener of `onMinute` called, and the next minute worked out anew.
+
 ## How the person types
 
-For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) the same state
+For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) or a second
+keyboard layout (T2485) the same state
 line has `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`:
 the account's own layout, then their list, and which is on. The piece says `{"method":{"typing":"korean"}}` or
-`{"method":{"layout":"us"}}` for the one chosen in its menu. The menu bar's item shows it (`useTyping`,
+`{"method":{"layout":"us"}}` for the one chosen in its menu. A layout that is a variant has it beside its code,
+both ways: `{"layout":"ch","variant":"fr","name":"French (Switzerland)"}`. The menu bar's item shows it (`useTyping`,
 apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
 in front takes no text, or `"field"`, which may want a password. Everyone else's line has no `typing`.
 
@@ -592,10 +623,9 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   changes nothing, and a sentence says which key does it (`assistiveRefusal` on the card's surroundings).
   The sentence is said at each such request, with no limit of its own: whoever is on the accessibility bus
   can have a screen reader speak in any case. While the surface has not the keyboard (a question that
-  nobody asked for, and the notice) no key leads to it yet (T2431), and another sentence says that a click
-  answers it.
-- A question that comes without the keyboard is said once, "A question is waiting.", and no word of the app's
-  is in it. One that takes the keyboard is read as it does, and not said when it loses it later. One that
+  nobody asked for, and the notice) another sentence names the key that leads to it (below).
+- A question that comes without the keyboard is said once, "A question is waiting. Control-Command-N goes to
+  it.", and no word of the app's is in it. One that takes the keyboard is read as it does, and not said when it loses it later. One that
   comes back after the lock screen came without the keyboard, and is said.
 - All that the card and the notice say is their accessible description, a sentence each, since a screen
   reader leaves out texts of one or two words. First that the last answer was not saved, if so, and what
@@ -605,6 +635,45 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
 - In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
+
+## The question when memory runs out
+
+The piece that declares `memorySurface` (its piece file: `memory = <the app's id>.<name>`) asks the person
+what to end when memory runs out and everything of theirs is paused (T2487): `apps/shell-questions`,
+`memoryQuestion.tsx`. The compositor tells it what is paused and takes its two orders
+(`watchPausedMemory`, `orderOfMemory`; desktop/compositor/docs/memory-line.md), and alone judges which press
+counts.
+
+- The surface is made with nothing in it as soon as the compositor has the program's first pictures, and its
+  size never changes: what is needed when memory runs out is not made then. Made with those pictures, it would
+  keep `notifyOnNextCommit` from ever answering for them, which waits until every shell surface that the commit
+  changed is on the screen. It is as large as the question and not the screen, whose clear buffer would be 33 MB
+  on a 4K screen. The compositor leaves it out of the picture until there is a question, and dims the screen
+  under it then.
+- The dialog dims nothing itself and leaves room for its shadow (`hasOwnSurface`). Its focus starts at Resume
+  (`shouldFocusButtons`), which loses nothing: somebody who types on as it comes up would otherwise press the
+  first Force Quit with Space.
+- An app that is being ended is told by the feed, never guessed from the press.
+- What assistive technology itself asks of a button is no press of the person's, as in the system's question.
+
+## The key to what waits
+
+A question and a notification's banner come by themselves and take no keyboard. Control-Command-N goes to
+them (T2431): to the question if one stands, else to the banners. The piece declares `bannerSurface`, the
+`name` of the surface that shows notifications as they come; its piece file then says
+`banners = <the app's id>.<name>`.
+
+- The compositor gives the surface the keyboard, whatever `keyboard` it asks for, and tells the piece where
+  the key went: `watchWaitingKey` of `@rouge-kit/shell-feed` hears `question`, `banner` or `nothing`. Put the
+  focus on the first control there; at `nothing` the desktop opens its column.
+- Pressed again, the key gives the keyboard back to the window that had it. From a banner or the column it
+  goes to what waits first, if something does, and the column goes away. Escape gives it back from a banner.
+- Banners stay while their surface has the keyboard, as under the pointer.
+- No app is sent the key. Over a full-screen window, and while a surface holds the keyboard for itself, it goes
+  where every key goes. On the locked screen it does nothing.
+- What the key does to a question is no answer to it: that is a press of its own, as before.
+
+The rules are in desktop/compositor/src/waiting_key.rs.
 
 ## The locked screen
 
@@ -640,18 +709,28 @@ the display's whole size. What is to be pressed there says `takesPointer`, as ev
 `pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
 take a press, and one beside them closes it and does nothing else.
 
+For a person with several keyboard layouts (T2485) `state.layouts` has their names and which one is on, the bar says
+it always, and `askToType` goes to another, by its place. The names come in English (`useLayoutNames`).
+
 What is started there, Sleep, Restart, Shut Down and a saved network and nothing else, it asks the compositor for
 (`askToStart`, `askToJoin`), and the state says what became of it (`state.leave`, `state.join`). The names of the
 networks are read while their menu is open and no longer (`useKnownNetworks`); the bar's sign needs none
 (`network.connection`). Which are offered, and why one with no password is not always: the compositor's
 `docs/proposals/lock-and-sign-in.md`, section 8. The desktop's program does it (`watchLeave` and `sayLeaves` of
-`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`). At rest the screen draws no menu,
+`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`). At the sign-in screen the compositor
+does Restart and Shut Down itself, and there is nothing else to start (T2455). At rest the screen draws no menu,
 whatever is pressed late.
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
 screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
 surface is closed or cannot be drawn: then say nothing.
+
+**It comes and goes with the screen** (T2220; `useLockMove.ts`). The compositor moves the desktop and fades this
+piece's whole picture over it, by its own clock; what is in the picture grows and blurs here, once the stage is
+told. So the piece is drawn whole all the way (`isFadedAround` of `LeavingScreen`), and nothing waits for it. While
+the desktop is open its picture at rest is the first one of the way back. Where the screen locks with no move it is
+to draw itself in its place, and the compositor shows nothing from before that.
 
 An error that nothing catches ends this piece's process, in a render too, where any other piece stays
 with nothing drawn. The cover is seen meanwhile, and the compositor starts the piece again.
@@ -676,6 +755,13 @@ where the account service offers it: a button beside the bar says `{"choose": nu
 runs there is no field, and nor is there on a screen that came to the front without being picked. That
 one says after a second how the field comes: not at once, as a screen that was picked has none either
 until its first picture is seen.
+
+**A question for an administrator stands over the open desktop** (T2380; `question` in `lockLine.ts`): a restart
+while somebody else is signed in, another person's network or device forgotten, one's own app data shown. The same
+piece draws it (`administratorQuestion.tsx`), on one more surface, `question`, on the display that the compositor
+names. The compositor reads the password, dims what is behind and says the keys for its buttons as for a bar. The
+piece says a press on them: `askForCheck`, `answer(false)`, and `askForAdministrator` for another one of those who
+can say yes. The surface is there only while a question is.
 
 The launcher closes this piece to the person's other programs before the app starts
 (`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.
@@ -787,6 +873,8 @@ Declared once, in the `kit` section of the app's `package.json`:
 - **`ordersSessionEnd`**: with `readsShellFeed`, `true` for the one piece that asks the other windows
   to close before a session ends (the menu bar; above). `kit-react shell-piece` writes `ends = yes`. The
   first piece in start order that asks has it. The default is `false`.
+- **`showsAppMenus`**: with `readsShellFeed`, `true` for the one piece told where the menus of the
+  window in front are (the launcher; above). `kit-react shell-piece` writes `app_menus = yes`. The default is `false`.
 - **`restoresApps`**: with `readsShellFeed`, `true` for the one piece that starts the apps of the
   last session again ([restoring-apps.md](proposals/restoring-apps.md)). `kit-react shell-piece`
   writes `restores = yes`. The default is `false`.

@@ -47,6 +47,11 @@ type Note (code: string, names: [string]string, sentence: string)
 #     recovery key: if Windows asks for one, nobody can open the drive.
 #   windows_unknown (disk, model, serial, size_bytes): whether there is such a
 #     drive on it, or whether its protection is on, cannot be read.
+# What to show before the last question (InstallPlan.warnings); it stops nothing:
+#   little_room (size_bytes, left_bytes, suggested_bytes): the disk is smaller
+#     than suggested (100 GB: 100000000000). left_bytes is about what is left for
+#     the person's own files once the system, its next version, the core apps and
+#     InstallPlan.swap_bytes are there.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where
@@ -84,7 +89,14 @@ type Computer (
   # Say how: our system starts by itself, and our start menu does not list
   # Windows on another disk. It is chosen in the computer's own start menu
   # (often F12, F11, F9 or Esc, right after switching on).
-  start_windows: bool
+  start_windows: bool,
+  # What protecting this computer's start would take. can: the installation
+  # writes our keys. needs_cleared_keys: it holds somebody else's, to delete in
+  # the firmware's settings first, or go on without. already: nothing to do.
+  # turned_off: our keys are in and Secure Boot is off: say to turn it on.
+  # not_offered and unknown: say nothing of it. This is before a disk is
+  # chosen: once there is a plan, InstallPlan.protection counts.
+  protection: (can, needs_cleared_keys, already, turned_off, not_offered, unknown)
 )
 
 type Disk (
@@ -122,8 +134,20 @@ type InstallPlan (
   # who has the key, or gave the drive up, says so in one confirmation that
   # names the disk; without it Start is refused.
   windows: []Note,
+  # Computer.protection for this installation, and what the screens go by:
+  # not_offered too where another system stays on this computer (a disk that
+  # is not erased may hold one), so nobody is told to delete the keys that it
+  # starts with.
+  protection: (can, needs_cleared_keys, already, turned_off, not_offered, unknown),
+  # Whether this installation writes the computer's start-up keys once the
+  # system is installed (protection is can): only then is it said before
+  # erasing.
+  protect: bool,
   # Whether a paused drive is on a disk that stays.
-  start_windows: bool
+  start_windows: bool,
+  # In the order to show them; a code that a screen does not know is shown by its
+  # sentence.
+  warnings: []Note
 )
 
 # What the person told the stick, for the installed computer's setup to start
@@ -178,14 +202,17 @@ method Watch() -> (
   note: ?Note,
   disk_untouched: bool,
   # installed and failed: say "start Windows once" last (Computer).
-  start_windows: bool
+  start_windows: bool,
+  # installed, where the plan had protect: whether the keys are in. A failure
+  # leaves the installation good. Else null.
+  protection: ?(protected, failed)
 )
 
 # Refused while an installation runs.
 method Restart(target: (system, firmware_settings)) -> ()
 
 # Stage 3: method FinishProtection(disk: int) -> ()
-# and Plan gets "protect: ?bool". Neither is here before.
+# is not here before.
 
 error Busy ()
 error ComputerRefused (note: Note)

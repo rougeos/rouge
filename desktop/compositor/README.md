@@ -68,7 +68,10 @@ shares no build with the renderer.
     keymap of `XKB_DEFAULT_*` holds; when what it says cannot be used, the last one does, with one
     line in the log for each kind of trouble. A computer's keyboard that is taken back (an empty
     layout) is none here too. A keymap that the seat does not take is tried again at the next
-    reading of a source. The person's folder is the only one watched once it is there, and one that
+    reading of a source. A layout without Latin letters (Russian, Greek, Hebrew) comes second in its
+    keymap, after the American one, and is the group that is typed with: other makers' programs find the
+    letters of Control-C and its like in the first (T2376). A key that it leaves empty types what the
+    American one has there. A program is told of no other layout of the person's. The person's folder is the only one watched once it is there, and one that
     cannot be watched is still read at the start (T1824). The check's `ROUGE_KEYBOARD_REFUSE`, with
     test input on, names a file while whose being there no keymap is taken. **It is asked only in a session's start**, which is
     `NOTIFY_SOCKET` set (a `Type=notify` unit): a unit that runs the compositor for the sign-in screen,
@@ -452,9 +455,9 @@ shares no build with the renderer.
     app, so a middle click does not paste it. Nor is there a data-control protocol, which would
     give a client what is copied without its window having the keyboard. What is copied is given
     right after a press ("Security notes", T781).
-  - xdg-decoration answers client-side unless a client asks for server side: then it gets our
-    frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
-    own. Smithay at our pin sends the decoration's configure only
+  - xdg-decoration answers server-side unless a client asks for client side: it gets our frame
+    (below, "Server frames"), also when it names no mode (T1680). A client that asks client side,
+    or never binds it, draws its own. Smithay at our pin sends the decoration's configure only
     when the mode changes, so a second request for server side gets the toplevel's configure alone.
   - KDE's older server-decoration protocol (`org_kde_kwin_server_decoration`, Smithay's), whose
     default mode is server: GTK 3 asks for a server frame only through it (with `GTK_CSD=0`). A
@@ -591,6 +594,7 @@ shares no build with the renderer.
     While it is away, `"why"` says why the last one is: `asked`, `press`, `desktop`, `keyboard`,
     `lock`, `fullScreen`, `surface` or `screen`. A state is never dropped, and the latest replaces one not yet
     sent. An ask that came to nothing is seen in that `backs` went up and no line had the edge in before.
+    The same line says `"wakes":2`, how often the computer woke since the compositor started (T1866).
   - **An ask waits** until the surface has a picture, asks for the keyboard exclusively and is on the top
     or the overlay layer. A press takes back one that waits, and does what it does.
   - **A press** beside the edge reaches the surface, or nothing where the surface is not. One on the
@@ -628,6 +632,31 @@ shares no build with the renderer.
   - **The cover** is a plain color, a padlock and the password's field, drawn by the compositor. It comes and goes on the
     compositor's own clock, whatever the clients do. While locked the desktop is not drawn at all, so nothing
     of it can be seen through anything, and no frame is drawn while nothing changes.
+  - **The moves** (T2220; `src/lock_move.rs`; the look is kit/design/lock-screen.md, section 4). As the lock comes the
+    desktop goes to 0.94 of its size about the middle of the screen, blurs up to 8 points and goes dark. As it opens the
+    desktop comes back the same way, and does not go dark.
+    - It is the desktop itself: each frame draws its windows as they are then into one picture, which is what is sized
+      and blurred. That picture is let go as the move ends, also where no frame follows.
+    - How far it is, is by the clock alone. An order while it opens, and the right password while it locks, turn it
+      round where it is, at the speed that it has. A sleep, dark screens and another session in front end it: the
+      cover is whole at once.
+    - With reduced motion it is a fade of 0.18 s. Without a graphics card, or where there is no memory for the picture,
+      it fades in the time of the move.
+    - As much of the desktop is seen with the lock program's picture over it as with the cover alone, so a program that
+      ends in the middle uncovers nothing. For that the cover is weaker under the picture than alone: both together
+      would make the desktop darker than the look has it.
+    - It is weaker only under a surface that says that nothing is seen through it: its opaque region is the whole
+      screen, or its picture has no alpha channel (`lock_program::is_opaque`). Under any other it is as strong as alone.
+    - So the program never opens the lock, and shows nothing of the desktop once a move is over. During one no more is
+      seen than the look has. That holds for a picture that is as opaque as it says: with one that is not, more of the
+      desktop is seen until the move ends, 1.2 s at the most, and it was in plain sight as the move began.
+    - The program is told the stage and whether there is a move, and moves what is in its picture by itself.
+    - Where the screen locks with no move, no picture that the program drew for one is seen: the cover is, until the
+      program has drawn itself in its place (`lock_program_in_place`). A sleep and the dark wait 0.3 s for that at the
+      most, once for both, and then for no other frame: the cover that is on the screen stays.
+    - What takes a picture of the screen may have the whole cover, from the order on until the screen is open again
+      (`Lock::cover_captured`). Nothing but the test tool can take one today.
+    - What a frame of it costs: `test/blur-trial.py --headless --move`.
   - **"Locked" is said** (the log's line, `shown` in `lock_state`) once a frame with the cover alone was on the
     screen.
   - **Every start on a screen is a locked one**, after a crash too, but for one with a permission to open.
@@ -650,7 +679,8 @@ shares no build with the renderer.
     Past that limit the state is locked all the same: only the cover is drawn, and until the screen takes a frame an
     old picture may show at waking. With the line gone and the cover shown nothing is drawn, until the login service
     says that the machine is awake or a device is used, whichever comes first; who asked for a frame hears once a
-    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most.
+    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most;
+    an order to lock that comes meanwhile takes it back.
     A refused line is asked for again every 5 s.
     A session that started open (`--start open`) is locked by a sleep where the password can be checked then, and
     else stays open, with a line in the log.
@@ -658,7 +688,7 @@ shares no build with the renderer.
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
   - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `kit/apps/lock`)
-    and the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
+    and the sign-in's move (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
   - **The program that draws the locked screen** (T2218; `src/lock_program.rs`, whose top has its line and its rules;
     `docs/proposals/lock-line.md`) is the piece whose file says `lock = yes`, one alone. Its surfaces are over the
@@ -677,6 +707,8 @@ shares no build with the renderer.
       (step file `lock_leave`).
       - A network is named by its id, whose form alone is looked at (`{"join":"<id>","n":5}`, `{"joins":"done","n":5}`),
         and 5 s lie between two (step file `lock_join`).
+      - The keyboard layout is changed from there too (`{"layout":1}`, by its place), and by Control-Space, for a person
+        who has several (T2485; step file `lock_layouts`). It is no order to the desktop's program: `src/typing.rs`.
       - Each order says by when it has to have begun, `"by":81234567`, 5 s from the press, in milliseconds of the
         monotonic clock (Node's `process.hrtime`). The desktop's program begins none that it reads later.
       - **What the list does not hold:** the lock's program runs as the person, and the services answer it without the
@@ -713,7 +745,7 @@ shares no build with the renderer.
   - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
     ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
     `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
-    to 60 s, and at once at a Return.
+    to 5 s, and at once at a Return.
   - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
     for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
     until the next key. While it is checked only Escape is taken.
@@ -727,6 +759,8 @@ shares no build with the renderer.
   - **The setup of a new computer** (`os/services/setup`) runs in a session of this class too, which is nobody's. It
     is told from this screen by `--start open`, as the sign-in screen never opens: it has the program that `--shell`
     names and a socket, asks nobody who can sign in, and is not locked, as nothing could open it (T2432).
+    On the stick that installs nobody answers `systemctl --user`: such a start says so in its log and goes on, where a
+    person's desktop ends (T2512).
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
     Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
     person leaves the list, what was typed goes, and the next one is chosen, or else the one before (T2472).
@@ -749,16 +783,16 @@ shares no build with the renderer.
   - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
     Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
   - Keys are the computer's own layout, for everyone.
-  - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
-    ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
-    `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
-    to 5 s, and at once at a Return.
-  - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
-    for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
-    until the next key. While it is checked only Escape is taken.
-  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
-    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
-    says of it goes nowhere.
+  - **Restart and Shut Down** (T2455; `src/leave_service.rs`) are the lock's, with its question, and there is no Sleep.
+    The compositor asks the leave service (`os/services/leave`) on `/run/rouge-leave/socket`, as there is no desktop:
+    `Prepare`, and at `ready` the call, on the same connection. That service does not see somebody whose sign-in is
+    under way. So nothing is started while a password is out, and what is only prepared ends as one goes out.
+    - Once the call is out no key and no press counts, until the service says that it does not happen, or 35 s are
+      over, a sleep among them. `notYet` and a lost connection say nothing either way then, and the call is not made
+      again.
+    - Before that, a service that is not there, or that says something more with `ready`, ends it.
+    - Where anybody is signed in nothing happens, and the program is told who, by the names on the screen (step file
+      `sign_in_power`).
 - **From one person's screen to another's** (T2315; `src/between.rs`;
   [between-people-line.md](docs/proposals/between-people-line.md)). The account service alone changes who is in front.
   What it says to a compositor comes on the connection of the check, at any moment, each with a number; the sign-in
@@ -783,6 +817,31 @@ shares no build with the renderer.
     counts but Escape. 1.5 s after the service has begun there is a sign to wait, and before that nothing in the field's
     place. Escape gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The
     connection ends with it, so nothing that comes late has a way in.
+- **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
+  another person's network or device forgotten, one's own app data shown. The account service puts it to the
+  compositor in front, on the connection of the check, and has the password for it from there. The service is still
+  told that the words are not known (`people`, version 1), so that it puts none.
+  - Each has a number. An answer that has one is never taken for the lock's.
+  - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
+  - **It is over all of the desktop**, on the screen with the pointer, and everything behind it is dimmed, on each
+    screen. The program that draws the locked screen draws it, on a surface of its own (`src/lock_program.rs`).
+  - **It has the person's input as the lock has it** (`Comp::input_is_taken`), though the screen stays open: no app, no
+    typing method and no piece of the shell has a key, a press or a scroll meanwhile. The keys for the volume and the
+    light work, and so do the one that locks and those for another terminal.
+  - **What is typed is in the lock's one block** (`src/password.rs`), for that question and that administrator alone. The
+    program that draws is told how many characters there are, and no other. It begins with the account's own layout,
+    as at the lock, whatever the person was writing in. A person with several is told beside the field which one is on,
+    and Control-Space goes to the next.
+  - **Keys and presses count half a second after it is on the screen.** No picture of it within 1.5 s, and it is declined.
+  - **It goes at once** at a lock, a sleep, another session in front, or as its picture, its screen or its connection
+    goes. Nothing is left of what was typed. A password that is being checked is given up with its connection.
+  - **The apps have their input again** as it goes. After an end that is not the person's own yes or no, keys are
+    nobody's until none was pressed for 0.7 s, or until a press of the pointer.
+  - One that comes while the answer to a password for the one before it is still to come is declined, and so is each
+    where there is no memory for a password.
+  - What takes a picture of the screen may have the desktop as it is without one, and not dimmed. (As for the lock:
+    nothing but the test tool can take one today.)
+  - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
@@ -929,6 +988,14 @@ shares no build with the renderer.
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
+    - `banners` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
+      shows notifications as they come; written as `launcher`, and a name of its own. Control-Command-N
+      gives the keyboard to the question while one stands, else to this surface, and the same key gives
+      it back. The piece is told where the key went, and opens its column when nothing waits
+      (`src/waiting_key.rs`, T2431). One piece has it, as with the launcher.
+    - `memory` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
+      asks the person about the apps that are paused when memory runs out (`src/paused.rs`, T1485);
+      written as `launcher`, and a name of its own. One piece has it, as with the launcher.
     - `ends` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece may order on its
       feed, with a press on it, that the other windows be asked to close before a session ends
       (`{"end":"begins"}`, `{"end":"back"}`; `src/closing.rs`). `{"end":"later"}` takes the press
@@ -1050,6 +1117,30 @@ shares no build with the renderer.
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
+- **The first click on an app that draws with GTK 3** (T1683, `src/first_click.rs`; step
+  `first_click_paste`). The one exception to the first click's order (D213): with something copied in
+  another app, the window comes forward as the hand lets go, and its app is sent the release 30 ms
+  later.
+  - Why: an app that pastes at the release asks before it knows of the copy. GTK 3 answers a request
+    for the types twice when the news of a copy comes while it waits for them, and what the app asks
+    for next gets the surplus answer. LibreOffice Writer's Paste button, pressed in a window behind,
+    pasted nothing, or what Writer had copied itself before: 0 of 27 clicks. With the keyboard and the
+    copy 30 ms before the release it pastes the new text. The types alone sent earlier change nothing:
+    GTK 3 looks at an offer once its window has the keyboard.
+  - Which: `src/toolkit.rs` knows GTK 3 by the library that the app's process has mapped, wherever the
+    file is, so in a sandbox too. wxWidgets on GTK 3 is one. Firefox, Chromium and Electron load GTK 3
+    and draw with their own engine, and are not. An app taken for something else, or not known in time,
+    has the release at once, as every app had before.
+  - Only when what is copied is another app's, and the keyboard is not in another window of the same
+    app. Our own apps and the desktop's pieces wait for nothing.
+  - The release has the time at which the hand let go, so two quick clicks are a double click. The wait
+    is the same after a long press, since the keyboard and the copy come at the release.
+  - A key, a button, a scroll, a pinch, and the pointer leaving the window send the release first, and
+    then what came. So do the lock, another person's session, and what the app asks for with the press
+    (a menu, a drag, a move or a resize). It is sent once.
+  - The pointer's movement in the window meanwhile is told after the release, at its latest place:
+    before it, it would be a drag.
+  - What an app may read is as ever ("Security notes", T781): the click is a press in it.
 - **The pointer's cursors** (task T312, D83, [docs/cursors.md](docs/cursors.md)): our set, drawn by
   the painter at the output's scale and asked by name, placed by its hot spot; a shape a client
   names, or a near one of ours (the table there), or the arrow; over our frame's edges their resize
@@ -1151,8 +1242,10 @@ shares no build with the renderer.
   What it is behind its buttons is our own windows' material (T828): the same color, the same
   tint of the wallpaper and the same blur, drawn by the code that draws a material of theirs
   (`src/fill.rs`, `src/blur.rs`), dark on a window that says it is dark, with the painter or without
-  it. It is the opaque color in any frame with no blur there, and its blur is given out after every
-  app's own. In front of it are the painter's pieces: three buttons on the left in the classic order
+  it. An app that says nothing is judged by the first rows of its picture (T1534, `src/top_edge.rs`;
+  [docs/window-frames.md](docs/window-frames.md)). In a frame with no blur there it has the wallpaper's even color
+  under it, as every material (below, "The material's fill"), and the opaque color while the blur is off. Its blur is
+  given out after every app's own. In front of it are the painter's pieces: three buttons on the left in the classic order
   (close, minimize, zoom), and the title, each for the active or inactive state; a held button
   shows its pressed piece. Until a button comes a gray disc made in code is drawn (paler on an
   inactive window, so that the window with the keyboard shows even with no painter), so a frame is
@@ -1211,6 +1304,20 @@ shares no build with the renderer.
     picture in the wrong place of its own surface, and no more. A window has none, and the dock shows its app's
     icon, where its fade has none: it was not in sight, or was full screen, or more went at once than a quarter of a
     second has room for.
+  - *Its way to the dock* (T2464, `src/to_dock.rs`; the path in `src/way.rs`, the design T1941's): the picture that
+    its fade has goes to the place that the dock names, in front of the other windows and of the dock. It gets narrow
+    before it gets low, and its path bends outward, the more the further from the screen's middle it stands. Back, the
+    picture of a window that enters comes the same way. Its dialogs lie on it all along. The dock names the place some
+    frames later: until then it heads for the end of the dock's bar, and with no place after 250 ms it goes no further
+    and fades. Called back on its way it turns round, from where it is and at the speed it has. At most four are on
+    their way at once, and each has ended after two seconds, with the screen off too.
+  - *For all else it is there already:* away, it is minimized from the first moment, and a press on its picture is for
+    what lies under it; back, it is at its place with the keyboard. Its app is told nothing more, and draws no frame
+    for it.
+  - *A fade in place instead:* with reduced motion, for a window with no small picture, and from another screen than
+    the dock's. The lock, a change of desktop, and a screen that goes or has another scale end it at once.
+  - *Its cost:* of a picture that gets small, the smallest of its halves with enough pixels is drawn, so that a pass
+    reads about as many pixels as it shows.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -1247,7 +1354,8 @@ shares no build with the renderer.
   or strength. The manager's `state` event tells whether the blur is offered, so that a client can
   paint the material's opaque form when it is not (`set_material` on the control socket turns it
   off, and a renderer that cannot make the blur's programs turns it off itself). Offered is not
-  drawn in every frame: past the caps below, a part is the tint over what is behind while they are full.
+  drawn in every frame: past the caps below, a part has one even color behind it while they are full
+  ("The material's fill").
   - Where several parts or the window's outline meet, each pixel is covered once: its share is
     o·(1 − Π(1 − cᵢ)), the parts' coverages cᵢ joined and then cut by the outline's o, on both
     painters (on OpenGL ES, every part at once in one pass at the edges, at most 16). The
@@ -1297,6 +1405,26 @@ shares no build with the renderer.
     headless compositor of its own, and prints one table. On a card that draws in tiles a query
     round one step may mislead: the table holds the steps' sum against one query round the whole
     pass. A software painter's times say nothing about a card.
+- **A blur that follows what is painted** (task T2491; `set_tint`, version 3 of the same protocol;
+  `src/blur.rs`, `Follow`). For what fades, scales and leaves within a surface of the shell, as the
+  banners do: rectangles would show the blur whole behind a card that is hardly there. The surface
+  tells once where such parts may be (the whole of it) and its tint's opacity at rest, t. At each pixel
+  the blur's share over what is behind, sharp, is a·(1 − t) / (t·(1 − a)), 1 from t on, with a the
+  opacity of the surface's own pixel. A part painted at a strength of k is then exactly k of the part
+  at rest and 1 − k of what is behind, for a fade, a scale and a blurred edge alike.
+  - The opacity is read from the picture of the surface that the same frame draws over it, so the two
+    are never a frame apart. The blur is kept as any other and only cut again when the surface draws.
+  - Only the shell's surfaces may ask (`not_shell`, a protocol error, for any other client).
+  - On pixman the cut is made on the CPU, by the share at each pixel. Those are made from the surface drawn
+    alone, once for each of its pictures, so a film behind it costs the cut only. What three banners
+    over one cost there is in T2491.
+  - Once the last five blurs of one, each with its cut, took more than a quarter of a frame there
+    (`FREEZE_OVER_MS`, their median) while something played behind it, the surfaces that come after have the tint alone, for the
+    session. A caret that blinks is not something that plays. No surface changes while it is seen, so a
+    film loses frames under the first one only.
+  - It holds a second picture beside the blur's, which the bound on the materials' pictures does not count
+    (the stats' `bytes` do). It goes with the blur: a blur that fails leaves the tint alone.
+    It is the shell's alone, so there is one for each of its surfaces at the most.
 - **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
   A client may leave the color over its material to the compositor: it tells the color and its
   opacity, and paints nothing there. The compositor draws it over the blur and under the surface,
@@ -1306,9 +1434,21 @@ shares no build with the renderer.
     wallpaper, and no client is told its color. A client's own picture of its surface does not
     have the fill in it.
   - It is drawn in every frame its surface is, whatever the blur does: off, failing, past its caps,
-    or none (fullscreen, where the fill is over black). The client painted nothing there, so a
+    or none (fullscreen). The client painted nothing there, so a
     fill left out would be a hole. It is kept with the surface's state: a client that is slow or
     stopped keeps its fill, in the new tint too.
+  - **Where nothing is blurred behind it** (T1608), a fill that is not opaque is made so. Under it is
+    one even color, as near as one is to the blur: the mean of the wallpaper there, mixed as a blur
+    mixes it, its saturation raised the same. So a window past the caps is close to its neighbors and
+    never shows the desktop sharp. A client that paints its own color has the same under it, but for
+    the shell's surfaces whose blur follows their own pixels (`set_tint`): an even color would be seen
+    where they paint nothing.
+    - It is the mean over the material's place and 30 points around it, as far as a blur reaches, from a
+      grid of 16 by 16 means made once with the wallpaper's picture. A window that moves a little
+      changes a little: no fade is needed, and no frame but those it moves in.
+    - It is the wallpaper's, not that of a window behind. No picture is read back for it.
+    - While the blur is off for the whole desktop its clients know, and give the opaque form
+      themselves. That is left as it is, and the frames' bars follow it.
   - A new tint is in the next frame, on every window, with no fade.
   - On OpenGL ES the corners are cut by the blur's program. On pixman they are small pictures,
     made when the color or the shape changes. Where they are not cut (no program, a picture that
@@ -1679,16 +1819,17 @@ shares no build with the renderer.
       first frame came about 1.4 s after the compositor's start, this moves `READY=1` from about
       0.45 s to about 1.4 s;
     - any other: when its first layer surface's first state is committed (its exclusive zone
-      then counts, before any buffer), or when it binds the painter's global (the painter has no
-      surface of its own).
+      then counts, before any buffer), when it binds the painter's global (the painter has no
+      surface of its own), or when its first ordinary window is on the screen: the setup's program
+      has nothing else, and with it `READY=1` came at the bound (T2522).
   - One that is left stopped (it asked not to be started again) is no longer waited for. One that
     keeps ending is waited for up to the bound. There, a warning names each process still waited
     for, and why (no layer
-    surface or painter's global yet; or it reserves space and has no zone yet, with the surfaces of
+    surface, window or painter's global yet; or it reserves space and has no zone yet, with the surfaces of
     its `zones` that miss theirs). So a piece that
     declares `reserves = yes` and never sets a zone, or not that of each surface in its `zones`, holds
     every start to the bound. So does a
-    piece that makes neither a layer surface nor binds the painter's global, unless its file
+    piece that shows nothing and does not bind the painter's global, unless its file
     says `shows = no`: that one is not waited for, and named in no such warning.
   - A piece that reserves space without saying so is in at its first commit, before its zone:
     windows opened at `READY=1` may be placed against the whole screen, and stay where they are
@@ -1788,8 +1929,9 @@ shares no build with the renderer.
   - `info` on the control socket tells of it (`alive`): the signs, and how many of them the timer woke the loop for.
 - **Keeping the screen on** (T868, D241, `src/awake.rs`):
   - Any app may ask for it, with a surface (`zwp_idle_inhibit_manager_v1`). It holds only while the last
-    frame showed that surface and the session has the screen. Hidden, covered whole, or gone, it
-    holds nothing. One point of it left to see is seen.
+    frame showed that surface and the desktop is in sight: not behind the lock or another session, nor
+    with the screens dark or all gone. Hidden, minimized, covered whole, or gone, it holds nothing. One
+    point of it left to see is seen.
   - It holds only while the person can be told of it and stop it: while a piece with `awake = yes` runs,
     is heard, and has read what it was sent. So nothing holds between two of its starts, nor before it
     has read its first state, nor once it has left its feed unread for 5 s, until it has read all of
@@ -1809,15 +1951,16 @@ shares no build with the renderer.
     `{"awake":"hold","seconds":3600}`, and 0 to end it. An hour is the most that is taken. The compositor
     keeps the end, on the clock that counts sleep, so that it comes though the piece has gone; the state
     line says it while it runs, `"awakeUntil":1767040860000` (milliseconds since 1970). It names no app
-    and needs no piece that shows it. Behind the lock, and while the session does not have the screen, it
-    holds nothing, and afterwards what is left of it holds again. A closed lid and Sleep win. It ends with
+    and needs no piece that shows it. While the desktop is out of sight, as above, it holds nothing, and
+    afterwards what is left of it holds again. A closed lid and Sleep win. It ends with
     the session.
   - A stop is for the app, not for a window: it holds for all of its windows and connections, until the
     person allows the app again or the last connection of the app to the desktop has gone. Nothing else
     is looked at: an app that closes everything and comes back has quit, for the person, and if it asks
     again it is in the list again. A new connection that is taken before the end of the old one is seen
     keeps the stop, one taken after it does not. A stop outlives a restart of the piece.
-  - One app has 64 surfaces that ask, at most; one more is not counted.
+  - One app has 64 surfaces that ask, at most; one more is not counted. The list has 128 apps at most, the
+    first by name; one more is not counted either.
   - **An app that asks through the portal** (T1119) names no surface. The portal's service says which app
     it is, over `rouge_awake_v1` ([protocols/rouge-awake-v1.xml](protocols/rouge-awake-v1.xml)), and it
     counts while the last frame showed any window of that app. The rest is the same: one line in the
@@ -1908,7 +2051,8 @@ shares no build with the renderer.
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
   `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs` and `src/apps.rs`) and
-  `test_lookup` (what is under the pointer, found the quick way and the long one, over the whole output) answer only on
+  `test_lookup` (what is under the pointer, found the quick way and the long one, over the whole output) and
+  `test_top_held` (the card never has a window's first rows, `src/top_edge.rs`) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
   token for a press made there, so that a check's window opens in front) answers on every headless one.
 
@@ -1952,6 +2096,13 @@ shares no build with the renderer.
 ## Security notes
 
 What a client can and cannot do today:
+
+- **The compositor looks at an app's picture** to know whether it is dark (T1534, `src/top_edge.rs`), for a window that
+  has the compositor's title bar and does not say it. Our renderer draws the first 4 points of its content into 64 by 4
+  pixels, and those are read back. All that is kept is light, dark or not known, with two times; no pixel goes to the log,
+  to the control socket or to any client. What an app gains by what it draws there is the bar in that tone, over
+  its own window, which it could have asked for. The card is never waited for. An app that draws again and again
+  costs one such read each 150 ms at most for each window, less than the frames that it asks for by drawing.
 
 - **A session's id opens nothing for another app** (T423, `src/sessions.rs`): the app is part of the key, and it
   is what the sandbox or the unit says. A program outside a sandbox can pose as any app (D183), and would find
@@ -2055,7 +2206,25 @@ What a client can and cannot do today:
     with it, and is minimized no more. It needs a press of the person's on the piece, and each is good for
     one. It does nothing where the key that switches windows would not (the screen is locked, a question of the
     system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
-  - Its other word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
+  - By the same rules it may write `{"move":12}` (T2456, D202, `src/dock_move.rs`): that window comes forward and is
+    moved, with no button held. It asks nothing of the app, so it works for one that has stopped answering. Not
+    for a window that is minimized or full screen: that one has `"fullscreen":true` in the line.
+    - *The pointer goes to the middle of the window's top edge* and has the window as a drag of its title bar has:
+      it lines up, goes to other screens and desktops, and its dialogs go along. It is the one place where the
+      desktop moves the person's pointer. It would else stand in the dock, at the screen's end, from where a
+      window can only go up.
+    - *A press or Return puts it down. Escape puts it back:* its place, its desktop, and maximized if it was. The
+      arrow keys move it by 10 points, with Shift by 1, and nothing holds it at a line then.
+    - *No app gets* the press, its release or any key meanwhile. The keys for the desktops, for sound and light,
+      the lock and another terminal do as ever; every other key does nothing.
+    - *What ends a drag ends it*, and the window stays where it is, in reach: the lock, a question for an
+      administrator, the session that goes behind, a screen that goes or changes, a window that closes, is
+      minimized or changes its mode. So does a
+      surface of the shell that takes the keyboard. A question that comes by itself takes none: it stands beside
+      the move, whose keys these still are, and the press that puts the window down is no answer to it.
+    - The window has `"moving":true` in the line while it lasts. The dock's program has a screen reader say that it
+      has begun, and the keys that end it.
+  - Its last word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
     4 s. It needs no press, and is heard once in 10 s.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
@@ -2158,6 +2327,11 @@ What a client can and cannot do today:
     one is up, with its app and the start's activation token, and says the person's answer, which
     counts only after their press on that surface and then makes that token good again. So what it
     can do to the person is to bring one waiting app forward after such a press (`src/questions.rs`).
+  - The piece with `banners` (one alone; T2431) has a line of its own each time the key that goes to what
+    waits is pressed: `{"waiting":"question"}`, `"banner"` or `"nothing"`.
+  - The piece with `memory` (one alone; T1485) is told which of the person's apps are paused as memory
+    runs out, and may order that some end or all go on, once for each press on that surface
+    (`docs/memory-line.md`). Nothing of it is told behind the lock.
   - Its limit: a piece runs as the person's user, so another process of the same user that can
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
@@ -2237,6 +2411,9 @@ What a client can and cannot do today:
   - The state line of such a piece also says `"capsLock"`, true while Caps Lock is on, as the
     keyboard holds it after each key. Caps Lock itself reaches the focused client as any key. A
     piece without `keys = system` has no `capsLock` and no key lines.
+  - While another session is in front the state line of such a piece says `"behind":true` (T2489), so
+    that the one that has the media keys pauses what plays (D265). It is not there otherwise: behind
+    the person's own lock the music goes on.
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
 - **The launcher's panel** (T972, `src/launcher.rs`; why it is so is in
@@ -2258,6 +2435,11 @@ What a client can and cannot do today:
   - It is ready when it has a buffer, asks for the keyboard exclusively and is on the top or the
     overlay layer. The shell asks for no keyboard to have it taken away, and for it again when it is
     ready for the next time.
+  - It shows the apps, or the list of shortcuts (T741): Command-? opens it with that. While it is open
+    each of the two keys goes to its own from the other, and puts its own away. The feed says what it is
+    to show (`launcherView`), and the piece draws it and says so. Kept, it is drawn with the apps, so the list
+    comes once it is drawn, or 50 ms later as it is; a key pressed meanwhile brings it at once and is
+    the panel's. The question mark is found by what the key types, on any layout that has one.
   - The key again, a press outside, the shell, the end of its process and another surface that takes
     the keyboard exclusively (a system prompt) close it, and its popups with it. The press outside does
     nothing else, as with a menu. The keyboard goes back to the window that had it, and to nobody if
@@ -2372,20 +2554,31 @@ What a client can and cannot do today:
     tried with it (`src/toolkit.rs`, `comes`; step `text_offer`). The desktop's own pieces are offered it always:
     they start before the person's list is read. On a system without sequences of dead keys nobody is offered it,
     for accents would be lost.
-  - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
+  - That is read from the app's process as it connects. The connection waits for it, a second at most.
 - **The person's typing methods** (T1922, `src/typing.rs`; the same page, section 3): `"methods"` in
   `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean and pinyin
-  are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over, a layout
-  (`{"layout": "ru"}`, T1797) among them. What is no list leaves the last one in force. Settings writes it with
+  are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over.
+  What is no list leaves the last one in force. Settings writes it with
   `keyboard.settings` (`kit/system/README.md`), and has no row for it yet (step `switching`).
-  - Control-Space and the key 한/영 go to the method used before. With Control held each further press goes on
-    through the list. With no method in it both keys are the app's.
+  - **Keyboard layouts stand in the same list** (T2485; step `layouts`): `{"layout": "ch", "variant": "fr"}`.
+    - A switch gives every app another keymap, with the layout in force. So no app is told which others the person
+      has. It is one for the whole desktop, and not one for each window.
+    - With a method on the account's own holds. So it does as a screen locks, until the person goes to another
+      there: the locked screen says which one the keys have, and has the layouts alone. After a sleep or another
+      session, and with the cover on the main screen, which cannot say it, the account's own holds again. Control-Space
+      counts there while a password can be typed, on a screen that is lit; the key 한/영 does nothing. After the way
+      in, the one before is on again (step `lock_layouts`).
+    - They are compiled as the file is read, on that thread. One that is no layout is passed over, with a line in
+      the log, and the account's own is not there a second time.
+    - With layouts alone in the list no method runs, and no app is offered text input for it.
+  - Control-Space and the key 한/영 go to the one used before. With Control held each further press goes on
+    through the list. With nothing in it both keys are the app's.
   - fcitx5 runs while there is one in the list, on or not, so a switch waits for nothing, and only while this
     session is in front: as another person's comes, it is ended, and started again as this one is back.
     The method itself stays on. A switch between two methods of fcitx5's does not start it anew.
   - `"isForgettingWords": true` in the same file has what fcitx5 learned removed: it ends (or is killed after
     1 s), its folder of words goes, it starts again, and the compositor takes the word out of the file. That
-    and an account's first file are all that the compositor writes there.
+    and an account's first file are all that the compositor writes there. A file asks once, however often it is read.
   - After three ends within a minute it stays off until the person switches to it again.
   - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
   - The menu bar is told of the list, which is on, and why the keys type plain letters all the same, and says
@@ -2684,21 +2877,71 @@ What a client can and cannot do today:
     meanwhile.
   - What it asked for and has not read that is a descriptor of ours (a keymap, a format table)
     counts with what its process or app holds (`src/clients.rs`, `relieve`).
-- Floods. A client that never reads is disconnected when its store is full. What is kept for it:
+- Paused apps (`src/paused.rs`, T1485; step `paused`): when memory runs out the base's guard
+  (`os/memory-guard`) freezes the person's apps, and they read nothing until they go on. The guard
+  tells the compositor which units those are.
+  - While its unit is on that list an app is sent nothing that it did not ask for, so it is not
+    disconnected however long it stands. It has neither the pointer nor the keyboard; a window's
+    size, a word to close and its scale wait, and each goes once, as it is by then, as the app goes
+    on. In the check, after some 600 acts of the person's, that is 11 events. It is not called hung.
+  - Its last picture stays, and its windows are moved, put away and laid out as any.
+  - It is told of a release where a button was down, and of what the library sends every client
+    by itself: that a screen changed, came or went, or that a window is on another screen. Some
+    430 screens that come and go would fill its store.
+  - What it copied is an empty answer for the others until it goes on. The compositor keeps no
+    copy of its own.
+  - The guard's line is bounded: a message of 1 MiB, of it 512 units with names of 255 bytes. Its
+    end means that nothing is paused. It is opened again after 1 s, then more slowly, or as the
+    socket is made; a system with no such socket has no guard.
+  - The question to the person is one piece's of the shell. While it is seen, all else is under a
+    plain color and takes no press. A program that does not draw what it is told for 20 s is ended,
+    and the question comes back with the next one.
+- Floods. A client that never reads is disconnected when its store is full, and its windows go in
+  the same turn of the loop. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
   an app's 512 connections, 16 MiB of store. Commits to surfaces that are not shown draw
-  nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
-  the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
-  they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
-  (T377, T563: 6,000 opaque ones stacked over a rounded corner draw within twice the time of the
+  nothing, and a frame with nothing to draw is paced at the output's rate. What an app may have at
+  once is bounded too (below, "What an app may have"). A window's subsurfaces cost linear work a frame
+  (T377, T563: 2,000 opaque ones stacked over a rounded corner draw within twice the time of the
   same in the middle of the window; one wholly behind an opaque one of its window is left out of
-  the scene). Each commit walks the windows' list and the popups' list, so a client with
-  thousands of windows makes every commit slower (not measured).
+  the scene). Each commit walks the windows' list and the popups' list, which that bounds.
   - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded
     together (`src/damage.rs`).
   - The list of types a copy or a drag announces is bounded: the first 256, and of those as many as
     come to 16 KiB with their names (`src/copied.rs`, T1008; step `copied_types`). It still pastes.
     The longest lists found in real apps are 30 types and 1,076 bytes.
+- **What an app may have** at once (T109, `src/shares.rs`; step `shares`). The limits are of an app: of all its
+  processes, connections and sandboxes together, as its connections are counted. All X11 programs come through
+  one, and count as one. The desktop's own pieces have none.
+
+  | What | At most | The most that was counted |
+  | --- | --- | --- |
+  | Windows, with menus and the like | 512 | 14 (LibreOffice, 12 documents) |
+  | Surfaces | 2,048 | 133 (the same) |
+  | Objects of any kind | 16,384 | 233 (the same) |
+  | Commits that wait for another | 4,096 | 3 (Firefox) |
+  | Rectangles of a region; of all its regions | 4,096; 262,144 | 9 (Firefox) |
+  | Pictures in shared memory | 2 GiB, or a quarter of the computer's memory | 77 MB (Firefox, LibreOffice) |
+
+  - Counted on 2026-12-28 on a screen of 1600 by 1000: Firefox and Chromium with 60 tabs in 8 windows,
+    LibreOffice with 12 documents, Kate and GNOME's text editor with 12 files. `{"cmd":"shares"}` says it of
+    any session.
+  - Past a limit the app is ended with the protocol's error, which names it, and one line in the log says who
+    and why. A region's rectangles are the exception: the ones past the limit are not taken, and nobody is ended.
+  - **All together.** Where the compositor's own memory comes to more than half of the computer's, or 8 GiB,
+    the app that made it grow is ended, and that is looked at again after 2 s. It is the one that grew most
+    since that memory was last under half of the mark, at once or slowly, by an eighth of the mark or more. An
+    app that has what it had then is never ended for it, however much that is. Where none grew so, the log says
+    once that it is no app's doing.
+- **Each app has its turn** (T109, `CLIENTS_TURN` in `src/main.rs`; step `turns`). One client's socket is read
+  once, some 4 KB, then the next one's that waits, and after 4 ms what is left waits until input, drawing and
+  the heartbeat had theirs. The reading itself is the library's, which is in the tree for this with one change
+  (`crates/wayland-backend/NOTICE`; `test/crate-check.py` holds it to its release).
+- **Nobody is waited for who should take the log** (`src/lines.rs`; step `turns`). A line that there is no room
+  for is left out, and a later one says how many were.
+- **The numbers of an app's places and rectangles** (a menu's place, a part's, a window's edges and its least and
+  largest size, the size a picture is shown at and how far it moves, damage, regions) are cut to 16 million on
+  each side of the origin as they come in (`src/numbers.rs`; step `shares`).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused
@@ -2869,6 +3112,10 @@ What a client can and cannot do today:
   - Frozen is only for a move by the compositor's own grab: a client that moves its own
     rectangles is blurred again, within the same caps. A frozen drag held still asks for no
     frame, and its end asks for one.
+- **A blur that follows what is painted** (T2491, `set_tint`; for the two outside readers). The request is
+  refused to every client but the shell's processes, which the compositor starts itself (`is_shell`). The
+  opacity is one number from 0 (none) to 255, and any other is refused. What it reads is the client's own
+  surface, in the compositor alone.
 - **The material's fill** (T816, `set_fill`; for the two outside readers). Any client can ask for
   one, and nothing comes back to it: no event says that a fill is tinted, by what, or that the
   tint changed.
@@ -2941,9 +3188,9 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; a minimized window's way to its place in the dock (T1941); a server frame's hover look; a fade from the start-up
+the reserved action of T107; a server frame's hover look; a fade from the start-up
 picture; a configuration file for the shell's processes; the rule for a new window without an
-activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
+activation token (designed in `docs/activation.md`, T511); a BuildStream element.
 
 An agent's own desktop (T1927, D437) is designed, and nothing of it is built:
 [docs/proposals/an-agents-desktop.md](docs/proposals/an-agents-desktop.md) has every place that goes through all
@@ -3030,7 +3277,7 @@ and is read only with `test-hooks`.
 The control socket alone changes the touchpad's settings and the scale while the compositor runs: the build
 for people has no way to do either yet.
 
-Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
+Logs go to stderr (the journal under systemd), which nobody waits for (`src/lines.rs`). The filter is `ROUGE_COMPOSITOR_LOG`, by default
 `warn,rouge_compositor=info`. Whatever it says, the libraries' modules that handle keys (Smithay's
 keyboard input, xkbcommon) write nothing below a warning (`log_to` in `src/main.rs`). `STATE_DIRECTORY`, one folder by its whole path, is where the windows' places
 are kept, if whoever starts the compositor sets it. Else, in a session (`NOTIFY_SOCKET`), they are in its own,
@@ -3125,6 +3372,16 @@ The scene of this stage (windows and a cursor, no effects) is copies of shared-m
 which pixman does directly, while llvmpipe runs a GL pipeline on the CPU for the same copies.
 This is to be measured again when the compositor draws effects (shadows, blur), where pixman
 may no longer be enough.
+
+### The recording dot
+
+The shell shows that a program records as an orange item in its bar, and where that bar is not seen,
+as a small dot in a surface of the overlay layer named `recording-dot` (T110): its namespace is that
+name, or ends in it after the app's id (`com.rougeos.Shell.recording-dot`). The
+compositor draws that surface only on a screen whose front window is full screen, so that the dot
+goes and the bar's sign is seen in one frame: the shell is told nothing about full screen, and a
+program that draws the dot learns no app's name by it. Another surface of that name is drawn no
+differently. It takes no press.
 
 ## Check
 

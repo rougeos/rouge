@@ -1,10 +1,10 @@
 // The question before a session ends, and what stands in the way of an end or of a sleep (T2200,
 // T933). One dialog that changes, never a second on top of it. A title asks only where a button
-// answers it; where nothing can be done now, it says so.
-import { useState, type FC } from "react";
-import { Column, Dialog, PasswordInput, Select } from "@rouge-kit/components";
+// answers it; where nothing can be done now, it says so. One that wants an administrator's password is the
+// locked screen's program's to draw (T2380, apps/lock).
+import type { FC } from "react";
+import { Column, Dialog } from "@rouge-kit/components";
 import { plural, select, t } from "@rouge-kit/intl";
-import { usePassword } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { UnfinishedApp } from "./unfinishedApp.tsx";
 import { useSessionEnd } from "./useSessionEnd.ts";
@@ -18,11 +18,6 @@ const Apps = tiwi(Column)`
   gap-2
 `;
 
-const Administrator = tiwi.text`
-  text-xs
-  text-primary
-`;
-
 //
 // Component.
 //
@@ -30,8 +25,6 @@ const Administrator = tiwi.text`
 export const SessionQuestionDialog: FC = () => {
   const { question, confirm, cancel, endAnyway } = useSessionEnd();
   const { personName } = useSystemMenu();
-  const password = usePassword();
-  const [chosen, setChosen] = useState<string>();
   if (!question) {
     return undefined;
   }
@@ -95,7 +88,7 @@ export const SessionQuestionDialog: FC = () => {
     );
   }
 
-  if (question.kind === "signedIn" && question.administrators.length === 0) {
+  if (question.kind === "signedIn") {
     const names = question.people.join(", ");
     const count = question.people.length + question.more;
     return (
@@ -105,36 +98,6 @@ export const SessionQuestionDialog: FC = () => {
         testID="session-question"
         onConfirm={confirm}
       />
-    );
-  }
-
-  if (question.kind === "signedIn") {
-    const { people, administrators } = question;
-    const names = people.join(", ");
-    const count = people.length + question.more;
-    const signedIn = t.string`${names} ${plural(count, { one: "is signed in.", other: "are signed in." })}`;
-    const needed = t.string`${select(end, {
-      shutDown: "A shutdown needs an administrator’s password.",
-      other: "A restart needs an administrator’s password.",
-    })}`;
-    const then = t.string`${select(end, { shutDown: "The computer shuts down once the windows are closed.", other: "The computer restarts once the windows are closed." })}`;
-    const administrator = chosen ?? administrators[0] ?? "";
-    return (
-      <Dialog
-        title={asked}
-        description={t`${signedIn} ${needed} ${then}`}
-        confirmLabel={t`${select(end, { shutDown: "Shut Down", other: "Restart" })}`}
-        testID="session-question"
-        onConfirm={confirm}
-        onCancel={cancel}
-      >
-        {administrators.length > 1 ? (
-          <Select label={t`Administrator`} options={administrators.map((name) => ({ value: name, label: name }))} value={administrator} onChange={setChosen} />
-        ) : (
-          <Administrator>{administrator}</Administrator>
-        )}
-        <PasswordInput label={t`Password`} placeholder={t`Password`} password={password} shouldAutoFocus onSubmit={confirm} />
-      </Dialog>
     );
   }
 

@@ -1,5 +1,6 @@
 // What the locked screen offers without the password, by the keys that the compositor tells of (T2219): the
-// bar's signs and its two menus, the question before a restart, and what is said of one that came to nothing.
+// bar's signs and its two menus, the question before a restart, and what is said of one that came to nothing;
+// and the question for an administrator (T2380).
 // The compositor's line is a stand-in here: which keys come is the test's, and what the program says is kept.
 // The sources are compiled as the app is built, and rendered with react-test-renderer: no native host.
 import { test } from "node:test";
@@ -30,15 +31,21 @@ const LINE = `
   export const sayMenu = isOpen => said.push(isOpen ? "menu opens" : "menu closes");
   export const leaveBar = () => said.push("bar is left");
   export const askToStart = what => said.push("start " + what);
+  export const askForAdministrator = place => said.push("administrator " + place);
   export const askToJoin = network => said.push("join " + network);
+  export const askToType = place => said.push("type with " + place);
   export const answer = isYes => said.push(isYes ? "yes" : "no");`;
 await build({
   stdin: {
     contents: `
       export { LockScreen } from "./src/lockScreen.tsx";
+      export { AdministratorQuestion } from "./src/administratorQuestion.tsx";
+      export { useSlowCheck } from "./src/useSlowCheck.ts";
+      export { useWait } from "./src/useWait.ts";
       export { useBattery } from "./src/useBattery.ts";
       export { useNetwork } from "./src/useNetwork.ts";
       export { useKnownNetworks } from "./src/useKnownNetworks.ts";
+      export { useLayoutNames } from "./src/useLayoutNames.ts";
       export { usePerson } from "./src/usePerson.ts";
       export { fake, Fakes, native } from "@rouge-kit/react";
       export { said, key } from "./src/lockLine.ts";`,
@@ -53,7 +60,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
-const LOCKED = { number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", check: "ready", until: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
+const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
 const row = (name, savedId, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
 
 /** What is done as a picture is drawn, once: no later work of the program's has run by then. */
@@ -68,8 +75,8 @@ function Drawn({ children }) {
 }
 
 let lastGoes;
-/** The main display's picture, and what a test does with it. On a cable the network's sign opens nothing. */
-function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], look: "done" } } = {}) {
+/** A picture, by what it is told, and what a test does with it. */
+function view(t, page, state) {
   t.mock.method(m.native, "hasSystemMenus", () => false);
   t.mock.method(m.native, "rect", () => null);
   t.mock.method(m.native, "setValue", () => {});
@@ -77,10 +84,6 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
   const waiting = [];
   t.mock.method(m.native, "afterDrawn", (_, then) => waiting.push(then));
   m.said.length = 0;
-  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
-    m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" }))];
-  let network = connection;
-  const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
   let r;
   // (One at a time: the line's keys go to every one that is there.)
   lastGoes?.();
@@ -92,10 +95,6 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
   return {
     /** `keys`: the lines that came with it, before it. */
     now: (next, ...keys) => act(() => { m.key(...keys); r.update(page(next)); }),
-    /** The computer's network is that one now. */
-    joins: next => act(() => { network = next; r.update(page({})); }),
-    /** And those near by are these. */
-    finds: next => act(() => { networks = next; r.update(page({})); }),
     /** Each by itself, as they come. */
     key: (...names) => names.forEach(name => act(() => m.key(name))),
     /** All of them before React has drawn what the first did, as they come from a fast hand. */
@@ -111,17 +110,76 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
     pointer: () => all(p => p.takesPointer && p.testID).map(n => n.props.testID),
     /** Which of these have the ring. */
     ringed: () => all(p => p.role === "button" && p.forceState?.includes("focus")).map(n => n.props.testID),
-    entries: () => all(p => p.role === "menuitem").map(n => text(n)),
-    lit: () => all(p => p.role === "menuitem" && p.highlighted).map(n => text(n)),
+    entries: () => all(p => p.role?.startsWith("menuitem")).map(n => text(n)),
+    lit: () => all(p => p.role?.startsWith("menuitem") && p.highlighted).map(n => text(n)),
+    checked: () => all(p => p.role?.startsWith("menuitem") && String(p["aria-checked"]) === "true").map(n => text(n)),
+    /** Everything that is read aloud, as one text: what stands in something with no role is not. */
+    spoken: () => {
+      const said = n => typeof n === "string" ? [n]
+        : typeof n.type !== "string" ? n.children.flatMap(said)
+        : [...[n.props["aria-label"], n.props.value, n.props.placeholder].map(v => String(v ?? "")), ...n.children.flatMap(c => typeof c === "string" && n.props.role === "none" ? [] : said(c))];
+      return said(r.root).filter(c => c !== "").join(" | ");
+    },
     /** Everything that is drawn or read aloud, as one text. */
     words: () => all(() => true).flatMap(n => [String(n.props["aria-label"] ?? ""), ...n.children]).filter(c => typeof c === "string" && c !== "").join(" | "),
   };
 }
 
-test("the bar says the battery, that there is a network and what the keyboard types with", t => {
+const LAYOUT_NAMES = () => m.fake(m.useLayoutNames, layouts => ({ names: layouts?.names.map(name => `${name}, translated`) ?? [] }));
+
+/** The main display's picture, and what a test does with it. On a cable the network's sign opens nothing. */
+function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], look: "done" } } = {}) {
+  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
+    m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" })), LAYOUT_NAMES()];
+  let network = connection;
+  const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
+  const s = view(t, page, state);
+  return {
+    ...s,
+    /** The computer's network is that one now. */
+    joins: next => { network = next; s.now({}); },
+    /** And those near by are these. */
+    finds: next => { networks = next; s.now({}); },
+  };
+}
+
+const [ADA, TOM] = [{ user: "ada", name: "Ada", isNameShared: false }, { user: "tom", name: "Tom", isNameShared: false }];
+const RESTART = {
+  number: "7", screen: "eDP-1", what: "restart", thing: undefined, people: [TOM], morePeople: 0, administrators: [ADA], moreAdministrators: 0, chosen: 0,
+  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined, layouts: undefined,
+};
+
+/** A question for an administrator (T2380). */
+function asked(t, state = {}) {
+  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES()];
+  return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.AdministratorQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") }))), state);
+}
+
+test("after a wrong password the line says who changed it, once, and nothing of it before or with the next key (T2499)", t => {
+  const passwordSet = { how: "administrator", time: undefined, by: "Eve" };
+  const s = screen(t);
+  const line = () => String(s.host("lock-message")["aria-label"]);
+  const says = () => s.words().split(" | ").filter(w => w.includes("Eve") || w.includes("Incorrect"));
+  assert.deepEqual([line(), says()], ["", []]);
+  s.now({ passwordSet });
+  assert.deepEqual([line(), says()], ["", []]);
+  s.now({ check: "wrong" });
+  assert.equal(line(), "Incorrect password. Try again.");
+  s.now({ check: "wrong", passwordSet });
+  assert.equal(line(), "Your password was changed by Eve.");
+  // One line that is read aloud, and the same text drawn in it.
+  assert.deepEqual([says(), s.host("lock-message").role], [Array(2).fill("Your password was changed by Eve."), "status"]);
+  // A wait has the line while it runs, and what is typed next has it for itself.
+  s.now({ check: "wrong", passwordSet, until: 2 ** 40 });
+  assert.match(line(), /^Too many attempts/);
+  s.now({ typed: 1 });
+  assert.deepEqual([line(), says()], ["", []]);
+});
+
+test("the bar says the battery and that there is a network", t => {
   const words = screen(t, { connection: { kind: "wifi", bars: 3 } }).words().split(" | ");
   // The names that are read aloud, and what is drawn beside a sign.
-  for (const want of ["Battery 82%", "82%", "Wi-Fi: Connected", "Keyboard Layout: German", "German"]) {
+  for (const want of ["Battery 82%", "82%", "Wi-Fi: Connected"]) {
     assert.ok(words.includes(want), `${want} in ${words}`);
   }
 });
@@ -161,11 +219,60 @@ test("somebody else is the bar's first stop, where there is a way to them", t =>
   assert.deepEqual(s.ringed(), ["lock-power"]);
 });
 
-test("the sign-in screen has no menu: there is no desktop to do what it says", t => {
+test("the field has nothing of what is typed but that something is, locked and at a sign-in", t => {
   const ada = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
-  const s = screen(t, { state: { signIn: { people: [ada], chosen: "ada", hasField: true, canContinue: false, isStarting: false, why: undefined } } });
+  const signIn = { people: [ada], chosen: "ada", hasField: true, canContinue: false, isStarting: false, isBusy: false, why: undefined };
+  for (const state of [{}, { signIn }]) {
+    const s = screen(t, { state });
+    const says = () => { const { value, secure, "aria-label": label } = s.host("lock-field"); return [value, secure, String(label), s.host("lock-submit").disabled ?? false]; };
+    assert.deepEqual(says(), ["", true, "Password for Ada", true]);
+    s.now({ ...state, typed: 7 });
+    assert.equal(s.words().split("•").length - 1, 7);
+    assert.deepEqual(says(), ["", true, "Password for Ada", false]);
+    assert.ok(!s.spoken().includes("•"), s.spoken());
+  }
+});
+
+const SOMEBODY = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
+const SIGN_IN = { people: [SOMEBODY], chosen: "ada", hasField: true, canContinue: false, isStarting: false, isBusy: false, why: undefined };
+
+test("the sign-in screen's menu has Restart and Shut Down alone, and not while somebody signs in (T2455)", t => {
+  const s = screen(t, { state: { signIn: SIGN_IN } });
+  s.key("tab", "return");
+  assert.deepEqual([s.ringed(), s.entries(), s.said()], [["lock-power"], ["Restart", "Shut Down"], ["menu opens"]]);
+  s.key("down", "return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual(s.said().toSorted(), ["menu closes", "start shutDown"]);
+  s.now({ signIn: { ...SIGN_IN, isBusy: true } });
+  assert.equal(s.named("Power").disabled, true);
   s.key("tab");
-  assert.deepEqual([s.host("lock-power"), s.ringed(), s.said()], [undefined, [], ["bar is left"]]);
+  assert.deepEqual([s.ringed(), s.said()], [[], ["bar is left"]]);
+});
+
+test("the sign-in screen asks without a word of apps, and says who is signed in (T2455)", t => {
+  const s = screen(t, { state: { signIn: SIGN_IN } });
+  s.now({ signIn: SIGN_IN, leave: { what: "restart", is: "asks", hasClosed: false } });
+  assert.deepEqual([String(s.host("lock-leave")["aria-label"]), s.words().includes("Open apps"), s.host("lock-leave-yes") !== undefined], ["Restart?", false, true]);
+  for (const [people, others, want] of [
+    [[SOMEBODY, { ...SOMEBODY, user: "ada2", isNameShared: true }], 0, ["Ada", "Ada (ada2)"]], [[SOMEBODY], 1, ["Ada", "Somebody else"]], [[], 1, ["Somebody else"]], [[], 2, ["Other people"]],
+  ]) {
+    s.now({ signIn: SIGN_IN, leave: { what: "restart", is: "people", hasClosed: false, signedIn: { people, others } } });
+    assert.ok(s.words().includes(["Everybody has to sign out first.", "Still signed in:", ...want].join(" | ")), `${want} in ${s.words()}`);
+  }
+  s.now({ signIn: SIGN_IN, leave: { what: "shutDown", is: "held", hasClosed: false } });
+  assert.ok(s.words().includes("The computer has to finish something first. Try again in a few minutes."), s.words());
+});
+
+test("once it has begun the sign-in screen has the time and what happens, and nothing to press (T2455)", t => {
+  const s = screen(t, { state: { signIn: SIGN_IN } });
+  for (const [what, want] of [["restart", "Restarting…"], ["shutDown", "Shutting down…"]]) {
+    s.now({ signIn: SIGN_IN, leave: { what, is: "goes", hasClosed: false } });
+    assert.ok(s.host("lock-field") && s.host("lock-power"), "before that all of it is there");
+    s.now({ signIn: SIGN_IN, leave: { what, is: "begun", hasClosed: false } });
+    assert.deepEqual([String(s.host("lock-message")["aria-label"]), s.pointer(), ["lock-field", "lock-person", "lock-controls", "lock-leave"].filter(id => s.host(id))], [want, [], []]);
+  }
+  s.now({ signIn: SIGN_IN, leave: { what: "restart", is: "failed", hasClosed: false } });
+  assert.ok(s.host("lock-field") && s.words().includes("The computer could not be restarted."));
 });
 
 test("a click on the button opens the menu, which stays, and one on a row chooses it", t => {
@@ -324,6 +431,36 @@ test("the network's sign opens the networks that the computer has saved, and a p
   assert.deepEqual(s.ringed(), ["lock-power"]);
 });
 
+test("with several keyboard layouts the bar always says which is on, and its menu goes to another", t => {
+  const layouts = { names: ["English (US)", "French", "German"], on: 1 };
+  const s = screen(t, { state: { layout: "French", layouts } });
+  assert.ok(s.named("Keyboard Layout: French, translated") && s.words().split(" | ").includes("French, translated"), s.words());
+  s.key("tab");
+  assert.deepEqual([s.ringed(), s.said()], [["lock-layout"], []]);
+  s.key("return");
+  assert.deepEqual([s.entries(), s.checked(), s.said()], [layouts.names.map(name => `${name}, translated`), ["French, translated"], ["menu opens"]]);
+  while (s.lit()[0] !== "German, translated") s.key("down");
+  s.key("return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual([s.said().toSorted(), s.entries()], [["menu closes", "type with 2"], []]);
+  // Nothing is changed here before the compositor says so, by its key too.
+  assert.ok(s.named("Keyboard Layout: French, translated"));
+  s.now({ layout: "German", layouts: { ...layouts, on: 2 } });
+  assert.ok(s.named("Keyboard Layout: German, translated"));
+  s.key("tab", "tab");
+  assert.deepEqual(s.ringed(), ["lock-power"]);
+  // One alone, which the person knows.
+  s.now({ layout: "German", layouts: undefined });
+  assert.deepEqual([s.host("lock-layout") === undefined, s.words().includes("German")], [true, false]);
+});
+
+test("the sign-in screen says what the computer's keyboard types with", t => {
+  const s = screen(t, { state: { signIn: { ...SIGN_IN, people: [], chosen: undefined, hasField: false } } });
+  assert.deepEqual([String(s.host("lock-layout")["aria-label"]), s.words().split(" | ").includes("German")], ["Keyboard Layout: German", true]);
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["lock-power"]);
+});
+
 test("one that is not to be joined any more as Return comes is not asked for, and stays where it was", t => {
   const rows = more => ({ rows: [row("Harbor", "id1"), row("Lantern", "id2", more), row("Ferry", "id3")], look: "done" });
   const s = screen(t, { connection: { kind: "none" }, networks: rows() });
@@ -414,4 +551,96 @@ test("a network that is being joined is said by the sign, and one that was not i
   // The question is the later one.
   s.now({ join: "failed", leave: { what: "restart", is: "asks", hasClosed: false } });
   assert.deepEqual([s.host("lock-join"), s.words().includes("Open apps will be closed.")], [undefined, true]);
+});
+
+test("the figures of the time roll where the screen has moves, and change at once where it has none", t => {
+  const figures = hasMoves => screen(t, { state: { hasMoves } }).host("lock-time-number");
+  // Cells either way, so that the time lies at the same pixels; only the moving ones are told to roll.
+  const said = row => JSON.stringify(row, (key, value) => (key === "_owner" || key === "_store" ? undefined : value));
+  assert.doesNotMatch(said(figures(false)), /roll|spring/i);
+  assert.match(said(figures(true)), /roll/i);
+});
+
+test("a question for an administrator says who is signed in, whose password it wants and who else can do it", t => {
+  const s = asked(t, { people: [TOM, { user: "tom2", name: "Tom", isNameShared: true }], morePeople: 1, moreAdministrators: 2 });
+  const words = s.words();
+  for (const want of ["Restart the Computer?", "Tom, Tom (tom2) and 1 more person are signed in.", "Password for Ada", "2 more administrators can do this from their own account."]) {
+    assert.ok(words.includes(want), `${want} in ${words}`);
+  }
+  s.now({ people: [TOM], morePeople: 1 });
+  assert.ok(s.words().includes("Tom and 1 more person are signed in."), s.words());
+  s.now({ what: "forgetNetwork", thing: "Home", people: [], morePeople: 0 });
+  assert.ok(s.words().includes("Somebody else saved “Home”. Forgetting it needs an administrator’s password."), s.words());
+});
+
+test("its field has nothing of what is typed but that something is", t => {
+  const s = asked(t);
+  assert.deepEqual([s.host("question-field").value, s.host("question-field").secure, s.host("question-confirm").disabled], ["", true, true]);
+  const said = s.spoken();
+  s.now({ typed: 7 });
+  assert.equal(s.words().split("•").length - 1, 7);
+  assert.deepEqual([s.host("question-field").value, s.host("question-confirm").disabled ?? false], ["", false]);
+  assert.ok(!s.spoken().includes("•"), s.spoken());
+  // Nor does another count change it.
+  const seven = s.spoken();
+  s.now({ typed: 8 });
+  assert.equal(s.spoken(), seven);
+  assert.ok(said.includes("Password for Ada"), said);
+});
+
+test("Tab goes to its buttons, and Restart is one once something is typed", t => {
+  const s = asked(t);
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["question-cancel"]);
+  s.key("tab");
+  assert.deepEqual([s.ringed(), s.said()], [[], ["bar is left"]]);
+  s.now({ typed: 3 });
+  s.key("tab", "tab");
+  assert.deepEqual(s.ringed(), ["question-confirm"]);
+  s.key("return");
+  assert.deepEqual(s.said(), ["submit"]);
+  s.key("backtab", "return");
+  assert.deepEqual(s.said(), ["no"]);
+});
+
+test("another administrator is chosen from its menu, and none while a password is checked", t => {
+  const s = asked(t, { administrators: [ADA, TOM] });
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["question-administrator"]);
+  s.key("return");
+  assert.deepEqual([s.entries(), s.said()], [["Ada", "Tom"], ["menu opens"]]);
+  s.key("down", "return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual(s.said().toSorted(), ["administrator 1", "menu closes"]);
+  s.now({ administrators: [ADA, TOM], chosen: 1, typed: 3, check: "checking" });
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["question-cancel"]);
+  assert.ok(s.words().includes("Password for Tom") && s.words().includes("Checking…"), s.words());
+});
+
+test("with several keyboard layouts it says which one the password is typed with", t => {
+  const s = asked(t);
+  assert.equal(s.host("question-layout"), undefined);
+  const names = ["English (US)", "French"];
+  for (const [on, want] of ["English (US), translated", "French, translated"].entries()) {
+    s.now({ layouts: { names, on } });
+    assert.ok(s.spoken().includes(`Keyboard Layout | ${want}`), s.spoken());
+  }
+});
+
+test("it says why a password was not taken", t => {
+  const s = asked(t);
+  for (const [state, want] of [
+    [{ check: "wrong" }, "Incorrect password. Try again."],
+    [{ check: "wrong", until: 42 }, "Too many attempts. Try again in 42 seconds."],
+    [{ check: "wait" }, "Another check is going on. Try again in a moment."],
+    [{ check: "cannot", why: "memory" }, "There is not enough memory to check the password. Close something and try again."],
+    [{ check: "cannot", why: "image" }, "The account of Ada cannot be checked (image)."],
+    [{ check: "cannot", why: "not_administrator" }, "Ada is no longer an administrator."],
+    [{ check: "cannot", why: "error" }, "The password cannot be checked now."],
+    [{ isCapsLockOn: true }, "Caps Lock is on"],
+  ]) {
+    s.now(state);
+    assert.equal(String(s.host("question-message")["aria-label"]), want);
+  }
 });

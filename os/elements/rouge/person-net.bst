@@ -53,7 +53,7 @@ config:
   - install -Dm644 person-net/containers.conf "%{install-root}%{datadir}/rouge/person-net/containers.conf"
   - install -Dm644 -t "%{install-root}%{userunitdir}" person-net/units/rouge-person-net.service person-net/units/rouge-person-net.socket
   - install -Dm644 person-net/units/50-rouge-person-net.conf "%{install-root}%{userunitdir}/podman.service.d/50-rouge-person-net.conf"
-  - install -Dm644 -t "%{install-root}%{unitdir}" "person-net/units/rouge-apps-net@.service"
+  - install -Dm644 -t "%{install-root}%{unitdir}" "person-net/units/rouge-apps-net@.service" "person-net/units/rouge-apps-relay@.service"
   - install -Dm644 person-net/units/60-rouge-person-net.conf "%{install-root}%{unitdir}/user@.service.d/60-rouge-person-net.conf"
   - install -Dm644 person-net/LICENSE "%{install-root}%{licensedir}/LICENSE"
   # The licence texts of the crates in the binary.

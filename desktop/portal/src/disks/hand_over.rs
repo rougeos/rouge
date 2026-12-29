@@ -6,17 +6,18 @@
 //! `closed` (it was on a volume that is not open any more) or `other`, one for each. The hold stands
 //! while the connection is open. A line `{"handed":["UNIT",…]}` passes it on to the app; an end
 //! without one lets go.
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io;
 use std::os::fd::AsFd;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value as Json, json};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::{Semaphore, mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::{sleep, timeout};
 
 use super::{Event, Held};
@@ -25,8 +26,10 @@ use super::{Event, Held};
 const LONGEST: usize = 1 << 20;
 /// A caller says what it wants at once.
 const PATIENCE: Duration = Duration::from_secs(2);
-/// How many are answered at the same time.
+/// How many are answered at the same time: in all, and of one process. One more is not, and its files
+/// go without a hold.
 const CONNECTIONS: usize = 16;
+const CONNECTIONS_OF_ONE: usize = 4;
 /// After an error of the socket's own.
 const PAUSE: Duration = Duration::from_secs(1);
 /// How long our dialog waits for all of it: opening again, and looking at what was chosen.
@@ -35,7 +38,7 @@ const MOST_URIS: usize = 1024;
 
 /// Waits for callers, for ever. `limit`: how long a caller that says nothing more is waited for.
 pub async fn listen(listener: UnixListener, tell: mpsc::Sender<Event>, limit: Duration) {
-    let slots = Arc::new(Semaphore::new(CONNECTIONS));
+    let places = Places::default();
     loop {
         let stream = match listener.accept().await {
             Ok((stream, _)) => stream,
@@ -48,13 +51,51 @@ pub async fn listen(listener: UnixListener, tell: mpsc::Sender<Event>, limit: Du
         if !is_let_in(&rouge_peer::caller(stream.as_fd())) {
             continue;
         }
-        let Ok(slot) = slots.clone().try_acquire_owned() else { continue };
+        let Some(place) = process_of(&stream).and_then(|process| places.take(process)) else { continue };
         let tell = tell.clone();
         tokio::spawn(async move {
             serve(&stream, &tell, limit).await;
-            drop(slot);
+            drop(place);
         });
     }
+}
+
+/// How many connections each process has.
+#[derive(Clone, Default)]
+struct Places(Arc<Mutex<HashMap<i32, usize>>>);
+
+/// One of them, until it is dropped.
+struct Place(Places, i32);
+
+impl Places {
+    fn take(&self, process: i32) -> Option<Place> {
+        let mut held = self.held();
+        let of_one = held.get(&process).copied().unwrap_or(0);
+        if of_one >= CONNECTIONS_OF_ONE || held.values().sum::<usize>() >= CONNECTIONS {
+            return None;
+        }
+        held.insert(process, of_one.saturating_add(1));
+        Some(Place(self.clone(), process))
+    }
+
+    fn held(&self) -> MutexGuard<'_, HashMap<i32, usize>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut held = self.0.held();
+        if let Some(of_one) = held.get_mut(&self.1) {
+            *of_one = of_one.saturating_sub(1);
+        }
+        held.retain(|_, of_one| *of_one > 0);
+    }
+}
+
+/// The number of the process that connected, for counting only: who may ask is decided without it.
+fn process_of(stream: &UnixStream) -> Option<i32> {
+    stream.peer_cred().ok()?.pid()
 }
 
 /// The person's own programs outside a sandbox.
@@ -224,8 +265,6 @@ async fn open_again(socket: &Path, volume: &str) -> io::Result<Option<String>> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
 
     /// What the keeper hears of one caller that says `second` after the answer, and then leaves or, with
@@ -255,6 +294,28 @@ mod tests {
             served.await.expect("served");
             (reply, said)
         })
+    }
+
+    #[test]
+    fn a_process_has_its_part_of_the_places_and_gives_them_back() {
+        let places = Places::default();
+        let take = |process| (0..16).filter_map(|_| places.take(process)).collect::<Vec<_>>();
+        let mut one = take(1);
+        assert_eq!(one.len(), CONNECTIONS_OF_ONE);
+        let others = [take(2), take(3), take(4)];
+        assert!(others.iter().all(|other| other.len() == CONNECTIONS_OF_ONE), "beside one that has all it may");
+        assert!(places.take(5).is_none(), "in all");
+        one.pop();
+        assert!(places.take(5).is_some() && places.take(1).is_some());
+        drop((one, others));
+        assert!(places.held().is_empty());
+    }
+
+    #[test]
+    fn the_process_that_connected_is_known() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+        let (ours, _theirs) = runtime.block_on(async { UnixStream::pair() }).expect("a pair");
+        assert_eq!(process_of(&ours).map(i32::unsigned_abs), Some(std::process::id()));
     }
 
     #[test]

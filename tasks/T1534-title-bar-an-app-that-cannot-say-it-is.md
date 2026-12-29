@@ -1,11 +1,11 @@
 ---
 id: T1534
 title: Title bar: the bar of an app that cannot say it is dark matches the app
-status: in-progress
+status: done
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-25
-updated: 2026-12-29T00:16Z
+updated: 2026-12-29T03:19Z
 parent: T828
 ---
 
@@ -27,9 +27,9 @@ It waits for the owner's answer on T828, which is about the look of that bar.
 
 ## Done when
 
-- [ ] The bar of an app that says nothing is dark where the app is dark and light where it is light, at once and while the app runs; an app that says what it is keeps its own word
-- [ ] Light, dark and no preference are each read from the picture, with a check that was seen to fail
-- [ ] An app that stays light although the setting is dark is looked at with a real one (GTK 3 or Qt 5), and its bar is light
+- [x] The bar of an app that says nothing is dark where the app is dark and light where it is light, at once and while the app runs; an app that says what it is keeps its own word
+- [x] Light, dark and no preference are each read from the picture, with a check that was seen to fail
+- [x] An app that stays light although the setting is dark is looked at with a real one (GTK 3 or Qt 5), and its bar is light
 
 ## Log
 
@@ -71,3 +71,24 @@ It waits for the owner's answer on T828, which is about the look of that bar.
   - the graphics card is never waited for, also not for the first frame: until it answers, the bar has the person's setting; an answer that does not come is asked for again a second later
   - an app that says what it is, and one with its own header, are never read; nothing of the picture is told but light, dark or not known
   - a build with lint, the unit tests, a new check (bar_tone) and the 20 steps that have windows under our bar are running (gh-52415473965)
+- 2026-12-29T00:40Z First results (gh-52415473965): 653 unit tests and the 20 steps with windows under our bar pass on both renderers. Two things were not right, both repaired in c4b05d2b07:
+  - lint asked for another way to walk the pixels
+  - one line of the new check had two windows one over the other, and a bar shows what is behind it; the tone itself was right
+  - now running: the check again with 13 faults put back (gh-52418639695), 31 more steps on x86_64 (gh-52418658032), real apps under the bar in light and dark (gh-52418676654), and the picture of the entry (gh-52418697884)
+  - the entry is "Window title bars over apps, light and dark" in the components' canvas
+- 2026-12-29T01:06Z The checks at c4b05d2b07: the new check passes on both processors, each of its 13 faults turns its named line red, clippy and the 653 unit tests are green. Of 31 more steps that use a framed window on x86_64, 29 are as they were.
+  - scale_ways and scale_follow were red: their test window's first rows run from dark to bright, half and half, so its bar came out dark where the check expects light. The window says now that it is light; no line of the compositor changed for it.
+  - Real apps with the finished bar: KCalc, SpeedCrunch, KeePassXC, Mousepad with a dark theme and Chromium each have the bar of their own picture. KCalc and SpeedCrunch stay light when the setting turns dark while they run, and so does their bar.
+- 2026-12-29T01:14Z checked: The bar of an app that says nothing is dark where the app is dark and light where it is light, at once and while the app runs; an app that says what it is keeps its own word
+- 2026-12-29T01:14Z checked: Light, dark and no preference are each read from the picture, with a check that was seen to fail
+- 2026-12-29T01:14Z checked: An app that stays light although the setting is dark is looked at with a real one (GTK 3 or Qt 5), and its bar is light
+- 2026-12-29T01:14Z All three items hold (gh-52422423938): the two scale steps pass again, and Mousepad (GTK 3), opened in dark, stays light and has the light bar. Looked at in its picture.
+  - The branch has the 68th joint tree merged in (1f3b3f3161). One place met with another change, where a window goes: both lines stay. A last build with lint, the unit tests and 12 steps on that merge is running.
+- 2026-12-29T01:32Z Handed in to the coordinator: kit/t1534-bar at 1f3b3f3161. The merge with the joint tree is green (gh-52423473023): lint, 664 unit tests and 12 steps. Not seen: the time of a read on a real card, and a Qt 5 app under our bar.
+- 2026-12-29T03:14Z On main with the desktop's 68th (fbf812412d): the bar's color by the picture, its check bar_tone and the window that says it is light in the scale checks. All of 'Done when' is true; it waits for the coordinator to close it. My worktree for it goes.
+- 2026-12-29T03:19Z done
+
+## Result
+
+An app of another maker that keeps our title bar has a dark one when the app itself is dark, read from the first rows of its window.
+On main with the desktop's 68th build (fbf812412d). Not seen: a Qt 5 app under our bar, and what a read costs on a real card.

@@ -18,6 +18,7 @@ mod computer;
 mod dump;
 mod entry;
 mod folders;
+mod holders;
 mod icons;
 pub mod input;
 mod kept_icons;
@@ -33,6 +34,7 @@ mod settings_file;
 mod sound;
 mod status_icon;
 mod status_icons;
+mod status_menu;
 mod storage;
 mod units;
 mod wallpaper;
@@ -84,6 +86,10 @@ pub fn give_large_pieces_back() {
 pub fn run(outside: Outside) -> ExitCode {
     give_large_pieces_back();
     let family = std::env::args().nth(1).unwrap_or_default();
+    // Not a family: nothing is watched.
+    if family == "holders" {
+        return holders::run(&std::env::args_os().skip(2).map(PathBuf::from).collect::<Vec<_>>());
+    }
     if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "screen", "network", "wallpaper", "computer", "notices", "session", "statusIcons"].contains(&family.as_str()) {
         eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|keyboard|screen|network|wallpaper|computer|notices|session|statusIcons");
         return ExitCode::from(2);
@@ -114,8 +120,8 @@ pub fn run(outside: Outside) -> ExitCode {
         return wallpaper::run(outside.decoder);
     }
 
-    // Power, the apps, the storage report, the notices and the status icons take no writes: their input only ends them. The others read their own.
-    if !["player", "units", "computer", "session"].contains(&family.as_str()) {
+    // Power, the apps, the storage report and the notices take no writes: their input only ends them. The others read their own.
+    if !["player", "units", "computer", "session", "statusIcons"].contains(&family.as_str()) {
         input::spawn(|_| true, || std::process::exit(0));
     }
     if family == "apps" {

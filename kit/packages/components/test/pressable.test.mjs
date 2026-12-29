@@ -79,7 +79,7 @@ function render(el) {
 test("with nothing given, a control's element takes its own props only", () => {
   // As the pressable() helper that usePressable replaced made them (checked equal while both existed).
   const press = () => {};
-  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, readerFocus: undefined, testID: undefined, pressHold: undefined };
+  const none = { "aria-description": undefined, "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, readerFocus: undefined, testID: undefined, pressHold: undefined };
   assert.deepEqual(hostOf({ label: "Save", onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", focusable: true, onPress: press });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: true, onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: true, focusable: false, onPress: undefined });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: false, isDefault: true, testID: "save" }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: false, focusable: true, defaultAction: true, onPress: undefined, testID: "save" });
@@ -261,6 +261,43 @@ test("a menu bar's titles are ordinary pressable controls, each opening its own 
   assert.equal(byTestID(r, "bar-edit").at(0).props["aria-expanded"], true);
   assert.equal(byTestID(r, "bar-file").at(0).props["aria-expanded"], false);
   act(() => r.unmount());
+});
+
+test("a menu bar whose menus are asked for as they open: the one before stays until the next is here, and takes no choice", () => {
+  const [told, chosen] = [[], []];
+  const row = (value) => [{ label: value, value }];
+  const bar = (file, edit, more = {}) => h(m.MenuBar, {
+    menus: [{ id: "1", title: "File", entries: file }, ...(edit === null ? [] : [{ id: "2", title: "File", entries: edit }])],
+    testID: "bar", title: (menu) => h(m.Button, null, menu.title), onAction: (value) => chosen.push(value), onOpenChange: (id) => told.push(id), ...more,
+  });
+  const r = render(bar(undefined, undefined));
+  const list = () => r.root.findAll((n) => typeof n.type !== "string" && n.props.onPick !== undefined);
+  const drawn = () => ["1", "2"].filter((id) => byTestID(r, `bar-${id}-menu`).length === 1);
+  const lit = () => ["1", "2"].filter((id) => byTestID(r, `bar-${id}`)[0]?.props["aria-expanded"]);
+  const press = (id) => act(() => byTestID(r, `bar-${id}`)[0].props.onPress());
+  assert.deepEqual(told, []);
+  press("1");
+  assert.deepEqual([told, lit(), drawn()], [["1"], ["1"], []]);
+  act(() => r.update(bar(row("new"), undefined)));
+  assert.deepEqual(drawn(), ["1"]);
+  // The second, of the same title: the app has closed the first by now, and has nothing of the second.
+  press("2");
+  act(() => r.update(bar(undefined, undefined)));
+  assert.deepEqual([told, lit(), drawn()], [["1", "2"], ["2"], ["1"]]);
+  act(() => list()[0].props.onPick("new"));
+  assert.deepEqual([chosen, lit()], [[], ["2"]]);
+  act(() => r.update(bar(undefined, row("cut"))));
+  assert.deepEqual(drawn(), ["2"]);
+  act(() => list()[0].props.onPick("cut"));
+  assert.deepEqual([chosen, told, drawn()], [["cut"], ["1", "2", undefined], []]);
+  // One that goes from the bar while it is open is closed, and stays so when it is back.
+  press("2");
+  act(() => r.update(bar(undefined, null)));
+  act(() => r.update(bar(undefined, row("cut"))));
+  assert.deepEqual([told.slice(3), lit(), drawn()], [["2", undefined], [], []]);
+  press("1");
+  act(() => r.unmount());
+  assert.deepEqual(told.slice(5), ["1", undefined]);
 });
 
 test("a group of options is not one control: none of its options takes what a parent gives", () => {

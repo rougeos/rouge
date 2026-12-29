@@ -141,6 +141,31 @@ corner resizes from them; `close ID` sends the polite close. The control socket'
 `test_key` with `state` and `close` are test input only. A modifier move of a maximized window
 un-maximizes and moves it (`windows` reports `maximized`).
 
+And apps that are paused as memory runs out (T1485, `test/steps/paused.py`). An app is really stopped, and a
+stand-in for the base's guard tells the compositor of it. The messages that the app was sent are counted once it
+goes on.
+
+- What waits while it is stopped: movements, keys, scrolls, scales, a close, the lock, a button that is down, its
+  open menu, what it copied, a ping it owes, its wish to keep the screen on.
+- The guard's line: no socket at the start, one that ends, one that says what is not known.
+- The question of the shell's program: what it is told, also behind the lock; which presses count and which do not;
+  a refusal of the guard's; what is dimmed; and its program ended while it stands.
+- Its program when it does not draw the question: ended after a press, the next one asked with a later number and
+  given longer as it starts, and nobody waited for behind the lock. The time between two looks is 0.15 s here
+  (`ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS`), 5 s otherwise.
+- An app that stands still with no word of the guard's is cut off, and its window goes in the same turn.
+
+And no app takes the desktop from the others (T109; README, "What an app may have"). Each is tried with a
+program that does it without end, whose requests are written by hand, as no library of a real app would send them.
+
+- `test/steps/turns.py`: 1, 4 and 40 programs that write without a pause. A key is taken, another app is answered,
+  and beside 1 and 4 it draws on as before; each program has its turn. And a log that nobody takes: nothing waits
+  for it, and what is missing is said.
+- `test/steps/shares.py`: as many surfaces, windows, objects, commits that wait and pictures as there may be, which
+  goes on, and without end, which ends that app alone, tells it why, and leaves nothing of it. The compositor's own
+  memory is read at its highest. The limit for pictures is 64 MB here (`ROUGE_COMPOSITOR_TEST_PICTURES_MB`), and the
+  mark for all apps together 2 MB (`ROUGE_COMPOSITOR_TEST_HEAVY_MB`), which it is past from the start.
+
 Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
 shell process that hands over plain colored pieces made in code and can be told to misbehave),
 each check naming its point: an ordinary client is not offered the painter's global; a hello with
@@ -228,8 +253,15 @@ last, by either protocol, also while it was hidden or maximized meanwhile; and t
 server-framed windows, with the same bounds and judged the same way.
 What the bar is behind them has a step of its own (T828, `bar_grounds`), over plain colors: our
 windows' fill over the blur, light, dark and tinted, with neither the window's content nor its
-shadow in it; the opaque color with the blur off, failing and past its caps, where 32 apps' own
-materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
+shadow in it; the opaque color with the blur off, and the wallpaper's even color under the fill
+when the blur fails and past its caps, where 32 apps' own materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
+Whether that bar is dark for an app that says nothing has one too (T1534, `bar_tone`), by pictures and by the
+`windows` report's `top`: a light and a dark app, each known after one read of its first rows; a change while it runs,
+and two a second apart; nothing read while it draws below those rows, nor while it draws there without a pause, when
+the bar stays; one that opens white and turns dark; one that is dark below its first rows only; an app that stays
+light though the setting is dark; an app that says what it is and one with its own header, never read; one hidden and
+shown again; and, with the card's renderer, no answer at all: the bar has the setting's tone, frames go on, and it
+is asked again.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
 controls are current; the buttons at the place asked; the corners cut and the shadow around; a
@@ -302,6 +334,16 @@ in the end; under an opaque window none keeps a picture on pixman. A new color i
 a tint and without. Eleven round parts one over the other fill each of their pixels once, and none
 beside them, nor outside a window's curve. Sixteen round parts with a new color at each frame, then
 20,000 colors, leave the compositor answering (its times printed). A killed client leaves no fill.
+
+And what a see-through color has behind it with no blur (task T1608, `even_color`), at scale 1 and
+1.5 over the desktop's gradient, with 32 small surfaces of the shell holding every blur there is. A
+window's fill, light and dark, a client that paints its own color and its menu are each one even
+color, within 2 of the wallpaper's mean there with its saturation raised, over a window of blocks of
+color that would show sharp. It is within 2 of the mean of the window's own blur over the wallpaper
+alone. Moved across the screen the color is that of each place, by at most 3 levels between two places
+55 points apart, its corners with it. Full screen has it too, a window that closes keeps it in its
+last picture, at rest there is no frame, the client is told nothing, and with room again the blur is
+back.
 
 And the fill with the wallpaper the compositor draws (`fill_wallpaper`): the tint is the gradient's
 own mean, an opaque fill is the tone the design's code gives for it, light and dark, at scale 1 and
@@ -743,6 +785,9 @@ Escape, the end of the time, a press, the launcher and a prompt each give the ke
 says. Another window that opens stays behind. The panel comes back for an app that did not open, with a
 mouse button held at its release, and not once something was typed or the time is over.
 
+A press that may open nothing (T2301, `row_token`) starts none of that: what is typed next reaches the window in
+front, and the token is as good as another.
+
 And its rules where something goes meanwhile (`opening_edges`): the window that had the keyboard closes, before
 the app is started or after, or is unmapped, and another opens; a letter with the panel still there; a menu of
 the panel's, of a surface that has the keyboard at a press, and a second one; a prompt before the token; a
@@ -775,6 +820,14 @@ app before the window's keyboard enter and activation, and nothing is raised whi
 the release the window is raised and activated; a press on the active window brings nothing else;
 a popup grab and a move with the first press's serial raise and activate at once; a drag with it
 leaves the window behind and inactive through the drop.
+
+Then the first click on an app of GTK 3 with another app's copy (T1683, `first_click_paste`), a stand-in
+that logs all it is sent (`log FILE all`): the keyboard, the copy, and the release after them, for a tap,
+a click and a long press. With the wait made 1.5 s (`ROUGE_COMPOSITOR_TEST_FIRST_CLICK_MS`, test input
+only): the hand's times, also of a double click; the pointer's movement told after; each thing that
+sends the release first, in order and once; a menu, a drag and a move asked for meanwhile; a drag
+begun in the press; the lock, another session, a window that closes and an app that ends; and the apps
+that wait for nothing.
 
 Then activation tokens (task T511, `activation`), with a token's life cut to 3 s
 (`ROUGE_COMPOSITOR_TEST_PRESS_MS`, test input only): a good one from a press, its release, a key

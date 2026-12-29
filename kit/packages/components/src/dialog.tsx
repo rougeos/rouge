@@ -36,11 +36,12 @@
 // dialog that scrolls, and to none behind it.
 import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Children, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { Children, useCallback, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { ControlSizeContext, DIALOG_SIZE } from "./scale.ts";
+import { FocusReturnContext } from "./usePressable.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -82,6 +83,13 @@ export interface DialogProps {
   /** A destructive confirmation: the default button is then Cancel, as the Mac's guidelines ask. */
   readonly isDestructive?: boolean;
   readonly isWide?: boolean;
+  /** The focus starts at the last row's buttons and not at the first control between them and the
+   *  title: where Space must not press that one, for somebody who types on as the dialog comes up.
+   *  One of those that has the focus and goes, or is disabled, gives it to the buttons too. */
+  readonly shouldFocusButtons?: boolean;
+  /** It is alone in a shell surface not much larger than itself: what is behind is not dimmed here,
+   *  and there is room for its shadow on every side. */
+  readonly hasOwnSurface?: boolean;
   /** At the left end of the buttons; on a line of its own above them when the row is too narrow. */
   readonly alternate?: DialogAlternate;
   readonly testID?: string;
@@ -96,15 +104,29 @@ export interface DialogProps {
 //
 
 // The scrim over the window, centring the panel; its padding is the room the panel leaves above and
-// below.
+// below. In a surface of the dialog's own it ends where the room of the panel's shadow begins
+// (--shadow-dialog: 24 down, blurred by 80).
 const Scrim = tiwi.view`
   absolute
-  inset-0
+  start-0
+  end-0
   flex
   items-center
   justify-center
-  py-4
-  bg-scrim
+
+  ${{
+    ground: {
+      window: `
+        inset-y-0
+        py-4
+        bg-scrim
+      `,
+      surface: `
+        top-14
+        bottom-26
+      `,
+    },
+  }}
 `;
 
 // surface-1 (dark: surface-2), a 0.5 pt line-2 edge, radius 20, the dialog shadow; a dialog's edge
@@ -229,7 +251,7 @@ const Pair = tiwi.view`
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, alternate, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, shouldFocusButtons, hasOwnSurface, alternate, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
@@ -244,7 +266,7 @@ export const Dialog: FC<DialogProps> = props => {
   // Conditional children that are all absent are still an array of them.
   const hasChildren = Children.toArray(children).length > 0;
   useLayoutEffect(() => {
-    if (isSecondFirst && !hasChildren && pair.current) void native.focusFirst(pair.current);
+    if (((shouldFocusButtons && !isPreview) || (isSecondFirst && !hasChildren)) && pair.current) void native.focusFirst(pair.current);
   }, []);
   // Asked of the first frame, once it is on screen: the places are known from then on.
   useLayoutEffect(() => {
@@ -258,12 +280,16 @@ export const Dialog: FC<DialogProps> = props => {
   useLayoutEffect(() => {
     if (isReading && middle.current) native.focus(middle.current);
   }, [isReading]);
+  const focusButtons = useCallback(() => {
+    if (pair.current) void native.focusFirst(pair.current);
+  }, []);
+  const body = shouldFocusButtons ? <FocusReturnContext.Provider value={focusButtons}>{children}</FocusReturnContext.Provider> : children;
   const scrollLine = (e: KeyDownEvent) => {
     const offset = middle.current ? native.scroll(middle.current) : null;
     if (middle.current && offset) native.scrollTo(middle.current, 0, offset[1] + (e.key === "ArrowUp" ? -LINE : LINE));
   };
   return (
-    <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ?? (isConfirmDisabled ? undefined : onConfirm)} testID={testID && `${testID}-scrim`}>
+    <Scrim $ground={hasOwnSurface ? "surface" : "window"} overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ?? (isConfirmDisabled ? undefined : onConfirm)} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
         <OnMaterial.Provider value={false}>
@@ -279,7 +305,7 @@ export const Dialog: FC<DialogProps> = props => {
                 testID={testID && `${testID}-middle`}
               >
                 {description ? <Description>{description}</Description> : undefined}
-                {children ? <Body>{children}</Body> : undefined}
+                {children ? <Body>{body}</Body> : undefined}
               </Middle>
             ) : undefined}
             <Actions $spaced={!hasMiddle} $second={!!alternate} keys={LINE_KEYS} onKeyDown={scrollLine}>

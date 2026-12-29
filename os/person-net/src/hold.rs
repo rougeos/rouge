@@ -17,8 +17,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::net::{TcpListener, UdpSocket};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::os::linux::net::SocketAddrExt;
-use std::os::unix::net::{SocketAddr, UnixDatagram, UnixListener, UnixStream};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::Command;
 
 /// The ranges that /etc/subuid or /etc/subgid gives this account, as lines of
@@ -156,19 +155,6 @@ fn handed() -> Vec<(String, OwnedFd)> {
         .collect()
 }
 
-/// One message to the service manager.
-fn notify(text: &str, files: &[RawFd]) -> Res<()> {
-    let Ok(to) = std::env::var("NOTIFY_SOCKET") else { return Ok(()) };
-    let address = match to.strip_prefix('@') {
-        Some(name) => SocketAddr::from_abstract_name(name),
-        None => SocketAddr::from_pathname(&to),
-    }
-    .map_err(|e| format!("{to}: {e}"))?;
-    let s = UnixDatagram::unbound().map_err(|e| format!("socket: {e}"))?;
-    s.connect_addr(&address).map_err(|e| format!("{to}: {e}"))?;
-    sys::send_files(s.as_raw_fd(), text.as_bytes(), files)
-}
-
 /// What the manager kept from the holder before: the four, each once.
 fn restore(uid: u32, files: Vec<(String, OwnedFd)>) -> Res<Namespaces> {
     let whole = files.len() == 4;
@@ -199,11 +185,11 @@ pub fn hold() -> Res<()> {
                 sys::journal(3, &format!("what was kept is not taken: {e}"));
             }
             for name in kept {
-                notify(&format!("FDSTOREREMOVE=1\nFDNAME={name}"), &[])?;
+                sys::notify(&format!("FDSTOREREMOVE=1\nFDNAME={name}"), &[])?;
             }
             let ns = make(uid, gid)?;
             for (name, file) in [("user", &ns.user), ("net", &ns.net), ("mounts", &ns.mounts), ("inner", &ns.inner)] {
-                notify(&format!("FDSTORE=1\nFDNAME={name}\nFDPOLL=0"), &[file.as_raw_fd()])?;
+                sys::notify(&format!("FDSTORE=1\nFDNAME={name}\nFDPOLL=0"), &[file.as_raw_fd()])?;
             }
             ns
         }
@@ -212,7 +198,7 @@ pub fn hold() -> Res<()> {
 
     let mut names: Option<Names> = None;
     let mut staying: Vec<UnixStream> = Vec::new();
-    notify("READY=1", &[])?;
+    sys::notify("READY=1", &[])?;
     loop {
         if names.is_none() {
             // The network is given out all the same, and this tried again.

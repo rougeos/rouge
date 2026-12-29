@@ -2,10 +2,10 @@
 id: T515
 title: Core apps in the image: the read-only installation and the step at sign-in that removes an older copy
 status: in-progress
-owner: t-settings-image
+owner: t515-signin
 area: os
 created: 2026-12-22
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T04:44Z
 ---
 
 ## Goal
@@ -82,3 +82,16 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-28T22:51Z Stage 2 green in the full run 52393649404: G34, and DL1 to DL5, on x86_64. The TEST image's download is 104 MiB over an earlier main build on x86_64 and 99 MiB on arm64, with all else the twenty-second holds. By hand (52398988542) the launcher lists the sample app with an icon and opens it by name. Items 1 to 5 stay open.
 - 2026-12-29T00:02Z checked: The apps and desktop coordinators told what the store must keep to
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). The image has a read-only installation of apps of its own, with one sample app, in the development image. Kit and Apps know what it asks of them.
+- 2026-12-29T01:42Z Nobody works on this now. Next, once image 22 is on the test PC: the step at sign-in (stage 3), and its test that it never removes anything of a person's.
+- 2026-12-29T03:25Z started
+- 2026-12-29T03:25Z Stage 3 (the step at sign-in): a short design page is written for the coordinator; no code yet. Tried on two builds: Flatpak records each piece's commit and date, and the image's apps all carry the build's fixed date, so they need a real one to be told apart.
+- 2026-12-29T03:26Z Stage 3 is designed and approved. At sign-in an account's copy of one of our apps is removed when it is not newer than the image's, and its data stays.
+  - Not newer is decided by the date of the build, which every image's apps get for real with this.
+  - What cannot be judged stays. The platform that other apps use is never touched.
+  - Where an account has no such copy, nothing runs at sign-in.
+- 2026-12-29T03:26Z Coordinator read the stage 3 page: build it. Worktree and local branch made from the twenty-third joint branch.
+- 2026-12-29T04:34Z Stage 3 is built on a local branch: the step at sign-in, its unit tests (red with the rule taken out) and G34's rows, green in a booted container with stand-ins and red without the step. Left: the outside reading, a run on a real image, and the two-image update rows.
+- 2026-12-29T04:35Z Stage 3 is written: base/core-apps-signin 76ada2c726 (local). At sign-in an app's older copy in the account goes, so that the image's newer one runs; a newer copy stays. 169 unit tests pass, and 12 rows in a booted container, each red without the step.
+  - An outside reader has it now. After that: the whole source check, an image, and an update with two images.
+- 2026-12-29T04:40Z The outside reading is in. The rule that decides which copy is newer was found right. The cleaning-up after a removal does more than it needs, so the first question for the next agent is what can be left out of it. Review points are sorted for them.
+- 2026-12-29T04:44Z assigned: t515-signin

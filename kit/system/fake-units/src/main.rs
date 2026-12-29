@@ -25,7 +25,8 @@
 //! - `{"leaves":true}`: it gives up its name; `{"leaves":false}` takes it again.
 //!
 //! It prints `fake-units: ready` once it holds the name, `fake-units: set` after each step, and each
-//! word it is told about a start: `{"called":"Stop","start":"…","with":["replace"]}`.
+//! word it is told about a start: `{"called":"Stop","start":"…","with":["replace"]}`. Of a start asked of
+//! it, the unit: `{"called":"StartTransientUnit","unit":"app-…"}`.
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 
@@ -44,6 +45,8 @@ const SERVICE: &str = "org.freedesktop.systemd1.Service";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 type Failure = Box<dyn std::error::Error>;
+/// Of a unit that is asked for.
+type Properties<'v> = Vec<(String, Value<'v>)>;
 type Row<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, &'a str, OwnedObjectPath, u32, &'a str, OwnedObjectPath);
 
 #[derive(Default)]
@@ -231,6 +234,12 @@ impl Units {
                 }
             }
             "StartTransientUnit" => {
+                let unit = {
+                    let body = call.body();
+                    let (unit, _, _, _): (String, String, Properties<'_>, Vec<(String, Properties<'_>)>) = body.deserialize()?;
+                    unit
+                };
+                say(&json!({ "called": member, "unit": unit }).to_string());
                 let job = OwnedObjectPath::try_from(format!("{ROOT}/job/8"))?;
                 conn.reply(&header, &job).await?;
                 conn.emit_signal(None::<BusName>, ROOT, MANAGER, "JobRemoved", &(8u32, job, "", "done")).await?;

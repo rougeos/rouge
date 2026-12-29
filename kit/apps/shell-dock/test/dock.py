@@ -15,6 +15,8 @@
   its small picture is in its place, under its app's icon and darker while it is pressed (T2393);
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
+- Move Window in the menu moves the window of one that does not answer, by the keys, and Escape puts it back;
+  meanwhile a status for a screen reader says so, and which keys end it (T2456);
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
   or Dismiss is picked in its menu; so is one whose start is refused, which never gets a unit;
 - one that the question of its first start kept closed says why, and nothing where the person closed that;
@@ -66,8 +68,9 @@ RIGHT = 0x111
 PRIVATE = "Quarterly"
 # How far the surface goes over what the dock keeps, less the 8 points over a window's edge.
 OVER = 36 - 8
-# AT-SPI's states, by number.
+# AT-SPI's states, and a role, by number.
 SHOWING, VISIBLE = 25, 30
+TOOL_BAR = "63"
 STARTED = "5" * 32
 
 # Between the compositor and the program: carries the feed both ways until the file is there, then drops it.
@@ -279,7 +282,7 @@ class Dock(Desktop):
         self.press(id, RIGHT)
         menu = f"dock-{id}-place-menu"
         top = wait_for(lambda: self.node(menu), 5, 0.02) or {}
-        rows = [row for row in (find(top, f"{menu}-{value}") for value in ("open", "dismiss", "quit", "keep")) if row]
+        rows = [row for row in (find(top, f"{menu}-{value}") for value in ("open", "dismiss", "move", "quit", "keep")) if row]
         return top, sorted(rows, key=lambda row: row["bounds"][1])
 
     def pick(self, rows, label):
@@ -427,6 +430,16 @@ def as_it_ships():
         ask(d.ctl, {"cmd": "test_button", "x": x, "y": 200, "state": "release"})
         light = wait_for(lambda: near(at(x - 12, y), (0x33, 0x55, 0xAA)), 2, 0.02)
         check("dock.a-press-darkens-the-picture-too", bool(dark and light), {"pressed": pressed, "after": at(x - 12, y)})
+        # The item's area goes on under its tile, to the screen's edge (T2469).
+        edge = SCREEN[1] - 1
+        d.over(x, edge)
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": edge, "state": "press"})
+        dark = wait_for(lambda: near(at(x, y), (0x24, 0x3C, 0x77), 6), 2, 0.02)
+        pressed = at(x, y)
+        d.over(x, 200)
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": 200, "state": "release"})
+        light = wait_for(lambda: near(at(x, y), (0x33, 0x55, 0xAA)), 2, 0.02)
+        check("dock.a-press-at-the-very-edge-darkens-the-picture-too", bool(dark and light), {"pressed": pressed, "after": at(x, y)})
 
         back = lambda: focused() == first and d.node(f"dock-window-{first}") is None  # noqa: E731
         if item:
@@ -478,8 +491,18 @@ def as_it_ships():
         check("dock.one-that-does-not-answer", stuck and again is None, {"said": d.said(NOTES), "started_again": again is not None})
         top, rows = d.menu(NOTES)
         labels = [r.get("label") for r in rows]
-        check("dock.its-menu-offers-force-quit", labels == ["Force Quit", "Keep in Dock"], {"rows": labels, "menu": {k: top.get(k) for k in ("bounds", "label")}})
-        d.away(NOTES)
+        check("dock.its-menu-offers-force-quit", labels == ["Move Window", "Force Quit", "Keep in Dock"], {"rows": labels, "menu": {k: top.get(k) for k in ("bounds", "label")}})
+        at = lambda: next(((w["x"], w["y"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["focused"] and w["app_id"] == NOTES), None)  # noqa: E731
+        told = lambda: [n["label"] for n in within(d.tree() or {}) if n.get("role") == "status" and n.get("label")]  # noqa: E731
+        picked = d.pick(rows, "Move Window")
+        said = wait_for(told, 5, 0.02)
+        x, y = at() or (0, 0)
+        d.key(106)
+        moved = at()
+        d.key(1)
+        quiet = wait_for(lambda: not told(), 5, 0.02)
+        check("dock.moves-the-window-of-one-that-does-not-answer", picked and moved == (x + 10, y) and at() == (x, y), {"picked": picked, "from": (x, y), "moved": moved, "put_back": at()})
+        check("dock.and-says-so-to-a-screen-reader", said == ["Moving a window of Notes. The arrow keys move it, Return puts it down, and Escape puts it back."] and bool(quiet), {"said": said, "after": told()})
         notes.p.send_signal(signal.SIGCONT)
         back = d.comes(NOTES, "Running", 5)
         check("dock.it-answers-again", back, {"said": d.said(NOTES)})
@@ -688,7 +711,7 @@ def hides():
         try:
             client = Client(d.pid())
             is_told_away(d, client, x)
-            node = next((n for n in client.walk() if n["name"] == "Mail" and "Action" in n["ifaces"]), None)
+            node = next((n for n in of_the_dock(client.walk()) if n["name"] == "Mail" and "Action" in n["ifaces"]), None)
             answer = node and client.call(node["path"], "org.a11y.atspi.Action.DoAction", "0")
             token = d.token(MAIL)
         except (LookupError, RuntimeError) as e:
@@ -708,13 +731,25 @@ def hides():
         manager.stop()
 
 
+def of_the_dock(nodes):
+    """Those of the program's accessible objects that are in the dock's surface. The launcher's has our apps too,
+    and all of the program's surfaces have one name there, so it is the one that the dock's bar is in."""
+    surfaces = []
+    for n in nodes:
+        if n["depth"] == 1:
+            surfaces.append([])
+        if n["depth"] > 0:
+            surfaces[-1].append(n)
+    return next((s for s in surfaces if any((n["role"], n["name"]) == (TOOL_BAR, "Dock") for n in s)), [])
+
+
 def is_told_away(d, client, x):
     """What a screen reader is told as the dock comes and goes (T2450), and that nothing else of it changes."""
     labels = {"Mail", "Notes", "Files", "Settings"}
     at = lambda down: d.over(x, SCREEN[1] - 1 if down else 200)  # noqa: E731
     gone = lambda: bool(wait_for(lambda: not d.is_seen(), 3, 0.05))  # noqa: E731
-    all = [n for n in client.walk() if VISIBLE in n["states"]]
-    items = {n["path"]: n["name"] for n in all if n["name"] in labels and "Action" in n["ifaces"]}
+    all = client.walk()
+    items = {n["path"]: n["name"] for n in of_the_dock(all) if n["name"] in labels and VISIBLE in n["states"] and "Action" in n["ifaces"]}
     others = [n for n in all if n["path"] not in items and SHOWING in n["states"]]
     showing = lambda: sorted(items[p] for p in items if SHOWING in client.node(p)["states"])  # noqa: E731
     away = showing()
@@ -890,6 +925,15 @@ class Manager:
             assert line, "the stand-in ended"
             self.called.append(line)
 
+    def runs(self, id, start):
+        """Once a start of the app is asked of it, it tells that it runs. Whether it was asked: a start told
+        before the press was handled could be taken for the one before."""
+        unit = f'"app-{id}@'
+        is_asked = self.hears(unit)
+        self.called = [line for line in self.called if unit not in line]
+        self.tells(id, start)
+        return is_asked
+
     def hears(self, start):
         """Whether it is asked something of that start."""
         os.set_blocking(self.p.stdout.fileno(), False)
@@ -912,7 +956,9 @@ def with_a_manager():
     fault = lambda id: bool(wait_for(lambda: d.is_marked(id), 1, 0.05))  # noqa: E731
     try:
         manager.tells(NOTES, STARTED)
-        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
+        # An app has its 10 s to open: in the 1.2 s of the other parts a launch could be over before a busy
+        # machine had read that it opens, or before its start was told.
+        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
         d.is_there()
         wait_for(lambda: d.row() == KEPT, 10)
         notes = d.open(NOTES)
@@ -946,12 +992,12 @@ def with_a_manager():
 
         # One that ends before its window.
         d.press(MAIL)
-        opening = d.comes(MAIL, "Mail is opening", 1)
-        manager.tells(MAIL, "7" * 32)
+        asked = manager.runs(MAIL, "7" * 32)
+        opening = d.comes(MAIL, "Mail is opening")
         time.sleep(0.3)
         manager.tells(MAIL, "7" * 32, "failed", "exit-code", 1, 1)
         told = d.comes(MAIL, "Mail could not open")
-        check("dock.one-that-could-not-open", opening and told and fault(MAIL), {"opening": opening, "said": d.said(MAIL), "marked": fault(MAIL)})
+        check("dock.one-that-could-not-open", asked and opening and told and fault(MAIL), {"asked": asked, "opening": opening, "said": d.said(MAIL), "marked": fault(MAIL)})
 
         # As `flatpak run` ends where the question of the app's first start kept it closed (joinAppStates.ts).
         # Mail has its mark before each press, and Notes was at rest: no start of theirs is under way.
@@ -959,16 +1005,16 @@ def with_a_manager():
                                                ("one-that-changed-meanwhile", MAIL, "Mail", 195, "Mail changed while you were asked about it"),
                                                ("closed-by-the-person", NOTES, "Notes", 193, None)):
             d.press(id)
-            opening = d.comes(id, f"{called} is opening", 1)
             start = str(status) * 10 + "00"
-            manager.tells(id, start)
+            asked = manager.runs(id, start)
+            opening = d.comes(id, f"{called} is opening")
             time.sleep(0.3)
             manager.tells(id, start, "failed", "exit-code", 1, status)
             told = d.comes(id, says)
             time.sleep(0.5)
             marked = d.is_marked(id)
-            check(f"dock.{name}", opening and told and d.said(id) == says and marked == (says is not None),
-                  {"opening": opening, "said": d.said(id), "marked": marked})
+            check(f"dock.{name}", asked and opening and told and d.said(id) == says and marked == (says is not None),
+                  {"asked": asked, "opening": opening, "in_time": told, "said": d.said(id), "marked": marked})
 
         # A press on the mark itself opens it again.
         d.press(MAIL, at=d.on_mark(MAIL))

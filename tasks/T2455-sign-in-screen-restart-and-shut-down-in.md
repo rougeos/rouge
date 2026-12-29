@@ -1,11 +1,11 @@
 ---
 id: T2455
 title: Sign-in screen: Restart and Shut Down in its bar
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:40Z
+updated: 2026-12-29T03:11Z
 blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
 parent: T1276
 ---
@@ -44,3 +44,37 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
 - 2026-12-28T21:40Z Read on today's main, before building: the leave service still answers the person at the screen alone, so a menu at the sign-in screen would offer two things that always fail. The desktop's half waits for the base's (second stage of T878, after T1940).
 - 2026-12-28T21:40Z blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
 - 2026-12-28T21:40Z The base would let these two in earlier, on their own: its service answers the sign-in screen's own user for the two orders while that screen is in front, and asks for an administrator where somebody else is signed in. At the earliest with the twenty-fourth image. The words of the interface come first.
+- 2026-12-29T00:31Z The base's words for Restart and Shut Down on the sign-in screen are written and with the desktop's coordinator.
+  - First step: both work while nobody is signed in, and with somebody signed in the screen says who it is. The administrator's password there is a second step.
+- 2026-12-29T00:32Z assigned: t2219-lock-works
+- 2026-12-29T00:32Z The base's words are agreed on both sides (step A: the leave service answers the sign-in screen while it is in front and nobody is signed in; with somebody signed in the screen says who). The base builds step A for its twenty-fourth, the desktop's half is for the sixty-ninth. The administrator's question there is step B, later.
+- 2026-12-29T00:32Z The desktop's coordinator agrees to the words. The base's first step is being built, for the twenty-fourth joint branch; the desktop's half comes with its sixty-ninth version.
+- 2026-12-29T01:00Z started: Begun on kit/t2455-sign-in-power, cut from kit/t2485-lock 15cca12a9a. The base's words (step A) are agreed.
+- 2026-12-29T01:03Z Plan, on kit/t2455-sign-in-power. One piece, as neither half shows anything without the other.
+  - **The compositor calls the leave service.** `leave.rs` keeps the list, the question and the presses. At the sign-in screen an order goes to the service on a connection of its own, read in the loop as the account service's is: `Prepare`, then after `ready` the call.
+  - **Who may press.** Restart and Shut Down alone, while no password is checked, no sign-in goes on, no session is opened and nobody else is asked for. It is looked at again at `ready`, before the call is sent. A sign-in that begins before that takes the order back.
+  - **Once the call is sent** the screen takes no input, until the service says that it does not happen. At `begun` the field, the people and the bar go, and it says "Restarting…".
+  - **What comes back.** Somebody signed in: their names, by the screen's own list, and "somebody else" for one who is not in it. Something the system has to finish: a sentence with no name. Any other error, a silence or a connection that ends: one sentence that it did not happen.
+  - **The bar** gets the menu by the same pieces as at the lock, with two entries. Tab reaches it.
+  - **Checks:** a step with a leave service of its own beside the sign-in screen's accounts, and lines in `sign-in` for the menu, the names and the keys. Each line is seen to fail once.
+- 2026-12-29T01:04Z The service's side is read and on its branch: the sign-in screen may restart and shut down while it is in front and nobody is signed in, and it cannot sign anybody out. Next: both outside readers, and a first run on an image with the twenty-fourth joint branch.
+- 2026-12-29T01:16Z Both outside readings of the change are in and judged: nothing stops it.
+  - A restart while somebody is just signing in or out is safe already: the account service finishes or refuses what is under way, and closes every folder before the computer stops. Its page will say so.
+  - Three small repairs and some corrected sentences follow as one more commit.
+- 2026-12-29T01:30Z Both halves are written on kit/t2455-sign-in-power (0d8b0fb3ae), not handed in yet.
+  - The compositor asks the leave service itself: Prepare after the person's yes, then the call on the same connection. Nothing is started while a password is out.
+  - The sign-in screen's bar has Restart and Shut Down, reached with Tab. The plain tests are green on the Mac, and eight faults in the program were each seen there.
+  - The first Linux runs go: the compositor's steps and the sign-in screen's part.
+- 2026-12-29T01:56Z kit/joint-68 is merged, with the question for an administrator (T2380). The new step sign_in_power is green on arm64.
+  - Ten faults in the compositor were each seen at their line so far, and eight in the program. The runs on both processors go.
+- 2026-12-29T02:14Z Green on an image (part O, run 52425304495): the service's stop waits for a sign-in that is opening its folder and closes it, and a sign-in that waits its turn opens nothing. The same rows without the repair come next, to see them red.
+- 2026-12-29T02:18Z Ready for both outside readings at 4eeb53eae6, which holds kit/joint-68.
+  - The compositor's steps are green on both processors, the new one sign_in_power with 19 lines. The program's parts are green on both.
+  - 17 faults in the compositor and 8 in the program were each seen at their line.
+  - Not proven: nothing has spoken with the real leave service on an image yet.
+- 2026-12-29T02:20Z Both outside readings have begun, on branch head 4eeb53eae6.
+- 2026-12-29T02:27Z Both outside readings are received and judged. Six small repairs go in before it lands; no third reading.
+- 2026-12-29T02:35Z Both outside readings received and judged by the coordinator; one round, on the branch now. Its checks run on both processors.
+- 2026-12-29T02:37Z Leave service: review points repaired, one commit on base/greeter-leave (local). Its tests: 46 passed; each new rule seen red without it. LV2's calls at the sign-in screen are changed with it and have not run on an image yet.
+  - O37's red side: its image is being built (run 52434382649); part O follows on it.
+- 2026-12-29T03:11Z The image without the repair is built (52434382649). Part O runs on it now (52438909049): O35 and O37 are expected red, O34 not.

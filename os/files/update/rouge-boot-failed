@@ -18,7 +18,9 @@ if ROUGE_FAILED_WHERE=$where ROUGE_FAILED_UNIT=$unit timeout 420 /bin/sh "$count
     "$systemctl" reboot --force || "$systemctl" reboot --force --force
     exit
 fi
-echo "This computer could not start. It turns itself off in 5 minutes." 2>/dev/null >"${ROUGE_TEST_CONSOLE:-/dev/console}"
+# The power-off never waits for what is said.
+(echo "This computer could not start. It turns itself off in 5 minutes." >"${ROUGE_TEST_CONSOLE:-/dev/console}") \
+    </dev/null >/dev/null 2>&1 &
 sleep "${ROUGE_TEST_WAIT:-300}"
 while :; do
     "$systemctl" poweroff --force || "$systemctl" poweroff --force --force

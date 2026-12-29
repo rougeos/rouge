@@ -334,7 +334,7 @@ slower CPU than the build machine's for pixman.
   the material is drawn opaque and claims those pixels; the curves are drawn blended.
 - **What it learns.** Whether the compositor offers the blur (the state event), which also tells
   that the machine draws on a GPU or not, or that the desktop turned it off. Offered is not drawn
-  in every frame (past the caps a part is the tint over what is behind while they are full). Nothing of
+  in every frame (past the caps a part has an even color behind it while they are full, T1608). Nothing of
   the pixels behind: nothing is read back to any client, and the passes have no branch on a
   pixel's value: no pixel and no color reaches it. What remains is timing: from its own frames'
   timing a client can tell when something behind it changes, roughly where (which of its

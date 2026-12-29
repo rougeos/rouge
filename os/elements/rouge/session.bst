@@ -16,7 +16,7 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 
-# chvt (kbd); setpriv and mountpoint (util-linux); python3 (rouge-screen).
+# chvt, setfont and its letters (kbd); setpriv and mountpoint (util-linux); python3 (rouge-screen).
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/kbd.bst
@@ -38,9 +38,11 @@ config:
   - install -Dm644 rouge-session@.service "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service"
   # The sign-in screen and what puts it on the screen (T1306).
   - install -Dm755 rouge-screen "%{install-root}%{sessiondir}/rouge-screen"
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer rouge-terminal@.service rouge-session-ended@.service rouge-screen-ended.service rouge-screen-ended.path
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer rouge-screen-word.service rouge-screen-word.timer rouge-terminal@.service rouge-session-ended@.service rouge-screen-ended.service rouge-screen-ended.path
   - install -d "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants"
   - ln -s ../rouge-screen.timer "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants/rouge-screen.timer"
+  - ln -s ../rouge-screen-word.timer "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants/rouge-screen-word.timer"
+  - install -Dm644 60-rouge-no-status.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/60-rouge-no-status.conf"
   - install -d "%{install-root}%{indep-libdir}/systemd/system/paths.target.wants"
   - ln -s ../rouge-screen-ended.path "%{install-root}%{indep-libdir}/systemd/system/paths.target.wants/rouge-screen-ended.path"
   - install -Dm644 50-rouge-screen.conf "%{install-root}%{indep-libdir}/systemd/system/getty@tty1.service.d/50-rouge-screen.conf"

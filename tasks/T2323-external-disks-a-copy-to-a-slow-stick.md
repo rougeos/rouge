@@ -2,10 +2,10 @@
 id: T2323
 title: External disks: a copy to a slow stick ends when it is on the stick
 status: in-progress
-owner: t2305-disks
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T05:03Z
 parent: T2305
 ---
 
@@ -50,3 +50,5 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
 - 2026-12-29T00:02Z checked: The limit is set for each external disk when it is plugged in, for a card in a reader too, and never for the computer's own disks; shown by a test on an image that is red without the rule
 - 2026-12-29T00:02Z checked: Files is told: its progress bar for a slow stick is true with this, and the wait at the eject is short
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). At most 16 MiB of a copy wait in memory for an external disk, a card too (G29). Files' coordinator is told. Left: that a fast disk is not slowed, for which no disk of that speed was at hand.
+- 2026-12-29T01:42Z Nobody works on this now. The last point needs a fast external disk, and none is at hand.
+- 2026-12-29T05:03Z assigned: os-coordinator

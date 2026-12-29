@@ -625,7 +625,7 @@ pub fn clean(apps: &Apps, keeps_pulls: bool) -> Result<(), Failure> {
 /// last asked. Flatpak keeps that in a folder of ostree's, which takes away
 /// every file there that has not the name of a source: `List` would not know
 /// of any update until the next time.
-fn keeping_the_lists<T>(cache: &Path, clean: impl FnOnce() -> T) -> T {
+pub fn keeping_the_lists<T>(cache: &Path, clean: impl FnOnce() -> T) -> T {
     let (lists, aside) = (cache.join("summaries"), cache.join("summaries.kept"));
     let names = |folder: &Path| std::fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.file_name()).collect::<Vec<_>>();
     let _ = std::fs::remove_dir_all(&aside);
@@ -694,7 +694,12 @@ pub fn work(uid: u32, apps: &Apps, home: &Path, half: Half) -> Result<(), String
         }
         Half::Place => None,
     };
-    answer(&mut s, apps, home, half)
+    answer(&mut s, apps, home, half)?;
+    if half == Half::Pull {
+        // SAFETY: ends the process here: the clean-up at exit must not run under a source's thread that in_another left in the library.
+        unsafe { libc::_exit(0) }
+    }
+    Ok(())
 }
 
 /// The last word is on its way: from here on nothing is cut.
