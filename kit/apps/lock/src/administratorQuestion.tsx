@@ -251,6 +251,7 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
             placeholder={t`Password`}
             size="large"
             typed={typed}
+            hasKeys={keys.stop === undefined}
             isInvalid={check === "wrong" && left === undefined}
             isClosed={left !== undefined && typed === 0 && !isChecking}
             testID="question-field"

@@ -1,5 +1,5 @@
 // The password's field at a question over the desktop (T2380), where the compositor takes the password: the
-// library's own field, drawn with the focus, with as many dots as it is told. It has no keyboard and knows no
+// library's own field, with as many dots as it is told. It has no keyboard and knows no
 // letter: whoever draws it has only the count.
 //
 // The dots are drawn alone. What the field says of itself is that it is one for a password, and whose.
@@ -21,6 +21,8 @@ interface SecretFieldProps {
   readonly size: ControlSize;
   /** How many characters are typed. */
   readonly typed: number;
+  /** Return and Tab are the field's, and not a button's beside it: it is drawn with the focus. */
+  readonly hasKeys: boolean;
   readonly isInvalid: boolean;
   /** Nothing can be typed now. */
   readonly isClosed: boolean;
@@ -46,10 +48,10 @@ const Dots = tiwi.text`
 //
 
 export const SecretField: FC<SecretFieldProps> = props => {
-  const { label, placeholder, size, typed, isInvalid, isClosed, testID } = props;
+  const { label, placeholder, size, typed, hasKeys, isInvalid, isClosed, testID } = props;
   const { height, line, lower, pad, text } = useMetrics(size);
 
-  // `Preview`: the field is shown focused, and has no focus. `abs`: start, top, end, bottom; the dots stand
+  // `Preview`: the field may be shown focused, and has no focus. `abs`: start, top, end, bottom; the dots stand
   // where the field has its text.
   return (
     <Layout role="none">
@@ -62,7 +64,7 @@ export const SecretField: FC<SecretFieldProps> = props => {
           isSecure
           isInvalid={isInvalid}
           isDisabled={isClosed}
-          forceState={isClosed ? undefined : ["focus"]}
+          forceState={hasKeys && !isClosed ? ["focus"] : undefined}
           testID={testID}
         />
       </Preview>
