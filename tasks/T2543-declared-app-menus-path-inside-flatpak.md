@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:29Z
+updated: 2026-12-29T09:52Z
 priority: high
 ---
 
@@ -47,3 +47,4 @@ Kit designed a small menus.json file so apps that do not expose their own menu b
 - 2026-12-29T06:28Z answered: option 1 (Brand-neutral path now (/app/share/desktop-menus/menus.json) (Recommended))
 - 2026-12-29T06:29Z The owner chose the neutral place: /app/share/desktop-menus/menus.json. The reader, its tests and the format's document use it on kit/joint-70, with the record D280. It lands with the 70th joint branch.
 - 2026-12-29T06:29Z checked: Owner chooses the path inside Flatpak packages for declared menu files
+- 2026-12-29T09:52Z The reader and the format's document with the neutral path are on main (70th build, 321a7949e8). Left: the flatpak side takes the path into its packages.

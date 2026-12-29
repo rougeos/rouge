@@ -2,10 +2,10 @@
 id: T1680
 title: Windows: an app that asks to draw its own title bar and draws none
 status: in-progress
-owner: t2395-grid-frame
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T06:04Z
+updated: 2026-12-29T07:44Z
 ---
 
 ## Goal
@@ -80,3 +80,4 @@ Ways to look at: a command in the menu bar's window menu that puts our frame aro
 - 2026-12-29T04:17Z Nothing is being worked on here: the repair is in the desktop's 69th joint branch and waits for its landing. What is left after it is the owner's choice (item 2) and what comes with T2501 (item 3).
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T07:44Z assigned: kit-coordinator

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T06:04Z
+updated: 2026-12-29T08:51Z
 blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
 parent: T1276
 ---
@@ -33,10 +33,10 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
 
 ## Done when
 
-- [ ] At the sign-in screen the bar has Restart and Shut Down, by the pointer and by the keys
-- [ ] They go by the leave service, which answers the sign-in screen and nobody else more than today
-- [ ] With others signed in it asks for an administrator (D422), or says that others are signed in until that is built
-- [ ] Each has a line in the check, seen to fail once
+- [x] At the sign-in screen the bar has Restart and Shut Down, by the pointer and by the keys
+- [x] They go by the leave service, which answers the sign-in screen and nobody else more than today
+- [x] With others signed in it asks for an administrator (D422), or says that others are signed in until that is built
+- [x] Each has a line in the check, seen to fail once
 
 ## Log
 
@@ -93,3 +93,8 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
 - 2026-12-29T04:39Z Read by the coordinator and joined into the desktop's 69th build. Green on both processors: 1212 lines of the compositor, 85 of the sign-in and lock program.
 - 2026-12-29T05:15Z Test O37 was run against a planted fault (run 52448972746): it is red, as it has to be. The only other red row, the slow requests of the same part, names the same sign-in that O37 holds.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T08:51Z checked: At the sign-in screen the bar has Restart and Shut Down, by the pointer and by the keys
+- 2026-12-29T08:51Z checked: They go by the leave service, which answers the sign-in screen and nobody else more than today
+- 2026-12-29T08:51Z checked: With others signed in it asks for an administrator (D422), or says that others are signed in until that is built
+- 2026-12-29T08:51Z checked: Each has a line in the check, seen to fail once
+- 2026-12-29T08:51Z On main with image 24, the desktop's part with image 25. Left before this is closed: once by hand on the test computer, with image 25.

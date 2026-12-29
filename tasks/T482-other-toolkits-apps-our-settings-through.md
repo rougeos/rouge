@@ -2,10 +2,10 @@
 id: T482
 title: Other toolkits' apps: our settings through the portal, and our colors in libadwaita apps behind a switch
 status: in-progress
-owner: t482-qt
+owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-29T06:04Z
+updated: 2026-12-29T07:44Z
 ---
 
 ## Goal
@@ -102,3 +102,4 @@ Queued behind the size study, whose answer may change how settings such as the f
 - 2026-12-29T04:39Z Qt and KDE's apps have a way with no new permission. The desktop's half is T2534, started; the base's three lines follow it.
 - 2026-12-29T04:40Z The base's coordinator read our three lines against its own rules: nothing of theirs stands in the way. Not tried yet with our own Flatpak, which only an image can show.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T07:44Z assigned: kit-coordinator

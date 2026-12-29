@@ -1,11 +1,11 @@
 ---
 id: T2501
 title: Dock: Quit in the menu of an app that is open
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:36Z
+updated: 2026-12-29T09:52Z
 parent: T662
 ---
 
@@ -19,8 +19,8 @@ An app with unsaved work comes to the front with its own question, and nothing i
 
 ## Done when
 
-- [ ] An app's menu in the dock has Quit, which asks its windows to close as the app's own Quit does, unsaved work with its question; seen in a check, also for an app with a dialog open, a minimized window and no window
-- [ ] The same for the Apps row of Task Manager is said to Apps (T1151)
+- [x] An app's menu in the dock has Quit, which asks its windows to close as the app's own Quit does, unsaved work with its question; seen in a check, also for an app with a dialog open, a minimized window and no window
+- [x] The same for the Apps row of Task Manager is said to Apps (T1151)
 
 ## Log
 
@@ -46,3 +46,10 @@ An app with unsaved work comes to the front with its own question, and nothing i
 - 2026-12-29T06:36Z Quit in the dock is green on both processors: 116 unit tests, the closing step 86, the dock's part 75, and nine faults each seen red. Joined into kit/joint-70.
   - An app of the person's with no window is ended by Quit, as there is no window to ask; one of the system's has no Quit.
 - 2026-12-29T06:36Z assigned: kit-coordinator
+- 2026-12-29T09:52Z checked: An app's menu in the dock has Quit, which asks its windows to close as the app's own Quit does, unsaved work with its question; seen in a check, also for an app with a dialog open, a minimized window and no window
+- 2026-12-29T09:52Z checked: The same for the Apps row of Task Manager is said to Apps (T1151)
+- 2026-12-29T09:52Z done
+
+## Result
+
+On main with the 70th build. Quit in the dock's menu asks the app's windows to close, unsaved work with its question. Task Manager's Quit came with it (T1151, T2544).

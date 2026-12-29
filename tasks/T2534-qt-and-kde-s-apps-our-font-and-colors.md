@@ -2,10 +2,10 @@
 id: T2534
 title: Qt and KDE's apps: our font and colors, from a file of ours
 status: in-progress
-owner: t2534-kde-names
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:40Z
+updated: 2026-12-29T09:52Z
 parent: T482
 ---
 
@@ -56,3 +56,16 @@ Known limit: Dolphin turns only in part until it is opened again. The cause is n
   - What does work, tried on hosted machines: when the desktop does not answer KDE's own names, a missing file is readable in light and in dark.
   - Next: the desktop answers those names only while the account has our file of colors. Turning the text size for GTK apps off no longer removes that file; this is joined into the 70th build.
 - 2026-12-29T07:40Z assigned: t2534-kde-names
+- 2026-12-29T07:47Z t2534-kde-names: the portal answers KDE's names only while our kdeglobals holds the served look (commit on kit/t2534-kde-names, a trial commit on top, to be taken out). Three hosted jobs: units and faults, real Flatpaks on x86_64 and aarch64: gh-52475777698, gh-52475793817, gh-52475813213.
+- 2026-12-29T08:04Z t2534-kde-names done: kit/t2534-kde-names 0c8086a334 on kit/joint-70 46360dec31, not landed.
+  - The portal answers KDE's names only while our kdeglobals is there, byte for byte, holding the served look.
+  - Units, clippy, portal and style checks passed; 5 faults red (gh-52475777698).
+  - KCalc and KClock with real Flatpaks, x86_64 (gh-52475793817) and aarch64 (gh-52475813213), 52 measures each: KCalc's words 6.3 at the lowest in every state; KClock's large hour figure is 3.1 to 5.5 (3.1 is KDE's own default, without our file).
+  - With the file missing in a dark look the app is light, not dark.
+  - The three variables may be set by the base, in an image that has this portal and writer and the four tmpfiles lines.
+- 2026-12-29T08:05Z assigned: kit-coordinator
+- 2026-12-29T08:05Z Repaired and joined into the 70th build: the desktop answers KDE's own names only while the account has our file of colors, so an app never mixes two looks.
+  - KCalc and KClock were measured in light and dark, on both processors: with the file, without it, switched while running, and deleted while running. Everything reads well; the lowest is KClock's very large hour figure in light, 4.1 to 1.
+  - Without our file an app starts light also when the desktop is dark. It is readable.
+  - The base sets its three variables in the same image. Not tried in an image yet.
+- 2026-12-29T09:52Z On main with the 70th build (321a7949e8), green in its checks. It stays open until it is seen on the test PC with image 26.

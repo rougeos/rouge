@@ -5,7 +5,7 @@ status: queued
 owner: t2549-part-icons
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:38Z
+updated: 2026-12-29T09:05Z
 ---
 
 ## Goal
@@ -35,3 +35,5 @@ A package may name its launcher entries only below its own id. So a window's wor
 - 2026-12-29T06:33Z Calc and Writer show under their own icons, with the real LibreOffice too: Quit on Calc closed Calc and left Writer open. Code read by the coordinator; two points for the repair round: the cost of the look-up with many windows, and what Force Quit on one of them says, since it ends the other too.
   - Both outside readings are running.
 - 2026-12-29T06:38Z Both outside readings received, judged. One repair round on the branch, then it joins the 71st build.
+- 2026-12-29T08:32Z Repair round after the two readings built on the branch, head a955c16b2e; last hosted runs under way.
+- 2026-12-29T09:05Z Head a955c16b2e is green on both processors (gh-52482438968 aarch64, gh-52482456730 x86_64): 711 unit, 156 behavior steps, 58 Node tests, types and locale check; each repair's fault seen red on aarch64. Handed to the Kit coordinator; not landed.
