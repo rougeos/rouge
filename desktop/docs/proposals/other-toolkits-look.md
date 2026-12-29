@@ -160,6 +160,9 @@ What can change Qt apps, from least to most ([sources above](#what-each-takes); 
 - Firefox is a GTK 3 app. It reads the portal's `color-scheme`, `contrast`, `reduced-motion` and `accent-color`, GTK's font, its theme and `gtk-decoration-layout` ([nsLookAndFeel.cpp](https://github.com/mozilla-firefox/firefox/blob/main/widget/gtk/nsLookAndFeel.cpp)) (P).
 - It applies the portal's accent only when the GTK theme is Adwaita or one of its family; otherwise it takes the theme's `accent_bg_color` (P). So our accent reaches it through either route.
 - It draws its own title bar on Wayland, with the buttons where `gtk-decoration-layout` puts them ([nsWindow.cpp](https://github.com/mozilla-firefox/firefox/blob/main/widget/gtk/nsWindow.cpp)) (P).
+- Tried with the Flathub build, 162.0.2, under our compositor at scale 2 (T2535). By default it draws its own frame: the buttons are on our side, in our order, and are its own pictures. A person's `gtk.css` does not change them, also with `widget.gtk.non-native-titlebar-buttons.enabled` off.
+- With `browser.tabs.inTitlebar` 0 it asks for a server frame through KDE's protocol and gets ours: the bar, its buttons, a double press to maximize and full screen. The bar costs 32 points of height.
+- A Flatpak of it reads defaults for every profile from `/app/etc/firefox`, which is its `systemconfig` extension: `defaults/pref/*.js` or `policies/policies.json`. A person's own choice (Customize Toolbar, "Title Bar") wins over both.
 
 ### What other desktops do
 
