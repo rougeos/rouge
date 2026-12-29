@@ -11,7 +11,7 @@ use super::{
 };
 use crate::border::guest;
 use crate::border::plain::{bytes_of, Plain};
-use crate::border::processor::{self, CODE_SEGMENT, DATA_SEGMENT, LONG_STATE_END};
+use crate::border::processor::{self, CODE_SEGMENT, DATA_SEGMENT, LONG_STATE_END, OLD_PART};
 use crate::border::thread::{AlternateStack, Thread};
 use crate::errno::{Errno, EFAULT, EINVAL};
 use crate::layouts::signals::{
@@ -198,8 +198,7 @@ pub fn stack_for_program(stack: AlternateStack, is_on_it: bool) -> Stack32 {
     Stack32 { start: stack.start, flags, size: stack.size }
 }
 
-/// The part of `OldState32` before the state as the processor writes it.
-const OLD_PART: usize = offset_of!(OldState32, state);
+const _: () = assert!(offset_of!(OldState32, state) == OLD_PART);
 
 fn end_mark_of(length: usize) -> usize {
     if length > 512 {
@@ -224,6 +223,9 @@ fn write_state(start: u32, state: &[u8]) -> Result<(), Errno> {
     guest::write_bytes(start, &old)?;
     guest::write_bytes(place, state)?;
     if is_long {
+        // The kernel's word on the whole length counts the oldest unit's form for a 32-bit program.
+        const WHOLE_AT: u32 = 468;
+        guest::write(place + WHOLE_AT, &((state.len() + end_mark_of(state.len()) + OLD_PART) as u32))?;
         guest::write(place + state.len() as u32, &LONG_STATE_END)?;
     }
     Ok(())
@@ -246,7 +248,8 @@ fn old_form(state: &[u8]) -> OldState32 {
         tags |= tag_of(is_used, &state[from..from + 10]) << (2 * register);
     }
     old.tags = ONES_ABOVE | tags;
-    old.last = [word(8), half(12) | half(6) << 16, word(16), ONES_ABOVE | half(20)];
+    // The later form, written by a 64-bit instruction, has no segments: the kernel names the flat ones.
+    old.last = [word(8), CODE_SEGMENT as u32, word(16), ONES_ABOVE | DATA_SEGMENT as u32];
     for (i, register) in old.registers.iter_mut().enumerate() {
         register.copy_from_slice(&state[32 + 16 * i..][..10]);
     }
@@ -297,11 +300,10 @@ fn read_frame(thread: &Thread, has_info: bool) -> Result<(), Errno> {
     match from.state {
         0 => processor::fresh_state(thread),
         state => {
-            let state = state.wrapping_add(OLD_PART as u32);
             let read = |offset: usize, into: &mut [u8]| {
                 guest::read_bytes(state.wrapping_add(offset as u32), into).is_ok()
             };
-            if state % 64 != 0 || !processor::load_state(thread, read) {
+            if !processor::load_state(thread, read) {
                 return Err(EFAULT);
             }
         }
