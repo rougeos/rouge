@@ -1,24 +1,17 @@
-// A folder's icon (T1907, src/folder-drawing.ts and src/folder-colors.ts): its yellow is the theme's,
-// each folder is a drawing of its own at every size, its picture is whole pixels where folders are shown,
-// and in any accent the sign is told from the folder and the selected folder from its row.
+// A folder's icon (T1907, src/folder-drawing.ts and src/folder-colors.ts): each folder is a drawing of
+// its own at every size, its picture is whole pixels where folders are shown, and in any accent the sign
+// is told from the folder and the selected folder from its row.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { contrast } from "../src/accent-ink.ts";
+import { contrast } from "../src/contrast.ts";
 import { folderColors, selectedFolderColors } from "../src/folder-colors.ts";
 import { folderSvg, PICTURE } from "../src/folder-drawing.ts";
-import { useIconAccent } from "../src/useIconAccent.ts";
 
 const KINDS = [undefined, "documents", "downloads", "projects"];
 const EITHER = [false, true];
 
 /** The theme's yellow, eight other hues, and one that is nearly black and one nearly white. */
 const ACCENTS = ["#f0b100", "#ff6900", "#fb2c36", "#f6339a", "#8e51ff", "#2b7fff", "#00bba7", "#00c950", "#62748e", "#101014", "#f4f4f8"];
-
-test("the folder's accent is the theme's, in light", () => {
-  const theme = readFileSync(new URL("../../../design/theme.css", import.meta.url), "utf8");
-  assert.equal(useIconAccent(), theme.match(/--color-accent:\s*light-dark\((#[0-9a-f]{6}),/)?.[1]);
-});
 
 test("every folder and state is a drawing of its own", () => {
   // A folder without a sign has nothing to move for a bar, and nothing to redraw on whole pixels.

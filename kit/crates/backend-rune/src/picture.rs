@@ -62,7 +62,7 @@ fn queue(job: Job) {
                 for (spec, pixels, batch, done) in rx {
                     kit_core::picture::started(spec);
                     let t0 = Instant::now();
-                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rune::credentials::scoped_headless(|| paint(spec, pixels, batch))))
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rune::credentials::scoped_headless(|| kit_core::accent::within(spec.accent, || paint(spec, pixels, batch)))))
                         .unwrap_or_else(|p| {
                             let why = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
                             forget_kept();

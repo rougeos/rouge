@@ -253,7 +253,7 @@
         "src/dockMenus.ts:134"
       ],
       "state": "draft",
-      "translation": "询问您时{$name}发生了变化"
+      "translation": "询问你时{$name}发生了变化"
     },
     "T3Mld1qj": {
       "source": "Window",

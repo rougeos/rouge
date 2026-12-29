@@ -9,13 +9,12 @@
 // The drawing and its colors, which come from the accent: design/folder-icons.md.
 import { useMemo, type FC } from "react";
 import type { Text } from "@rouge-kit/intl";
-import { Image } from "@rouge-kit/react";
+import { Image, useAccent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { drawnIcons, foldersWithBar } from "./drawn-icons.ts";
 import { folderColors } from "./folder-colors.ts";
 import { PICTURE, type FolderKind } from "./folder-drawing.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
-import { useIconAccent } from "./useIconAccent.ts";
 
 //
 // Props.
@@ -70,7 +69,7 @@ const Done = tiwi.view`
 
 export const FolderIcon: FC<FolderIconProps> = props => {
   const { kind, size, progress, isSelected = false, label, className, testID } = props;
-  const accent = useIconAccent();
+  const accent = useAccent();
   const groove = useMemo(() => folderColors(accent).wall, [accent]);
   const tile = (size * 832) / 1024, side = tile * PICTURE;
   const picture = useDrawnIcons(tile)((progress === undefined ? drawnIcons : foldersWithBar)[kind ?? "folder"], isSelected);

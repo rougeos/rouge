@@ -1,6 +1,30 @@
 {
   "language": "zh-Hans",
   "messages": {
+    "Pwqkdw1v": {
+      "source": "Loading…",
+      "where": [
+        "src/appMenus.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "正在载入…"
+    },
+    "CSzi3mag": {
+      "source": "No Items",
+      "where": [
+        "src/appMenus.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "没有项目"
+    },
+    "n6PpTGCj": {
+      "source": "Not Answering",
+      "where": [
+        "src/appMenus.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "没有响应"
+    },
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
       "where": [
@@ -578,7 +602,7 @@
         ],
         "restart": "电脑可以等待完成后自动重新启动。",
         "shutDown": "电脑可以等待完成后自动关机。",
-        "other": "电脑可以等待完成后自动退出您的登录。"
+        "other": "电脑可以等待完成后自动退出你的登录。"
       }
     },
     "SGhimgzd": {
@@ -901,7 +925,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:111"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "菜单栏"
@@ -909,7 +933,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:120"
+        "src/topBar.tsx:123"
       ],
       "state": "draft",
       "translation": "状态"

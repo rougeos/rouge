@@ -44,6 +44,13 @@ export function toDate(v: string | number | Date | undefined): Date {
   return d;
 }
 
+/** The run's time where `kit-canvas snapshot --now` gave one, else `own`. `useNow()` reads it
+ *  already; an entry that fixes a time of its own asks here if the run's should stand for it. */
+export function runNow(own: string | number | Date): Date {
+  const run = typeof process === "undefined" ? undefined : process.env.KIT_CANVAS_NOW;
+  return toDate(run || own);
+}
+
 /** `now` plus a duration: `later(now, { minutes: -5 })` for "five minutes ago". */
 export function later(now: Date, by: { days?: number; hours?: number; minutes?: number; seconds?: number }): Date {
   const ms = (((by.days ?? 0) * 24 + (by.hours ?? 0)) * 60 + (by.minutes ?? 0)) * 60_000 + (by.seconds ?? 0) * 1000;

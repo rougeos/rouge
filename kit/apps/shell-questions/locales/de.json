@@ -81,7 +81,7 @@
         "src/memoryQuestionDialog.tsx:68"
       ],
       "state": "draft",
-      "translation": "Das hat nicht gereicht. Beenden Sie eine weitere App sofort, um Platz zu schaffen. Was Sie darin nicht gesichert haben, geht verloren."
+      "translation": "Das hat nicht gereicht. Um Platz zu schaffen, eine weitere App sofort beenden. Nicht Gesichertes darin geht verloren."
     },
     "tNVCsSor": {
       "source": "There is room again. Resume, or force quit one more app. What you have not saved in it will be lost.",
@@ -89,7 +89,7 @@
         "src/memoryQuestionDialog.tsx:70"
       ],
       "state": "draft",
-      "translation": "Es ist wieder Platz. Fahren Sie fort oder beenden Sie eine weitere App sofort. Was Sie darin nicht gesichert haben, geht verloren."
+      "translation": "Es ist wieder Platz. Fortfahren oder eine weitere App sofort beenden. Nicht Gesichertes darin geht verloren."
     },
     "tclnygJU": {
       "source": "Everything is paused, and nothing is lost. Force quit an app to make room. What you have not saved in it will be lost.",
@@ -97,7 +97,7 @@
         "src/memoryQuestionDialog.tsx:72"
       ],
       "state": "draft",
-      "translation": "Alles ist angehalten, nichts geht verloren. Beenden Sie eine App sofort, um Platz zu schaffen. Was Sie darin nicht gesichert haben, geht verloren."
+      "translation": "Alles ist angehalten, nichts geht verloren. Um Platz zu schaffen, eine App sofort beenden. Nicht Gesichertes darin geht verloren."
     },
     "2tZi7uqd": {
       "source": "Your Computer Is Out of Memory",
@@ -145,7 +145,7 @@
         "src/memoryQuestionDialog.tsx:90"
       ],
       "state": "draft",
-      "translation": "Das hat nicht geklappt. Versuchen Sie es erneut."
+      "translation": "Das hat nicht geklappt. Erneut versuchen."
     },
     "0TPEBZqF": {
       "source": {
@@ -230,7 +230,7 @@
         "src/questionNotice.tsx:98"
       ],
       "state": "draft",
-      "translation": "Nicht gesichert. Versuche es erneut."
+      "translation": "Nicht gesichert. Erneut versuchen."
     },
     "OrOk7wt_": {
       "source": "From {$source}.",

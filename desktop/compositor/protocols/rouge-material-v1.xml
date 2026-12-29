@@ -44,8 +44,9 @@
         blurred in every frame. 1: the blur is offered, and a client draws the
         material's translucent form; a part may still be drawn for a time
         without its blur (past the compositor's bounds on work and memory, or
-        while its picture is made again), and is then the tint over what is
-        behind. 0: it is not offered (no blur on this machine, the desktop
+        when one fails), and has then one even color behind it, near that of
+        the blur, which the client is not told (none under one whose blur
+        follows it, set_tint). 0: it is not offered (no blur on this machine, the desktop
         turned it off, or the compositor could not make it), and a client
         draws the material's opaque form instead; what it marked is kept, and
         drawn again when the state comes back to 1.
@@ -112,7 +113,8 @@
         The fill is drawn wherever this version draws the material (a
         toplevel's own surface, a popup and a layer surface), and in every
         frame, whether the blur is or not (state 0, or past the compositor's
-        bounds). A client changes the color when its own look changes, as from
+        bounds); where it is not, a color that is not opaque has the even color
+        of the state event behind it. A client changes the color when its own look changes, as from
         the material's translucent form to its opaque one. Elsewhere (a
         subsurface, a layer surface's popup) it is kept but not drawn: a client
         paints its own there.

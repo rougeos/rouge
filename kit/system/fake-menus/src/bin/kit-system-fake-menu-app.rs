@@ -4,7 +4,7 @@
 //! `com.canonical.dbusmenu` at `/menu/1` and `/menu/2`. It prints `is :1.42 PID` as it is ready, a
 //! line for each call it gets (`GetLayout 0 1`, `AboutToShow 5`, `Event 5 clicked`), and `set` after each
 //! line of JSON on its standard input:
-//! - whatever a stand-in menu takes (../lib.rs): `menu`, `slow`, `fails`, `root`, `atOpened`, `signals`. It says of `/menu/1`.
+//! - whatever a stand-in menu takes (../lib.rs): `menu`, `slow`, `fails`, `root`, `late`, `isWhole`, `atOpened`, `signals`. It says of `/menu/1`.
 //! - `{"take":"a.b"}`: takes that name, from who has it if they allow it, as it does itself; prints `took` or `refused`. `{"release":"a.b"}`.
 //!   `{"flaps":300,"name":"a.b"}`: takes and releases it so many times.
 //! - `{"register":[1,"/menu/1"]}` and `{"unregister":1}`: to the registrar; prints `done` or `refused`.
