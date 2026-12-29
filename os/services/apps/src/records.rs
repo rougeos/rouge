@@ -376,6 +376,7 @@ pub fn kept(all: &All, home: &Path, installed: &BTreeSet<&str>) -> Vec<KeptApp> 
             icon: text(&r.icon.as_ref().map(|i| folder(home, &r.id).join(i).to_string_lossy().into_owned())),
             removed: r.removed.unwrap_or_default(),
             branches: r.branches.iter().map(|b| KeptBranch { branch: b.branch.clone(), source: b.source.clone(), installation: b.installation.clone() }).collect(),
+            running: false,
             has_data: "not-known",
         })
         .collect()

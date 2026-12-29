@@ -278,8 +278,16 @@ def records_of_apps(s, note, publish, do, install, apps, guard, starts):
     answer = read()
     note("Read says of the one app that it has data", answer[0].get("app", {}).get("has_data") == "yes" and "kept" not in answer[0]
          and (answer[0].get("image_apps"), answer[0].get("kept_apps")) == ("known", "known") and answer[0].get("open_mark"), answer)
+    # Open all through its removal, for a minute at the most.
+    fg.as_user(user, f"systemd-run --user --quiet --collect --unit=as-recorded flatpak run --command=bash {RECORDED} -c 'SECONDS=0; while ((SECONDS < 60)); do :; done'")
+    is_open = guest_lib.wait_for(lambda: apps().get(RECORDED, {}).get("running"), lambda on: on is True, 30)
     end = remove()
     gone, listed = record(), kept().get(RECORDED, {})
+    still = read()[0].get("kept", {}).get("running"), listed.get("running")
+    fg.as_user(user, "systemctl --user stop as-recorded")
+    closed = guest_lib.wait_for(lambda: kept().get(RECORDED, {}).get("running"), lambda on: on is False, 30)
+    note("a removed app that is still open is said to be running, until it closes", is_open and end == "done" and still == (True, True) and closed,
+         (str(is_open), end, still, str(closed)))
     note("a removed app's record says so, and List gives it among the kept ones", end == "done" and 'state = "removed"' in gone and identifiers() == was
          and [b.get("installation") for b in listed.get("branches", [])] == was and listed.get("name") and listed.get("has_data") == "yes" and read()[0].get("kept", {}).get("has_data") == "yes" and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, gone, listed))
 

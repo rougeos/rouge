@@ -516,6 +516,8 @@ pub struct KeptApp {
     pub icon: Or<String>,
     pub removed: u64,
     pub branches: Vec<KeptBranch>,
+    /// Whether a build of it is still open. False counts only with `open_mark`.
+    pub running: bool,
     /// `yes`, `no`, or `not-known`.
     pub has_data: &'static str,
 }
@@ -528,6 +530,7 @@ impl Serialize for KeptApp {
         or_missing!(m, "name" => self.name, "icon" => self.icon);
         m.serialize_entry("removed", &self.removed)?;
         m.serialize_entry("branches", &self.branches)?;
+        m.serialize_entry("running", &self.running)?;
         m.serialize_entry("has_data", &self.has_data)?;
         m.end()
     }
@@ -1209,7 +1212,7 @@ mod tests {
             has_data: "yes",
         };
         let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched"), mark: Ok("0c".into()) };
-        let kept = KeptApp { id: "org.example.Old".into(), name: Ok("Old".into()), icon: Err("not-given"), removed: 9, branches: vec![KeptBranch { branch: "stable".into(), source: "flathub".into(), installation: "ab".into() }], has_data: "not-known" };
+        let kept = KeptApp { id: "org.example.Old".into(), name: Ok("Old".into()), icon: Err("not-given"), removed: 9, branches: vec![KeptBranch { branch: "stable".into(), source: "flathub".into(), installation: "ab".into() }], running: true, has_data: "not-known" };
         assert_eq!(
             text(answer(&ListAnswer { apps: vec![app], kept: vec![kept], kept_left_out: 2, kept_apps: "known", image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()), sources_mark: Ok("0b".into()) }, false).unwrap()),
             concat!(
@@ -1217,7 +1220,7 @@ mod tests {
                 r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked","date":9,"installation":"1f-2","installed":8,"#,
                 r#""others":[{"branch":"beta","source":"flathub","installation":"1f-3"}],"open":[{"commit":"b","version_missing":"not-known","date":7,"count":2}],"#,
                 r#""restart":true,"has_data":"yes"}],"kept":[{"id":"org.example.Old","name":"Old","icon_missing":"not-given","removed":9,"#,
-                r#""branches":[{"branch":"stable","source":"flathub","installation":"ab"}],"has_data":"not-known"}],"kept_left_out":2,"kept_apps":"known","image_apps":"known","shared_disk":7,"#,
+                r#""branches":[{"branch":"stable","source":"flathub","installation":"ab"}],"running":true,"has_data":"not-known"}],"kept_left_out":2,"kept_apps":"known","image_apps":"known","shared_disk":7,"#,
                 r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched","mark":"0c"}],"open_mark":"0a","sources_mark":"0b"}}"#
             )
         );
@@ -1489,6 +1492,7 @@ mod tests {
             icon: if is_given { Ok("/i".into()) } else { Err("not-given") },
             removed: 1,
             branches: vec![],
+            running: false,
             has_data: "no",
         };
         code.insert("Kept".into(), seen(&[json(&kept(true)), json(&kept(false))]));

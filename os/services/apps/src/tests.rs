@@ -5108,3 +5108,21 @@ fn a_copy_that_cannot_be_read_stops_the_records() {
     assert!(!folder.exists());
     assert_eq!(std::fs::read_to_string(&dir).unwrap(), "a file");
 }
+
+/// Removed while it is open: the kept entry says so.
+#[test]
+fn a_kept_app_that_is_still_open_is_running() {
+    const INSIDE: &str = "ROUGE_APPS_TEST_KEPT_OPEN";
+    let name = "a_kept_app_that_is_still_open_is_running";
+    if std::env::var_os(INSIDE).is_none() {
+        return in_session(&fresh("runtime"), INSIDE, "1", name);
+    }
+    let session = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
+    let (_source, apps) = with_editor();
+    instance(&session, 1, "Editor", Some(std::process::id()));
+    remove_editor(&apps);
+    let running = || (apps.list().unwrap().kept[0].running, apps.read(EDITOR).unwrap().kept.unwrap().running);
+    assert_eq!(running(), (true, true));
+    std::fs::remove_dir_all(session.join(".flatpak/1")).unwrap();
+    assert_eq!(running(), (false, false));
+}

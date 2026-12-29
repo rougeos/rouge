@@ -126,6 +126,9 @@ type Kept (
   removed: int,
   # Every branch it had, as App and Other gave them.
   branches: []KeptBranch,
+  # A build of it is still open, from before the removal. As in App, false
+  # says so only when open_mark is there.
+  running: bool,
   # yes, no, not-known
   has_data: string
 )

@@ -540,7 +540,11 @@ impl Apps {
         apps.iter_mut().for_each(|a| a.has_data = has_data(&a.id));
         // One whose folder the person deleted is gone.
         kept.retain(|k| data.get(&k.id) != Some(&Has::NoFolder));
-        kept.iter_mut().for_each(|k| k.has_data = has_data(&k.id));
+        kept.iter_mut().for_each(|k| {
+            k.has_data = has_data(&k.id);
+            // An old build may stay open after its program is gone.
+            k.running = running.iter().any(|r| r.id == k.id);
+        });
         let kept_left_out = kept.len().saturating_sub(records::KEPT_MAX) as u64;
         kept.truncate(records::KEPT_MAX);
         Ok(ListAnswer { apps, kept, kept_left_out, kept_apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
