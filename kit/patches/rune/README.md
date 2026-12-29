@@ -418,6 +418,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
 | One text asks for a pretty wrap, in either direction (`pretty-wrap-of-one-text.patch`, `687f45ee`, in the pin from `5de192a3`) | behaviour `wrap-style` (`wrap-style.pretty`, `.pretty.right-to-left`), red without it, on Linux and in the macOS job | T1602 |
 | A text's lines may be of about equal length (`balanced-lines.patch`, `5de192a3`, in the pin from `5de192a3`): `El::wrap_balanced` | behaviour `wrap-style`, on Linux and in the macOS job, and unit test `wrap_style::many_texts_at_many_widths` | T1602 |
+| A popup hears the modifiers it opens with (`popup-modifiers-before-mapped.patch`, `692dc33d`, in the pin from `692dc33d`) | behaviour `dock` (`dock.option-held-as-the-menu-opens`), red without it | T2541 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
 | A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `f17fb003`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
@@ -562,6 +563,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
 | One text asks for a pretty wrap, in either direction (`pretty-wrap-of-one-text.patch`, `687f45ee`) | yes | the switch is for all of an app's text, and it leaves out any text with a run from right to left |
 | A text's lines may be of about equal length (`balanced-lines.patch`, `5de192a3`) | yes | CSS's `text-wrap-style: balance`, which every web engine has |
+| A popup hears the modifiers it opens with (`popup-modifiers-before-mapped.patch`, `692dc33d`) | yes | a plain fault: they are told before the popup is mapped, dropped there, and not told again; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
 | A press under the last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`) | yes, with the rule stated | a choice of behaviour, as most text areas do |
@@ -3194,20 +3196,6 @@ size.
 - **macOS**: changes it. Heard with VoiceOver on the test machine, in a table and a sidebar.
 - **In the pin** since 2026-12-28: four commits, `20fcc443` to `00f47828` (in `04443baa`, tag `pin-2026-12-28i`), on `59caf08a`.
 
-### Proposed: a popup's modifiers before it is mapped (`popup-modifiers-before-mapped.patch`)
-
-- **What**: the popup host hands a popup's content the modifiers also while the popup is not yet mapped.
-- **Why**: a popup is given the keyboard, and told the modifiers, before the host has it as mapped. The host
-  dropped them, and the wire, which holds them as sent, sends them again only at a change. A menu that
-  opens with Option held so showed no alternate (T2541). Traced in a hosted run: `alt=true`, not mapped.
-- **What could notice**: an element's `on_physical_input` in a popup can be told the modifiers before the
-  popup's first frame.
-- **To take it out**: a menu opened with Option held shows its alternate at the next change of a modifier.
-- **Tests**: none in the renderer. In the framework: with it, dock menus opened with Alt held say "Force
-  Quit" (a trial job; the check comes to `dock.py` with the pin).
-- **Upstream**: a candidate, not reported.
-- **Status**: proposed, not in the pin. Made against `41ee00b6`.
-
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
@@ -3749,3 +3737,19 @@ size.
   `crates/backend-rune/src/wrap_style.rs`, 100 texts at 70 widths each.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-29: `5de192a3` (tag `pin-2026-12-29b`), on `687f45ee`.
+- **After it**: `balanced-lines-debug-check.patch`, `09ea2f38` (in `692dc33d`, tag `pin-2026-12-29c`): one number
+  in a check that only debug builds have. Without it they do not compile.
+
+### Popup: the modifiers it opens with (T2541)
+
+- **What**: `popup-modifiers-before-mapped.patch`. The popup host hands a popup's content the modifiers also while
+  the popup is not yet mapped.
+- **Why**: a popup is given the keyboard, and told the modifiers, before the host has it as mapped. The host
+  dropped them, and the wire, which holds them as sent, sends them again only at a change. A menu that opened with
+  Option held so showed no alternate.
+- **What could notice**: an element's `on_physical_input` in a popup can be told the modifiers before the
+  popup's first frame.
+- **To take it out**: a menu opened with Option held shows its alternate at the next change of a modifier.
+- **Tests**: none in the renderer. In the framework: behaviour `dock.option-held-as-the-menu-opens`.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `692dc33d` (tag `pin-2026-12-29c`), on `09ea2f38`.
