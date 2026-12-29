@@ -1,0 +1,504 @@
+import { useContext, useLayoutEffect, useRef, useState, type FC } from "react";
+import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
+import { Column, Dialog, Sidebar, SplitView, WindowFrame, type ItemEdit, type SidebarAction, type SidebarSection, type SplitViewPane } from "@rouge-kit/components";
+import { plural, t, type Text } from "@rouge-kit/intl";
+import { native, type HostNode } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { BROWSER_MENUS, FILES_KEYMAP } from "./commands.ts";
+import { FilesColumns } from "./filesColumns.tsx";
+import { FilesIcons } from "./filesIcons.tsx";
+import { FilesMenu } from "./filesMenu.tsx";
+import { FilesTable } from "./filesTable.tsx";
+import { FilesToolbar } from "./filesToolbar.tsx";
+import { FilesWindowTitle } from "./filesWindow.tsx";
+import { folderIndex, renameTarget } from "./folderRows.ts";
+import { FolderStatus } from "./folderStatus.tsx";
+import { NameDialog } from "./nameDialog.tsx";
+import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
+import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
+import { useFolder } from "./useFolder.ts";
+import { useFolderView } from "./useFolderView.ts";
+import { useListSort } from "./useListSort.ts";
+import { useNavigation, type VisitHandler } from "./useNavigation.ts";
+import { useVolumeWindow } from "./useVolumeWindow.ts";
+import type { ExternalVolume } from "./useExternalDisks.ts";
+import { useWindowState } from "./useWindowState.ts";
+import { visibleSelection } from "./windowState.ts";
+
+//
+// Constants.
+//
+
+const MIN_SIDEBAR_WIDTH = 160;
+const MAX_SIDEBAR_WIDTH = 320;
+function editProblem(problem: FileEditProblem): Text {
+  switch (problem) {
+    case "exists": return t`An item with this name already exists.`;
+    case "invalid": return t`This name contains an invalid character.`;
+    case "tooLong": return t`Choose a shorter name.`;
+    case "stale": return t`The folder or item has changed. Check the folder and try again.`;
+    case "denied": return t`You don’t have permission to make this change.`;
+    case "noSpace": return t`There isn’t enough space on the disk.`;
+    case "unsupported": return t`This location doesn’t support this change.`;
+    case "failed": return t`Files couldn’t make the change. Check the folder and try again.`;
+    case "notSaved": return t`Files made the change but couldn’t save your new selection.`;
+    case "changed": return t`Files made the change, but a different item now has that name.`;
+    case "unverified": return t`Files made the change but couldn’t verify the result. Check the folder.`;
+  }
+}
+
+//
+// Props.
+//
+
+interface FilesBrowserProps {
+  readonly isAppWindow?: boolean;
+  readonly initialColumn?: "modified" | "size";
+  readonly size?: readonly [number, number];
+  readonly sections: SidebarSection[];
+  readonly actions: SidebarAction[];
+  readonly sidebarWidth: number;
+  readonly isSidebarCollapsed: boolean;
+  readonly volume: ExternalVolume | undefined;
+  readonly ejectLabel: Text | undefined;
+  readonly testID: string;
+  readonly onNewWindow?: () => void;
+  readonly onVisit?: VisitHandler;
+  readonly onSearch?: () => void;
+  readonly onResizeSidebar: (width: number) => void;
+  readonly onCollapseSidebar: (isCollapsed: boolean) => void;
+  readonly onOpenVolume: ((id: string) => void) | undefined;
+  readonly onLeaveVolume: (() => void) | undefined;
+  readonly onEject: (id: string) => void;
+}
+
+//
+// Style.
+//
+
+const FolderPane = tiwi(Column)`
+  grow
+  min-h-0
+`;
+
+const RenameProblem = tiwi.text`
+  text-xs
+  text-danger
+  whitespace-normal
+`;
+
+//
+// Component.
+//
+
+export const FilesBrowser: FC<FilesBrowserProps> = props => {
+  const {
+    isAppWindow, initialColumn, size = [980, 600], sections, actions, sidebarWidth, isSidebarCollapsed,
+    volume, ejectLabel, testID, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
+    onOpenVolume, onLeaveVolume, onEject,
+  } = props;
+  const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
+  const home = useWindowState();
+  const browser = useVolumeWindow(home, !!volume);
+  const { state } = browser;
+  const { view, changeView } = useFolderView();
+  const { path } = state;
+  const navigation = useNavigation(browser, onVisit, onSearch);
+  const { contentKey, search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } = navigation;
+  const { snapshot, preload, retry, byteTitle } = useFolder(path);
+  const parts = path ? path.split("/") : [];
+  const name = parts.at(-1) ?? "";
+  const folder = byteTitle || name || volume?.name || t`Home`;
+
+  const { sort, changeSort, rows, byName, details, status } = useListSort(browser, snapshot, search, initialColumn);
+  const shown = visibleSelection(state, byName);
+  const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
+
+  const edits = useFileEdits(state, snapshot, navigation, byName);
+  const { editing, isSaving, problem } = edits;
+  const [initialName, setInitialName] = useState("");
+  const [draft, setDraft] = useState("");
+  const [isConfirming, setConfirming] = useState(false);
+  const [error, setError] = useState<Text>();
+  const renaming = editing && editing !== "newFolder" ? editing : undefined;
+  const title = view === "columns" && single?.kind === "directory" ? single.label ?? single.name : folder;
+  const setWindowTitle = useContext(FilesWindowTitle);
+  useLayoutEffect(() => { setWindowTitle?.(title); }, [setWindowTitle, title]);
+
+  const names = editing && snapshot ? folderIndex(snapshot) : byName;
+  const failure = problem && editProblem(problem);
+  const hasCompleted = problem === "changed" || problem === "notSaved" || problem === "unverified";
+
+  // Kit returns focus after an inline edit. After a dialog, focus only
+  // the active folder in this visit, never an ancestor.
+  const pane = useRef<HostNode>(null);
+  const column = useRef<HostNode>(null);
+  const pendingFocus = useRef<{ visit?: string; name: string } | undefined>(undefined);
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    if (!target || isSaving) return;
+    pendingFocus.current = undefined;
+    const active = view === "columns" ? column.current : pane.current;
+    if (!editing && !problem && target.visit === contentKey && state.selected.length === 1
+      && state.selected[0] === target.name && active) {
+      void native.focusFirst(active);
+    }
+  }, [isSaving, editing, problem, contentKey, state, view]);
+
+  // Freeze the original field text while the listing changes behind the edit.
+  const beginRename = (keys: readonly string[]) => {
+    const target = renameTarget(byName, keys);
+    if (target && edits.beginRename(keys)) {
+      // Only List shortens unambiguous names before editing (D560).
+      const text = shownName(target, view === "list" ? snapshot : undefined);
+      setInitialName(text);
+      setDraft(text);
+      setConfirming(false);
+      setError(undefined);
+    }
+  };
+  const menuRename = edits.canCreate ? beginRename : undefined;
+  const renameSelection = edits.canRename ? () => beginRename(state.selected) : undefined;
+  const saveName = (name: string) => {
+    if (isConfirming || editing === "newFolder") {
+      pendingFocus.current = { visit: contentKey, name };
+    }
+    setConfirming(false);
+    edits.confirm(name);
+  };
+
+  // Keep the full original name in the warning even when the field hides its extension.
+  const original = renaming?.label ?? renaming?.name ?? "";
+  const previousExtension = renaming?.kind === "file" ? extension(originalName(renaming)) : "";
+  const review = (text: string) => {
+    const { proposed, both } = renaming ? renameOptions(renaming, text, initialName) : { proposed: text };
+    const proposedProblem = renaming ? nameProblem(names, proposed, original) : undefined;
+    const otherProblem = both ? nameProblem(names, both, original) : proposedProblem;
+    const suffix = extension(proposed);
+    const changesExtension = !!previousExtension && suffix.toLowerCase() !== previousExtension.toLowerCase();
+    return { proposed, both, proposedProblem, otherProblem, suffix, changesExtension };
+  };
+  const { proposed, both, proposedProblem, otherProblem, suffix: nextExtension } = review(draft);
+  const bothExtensions = both?.slice(proposed.length - nextExtension.length);
+  // Blur can submit the field in the same click as a navigation command.
+  const holdEdit = isSaving || !!problem || editing === "newFolder" || !!renaming && (isConfirming || draft !== initialName);
+
+  // Unmount the field while the modal owns focus. On Cancel, reopen the
+  // draft with the new suffix selected or the caret where it was removed.
+  const edit: ItemEdit | undefined = renaming && !isConfirming && !isSaving ? {
+    item: renaming.name,
+    label: t`New name`,
+    text: draft,
+    initialSelection: draft === initialName
+      ? { start: 0, end: initialName.endsWith(previousExtension) ? initialName.length - previousExtension.length : initialName.length }
+      : failure ? { start: 0, end: draft.length }
+      : { start: proposed.length - Math.max(0, nextExtension.length - 1), end: proposed.length },
+    error: error ?? failure,
+    onChange: text => {
+      edits.clearProblem();
+      setDraft(text);
+      setError(undefined);
+    },
+    onCommit: next => {
+      if (failure && next === draft) return;
+      setDraft(next);
+      const result = review(next);
+      if (result.proposed === original && !result.both) {
+        edits.cancel();
+      } else if (result.proposedProblem && result.otherProblem) {
+        setError(result.proposedProblem);
+      } else if (result.changesExtension) {
+        setError(undefined);
+        setConfirming(true);
+      } else {
+        saveName(result.proposed);
+      }
+    },
+    onCancel: edits.cancel,
+  } : undefined;
+
+  const selectRows = (keys: string[]) => {
+    if (holdEdit) {
+      return;
+    }
+    select(keys);
+    if (keys.length === 1 && byName.get(keys[0])?.kind === "directory") {
+      preload(path ? `${path}/${keys[0]}` : keys[0]);
+    }
+  };
+  const open = (key: string) => {
+    if (!holdEdit && byName.get(key)?.kind === "directory") {
+      openFolder(key, snapshot);
+    }
+  };
+  const listingID = view === "columns" ? `${testID}-columns-${parts.length}`
+    : view === "icons" ? `${testID}-icons` : `${testID}-table`;
+  const emptyContent = rows.length === 0 && (
+    <FolderStatus
+      isLoading={snapshot === undefined}
+      error={snapshot?.error}
+      isDisabled={holdEdit}
+      testID={`${listingID}-empty`}
+      onClearSearch={search ? () => setSearch("") : undefined}
+      onParent={hasParent ? parent : undefined}
+      onRetry={retry}
+    />
+  );
+  const selectedCount = shown.length;
+  const count = rows.length;
+  const counts = snapshot === undefined ? t`Opening…`
+    : snapshot.error ? t`Unavailable`
+    : status === "size" ? t`Sorting by size…`
+    : status === "modified" ? t`Sorting by date…`
+    : status === "stopped" ? t`Sort stopped. Showing name order.`
+    : status === "partial" ? t`Some details unavailable`
+    : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
+    : t`${plural(count, { one: "# item", other: "# items" })}`;
+
+  const subtitle = volume?.isReadOnly ? t`Read Only · ${counts}` : counts;
+  const selectedVolume = volume && `disk-${volume.id}`;
+
+  const panes: SplitViewPane[] = [
+    {
+      id: "sidebar",
+      label: t`Sidebar`,
+      width: Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, sidebarWidth)),
+      minWidth: MIN_SIDEBAR_WIDTH,
+      maxWidth: MAX_SIDEBAR_WIDTH,
+      isSidebar: true,
+      isCollapsible: true,
+      isCollapsed: isSidebarCollapsed,
+      content: (
+        <CommandScope name="sidebar" isFocusScope className="grow">
+          <Sidebar
+            label={t`Places`}
+            sections={sections}
+            selected={selectedVolume ?? (path || "/")}
+            actions={actions}
+            actionsShown="always"
+            testID={`${testID}-sidebar`}
+            onSelect={id => {
+              if (holdEdit) return;
+              if (id.startsWith("disk-")) {
+                if (id === selectedVolume) go("");
+                else onOpenVolume?.(id.slice(5));
+                return;
+              }
+              const target = id === "/" ? "" : id;
+              onLeaveVolume?.();
+              if (volume) home.update({ path: target, selected: [] });
+              else go(target);
+            }}
+            onAction={id => {
+              if (!holdEdit) onEject(id);
+            }}
+          />
+        </CommandScope>
+      ),
+    },
+    {
+      id: "content",
+      label: t`Files`,
+      minWidth: 480,
+      focusTarget: column,
+      content: (
+        <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`}>
+          <CommandScope name="table" isFocusScope className="grow">
+            {view === "icons" ? (
+              <FilesMenu
+                byName={byName}
+                testID={`${listingID}-context`}
+                onRename={menuRename}
+                onRenameSelection={renameSelection}
+              >
+                <FilesIcons
+                  path={path}
+                  contentKey={contentKey}
+                  title={folder}
+                  snapshot={snapshot}
+                  rows={rows}
+                  byName={byName}
+                  selected={shown}
+                  sort={sort}
+                  edit={edit}
+                  isBusy={holdEdit}
+                  emptyContent={emptyContent}
+                  testID={listingID}
+                  onSelect={selectRows}
+                  onOpen={open}
+                />
+              </FilesMenu>
+            ) : view === "columns" ? (
+              <FilesColumns
+                path={path}
+                contentKey={contentKey}
+                title={folder}
+                snapshot={snapshot}
+                rows={rows}
+                byName={byName}
+                selected={shown}
+                entry={single}
+                sort={sort}
+                edit={edit}
+                isBusy={holdEdit}
+                emptyContent={emptyContent}
+                activePaneRef={column}
+                testID={`${testID}-columns`}
+                onSelect={selectRows}
+                onOpen={open}
+                onRename={menuRename}
+                onRenameSelection={renameSelection}
+                onVisit={(target, keys) => {
+                  if (!holdEdit) {
+                    go(target, keys);
+                  }
+                }}
+              />
+            ) : (
+              <FilesMenu
+                byName={byName}
+                testID={`${listingID}-context`}
+                onRename={menuRename}
+                onRenameSelection={renameSelection}
+              >
+                <FilesTable
+                  path={path}
+                  contentKey={contentKey}
+                  title={folder}
+                  snapshot={snapshot}
+                  rows={rows}
+                  details={details}
+                  byName={byName}
+                  selected={shown}
+                  sort={sort}
+                  edit={edit && { ...edit, row: edit.item, column: "name" }}
+                  isBusy={holdEdit}
+                  emptyContent={emptyContent}
+                  testID={listingID}
+                  onSelect={selectRows}
+                  onSort={next => {
+                    if (!holdEdit) {
+                      changeSort(next);
+                    }
+                  }}
+                  onOpen={open}
+                />
+              </FilesMenu>
+            )}
+          </CommandScope>
+        </FolderPane>
+      ),
+    },
+  ];
+
+  return (
+    <CommandWindow registry={registry}>
+      <WindowFrame
+        title={title}
+        isAppWindow={isAppWindow}
+        width={size[0]}
+        height={size[1]}
+        toolbar={
+          <FilesToolbar
+            title={title}
+            subtitle={subtitle}
+            search={search}
+            canGoBack={!holdEdit && (canGoBack || !!volume)}
+            canGoForward={!holdEdit && canGoForward}
+            hasParent={!holdEdit && hasParent}
+            diskAction={!holdEdit && selectedVolume && ejectLabel ? {
+              label: ejectLabel, onPress: () => onEject(selectedVolume),
+            } : undefined}
+            actions={{
+              view,
+              isSidebarVisible: !isSidebarCollapsed,
+              canCreate: edits.canCreate,
+              onToggleSidebar: () => onCollapseSidebar(!isSidebarCollapsed),
+              onChangeView: editing || holdEdit ? undefined : changeView,
+              onNewWindow: holdEdit ? undefined : onNewWindow,
+              onNewFolder: edits.beginCreate,
+            }}
+            testID={`${testID}-toolbar`}
+            onStep={by => {
+              if (by === -1 && !canGoBack && volume) onLeaveVolume?.();
+              else step(by);
+            }}
+            onParent={parent}
+            onSearch={value => {
+              if (!holdEdit) setSearch(value);
+            }}
+          />
+        }
+        layout="unified"
+        testID={testID}
+      >
+        <SplitView
+          panes={panes}
+          testID={`${testID}-split`}
+          onResize={(_, next) => onResizeSidebar(next)}
+          onCollapsedChange={(_, isCollapsed) => onCollapseSidebar(isCollapsed)}
+        />
+        {isConfirming && renaming ? (
+          <CommandScope name="extension" isModal>
+            <Dialog
+              title={nextExtension ? t`Change File Extension?` : t`Remove File Extension?`}
+              description={both
+                ? t`Rename “${original}” to “${proposed}” or “${both}”? Changing the extension won’t convert the file.`
+                : nextExtension ? t`Rename “${original}” to “${proposed}”? Changing the extension won’t convert the file.`
+                : t`Rename “${original}” to “${proposed}”? Without “${previousExtension}”, apps may not recognize the file.`}
+              confirmLabel={!nextExtension ? t`Remove Extension`
+                : nextExtension.length > 12 ? t`Use New Extension` : t`Use “${nextExtension}”`}
+              alternate={both ? {
+                label: bothExtensions && bothExtensions.length <= 12
+                  ? t`Keep “${bothExtensions}”` : t`Keep Both Extensions`,
+                isDisabled: !!otherProblem,
+                onPress: () => {
+                  if (!otherProblem) {
+                    saveName(both);
+                  }
+                },
+              } : undefined}
+              isConfirmDisabled={!!proposedProblem}
+              testID={`${testID}-extension`}
+              onConfirm={() => {
+                if (!proposedProblem) {
+                  saveName(proposed);
+                }
+              }}
+              onCancel={() => setConfirming(false)}
+            >
+              {both && (proposedProblem || otherProblem) ? (
+                <RenameProblem role="status">
+                  {names.has(proposed) ? t`“${proposed}” is already in use.` : names.has(both)
+                    ? t`“${both}” is already in use.` : proposedProblem ?? otherProblem}
+                </RenameProblem>
+              ) : undefined}
+            </Dialog>
+          </CommandScope>
+        ) : undefined}
+        {editing === "newFolder" ? (
+          <NameDialog
+            folder={folder}
+            names={names}
+            error={failure}
+            isSaving={isSaving}
+            testID={`${testID}-name`}
+            onChange={edits.clearProblem}
+            onSave={saveName}
+            onCancel={edits.cancel}
+          />
+        ) : undefined}
+        {failure && !editing ? (
+          <CommandScope name="change" isModal>
+            <Dialog
+              title={hasCompleted ? t`Change Made` : t`Couldn’t Make Change`}
+              description={failure}
+              testID={`${testID}-change`}
+              onConfirm={edits.clearProblem}
+            />
+          </CommandScope>
+        ) : undefined}
+      </WindowFrame>
+    </CommandWindow>
+  );
+};

@@ -1,11 +1,15 @@
-import { useLayoutEffect, useMemo, useState, type ContextType, type FC } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { fake, Fakes, realOf } from "@rouge-kit/react";
+import { Dialog, Preview } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
+import { fake, Fakes, realOf, type Fake } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { renameTarget } from "./folderRows.ts";
+import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
 import { useFileEdits } from "./useFileEdits.ts";
-import { FolderCacheContext, useFolder } from "./useFolder.ts";
+import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
@@ -35,13 +39,14 @@ const CONTENTS = new Map<string, readonly string[]>([
   ["Projects/Sketches", ["Front.png", "Side.png"]],
 ]);
 
-const FOLDERS = new Map<string, readonly FolderEntry[]>(Array.from(CONTENTS, ([path, items]) => [
-  path,
-  items.map((item): FolderEntry => ({
+function entries(items: readonly string[]) {
+  return items.map((item): FolderEntry => ({
     name: item.replace(/[/@]$/, ""),
     kind: item.endsWith("/") ? "directory" : item.endsWith("@") ? "symlink" : "file",
-  })),
-]));
+  }));
+}
+
+const FOLDERS = new Map<string, readonly FolderEntry[]>(Array.from(CONTENTS, ([path, items]) => [path, entries(items)]));
 
 // T1133. Local calendar times in a generated batch of downloads. These
 // figures describe the entries themselves, without reading a real folder.
@@ -94,6 +99,94 @@ const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], d
 const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" } as const;
 const MINIMUM = [680, 360] as const;
 const COMPACT = { ...WINDOW, size: [728, 408] } as const;
+const DISK_STAGE = { ...WINDOW, group: "Apps/Files/External disks" } as const;
+
+// T2032. The sample service has confirmed that Travel is safe to unplug.
+const DISKS: readonly ExternalDisk[] = [
+  {
+    id: "d1", name: "Field SSD", status: "ready",
+    volumes: [
+      { id: "v1", name: "Studio", isReadOnly: false },
+      { id: "v2", name: "Archive", isReadOnly: true },
+    ],
+  },
+  {
+    id: "d2", name: "USB Drive", status: "unused",
+    volumes: [{ id: "v3", name: "Travel", isReadOnly: false }],
+  },
+];
+
+// Each drive keeps its number when the other leaves.
+const MATCHING_DISKS: readonly ExternalDisk[] = [
+  {
+    id: "d3", name: "Atlas 7", number: 1, status: "ready",
+    volumes: [
+      { id: "v4", name: "Studio", isReadOnly: false },
+      { id: "v5", name: "Archive", isReadOnly: true },
+    ],
+  },
+  {
+    id: "d4", name: "Atlas 7", number: 2, status: "ready",
+    volumes: [
+      { id: "v6", name: "Studio", isReadOnly: false },
+      { id: "v7", name: "Archive", isReadOnly: true },
+    ],
+  },
+];
+
+// Open folders and neighboring columns must read the same snapshot.
+function sampleCache(
+  folders: ReadonlyMap<string, readonly FolderEntry[]>,
+  source: FolderPictures,
+  problem?: { readonly path: string; readonly issue: NonNullable<SampleFilesProps["initialIssue"]> },
+): NonNullable<ContextType<typeof FolderCacheContext>> {
+  const listings = new Map(Array.from(folders, ([path, items]) => [path, { entries: items }]));
+  const details = new Map(Array.from(listings, ([path, snapshot]) => [path, readings(snapshot)]));
+  const empty = { entries: [] };
+  const failure = problem && problem.issue !== "opening" ? { entries: [], error: problem.issue } : undefined;
+  return {
+    ...source,
+    get: path => problem?.path === path ? failure : listings.get(path) ?? empty,
+    subscribe: () => () => {},
+    preload: async () => {},
+    observeDetails: () => () => {},
+    sortReading: path => details.get(path) ?? "pending",
+    subscribeSort: () => () => {},
+  };
+}
+
+// Every volume has its own root, including the two called Archive.
+function volumeFolders(volumeOpening: number, contents: Record<string, readonly string[]>) {
+  const folders = new Map(Object.entries(contents).map(([path, items]) => [path, entries(items)]));
+  return sampleCache(folders, { volumeOpening });
+}
+
+const VOLUMES = new Map([
+  ["v1", volumeFolders(1, {
+    "": ["Exports/", "Photos/", "Recordings/", "Contact sheet.pdf", "Equipment list.txt", "Field notes.md", "Harbor.jpg", "Route map.png"],
+    Exports: ["Coast.zip", "Forest.zip"],
+    Photos: ["Beach.jpg", "Dunes.jpg", "Lighthouse.jpg"],
+    Recordings: ["Dawn.wav", "Waves.wav"],
+  })],
+  ["v2", volumeFolders(2, {
+    "": ["Originals/", "2024.zip", "2025.zip", "Catalog.pdf", "Proofs.jpg"],
+    Originals: ["Breakwater.jpg", "Marina.jpg", "Sunset.jpg"],
+  })],
+  ["v3", volumeFolders(3, {
+    "": ["Receipts/", "Inventory.pdf", "Packing list.txt"],
+    Receipts: ["Ferry.pdf", "Tickets.pdf"],
+  })],
+  ["v4", volumeFolders(4, { "": ["Bay.jpg", "Boat.jpg", "Harbor.jpg"] })],
+  ["v5", volumeFolders(5, {
+    "": ["Coast/", "Coastal trails.pdf", "Ferry tickets.pdf"],
+    Coast: ["Lighthouse.jpg", "Waves.wav"],
+  })],
+  ["v6", volumeFolders(6, { "": ["Alpine meadow.jpg", "Glacier.jpg", "Summit.jpg"] })],
+  ["v7", volumeFolders(7, {
+    "": ["Mountains/", "Climbing routes.pdf", "Trail log.md"],
+    Mountains: ["Lake.jpg", "Ridge.jpg"],
+  })],
+]);
 
 //
 // Props.
@@ -107,7 +200,30 @@ interface SampleFilesProps {
   readonly initialIssue?: "opening" | "EACCES" | "ENOENT" | "EIO";
   readonly initialSearch?: string;
   readonly size?: FilesProps["size"];
+  readonly locations?: Fake;
 }
+
+interface DiskPreviewProps {
+  readonly initial: "ready" | "busy" | "matching";
+}
+
+//
+// Style.
+//
+
+const Scene = tiwi.view`
+  relative
+  w-full
+  h-full
+`;
+
+const SystemOverlay = tiwi.view`
+  absolute
+  inset-0
+  rounded-window
+  corner-continuous
+  overflow-hidden
+`;
 
 //
 // Component.
@@ -116,34 +232,22 @@ interface SampleFilesProps {
 // Each preview owns a tree shared by Home and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
 const SampleFiles: FC<SampleFilesProps> = props => {
-  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size } = props;
+  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);
   const [folders, setFolders] = useState(source);
   const [editing, setEditing] = useState<FolderEntry | "newFolder">();
   const [issue, setIssue] = useState(initialIssue);
-  // Open and neighboring columns check the exact snapshot they displayed.
-  const cache = useMemo<ContextType<typeof FolderCacheContext>>(() => {
-    const listings = new Map(Array.from(folders, ([path, entries]) => [path, { entries }]));
-    const details = new Map(Array.from(listings, ([path, snapshot]) => [path, readings(snapshot)]));
-    const empty = { entries: [] };
-    const failure = issue === "opening" ? undefined : { entries: [], error: issue };
-    return {
-      get: path => issue && path === initial.path ? failure : listings.get(path) ?? empty,
-      subscribe: () => () => {},
-      preload: async () => {},
-      readThumbnail: async () => undefined,
-      observeDetails: () => () => {},
-      sortReading: path => details.get(path) ?? "pending",
-      subscribeSort: () => () => {},
-    };
-  }, [folders, initial.path, issue]);
+  const cache = useMemo(() => sampleCache(
+    folders, { readThumbnail: async () => undefined }, issue && { path: initial.path, issue },
+  ), [folders, initial.path, issue]);
   const fakes = [
+    locations ?? fake(useExternalDisks, () => undefined),
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
     })),
     fake(useSidebar, function usePreviewSidebar() {
-      const [width, resize] = useState(200);
+      const [width, resize] = useState(locations ? 296 : 200);
       const [isCollapsed, setCollapsed] = useState(false);
       return { width, isCollapsed, resize, setCollapsed };
     }),
@@ -159,13 +263,14 @@ const SampleFiles: FC<SampleFilesProps> = props => {
       }, []);
       return navigation;
     }),
-    fake(useFileEdits, ({ path, selected }, listing, navigation, byName) => {
-      const canCreate = !editing && !!listing && !listing.error;
+    fake(useFileEdits, function usePreviewEdits({ path, selected }, listing, navigation, byName) {
+      const isHome = useContext(FolderCacheContext) === cache;
+      const canCreate = isHome && !editing && !!listing && !listing.error;
       const child = (name: string) => path ? `${path}/${name}` : name;
       return {
         canCreate,
         canRename: canCreate && !!renameTarget(byName, selected),
-        editing,
+        editing: isHome ? editing : undefined,
         isSaving: false,
         problem: undefined,
         beginCreate() {
@@ -185,7 +290,7 @@ const SampleFiles: FC<SampleFilesProps> = props => {
         cancel: () => setEditing(undefined),
         clearProblem: () => {},
         confirm(name) {
-          if (!editing || !listing) return;
+          if (!isHome || !editing || !listing) return;
           const next = new Map(folders);
           const old = editing === "newFolder" ? undefined : editing;
           if (old) {
@@ -217,6 +322,113 @@ const SampleFiles: FC<SampleFilesProps> = props => {
         <Files initialColumn={initialColumn} size={size} testID="files" />
       </FolderCacheContext>
     </Fakes>
+  );
+};
+
+const DiskPreview: FC<DiskPreviewProps> = props => {
+  const { initial } = props;
+  const [disks, setDisks] = useState(initial === "matching" ? MATCHING_DISKS : DISKS);
+  const [selected, setSelected] = useState<string | undefined>(initial === "matching" ? "v7" : "v1");
+  const [photos, setPhotos] = useState<"busy" | "editing" | "show" | "save" | undefined>(
+    initial === "busy" ? "busy" : undefined);
+  const folders = selected && VOLUMES.get(selected);
+  const active = selected && folders ? { volume: selected, folders } : undefined;
+
+  // A pending disk object stands for one eject. A late reply cannot
+  // remove another attachment, even if both have the same name.
+  const replies = useRef(new Map<ExternalDisk, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = replies.current;
+    disks.forEach(request => {
+      if (request.status !== "ejecting" || timers.has(request)) {
+        return;
+      }
+      timers.set(request, setTimeout(() => {
+        timers.delete(request);
+        setDisks(current => current.filter(disk => disk !== request));
+      }, 1400));
+    });
+  }, [disks]);
+  useEffect(() => () => {
+    replies.current.forEach(timer => clearTimeout(timer));
+    replies.current.clear();
+  }, []);
+
+  const beginEject = (id: string) => {
+    const target = disks.find(disk => disk.id === id && disk.status === "ready");
+    if (!target) {
+      return;
+    }
+    setSelected(volume => target.volumes.some(part => part.id === volume) ? undefined : volume);
+    setDisks(current => current.map(disk => disk === target ? { ...disk, status: "ejecting" } : disk));
+  };
+  const locations = fake(useExternalDisks, () => ({
+    disks,
+    active,
+    open: id => {
+      const target = disks.find(disk => disk.volumes.some(part => part.id === id));
+      if (!target || target.status === "ejecting") {
+        return;
+      }
+      if (target.status === "unused") {
+        setDisks(current => current.map(disk => disk === target ? { ...disk, status: "ready" } : disk));
+      }
+      setSelected(id);
+    },
+    leave: () => setSelected(undefined),
+    eject: id => {
+      if (id === DISKS[0].id && photos) {
+        setPhotos("busy");
+      } else {
+        beginEject(id);
+      }
+    },
+  }));
+  const app = t.string`Photos`;
+  const device = DISKS[0].name;
+  const volume = DISKS[0].volumes[0].name;
+  const photo = "Harbor.jpg";
+
+  return (
+    <Scene role="none">
+      <SampleFiles initial={HOME} locations={locations} />
+      {/* The system owns this dialog. Files never receives the name of the other app. */}
+      {(photos === "busy" || photos === "show" || photos === "save") && (
+        <SystemOverlay role="none">
+          <Preview>
+            {photos === "busy" ? (
+              <Dialog
+                title={t`Can’t Eject Disk`}
+                description={t`${app} has “${photo}” open on “${volume}” on “${device}”. Keep the disk connected. Close the photo or quit ${app} to try again.`}
+                confirmLabel={t`Quit and Eject`}
+                isWide
+                alternate={{ label: t`Show ${app}`, onPress: () => setPhotos("show") }}
+                testID="system-disk-busy"
+                onConfirm={() => setPhotos("save")}
+                onCancel={() => setPhotos("editing")}
+              />
+            ) : (
+              <Dialog
+                title={photos === "show" ? app : t`Save Changes Before Quitting?`}
+                description={photos === "show"
+                  ? t`“${photo}” on “${volume}” has unsaved edits. Save and close the photo, then eject “${device}” in Files.`
+                  : t`${app} has unsaved edits to “${photo}”. After saving, ${app} will quit and the system will try ejecting “${device}” again.`}
+                confirmLabel={photos === "show" ? t`Save and Close` : t`Save and Quit`}
+                cancelLabel={photos === "show" ? t`Back to Files` : t`Cancel`}
+                testID="photos-edits"
+                onConfirm={() => {
+                  setPhotos(undefined);
+                  if (photos === "save") {
+                    beginEject(DISKS[0].id);
+                  }
+                }}
+                onCancel={() => setPhotos("editing")}
+              />
+            )}
+          </Preview>
+        </SystemOverlay>
+      )}
+    </Scene>
   );
 };
 
@@ -271,3 +483,7 @@ export const Empty = entry("Empty folder", () => (
 export const Search = entry("No matches", () => (
   <SampleFiles initial={{ ...HOME, path: "Documents" }} initialSearch="Expedition" size={MINIMUM} />
 ), COMPACT);
+
+export const Browse = entry("Browse and eject", () => <DiskPreview initial="ready" />, DISK_STAGE);
+export const Busy = entry("Disk in use", () => <DiskPreview initial="busy" />, DISK_STAGE);
+export const Matching = entry("Matching disks", () => <DiskPreview initial="matching" />, DISK_STAGE);
