@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Where a notice's words stand (T1889), read from pictures of test/app/noticeSide.tsx: the app's
+"""Where a notice's words stand (T1889), read from pictures of app/noticeSide.tsx: the app's
 name, the title and every line of the body begin at one side, in Hebrew and Arabic as in English.
 
 - `notice-side.<id>`, `....column.<id>`: every line of the card begins where its text column does.
@@ -8,13 +8,12 @@ name, the title and every line of the body begin at one side, in Hebrew and Arab
   ellipsis.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
 Pictures: tests/results/notice-side/.
-  python3 card_side.py"""
+  python3 ../desktop/apps/shell-notices/test/card_side.py   (from kit/)"""
 import os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-sys.path.insert(0, HERE)
 from kitapp import App  # noqa: E402
 from checks import check, failures  # noqa: E402
 import caret as C  # noqa: E402
