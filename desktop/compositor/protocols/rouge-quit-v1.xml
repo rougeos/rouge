@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_quit_v1">
+  <description summary="Task Manager quits running copies of apps">
+    For the system's Task Manager alone (desktop/compositor/src/closing.rs, "Quitting apps"): it
+    names copies of apps by the service manager's ids of their starts, and their windows are asked
+    to close, so that each app can still ask about what is not saved. No other client is offered the
+    manager (globals.rs). The client's connection need not be the one with the person's windows: the
+    last press has to be on any connection of the same program.
+  </description>
+
+  <interface name="rouge_quit_manager_v1" version="1">
+    <request name="destroy" type="destructor"/>
+    <request name="get_order">
+      <arg name="id" type="new_id" interface="rouge_quit_order_v1"/>
+    </request>
+  </interface>
+
+  <interface name="rouge_quit_order_v1" version="1">
+    <description summary="one order, by one press">
+      The order stands while the object does. Destroyed, what was not asked yet is not asked.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <request name="add">
+      <description summary="one more start">
+        The service manager's id of a unit's start, 32 hex digits, before commit.
+      </description>
+      <arg name="start" type="string"/>
+    </request>
+    <request name="commit">
+      <description summary="the order">
+        Takes the person's press. Answered by asked, no_window or refused. Once: later ones are
+        nothing.
+      </description>
+    </request>
+    <event name="asked">
+      <description summary="their windows are being asked to close"/>
+    </event>
+    <event name="no_window">
+      <description summary="no window is of any of those starts"/>
+    </event>
+    <event name="refused">
+      <description summary="not taken, or taken back">
+        No press, the screen is locked, or an end of the session is under way.
+      </description>
+    </event>
+    <event name="kept">
+      <description summary="a window stays">
+        A window that was asked stands with no dialog: the person said no, or the app is saving.
+      </description>
+    </event>
+    <event name="done">
+      <description summary="nothing more is said"/>
+    </event>
+  </interface>
+</protocol>

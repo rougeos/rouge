@@ -51,6 +51,11 @@
 //! stands, the lock) is answered `{"quit":"refused","by":"disk"}`, and so is one
 //! that stands as an end begins. The lock, such an end and the feed going take
 //! every order back.
+//!
+//! **Task Manager** (T1151, D541) says the same of running copies, by `rouge_quit_v1`
+//! (quit_orders.rs), from the image's Task Manager alone and with a press on it: each
+//! window of a program that connected from a unit's start it names is asked, and no
+//! other copy of the same app, nor a later one. It is told on its order's object.
 
 use std::{collections::HashSet, sync::atomic::Ordering, time::Duration};
 
@@ -65,6 +70,7 @@ use crate::{
     apps::{Asker, Which},
     dialogs::{parent_of, root_of},
     leave::Order,
+    quit_orders::{self, QuitOrder, Word},
     state::{ClientState, Comp, client_id},
 };
 
@@ -88,9 +94,8 @@ pub struct Closing {
 /// An order to quit apps that stands, and who gave it.
 #[derive(Debug)]
 pub struct Quitting {
-    piece: usize,
-    generation: u64,
-    by: Asker,
+    from: From,
+    /// The apps' ids, or for Task Manager's the starts.
     ids: Vec<String>,
     asked: Asked,
     /// Those that were asked and whose question was then brought forward: what the person does with them,
@@ -98,6 +103,15 @@ pub struct Quitting {
     answering: Vec<Window>,
     /// Those of both that stand with no dialog, and since when.
     quiet: Vec<(Window, Duration)>,
+}
+
+/// Who gave an order to quit, and where it is answered.
+#[derive(Debug)]
+enum From {
+    /// A piece of the desktop, on its feed.
+    Piece { i: usize, generation: u64, by: Asker },
+    /// Task Manager, by its order's object.
+    Copies(QuitOrder),
 }
 
 /// How long a window that was asked may stand with no dialog of its own before the order gives it up:
@@ -129,7 +143,7 @@ impl Comp {
     /// with none, it takes all of its own back.
     pub fn quit_said(&mut self, i: usize, generation: u64, by: Asker, ids: &[String]) {
         if ids.is_empty() {
-            return self.quit_back(|q| q.piece == i && q.by == by);
+            return self.quit_back(|q| matches!(q.from, From::Piece { i: of, by: its, .. } if of == i && its == by));
         }
         // An end that stands asks every window itself.
         if !self.feed_is_pressed(i, "apps to quit") || self.closing.is_some() || self.lock.is_shut() {
@@ -137,21 +151,52 @@ impl Comp {
         }
         // The press may have been on a menu's row, and a dialog comes forward at once.
         self.menu_goes();
-        self.quit_back(|q| q.by == by && q.ids.iter().any(|id| ids.contains(id)));
+        self.quit_back(|q| matches!(q.from, From::Piece { by: its, .. } if its == by) && q.ids.iter().any(|id| ids.contains(id)));
         let who = self.apps_who();
         let is_named = |w: &Window| matches!(client_id(w).and_then(|c| who.get(&c).cloned()), Some(Which::App(id)) if ids.contains(&id));
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && is_named(w)).cloned().collect();
+        self.quit_order(From::Piece { i, generation, by }, ids, of);
+    }
+
+    /// Task Manager's order (quit_orders.rs) to quit the copies of `starts`: `client` is the connection
+    /// that gave it, any one of its program's.
+    pub fn quit_copies(&mut self, client: ClientId, order: QuitOrder, starts: &[String]) {
+        // The press went to the connection with the program's windows, which need not be this one.
+        let peer = self.dh.backend_handle().get_client_data(client.clone()).ok().and_then(|d| d.downcast_ref::<ClientState>()?.peer.clone());
+        let mut of_program = peer.map_or_else(Vec::new, |peer| self.connections_of(&peer)).into_iter();
+        if !of_program.any(|c| self.activation.presses.take(&c)) || self.closing.is_some() || self.lock.is_shut() {
+            return quit_orders::tell(&order, Word::Refused);
+        }
+        let handle = self.dh.backend_handle();
+        // By the start each program connected from: never by its app, which a later copy shares.
+        let is_named = |w: &Window| {
+            let data = client_id(w).and_then(|c| handle.get_client_data(c).ok());
+            let start = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()?.start.as_ref());
+            start.is_some_and(|start| starts.contains(start))
+        };
+        let of: Vec<Window> = self.windows().filter(|w| w.alive() && is_named(w)).cloned().collect();
+        if of.is_empty() {
+            return quit_orders::tell(&order, Word::NoWindow);
+        }
+        quit_orders::tell(&order, Word::Asked);
+        // One that stands for a copy of these is taken back first, so that its question is brought again.
+        self.quit_back(|q| matches!(q.from, From::Copies(_)) && q.ids.iter().any(|id| starts.contains(id)));
+        self.quit_order(From::Copies(order), starts, of);
+    }
+
+    fn quit_order(&mut self, from: From, ids: &[String], of: Vec<Window>) {
         // One that another order brought back from being minimized is this one's to put back too.
         let was_minimized: Vec<Window> = of.iter().filter(|w| self.quitting.iter().any(|q| q.asked.minimized.contains(w))).cloned().collect();
         let mut asked = self.ask_from_now(of);
         asked.minimized.extend(was_minimized);
-        self.quitting.push(Quitting { piece: i, generation, by, ids: ids.to_vec(), asked, answering: Vec::new(), quiet: Vec::new() });
+        self.quitting.push(Quitting { from, ids: ids.to_vec(), asked, answering: Vec::new(), quiet: Vec::new() });
         self.closing_follow();
     }
 
     /// The orders to quit that `is_over` names are taken back: what was not asked yet is not asked. A
     /// window that another order holds too stays as it is.
-    fn quit_back(&mut self, is_over: impl Fn(&Quitting) -> bool) {
+    fn quit_back(&mut self, is_over: impl FnMut(&Quitting) -> bool) {
+        let mut is_over = is_over;
         let (over, stand): (Vec<_>, Vec<_>) = std::mem::take(&mut self.quitting).into_iter().partition(|q| is_over(q));
         self.quitting = stand;
         for mut order in over {
@@ -159,15 +204,37 @@ impl Comp {
             order.asked.windows.retain(|(w, _)| !is_held(w));
             order.asked.minimized.retain(|w| !is_held(w));
             self.ask_no_more(&order.asked);
+            if let From::Copies(object) = &order.from {
+                quit_orders::tell(object, Word::Done);
+            }
+        }
+    }
+
+    /// The order is not taken, or not taken any more: its sender is told.
+    fn quit_refused(&mut self) {
+        let mut pieces = Vec::new();
+        for order in &self.quitting {
+            match &order.from {
+                From::Piece { i, by, .. } => pieces.push((*i, *by)),
+                From::Copies(object) => quit_orders::tell(object, Word::Refused),
+            }
+        }
+        for (piece, by) in pieces {
+            self.feed_event(piece, &serde_json::json!({"quit": "refused", "by": by}));
         }
     }
 
     /// Each order to quit: what may be asked now, which window has a question, and which one stays.
     fn quit_follow(&mut self) {
         let is_shut = self.lock.is_shut();
-        let lost: Vec<(usize, u64)> = self.quitting.iter().map(|q| (q.piece, q.generation)).filter(|&(i, g)| is_shut || !self.feed_stands(i, g)).collect();
-        if !lost.is_empty() {
-            self.quit_back(|q| lost.contains(&(q.piece, q.generation)));
+        // (A piece's feed, or Task Manager's object, has gone.)
+        let is_lost: Vec<bool> = self.quitting.iter().map(|q| is_shut || match &q.from {
+            From::Piece { i, generation, .. } => !self.feed_stands(*i, *generation),
+            From::Copies(object) => !object.is_alive(),
+        }).collect();
+        if is_lost.contains(&true) {
+            let mut is_lost = is_lost.into_iter();
+            self.quit_back(|_| is_lost.next() == Some(true));
         }
         if self.quitting.is_empty() {
             return;
@@ -205,7 +272,13 @@ impl Comp {
             });
             self.quit_stays(order, &open, now);
         }
-        orders.retain(|q| !q.asked.windows.is_empty() || !q.answering.is_empty());
+        orders.retain(|q| {
+            let stands = !q.asked.windows.is_empty() || !q.answering.is_empty();
+            if let (false, From::Copies(object)) = (stands, &q.from) {
+                quit_orders::tell(object, Word::Done);
+            }
+            stands
+        });
         self.quitting = orders;
     }
 
@@ -248,8 +321,13 @@ impl Comp {
             })
             .collect();
         ids.dedup();
-        for id in ids {
-            self.feed_event(order.piece, &serde_json::json!({"quit": "kept", "by": order.by, "id": id}));
+        match &order.from {
+            From::Piece { i, by, .. } => {
+                for id in ids {
+                    self.feed_event(*i, &serde_json::json!({"quit": "kept", "by": by, "id": id}));
+                }
+            }
+            From::Copies(object) => quit_orders::tell(object, Word::Kept),
         }
     }
 
@@ -338,10 +416,7 @@ impl Comp {
         self.restore.stands |= began;
         // An order to quit is taken back first: what it brought up or left waiting is put back, and the
         // end asks for itself. Its piece is told, as the end may be taken back and the order is not.
-        let told: Vec<(usize, Asker)> = self.quitting.iter().map(|q| (q.piece, q.by)).collect();
-        for (piece, by) in told {
-            self.feed_event(piece, &serde_json::json!({"quit": "refused", "by": by}));
-        }
+        self.quit_refused();
         self.quit_back(|_| true);
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && !names_its_windows(w)).cloned().collect();
         let apps = of.iter().filter_map(client_id).collect();

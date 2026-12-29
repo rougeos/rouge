@@ -934,6 +934,82 @@ use restore_proto::{
 
 const _RESTORE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-restore-v1.xml");
 
+/// Task Manager's orders (`q ...`, rouge_quit_v1), each program's on a connection of its own, as the
+/// framework has it. `q order START...`: one order, and what it was told; `q told`: what the last one
+/// was told by now. `none`: the compositor offers this program no manager.
+mod quits {
+    use wayland_client::globals::{GlobalListContents, registry_queue_init};
+    use wayland_client::protocol::wl_registry;
+    use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, delegate_noop};
+
+    #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+    mod proto {
+        use wayland_client;
+        use wayland_client::protocol::*;
+        pub mod __interfaces {
+            use wayland_client::backend as wayland_backend;
+            use wayland_client::protocol::__interfaces::*;
+            wayland_scanner::generate_interfaces!("protocols/rouge-quit-v1.xml");
+        }
+        use self::__interfaces::*;
+        wayland_scanner::generate_client_code!("protocols/rouge-quit-v1.xml");
+    }
+    use proto::rouge_quit_manager_v1::RougeQuitManagerV1;
+    use proto::rouge_quit_order_v1::{self, RougeQuitOrderV1};
+
+    const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-quit-v1.xml");
+
+    #[derive(Default)]
+    struct Heard(Vec<&'static str>);
+
+    impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Heard {
+        fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+
+    delegate_noop!(Heard: ignore RougeQuitManagerV1);
+
+    impl Dispatch<RougeQuitOrderV1, ()> for Heard {
+        fn event(s: &mut Self, _: &RougeQuitOrderV1, e: rouge_quit_order_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            s.0.push(match e {
+                rouge_quit_order_v1::Event::Asked => "asked",
+                rouge_quit_order_v1::Event::NoWindow => "no_window",
+                rouge_quit_order_v1::Event::Refused => "refused",
+                rouge_quit_order_v1::Event::Kept => "kept",
+                rouge_quit_order_v1::Event::Done => "done",
+            });
+        }
+    }
+
+    #[derive(Default)]
+    pub struct Quits(Vec<(Connection, EventQueue<Heard>, Heard)>);
+
+    impl Quits {
+        pub fn command(&mut self, a: &[&str]) -> String {
+            match a {
+                ["order", starts @ ..] => {
+                    let conn = Connection::connect_to_env().expect("a connection");
+                    let (globals, mut queue) = registry_queue_init::<Heard>(&conn).expect("globals");
+                    let Ok(manager) = globals.bind::<RougeQuitManagerV1, _, _>(&queue.handle(), 1..=1, ()) else { return "none".into() };
+                    let order = manager.get_order(&queue.handle(), ());
+                    for start in starts {
+                        order.add(start.to_string());
+                    }
+                    order.commit();
+                    let mut heard = Heard::default();
+                    queue.roundtrip(&mut heard).expect("answered");
+                    self.0.push((conn, queue, heard));
+                }
+                ["told"] => {
+                    let (_, queue, heard) = self.0.last_mut().expect("an order");
+                    queue.roundtrip(heard).expect("answered");
+                }
+                _ => return "?".into(),
+            }
+            self.0.last().map_or_else(String::new, |(_, _, heard)| heard.0.join(" "))
+        }
+    }
+}
+
 /// Sessions of an app, and windows with names in them (`s ...`). What a
 /// request that the protocol forbids is answered with ends the connection:
 /// `error` and its code, and then nothing.
@@ -1629,6 +1705,7 @@ fn main() {
     // Windows by name, and windows' handles (`d ...`).
     let mut dialogs = Dialogs::default();
     let mut sessions = Sessions::default();
+    let mut quits = quits::Quits::default();
     let mut texts = text::Texts::default();
     // The card, once opened for drawing (`card`).
     let mut card: Option<card::Card> = None;
@@ -1767,6 +1844,7 @@ fn main() {
             }
             ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
             ["s", rest @ ..] => sessions.command(&mut cx, rest),
+            ["q", rest @ ..] => quits.command(rest),
             ["t", rest @ ..] => texts.command(&mut cx, win.as_ref(), rest),
             ["drag-left"] => {
                 cx.dispatch_for(Duration::from_millis(100));

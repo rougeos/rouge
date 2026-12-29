@@ -151,7 +151,148 @@ def step(hc, renderer, target, work):
         listener.close()
         hc.stop(comp, log)
     quitting(hc, renderer, target, work)
+    copies(hc, renderer, target, work)
     locked(hc, renderer, target, work)
+
+
+def copies(hc, renderer, target, work):
+    """Task Manager's order to quit copies of an app (T1151): by their starts, from the image's Task Manager
+    alone, with a press on it. A stand-in for it, and copies of one test app."""
+    rt = os.path.join(work, f"{renderer}-copies")
+    entries, cgroups = os.path.join(rt, "applications"), os.path.join(rt, "cgroups")
+    folder = os.path.join(rt, "shell.d")
+    os.makedirs(entries, 0o700)
+    os.makedirs(folder, 0o700)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "desk.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\n")
+    MANAGER, NOTES = "com.rougeos.TaskManager", "org.example.Notes"
+    for app in (MANAGER, NOTES):
+        open(os.path.join(entries, f"{app}.desktop"), "w").close()
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-copies-{renderer}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
+    probes, desk = [], None
+    say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T1151)")
+    closes = lambda *of: [int(p("pings").split()[3]) for p in of]
+    start_of = lambda n: f"{n:032x}"
+
+    def unit(name, n):
+        """Who connects from now on is in this unit, which is its `n`th start of all."""
+        group = f"/app.slice/{name}"
+        os.makedirs(cgroups + group, exist_ok=True)
+        os.setxattr(cgroups + group, "user.invocation_id", start_of(n).encode())
+        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group, "cgroups": cgroups})
+
+    def program(name, n, color="3355aa"):
+        unit(name, n)
+        p = hc.Probe(target, cenv)
+        probes.append(p)
+        p(f"toplevel {200 if name.startswith(f'app-{NOTES}') else 260} 150 {color}")
+        p.unit = (name, n)
+        time.sleep(0.3)
+        return p
+
+    def copy(n):
+        return program(f"app-{NOTES}@{n}.service", n)
+
+    def press_on(width):
+        """A press in the window of that width, at its middle."""
+        of = [w for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width]
+        assert len(of) == 1, f"one window of width {width}: {of}"
+        x, y = of[0]["x"] + width // 2, of[0]["y"] + of[0]["height"] // 2
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
+        time.sleep(0.2)
+        return next(w["focused"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width)
+
+    def order(by, *starts):
+        unit(*by.unit)  # (Its connection for orders is of its own unit too.)
+        said = by("q order " + " ".join(start_of(n) for n in starts))
+        time.sleep(0.5)
+        return said
+
+    try:
+        desk = hc.ShellProbe(listener)
+        one, two = copy(1), copy(2)
+        # Task Manager's window is the last, so on top, and of a width that no other has.
+        manager = program(f"app-{MANAGER}.service", 1000, "228844")
+
+        said = order(manager, 1)
+        say(said == "refused" and closes(one, two) == [0, 0], f"an order with no press asks nobody: {said!r}, {closes(one, two)}")
+
+        is_on = press_on(260)
+        said = order(manager, 1)
+        say(is_on and said == "asked" and closes(one, two) == [1, 0], f"with a press the named copy is asked, and the other left alone: {is_on}, {said!r}, {closes(one, two)}")
+        said = order(manager, 2)
+        say(said == "refused" and closes(one, two) == [1, 0], f"the same press counts once: {said!r}, {closes(one, two)}")
+
+        # The first copy goes, and another starts meanwhile: what names the first leaves it alone.
+        one.close()
+        later = copy(3)
+        press_on(260)
+        said = order(manager, 1)
+        say(said == "no_window" and closes(two, later) == [0, 0], f"a copy that went asks nobody, not one that started since: {said!r}, {closes(two, later)}")
+
+        press_on(260)
+        said = order(manager, 77)
+        say(said == "no_window" and closes(two, later) == [0, 0], f"a start with no window: {said!r}, {closes(two, later)}")
+
+        # An ordinary app, with a press on it too, is offered nothing.
+        other = program("app-org.example.Other@1.service", 5)
+        # (On top now, and in the place of the manager's in width: the press is on it.)
+        of = [w for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]][0]
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": of["x"] + 100, "y": of["y"] + 75, "state": state})
+        time.sleep(0.2)
+        said = order(other, 2)
+        say(said == "none" and closes(two, later) == [0, 0], f"an ordinary app is offered no such order: {said!r}, {closes(two, later)}")
+        globals_of = (other("globals"), manager("globals"))
+        say(["rouge_quit_manager_v1" in g.split() for g in globals_of] == [False, True], "the manager is offered to Task Manager alone")
+        other.close()
+        time.sleep(0.3)
+
+        # A copy with a question of its own: asked, it shows a dialog; the person says no, and it stays.
+        press_on(260)
+        said = order(manager, 2, 3)
+        say(said == "asked" and closes(two, later) == [1, 1], f"one press, two copies: {said!r}, {closes(two, later)}")
+        later.close()
+        two("d open dlg 120 80 cc2222 over=main")
+        time.sleep(1)
+        focused = [w["width"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        say(focused == [120] and manager("q told") == "asked", f"its question is in front and nothing more is said: {focused}, {manager('q told')!r}")
+        two("d close dlg")
+        kept = hc.wait_for(lambda: manager("q told") == "asked kept done", 9)
+        say(bool(kept), f"5 s after the person said no, it is told that a window stays: {manager('q told')!r}")
+
+        # A dialog that stands as the order comes: it is brought forward and the window not asked.
+        two("d open dlg 120 80 cc2222 over=main")
+        press_on(260)
+        said = order(manager, 2)
+        focused = [w["width"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        say(said == "asked" and closes(two) == [1] and focused == [120], f"an unsaved question is brought forward, not answered: {said!r}, {closes(two)}, {focused}")
+        two("d close dlg")
+        time.sleep(0.5)
+        say(closes(two) == [2], f"the dialog gone, its window is asked: {closes(two)}")
+
+        # The lock takes a standing order back, and nothing is taken behind it.
+        press_on(260)
+        order(manager, 2)
+        two("d open dlg 120 80 cc2222 over=main")
+        hc.ask(ctl, {"cmd": "lock"})
+        time.sleep(0.5)
+        say(manager("q told") == "asked done", f"the screen locked, the order is over: {manager('q told')!r}")
+        said = order(manager, 2)
+        say(said == "refused" and closes(two) == [2], f"behind the lock an order is refused: {said!r}, {closes(two)}")
+    finally:
+        for p in probes:
+            p.close()
+        if desk:
+            desk.close()
+        listener.close()
+        hc.stop(comp, log)
 
 
 def quitting(hc, renderer, target, work):

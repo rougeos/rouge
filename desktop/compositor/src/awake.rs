@@ -34,7 +34,7 @@ use std::{
     io::Read,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::net::UnixStream,
+        unix::{ffi::OsStringExt, net::UnixStream},
     },
     path::PathBuf,
     sync::atomic::Ordering,
@@ -107,11 +107,13 @@ pub struct Places {
     pub entries: PathBuf,
     /// The control group every program that connects is taken to be in.
     pub group: Option<String>,
+    /// Where the control groups are.
+    pub cgroups: PathBuf,
 }
 
 impl Default for Places {
     fn default() -> Self {
-        Places { entries: "/usr/share/applications".into(), group: None }
+        Places { entries: "/usr/share/applications".into(), group: None, cgroups: "/sys/fs/cgroup".into() }
     }
 }
 
@@ -250,6 +252,18 @@ fn app_of_unit(unit: &str) -> Option<String> {
 /// The app that the unit of a control group is named after; None too if the image has no such app.
 pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
     app_of_group(group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
+}
+
+/// The service manager's id of the start of the unit whose control group `group` is, 32 hex digits:
+/// what it writes on the group's folder. None where it wrote none.
+pub fn start_of(group: &str, places: &Places) -> Option<String> {
+    let path = places.cgroups.join(group.trim_start_matches('/'));
+    let path = std::ffi::CString::new(path.into_os_string().into_vec()).ok()?;
+    let mut id = [0u8; 33];
+    // SAFETY: two C strings and a buffer of the length given.
+    let n = unsafe { libc::getxattr(path.as_ptr(), c"user.invocation_id".as_ptr(), id.as_mut_ptr().cast(), id.len()) };
+    let id = std::str::from_utf8(id.get(..usize::try_from(n).ok()?)?).ok()?;
+    (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| id.to_string())
 }
 
 /// The control group of who connects, whose number is `pid`, read when it does. The process is held
@@ -616,6 +630,28 @@ mod tests {
     use super::*;
 
     const SLICE: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice";
+
+    #[test]
+    fn a_start_is_what_the_service_manager_wrote_on_the_units_group() {
+        let root = std::env::temp_dir().join(format!("rouge-start-{}", std::process::id()));
+        let places = Places { cgroups: root.clone(), ..Places::default() };
+        std::fs::create_dir_all(root.join("app.slice/app-a@1.service")).unwrap();
+        let folder = std::ffi::CString::new(root.join("app.slice/app-a@1.service").into_os_string().into_vec()).unwrap();
+        let write = |value: &str| {
+            // SAFETY: two C strings and a buffer of the length given.
+            let done = unsafe { libc::setxattr(folder.as_ptr(), c"user.invocation_id".as_ptr(), value.as_ptr().cast(), value.len(), 0) };
+            assert_eq!(done, 0, "no extended attributes here: {}", std::io::Error::last_os_error());
+        };
+        let read = || start_of("/app.slice/app-a@1.service", &places);
+        assert_eq!(read(), None);
+        write("0123456789abcdef0123456789abcdef");
+        assert_eq!(read().as_deref(), Some("0123456789abcdef0123456789abcdef"));
+        for bad in ["0123", "0123456789abcdef0123456789abcdeg", "0123456789abcdef0123456789abcdef0"] {
+            write(bad);
+            assert_eq!(read(), None, "{bad}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn an_app_is_named_by_its_unit() {

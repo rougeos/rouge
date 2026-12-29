@@ -606,6 +606,7 @@ impl Comp {
         crate::app_menus::offer(&dh);
         let sessions = crate::sessions::Sessions::new(&dh);
         let waiting = crate::waiting::global(&dh);
+        crate::quit_orders::global(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let leaving = crate::leaving::Leaving::new(&dh);
         let window_pictures = crate::pictures::WindowPictures::new(&dh);
@@ -3409,6 +3410,8 @@ pub struct ClientState {
     /// The app of the image that the unit it ran in when it connected is named
     /// after, for a program of the person's (awake.rs).
     pub app_by_unit: Option<String>,
+    /// The service manager's id of the start of the unit it ran in when it connected (awake.rs).
+    pub start: Option<String>,
     /// The unit that the guard may pause it with, as it was when it connected; and whether it has
     /// (paused.rs).
     pub unit: Option<String>,
