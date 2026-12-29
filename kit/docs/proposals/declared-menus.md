@@ -26,8 +26,12 @@ with the app's id (read in Flatpak 1.18.6): `applications` (`.desktop`), `icons`
 | Option | For | Against |
 | --- | --- | --- |
 | **A file under `share/rouge/`** (recommended) | any format; one file; no patch | the desktop must find the app's deploy folder |
-| Keys of our own in the desktop entry | exported already | a whole menu tree and its languages on flat lines; a packager often takes the maker's entry as it is |
+| Keys of our own in the desktop entry | the entry is exported | **does not work:** Flatpak keeps only the keys on its own list and removes ours as it exports (seen in the trial below) |
 | An XML file in `share/metainfo` | exported already | that folder is read by software stores as descriptions of apps |
+
+Tried on 2026-12-28 with Flatpak 1.18.6 on a hosted runner (no image of ours): after the install of a small test app, the
+file is read byte for byte from the deploy folder that the exported entry's app id leads to, and is world-readable. It is
+in no exported folder. The entry's `Actions` are kept; a key of ours in it is gone.
 
 **Apps we do not package** (from Flathub as they are) cannot carry our file. The image may carry one in the same format,
 `/usr/share/rouge/menus/<app id>.json`. A file in the package wins over the image's ("Open", 1).
