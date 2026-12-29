@@ -250,7 +250,8 @@ camera[de]=Um eine Seite als Notiz zu erfassen
 
 ### An app that plays sound
 
-An app that plays sound says so in its `kit` section:
+An app that plays sound says so in its `kit` section (a video is shown with `useVideo` and `<Video>`,
+[video.md](video.md)):
 
 ```json
 "playsSound": true

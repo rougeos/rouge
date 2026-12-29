@@ -321,6 +321,13 @@ pub trait SurfaceClient: Send + Sync {
     fn takes_keys(&self) -> bool {
         true
     }
+    /// Whether the producer's pictures are of a size of their own, a film's for one, and it takes nothing
+    /// back. Then each is shown whole, as large as the element has room for, in its proportions and in the
+    /// middle, and the element takes no pointer, keys or focus: they are for what is around it. Asked
+    /// once, as the producer is given the surface.
+    fn is_picture_only(&self) -> bool {
+        false
+    }
 }
 
 /// Runs a task on the drawing thread. Producers whose platform ties them to that thread (a

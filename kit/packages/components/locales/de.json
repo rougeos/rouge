@@ -255,6 +255,14 @@
       "state": "draft",
       "translation": "Leeren"
     },
+    "vSJd18Xk": {
+      "source": "Video",
+      "where": [
+        "src/video.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Video"
+    },
     "yz7wBucq": {
       "source": "Close",
       "where": [
