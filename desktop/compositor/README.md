@@ -43,8 +43,9 @@ shares no build with the renderer.
     Mac's maker is there, Control else.
   - **Command-Tab goes between apps** (T2208, D264; `src/switcher.rs`; `switcher`), the one used last
     first. A tap goes back to the app before. While Command is held each Tab steps on (held down it
-    repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period leave things as
-    they were, and the release switches. The app comes with its windows, on their desktop.
+    repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period (with a Russian
+    layout and its like also the key in the period's place) leave things as they were, and the release
+    switches. The app comes with its windows, on their desktop.
     Command with the key above Tab goes at once to the next window of the app in front, with Shift
     the other way. A person who chose Control for shortcuts has Alt in place of Command, and
     Windows-Tab goes between apps too.
