@@ -85,6 +85,8 @@ function view(t, page, state) {
   const waiting = [];
   t.mock.method(m.native, "afterDrawn", (_, then) => waiting.push(then));
   m.said.length = 0;
+  const told = [];
+  t.mock.method(m.native, "say", (_, words) => told.push(words));
   let r;
   // (One at a time: the line's keys go to every one that is there.)
   lastGoes?.();
@@ -117,15 +119,16 @@ function view(t, page, state) {
     /** Everything that is read aloud, as one text: what stands in something with no role is not. */
     spoken: () => {
       const said = n => typeof n === "string" ? [n]
-        : n.props.testID === "heard" ? []
         : typeof n.type !== "string" ? n.children.flatMap(said)
         : [...[n.props["aria-label"], n.props.value, n.props.placeholder].map(v => String(v ?? "")), ...n.children.flatMap(c => typeof c === "string" && n.props.role === "none" ? [] : said(c))];
       return said(r.root).filter(c => c !== "").join(" | ");
     },
     /** Everything that is drawn or read aloud, as one text. */
     /** The last sentences told to the bus (heard.tsx), one a line. */
-    heard: () => String(all(p => p.role === "status")[0]?.["aria-label"] ?? ""),
-    words: () => all(p => p.role !== "status").flatMap(n => [String(n.props["aria-label"] ?? ""), ...n.children]).filter(c => typeof c === "string" && c !== "").join(" | "),
+    heard: () => told.at(-1) ?? "",
+    /** How often something was told. */
+    tellings: () => told.length,
+    words: () => all(() => true).flatMap(n => [String(n.props["aria-label"] ?? ""), ...n.children]).filter(c => typeof c === "string" && c !== "").join(" | "),
   };
 }
 
@@ -655,7 +658,7 @@ test("the locked screen says whose field it is, each stop of the bar, each entry
   assert.equal(s.heard(), "Password for Ada");
   s.now({ typed: 1 });
   s.now({ typed: 4 });
-  assert.equal(s.heard(), "Password for Ada");
+  assert.deepEqual([s.heard(), s.tellings()], ["Password for Ada", 1]);
   s.now({ check: "checking" });
   assert.equal(s.heard(), "Checking…");
   s.now({ check: "wrong" });
@@ -685,10 +688,10 @@ test("the question for an administrator says what it asks, whose password, each 
   const s = asked(t, { administrators: [ADA, TOM] });
   const first = s.heard().split("\n");
   assert.deepEqual([first[0], first.at(-1)], ["Restart the Computer?", "Password for Ada"]);
-  const before = s.heard();
   s.now({ administrators: [ADA, TOM], typed: 3 });
+  const before = s.tellings();
   s.now({ administrators: [ADA, TOM], typed: 6 });
-  assert.equal(s.heard(), before);
+  assert.equal(s.tellings(), before);
   const typed = { administrators: [ADA, TOM], typed: 6 };
   const heard = [];
   for (const key of ["tab", "tab", "tab", "tab"]) {
