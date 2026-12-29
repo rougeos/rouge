@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T03:21Z
+updated: 2026-12-29T04:31Z
 parent: T2380
 ---
 
@@ -33,3 +33,9 @@ The password's field on the locked screen and on the sign-in screen is like the 
   - The real program's job (gh-52436652612) has waited for a machine since 02:54Z.
 - 2026-12-29T03:21Z checked: The locked screen's field and the sign-in screen's are built like the question's
 - 2026-12-29T03:21Z checked: The same drawing as today, seen in the canvas pictures of both
+- 2026-12-29T04:17Z The real program's parts lock, sign-in and question are green on arm64 (gh-52436652612).
+  - The job itself ended as failed: its last step put the old field back and expected the part sign-in to be red, and it stayed green.
+  - The line in the part sign-in reads a tree that has no text of a password's field, old or new. So it cannot tell the two apart. The program's own test can, and was red with the old field (gh-52436634041).
+  - Another fault, one that this line can see, is being tried: gh-52447518481.
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.

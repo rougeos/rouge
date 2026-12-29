@@ -5,7 +5,7 @@ status: in-progress
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-25
-updated: 2026-12-29T02:58Z
+updated: 2026-12-29T06:04Z
 blocked: handed in for the 69th (kit/t1530-accent, e4b5691b33); waits for the coordinator's reading
 ---
 
@@ -100,3 +100,5 @@ It waits for the Settings app's design (T372): whether a person picks from a few
   - Not proven: the first frame at the session's start on an installed image, where the portal starts beside the desktop.
 - 2026-12-29T02:56Z blocked: handed in for the 69th (kit/t1530-accent, e4b5691b33); waits for the coordinator's reading
 - 2026-12-29T02:58Z Joined into the desktop's 69th build. Item 2 stays open: words read at 4.5:1 or more on every color, while white marks (1.9:1) and the focus ring (1.3:1) stay as light as the owner chose them for our yellow. Whether that is right for the other accents is settled with the accents that are offered (T372). The rule becomes D279 at the landing.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.

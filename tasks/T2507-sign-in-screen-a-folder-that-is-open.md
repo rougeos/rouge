@@ -1,11 +1,11 @@
 ---
 id: T2507
 title: Sign-in screen: a folder that is open with no desktop to bring back, and too little memory for a second person
-status: in-progress
+status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T02:33Z
+updated: 2026-12-29T06:03Z
 parent: T1939
 ---
 
@@ -45,3 +45,10 @@ The base's coordinator told of three things for the change between two people (T
   - Planted: a field only for the states that are known. The unit test catches it; the step does not, as others in its list are inactive.
   - Not shown: a real service that says open, or refuses for memory. The base's half is switched off in every image.
 - 2026-12-29T02:33Z Read whole by the coordinator, right (branch head 738bc7b569). For the desktop's 69th build.
+- 2026-12-29T04:16Z In the desktop's 69th build (d32511554a on its joint branch). Nothing is left to do here but its landing.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:03Z done
+
+## Result
+
+The sign-in screen takes a folder that is open with no desktop, and says plainly when memory is short. On main in 74d797e860.

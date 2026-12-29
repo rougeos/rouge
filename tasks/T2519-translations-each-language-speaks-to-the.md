@@ -1,11 +1,11 @@
 ---
 id: T2519
 title: Translations: each language speaks to the person in one way
-status: in-progress
+status: done
 owner: t2060-lists
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T02:47Z
+updated: 2026-12-29T06:03Z
 ---
 
 ## Goal
@@ -32,3 +32,9 @@ Wherever a sentence can do without either form, it does.
 - 2026-12-29T02:47Z checked: Every draft of the library and the desktop's programs follows it, and a check says so where a word gives it away
 - 2026-12-29T02:47Z checked: The longest changed sentences of the locked screen, the sign-in screen and the administrator's question are looked at in a picture, and nothing is cut
 - 2026-12-29T02:47Z Pictures (gh-52434338939 did not start: no module built; gh-52434598437: 300 entries of the lock and the questions in de, es, ko, zh-Hans, 0 failed, with the trial merge kit/t2519-pictures for --locale): looked at the administrator's question (de, ko), the locked screen (de: apps open and others signed in; ko: hours left; zh-Hans: changed in a repair), the sign-in screen (de, memory) and the memory question (de). Nothing is cut.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:03Z done
+
+## Result
+
+Each of the seven languages speaks to the person in one way, and a check holds it. The texts are drafts until somebody who speaks the language reads them. On main in 74d797e860.

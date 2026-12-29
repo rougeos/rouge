@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T03:13Z
+updated: 2026-12-29T04:31Z
 parent: T780
 ---
 
@@ -70,3 +70,4 @@ To be proposed first: which line of the menu begins it, and how the window then 
 - 2026-12-29T02:28Z In the 68th joint branch as 033a04f8a9. Clippy is clean for it, both ways that the workflow asks for (gh-52431685649, 69a5a89c8b). The first item is ticked once that build is on main; the second is the owner's.
 - 2026-12-29T03:13Z checked: A window can be moved from the dock, also when its app has stopped answering
 - 2026-12-29T03:13Z The first item is on main with the desktop's 68th build (fbf812412d). The second is the owner's look.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

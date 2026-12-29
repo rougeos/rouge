@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T03:19Z
+updated: 2026-12-29T04:31Z
 parent: T1308
 ---
 
@@ -90,3 +90,4 @@ Today an app that does not read is disconnected once a small buffer is full, and
 - 2026-12-29T03:07Z Nothing is being done here now. The repair of the step paused is in the sixty-eighth joint branch (49efcaaa60, the same file as db782167e3), and waits for its landing. What is left is the trial with the real guard on the test PC.
 - 2026-12-29T03:08Z checked: At once, and useful without the rest: the buffer for each app is larger, so that an app which hangs for a moment is not lost
 - 2026-12-29T03:19Z checked: The dialog takes pointer and keyboard in the frame in which the pause is told; it lists apps and environments by name with their memory, another person's as one line, with End and Go On, and never answers for the person
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

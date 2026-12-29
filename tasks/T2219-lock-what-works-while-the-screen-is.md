@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T03:19Z
+updated: 2026-12-29T04:31Z
 blocked: The owner's look at the locked screen's menus: all of it is on main.
 parent: T1276
 preview: canvas kit/t2219-network: The networks that it knows; The network could not be joined; The question before a restart; No restart: apps are still open
@@ -142,3 +142,7 @@ It needs the lock program first.
   - Nothing else of the table is left to build. When it is on main, what stays is the owner's look.
 - 2026-12-29T03:19Z checked: Each row of the page's table "While locked" has a line in the check: volume, brightness, media keys with their pill, battery, network, keyboard layout, sleep, restart, shut down
 - 2026-12-29T03:19Z blocked: The owner's look at the locked screen's menus: all of it is on main.
+- 2026-12-29T04:18Z checked: Each row of the page's table "While locked" has a line in the check: volume, brightness, media keys with their pill, battery, network, keyboard layout, sleep, restart, shut down
+- 2026-12-29T04:18Z The keyboard layout's row is on main with the desktop's 68th build, so each row of the table has its line in the check. Of this task only the owner's look at the locked screen is left.
+  - Restart and Shut Down at the sign-in screen are a task of their own, T2455.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

@@ -4,8 +4,10 @@ os/files/test-install/installer/rouge-setup-screen-failed): every sentence about
 the computer must follow from what the installer's service said."""
 import importlib.machinery
 import importlib.util
+import json
 import os
 import unittest
+from unittest import mock
 
 PATH = os.path.join(os.path.dirname(__file__), "..", "files", "test-install", "installer", "rouge-setup-screen-failed")
 loader = importlib.machinery.SourceFileLoader("screen_failed", PATH)
@@ -51,6 +53,24 @@ class Said(unittest.TestCase):
         for name in ("installed", "failed"):
             self.assertIn("start Windows once", text(state(name, windows=True)))
             self.assertNotIn("Windows", text(state(name)))
+
+
+def calls(*answers):
+    """In place of varlinkctl: each call prints the next answer's records. The
+    real one prints `{}` when its service goes away."""
+    children = [mock.Mock(stdout=[f"\x1e{json.dumps(r)}\n" for r in a]) for a in answers]
+    return mock.patch.object(failed.subprocess, "Popen", side_effect=children)
+
+
+class Lost(unittest.TestCase):
+    def test_the_service_ends_under_the_watcher(self):
+        ended = state("failed", False)
+        with calls([state("running"), {}], [ended]), mock.patch.object(failed.time, "sleep"):
+            self.assertEqual(failed.end(), ended)
+
+    def test_no_service(self):
+        with calls([{}]):
+            self.assertIsNone(failed.now())
 
 
 if __name__ == "__main__":

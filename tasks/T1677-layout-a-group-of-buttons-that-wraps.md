@@ -1,11 +1,11 @@
 ---
 id: T1677
 title: Layout: a group of buttons that wraps inside a row that wraps gets its own line first
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1677-wrap
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:36Z
+updated: 2026-12-29T04:25Z
 parent: T1664
 ---
 
@@ -33,3 +33,8 @@ Until then the pair does not wrap: labels that are too long together run past th
   - What happens: the box stays on the first line in the 134 pt that are left, and its two buttons stand one above the other.
   - Without its own wrap the box is measured right. So the width of a box that wraps, inside a row that wraps, is the thing to look at.
   - An older fault for the same task: a dialog whose Cancel and default button are together wider than the row runs past the panel's left edge (gh-51957234837).
+- 2026-12-29T04:19Z assigned: t2330-app-icon
+- 2026-12-29T04:19Z started
+- 2026-12-29T04:24Z assigned: kit-coordinator
+- 2026-12-29T04:24Z Waits for a fresh agent: what is known so far is written down, and the work goes on with one piece at a time.
+- 2026-12-29T04:25Z assigned: t1677-wrap

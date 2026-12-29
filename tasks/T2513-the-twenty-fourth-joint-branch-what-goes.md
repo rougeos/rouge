@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T05:03Z
+updated: 2026-12-29T06:43Z
 ---
 
 ## Goal
@@ -66,3 +66,6 @@ A piece whose own run is red comes out again.
   - It runs beside the twenty-third's, so that a new desktop version is built now and not after that landing.
 - 2026-12-29T05:03Z assigned: os-coordinator
 - 2026-12-29T05:03Z The first full image run is going: 52449855772. The coordinator reads it.
+- 2026-12-29T06:43Z The first full run of the twenty-fourth: 64 jobs right, 4 test jobs wrong (run 52449855772).
+  - Three were the tests' own: two lists that did not know the desktop's newest version, a held sign-in counted as slow, and a listener that began too early. Repaired.
+  - The fourth, a text on the installer's stick, is being looked into. Then a second full run.

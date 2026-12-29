@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T02:51Z
+updated: 2026-12-29T04:31Z
 parent: T878
 ---
 
@@ -98,3 +98,4 @@ It is built after the change between two people (T2315), on the same connection.
   - Green on arm64: 666 unit tests, clippy twice and 12 steps (gh-52434387915), and its fault was seen (gh-52434401883).
   - On x86_64 the same change was green together with the last word to the account service (gh-52433361948, the real program gh-52433380032).
   - That word waits on `kit/t2380-last` ce9ae052a6 until the service's half is on `main`.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.

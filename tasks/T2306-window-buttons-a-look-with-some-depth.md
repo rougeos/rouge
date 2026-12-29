@@ -5,7 +5,7 @@ status: in-progress
 owner: t2306-window-lights
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:47Z
+updated: 2026-12-29T04:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t2306-window-lights: Window buttons: colors (compare)
@@ -80,3 +80,4 @@ Lean: 5
 - 2026-12-28T11:43Z asked: Which colors should the window buttons have? You settled the lit look with no hover effect and asked to tweak the colors. Open Preview shows five sets, each in light and dark on yellow, blue, green and gray. (1: Today's steps: the second button is darker than the first, and the third darker again.; 2: Closer: the same, with half the difference, so the three look almost alike.; 3: Wider: each button much darker than the one before; on yellow the third is brown.; 4: Quieter: today's steps in softer, grayer colors, so the content stands out more.; 5: Rich: the second and third button move to a neighboring color (yellow, amber, orange) instead of toward black, so yellow never turns brown. On blue the third is violet, on green it is teal.; 6: Not yet, see my note)
 - 2026-12-28T12:47Z Handoff: branch kit/t2306-window-lights, head 9195e3778 (pushed). Nothing open but the owner's answer on the colors.
   - Then: draw the chosen set in the library and the compositor's frames, and record it.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

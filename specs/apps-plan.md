@@ -27,7 +27,7 @@ Settings and the sound menu share device names as of desktop 68 (T2492). On an i
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
 
-Once Kit’s section changes (T1630) reach main, check the Sound output note (T498) and the automatic updates switch (T852) with a screen reader. Announce a pending or failed change once. Keep focus on the control and keep repeated readings, volume percentages and the return to ordinary help text quiet. Make Check Again one action and keep the arrow on rows that open another page.
+With the section controls in desktop 69 (T1630), check the Sound output note (T498) and the automatic updates switch (T852) with a screen reader. Announce a pending or failed change once. Keep focus on the control and keep repeated readings, volume percentages and the return to ordinary help text quiet. Make Check Again one action and keep the arrow on rows that open another page.
 
 In the next Settings design round (T372, T802), use one section part for the Storage gauge, legend and explanation, and another for battery history. Check the spacing and search highlight with and without an adjacent row.
 
@@ -35,7 +35,7 @@ Desktop 66 lets the signed-in person change their password (T2446). On image 23,
 
 Try Kit’s protected recovery key display against the installed service (T1984) for adding a person, replacing a key and turning on advanced protection. Confirm only after the whole key has appeared. Dismissing the page must end the offer.
 
-For Files New Window (T1709), select a different file in each of two overlapping windows. After sign-in, minimize only the windows opened by the test image. Compare the selections and overlap before activating either Files window. Then try New Window from the launcher and Command-? list (T741). Check the menu bar separately with Kit in T2369.
+For Files New Window (T1709), select a different file in each of two overlapping windows. After sign-in, minimize only the windows opened by the test image. Compare the selections and overlap before activating either Files window. Then try New Window from the launcher and Command-? list (T741). On image 25, check that the menu bar acts on the front window’s folder and selection (T2369).
 
 On image 22 the dock showed each Files window’s folder name, including the minimized window (T2451, T2390). The app switcher showed Files once. Command or Alt with the key above Tab cycles through its windows directly ([D264](../decisions/D264-a-row-of-icons-switches-between-apps.md)).
 
@@ -53,7 +53,7 @@ On image 22, memory readings for two installed and two bundled apps agreed with 
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Image 22 tested first launch with Firefox and Chromium. Software still needs its signed package and a check that it can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
-When Kit 69 lands, verify the American English date and matching Software assertion together (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
+Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
 Check Preview’s transition from pinching to scrolling on a trackpad in T643 iteration 9. Keep zoom continuous through 100%. Compare any jump with the recorded frames before bringing the shared control into the installed viewer (T1118, T1120).
 
@@ -96,7 +96,7 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 - After Kit 65, try **Use as Wallpaper** on one picture in Files once the desktop can keep a copy (T2444, T1528). Check that moving the original leaves the wallpaper in place.
 - After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).
-- Keep account access with the system. Settle the [adapter lifetime](adapter-access.md) in T2081 before connecting Mail, Calendar and Contacts. Coordinate the Google provider with Branding (T1951).
+- Keep account access with the system. For Mail, Calendar and Contacts, check [reuse of one adapter process per app and source](adapter-access.md) with a fresh channel per attempt (D564). Work through background updates with OS and Kit (Q547). Coordinate the Google provider with Branding (T1951).
 - Start Video with local playback (T504), then browse a Plex or Jellyfin library (T1685). Compare DOCX, XLSX and PPTX round trips before choosing defaults for the [productivity suite](17-first-party-apps.md#productivity-suite) (T1636).
 - Coordinate Terminal with developer environments (T507, T742, T826). Check interrupted sessions, Control-C with and without selected text and Control-V under both shortcut settings (T1796, T2349).
 - In Settings, check pairing and removing Bluetooth devices and forgetting saved Wi-Fi networks across accounts (T498, T2224, T2344). Coordinate the startup system and delay with OS (T2351). Follow developer mode through creating an environment and linking an app from Settings or Software (T2352, T2353, T2357).

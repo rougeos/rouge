@@ -1,11 +1,11 @@
 ---
 id: T2511
 title: Typing: an app started on a busy computer is offered Chinese and Korean too
-status: in-progress
+status: done
 owner: t1922-typing-build
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T03:15Z
+updated: 2026-12-29T06:03Z
 parent: T1922
 ---
 
@@ -56,3 +56,9 @@ Only the app itself waits, before it is let in, so a longer limit costs nobody e
   - That this was the cause on the two hosted runs is an inference.
 - 2026-12-29T03:15Z Confirmed on a hosted runner: in the very stop the compositor's log says that the app was let in with no method added (gh-52434389969, a trial of T1394's agent).
   - So the empty list was the cause there, and the steps' own lists are the repair.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:03Z done
+
+## Result
+
+An app that is started on a busy computer is offered Chinese and Korean too. On main in 74d797e860.

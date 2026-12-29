@@ -315,6 +315,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D470](D470-folders-on-a-server-first-version.md) | Using folders on a server comes first; serving folders and company accounts come later | decided | 2026-12-28 |
 | [D472](D472-first-network-only-adds-routes-and-name-endings.md) | Only the first network adds further routes and name endings | decided | 2026-12-28 |
 | [D473](D473-a-browser-may-lead-back-into-an-app.md) | A browser may lead back into an app by the app's own link | decided | 2026-12-28 |
+| [D474](D474-temporary-files-in-one-folder-for-ten-days.md) | An app's temporary files are in one folder, until a restart or for ten days | decided | 2026-12-29 |
+| [D475](D475-apps-may-ask-whether-it-is-you.md) | Every app may ask the computer whether it is really you, as one of its permissions | decided | 2026-12-29 |
 
 ### App state and integrations
 
@@ -350,6 +352,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D525](D525-show-app-data.md) | Confirm before showing app data in Files | refined | 2026-12-23 |
 | [D526](D526-storage-by-account.md) | Who can see storage totals by account | decided | 2026-12-24 |
 | [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | refined | 2026-12-24 |
+| [D564](D564-adapter-process-lifetime.md) | Reuse an adapter process for one app and source until idle | decided | 2026-12-28 |
 
 ### Agents and safety
 
@@ -521,3 +524,5 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D277](D277-command-works-in-other-makers-apps.md) | With Command chosen, apps of other makers get it too, and a new computer starts by its keyboard | decided | 2026-12-28 |
 | [D278](D278-one-set-of-spaces.md) | One set of spaces for the framework and the apps, with a recipe for each kind of place | decided | 2026-12-28 |
 | [D279](D279-accent-by-one-rule.md) | Our apps and the desktop follow the accent a person chose, by one rule | decided | 2026-12-29 |
+| [D281](D281-the-computers-services-keep-small-files.md) | Each of the computer's own services keeps small files, and no database | decided | 2026-12-29 |
+| [D282](D282-an-app-keeps-its-last-database-before-a-change.md) | An app keeps its last database before it changes its shape | decided | 2026-12-29 |

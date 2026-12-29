@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T03:19Z
+updated: 2026-12-29T06:04Z
 parent: T1485
 ---
 
@@ -158,3 +158,9 @@ First a canvas entry over made-up apps, in light and dark: two apps, twelve apps
 - 2026-12-29T03:19Z Found by t2315-between-people: a Force Quit that the guard refuses after the row says Quitting ended with "That was not enough" or "There is room again", though nothing had ended, and the refusal was not shown.
   - Repaired (`kit/t2487-next` b396b6e3bb): what became of an order is said only once the app has gone, and a refusal stands until the next order. A unit test, red with each of four faults; the check over the compositor runs now.
   - What other people's apps hold, for a screen reader, is a task of its own: T2526.
+- 2026-12-29T04:18Z Both open jobs passed, and b396b6e3bb is handed in for the 69th.
+  - gh-52439855016 (arm64, b396b6e3bb): memory-question, memory-guarded three times, questions and dialogs with 0 failures. The line on a late refusal was red in both parts with each of its two faults.
+  - gh-52434947637 (x86_64, 9fd7541cd4): 0 failures, its four faults seen, and Orca says each step.
+  - gh-52447584958 runs the late refusal on x86_64.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.

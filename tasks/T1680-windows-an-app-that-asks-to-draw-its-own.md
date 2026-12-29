@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T02:28Z
+updated: 2026-12-29T06:04Z
 ---
 
 ## Goal
@@ -77,3 +77,6 @@ Ways to look at: a command in the menu bar's window menu that puts our frame aro
 - 2026-12-29T02:28Z The repair is whole on both processors, for the 69th build: kit/t1680-frame, 29c0437a3d. x86_64 (gh-52431685649): clippy, 664 unit tests, and its step with server_frames with both renderers, 128 lines, 0 failed, 0 unjudged.
   - The older protocol's gap is noted beside the rule in docs/window-frames.md.
   - What is left: the owner's choice (item 2), which the coordinator puts when there is room, and the check with Quit (item 3), which comes with T2501.
+- 2026-12-29T04:17Z Nothing is being worked on here: the repair is in the desktop's 69th joint branch and waits for its landing. What is left after it is the owner's choice (item 2) and what comes with T2501 (item 3).
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.

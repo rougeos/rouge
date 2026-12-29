@@ -37,7 +37,7 @@ The selected option carries the same baseline and update benefits the owner desc
 
 The image carries the packages and their runtime dependencies. An update must work with the installed OS interfaces. The OS needs to verify which deployment it starts. T288 found that the per-user copy can win even when it is older than the image copy. Test both update and rollback, including the runtime.
 
-The initial protocol list, permission grants, worker lifetime and account service interfaces remain open. Installing an adapter grants no account access by itself.
+This decision left the initial protocol list, permission grants, worker lifetime and account service interfaces open. [D564](D564-adapter-process-lifetime.md) later settled process reuse. Installing an adapter grants no account access by itself.
 
 ## Relationship to earlier decisions
 

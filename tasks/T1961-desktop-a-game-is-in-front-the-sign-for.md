@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T03:14Z
+updated: 2026-12-29T04:24Z
 parent: T1668
 ---
 
@@ -48,3 +48,11 @@ It comes after the desktop's first pieces. A game that holds the pointer (T1672)
   - The sign, the waiting notices and the keep-awake line all follow the one thing that the service manager says: that the unit is active.
   - Found: a full screen game does not go straight to the screen today, as that way is switched off (T1567).
 - 2026-12-29T03:14Z started
+- 2026-12-29T03:27Z The first piece is written, on kit/t1961-game (5c6f5d2f1c), and in its first runs (gh-52440991552, gh-52441013048).
+  - The compositor has the base's unit started for a game in front and full screen, and stopped in each case where that ends; the menu bar has a sign with one row, to turn it off for that game.
+  - The game's app is taken from its sandbox and its installed entry (category Game), never from what a window says.
+- 2026-12-29T04:19Z The first run of the compositor's check (gh-52440991552): build, unit tests, lint and the two neighbors green, five lines of the new check red. All five were the check's own fault.
+  - Its stand-in for the menu bar read its feed only when it was asked to, and the compositor lets no game have the mode until the bar has read its state. The bar reads all the time now, and the cases where nothing may start come after the mode was seen on (85f0b89917).
+  - The notices during a game are written on kit/t1961-notices: critical ones come, the others are in the list at once, and the newest three have their banners as the game ends. Eight faults put back were each caught by the unit tests.
+  - Running now: the check with its six named faults, and the bar's and the notices' parts in the running desktop.
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.

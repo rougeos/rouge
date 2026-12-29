@@ -5,7 +5,7 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T03:19Z
+updated: 2026-12-29T04:31Z
 ---
 
 ## Goal
@@ -60,3 +60,4 @@ It runs the whole time that a person is signed in, and once more for each person
 - 2026-12-29T02:18Z The trim and the locked screen's memory limit are in the desktop's 68th build (kit/joint-68 94d2b752d9). Nine runs of each on x86_64: sign-in's median 331 MB with it, 368 without; locked, the same.
 - 2026-12-29T03:19Z checked: What costs memory and gives nothing is gone, with the number before and after
 - 2026-12-29T03:19Z checked: A limit is in the check, so that it does not grow again unseen
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

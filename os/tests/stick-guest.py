@@ -250,6 +250,7 @@ def start(disk):
 
 
 SCREEN = "rouge-setup-screen.service"
+SCREEN_DROPIN = f"/run/systemd/system/{SCREEN}.d"
 
 
 def screens(name):
@@ -325,24 +326,42 @@ def comes_again(what, end):
         f"{said_by_screen().strip()[-300:]!r}")
 
 
-def cannot_come():
-    """The running compositor killed, and every start after it made to fail: a
-    text on terminal 1, by way of the unit's OnFailure=, on a terminal that
-    shows it."""
-    drop = f"/run/systemd/system/{SCREEN}.d"
-    os.makedirs(drop, exist_ok=True)
-    with open(f"{drop}/50-i9.conf", "w") as f:
+def unable_to_come():
+    """The running compositor killed, and every start after it made to fail: the
+    unit gives up, and its OnFailure= starts the text on terminal 1."""
+    os.makedirs(SCREEN_DROPIN, exist_ok=True)
+    with open(f"{SCREEN_DROPIN}/50-i9.conf", "w") as f:
         f.write("[Service]\nExecStart=\nExecStart=/usr/bin/false\n")
     sh("systemctl", "daemon-reload")
-    drawing = not text_mode()
     sh("systemctl", "kill", "--kill-whom=main", "-s", "KILL", SCREEN)
-    told = until(lambda: "Nothing on it was changed." in terminal() and text_mode(), 90)
-    say("cannot come: it is said on the terminal", drawing and told and "cannot be shown" in terminal(),
-        f"graphics mode before: {drawing}; text mode after: {text_mode()}; {terminal()[-600:]}")
-    os.unlink(f"{drop}/50-i9.conf")
+
+
+def able_to_come():
+    os.unlink(f"{SCREEN_DROPIN}/50-i9.conf")
     sh("systemctl", "daemon-reload")
     sh("systemctl", "reset-failed", SCREEN)
     sh("systemctl", "start", SCREEN)
+
+
+def on_terminal(key, sentence, before="", also=lambda: True):
+    """The sentence stands on terminal 1 and the terminal shows it. In graphics
+    mode vcs1 is no witness: the kernel does not scroll there, so every line
+    past the last row overwrites that row."""
+    good = until(lambda: sentence in terminal() and text_mode() and also(), 90)
+    unit = "rouge-setup-screen-failed.service"
+    props = sh("systemctl", "show", "-p", "ActiveState,SubState,Result,ExecMainStatus", unit).stdout.split()
+    log = sh("journalctl", "-b", "-u", unit, "-n", "6", "-o", "cat", "--no-pager").stdout.strip()
+    say(key, good, f"{before}text mode: {text_mode()}; the text's unit: {props}; its journal: {log[-400:]!r}; "
+        f"{terminal()[-600:]}")
+
+
+def cannot_come():
+    """A screen that cannot come, with no installation: said on the terminal."""
+    drawing = not text_mode()
+    unable_to_come()
+    on_terminal("cannot come: it is said on the terminal", "Nothing on it was changed.",
+                f"graphics mode before: {drawing}; ", lambda: drawing and "cannot be shown" in terminal())
+    able_to_come()
 
 
 def main():
@@ -450,10 +469,10 @@ def main():
     say("reached the copy", s.get("step") == "installing", f"{s['state']} {s.get('step')}")
     comes_again("rouge-gfx-client", lambda pids: sh("kill", "-KILL", *pids))
     comes_again("rouge-compositor", lambda pids: sh("systemctl", "kill", "--kill-whom=main", "-s", "KILL", SCREEN))
-    # The text while an installation runs, asked for by hand: the screen stays.
-    sh("systemctl", "start", "rouge-setup-screen-failed.service")
-    say("cannot come: a running installation is said",
-        until(lambda: "An installation is running. Leave the computer on." in terminal(), 60), terminal()[-600:])
+    # The screen gives up while an installation runs. Not the text's unit by
+    # hand beside a screen that draws: nobody sees that terminal.
+    unable_to_come()
+    on_terminal("cannot come: a running installation is said", "An installation is running. Leave the computer on.")
     time.sleep(5)
     held = engine_mounts()
     sh("systemctl", "kill", "-s", "KILL", "rouge-installer.service")
@@ -466,8 +485,8 @@ def main():
     say("killed: nothing left", held and not left and not mounts,
         f"mounted before: {len(held)}; after, processes: {left!r}, mounts: {mounts}")
     say("killed: unfinished disk", "rouge-incomplete" in labels(target), f"partitions: {labels(target)}")
-    say("cannot come: how it ended is said", until(lambda: "the chosen disk is not installed" in terminal(), 60),
-        terminal()[-600:])
+    on_terminal("cannot come: how it ended is said", "the chosen disk is not installed")
+    able_to_come()
 
     _, why = start(disk)
     s = wait(lambda s: s.get("step") == "installing" or s["state"] != "running", 600)

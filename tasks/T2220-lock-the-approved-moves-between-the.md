@@ -5,7 +5,7 @@ status: in-progress
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T02:54Z
+updated: 2026-12-29T04:31Z
 parent: T1276
 ---
 
@@ -91,3 +91,4 @@ It needs the lock program first.
 - 2026-12-29T01:43Z The trial shows it (gh-52426291319): with slow frames a picture taken at the moment of "open" is the move's last frame with OpenGL, in 26 of 40 openings. After the next frame it was the desktop at rest in all 80, on both renderers.
   - So nothing was wrong with the move, only with the moment the check looked. kit/t2220-corners (8c9553710c) is handed in.
 - 2026-12-29T02:54Z What the softening of the lock's moves costs was read on a real graphics card, a fast one, in the whole form: nothing red, and nothing that a person could notice. A small card is still to be read, on the laptop.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

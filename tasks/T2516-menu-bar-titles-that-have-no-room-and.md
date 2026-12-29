@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T03:16Z
+updated: 2026-12-29T04:24Z
 waiting: the owner
 parent: T741
 preview: canvas kit/t2516-late-menus: Menu bar: more menus than fit
@@ -50,3 +50,10 @@ The entry to start from is "Menu bar: the app's menus" in the canvas.
   - menus.py: 113 lines pass three times on x86_64 (gh-52437205303), with the icons' own check; arm64 is running with the last two faults.
   - The first round (gh-52434010256, gh-52434030319) found a real fault: a menu that the app empties again was not asked for again. Repaired.
   - The app is asked for the inner menus and not told that they opened, since the person did not open them; item 2 says so now.
+- 2026-12-29T03:26Z The first of two outside readings of the reader's half is received and judged by the coordinator; its points are with the builder.
+- 2026-12-29T03:27Z One of two outside readings received and judged. Its repairs are being written
+- 2026-12-29T03:30Z Both outside readings of the reader's half are received and judged by the coordinator. The repairs are with the builder; no further reading is needed unless the shape changes.
+- 2026-12-29T03:30Z Both outside readings received and judged. The repairs are in 9a0ef3c092, each with a check of its own, and run now on both processors
+- 2026-12-29T04:18Z The repairs passed on both processors at 9a0ef3c092: menus.py 117 three times, the icons' check 107, and each of the four faults was caught by its own check (gh-52441394190, gh-52441414277).
+  - One more repair and its check are in 4c1cdf1007, which runs now with the bar's own parts and a real Electron app whose menu changes while it is open
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.

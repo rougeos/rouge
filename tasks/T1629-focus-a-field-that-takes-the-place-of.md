@@ -5,8 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T13:33Z
-blocked: On main. Only the launcher's own way round it is left, which I take out on kit/t741-round-2 after the owner's answer on T741
+updated: 2026-12-29T04:31Z
 ---
 
 ## Goal
@@ -19,7 +18,7 @@ Seen in the launcher (T741), where a button's press replaces the whole panel by 
 
 - [x] The case is written as a check that fails today: a field with `autoFocus` takes the place of a focused control in the same change
 - [x] The new field has the focus and the next key reaches it
-- [ ] The launcher's own way round it (T741) is gone
+- [x] The launcher's own way round it (T741) is gone
 
 ## Log
 
@@ -35,3 +34,7 @@ Seen in the launcher (T741), where a button's press replaces the whole panel by 
 - 2026-12-26T14:14Z On main in 49a01ff0a: a field that takes the place of the focused control has the focus, and the next key reaches it. What is open is the launcher's own way round it, which goes with the launcher's commands (T741, with the owner).
 - 2026-12-26T15:54Z blocked: On main. Only the launcher's own way round it is left, which I take out on kit/t741-round-2 after the owner's answer on T741
 - 2026-12-28T13:33Z The launcher's own way round it is gone on kit/t741-round-2 (e30d4ab19), not on main yet. Each of the four turns of the panel leaves its new field with the focus by the framework alone: 0 of 5 checks failed, 4 with the framework's repair taken out (gh-52300082435)
+- 2026-12-29T03:24Z checked: The launcher's own way round it (T741) is gone
+- 2026-12-29T03:26Z unblocked
+- 2026-12-29T03:27Z On main with the desktop's 63rd build (0076a2596): the launcher's own way round it is gone. Every item is true, so it is ready for the coordinator to close
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

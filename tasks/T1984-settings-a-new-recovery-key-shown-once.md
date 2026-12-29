@@ -5,7 +5,7 @@ status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T00:29Z
+updated: 2026-12-29T04:31Z
 blocked: On main. What is left is a try against the real account service on an installed image.
 parent: T1830
 ---
@@ -43,3 +43,4 @@ It begins when the base has stage 4, and after the owner has said who sees a new
 - 2026-12-28T22:49Z checked: The confirmation goes out by its own call, and an end that is not known is said as such
 - 2026-12-28T22:49Z Ticked the first two items on what the checks show: the recovery-key behaviour part with its faults put back (gh-52342261511, gh-52371764128) and the Node tests of the confirmation's ends. Left: a try against the real service on an image.
 - 2026-12-29T00:29Z blocked: On main. What is left is a try against the real account service on an installed image.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

@@ -2,10 +2,10 @@
 id: T1046
 title: Shell and apps: the first opening after an update or in a new account does not wait for drawing programs
 status: in-progress
-owner: t160-cursors
+owner: t1046-lab
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T02:53Z
+updated: 2026-12-29T05:30Z
 ---
 
 ## Goal
@@ -75,3 +75,27 @@ This waits for T808's step 5. A real graphics card compiles its own programs, an
 - 2026-12-29T02:50Z assigned: t160-cursors
 - 2026-12-29T02:50Z started
 - 2026-12-29T02:53Z Measuring what each first use compiles and costs, cold and kept (kit/t1046-first-opening c2914deb7b, kit/tests/bench/first_opening.py): hosted gh-52436560341 (arm64) and gh-52436578481 (x86_64). The start's blur is not measured again: T2517's profiles (t2414) have it.
+- 2026-12-29T03:22Z Read on hosted runners, software drawing, three rounds cold and kept (arm64 gh-52438514755, x86_64 gh-52438526544); arm64 then x86_64.
+  - Lock program's first picture: 3.4 / 2.0 s cold, 0.6 / 0.5 s kept (46 programs). Its first letter compiles nothing; its volume pill 7 / 14 more.
+  - Desktop's start: bar 2.6 / 1.5 s cold, 0.45 / 0.41 s kept; launcher ready 3.1 / 1.8 s against 0.53 / 0.47; processor 3.4 / 2.0 s against 0.8 / 0.7.
+  - First uses afterwards: the launcher, its first letter, the system menu and the switcher compile nothing (T972's early drawing covers them). The Control Center compiles 10 programs: 1.95 / 1.39 s of processor cold, 0.86 / 0.62 kept.
+  - Not measured: the dock's menus, the bar's other menus, the desktop's volume pill (nothing came up), a real card. The times to the first changed picture from this script are not reliable and are not used.
+- 2026-12-29T03:22Z Half page to kit-coordinator by message: which first uses are worth it, that a kept cache spares every later start, that a draw inside the desktop's program stalls it for as long as the driver compiles, and the proposed way (a one-shot program at idle priority). Waiting for the ruling; nothing built.
+- 2026-12-29T03:24Z Ruling of kit-coordinator: the card first, then the way. If the Control Center's first opening on a real card with nothing kept is under about 100 ms more than with it kept, nothing is built and the task closes on these numbers. Next: one command for an installed image (no root, a cache folder of its own, under two minutes). No one-shot program yet.
+  - Hosted, software drawing, arm64 / x86_64 (gh-52438514755, gh-52438526544), nothing kept then kept:
+  - lock program's first picture: 3.4 / 2.0 s, then 0.6 / 0.5 s
+  - menu bar on the screen: 2.6 / 1.5 s, then 0.45 / 0.41 s
+  - launcher ready: 3.1 / 1.8 s, then 0.53 / 0.47 s
+  - Control Center's first opening, processor time: 1.95 / 1.39 s, then 0.86 / 0.62 s
+- 2026-12-29T03:25Z Told kit-coordinator: on an installed image nothing can press without root (the control socket takes test input on the headless backend alone). Waiting for the choice between a root-made keyboard, as launcher_lab.py has, and a log line in the desktop.
+- 2026-12-29T03:27Z The card command is written (kit/tests/bench/first_opening_lab.py, 258cbecae2): as root for a keyboard only, then the account; never Return; limit 115 s; the kept folders renamed beside themselves and put back, also after a killed run. Its headless trial with a stop, a kill and an open app: hosted gh-52441127152.
+- 2026-12-29T04:17Z Trial gh-52441127152 passed (stop, kill, refusal, the person's folders back), but its first-window row was not read: the command started Settings with the desktop's own WAYLAND_SOCKET, so no window could come. Repaired (8ad54daf02), with a check that the row is read: gh-52447562981.
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-29T04:59Z assigned: t1046-lab
+- 2026-12-29T05:29Z The card command says why a row was not read (c59c1e34a2).
+  - Volume pill on a hosted runner: there is no wpctl there, so no sound output.
+  - Settings window: the check gave the desktop program no XDG_DATA_DIRS, so its stand-in entry was not found. Repaired in the check.
+  - Check: arm64 gh-52454466924 and x86_64 gh-52455653555, both PASS: 0 failed.
+  - Not yet run on the test PC.
+- 2026-12-29T05:30Z The command for the test PC reads every row now, or says why not: green on both processors (gh-52454466924, gh-52455653555). It is in the desktop's 70th build and waits for the test PC.

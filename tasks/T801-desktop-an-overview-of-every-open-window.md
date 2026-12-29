@@ -5,7 +5,8 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T01:43Z
+updated: 2026-12-29T04:31Z
+blocked: The owner's word on the study's layout: its entries are in the canvas (Prototypes, Overview).
 ---
 
 ## Goal
@@ -46,3 +47,5 @@ What it builds on: virtual desktops and the touchpad's gestures (T629), the moti
   - The snapshot runner's checks over all 167 entries of the prototypes at scale 2 (alignment, window layout, blur in light and dark, buttons on a material): no red line, and nothing excepted for the overview. The half point at the shrunken windows' close buttons is there at scale 1 only, where the prototypes are not judged.
   - The 50 settled pictures are the same as before, byte for byte. What comes in by a press in "Overview: choose" and in a held entry is the same in number as before.
 - 2026-12-29T01:43Z The repair of the study's first frame and of its labels' groups is read by the coordinator and joined into the desktop's 68th build (branch head f9f34b9819). Before it 0 of 19 held entries were whole at once, with it 19 of 19 (gh-52425141136).
+- 2026-12-29T03:24Z blocked: The owner's word on the study's layout: its entries are in the canvas (Prototypes, Overview).
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
