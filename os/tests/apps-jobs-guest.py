@@ -149,6 +149,9 @@ for id; do
   printf '[Application]\nname=%s\nruntime=%s/%s/1\nsdk=%s/%s/1\ncommand=bash\n' $id $p $arch $p $arch > "$d/metadata"
   printf '[Desktop Entry]\nType=Application\nName=%s\nExec=bash\nMimeType=text/x-as-jobs;\n' "$id" > "$d/export/share/applications/$id.desktop"
   case $id in
+  *.Record)
+    mkdir -p "$d/files/share/app-info/xmls"
+    printf '<components version="0.8" origin="x"><component type="desktop-application"><id>%s</id><name>The Record</name><summary>x</summary></component></components>' "$id" | gzip > "$d/files/share/app-info/xmls/$id.xml.gz" ;;
   *.One) printf '[D-BUS Service]\nName=%s\nExec=/usr/bin/true\n' "$id" > "$d/export/share/dbus-1/services/$id.service" ;;
   *.Maker)
     printf '\n[Extra Data]\nname=maker\nchecksum=%s\nsize=300000\nuri=http://127.0.0.1:%s/maker\n' "$(sha256sum "$repo/maker" | cut -d' ' -f1)" "$port" >> "$d/metadata"
@@ -289,7 +292,7 @@ def records_of_apps(s, note, publish, do, install, apps, guard, starts):
     note("a removed app that is still open is said to be running, until it closes", is_open and end == "done" and still == (True, True) and closed,
          (str(is_open), end, still, str(closed)))
     note("a removed app's record says so, and List gives it among the kept ones", end == "done" and 'state = "removed"' in gone and identifiers() == was
-         and [b.get("installation") for b in listed.get("branches", [])] == was and listed.get("name") and listed.get("has_data") == "yes" and read()[0].get("kept", {}).get("has_data") == "yes" and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, gone, listed))
+         and [b.get("installation") for b in listed.get("branches", [])] == was and listed.get("name") == "The Record" and listed.get("has_data") == "yes" and read()[0].get("kept", {}).get("has_data") == "yes" and fg.sh(f"cat {folder}/data/mine")[1] == "mine", (end, gone, listed))
 
     end = do("Install", install(RECORDED))["row"].get("step")
     again = identifiers()
