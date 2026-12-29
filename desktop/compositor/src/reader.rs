@@ -37,7 +37,6 @@ use std::{
     future::{Future, poll_fn},
     os::fd::{AsFd, AsRawFd, BorrowedFd},
     pin::Pin,
-    sync::Arc,
     task::Poll,
     thread,
     time::Duration,
