@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T06:05Z
+updated: 2026-12-29T07:25Z
 blocked: Waiting for desktop 70 combined checks and an installed menu trial with live services. T372 design review remains open.
 parent: T118
 ---
@@ -336,3 +336,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T06:05Z Kit included the three Settings pages in desktop 70 at 0a0cbcedf8. Compared all of apps/settings and the shared page list at e5803ef410 with the reviewed a30cd54453. Both match. The combined tests and installed check remain.
   - Desktop 69 brought the section changes in T1630 to main. Next check the Sound output note with isStatus and a screen reader. Keep the volume percentage out of status announcements.
 - 2026-12-29T06:05Z blocked: Waiting for desktop 70 combined checks and an installed menu trial with live services. T372 design review remains open.
+- 2026-12-29T07:25Z OS exercised Power and Password as a non-administrator on image 23. Power correctly explained that only an administrator can change sleep times. The password change survived sign-out and sign-in (T2446). The menu links and live setting changes still require their own checks.

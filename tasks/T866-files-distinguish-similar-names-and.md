@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T02:50Z
-blocked: Waiting for the installed 680 × 360 dark empty folder and both appearances of no matches and a failed read. Check keyboard focus, Go Up, Clear Search and Retry against a real folder.
+updated: 2026-12-29T07:24Z
+blocked: Check all three states in dark appearance at 680 × 360 and confirm that Clear Search restores the listing on the installed desktop.
 parent: T854
 preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
@@ -120,3 +120,6 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
   - The picture covers layout only. Check the dark appearance and exercise the actions on the installed system.
 - 2026-12-29T02:49Z blocked: Waiting for the installed 680 × 360 dark empty folder and both appearances of no matches and a failed read. Check keyboard focus, Go Up, Clear Search and Retry against a real folder.
 - 2026-12-29T02:50Z Asked OS to include the dark empty folder and keyboard recovery with the next planned Files trial. A denied folder needs a suitable test directory.
+- 2026-12-29T07:24Z OS checked 680 × 360 in light appearance on image 23. The empty, no-match and permission-denied views offered Go Up, Clear Search and Retry as appropriate. Tab reached Go Up then Retry. Retry opened the folder after access returned. Go Up selected the folder just left.
+  - Space activates the focused Go Up button. Return belongs to the window default under the Kit keyboard rules. Sent the location of the Dark Mode tile to OS.
+- 2026-12-29T07:24Z blocked: Check all three states in dark appearance at 680 × 360 and confirm that Clear Search restores the listing on the installed desktop.

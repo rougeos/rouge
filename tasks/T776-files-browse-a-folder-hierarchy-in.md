@@ -5,8 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T21:06Z
-blocked: Verify interrupted reads and focus in a nested folder on the installed desktop with T775. Include keyboard movement after hiding the sidebar and after inline Rename.
+updated: 2026-12-29T07:24Z
+blocked: Check Down after Return on the divider and after inline Rename in a nested folder. Check an interrupted folder read on the installed desktop.
 parent: T775
 ---
 
@@ -78,3 +78,6 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-28T21:06Z On the installed desktop with Kit 64, OS confirmed Up and Down changed the selection in Columns. Right on a file left it in place. I checked the selected Trip Plan.md row, the selection count and the matching detail pane before and after toggling the sidebar.
   - The next installed check should press Down immediately after hiding the sidebar from the keyboard. T875 records that sequence in the Linux trial.
 - 2026-12-28T21:06Z blocked: Verify interrupted reads and focus in a nested folder on the installed desktop with T775. Include keyboard movement after hiding the sidebar and after inline Rename.
+- 2026-12-29T07:24Z On image 23 OS confirmed Return and Escape in Columns. After hiding the sidebar with the toolbar button, focus remained on the button and Down did not select another file.
+  - The T2426 check hides the sidebar with Return on its focused divider. That control disappears, so the current column should take focus. Sent the precise steps to OS.
+- 2026-12-29T07:24Z blocked: Check Down after Return on the divider and after inline Rename in a nested folder. Check an interrupted folder read on the installed desktop.

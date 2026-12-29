@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T05:24Z
-blocked: Waiting for Kit to include the menu change in desktop 70 and OS to install a containing image for the final Rename check.
+updated: 2026-12-29T07:24Z
+blocked: Waiting for desktop 70 to land and for an installed image with the item menu. Verify Rename in all three views and switching between folders with the same file name.
 ---
 
 ## Goal
@@ -55,3 +55,9 @@ Update Files:
   - Handed 7cdda0fc6d and b9db2a3b53 to Kit after T2539. Image 23 includes the earlier inline editor from T775. It predates this menu change.
 - 2026-12-29T05:22Z blocked: Waiting for Kit to include the menu change in desktop 70 and OS to install a containing image for the final Rename check.
 - 2026-12-29T05:24Z The one test skipped by Linux runs only on macOS. I ran the 22 picture-reader tests again at 4266e8b6f2 on macOS. All passed, including the fallback icon without a helper.
+- 2026-12-29T06:14Z Joined into kit/joint-70 behind the menus of lists and grids (T2539); Files' own tests of the table and of editing names pass there.
+- 2026-12-29T06:16Z Compared the Files tree in kit/joint-70 at a27ef65c8a with reviewed b9db2a3b53. They match.
+  - Kit recommends full paths for row keys. Files uses names within a folder and closes the menu when its listing changes. The editor also checks the current path and snapshot.
+  - The same-name folder switch test covers List. Check it in Large Icons and Columns as well, including a delayed press on the old item.
+- 2026-12-29T06:16Z blocked: Waiting for desktop 70 to land and for an installed image with the item menu. Verify Rename in all three views and switching between folders with the same file name.
+- 2026-12-29T07:24Z Image 23 has desktop 67. OS confirmed Return and Escape in the earlier inline editor in all three views. It predates the menu and toolbar changes. T776 covers the separate sidebar focus check.
