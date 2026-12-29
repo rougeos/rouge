@@ -6,7 +6,7 @@ import socket
 import time
 
 DOCK = "org.rouge.Shell.dock"
-SECONDS = (75, 75)  # pixman and gles on a hosted runner
+SECONDS = (90, 90)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
 
@@ -57,18 +57,21 @@ def step(hc, renderer, target, work):
     def ends():
         return hc.ask(ctl, {"cmd": "test_places"})["restore"]["ends"]
 
-    def window():
+    def window(width=300):
         p = hc.Probe(target, cenv)
         probes.append(p)
-        p("toplevel 300 200 3355aa")
+        p(f"toplevel {width} 200 3355aa")
         return p
+
+    def width_in_front():
+        return next((w["width"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
 
     try:
         desk = hc.ShellProbe(listener)
         desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
         # One with a window, one with a dialog over its window, one that will not answer, and
         # one that named its window to the compositor and so is not asked.
-        plain, asking, deaf, named = window(), window(), window(), hc.Probe(target, cenv)
+        plain, asking, deaf, named = window(), window(), window(280), hc.Probe(target, cenv)
         probes.append(named)
         r = asking("d open dlg 120 80 cc2222 over=main")
         named("s get s1 - 1")
@@ -83,7 +86,10 @@ def step(hc, renderer, target, work):
         deaf("nopong on")
         press()
         order("begins")
+        at_once = width_in_front()
         time.sleep(1.5)
+        # One that asks inside its window shows no dialog: it comes forward, the last used of all on top.
+        say((at_once, width_in_front()) == (120, 280), f"a window that still stands a moment after it was asked comes forward, not at once: {at_once}, {width_in_front()}")
         left = ending()
         say(closes(plain) == 1 and ends(), f"with a press, a window is asked to close and the end is under way: {closes(plain)} closes")
         say(closes(asking) == 0, f"a dialog and the window it holds are not asked: {closes(asking)} closes")
@@ -295,6 +301,26 @@ def copies(hc, renderer, target, work):
         two("d close dlg")
         time.sleep(0.5)
         say(closes(two) == [2], f"the dialog gone, its window is asked: {closes(two)}")
+
+        # One that is paused as it is asked has not read the word to close: it comes forward once it runs
+        # again and still stands a moment later.
+        held_up = program(f"app-{PAINT}@7.service", 7, "887722", f" app={PAINT}")
+        guard.tell((7, f"app-{PAINT}@7.service", PAINT, 100 << 20))
+        time.sleep(0.6)
+        press_on(500)
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": 10, "y": 10, "state": state})
+        time.sleep(0.2)
+        desk("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": [PAINT]}) + "\n").encode().hex())
+        time.sleep(1.5)
+        front = lambda: [w["app_id"] == PAINT for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        was = front()
+        guard.tell()
+        time.sleep(1.8)
+        say((was, front()) == ([False], [True]), f"a paused program's window is not brought forward until it runs again: {was}, {front()}")
+        desk("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": []}) + "\n").encode().hex())
+        held_up.close()
+        time.sleep(0.5)
 
         # Two orders of one window, the dock's and Task Manager's, and its program paused as memory runs
         # out: the first to give the window up must not take back what the other has sent it.
@@ -583,6 +609,57 @@ def quitting(hc, renderer, target, work):
         term("d close dlg")
         time.sleep(0.5)
         say(counts(term, before=before) == [0], f"an order taken back asks no more, though the dialog has gone: {counts(term, before=before)}")
+
+        # An app that asks inside its window: nothing of a dialog shows it (T2630).
+        ASK = "org.example.Ask"
+        open(os.path.join(entries, ASK + ".desktop"), "w").close()
+        inside = window(ASK)
+        inside("extra 1 100 80 aaaa22")
+        time.sleep(0.3)
+        listed = lambda: hc.ask(ctl, {"cmd": "windows"})["windows"]
+        main = next(w["id"] for w in listed() if w["app_id"] == ASK)
+        other = next(w["id"] for w in listed() if w["width"] == 100)
+        of_term = next(w["id"] for w in listed() if w["app_id"] == TERM)
+        is_away = lambda: next(w["minimized"] for w in listed() if w["id"] == main)
+
+        def focus(*ids):
+            for i in ids:
+                hc.ask(ctl, {"cmd": "test_focus", "id": i})
+
+        focus(other, main, of_term)
+        press()
+        quit_apps(ASK)
+        at_once = focused()
+        press()  # (On the piece that gave the order: it is not going elsewhere.)
+        time.sleep(1)
+        got = at_once, focused()
+        say(got == (of_term, main), f"one window of an app that asks inside comes forward after a moment, the one used last: {got}, {(of_term, main)}")
+        focus(of_term)
+        time.sleep(1.2)
+        say(focused() == of_term, f"and not a second time: {focused()}")
+        quit_apps()
+
+        focus(main, of_term)
+        press()
+        quit_apps(ASK)
+        for state in ("press", "release"):  # (On the dock.)
+            hc.told_to(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 10, "state": state})
+        time.sleep(1.2)
+        say(focused() == of_term, f"not once the person has pressed elsewhere: {focused()}, {of_term}")
+        quit_apps()
+
+        hc.ask(ctl, {"cmd": "test_focus", "id": main})
+        inside("minimize")
+        time.sleep(0.3)
+        focus(of_term)
+        was_away = is_away()
+        press()
+        quit_apps(ASK)
+        time.sleep(1)
+        in_front = focused()
+        quit_apps()
+        got = was_away, in_front, is_away()
+        say(got == (True, main, False), f"one that was minimized comes forward too, and stays when the order is taken back: {got}, {main}")
 
         asked_about(term)
         before = closes(term)
