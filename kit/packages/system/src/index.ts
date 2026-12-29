@@ -8,6 +8,8 @@ export { appHelper } from "./appHelper.ts";
 export { forceQuit } from "./forceQuit.ts";
 export { suspendComputer } from "./suspendComputer.ts";
 export type { SleepResult } from "./suspendComputer.ts";
+export { keyboardLayouts, layoutName } from "./keyboardLayouts.ts";
+export type { KeyboardLayout } from "./keyboardLayouts.ts";
 export { LEAVE_COVER_MS, leave, leaveService, prepareLeave } from "./leaveService.ts";
 export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState, PreparedLeave } from "./leaveService.ts";
 export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage, wallpaper } from "./sources.ts";
