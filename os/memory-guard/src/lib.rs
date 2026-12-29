@@ -16,6 +16,7 @@ pub mod cgroups;
 pub mod guard;
 pub mod journal;
 pub mod names;
+pub mod procs;
 pub mod read;
 pub mod reclaim;
 pub mod rule;

@@ -186,7 +186,7 @@ fn a_list_left_behind_is_thawed_and_a_damaged_one_kept_aside() {
     let (tree, list) = (c.guard.kernel.tree.root.clone(), c.guard.kernel.list.clone());
     let text = std::fs::read_to_string(&list).unwrap() + "not a line\n";
     std::fs::write(&list, &text).unwrap();
-    let mut next = Guard::new(Host { tree: crate::cgroups::Tree { root: tree }, list: list.clone() });
+    let mut next = Guard::new(Host { tree: crate::cgroups::Tree::at(tree), list: list.clone() });
     next.recover(ms(2000)).unwrap();
     assert_eq!(frozen(&c, A), "0");
     assert_eq!(std::fs::read_to_string(list.with_extension("bad")).unwrap(), text);
@@ -221,4 +221,75 @@ fn an_end_that_leaves_others_pushes_the_rest_out_again() {
     assert_eq!(t.reclaim.unwrap().len(), 1);
     // Soon enough for what is owed, without a reading or a caller.
     assert!(t.wait <= ms(500));
+}
+
+/// The process `pid` of the unit at A, a child of the person's manager; before
+/// its program while it has the kernel's flag and the manager's memory.
+fn child(c: &Core, pid: u32, flags: u64) {
+    fake::process(&c.guard.kernel.tree, pid, 1000, flags, 900);
+    holds(c, A, &[pid]);
+}
+
+fn holds(c: &Core, path: &str, pids: &[u32]) {
+    let list: String = pids.iter().map(|p| format!("{p}\n")).collect();
+    std::fs::write(fake::dir(&c.guard.kernel.tree, 1000, path).join("cgroup.procs"), list).unwrap();
+}
+
+#[test]
+fn a_unit_being_started_is_thawed_at_once_and_frozen_again_later() {
+    let mut c = core("starting", &[A, B]);
+    child(&c, 7, 0x40);
+    let t = c.turn(ms(1000), false, &[], || low(400));
+    assert_eq!((frozen(&c, A), frozen(&c, B)), ("0".into(), "1".into()));
+    assert_eq!(t.reclaim.unwrap().len(), 1, "only what is frozen is pushed out");
+    assert_eq!(c.guard.units().len(), 2, "it stays in the list");
+    // It has its program now.
+    child(&c, 7, 0);
+    c.turn(ms(1500), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "0", "not at the next look");
+    c.turn(ms(2000), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "1", "but at the one after");
+}
+
+#[test]
+fn a_child_in_a_group_below_is_seen_too() {
+    let mut c = core("below", &[A]);
+    unit(&c.guard.kernel.tree, 1000, &format!("{A}/inner"), 1);
+    fake::process(&c.guard.kernel.tree, 7, 1000, 0x40, 900);
+    holds(&c, &format!("{A}/inner"), &[7]);
+    c.turn(ms(1000), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "0");
+}
+
+#[test]
+fn a_unit_whose_processes_change_is_thawed_and_frozen_again_later() {
+    for (name, then) in [("fewer", &[][..]), ("more", &[7, 8][..]), ("others", &[8][..])] {
+        let mut c = core(name, &[A]);
+        child(&c, 7, 0);
+        c.turn(ms(1000), false, &[], || low(400));
+        c.turn(ms(1500), false, &[], || low(400));
+        assert_eq!(frozen(&c, A), "1", "the same ones");
+        holds(&c, A, then);
+        let t = c.turn(ms(2000), false, &[], || low(400));
+        assert_eq!(frozen(&c, A), "0", "{name}");
+        assert!(t.stop_reclaim);
+        c.turn(ms(2500), false, &[], || low(400));
+        assert_eq!(frozen(&c, A), "0", "{name}");
+        c.turn(ms(3000), false, &[], || low(400));
+        c.turn(ms(3500), false, &[], || low(400));
+        assert_eq!(frozen(&c, A), "1", "{name}");
+    }
+}
+
+#[test]
+fn nothing_of_a_person_is_frozen_while_their_manager_cannot_be_read() {
+    let mut c = core("no-manager", &[A]);
+    std::fs::remove_file(c.guard.kernel.tree.proc.join("1000/stat")).unwrap();
+    c.turn(ms(1000), false, &[], || low(400));
+    c.turn(ms(1500), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "0");
+    assert!(c.guard.units().is_empty());
+    fake::process(&c.guard.kernel.tree, 1000, 1, 0, 900);
+    c.turn(ms(2000), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "1");
 }

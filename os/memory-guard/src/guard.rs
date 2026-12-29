@@ -6,7 +6,9 @@
 //! wanted paused and its file reads thawed.
 
 use crate::cgroups::{is_gone, Host, Kernel, Unit, MOST_UNITS, SAID_TOO_MANY};
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{Hash, Hasher};
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -16,6 +18,8 @@ use std::time::Duration;
 /// sooner, when the person's slice is gone; after this a sign-out that
 /// failed does not leave them outside the guard for good.
 const LEAVING: Duration = Duration::from_secs(60);
+/// A unit that was let go by a rule is frozen again at the next look but one.
+const LOOKS_HELD: u64 = 2;
 /// Until a write that failed is tried again.
 const AGAIN: Duration = Duration::from_secs(5);
 
@@ -33,6 +37,12 @@ struct Entry {
     wish: Wish,
     /// What its file said when last read; None: it could not be.
     frozen: Option<bool>,
+    /// Its processes as they were at the freeze, in short; None: not looked
+    /// at since it was frozen.
+    processes: Option<u64>,
+    /// Wanted paused, it is left thawed until the guard has had this many
+    /// looks.
+    held_until: u64,
     /// Its file is not written before this: a write failed.
     retry: Duration,
     /// When there is next something to do, if time alone brings it.
@@ -41,7 +51,7 @@ struct Entry {
 
 impl Entry {
     fn new(unit: Unit, wish: Wish, at: Duration) -> Self {
-        Entry { unit, wish, frozen: None, retry: at, next: Some(at) }
+        Entry { unit, wish, frozen: None, processes: None, held_until: 0, retry: at, next: Some(at) }
     }
 }
 
@@ -60,6 +70,8 @@ pub enum Refusal {
 pub struct Guard<K = Host> {
     pub kernel: K,
     table: BTreeMap<Key, Entry>,
+    /// Looks at all units so far.
+    looks: u64,
     leaving: BTreeMap<u32, Duration>,
     /// Ended in this pause: not paused again by it.
     ended: BTreeSet<Key>,
@@ -74,7 +86,7 @@ pub struct Guard<K = Host> {
 impl<K: Kernel> Guard<K> {
     pub fn new(kernel: K) -> Self {
         let (table, leaving, ended) = Default::default();
-        Guard { kernel, table, leaving, ended, unsaved: false, unwritable: false, round: Arc::default() }
+        Guard { kernel, table, leaving, ended, looks: 0, unsaved: false, unwritable: false, round: Arc::default() }
     }
 
     pub fn paused(&self) -> bool {
@@ -86,10 +98,19 @@ impl<K: Kernel> Guard<K> {
         self.table.is_empty()
     }
 
-    /// What is paused and frozen, largest first: what the desktop is told,
-    /// and what can be pushed out.
+    /// What is paused, largest first: what the desktop is told. One that a
+    /// rule keeps thawed for a moment stays in it.
     pub fn units(&self) -> Vec<Unit> {
-        let mut all: Vec<Unit> = self.table.values().filter(|e| e.wish == Wish::Paused && e.frozen == Some(true)).map(|e| e.unit.clone()).collect();
+        self.where_is(|e| e.frozen == Some(true) || self.looks < e.held_until)
+    }
+
+    /// What is paused and frozen: what can be pushed out.
+    pub fn frozen(&self) -> Vec<Unit> {
+        self.where_is(|e| e.frozen == Some(true) && self.looks >= e.held_until)
+    }
+
+    fn where_is(&self, which: impl Fn(&Entry) -> bool) -> Vec<Unit> {
+        let mut all: Vec<Unit> = self.table.values().filter(|e| e.wish == Wish::Paused && which(e)).map(|e| e.unit.clone()).collect();
         all.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
         all
     }
@@ -104,10 +125,11 @@ impl<K: Kernel> Guard<K> {
         self.tick(at);
         SAID_TOO_MANY.store(false, Ordering::Relaxed);
         self.ended.clear();
+        self.looks += 1;
         // One that is still to be thawed is this service's to freeze.
         for e in self.table.values_mut() {
             if e.wish == Wish::Running && !self.leaving.contains_key(&e.unit.uid) {
-                (e.wish, e.retry, e.next) = (Wish::Paused, at, Some(at));
+                (e.wish, e.held_until, e.retry, e.next) = (Wish::Paused, 0, at, Some(at));
             }
         }
         self.add(at);
@@ -120,6 +142,7 @@ impl<K: Kernel> Guard<K> {
     pub fn sweep(&mut self, at: Duration) {
         self.tick(at);
         if self.paused() {
+            self.looks += 1;
             self.add(at);
             for e in self.table.values_mut() {
                 e.unit.bytes = self.kernel.bytes(&e.unit).unwrap_or(e.unit.bytes);
@@ -233,22 +256,24 @@ impl<K: Kernel> Guard<K> {
         if populated == Some(false) {
             e.wish = Wish::Running;
         }
-        let freeze = e.wish == Wish::Paused;
+        let mut freeze = e.wish == Wish::Paused && self.looks >= e.held_until;
+        // Nothing of a person is frozen while their manager cannot be read.
+        if freeze && e.frozen != Some(true) && self.kernel.manager(e.unit.uid).is_none() {
+            freeze = false;
+        }
         // Its file.
         if e.frozen != Some(freeze) && at >= e.retry {
-            if !freeze {
-                self.round.fetch_add(1, Ordering::Release);
+            let written = self.write(e, freeze, at);
+            // Never frozen: simply not paused.
+            if !written && freeze && e.frozen == Some(false) {
+                return false;
             }
-            match self.kernel.freeze(&e.unit, freeze) {
-                Ok(()) if e.frozen.is_some() => e.frozen = Some(freeze),
-                Ok(()) => e.retry = at + AGAIN,
-                // Never frozen: simply not paused.
-                Err(_) if freeze && e.frozen == Some(false) => return false,
-                Err(err) => {
-                    note!("uid {}: a unit's freeze file could not be written, and is tried again: {err}", e.unit.uid);
-                    e.retry = at + AGAIN;
-                }
+            // Also where it could not be read: it may be frozen now.
+            if freeze && written && !self.may_stay_frozen(e) {
+                freeze = self.let_go_for_now(e, at);
             }
+        } else if freeze && e.frozen == Some(true) && !self.may_stay_frozen(e) {
+            freeze = self.let_go_for_now(e, at);
         }
         // Ended: thawed first, then killed.
         if e.wish == Wish::Ended {
@@ -268,6 +293,53 @@ impl<K: Kernel> Guard<K> {
         }
         e.next = (e.frozen != Some(freeze)).then(|| e.retry.max(at + AGAIN));
         true
+    }
+
+    /// Freeze or thaw by the file. False: it could not be written.
+    fn write(&mut self, e: &mut Entry, frozen: bool, at: Duration) -> bool {
+        if !frozen {
+            self.round.fetch_add(1, Ordering::Release);
+        }
+        match self.kernel.freeze(&e.unit, frozen) {
+            Ok(()) => {
+                // Looked at anew after each write.
+                e.processes = None;
+                match e.frozen {
+                    Some(_) => e.frozen = Some(frozen),
+                    None => e.retry = at + AGAIN,
+                }
+                true
+            }
+            Err(err) => {
+                note!("uid {}: a unit's freeze file could not be written, and is tried again: {err}", e.unit.uid);
+                e.retry = at + AGAIN;
+                false
+            }
+        }
+    }
+
+    /// Thaw one that stays wanted paused. Returns what is wanted of its file.
+    fn let_go_for_now(&mut self, e: &mut Entry, at: Duration) -> bool {
+        e.held_until = self.looks + LOOKS_HELD;
+        e.retry = at;
+        self.write(e, false, at);
+        false
+    }
+
+    /// Asked of a frozen unit: right after the freeze, whether none of its
+    /// processes is one that its manager waits for; from then on, whether
+    /// they are the same ones. A manager that is kept waiting answers nobody.
+    fn may_stay_frozen(&self, e: &mut Entry) -> bool {
+        let Ok(processes) = self.kernel.processes(&e.unit) else { return false };
+        let mut hasher = DefaultHasher::new();
+        processes.hash(&mut hasher);
+        let now = hasher.finish();
+        if let Some(then) = e.processes {
+            return then == now;
+        }
+        let Some((pid, manager)) = self.kernel.manager(e.unit.uid) else { return false };
+        e.processes = Some(now);
+        !processes.iter().any(|p| self.kernel.stat(*p).is_some_and(|s| s.is_before_its_program(pid, &manager)))
     }
 
     /// Write the list if the table changed. False if it could not be.
@@ -338,7 +410,7 @@ impl<K> Guard<K> {
     /// Everything that decides what comes next, with times from `at`.
     pub fn fingerprint(&self, at: Duration) -> String {
         let rel = |t: Duration| t.saturating_sub(at).as_millis();
-        let table: Vec<String> = self.table.iter().map(|(k, e)| format!("{k:?} {:?} {:?} {} {:?}", e.wish, e.frozen, rel(e.retry), e.next.map(rel))).collect();
+        let table: Vec<String> = self.table.iter().map(|(k, e)| format!("{k:?} {:?} {:?} {:?} {} {} {:?}", e.wish, e.frozen, e.processes, e.held_until.saturating_sub(self.looks), rel(e.retry), e.next.map(rel))).collect();
         format!("{table:?}{:?}{:?}{}{}", self.leaving.iter().map(|(u, t)| (*u, rel(*t))).collect::<Vec<_>>(), self.ended, self.unsaved, self.unwritable)
     }
 }

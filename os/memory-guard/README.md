@@ -29,6 +29,13 @@ Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and
 
 A unit leaves the table when its group is gone, or when it is not wanted paused and its file reads thawed.
 
+A person's manager must go on answering, so a unit that it is busy with is not left frozen (`src/procs.rs`, from `/proc/PID/stat`, which needs no right):
+
+- **While it is being started.** Right after a freeze, a unit that holds a child of the manager which has not run its program yet (parent, the kernel's flag, the manager's memory) is thawed. Where the manager cannot be read, nothing of that person is frozen.
+- **While it changes.** At each look, a frozen unit whose processes are others than at its freeze is thawed.
+
+Both look at the groups below the unit too. What was thawed so stays in the list the desktop is told and is frozen again at the next look but one. A unit that tells its manager when it is ready (`Type=notify`) and is paused before it has, can run out of its start time.
+
 A service manager does not know that a unit is paused, so it does not refuse to stop or restart one: the unit is then ended after its stop timeout, with no chance to save. Whoever stops an app in an orderly way has it thawed first, as End, a sign-out (`Release`) and the guard's own end do.
 
 The list in `/run/rouge-memory/frozen` is the table, written before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out. A list that cannot be read is not written over; one with a damaged line is kept beside it as `frozen.bad`.

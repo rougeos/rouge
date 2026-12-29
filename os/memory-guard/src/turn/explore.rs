@@ -4,6 +4,7 @@
 use super::*;
 use crate::cgroups::{Kernel, Unit};
 use crate::guard::Guard;
+use crate::procs::Stat;
 use crate::rule::MIB;
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
@@ -17,6 +18,9 @@ use std::sync::Arc;
 const UIDS: [u32; 2] = [1000, 1001];
 const PATHS: [&str; 2] = ["app.slice/a.scope", "app.slice/c.scope"];
 const IDS: [u64; 2] = [11, 12];
+/// The numbers of the manager and of its child before its program.
+const MANAGER: u32 = 50;
+const CHILD: u32 = 9;
 
 #[derive(Clone, Copy, Debug, Default, Hash)]
 struct Group {
@@ -29,6 +33,10 @@ struct Group {
     no_kill: bool,
     /// Its file is read once more, and then no more.
     reads_once: bool,
+    /// Its processes are others than at the start.
+    others: bool,
+    /// One of them is a child of the manager before its program.
+    starting: bool,
 }
 
 thread_local! {
@@ -54,6 +62,7 @@ struct Fake {
     /// Writes left before the service dies.
     fuse: Option<usize>,
     dead: bool,
+    no_manager: [bool; 2],
 }
 
 impl Fake {
@@ -123,6 +132,20 @@ impl Kernel for Kern {
         }
         Ok(())
     }
+    fn processes(&self, u: &Unit) -> io::Result<Vec<u32>> {
+        let i = self.group(u, |g| g.no_read)?;
+        let g = self.0.borrow().group[i];
+        let mut all = vec![if g.others { 2 } else { 3 }];
+        all.extend(g.starting.then_some(CHILD));
+        Ok(all)
+    }
+    fn stat(&self, pid: u32) -> Option<Stat> {
+        Some(Stat { parent: if pid == CHILD { MANAGER } else { 1000 }, flags: 0x40, vsize: 900 })
+    }
+    fn manager(&self, uid: u32) -> Option<(u32, Stat)> {
+        let there = !self.0.borrow().no_manager[usize::from(uid == UIDS[1])];
+        there.then_some((MANAGER, Stat { parent: 1, flags: 0, vsize: 900 }))
+    }
     fn kill(&self, u: &Unit) -> io::Result<()> {
         let i = self.group(u, |g| g.no_kill).inspect_err(|_| self.0.borrow_mut().did.push(Did::KillFailed(index(u))))?;
         let mut f = self.0.borrow_mut();
@@ -164,6 +187,11 @@ enum Ev {
     NoKill(usize),
     Empty(usize),
     Vanish(usize),
+    /// Its processes change; a child of the manager before its program comes
+    /// or goes; the person's manager cannot be read, or can again.
+    Others(usize),
+    Starting(usize),
+    NoManager(usize),
     /// The service dies at the next step, after this many writes.
     Die(usize),
 }
@@ -171,7 +199,7 @@ enum Ev {
 fn events() -> Vec<Ev> {
     let mut all = vec![Ev::GoOn, Ev::Short, Ev::Room, Ev::Wait(400), Ev::Wait(1100), Ev::Wait(4800), Ev::Wait(6000), Ev::Wait(61_000), Ev::Die(0), Ev::Die(1), Ev::Die(2)];
     for i in 0..2 {
-        all.extend([Ev::End(i), Ev::Release(i), Ev::NoRead(i), Ev::ReadsOnce(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i)]);
+        all.extend([Ev::End(i), Ev::Release(i), Ev::NoRead(i), Ev::ReadsOnce(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i), Ev::Others(i), Ev::Starting(i), Ev::NoManager(i)]);
     }
     all
 }
@@ -188,6 +216,8 @@ struct World {
     ended: [bool; 2],
     /// Until when nothing new is paused: after the last end.
     held: u64,
+    /// Whether the group had others than at the start, at its last freeze.
+    frozen_as: [bool; 2],
 }
 
 impl World {
@@ -197,7 +227,7 @@ impl World {
             *g = Group { there: true, populated: true, ..Group::default() };
         }
         let guard = Guard::new(Kern(RefCell::new(fake)));
-        World { core: Core::new(guard), at: 1000, short: false, pushing: None, let_go: [false; 2], released: [0; 2], ended: [false; 2], held: 0 }
+        World { core: Core::new(guard), at: 1000, short: false, pushing: None, let_go: [false; 2], released: [0; 2], ended: [false; 2], held: 0, frozen_as: [false; 2] }
     }
 
     fn copy(&self) -> World {
@@ -252,6 +282,20 @@ impl World {
         if dead {
             return Ok(());
         }
+        let groups = self.fake().group;
+        let no_manager = self.fake().no_manager;
+        for i in 0..2 {
+            let froze = did.iter().rposition(|d| *d == Did::Freeze(i));
+            if let Some(froze) = froze {
+                self.frozen_as[i] = groups[i].others;
+                if no_manager[i] {
+                    return Err("frozen while the person's manager cannot be read");
+                }
+                if groups[i].starting && !groups[i].no_read && !groups[i].no_write && !did[froze..].contains(&Did::Thaw(i)) {
+                    return Err("left frozen with a child before its program");
+                }
+            }
+        }
         let round = self.core.guard.round.load(Ordering::Acquire);
         self.pushing = self.pushing.take().filter(|p| p.0 == round);
         if let Some(units) = self.push_of(turn.stop_reclaim, turn.reclaim.as_deref()) {
@@ -261,11 +305,20 @@ impl World {
             return Err("a turn with nothing done that asks for no wait");
         }
         let groups = self.fake().group;
+        // A turn that looks at everything, as each after this wait does.
+        if matches!(ev, Ev::Wait(ms) if ms >= 500) {
+            for i in self.core.guard.frozen().iter().map(index) {
+                let g = groups[i];
+                if g.there && g.frozen && !g.no_read && !g.no_write && g.others != self.frozen_as[i] {
+                    return Err("kept frozen though its processes changed");
+                }
+            }
+        }
         // Nothing left of it to end.
         for i in 0..2 {
             self.ended[i] &= groups[i].populated || self.core.guard.ends(IDS[i]);
         }
-        if self.core.guard.units().iter().map(index).any(|i| groups[i].there && !groups[i].frozen && !groups[i].no_read) {
+        if self.core.guard.frozen().iter().map(index).any(|i| groups[i].there && !groups[i].frozen && !groups[i].no_read) {
             return Err("shown as paused though its file does not say so");
         }
         if let Some((_, units)) = &self.pushing {
@@ -334,7 +387,11 @@ impl World {
                 self.at += ms;
                 self.turn(false, None, ev)?;
             }
-            Ev::NoRead(i) | Ev::ReadsOnce(i) | Ev::NoWrite(i) | Ev::NoKill(i) | Ev::Empty(i) | Ev::Vanish(i) => {
+            Ev::NoManager(i) => {
+                let mut f = self.fake();
+                f.no_manager[i] = !f.no_manager[i];
+            }
+            Ev::NoRead(i) | Ev::ReadsOnce(i) | Ev::NoWrite(i) | Ev::NoKill(i) | Ev::Empty(i) | Ev::Vanish(i) | Ev::Others(i) | Ev::Starting(i) => {
                 let g = &mut self.fake().group[i];
                 if !g.there {
                     return Ok(false);
@@ -345,6 +402,8 @@ impl World {
                     Ev::NoWrite(_) => g.no_write = !g.no_write,
                     Ev::NoKill(_) => g.no_kill = !g.no_kill,
                     Ev::Empty(_) => g.populated = !g.populated,
+                    Ev::Others(_) => g.others = !g.others,
+                    Ev::Starting(_) => g.starting = !g.starting,
                     _ => *g = Group::default(),
                 }
             }
@@ -382,6 +441,7 @@ impl World {
             (g.no_read, g.reads_once, g.no_write, g.no_kill) = (false, false, false, false);
         }
         w.fake().fuse = None;
+        w.fake().no_manager = [false; 2];
         w.short = false;
         w.step(Ev::GoOn)?;
         for _ in 0..8 {
@@ -404,7 +464,7 @@ impl World {
     fn fingerprint(&self) -> u64 {
         let mut h = DefaultHasher::new();
         let f = self.fake();
-        (f.group, &f.list, f.fuse).hash(&mut h);
+        (f.group, &f.list, f.fuse, f.no_manager, [0, 1].map(|i| f.group[i].others != self.frozen_as[i])).hash(&mut h);
         self.core.fingerprint(self.at()).hash(&mut h);
         let left = |t: u64| t.saturating_sub(self.at);
         (self.short, self.pushing.as_ref().map(|p| &p.1), self.let_go, self.ended, left(self.held), self.released.map(left)).hash(&mut h);
@@ -480,6 +540,6 @@ fn every_order_from_a_pause() {
 /// Deeper, with one person's unit only.
 #[test]
 fn every_order_for_one_unit() {
-    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1))).collect();
+    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1) | Ev::Others(1) | Ev::Starting(1) | Ev::NoManager(1))).collect();
     must_hold(&[Ev::Short], &one, 5);
 }

@@ -183,7 +183,7 @@ impl<K: Kernel> Core<K> {
         // The push: stopped where one of its units is no longer there to be
         // pushed, and begun with what is, also while short, unless a walk
         // found just now that they give nothing.
-        let units = self.guard.units();
+        let units = self.guard.frozen();
         let mut ids: Vec<u64> = units.iter().map(|u| u.id).collect();
         ids.sort_unstable();
         // With fewer units than the walk found nothing new can be given.
