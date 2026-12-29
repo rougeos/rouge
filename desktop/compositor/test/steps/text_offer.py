@@ -5,7 +5,7 @@ import os
 import threading
 import time
 
-SECONDS = (5, 5)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (3, 3)  # pixman and gles on a hosted runner, as the check prints them
 
 GDK3 = "libgdk-3.so.0.2404.1"
 
