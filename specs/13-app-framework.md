@@ -309,6 +309,7 @@ In the OS image the framework is a BuildStream element like everything else of o
 
 - Signing in with an outside provider happens in the person's browser, never in a page inside the app.
 - Every app may open a web link in the browser, only right after a press in that app.
+- A browser may open an installed app by the app's own link (`example://`), right after a press; the computer asks the first time for each app (D473, lead coordinator, 2026-12-28). A browser is the one that comes with the system, or an app that the person has chosen for web links. Other sandboxed apps may not yet.
 - Only the browser fills in saved passwords and passkeys.
 - Each app with a page open runs an engine of its own.
 - The camera, the microphone, the location, notifications and the screen: our browser has them from its first release. In any other app a page's request is refused at first; how it could be granted is open.

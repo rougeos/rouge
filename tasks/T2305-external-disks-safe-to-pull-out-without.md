@@ -2,10 +2,10 @@
 id: T2305
 title: External disks: safe to pull out without ejecting, and who still uses one
 status: in-progress
-owner: t2305-disks
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T02:04Z
+updated: 2026-12-29T04:44Z
 parent: T2034
 ---
 
@@ -205,3 +205,9 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-29T01:35Z Waits for the memory of a virtual machine, which two others use at the moment.
 - 2026-12-29T01:56Z Review points repaired, on the local branch. A trial in a virtual machine is still to come.
 - 2026-12-29T02:04Z Taking over the last check: trying the small program with its latest, stricter system settings in a virtual machine before it goes in.
+- 2026-12-29T02:20Z Tried the small program with its latest settings in a virtual machine: everything still works with them, all 45 checks and the harder cases. Also tried a volume spread over two disks: it is opened for nobody. The change is ready to be read before it is pushed.
+- 2026-12-29T02:23Z The work is committed on its branch, not yet pushed. The virtual machine used for the trial is switched off.
+- 2026-12-29T02:24Z Read, brought up to date with main and pushed. The first run on an image has begun (52432841978, with the test of external disks, G29), and the small program's tests as root beside it (52432841331).
+- 2026-12-29T03:02Z Run 52432841978 on `base/disk-views` is green, and G29's evidence was read: on an image, the whole test passes, with two people who have one volume open. It joins the twenty-fourth joint branch (T2513).
+- 2026-12-29T04:44Z assigned: os-coordinator
+- 2026-12-29T04:44Z The branch is in the twenty-fourth joint branch, whose image run is going. The next step is the coordinator's: read that run.

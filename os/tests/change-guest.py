@@ -257,16 +257,11 @@ def change():
     for x in (a, b):
         ready = x.hears(0, answer="ready")
         need(f"change: {x.name}'s session is told that another person can be brought forward",
-             ready.get("heard") == {"answer": "ready", "people": 1, "others": True} and wait(lambda: connected(x), 5), words(x.log()))
+             ready.get("heard") == {"answer": "ready", "people": 2, "others": True} and wait(lambda: connected(x), 5), words(x.log()))
 
     for x in (a, b):
         check(f"change: {x.name}'s session was told to open as it came forward, with no file for it",
               x.hears(0, say="open").get("heard", {}).get("change") and not os.path.exists(f"/run/rouge-session/{x.name}.permit"), words(x.log()))
-
-    def given_up():
-        """How many changes the service has said it has given up. It says so as the
-        change is over; until then a new one is told "busy"."""
-        return out("journalctl -b -u rouge-accounts -o cat --no-pager | grep -c 'a change was given up'")
 
     def asks(who, other):
         """WHO asks for OTHER: where both logs stood, the time, and the number."""
@@ -274,6 +269,10 @@ def change():
         who.do(do="change", user=other.name)
         number = who.hears(n, step="changing").get("heard", {}).get("change")
         return n, m, t, number
+
+    def given_up():
+        """How many changes the service has given up. It says so when one is over."""
+        return out("journalctl -b -u rouge-accounts -o cat --no-pager").count("a change was given up")
 
     def said(who, n, other, m):
         return f"{who.name}: {words(who.log()[n:])} | {other.name}: {words(other.log()[m:])} | {where()}"
@@ -343,15 +342,19 @@ def change():
 
     # The same, and the one who asked crashes meanwhile: their session is a new one,
     # which hears nothing of the end.
-    ups = given_up()
+    ended = given_up()
     n, m, _, number = asks(b, a)
     came, was = number and wait(lambda: front() == a.tty(), 10), p.session(p.B).get("Id")
     sh(f"systemctl kill -s KILL {p.unit(p.B)}")
     back = wait(lambda: front() == b.tty() and p.session(p.B).get("Id") not in (None, "", was), 15)
     check("change: the one who asked crashes while the other shows nothing: they are in front again, with a new session",
           came and back and p.greeter_starts() == before, f"{was} then {p.session(p.B).get('Id')}, {said(b, n, a, m)}")
-    need("change: that session knows the words again, and the change is over",
-         wait(lambda: p.running(p.B) and connected(b), 30) and wait(lambda: given_up() != ups, 5), words(b.log()))
+    need("change: that session knows the words again", wait(lambda: p.running(p.B) and connected(b), 30), words(b.log()))
+    # Their new session can be in front before that change is over: the service watches for 2 s more whether the switch
+    # still comes, and answers `busy` meanwhile.
+    t = clock()
+    need("change: and that change is over within 10 s", wait(lambda: given_up() > ended, 10), f"{ended} then {given_up()}")
+    fact("change: it was over so long after that session knew the words", f"{clock() - t:.1f} s")
 
     # The other's session ends once it is in front: killed, then stopped.
     for how, cmd in (("is killed", "systemctl kill -s KILL"), ("ends for good", "systemctl stop")):

@@ -237,7 +237,7 @@ impl crate::state::Comp {
         let Some(pointer) = self.seat.get_pointer() else { return (None, None) };
         if pointer.current_focus().is_none() {
             // (On a locked screen there is no window under it.)
-            let hit = (!self.lock.is_shut()).then(|| self.window_hit(pointer.current_location()));
+            let hit = (!self.input_is_taken()).then(|| self.window_hit(pointer.current_location()));
             let l = look(match hit {
                 Some(crate::decorations::WinHit::Frame(_, crate::decorations::Part::Edges(e))) => for_edges(e),
                 _ => "default",
@@ -266,17 +266,16 @@ impl crate::state::Comp {
     /// offset, as wl_pointer.set_cursor says (T382). Smithay at our pin
     /// leaves the offset in the surface's state and does not fold it. Every
     /// surface that has the cursor role is followed, shown or not, so that
-    /// the hot spot is right when it is shown again. Saturating: the offset
-    /// is the client's number (a hot spot that far off is then not drawn,
-    /// `render::cursor_surface_ok`).
+    /// the hot spot is right when it is shown again. The offset is the
+    /// client's number, near as all are (`numbers.rs`; a hot spot that far
+    /// off is then not drawn, `render::cursor_surface_ok`).
     pub(crate) fn cursor_commit(&mut self, surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
         use smithay::{input::pointer::CursorImageSurfaceData, wayland::compositor::{SurfaceAttributes, with_states}};
         with_states(surface, |states| {
             let Some(data) = states.data_map.get::<CursorImageSurfaceData>() else { return };
             let Some(d) = states.cached_state.get::<SurfaceAttributes>().current().buffer_delta.take() else { return };
             if let Ok(mut attrs) = data.lock() {
-                let h = attrs.hotspot;
-                attrs.hotspot = (h.x.saturating_sub(d.x), h.y.saturating_sub(d.y)).into();
+                attrs.hotspot = crate::numbers::moved(attrs.hotspot, (-d.x, -d.y).into());
             }
         });
     }

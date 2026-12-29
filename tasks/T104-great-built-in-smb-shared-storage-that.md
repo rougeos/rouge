@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-29T01:56Z
+updated: 2026-12-29T05:23Z
 ---
 
 ## Goal
@@ -168,3 +168,23 @@ The work, in the coordinator's reading:
 - 2026-12-29T01:56Z The guest test has run its first half on an image with the elements laid over it. It found two faults in the service, both repaired and committed locally, each with a test that fails without the repair: an address of four numbers with a port was refused, and what waits for a server was shown as not known after half a minute when a second share had been open.
   - Nothing that an app had been told was saved got lost in it.
   - Now: the elements once more from the committed state, then both halves on a freshly started machine.
+- 2026-12-29T02:22Z The guest test has now passed both halves but for one count of its own, which is repaired; a last whole round follows on the elements as built.
+  - Measured beside it: how long the computer takes to stop with a folder connected. With the server there it is 1 second. With the server gone it takes too long, so the service is to look after that as well; the cases are being measured now.
+- 2026-12-29T02:40Z The service now also looks after a computer that is being stopped while a server is gone: it does not wait for that server any more. Measured on the machine, it is off after 7 seconds; with the server there it is 1 second. Committed locally, with a test that fails without it.
+  - Next: the elements from the committed state, the whole guest test on them on a freshly started machine, and the service's two trials once more on this last program.
+- 2026-12-29T03:02Z The guest test has passed whole on the elements as built from the last local commit: 38 of 38 checks in two halves, with the machine switched off and on between them, and no failed unit. With the server gone, the computer was off after 8 seconds.
+  - The service has 50 unit tests, and its trials on the machine and the source checks are right.
+  - Next, for the coordinator: the range since the last approval, and the list for the outside reading.
+- 2026-12-29T03:12Z A known limit is settled and written in the service's README, with its reason: for up to about half a minute after a save a share still says that it is saving, and a shutdown asked for in that time is refused and has to be asked for again.
+  - A quicker way was looked at and not taken.
+  - The texts for the outside reading are ready, one for the service and one for its small part. The coordinator starts the readings.
+- 2026-12-29T03:15Z The service and its test were read by the coordinator, with no fault found. The outside readings are under way.
+- 2026-12-29T03:22Z The service's first outside reading is in. Review points are being repaired.
+- 2026-12-29T03:22Z Review points are being repaired.
+- 2026-12-29T03:30Z Both outside readings are in, for the service and its small part. Review points are being repaired, the ones about saved work first.
+- 2026-12-29T04:16Z Review points are being repaired.
+- 2026-12-29T04:34Z Review points are being repaired. The work goes on with a new agent.
+- 2026-12-29T04:43Z Review points are being repaired.
+- 2026-12-29T05:10Z Review points are being repaired.
+- 2026-12-29T05:16Z Review points are being repaired.
+- 2026-12-29T05:23Z Review points are being repaired.

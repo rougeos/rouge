@@ -143,6 +143,7 @@ BOUND = [
     "usr/lib/systemd/user/{name}@.socket",
     "usr/lib/systemd/user/{name}-*.service",
     "usr/lib/systemd/user/{name}-*.socket",
+    "usr/lib/systemd/user/{name}-*.path",
     "usr/lib/systemd/user/default.target.wants/{name}.service",
     "usr/lib/systemd/user/default.target.wants/{name}.socket",
     "usr/lib/systemd/user/default.target.wants/{name}-*.service",
@@ -151,6 +152,7 @@ BOUND = [
     "usr/lib/systemd/user/graphical-session.target.wants/{name}.socket",
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.service",
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.socket",
+    "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.path",
     "usr/lib/sysusers.d/{name}.conf",
     "usr/lib/rouge/area.d/{name}.conf",
     "usr/share/rouge/shell.d/{name}.shell",
@@ -207,7 +209,10 @@ AREA_DECLARED = "usr/lib/rouge/area.d/"
 AREA_LIMIT_MAX = 4 * 1024 * 1024
 # A person's socket is theirs alone.
 USER_SOCKET = {"SocketMode": "0600", "DirectoryMode": "0700"}
-UNIT_KINDS = (".service", ".socket", ".timer")
+UNIT_KINDS = (".service", ".socket", ".timer", ".path")
+# What a .path unit may say of what it watches (task T482). The others, such as
+# PathExists=, start the service again for as long as they hold.
+PATH_KEYS = ("PathChanged", "Unit")
 NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
 # One more group of calls is refused in every unit of ours (task T1228):
 # `~@aio`, or, in a unit whose program needs the older calls of that group,
@@ -657,6 +662,8 @@ def check_unit(p, full, name, bad):
         elif k in ("Service", "Unit") and s in ("Socket", "Timer", "Path"):
             if not own_unit(v, name):
                 bad.append(f"{p}: {k}={v} names a unit that is not the service's own")
+        elif s == "Path" and k not in PATH_KEYS:
+            bad.append(f"{p}: {k}= is not allowed in [Path], only {' and '.join(f'{key}=' for key in PATH_KEYS)}")
 
 
 def key_file(top, p, section, bad):
@@ -1312,7 +1319,7 @@ def check_base_sources(users, reserved, top, bad):
             source = os.path.join(root, f)
             if os.path.basename(root) in ("sysusers", "sysusers.d") and f.endswith(".conf"):
                 rel = f"usr/lib/sysusers.d/{f}"
-            elif f.startswith("rouge-") and f.endswith(UNIT_KINDS + (".path", ".mount", ".target", ".slice")):
+            elif f.startswith("rouge-") and f.endswith(UNIT_KINDS + (".mount", ".target", ".slice")):
                 rel = f"usr/lib/systemd/system/{f}"
             else:
                 continue

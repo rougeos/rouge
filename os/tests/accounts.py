@@ -444,6 +444,8 @@ def part_o():
            ok, json.dumps(p)[:800] + "\n" + slots + "\n" + a_on + "\n" + a_off + "\n" + a_last)
 
     r = b.ag("stopanswers", "u2", timeout=900)["result"]
+    opening = {k: r.pop(k) for k in ("held_opening", "left_while_held", "all_out_opening", "stop_waits_for_it", "opening_answer",
+                                     "left_after", "stop_opening")}
     ok = (r["held"] and r["stop_waits"] and r["answered"][0] is True and ["signout", True] in r["end_lines"]
           and r["stop"].get("rc") == 0 and r["held_for_good"] and r["unanswered"]
           and r["stop_bounded"].get("rc") == 0 and 2 <= r["stop_bounded"]["s"] < 10)
@@ -462,6 +464,17 @@ def part_o():
            "the hold let go: the sign-in is refused Busy before its folder is opened, and at the end no folder of the "
            "account is mounted and no mapping of it is left",
            ok, json.dumps(r, indent=1))
+
+    # Done, or refused because its resize was told to end: both are answers.
+    signed_in, answer = opening["opening_answer"]
+    how = "done" if signed_in else "refused by the stop" if refused_by_the_stop(answer) else "neither done nor refused by the stop"
+    ok = (opening["held_opening"] and all(opening["left_while_held"]) and opening["all_out_opening"] and opening["stop_waits_for_it"]
+          and not how.startswith("neither") and opening["stop_opening"].get("rc") == 0 and opening["left_after"] == [[], []])
+    record("O37", "The service's stop waits for a sign-in that is opening its folder, and closes it (T2455)",
+           "a sign-in held with its volume open and mounted, let go 5 s after the stop has begun to sign everyone out, which "
+           "is longer than the 2 s that O34 judges: the stop is still waiting then, the sign-in is answered (done, or refused "
+           "Busy by the stop), the stop ends with 0, and no mapping of the folder and no mount of it is left",
+           ok, f"the sign-in was {how}\n" + json.dumps(opening, indent=1))
 
     b.poweroff()
     b.boot()
@@ -790,8 +803,10 @@ Box.ag_raw = ag_raw
 
 # --- the stress test --------------------------------------------------------------
 
-def new_box(name):
+def new_box(name, disk=None):
     b = Box(name)
+    if disk:
+        sh("qemu-img", "resize", "-q", b.disk, disk)
     b.state["seed"] = A.seed
     b.boot()
     res = b.ag("setup", "u1:admin", "u2", "u3")
@@ -881,7 +896,10 @@ def died_ok(s):
 def part_cde(only=("C", "D", "E")):
     """Parts C, D and E, or those named in `only`, on one machine: the full
     test runs C in a job of its own."""
-    b = new_box("CDE")
+    # 2 GiB more than the test disk's 12. The users' partition stays as it was
+    # for the parts; S-C-died, the last, grows into them. What the image leaves
+    # of 12 GiB was not enough for it once the image had grown.
+    b = new_box("CDE", disk="14G")
     if "C" in only:
         run_part_c(b)
     if "D" in only:
@@ -1859,11 +1877,20 @@ AC = {
     "AC18": ("Who can give a new password as administrators and folders come and go", "one is made an administrator and the other steps down: the new one "
              "can; one made by root waits for another's password, and one who was added needs keys of their own; a folder taken back in and a lost pair: "
              "nobody can, no slot is left over, and the person can allow it again"),
+    "AC19": ("An administrator switches dev mode on and off for themself", "refused with no try: on without a password, off with one, an old press, "
+             "anybody who is no administrator; a sandbox too; a wrong password is one; done: their own file says so at the reply and another "
+             "administrator's never does; on already nothing changes; a restart of the service, which signs everybody out, leaves it; off needs no "
+             "password and any revision does; the recovery key does as the password; the service killed before the change is written down and after: "
+             "off, and on"),
+    "AC20": ("Dev mode goes with the right of an administrator", "taken by another administrator, by the person and by root's request, each with dev "
+             "mode on: the record and their file say off with it, and off when the right is given again; a file written while the right is being "
+             "taken says off; the service killed then: both are gone at the next start; a folder taken back in: off, and the folder's copy does not "
+             "have it"),
 }
 
 
 def part_ac():
-    """AC1 to AC18 (tasks T1813, T1607, T2341): what a person's own programs read and ask of the
+    """AC1 to AC20 (tasks T1813, T1607, T2341, T2352): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -2015,7 +2042,7 @@ TABLE = [
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 18)),
+    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 20)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),

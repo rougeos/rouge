@@ -11,18 +11,6 @@ exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
   -e KIT_ADDON=/src/kit/target/addon/kit_node_host.node -e KIT_STATE_FAULT="${KIT_STATE_FAULT:-}" "$image" bash -lc '
     # One at a time: `command -v` of several succeeds with any one of them.
     for c in mkfs.btrfs btrfs chattr lsattr dmsetup losetup; do
-      command -v $c >/dev/null && continue
-      # The limits of setup-fedora.sh: a mirror slower than 256 KB/s for 20 s is dropped for the next one,
-      # and an attempt that takes too long is stopped and made once more. Two of them leave the check its
-      # time within the limit of its step in kit.yml.
-      opts=(-y -q --setopt=install_weak_deps=False --setopt=tsflags=nodocs --setopt=minrate=262144
-        --setopt=timeout=20 --setopt=retries=5 --setopt=max_parallel_downloads=10)
-      tools=(btrfs-progs e2fsprogs device-mapper util-linux)
-      timeout 150 dnf "${opts[@]}" install "${tools[@]}" >/dev/null ||
-        { echo "state-room: the first install failed or ran past 150 s; once more"
-          timeout 150 dnf "${opts[@]}" --refresh install "${tools[@]}" >/dev/null; } ||
-        { echo "state-room: its tools could not be installed, in $SECONDS s"; exit 1; }
-      echo "state-room: its tools were installed in $SECONDS s"
-      break
+      command -v $c >/dev/null || { bash tests/ci/install-tools.sh 150 btrfs-progs e2fsprogs device-mapper util-linux || exit 1; break; }
     done
     exec node packages/live-query/trial/full-volume.mjs'

@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T02:44Z
+updated: 2026-12-29T05:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1868
+priority: high
 ---
 
 ## Goal
@@ -56,3 +57,4 @@ Lean: 1
 - 2026-12-27T14:08Z asked: Should we start a fresh adapter process for each operation, such as syncing one page of mail? Either way, the system keeps the account and gives each attempt a fresh channel. Starting fresh clears memory between calls. I’d measure launch time and peak memory on ten pages before adding reuse. (1: Start fresh each time and measure the cost first.; 2: Keep a process warm for one app and source until idle. It may retain data between calls.)
 - 2026-12-28T02:44Z unchecked: Spec 19 says the same, with what is decided apart from what is proposed
 - 2026-12-28T02:44Z reworded item 3 of 'Done when'; it was: Spec 19 says the same, with what is decided apart from what is proposed
+- 2026-12-29T05:42Z priority: high

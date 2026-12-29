@@ -1,12 +1,11 @@
 ---
 id: T2333
 title: Apps: finding a TV, a speaker or a printer at home, through a small relay
-status: in-progress
+status: done
 owner: t2143-app-network
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:18Z
-blocked: Finished. It is in the twenty-third joint branch and closes when that lands.
+updated: 2026-12-29T05:19Z
 parent: T2143
 ---
 
@@ -71,3 +70,5 @@ It lets through what the apps ask and what devices answer. It passes on nothing 
 - 2026-12-28T22:18Z The relay's branch is pushed again, with the image's lint on its unit for the first time: run 52397467942.
 - 2026-12-28T22:54Z Run 52397467942 on 5c1b2b6c30, green: image lint (x86_64) passed with the relay's unit (service-check: pass), G35 142 of 142 checks, G41 46 of 46. Selective run: no aarch64 lint.
 - 2026-12-29T00:18Z blocked: Finished. It is in the twenty-third joint branch and closes when that lands.
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589: every row passed. main's own full run is 52455504048.
+- 2026-12-29T05:19Z done

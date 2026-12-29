@@ -5,7 +5,7 @@ status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T01:43Z
+updated: 2026-12-29T02:02Z
 ---
 
 ## Goal
@@ -54,3 +54,5 @@ For when the shell is built (D66); the design can come earlier.
 - 2026-12-29T01:26Z The part questions was red on a whole run since the bar asks who records on the same socket: its check now counts those calls apart (84f857cf6f); run with two faults: gh-52425053859.
 - 2026-12-29T01:36Z gh-52423999260: the dot is drawn only over a full-screen window, in the corner, in the real shell and on both renderers; with the old rule put back both checks are red; parts desktop-program and menubar 96 pass. Pictures looked at.
 - 2026-12-29T01:43Z gh-52425053859: part questions 50 pass; with questions asked while off, and with the bar's calls counted together again, it is red as expected.
+- 2026-12-29T02:02Z gh-52424970703: the lock's sign check green in six runs under load, red with a sign that stays; a bar kept at once differed from the still one in four of six, which was the red line. Handed in: kit/T110-pictures 84f857cf6f.
+- 2026-12-29T02:02Z The dot over a full-screen window and the two checks are read, the pictures of the real desktop looked at by the coordinator, and joined into the desktop's 68th build (branch head 84f857cf6f).

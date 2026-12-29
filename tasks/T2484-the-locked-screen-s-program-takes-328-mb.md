@@ -5,7 +5,7 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:39Z
+updated: 2026-12-29T03:19Z
 ---
 
 ## Goal
@@ -17,8 +17,8 @@ It runs the whole time that a person is signed in, and once more for each person
 ## Done when
 
 - [ ] It is known what the memory goes to, measured part by part, with software drawing and with a graphics card
-- [ ] What costs memory and gives nothing is gone, with the number before and after
-- [ ] A limit is in the check, so that it does not grow again unseen
+- [x] What costs memory and gives nothing is gone, with the number before and after
+- [x] A limit is in the check, so that it does not grow again unseen
 
 ## Log
 
@@ -51,3 +51,12 @@ It runs the whole time that a person is signed in, and once more for each person
   - Under the 20 MB of the stop rule in normal use, so stopped.
   - Not measured: any machine with a card, and what lavapipe and LLVM cost there when loaded and never used (that could raise the figure), and arm64.
 - 2026-12-29T01:39Z The limit is in the lock's check (kit/t2484-limit f7cbb7e21b): the memory that is the program's own at rest, at most 170 MB on x86_64 and 230 MB on arm64. Seen on hosted runners: 122 to 140 and 190 to 194 clean; with 150 MB planted it goes red on both (gh-52424404306, gh-52424424712).
+- 2026-12-29T02:03Z The still figures are drawn by AnimatedNumber itself (new isStill), so they lie at the same pixels as the approved clock (kit/t2484-clock-pixels c86c7f7c1c, gh-52425204580, arm64): the lock's pictures match with and without moves at both scales, and the single text they replace is six lines red. Processor time and memory at rest as before the repair.
+- 2026-12-29T02:05Z The clock's still figures lie at the same pixels as the rolling ones, read by the coordinator and joined into the desktop's 68th build (branch head c86c7f7c1c). Before it six pictures of the locked screen differed from the approved ones by a part of a pixel.
+- 2026-12-29T02:17Z Item 1 measured with nine runs each way on hosted runners, MB of Pss.
+  - x86_64 (gh-52426964818): sign-in 368 to 331 median, 343 to 318 mean; locked the same (309 and 306).
+  - arm64 (gh-52421946027): sign-in 339 to 334 median, 338 to 324 mean; locked no difference within the spread.
+  - Handed in with the limit as kit/t2484-limit f7cbb7e21b.
+- 2026-12-29T02:18Z The trim and the locked screen's memory limit are in the desktop's 68th build (kit/joint-68 94d2b752d9). Nine runs of each on x86_64: sign-in's median 331 MB with it, 368 without; locked, the same.
+- 2026-12-29T03:19Z checked: What costs memory and gives nothing is gone, with the number before and after
+- 2026-12-29T03:19Z checked: A limit is in the check, so that it does not grow again unseen

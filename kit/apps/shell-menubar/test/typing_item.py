@@ -14,7 +14,11 @@ as a capital until a space finishes it.
   caret, nine of them with the first one marked, and more letters change it without its ever going;
 - `typing-item.word`: the arrow marks the next one, a press on the third writes it, the list goes, and the
   window has the keyboard still;
+- `typing-item.blurred-behind`: the window behind the list is seen blurred, and with the compositor's blur off
+  the list is opaque;
 - `typing-item.private`: no log has a word of it;
+- `typing-item.layouts`: layouts stand in the same menu (T2485), the switch goes to them, and two of one
+  code have their number behind it;
 - `typing-item.gone`: nothing again once their file has it no more;
 - `typing-item.language`: in German, a layout has its name in German (T2481; one with no translation:
   packages/system/test/keyboardLayouts.test.mjs).
@@ -25,15 +29,21 @@ KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prin
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import contextlib, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
+for app in ("shell-launcher", "shell-switcher"):
+    sys.path.insert(0, os.path.join(KIT, "apps", app, "test"))
 from kitapp import CLI, NODE, RUN, App, Inspect, InspectError, find, inspect_path  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from painter import pixel, png_rows  # noqa: E402
+from launcher import blur_behind  # noqa: E402
+from switcher import Window  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
@@ -170,7 +180,7 @@ def item(name):
             x, y, w, h = node["bounds"]
             ask(ctl, {"cmd": "test_click", "x": x + w / 2, "y": y + h / 2})
 
-        def rows():
+        def rows_of_menu():
             """The menu's rows, with those that have the check."""
             menu, found = in_bar(ITEM + "-menu"), []
 
@@ -184,13 +194,13 @@ def item(name):
             return found
 
         click(in_bar(ITEM))
-        wait_for(lambda: len(rows()) == 2, 5)
-        listed = rows()
+        wait_for(lambda: len(rows_of_menu()) == 2, 5)
+        listed = rows_of_menu()
         row = in_bar(ITEM + "-menu-0")
         if row:
             click(row)
         after = becomes("Keyboard, English (US)")
-        back = wait_for(lambda: not rows() and has_keyboard(), 5)
+        back = wait_for(lambda: not rows_of_menu() and has_keyboard(), 5)
         plain = types("a A a ")
         check("typing-item.menu", listed == [("English (US)", False), ("Korean", True)] and after == "Keyboard, English (US)" and bool(back) and plain == "a A a ",
               {"rows": listed, "label": after, "the window has the keyboard": bool(back), "field": plain})
@@ -275,9 +285,11 @@ def item(name):
         if row:
             click(dict(row, bounds=[x + row["bounds"][0] - px, y + row["bounds"][1] - py, *row["bounds"][2:]]))
         wait_for(lambda: typed() == old + "AAA3", 5)
-        gone = wait_for(lambda: not listed()["shown"], 5)
-        check("typing-item.word", marked == ["AAA2"] and typed() == old + "AAA3" and bool(gone) and has_keyboard() and not words(),
-              {"marked": marked, "field": typed(), "before": old, "the list": listed(), "the window has the keyboard": has_keyboard()})
+        # (The list goes from the screen first; its program hears of it and drops the words a moment later.)
+        gone = bool(wait_for(lambda: not listed()["shown"] and not words(), 5))
+        field, has = typed(), has_keyboard()
+        check("typing-item.word", marked == ["AAA2"] and field == old + "AAA3" and gone and has,
+              {"marked": marked, "field": field, "before": old, "the list": listed(), "it went": gone, "the window has the keyboard": has})
         key(KEY_W)
         wait_for(lambda: is_drawn() and len(words()) == 2, 5)
         rows, plate, at = words(), in_bar("word-list"), listed()["at"]
@@ -286,8 +298,56 @@ def item(name):
         check("typing-item.long", [len(word) for word, _ in rows] == [256, 3] and rows[1][0] == "W W" and 400 < wide and at[0] + wide <= SCREEN[0],
               {"the list's width": wide, "at": at, "the second word": rows[1:]})
         key(ESCAPE)
+
+        # Over blocks of color, in a test client that does not say where its caret is: the list is at its bottom.
+        # (Text input is offered to what has loaded a toolkit.)
+        library = os.path.join(rt, "libgdk-3.so.0")
+        with open(library, "wb") as f:
+            f.write(b"x" * 4096)
+        here = SimpleNamespace(ours={"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "PROBE_MAPS": library}, ctl=ctl, app=bar,
+                               picture=lambda: png_rows(picture()))
+        # (Blocks of 80: one ends in the window's middle, and so behind the list's.)
+        blocks = Window(here, "blocks", (800, 600), "02000000")
+        ending.callback(blocks.close)
+        wait_for(lambda: any(w["focused"] and w["app_id"] == "blocks" for w in ask(ctl, {"cmd": "windows"})["windows"]), 10)
+        for line in ("t new 1", "t 0 enable commit picture"):
+            blocks.say(line)
+        if label() != "Keyboard, Pinyin":
+            control_space()
+            becomes("Keyboard, Pinyin")
+        time.sleep(0.3)
+        bare = here.picture()
+        letter()
+        plate, at = (in_bar("word-list") or {"bounds": [0, 0, 80, 40]})["bounds"], listed()["at"]
+        row = [pixel(bare, round(at[0]) + x, round(at[1]) + 2) for x in range(12, int(plate[2]) - 12)]
+        has_edge = max(abs(p - q) for a, b in zip(row, row[1:]) for p, q in zip(a, b)) > 40
+        is_blurred, how = blur_behind(here, "words", [*plate, 12], at, 2)
+        check("typing-item.blurred-behind", is_drawn() and has_edge and is_blurred, {"a block ends behind it": has_edge, "list": listed(), **how})
+        saved_picture("blurred")
+        key(ESCAPE)
         told = open(os.path.join(rt, "compositor.log"), errors="replace").read()
         check("typing-item.private", "AAA" not in told and "WWW" not in told, {"bytes": len(told)})
+
+        def shows(want):
+            """The item's name once it is that, and the letters in it, which are not in its name."""
+            letters = lambda: "".join(text.get("label") or "" for text in (in_bar(ITEM) or {}).get("children", []))
+            name = becomes(want)
+            wait_for(letters, 5, 0.02)
+            return name, letters()
+
+        file_says([{"layout": "us", "variant": "dvorak"}, {"layout": "fr"}])
+        seen = [shows("Keyboard, English (US)")]
+        control_space()
+        seen.append(shows("Keyboard, English (Dvorak)"))
+        click(in_bar(ITEM))
+        wait_for(lambda: len(rows_of_menu()) == 3, 5)
+        listed, row = rows_of_menu(), in_bar(ITEM + "-menu-2")
+        saved_picture("layouts")
+        if row:
+            click(row)
+        seen.append(shows("Keyboard, French"))
+        check("typing-item.layouts", seen == [("Keyboard, English (US)", "US₁"), ("Keyboard, English (Dvorak)", "US₂"), ("Keyboard, French", "FR")]
+              and listed == [("English (US)", False), ("English (Dvorak)", True), ("French", False)], {"seen": seen, "rows": listed})
 
         file_says([])
         wait_for(lambda: label() is None, 5)

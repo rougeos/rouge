@@ -313,6 +313,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D468](D468-zigs-one-compiled-file.md) | Our build may start from the one compiled file in Zig's own source package | decided | 2026-12-28 |
 | [D469](D469-programs-may-take-text-from-a-typing-method.md) | A program may take text from the typing method a person has added | decided | 2026-12-28 |
 | [D470](D470-folders-on-a-server-first-version.md) | Using folders on a server comes first; serving folders and company accounts come later | decided | 2026-12-28 |
+| [D472](D472-first-network-only-adds-routes-and-name-endings.md) | Only the first network adds further routes and name endings | decided | 2026-12-28 |
+| [D473](D473-a-browser-may-lead-back-into-an-app.md) | A browser may lead back into an app by the app's own link | decided | 2026-12-28 |
 
 ### App state and integrations
 
@@ -518,3 +520,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D276](D276-apps-menus-go-one-common-way.md) | Our apps give their menus to the desktop the way Qt apps do, and no app reads another's | decided | 2026-12-28 |
 | [D277](D277-command-works-in-other-makers-apps.md) | With Command chosen, apps of other makers get it too, and a new computer starts by its keyboard | decided | 2026-12-28 |
 | [D278](D278-one-set-of-spaces.md) | One set of spaces for the framework and the apps, with a recipe for each kind of place | decided | 2026-12-28 |
+| [D279](D279-accent-by-one-rule.md) | Our apps and the desktop follow the accent a person chose, by one rule | decided | 2026-12-29 |

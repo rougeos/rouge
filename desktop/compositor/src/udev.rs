@@ -2129,6 +2129,7 @@ impl Comp {
                     self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
+                    self.ready_queued(screen);
                     // An app's picture shown says nothing of how long our drawing takes:
                     // pace.rs goes on from the frames we composed.
                     if !direct {
@@ -2237,6 +2238,7 @@ impl Comp {
         }
         self.say_shown(word);
         self.ready_shown("its first frame is on the screen");
+        self.ready_on_screen(screen);
         self.unused_shown();
         self.screens[screen].frames.flips += 1;
         #[cfg(feature = "scanout-check")]
@@ -2297,6 +2299,7 @@ impl Comp {
                     lit.is_over = true;
                 }
                 self.typing_settles();
+                self.release_comes();
                 // Held keys and grabs end with the pause: their releases
                 // would never come.
                 self.switcher_cancel();
@@ -2363,7 +2366,6 @@ impl Comp {
                 tracing::info!(frame_in_flight_dropped = dropped, "session paused: the screen and input are given back");
                 self.ready_unseen("another session is in front");
                 self.unused_away();
-                self.keep_awake_look();
                 self.lock_on(crate::lock::Event::Away, "another session is in front");
             }
             SessionEvent::ActivateSession => {

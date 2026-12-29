@@ -34,6 +34,7 @@ const LIMITS: &[(&str, u64)] = &[
     ("remove", 3),
     ("set-administrator", 3),
     ("set-app-data-changes", 3),
+    ("set-dev-mode", 3),
     ("wipe", 3),
     ("room", 10),
     ("admin", 2),

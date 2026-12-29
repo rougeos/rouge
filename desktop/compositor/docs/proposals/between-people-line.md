@@ -154,8 +154,10 @@ Neither side says a new line before the other has said `people`. `1` is the vers
   with `--start open` never does: leaving the front does not lock it (R).
 - **The permission file** is written at a session's start where changes are switched off. The first word with a number
   ends it, so a session opens by one of the two and never twice. **(B)** Where they are switched on it is not written: a
-  desktop that never says `people` asks for the password once more. `Permit` goes from the compositor once no image is
-  left without the switch, and not before.
+  desktop that never says `people` asks for the password once more.
+- **Its reader stays until no image is without the change between people** (T2507). The service's half has a switch,
+  and with that off the file is still what opens a desktop after a sign-in. So both halves on `main` are not enough
+  to take `Permit` from the compositor: first the switch is on in every image, or gone.
 
 ## What this leaves open
 

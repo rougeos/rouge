@@ -672,7 +672,7 @@ def shown(x):
     if x is None:
         return "not listed"
     parts = [f"{x['kind']}, {label(x)}, {whether(x)}"]
-    parts += [f"used by {x['used_by']}"] if "used_by" in x else []
+    parts += [f"also open for {', '.join(x['also_open_for'])}"] if x.get("also_open_for") else []
     parts += [f"closing for {x['closing']['asked_by']}"] if "closing" in x else []
     for v in x["volumes"]:
         more = f" ({v['read_only']})" if "read_only" in v else ""
@@ -686,7 +686,8 @@ def ended(x):
         return "no entry"
     busy = "".join(f" {v.rsplit('-', 1)[1]}" for v in x.get("busy", []))
     slept = ", after a sleep" if x.get("after_sleep") else ""
-    return f"{x['end']}{busy}{slept}, asked by {x['asked_by']}, power {x.get('power', '-')}"
+    who = f" ({x['asked_by_other']})" if "asked_by_other" in x else ""
+    return f"{x['end']}{busy}{slept}, asked by {x['asked_by']}{who}, power {x.get('power', '-')}"
 
 
 def vanished(x):
@@ -706,6 +707,7 @@ def told(o):
 def words(end, got):
     more = [str(got[k]) for k in ("reason", "folder", "power", "read_only") if k in got]
     more += ["".join(v.rsplit("-", 1)[1] for v in got["volumes"])] if got.get("volumes") else []
+    more += [f"held by {', '.join(got['held_by'])}"] if got.get("held_by") else []
     return " ".join([end, *more])
 
 
@@ -761,6 +763,25 @@ def unit():
     call("call-extra", ANN, "Open", volume="x", force=True)
     call("call-nothing", ANN, "Open", volume="x")
     call("call-nothing-behind", BOB, "Open", volume="x")
+
+
+VIEWS = "/run/rouge-disk-views/views"
+
+
+def unit_views():
+    """The small program that makes a second person's folder: who can ask it, and what it may do."""
+    say("views-socket", "its folder and its socket", sh(f"stat -c '%U %a' {os.path.dirname(VIEWS)} {VIEWS}")[1])
+    ask = f"python3 -I {ME} views 'make 1 1 {uid(ANN)} 7'"
+    say("views-person", "ann: asks it", person(ANN, "views", f"make 1 1 {uid(ANN)} 7")[1])
+    since = int(time.time())
+    say("views-root", "root: asks it", sh(ask)[1])
+    say("views-other-unit", "another unit of the service's own user: asks it", sh(f"systemd-run --quiet --wait --pipe --collect --uid={SERVICE} -- {ask}")[1])
+    refused = lambda: sh(f"journalctl -b -o cat --no-pager --since=@{since} | grep -c 'a caller that is not rouge-disks.service'")[1]
+    wait(lambda: refused() == "2", 5, 0.5)
+    say("views-refused", "how often it says that it was somebody else", refused())
+    show = lambda what: sh(f"systemctl show -P {what} rouge-disk-views@x.service")[1]
+    say("views-rights", "its capabilities, and which namespaces", f"{show('CapabilityBoundingSet')}; {show('RestrictNamespaces')}")
+    say("views-exposure", "systemd's own figure for it", sh("systemd-analyze security --no-pager rouge-disk-views@x.service | tail -1")[1])
 
 
 def two():
@@ -1028,6 +1049,41 @@ def plain():
     eject("plain-eject", ANN, d, a)
 
 
+# On the stick that another computer has written (os/tests/fixtures/ntfs-names), and here.
+THEIRS, OURS = "Grüße Zürich 你好 😀.txt", "Übung 写字 😀"
+
+
+def ntfs():
+    """An NTFS stick from another computer: Ann reads what is on it and saves something."""
+    d, a = plugged("NTF01")
+    p = open_it("ntfs-open", ANN, a)
+    say("ntfs-theirs", "ann: a file with a name from there", person(ANN, "sh", f"cat {shlex.quote(f'{p}/{THEIRS}')}")[1])
+    say("ntfs-ours", "ann: saves a file, and one in a new folder", person(
+        ANN, "sh", f"cd {p} && echo of ann > '{OURS}.txt' && mkdir '{OURS}' && echo of ann > '{OURS}/in.txt' && echo saved")[1])
+    eject("ntfs-eject", ANN, d, a)
+
+
+def ntfs_next():
+    """The same stick, and Bob is there now."""
+    front(BOB)
+    d, a = plugged("NTF01", user=BOB)
+    p = open_it("ntfs-next-open", BOB, a)
+    say("ntfs-next-changes", "bob: changes ann's file and adds one to ann's folder", person(
+        BOB, "sh", f"cd {p} && echo of bob >> '{OURS}.txt' && echo of bob > '{OURS}/new.txt' && cat '{OURS}.txt' '{OURS}/new.txt'")[1])
+    eject("ntfs-next-eject", BOB, d, a)
+    front(ANN)
+
+
+def asleep():
+    """The disk of a Windows computer that sleeps: Ann can read it, and it stays as it is."""
+    d, a = plugged("WIN01")
+    p = open_it("asleep-open", ANN, a)
+    say("asleep-file", "ann's file: why it can only be read", next((v.get("read_only") for x in state(ANN)["disks"] if x["attachment"] == a for v in x["volumes"]), None))
+    say("asleep-reads", "ann: a file on it", person(ANN, "sh", f"cat {p}/who.txt")[1])
+    say("asleep-saves", "ann: saves one", person(ANN, "sh", f"echo of ann > {p}/new.txt || echo refused")[1].splitlines()[-1])
+    eject("asleep-eject", ANN, d, a)
+
+
 def case():
     """The same as a hard disk in a USB case. Without our rule, udev asks such a disk
     for its name at each event, also during an eject, and this one does not know that."""
@@ -1257,8 +1313,16 @@ def handed_back():
     grant("handed-back-old-still", notes()["doc"])
 
 
+def folder_of(user):
+    """A person's folder below /run/media: whose, its mode, and who else is let in."""
+    path = f"/run/media/{user}"
+    acl = os.getxattr(path, "system.posix_acl_access").replace(struct.pack("<I", uid(user)), b"WHO!")
+    return os.stat(path).st_uid, oct(os.stat(path).st_mode), acl.hex()
+
+
 def behind():
-    """Bob comes to the front; Ann's volume is open behind him. Before that, a locked screen."""
+    """Bob comes to the front, and Ann's volume is open behind. Before that, a locked screen. Then
+    both use it, each in a folder of their own, and Bob ejects the disk."""
     d, a = plugged("TWO01", 2)
     lock = lambda on: sh(f"{as_user(ANN)} busctl --system call org.freedesktop.login1 /org/freedesktop/login1/session/"
                          f"{'_3' + session(ANN) if session(ANN)[0].isdigit() else session(ANN)} org.freedesktop.login1.Session SetLockedHint b {on}")
@@ -1270,11 +1334,77 @@ def behind():
     wait(lambda: of(BOB, "disks", a), 10)
     say("behind-file-front", "bob, now in front: his file", shown(of(BOB, "disks", a)))
     say("behind-file", "ann, now behind: hers", shown(of(ANN, "disks", a)))
-    call("behind-front-open", BOB, "Open", volume=f"{a}-p1")
-    call("behind-front-eject", BOB, "Eject", attachment=a)
     call("behind-open", ANN, "Open", volume=f"{a}-p1")
-    eject("behind-eject", ANN, d, a)
+    if os.path.isdir("/run/media/bob"):  # from before: the small program makes a new one
+        os.rmdir("/run/media/bob")
+    anns, bobs = of(ANN, "disks", a)["volumes"][1]["folder"], open_it("shared-open", BOB, a, 2)
+    say("shared-again", "the same call again gives the same folder", open_it("shared-open-again", BOB, a, 2) == bobs)
+    say("shared-file-front", "bob's file", shown(of(BOB, "disks", a)))
+    say("shared-file", "ann's", shown(of(ANN, "disks", a)))
+    say("shared-folder", "bob's folder below /run/media", "as udisks makes ann's" if folder_of(BOB) == folder_of(ANN) else f"{folder_of(BOB)}, and ann's {folder_of(ANN)}")
+    say("shared-bob", "bob: reads, saves, and whose it is", person(BOB, "sh", f"cd {bobs} && cat who.txt && echo of bob > both.txt && stat -c %U:%G who.txt both.txt")[1])
+    say("shared-ann", "ann: reads that, changes it, and whose it is", person(ANN, "sh", f"cd {anns} && cat both.txt && echo of ann >> both.txt && stat -c %U:%G who.txt both.txt")[1])
+    say("shared-both", "bob: reads it again", person(BOB, "sh", f"cat {bobs}/both.txt")[1])
+    say("shared-apart-ann", "ann: looks into bob's", person(ANN, "sh", f"ls {bobs}")[1])
+    say("shared-apart-bob", "bob: looks into ann's", person(BOB, "sh", f"ls {anns}")[1])
+    say("shared-run", "bob: runs a program from it", person(BOB, "sh", f"cp /usr/bin/true {bobs}/true; {bobs}/true && echo ran")[1])
+    person(ANN, "holder", anns, "stays", unit="shared")
+    wait(lambda: "holds" in log_of(ANN, "shared"), 10)
+    eject("shared-busy", BOB, d, a)
+    say("shared-busy-ann", "ann's file after it", f"{ended(of(ANN, 'ejected', a))}; {shown(of(ANN, 'disks', a))}")
+    say("shared-other", "bob opens it once more: another folder", open_it("shared-reopen", BOB, a, 2) not in ("", bobs))
+    stop(ANN, "shared")
+    eject("shared-eject", BOB, d, a)
+    say("shared-eject-ann", "ann's file after it", f"{ended(of(ANN, 'ejected', a))}; {shown(of(ANN, 'disks', a))}")
     front(ANN)
+
+
+def views_of(a):
+    return [x.split()[4] for x in read("/proc/self/mountinfo").splitlines() if re.search(rf" /run/media/\w+/{a}-p\d+-v\d+ ", x)]
+
+
+def shared():
+    """Both have a volume open, and a program of Bob's holds it: the disk is pulled out next."""
+    d, a = plugged("TWO01", 2)
+    open_it("both-open-ann", ANN, a, 1)
+    front(BOB)
+    wait(lambda: of(BOB, "disks", a), 10)
+    person(BOB, "holder", open_it("both-open-bob", BOB, a, 1), "after", unit="both")
+    wait(lambda: "who.txt" in log_of(BOB, "both"), 10)
+    say("both-open", "bob's folders of it", len(views_of(a)))
+    notes(both=a)
+
+
+def shared_pulled():
+    a = notes()["both"]
+    for user in (ANN, BOB):
+        wait(lambda: of(user, "vanished", a), 15)
+        say(f"both-pulled-{user}", f"{user}'s file", f"{shown(of(user, 'disks', a))}; {vanished(of(user, 'vanished', a))}")
+    left = wait(lambda: not views_of(a), 15)
+    say("both-pulled-views", "bob's folder, which a program holds", f"still there: {views_of(a)}" if left is None else "gone")
+    say("both-pulled-holder", "that program", "still there" if sh(f"{as_user(BOB)} systemctl --user is-active g29-both.service")[1] == "active" else "ended")
+    stop(BOB, "both")
+    front(ANN)
+
+
+def shared_left():
+    """Ann opens it first and signs out, Bob goes on, and Ann comes back."""
+    d, a = plugged("TWO01", 2)
+    anns = open_it("left-open-ann", ANN, a, 2)
+    front(BOB)
+    wait(lambda: of(BOB, "disks", a), 10)
+    bobs = open_it("left-open-bob", BOB, a, 2)
+    say("left-write", "bob: saves something", person(BOB, "sh", f"echo of bob > {bobs}/left.txt && echo saved")[1])
+    say("left-signout", "ann signs out", sh(f"rouge-accounts signout {ANN}", timeout=200)[0])
+    gone = wait(lambda: not os.path.exists(anns), 20)
+    say("left-closed", "ann's folder, and bob's", f"{'still there' if gone is None else 'gone'}; {shown(of(BOB, 'disks', a))}")
+    say("left-goes-on", "bob: goes on", person(BOB, "sh", f"cat {bobs}/left.txt && echo more >> {bobs}/left.txt && echo saved")[1])
+    sign_in(ANN)
+    front(ANN)
+    wait(lambda: of(ANN, "disks", a), 15)
+    p = open_it("left-back", ANN, a, 2)
+    say("left-reads", "ann: reads it, and whose it is", person(ANN, "sh", f"cat {p}/left.txt && stat -c %U {p}/left.txt")[1])
+    eject("left-eject", ANN, d, a)
 
 
 def cut():
@@ -1555,6 +1685,8 @@ def after_all():
     """The service after everything."""
     show = lambda what: sh(f"systemctl show -P {what} rouge-disks.service")[1]
     say("end-unit", "the service", f"{show('ActiveState')}, started again {show('NRestarts')} times")
+    count = lambda state: sh(f"systemctl list-units --no-legend --plain --state={state} 'rouge-disk-views@*' | wc -l")[1].strip()
+    say("end-views", "calls to the small program", f"{count('active')} running, {count('failed')} failed")
     say("end-memory", "its memory now, and the most it had, in MB", " ".join(str(int(show(x)) >> 20) for x in ("MemoryCurrent", "MemoryPeak")))
     log = sh("journalctl -b -o cat --no-pager -u rouge-disks.service")[1]
     say("end-names", "labels, folders and serial numbers in its journal", len(re.findall(r"DATA|MORE|SAME|FILM|EOS|/run/media|(?:TWO|AAA|BBB|ODD|BAD|PLN|ROA|DSC)01", log)))
@@ -1605,6 +1737,19 @@ def role_service(method, parameters):
         print(json.dumps(["no answer", {}]), flush=True)
         return
     print(json.dumps([reply.get("error", "ok").rsplit(".", 1)[-1], reply.get("parameters", {})]), flush=True)
+
+
+def role_views(line):
+    """One call to the small program behind the service."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(30)
+        try:
+            s.connect(VIEWS)
+            s.sendall(line.encode() + b"\n")
+            s.shutdown(socket.SHUT_WR)
+            print(s.recv(100).decode().strip() or "no answer", flush=True)
+        except OSError as e:
+            print(f"no answer: {e.strerror}", flush=True)
 
 
 def role_word(volume):

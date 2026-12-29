@@ -31,6 +31,7 @@ use std::{
     collections::VecDeque,
     ops::Range,
     rc::Rc,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -51,6 +52,8 @@ use smithay::{
 use crate::{
     accents::{Accents, Made},
     engine::{self, Engine, Then},
+    layout::{Keymap, Names, keymap_of},
+    shortcut_key::FileId,
     small_method::Small,
     state::{ClientState, Comp, KeyFate, client_id},
     text_input::{Put, TEXT_MAX},
@@ -145,26 +148,76 @@ pub enum Method {
     Pinyin,
 }
 
-impl Method {
-    /// The methods of the person's list, `"methods": [{"typing": "korean"}]` in the file that shortcut_key.rs
-    /// reads. The account's own layout comes before them and is not said there. What is not known here is
-    /// passed over: a layout (T1797), or what a later version knows. None: it is no list, and the last one stays.
-    pub fn listed(said: Option<&serde_json::Value>) -> Option<Vec<Method>> {
-        let mut methods = Vec::new();
+/// One of the person's list: a layout (T2485), or a method, with the account's own layout under it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Way {
+    Layout(Arc<Keymap>),
+    Typing(Method),
+}
+
+impl Way {
+    /// The person's list, `"methods": [{"layout": "ch", "variant": "fr"}, {"typing": "korean"}]` in the file that
+    /// shortcut_key.rs reads, on its thread: the layouts are compiled here. The account's own layout comes before
+    /// them and is not said there. What cannot be used is passed over, and what a later version knows. None: it is
+    /// no list, and the last one stays.
+    pub fn listed(said: Option<&serde_json::Value>) -> Option<Vec<Way>> {
+        let mut ways = Vec::new();
         let entries = said.map_or(Some(&[][..]), |s| s.as_array().map(Vec::as_slice))?;
         for entry in entries.iter().take(LISTED) {
-            let method = match entry.get("typing").and_then(|name| name.as_str()) {
-                Some("korean") => Method::Korean,
-                Some("pinyin") => Method::Pinyin,
+            let name = |of: &str| entry.get(of).and_then(|name| name.as_str());
+            let way = match (name("typing"), name("layout")) {
+                (Some("korean"), _) => Way::Typing(Method::Korean),
+                (Some("pinyin"), _) => Way::Typing(Method::Pinyin),
+                (None, Some(layout)) => match keymap_of(layout, name("variant").unwrap_or_default()) {
+                    Ok(keymap) => Way::Layout(Arc::new(keymap)),
+                    Err(_) => {
+                        tracing::warn!("a keyboard layout of the person's list cannot be used, and is passed over");
+                        continue;
+                    }
+                },
                 _ => continue,
             };
-            if !methods.contains(&method) {
-                methods.push(method);
+            if !ways.contains(&way) {
+                ways.push(way);
             }
         }
-        Some(methods)
+        Some(ways)
     }
 
+    fn method(&self) -> Option<Method> {
+        match self {
+            Way::Layout(_) => None,
+            Way::Typing(method) => Some(*method),
+        }
+    }
+
+    fn is(&self, entry: &Entry) -> bool {
+        match (self, entry) {
+            (Way::Layout(keymap), Entry::Layout(names)) => keymap.names == *names,
+            (Way::Typing(method), Entry::Typing { typing }) => method == typing,
+            _ => false,
+        }
+    }
+
+    /// For the menu bar's item.
+    fn told(&self) -> serde_json::Value {
+        match self {
+            Way::Layout(keymap) => layout_told(keymap),
+            Way::Typing(method) => serde_json::json!({"typing": method}),
+        }
+    }
+}
+
+fn layout_told(keymap: &Keymap) -> serde_json::Value {
+    let Names { layout, variant } = &keymap.names;
+    let mut told = serde_json::json!({"layout": layout, "name": keymap.name});
+    if !variant.is_empty() {
+        told["variant"] = variant.as_str().into();
+    }
+    told
+}
+
+impl Method {
     /// What fcitx5 calls it, if it is one of its own.
     fn of_engine(self) -> Option<&'static str> {
         match self {
@@ -185,16 +238,15 @@ pub fn switch_of(first: Option<u32>, held: &ModifiersState) -> Option<bool> {
     }
 }
 
-/// What a switch goes to, None being the layout alone: to what was on before, or, `on_and_on`, to the next in
-/// the list.
-fn switched(methods: &[Method], on: Option<Method>, before: Option<Method>, on_and_on: bool) -> Option<Method> {
-    let is_there = |m: Option<Method>| m.is_none_or(|m| methods.contains(&m));
-    if !on_and_on && before != on && is_there(before) {
+/// What a switch goes to, None being the account's own layout alone: to what was on before, or, `on_and_on`, to
+/// the next in the list.
+fn switched<'a, T: PartialEq>(ways: &'a [T], on: Option<&T>, before: Option<&'a T>, on_and_on: bool) -> Option<&'a T> {
+    if !on_and_on && before != on && before.is_none_or(|b| ways.contains(b)) {
         return before;
     }
-    match on.and_then(|on| methods.iter().position(|m| *m == on)) {
-        Some(at) => methods.get(at + 1).copied(),
-        None => methods.first().copied(),
+    match on.and_then(|on| ways.iter().position(|w| w == on)) {
+        Some(at) => ways.get(at + 1),
+        None => ways.first(),
     }
 }
 
@@ -230,17 +282,25 @@ struct Reader {
 
 #[derive(Default)]
 pub struct Typing {
-    /// The person has added a method: who connects from now on is offered text input, if its toolkit was
-    /// tried with it (toolkit.rs). For anybody else nothing changes.
+    /// The person has added a method, and not layouts alone: who connects from now on is offered text input, if
+    /// its toolkit was tried with it (toolkit.rs). For anybody else nothing changes.
     pub is_added: bool,
-    /// The person's list, after the account's own layout.
-    methods: Vec<Method>,
-    /// The method that is on. None: the keys are the layout's alone.
-    on: Option<Method>,
+    /// The person's list as their file has it.
+    listed: Vec<Way>,
+    /// What there is to switch to after the account's own layout, which is not in it a second time.
+    ways: Vec<Way>,
+    /// The one that is on. None: the account's own layout alone.
+    way: Option<Way>,
     /// And what was before the last switch.
-    before: Option<Method>,
+    before: Option<Way>,
+    /// The same two for a password, on a locked screen or for a question for an administrator, which has the layouts
+    /// alone. None: the account's own.
+    at_lock: Option<Arc<Keymap>>,
+    before_at_lock: Option<Arc<Keymap>>,
     /// Control has been held since the last switch.
     pub is_choosing: bool,
+    /// It lit a dark screen as it was pressed, and is held since.
+    pub has_lit: bool,
     /// Who is asked. It runs from the time that a method is in the list, on or not, so that a switch waits for
     /// nothing. None while one is on: it has just ended, or this session is not the one in front.
     pub asked_of: Option<AskedOf>,
@@ -250,6 +310,8 @@ pub struct Typing {
     is_given_up: bool,
     /// What it has learned is being removed: none runs meanwhile.
     is_unlearning: bool,
+    /// The file that asked for that last.
+    unlearned_for: Option<FileId>,
     /// The sequences of dead keys and Compose, which come before the method.
     pub accents: Accents,
     /// How many were started. A start is known by this number.
@@ -296,13 +358,12 @@ pub struct Say {
     method: Entry,
 }
 
-/// One of the person's list, as their file has it.
+/// One of the person's list by its name, or the account's own layout.
 #[derive(Debug, PartialEq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(untagged)]
 enum Entry {
-    /// The account's own, which is the only one until there can be several (T1797).
-    Layout(String),
-    Typing(Method),
+    Typing { typing: Method },
+    Layout(Names),
 }
 
 impl Typing {
@@ -319,17 +380,31 @@ impl Typing {
     }
 
     pub fn is_on(&self) -> bool {
-        self.on.is_some()
+        self.on().is_some()
     }
 
-    /// The method that is on (for the check).
+    /// The method that is on. None: the keys are a layout's alone.
     pub fn on(&self) -> Option<Method> {
-        self.on
+        self.way.as_ref()?.method()
     }
 
     /// Whether the keys that switch are the desktop's. Without a choice they are the app's.
     pub fn has_choice(&self) -> bool {
-        !self.methods.is_empty()
+        !self.ways.is_empty()
+    }
+
+    /// The layouts of the list: a password is typed with nothing else.
+    fn layouts(&self) -> Vec<Arc<Keymap>> {
+        let layout = |way: &Way| match way {
+            Way::Layout(keymap) => Some(keymap.clone()),
+            Way::Typing(_) => None,
+        };
+        self.ways.iter().filter_map(layout).collect()
+    }
+
+    /// The first method there is to switch to.
+    fn first(&self) -> Option<Method> {
+        self.ways.iter().find_map(Way::method)
     }
 
     /// fcitx5, if that start of it is the one that is asked.
@@ -425,23 +500,49 @@ impl Typing {
 
 impl Comp {
     /// The person's list has changed.
-    pub fn typing_lists(&mut self, methods: Vec<Method>) {
-        if methods == self.typing.methods {
+    pub fn typing_lists(&mut self, listed: Vec<Way>) {
+        self.typing.listed = listed;
+        self.typing_list_settles();
+    }
+
+    /// Or the account's own layout has: it is not in the list a second time.
+    pub fn typing_list_settles(&mut self) {
+        let own = &self.layouts.own().names;
+        let is_own = |w: &&Way| matches!(w, Way::Layout(keymap) if keymap.names == *own);
+        let ways: Vec<Way> = self.typing.listed.iter().filter(|w| !is_own(w)).cloned().collect();
+        if ways == self.typing.ways {
             return;
         }
-        self.typing.is_added = !methods.is_empty();
+        self.typing.ways = ways;
+        self.typing.is_added = self.typing.first().is_some();
         self.typing.is_given_up = false;
-        let on = self.typing.on.filter(|on| methods.contains(on));
-        self.typing.methods = methods;
-        self.typing_is(on);
+        let layouts = self.typing.layouts();
+        let is_gone = self.typing.at_lock.take_if(|on| !layouts.contains(on)).is_some();
+        let way = self.typing.way.take().filter(|way| self.typing.ways.contains(way));
+        self.typing_is(way);
+        // What was typed at the lock was typed in that one.
+        if is_gone && !self.check.runs() {
+            self.password.wipe();
+            self.lock_field();
+        }
     }
 
     /// A key that switches (`switch_of`). The word is finished as it is shown; a sequence of dead keys goes on.
     pub fn typing_switches(&mut self, is_held: bool) {
+        let is_taken = self.input_is_taken();
         let typing = &mut self.typing;
-        let to = switched(&typing.methods, typing.on, typing.before, typing.is_choosing);
+        if is_taken {
+            let to = switched(&typing.layouts(), typing.at_lock.as_ref(), typing.before_at_lock.as_ref(), typing.is_choosing).cloned();
+            if !typing.is_choosing {
+                typing.before_at_lock = typing.at_lock.clone();
+            }
+            typing.is_choosing = is_held;
+            typing.at_lock = to;
+            return self.typing_lays();
+        }
+        let to = switched(&typing.ways, typing.way.as_ref(), typing.before.as_ref(), typing.is_choosing).cloned();
         if !typing.is_choosing {
-            typing.before = typing.on;
+            typing.before = typing.way.clone();
         }
         typing.is_choosing = is_held;
         typing.is_given_up = false;
@@ -451,21 +552,90 @@ impl Comp {
     /// A method is on from now, or none, and is started anew.
     pub fn typing_turns(&mut self, on: Option<Method>) {
         self.typing_stops(None);
-        self.typing_is(on);
+        self.typing_is(on.map(Way::Typing));
     }
 
-    fn typing_is(&mut self, on: Option<Method>) {
+    fn typing_is(&mut self, way: Option<Way>) {
         self.typing_word_ends();
-        self.typing.on = on;
-        self.text_ask(on.is_some());
+        self.typing.way = way;
+        self.text_ask(self.typing.is_on());
         self.typing_runs();
+        self.typing_lays();
+    }
+
+    /// The keys have the layout that is on. With a method on they have the account's own.
+    fn typing_lays(&mut self) {
+        let listed = match &self.typing.way {
+            _ if self.input_is_taken() => self.typing.at_lock.clone(),
+            Some(Way::Layout(keymap)) => Some(keymap.clone()),
+            _ => None,
+        };
+        self.layout_is(listed);
+    }
+
+    /// The screen has locked or opened, a question for an administrator has come or gone, the computer sleeps or
+    /// another session comes in front, or the cover is where the program would say which layout is on. A password is
+    /// typed in the account's own then, whatever the person was writing in.
+    pub fn typing_at_lock_forgets(&mut self) {
+        let was = self.typing.at_lock.take();
+        (self.typing.before_at_lock, self.typing.is_choosing) = (None, false);
+        self.typing_lays();
+        // (A picture that says the other is not shown again.)
+        if was.is_some() && self.lock.is_shut() {
+            self.lock_program_anew();
+        }
+    }
+
+    /// Whether the person may go to another now: there is one, and on a locked screen it is seen which is on and the
+    /// keys are the field's. Control that lit a dark screen has done that alone. For a question for an administrator
+    /// it is the same.
+    pub fn typing_may_switch(&self) -> bool {
+        if !self.lock.is_shut() {
+            return match self.asking.has_input() {
+                true => self.asking_is_free() && !self.typing.layouts().is_empty(),
+                false => self.typing.has_choice(),
+            };
+        }
+        let has_lit = self.typing.has_lit || self.unused.only_lights;
+        self.lock_program.has_field() && self.lock_program_is_free() && !has_lit && !self.typing.layouts().is_empty()
+    }
+
+    /// The person chose one on the locked screen, by its place in what `typing_at_lock` tells.
+    pub fn typing_at_lock_is(&mut self, place: usize) {
+        let layouts = self.typing.layouts();
+        if place > layouts.len() {
+            return;
+        }
+        let to = place.checked_sub(1).map(|at| layouts[at].clone());
+        let typing = &mut self.typing;
+        if to != typing.at_lock {
+            typing.before_at_lock = typing.at_lock.clone();
+        }
+        (typing.at_lock, typing.is_choosing) = (to, false);
+        self.typing_lays();
+    }
+
+    /// For the locked screen or a question for an administrator: the layouts by their names, the account's own first,
+    /// and which of them the seat has, whatever was asked of it. (As it opens, and open, that is the session's: the
+    /// account's own is said.) None: there is that one alone.
+    pub fn typing_at_lock(&self) -> Option<serde_json::Value> {
+        let layouts = self.typing.layouts();
+        let mut all: Vec<_> = std::iter::once(self.layouts.own()).chain(layouts.iter().map(|l| &**l)).collect();
+        let has = if self.input_is_taken() { self.layouts.has() } else { self.layouts.own() };
+        let on = all.iter().position(|l| l.names == has.names).unwrap_or(all.len());
+        // (It took none of these, and has one that is in the list no more. That can't be chosen.)
+        if on == all.len() {
+            all.push(has);
+        }
+        let names: Vec<&str> = all.iter().map(|l| &*l.name).collect();
+        (names.len() > 1).then(|| serde_json::json!({"names": names, "on": on}))
     }
 
     /// What is asked runs while there is a method to switch to and this session is in front: nothing of a
     /// person who is away runs beside the next one's. (Without a list a check has turned it on.)
     pub fn typing_runs(&mut self) {
-        let is_wanted = !self.typing.is_unlearning && if self.typing.has_choice() { self.lock.is_in_front() && !self.typing.is_given_up } else { self.typing.is_on() };
-        let other = self.typing.on.filter(|on| self.typing.is_for != Some(*on));
+        let is_wanted = !self.typing.is_unlearning && if self.typing.first().is_some() { self.lock.is_in_front() && !self.typing.is_given_up } else { self.typing.is_on() };
+        let other = self.typing.on().filter(|on| self.typing.is_for != Some(*on));
         if !is_wanted || other.is_some_and(|other| !self.typing.goes_over(other)) {
             self.typing_stops(None);
         }
@@ -489,10 +659,12 @@ impl Comp {
     }
 
     /// What fcitx5 has learned is forgotten, as the person asks in Settings (shortcut_key.rs): it ends, what it
-    /// wrote is removed, and it starts anew with the same method. `done`, on a thread of its own: once nothing is left.
-    pub fn typing_unlearns(&mut self, done: impl FnOnce() + Send + 'static) {
-        // (The person's file asks until it is done, and what is asked meanwhile is one with it.)
-        if self.typing.is_unlearning {
+    /// wrote is removed, and it starts anew with the same method. `asked`: the file that asks, which does so once,
+    /// however often it is read before it is written anew. `done`, on a thread of its own: once nothing is left.
+    pub fn typing_unlearns(&mut self, asked: FileId, done: impl FnOnce() + Send + 'static) {
+        let is_known = self.typing.unlearned_for.replace(asked) == Some(asked);
+        // (What another file asks meanwhile is one with it.)
+        if is_known || self.typing.is_unlearning {
             return;
         }
         let (over, told) = channel::<()>();
@@ -518,8 +690,8 @@ impl Comp {
     }
 
     fn typing_starts(&mut self) {
-        let on = self.typing.on;
-        let Some(first) = on.or(self.typing.methods.first().copied()) else { return };
+        let on = self.typing.on();
+        let Some(first) = on.or(self.typing.first()) else { return };
         self.typing.starts += 1;
         self.typing.is_for = on;
         let started = if first.of_engine().is_none() {
@@ -546,7 +718,7 @@ impl Comp {
     /// The words to choose from, for whoever shows them: only while the field that they were typed for is the
     /// one in use, and none once it is a password's or the screen is locked.
     pub fn typing_offers(&self) -> Option<&Words> {
-        let words = Some(&self.typing.words).filter(|w| !w.rows.is_empty() && !self.lock.is_shut())?;
+        let words = Some(&self.typing.words).filter(|w| !w.rows.is_empty() && !self.input_is_taken())?;
         let field = self.text_field().filter(|f| f.number == self.typing.field)?;
         (!field.kind.is_secret && !self.question_has_keyboard()).then_some(words)
     }
@@ -680,7 +852,7 @@ impl Comp {
             }
             return;
         };
-        if self.typing.on == Some(Method::Pinyin) {
+        if self.typing.on() == Some(Method::Pinyin) {
             if !answer.finished.is_empty() {
                 self.typing_saves_soon();
             }
@@ -814,7 +986,10 @@ impl Comp {
         if self.typing.ends.len() >= ENDS {
             tracing::warn!("the typing method has ended {ENDS} times within {} s ({why}): it stays off", ENDS_WITHIN.as_secs());
             self.typing.is_given_up = true;
-            return self.typing_turns(None);
+            self.typing_stops(None);
+            // (A layout that is on has nothing to do with it.)
+            let layout = self.typing.way.take_if(|way| way.method().is_none());
+            return self.typing_is(layout);
         }
         tracing::warn!("the typing method has ended ({why}), and is started again");
         self.typing_starts();
@@ -859,9 +1034,9 @@ impl Comp {
         if !typing.has_choice() {
             return None;
         }
-        let mut methods = vec![serde_json::json!({"layout": self.layouts.code(), "name": self.layouts.name})];
-        methods.extend(typing.methods.iter().map(|m| serde_json::json!({"typing": m})));
-        let on = typing.on.and_then(|on| typing.methods.iter().position(|m| *m == on)).map_or(0, |at| at + 1);
+        let mut methods = vec![layout_told(self.layouts.own())];
+        methods.extend(typing.ways.iter().map(Way::told));
+        let on = typing.way.as_ref().and_then(|on| typing.ways.iter().position(|w| w == on)).map_or(0, |at| at + 1);
         Some(serde_json::json!({"methods": methods, "on": on, "plain": self.typing_plain()}))
     }
 
@@ -884,16 +1059,15 @@ impl Comp {
 
     /// The person chose one in the menu bar.
     pub fn typing_said(&mut self, say: Say) {
-        let to = match say.method {
-            Entry::Layout(_) => None,
-            Entry::Typing(method) => Some(method),
-        };
+        let is_own = matches!(&say.method, Entry::Layout(names) if *names == self.layouts.own().names);
+        let is_taken = self.input_is_taken();
         let typing = &mut self.typing;
-        if to.is_some_and(|to| !typing.methods.contains(&to)) || !typing.has_choice() || self.lock.is_shut() {
+        let to = typing.ways.iter().find(|w| w.is(&say.method)).cloned();
+        if to.is_none() && !is_own || !typing.has_choice() || is_taken {
             return;
         }
-        if to != typing.on {
-            typing.before = typing.on;
+        if to != typing.way {
+            typing.before = typing.way.clone();
         }
         typing.is_given_up = false;
         self.typing_is(to);
@@ -944,9 +1118,9 @@ mod tests {
 
     #[test]
     fn a_switch_goes_back_and_with_control_held_through_the_list() {
-        let (korean, small) = (Some(Method::Korean), Some(Method::Small));
-        let all = [Method::Korean, Method::Small];
-        for (methods, on, before, on_and_on, to) in [
+        let all = [Way::Typing(Method::Korean), Way::Layout(Arc::default())];
+        let (korean, small) = (Some(&all[0]), Some(&all[1]));
+        for (ways, on, before, on_and_on, to) in [
             // One method: there and back, however it is pressed.
             (&all[..1], None, None, false, korean),
             (&all[..1], korean, None, false, None),
@@ -962,15 +1136,17 @@ mod tests {
             (&all[..1], korean, small, false, None),
             (&all[..1], None, small, false, korean),
         ] {
-            assert_eq!(switched(methods, on, before, on_and_on), to, "{methods:?} {on:?} {before:?} {on_and_on}");
+            assert_eq!(switched(ways, on, before, on_and_on), to, "{ways:?} {on:?} {before:?} {on_and_on}");
         }
     }
 
     #[test]
     fn the_bar_chooses_an_entry_of_the_list() {
         let said = |line: &str| serde_json::from_str::<Say>(line).ok().map(|say| say.method);
-        assert_eq!(said(r#"{"method":{"typing":"korean"}}"#), Some(Entry::Typing(Method::Korean)));
-        assert_eq!(said(r#"{"method":{"layout":"us"}}"#), Some(Entry::Layout("us".into())));
+        assert_eq!(said(r#"{"method":{"typing":"korean"}}"#), Some(Entry::Typing { typing: Method::Korean }));
+        let names = |layout: &str, variant: &str| Some(Entry::Layout(Names { layout: layout.into(), variant: variant.into() }));
+        assert_eq!(said(r#"{"method":{"layout":"us"}}"#), names("us", ""));
+        assert_eq!(said(r#"{"method":{"layout":"ch","variant":"fr"}}"#), names("ch", "fr"));
         for other in [r#"{"method":"korean"}"#, r#"{"method":{"typing":"other"}}"#, r#"{"method":{}}"#, r#"{"method":{"layout":"us"},"more":1}"#] {
             assert_eq!(said(other), None, "{other}");
         }

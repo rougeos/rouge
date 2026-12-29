@@ -1,12 +1,11 @@
 ---
 id: T2495
 title: Notifications: the last banner leaves with its whole card
-status: in-progress
+status: done
 owner: t1118-zoom
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:47Z
-blocked: Done; waits for the landing of the desktop's 68th build alone.
+updated: 2026-12-29T03:19Z
 parent: T203
 ---
 
@@ -43,3 +42,9 @@ The owner asked for that exit's blur on 2026-12-26 (T203). Found on 2026-12-28 i
 - 2026-12-29T01:32Z Done, word given for the 68th: kit/t2495-last-banner 53c97a676f.
   - Every new line of the check was seen to fail: the whole card (6 of 6 red without the repair), the shorter surface and the press where a card leaves (a fault for each, gh-52424949505, arm64).
 - 2026-12-29T01:47Z blocked: Done; waits for the landing of the desktop's 68th build alone.
+- 2026-12-29T03:19Z done
+
+## Result
+
+The last banner leaves with its whole card.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

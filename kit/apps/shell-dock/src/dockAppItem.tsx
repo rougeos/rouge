@@ -38,6 +38,7 @@ interface DockAppItemProps {
   readonly onAsk: () => void;
   /** One of its windows, by its number. */
   readonly onBring: (window: number) => void;
+  readonly onMove: () => void;
   readonly onKeep: (isKept: boolean) => void;
   readonly onDismiss: () => void;
   readonly onForceQuit: () => void;
@@ -88,7 +89,7 @@ const FaultText = tiwi.text`
 //
 
 export const DockAppItem: FC<DockAppItemProps> = props => {
-  const { app, start, metrics, testID, onPress, onAsk, onBring, onKeep, onDismiss, onForceQuit } = props;
+  const { app, start, metrics, testID, onPress, onAsk, onBring, onMove, onKeep, onDismiss, onForceQuit } = props;
   const { condition } = app;
   const isStarting = condition === "starting";
   const [isSaid, setIsSaid] = useState(false);
@@ -111,6 +112,8 @@ export const DockAppItem: FC<DockAppItemProps> = props => {
   const pick = (value: string) => {
     if (value.startsWith(WINDOW_VALUE)) {
       onBring(Number(value.slice(WINDOW_VALUE.length)));
+    } else if (value === "move") {
+      onMove();
     } else if (value === "open") {
       onPress();
     } else if (value === "keep") {

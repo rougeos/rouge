@@ -12,9 +12,11 @@
 # notifications of apps, which the desktop fetches at its socket. No .portal file
 # lists it, so no app can reach it yet.
 #
-# With it, rouge-gtk-style (T761, desktop/portal/docs/gtk-style.md): once at
-# the session's start it raises the text of GTK apps in the account's two
-# style files, and leaves the compositor the switch by which it scales them.
+# With it, rouge-gtk-style (T761, desktop/portal/docs/gtk-style.md): at the
+# session's start it raises the text of GTK apps in the account's two style
+# files, and leaves the compositor the switch by which it scales them. It runs
+# again when the person changes how the system looks, for our colors in the
+# apps built on libadwaita, which are off until they ask for them (T482).
 # On as shipped; `off` in its unit's ExecStart= turns it off.
 #
 # TEST/dev image only (oci/test/stack.bst); os/files/product-absent keeps it
@@ -24,7 +26,8 @@
 # - rouge-portal.service, a user unit, with the link that starts it with the
 #   graphical session (os/docs/service.md, "The per-user unit"; no preset
 #   line, as for every service's unit).
-# - rouge-portal-gtk-style.service, the same way.
+# - rouge-portal-gtk-style.service, the same way, and the .path that starts it
+#   again.
 # - rouge-portal-notices.service and .socket: the link starts the socket alone
 #   with the session; the bus or the socket starts the service.
 # - the session bus's files for the two names, each of which starts its unit
@@ -52,7 +55,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: a9c965b0422a0284e0ef98885ebad8d110f6de03
+  ref: 74d797e860d0b53aa476fece59344bebe2e9fcc2
 - kind: cargo-vendor
   manifest: desktop/portal/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
@@ -98,10 +101,11 @@ config:
   - cargo test --release --frozen --offline --manifest-path desktop/portal/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" desktop/portal/target/release/rouge-portal desktop/portal/target/release/rouge-gtk-style desktop/portal/target/release/rouge-portal-notices
-  - install -Dm644 -t "%{install-root}%{userunitdir}" desktop/portal/units/rouge-portal.service desktop/portal/units/rouge-portal-gtk-style.service desktop/portal/units/rouge-portal-notices.service desktop/portal/units/rouge-portal-notices.socket
+  - install -Dm644 -t "%{install-root}%{userunitdir}" desktop/portal/units/rouge-portal.service desktop/portal/units/rouge-portal-gtk-style.service desktop/portal/units/rouge-portal-gtk-style.path desktop/portal/units/rouge-portal-notices.service desktop/portal/units/rouge-portal-notices.socket
   - install -d "%{install-root}%{userunitdir}/graphical-session.target.wants"
   - ln -s ../rouge-portal.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal.service"
   - ln -s ../rouge-portal-gtk-style.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-gtk-style.service"
+  - ln -s ../rouge-portal-gtk-style.path "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-gtk-style.path"
   - ln -s ../rouge-portal-notices.socket "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-notices.socket"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge.service desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge-notices.service
   - install -Dm644 -t "%{install-root}%{portaldir}/portals" desktop/portal/units/rouge.portal

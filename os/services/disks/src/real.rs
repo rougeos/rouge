@@ -2,7 +2,9 @@
 //! The computer: udisks and the login service (bus.rs), the kernel (device.rs)
 //! and the files (file.rs), as the rules ask for them.
 
+use std::collections::BTreeSet;
 use std::fs::File;
+use std::os::unix::fs::FileExt;
 use std::rc::Rc;
 
 use rouge_peer::log;
@@ -10,25 +12,34 @@ use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
+use crate::asleep::{self, Sleep};
 use crate::base::{Base, Disk, Fault, NotOut, People, Still, Volume};
 use crate::bus::{self, Bus};
 use crate::device::{self, Device};
 use crate::file::{Files, since_start};
 use crate::messages::State;
 use crate::records::{Count, Records};
+use crate::views::{self, View};
 
 pub struct Real {
     bus: Bus,
     device: Device,
     files: Files,
     changed: Rc<Notify>,
+    /// This start of the computer.
+    boot: String,
 }
 
 impl Real {
-    pub async fn new(files: Files) -> Result<Real, String> {
+    pub async fn new(files: Files, boot: String) -> Result<Real, String> {
         let changed = Rc::new(Notify::new());
-        Ok(Real { bus: Bus::new(changed.clone()).await?, device: Device::real(), files, changed })
+        Ok(Real { bus: Bus::new(changed.clone()).await?, device: Device::real(), files, changed, boot })
     }
+}
+
+/// On a thread of its own.
+async fn apart(ask: impl FnOnce() -> Result<(), Fault> + Send + 'static) -> Result<(), Fault> {
+    spawn_blocking(ask).await.unwrap_or_else(|e| Err(Fault::Lost(e.to_string())))
 }
 
 impl Base for Real {
@@ -70,6 +81,14 @@ impl Base for Real {
         self.device.seq(device)
     }
 
+    async fn sleep(&self, disk: &Disk) -> Sleep {
+        // (One that is open for writing was found awake.)
+        let is_to_look = |v: &&Volume| v.is_ntfs() && v.mounts.iter().all(|m| m.is_read_only);
+        let of: Vec<String> = disk.volumes.iter().filter(is_to_look).filter_map(|v| Some(v.path.rsplit('/').next()?.to_owned())).collect();
+        let look = |device: &String| device::reader(device).map_or(Sleep::NotKnown, |file| asleep::look(&|at, into| file.read_exact_at(into, at)));
+        spawn_blocking(move || of.iter().map(look).max()).await.ok().flatten().unwrap_or(Sleep::NotKnown)
+    }
+
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault> {
         self.bus.look_again(&volume.path).await
     }
@@ -78,8 +97,25 @@ impl Base for Real {
         self.bus.open(&volume.path, person, is_read_only).await
     }
 
-    async fn close(&self, volume: &Volume) -> Result<(), Fault> {
-        self.bus.close(&volume.path).await
+    async fn view(&self, disk: &Disk, volume: &Volume, person: &str, number: u64) -> Result<String, Fault> {
+        let view = View { person: person.to_owned(), seq: disk.seq, place: volume.place, number };
+        let folder = format!("/run/media/{person}/{}-{}-p{}-v{number}", self.boot, disk.seq, volume.place);
+        apart(move || view.make()).await.map(|()| folder)
+    }
+
+    async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault> {
+        match view {
+            None => self.bus.close(&volume.path).await,
+            // Never udisks: it knows of none, and would close one for want of its own.
+            Some(folder) => match View::of(folder) {
+                Some(view) => apart(move || view.take_away()).await,
+                None => Err(Fault::Refused("that is no view".into())),
+            },
+        }
+    }
+
+    async fn clear(&self, listed: &BTreeSet<u64>) -> bool {
+        views::clear(&self.device, listed, async |view: View| apart(move || view.take_away()).await).await
     }
 
     async fn switch_off(&self, switch: &str) -> Result<(), Fault> {

@@ -150,7 +150,7 @@ fn resize(bytes: Option<&str>) -> i32 {
     }
     match ioctl(&format!("1:{size}")) {
         Ok(0) => DONE,
-        Ok(n) => ends(NOT_STARTED, &format!("an exclusive operation is under way on the folder's file system ({n})")),
+        Ok(n) => ends(NOT_STARTED, &format!("an exclusive operation {} ({n})", crate::space::UNDER_WAY)),
         Err(e) if e.raw_os_error() == Some(libc::ECANCELED) => CANCELLED,
         Err(e) if e.raw_os_error() == Some(libc::ENOSPC) => ends(NO_ROOM, &e.to_string()),
         Err(e) => ends(FAILED, &format!("unable to resize: {e}")),

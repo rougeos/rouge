@@ -2,7 +2,7 @@
 // its own at both sizes, on the folder's grid, and its sign is told from the paper.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contrast } from "../src/accent-ink.ts";
+import { contrast } from "../src/contrast.ts";
 import { drawnIcons } from "../src/drawn-icons.ts";
 
 const KINDS = ["file", "text", "pdf", "image", "video", "audio", "sheet", "slides", "code", "archive"];

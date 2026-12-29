@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T12:46Z
+updated: 2026-12-29T03:16Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T109
@@ -129,3 +129,5 @@ Menu bar over full screen: build it this way?
   - Checked on a hosted runner: gh-52286745045 passed, 71 of 71, on the same change applied to current main (kit/t1639-trial, 053eaf479; a trial, not a check). Pictures of the film and the game with the key looked at.
 - 2026-12-28T12:46Z Handoff: nothing open but the owner's answer to iteration 4. Branch kit/t1639-bar-crops at 161bb6a08.
   - Left on a yes: the decision record, then the compositor plan to the Kit coordinator before any build.
+- 2026-12-29T03:16Z For the owner, beside the question that is open here: rounded corners over a full screen app mean that the desktop draws every picture of it. So a game's pictures can then never go straight to the screen, which game mode asks for (T1961, item 3). The thread said only that it costs a little battery.
+  - The coordinator's lean: corners in full screen as asked for, but none while game mode is on.

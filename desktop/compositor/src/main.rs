@@ -10,6 +10,7 @@
 mod accents;
 mod accounts_line;
 mod activation;
+mod administrator;
 mod alive;
 mod app_menus;
 mod app_scale;
@@ -48,6 +49,7 @@ mod entering;
 mod entries;
 mod feed;
 mod finished;
+mod first_click;
 mod foreign;
 mod frames;
 mod glide;
@@ -64,16 +66,20 @@ mod kept_room;
 mod launched;
 mod launcher;
 mod letters;
+mod lines;
 mod menu_key;
 mod minimize;
+mod numbers;
 mod pictures;
 mod light;
 mod layout;
 mod leave;
+mod leave_service;
 mod login;
 mod meet;
 mod mode;
 mod grabs;
+mod dock_move;
 mod painter;
 mod questions;
 mod opening;
@@ -91,6 +97,7 @@ mod sandbox;
 mod scale;
 mod pace;
 mod pasted;
+mod paused;
 mod schedule;
 mod speed;
 mod spring;
@@ -108,10 +115,12 @@ mod carried;
 mod fill;
 mod leaving;
 mod lock;
+mod lock_move;
 mod lock_program;
 mod align;
 mod material;
 mod shape;
+mod shares;
 mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
@@ -126,17 +135,24 @@ mod text_input;
 mod typing;
 mod test_hooks;
 mod small_method;
+mod to_dock;
 mod toolkit;
+mod top_edge;
 mod touchpad;
 mod translate;
 mod unseen;
 mod unused;
 mod udev;
 mod waiting;
+mod waiting_key;
 mod wallpaper;
+mod way;
 mod word_list;
 
-use std::{path::PathBuf, time::Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     output::Mode,
@@ -277,10 +293,13 @@ fn parse_args() -> Args {
     a
 }
 
+/// How long the apps' requests are read in one turn of the loop: a frame has 16 ms, or 6.
+const CLIENTS_TURN: Duration = Duration::from_millis(4);
+
 /// The libraries' modules that handle keys (`log_to`).
 const KEY_MODULES: [&str; 3] = ["smithay::input::keyboard", "smithay::wayland::seat::keyboard", "xkbcommon"];
 
-/// The log, on stderr. What is in it is what `asked` says
+/// The log, on stderr (lines.rs). What is in it is what `asked` says
 /// (`ROUGE_COMPOSITOR_LOG`), or our own lines and the libraries' warnings where
 /// that is not set or cannot be read. But the modules that handle keys write
 /// nothing below a warning, whatever it says: that is a filter of its own, and a
@@ -292,7 +311,7 @@ fn log_to(asked: Option<&str>) -> impl tracing::Subscriber + Send + Sync + use<>
         let is_in = |module: &&str| line.target().strip_prefix(*module).is_some_and(|rest| rest.is_empty() || rest.starts_with("::"));
         *line.level() <= tracing::Level::WARN || !KEY_MODULES.iter().any(is_in)
     });
-    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_ansi(false))
+    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(|| lines::Lines).with_ansi(false))
 }
 
 fn main() {
@@ -493,10 +512,24 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     };
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
-            // SAFETY: the display is not dropped while the loop runs.
-            if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
-                tracing::warn!("dispatching clients: {e}");
+            // Each app has its turn (T109; crates/wayland-backend): one is read, then the next. What is
+            // left after `CLIENTS_TURN` waits until input, drawing and all else had theirs.
+            let until = Instant::now() + CLIENTS_TURN;
+            loop {
+                // SAFETY: the display is not dropped while the loop runs.
+                match unsafe { display.get_mut().dispatch_clients(state) } {
+                    Ok(0) => break,
+                    Ok(_) if Instant::now() < until => {}
+                    Ok(_) => break,
+                    Err(e) => {
+                        tracing::warn!("dispatching clients: {e}");
+                        break;
+                    }
+                }
             }
+            state.look_at_all();
+            state.weigh();
+            // After these: what one that they ended was holding goes in this turn too.
             state.clients_left();
             Ok(PostAction::Continue)
         })
@@ -546,6 +579,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if state.test_input {
         state.test_fault = test_hooks::var(Hook::Fault);
         state.held.no_wake = test_hooks::is_one(Hook::HeldNoWake);
+        state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).map(Into::into);
         if let Some(ms) = test_hooks::parsed(Hook::PingMs) {
             state.ping_delay = std::time::Duration::from_millis(ms);
         }
@@ -579,6 +613,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::LauncherMs) {
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
+        }
+        // How long a first click's release waits (first_click.rs, WAIT), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::FirstClickMs) {
+            state.first_click.wait = std::time::Duration::from_millis(ms);
         }
         // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
         if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
@@ -649,6 +687,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         Some(socket) if state.lock.is_greeter => state.greet_start(socket),
         Some(socket) => state.check_start(socket),
         None => {}
+    }
+    let leaves = if args.headless { test_hooks::var_os(Hook::Leave).map(PathBuf::from) } else { Some(leave_service::SOCKET.into()) };
+    if let Some(socket) = leaves.filter(|_| state.lock.is_greeter)
+        && let Err(e) = state.accounts_start(leave_service::LEAVE, socket)
+    {
+        tracing::warn!("the sign-in screen cannot restart the computer or shut it down: {e}");
     }
     state.lock_field();
     if state.is_in_front() {
@@ -725,6 +769,20 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         tracing::warn!("the wallpaper's choice is not followed: {e}");
     }
+    // Light or dark, for the bar of a window whose app is not known to be either yet (top_edge.rs).
+    if !state.lock.is_greeter
+        && let Err(e) = top_edge::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait)
+    {
+        tracing::warn!("the choice of light or dark is not followed: {e}");
+    }
+    // Which of the person's apps are paused as memory runs out (paused.rs).
+    let guard = test_hooks::var_os(Hook::Memory).filter(|_| state.test_input).map(PathBuf::from);
+    if let Some(guard) = guard.or_else(|| (is_session && !is_nobodys).then(|| paused::SOCKET.into())) {
+        paused::start(&mut state, guard);
+    }
+    if let Some(ms) = test_hooks::parsed(Hook::MemoryLookMs).filter(|_| state.test_input) {
+        state.paused.look = std::time::Duration::from_millis(ms);
+    }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
     if let Err(e) = unused::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, second) {
@@ -744,7 +802,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let status = if is_greeter {
             "the sign-in screen".into()
         } else {
-            session::export_environment(&socket_name, session.as_deref())?;
+            match session::export_environment(&socket_name, session.as_deref()) {
+                // The stick that installs has no service manager for its one user: nothing but the
+                // setup's program runs there, and we start that ourselves (T2512).
+                Err(e) if is_setup => tracing::warn!("the setup goes on with no service manager of its own: {e}"),
+                told => told?,
+            }
             format!("listening on {socket_name}")
         };
         shell::wait_ready(&mut state, status, start);
@@ -787,6 +850,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.early_turn();
                 state.between_turn();
                 state.switcher_row_turn();
+                state.launcher_turn();
                 state.word_list_turn();
                 state.menu_takes_pointer_back();
                 state.keyboard_follow();
@@ -799,6 +863,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.behind_look();
                 state.alive_turn();
                 let _ = state.dh.flush_clients();
+                state.clients_cut_off();
             })
             .map_err(|e| e.to_string())
     };

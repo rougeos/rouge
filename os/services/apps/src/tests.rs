@@ -236,7 +236,7 @@ fn account(address: &str) -> Apps {
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     order(&folders, "");
     let rules = rules(&dir);
-    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), account: dir, image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
+    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), person: root().join("none"), account: dir, image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
 }
 
 /// The image's order of the sources, which has to be there: its lines.
@@ -673,6 +673,15 @@ fn who_an_app_is_from() {
     assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, Some("example.org".into())));
     assert_eq!(about(&apps, EDITOR), ("The Editor".into(), true, shop.clone(), Maker::NotConfirmed, None));
     assert_eq!(apps.about("org.example.Lost").err(), Some(Reason::UnknownApp));
+    // Why it wants something, of its own files and in the person's language.
+    let file = apps.account.join(format!("app/{EDITOR}/current/active/metadata"));
+    let said = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, format!("{said}\n[X-Rouge-Permissions]\nmicrophone=To talk\nmicrophone[fr]=Pour parler\n")).unwrap();
+    let person = fresh("person").join("row");
+    std::fs::write(&person, r#"{"version":1,"accounts":[{"own":true,"display_name":"Ann","language":"fr_CH.UTF-8"}]}"#).unwrap();
+    let hers = Apps { person, ..apps.clone() };
+    assert_eq!(hers.about(EDITOR).unwrap().reasons, [crate::reasons::Why { word: "microphone".into(), text: "Pour parler".into() }]);
+    assert_eq!(hers.about("org.example.Sure").unwrap().reasons, []);
 
     // The image confirms all of one source's apps, by the source's name. What
     // the app says of itself adds nothing, not even whose it is.
@@ -2183,6 +2192,44 @@ flatpak build-export --runtime --files=files repo org.example.Next 1; app org.ex
     apps.image = image;
     let (parts, asks) = soon(&apps, &asked(&apps, EDITOR));
     assert_eq!((parts.unwrap().iter().map(|p| p.piece.contains("/org.example.Editor/")).collect::<Vec<_>>(), asks.len()), (vec![true], 0));
+}
+
+// The runtime is in a later source than one that never answers (T1987).
+#[test]
+fn a_silent_source_is_passed_over_for_one_that_has_the_runtime() {
+    let source = copied();
+    sh(&source, "for r in $(ostree --repo=repo refs | grep ^runtime/); do ostree --repo=repo refs --delete $r; done");
+    publish(&source.join("repo"), "true");
+    let (own, others) = (serve(source.join("repo")), serve(base().join("repo")));
+    let with = |sources: &[(&str, &str)]| {
+        let apps = account(&format!("{own}/ok"));
+        sources.iter().for_each(|(name, how)| add_source(&apps, name, &format!("{others}/{how}")));
+        apps
+    };
+    let look = |apps: Apps, limit| {
+        let message = r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#;
+        call(&service(apps, limit, limit), message).remove(0)
+    };
+
+    // Asked first by its name, and waited for a few seconds only.
+    let apps = with(&[("down", "hang"), ("good", "ok")]);
+    let (answer, took) = look(apps.clone(), 20_000);
+    assert_eq!((&answer["parameters"]["can"], took < Duration::from_secs(12)), (&json!("yes"), true), "{answer} {took:?}");
+    let commit = std::fs::read_to_string(source.join(format!("repo/refs/heads/app/{EDITOR}/{}/stable", arch()))).unwrap();
+    let install = Ask::Install { id: EDITOR.into(), source: SOURCE.into(), commit: commit.trim().into() };
+    let fresh_account = with(&[("down", "hang"), ("good", "ok")]);
+    let (parts, asks) = soon(&fresh_account, &install);
+    let from: BTreeSet<(bool, String)> = parts.unwrap().into_iter().map(|p| (p.piece.starts_with("app/"), p.source)).collect();
+    assert_eq!((from, asks), ([(true, SOURCE.into()), (false, "good".into())].into(), vec!["down".to_string(), "good".into(), "".into()]));
+
+    // When no other has it, the silent one may have had it: it is waited for
+    // as long as the call has, and the answer says so, not that there is none.
+    for sources in [&[("down", "hang")][..], &[("down", "hang"), ("good", "broken")][..]] {
+        let (answer, took) = look(with(sources), 8_000);
+        let error = answer["error"].as_str().unwrap_or_default();
+        assert!(["com.rougeos.Apps.SourceDown", "com.rougeos.Apps.Offline"].contains(&error), "{answer}");
+        assert!(took >= Duration::from_secs(8), "{took:?}");
+    }
 }
 
 // Flatpak looks for a runtime that is gone also when the app has nothing new.
@@ -4324,4 +4371,181 @@ fn two_apps_share_an_engine() {
 fn change_and_restart(apps: &Apps, ask: &Ask) {
     let parts = pull(apps, ask).unwrap();
     assert_eq!(halves::place(apps, &fresh("home"), &parts), Ok(Word::Placed { changed: true, restart: true }));
+}
+
+// --- The step at sign-in (sweep.rs; T515, D403) ------------------------------
+
+// The ids are not com.rougeos's: our Flatpak installs those in the image's
+// installation only, and these tests run on it.
+const JUNE: &str = "2026-06-01T00:00:00Z";
+const MAY: &str = "2026-05-01T00:00:00Z";
+const JULY: &str = "2026-07-01T00:00:00Z";
+/// What a build that was given no time has.
+const NONE: &str = "2011-11-11T11:11:11Z";
+
+/// An installation with these pieces, each `KIND ID BRANCH DATE WORDS`.
+fn installation(what: &str, pieces: &[(&str, &str, &str, &str, &str)]) -> PathBuf {
+    let (dir, arch) = (fresh(what), arch());
+    let mut script = String::from("ostree --repo=source init --mode=archive\n");
+    for (kind, id, branch, date, words) in pieces {
+        let (metadata, flag) = match *kind {
+            "app" => (format!("[Application]\\nname={id}\\nruntime=org.example.Platform/{arch}/1\\n"), ""),
+            _ => (format!("[Runtime]\\nname={id}\\n"), "--runtime"),
+        };
+        script += &format!(
+            "rm -rf piece; mkdir -p piece/files piece/export\nprintf '{metadata}' > piece/metadata\necho '{words}' > piece/files/words\nflatpak build-export {flag} --files=files --timestamp={date} --subject=x --no-update-summary source piece {branch}\n"
+        );
+    }
+    script += "flatpak build-update-repo source\nflatpak remote-add --user --no-gpg-verify source \"file://$PWD/source\"\n";
+    for (kind, id, branch, ..) in pieces {
+        script += &format!("flatpak install --user -y --noninteractive --no-deps --no-related source {kind}/{id}/{arch}/{branch}\n");
+    }
+    sh(&dir, &script);
+    dir
+}
+
+fn kept_list(dir: &Path) -> PathBuf {
+    let file = dir.join("reserved-ids");
+    std::fs::write(&file, "rouge-reserved-ids 1\norg.example.kept\n").unwrap();
+    file
+}
+
+/// The step, with a trigger of the test's own: it notes that it was run. The
+/// image's are not there in the element's build.
+fn sweep(apps: &Apps) -> Vec<crate::flatpak::Piece> {
+    let triggers = fresh("triggers");
+    let note = triggers.join("note.trigger");
+    std::fs::write(&note, "#!/bin/sh\necho run > \"$1/triggered\"\n").unwrap();
+    std::fs::set_permissions(&note, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    crate::sweep::sweep(apps, &triggers)
+}
+
+fn has(dir: &Path, kind: &str, id: &str, branch: &str) -> bool {
+    dir.join(kind).join(id).join(arch()).join(branch).join("active/files").exists()
+}
+
+#[test]
+fn what_is_not_newer() {
+    let build = |commit: &str, date| crate::flatpak::Build { commit: commit.into(), date, version: None };
+    let not_newer = |a: (&str, u64), i: (&str, u64)| crate::sweep::is_not_newer(&build(a.0, a.1), &build(i.0, i.1));
+    let fixed = 1_321_009_871;
+    for (account, image, is, what) in [
+        (("a", 5), ("a", 5), true, "the same build"),
+        (("a", fixed), ("a", fixed), true, "the same build, with no time"),
+        (("a", 4), ("b", 5), true, "older"),
+        (("a", 5), ("b", 5), true, "the same time, another build: a change of our packaging alone"),
+        (("a", 6), ("b", 5), false, "newer"),
+        (("a", 4), ("b", fixed), false, "the image's build has no time"),
+        (("a", fixed), ("b", 5), false, "the account's build has no time"),
+        (("a", fixed), ("b", fixed), false, "neither has one"),
+        (("a", 0), ("b", 5), false, "no time recorded"),
+    ] {
+        assert_eq!(not_newer(account, image), is, "{what}");
+    }
+}
+
+#[test]
+fn an_older_copy_goes_at_sign_in_and_everything_else_stays() {
+    const KIT: &str = "org.example.kept.Kit";
+    let image = installation(
+        "image",
+        &[
+            ("app", "org.example.kept.Old", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Same", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Repacked", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Newer", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Undated", "stable", NONE, "image"),
+            ("app", "org.example.kept.Branch", "stable", JUNE, "image"),
+            ("app", "org.example.Theirs", "stable", JUNE, "image"),
+            ("runtime", KIT, "1", JUNE, "image"),
+            ("runtime", "org.example.Platform", "1", JUNE, "image"),
+        ],
+    );
+    let account = installation(
+        "account",
+        &[
+            ("app", "org.example.kept.Old", "stable", MAY, "account"),
+            ("app", "org.example.kept.Same", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Repacked", "stable", JUNE, "account"),
+            ("app", "org.example.kept.Newer", "stable", JULY, "account"),
+            ("app", "org.example.kept.Undated", "stable", MAY, "account"),
+            ("app", "org.example.kept.Branch", "beta", MAY, "account"),
+            ("app", "org.example.kept.OnlyHere", "stable", MAY, "account"),
+            ("app", "org.example.Theirs", "stable", MAY, "account"),
+            ("runtime", KIT, "1", MAY, "account"),
+            ("runtime", "org.example.Platform", "1", MAY, "account"),
+        ],
+    );
+    // What the person gave, and what the app keeps: beside the installation,
+    // where the step is not asked to look, and in it.
+    sh(&account, "flatpak override --user --filesystem=/tmp org.example.kept.Old\nmkdir -p apps/org.example.kept.Old; echo mine > apps/org.example.kept.Old/kept");
+    let apps = Apps { account: account.clone(), image, reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
+    // What the store last heard from a source.
+    let heard = account.join("repo/tmp/cache/summaries/source-x.sub");
+    std::fs::create_dir_all(heard.parent().unwrap()).unwrap();
+    std::fs::write(&heard, "x").unwrap();
+    let commit = crate::flatpak::Build::read(&account.join("app/org.example.kept.Old").join(arch()).join("stable/active")).unwrap().commit;
+    let object = account.join("repo/objects").join(&commit[..2]).join(format!("{}.commit", &commit[2..]));
+    assert!(object.exists());
+    let mut gone: Vec<String> = sweep(&apps).iter().map(|p| p.id.clone()).collect();
+    gone.sort();
+    assert_eq!(gone, ["org.example.kept.Old", KIT, "org.example.kept.Repacked", "org.example.kept.Same"].map(String::from).into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>());
+    for id in ["org.example.kept.Old", "org.example.kept.Same", "org.example.kept.Repacked"] {
+        assert!(!has(&account, "app", id, "stable"), "{id}");
+    }
+    assert!(!has(&account, "runtime", KIT, "1"));
+    for (kind, id, branch) in [("app", "org.example.kept.Newer", "stable"), ("app", "org.example.kept.Undated", "stable"), ("app", "org.example.kept.Branch", "beta"), ("app", "org.example.kept.OnlyHere", "stable"), ("app", "org.example.Theirs", "stable"), ("runtime", "org.example.Platform", "1")] {
+        assert!(has(&account, kind, id, branch), "{id} stays");
+    }
+    assert!(std::fs::read_to_string(account.join("overrides/org.example.kept.Old")).unwrap().contains("/tmp"));
+    assert_eq!(std::fs::read_to_string(account.join("apps/org.example.kept.Old/kept")).unwrap(), "mine\n");
+    assert!(!object.exists(), "the removed build takes no room");
+    assert!(heard.exists(), "what a source said stays");
+    assert!(!account.join(crate::sweep::MARK).exists());
+    assert!(sweep(&apps).is_empty(), "a second time there is nothing");
+}
+
+#[test]
+fn a_platform_that_is_left_unused_stays() {
+    let image = installation("image", &[("app", "org.example.kept.Old", "stable", JUNE, "y")]);
+    // Out of support, so Flatpak would take it along with its last app.
+    let account = installation("account", &[("runtime", "org.example.Platform", "1", MAY, "x"), ("app", "org.example.kept.Old", "stable", MAY, "x")]);
+    sh(&account, "flatpak build-commit-from --end-of-life=gone --no-update-summary --force --src-repo=source --src-ref=runtime/org.example.Platform/$(flatpak --default-arch)/1 source runtime/org.example.Platform/$(flatpak --default-arch)/1\nflatpak build-update-repo source\nflatpak update --user -y --noninteractive --no-deps --no-related runtime/org.example.Platform\n# Not asked for by its name, as one that came with its app.\nflatpak pin --user --remove runtime/org.example.Platform/$(flatpak --default-arch)/1");
+    let apps = Apps { account: account.clone(), image, reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
+    assert_eq!(sweep(&apps).len(), 1);
+    assert!(!has(&account, "app", "org.example.kept.Old", "stable"));
+    assert!(has(&account, "runtime", "org.example.Platform", "1"));
+}
+
+#[test]
+fn what_cannot_be_read_stays_and_the_mark_is_minded() {
+    let image = installation("image", &[("app", "org.example.kept.Old", "stable", JUNE, "y")]);
+    let account = installation("account", &[("app", "org.example.kept.Old", "stable", MAY, "x")]);
+    let apps = Apps { account: account.clone(), image: image.clone(), reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
+    // Without the list, or with an image whose record is broken, nothing goes.
+    let no_list = Apps { reserved: account.join("none"), ..apps.clone() };
+    assert!(sweep(&no_list).is_empty());
+    let deploy = image.join("app/org.example.kept.Old").join(arch()).join("stable/active/deploy");
+    let record = std::fs::read(&deploy).unwrap();
+    std::fs::write(&deploy, "broken").unwrap();
+    assert!(sweep(&apps).is_empty());
+    assert!(has(&account, "app", "org.example.kept.Old", "stable"));
+    std::fs::write(&deploy, record).unwrap();
+    // A link in the mark's place is not followed, and nothing goes.
+    let mark = account.join(crate::sweep::MARK);
+    std::fs::write(account.join("other"), "kept").unwrap();
+    std::os::unix::fs::symlink("other", &mark).unwrap();
+    assert!(sweep(&apps).is_empty());
+    assert!(has(&account, "app", "org.example.kept.Old", "stable"));
+    assert_eq!(std::fs::read_to_string(account.join("other")).unwrap(), "kept");
+    std::fs::remove_file(&mark).unwrap();
+    assert_eq!(sweep(&apps).len(), 1);
+    // As a run that was cut before the triggers leaves it: nothing to remove,
+    // and the mark.
+    let note = account.join("triggered");
+    std::fs::remove_file(&note).unwrap();
+    std::fs::write(&mark, "").unwrap();
+    assert!(sweep(&apps).is_empty());
+    assert!(note.exists(), "the triggers are run");
+    assert!(!mark.exists());
 }

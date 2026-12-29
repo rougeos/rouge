@@ -437,7 +437,8 @@ pub(crate) mod tests {
     }
 
     /// first-account.jsonl, every line this socket can say, which the setup
-    /// program's tests read too: its requests or its answers, by name.
+    /// program's tests read too: its requests or its answers, by name. `lock-` is the
+    /// lock's, which says what a sign-in does (check.rs).
     pub(crate) fn lines(side: &str) -> Vec<(String, Value)> {
         include_str!("../first-account.jsonl").lines().filter_map(|l| {
             let row: Value = serde_json::from_str(l).unwrap();
@@ -482,7 +483,7 @@ pub(crate) mod tests {
             let (after, _) = hold(Then::Says("{\"op\":\"confirm\"}\n"), confirms);
             out.push(serde_json::from_str(after.trim()).unwrap());
         }
-        let file = lines("answer").into_iter().filter(|(name, _)| !name.starts_with("signin-")).map(|(_, v)| v);
+        let file = lines("answer").into_iter().filter(|(name, _)| !name.starts_with("signin-") && !name.starts_with("lock-")).map(|(_, v)| v);
         assert_eq!(sorted(out), sorted(file));
     }
 

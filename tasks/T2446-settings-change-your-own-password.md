@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T22:57Z
-blocked: Waiting for OS T2447 on a test image with Kit 66. Check the running Settings page and sign out and back in with the disposable account.
+updated: 2026-12-29T05:24Z
+blocked: Waiting for OS T2447 to verify the installed Settings page, sign-out and sign-in with a disposable account on image 23.
 parent: T498
 ---
 
@@ -87,3 +87,5 @@ Only change your own password. Adding people, replacing a recovery key and switc
 - 2026-12-28T22:52Z blocked: Waiting for OS T2447 on a test image with Kit 66. Check the running Settings page and sign out and back in with the disposable account.
 - 2026-12-28T22:57Z OS confirmed the disposable account check in T2447 for image 23, the first with desktop 66. The installed sign-in result is still outstanding.
   - Combined Kit run 52393886715 passed unit tests but failed the screen-reader sequence on both architectures. Desktop run 52393956948 passed all eight parts on each. Verified the T2431 test fix on main and read trials 52396877366 and 52396886453. Both repeated the affected sequence twice with 164 passes and no failures or unjudged results each time.
+- 2026-12-29T05:24Z Image 23 reached main at 145881156f with desktop 67 and the T2447 test. OS still has the installed sign-in and wrong-password checks open.
+- 2026-12-29T05:24Z blocked: Waiting for OS T2447 to verify the installed Settings page, sign-out and sign-in with a disposable account on image 23.

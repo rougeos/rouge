@@ -139,10 +139,10 @@ def of_process(pid):
         return None
 
 
-def in_unit(pid, unit):
+def in_unit(pid, *units):
     try:
         with open(f"/proc/{pid}/cgroup") as f:
-            return unit in f.read().strip().split("/")
+            return not set(units).isdisjoint(f.read().strip().split("/"))
     except OSError:
         return False
 
@@ -231,9 +231,10 @@ def visit(name, user, uid, own, more=None, change=None, app=False):
     # (desktop/compositor/src/shell.rs).
     seen = {}
     for pid in out(f"pgrep -u {uid}").split():
-        # The way out of their apps' network (T2143) is the system's, under their
-        # number: it is in no session of theirs, and says nothing to anybody.
-        if in_unit(pid, f"rouge-apps-net@{uid}.service"):
+        # The way out of their apps' network and the relay beside it (T2143, T2333)
+        # are the system's, under their number: they are in no session of theirs,
+        # and say nothing to anybody.
+        if in_unit(pid, f"rouge-apps-net@{uid}.service", f"rouge-apps-relay@{uid}.service"):
             continue
         got = of_process(pid)
         if got is not None:

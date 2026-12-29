@@ -641,7 +641,7 @@ def told_ready(s):
         if not b:
             break
         got += b
-    return got in (b'{"answer":"ready"}\n', b'{"answer":"ready","people":1,"others":true}\n')
+    return got in (b'{"answer":"ready"}\n', b'{"answer":"ready","people":2,"others":true}\n')
 
 
 def stand_greeter():

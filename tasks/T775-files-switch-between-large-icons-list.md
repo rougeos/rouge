@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T22:57Z
-blocked: Waiting for a test PC image with Kit 66 to check inline Rename, focus and live folder changes with T776. T650 covers Quick Look.
+updated: 2026-12-29T05:24Z
+blocked: Waiting for OS to install image 23 with desktop 67 for inline Rename, focus and live folder checks with T776. T650 covers Quick Look.
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
 ---
@@ -223,3 +223,5 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-28T22:52Z Kit 66 on main at a936014a4d has exactly the Files tree I reviewed at 4d5e48939. Inline Rename is now in all three views. On the next installed image check that Escape and Return keep the view, selection and keyboard focus, then move Down after hiding the sidebar. T776 also covers interrupted reads.
 - 2026-12-28T22:52Z blocked: Waiting for a test PC image with Kit 66 to check inline Rename, focus and live folder changes with T776. T650 covers Quick Look.
 - 2026-12-28T22:57Z OS confirmed the test PC will get desktop 66 with image 23 after image 22’s second run. T776 will share that window for the keyboard and live folder checks.
+- 2026-12-29T05:24Z OS confirmed that image 23 on main (145881156f) now includes desktop 67 and the inline editor. OS will check Escape and Return in Icons and Columns once the test PC is available and the image passes its own main run. T2536 changes the menu separately.
+- 2026-12-29T05:24Z blocked: Waiting for OS to install image 23 with desktop 67 for inline Rename, focus and live folder checks with T776. T650 covers Quick Look.

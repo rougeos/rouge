@@ -58,8 +58,9 @@
 //!   another reason (a reserving piece of the shell, its zone in after the
 //!   windows were placed) leaves the homes, and places again, once, a window
 //!   nobody moved that is no longer inside it, by the same rule
-//!   (`refit_to_usable`); one the person moved stays where they put it, and
-//!   one still inside gets nothing.
+//!   (`refit_to_usable`); one the person moved stays where they put it, but
+//!   for as little as it takes that its top can be pressed
+//!   (`Comp::reach_again`), and one still inside gets nothing.
 //! - **Who is told.** Windows (shown or waiting for their first buffer,
 //!   their subsurfaces and popups), layer surfaces and their popups, the
 //!   cursor's surface, and a drag's icon, at a change; a surface when it is
@@ -169,7 +170,7 @@ pub(crate) fn home_in_mode(w: &Window) -> Option<Home> {
 }
 
 /// The size that a window was asked for and has not drawn yet.
-fn asked_of(w: &Window) -> Option<Size<i32, Logical>> {
+pub(crate) fn asked_of(w: &Window) -> Option<Size<i32, Logical>> {
     w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().asked())
 }
 
@@ -271,6 +272,13 @@ pub struct ShrinkPlan {
     pub shown: (f64, f64),
     /// The screen in pixels, where `shown` is drawn.
     pub screen: (i32, i32),
+}
+
+impl ShrinkPlan {
+    /// One that shrinks nothing: a picture of the screen's own `px`, composed at the screen's own scale.
+    pub fn same(px: (i32, i32)) -> ShrinkPlan {
+        ShrinkPlan { at: 1, picture: px, shown: (px.0.into(), px.1.into()), screen: px }
+    }
 }
 
 /// The shrink way's plan for a screen of `px` pixels at `scale`, if it is
@@ -448,6 +456,11 @@ pub fn whole(scale: f64) -> i32 {
     (scale.ceil() as i32).max(1)
 }
 
+fn has_picture(data: &SurfaceData) -> bool {
+    let state = data.data_map.get::<smithay::backend::renderer::utils::RendererSurfaceStateUserData>();
+    state.is_some_and(|s| s.lock().unwrap().buffer().is_some())
+}
+
 /// Every surface the compositor knows of, with its data and the scale it
 /// is drawn at (`Comp::scale_for`), which is its own screen's: windows (shown
 /// or waiting for their first buffer, their subsurfaces and popups), layer
@@ -568,7 +581,7 @@ impl Comp {
             w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
         }
         self.refresh_factors();
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        self.tell_scales();
         self.send_now();
         self.backend.redraw_all();
     }
@@ -584,7 +597,12 @@ impl Comp {
     /// preferred buffer scale (the next whole number) and its fractional
     /// scale. Each is sent only when it changes, so this is cheap at every
     /// commit.
+    ///
+    /// One with a picture whose app is paused is told as the app goes on (paused.rs).
     pub fn tell_scale(&self, surface: &WlSurface, data: &SurfaceData, scale: f64) {
+        if crate::paused::is_paused(surface) && has_picture(data) {
+            return;
+        }
         send_surface_state(surface, data, whole(scale), smithay::utils::Transform::Normal);
         with_fractional_scale(data, |fs| fs.set_preferred_scale(scale));
     }
@@ -614,6 +632,11 @@ impl Comp {
             }
         }
         self.draw_scale(screen) * crate::app_scale::of(surface)
+    }
+
+    /// `tell_scale` for all there are.
+    pub fn tell_scales(&self) {
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
     }
 
     /// `tell_scale` for one surface, at its scale.
@@ -706,7 +729,7 @@ impl Comp {
     pub(crate) fn lay_out_again(&mut self, screen: ScreenId, placed: Vec<(Window, bool)>, before: Rectangle<i32, Logical>) {
         // Every surface told its scale before any configure.
         self.refresh_factors();
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        self.tell_scales();
 
         // The shell's layer surfaces laid out on the new size (each told its
         // new size); every toplevel's bounds; then the usable area, and
@@ -723,6 +746,9 @@ impl Comp {
         self.layers_changed_with(false);
 
         self.refit(placed, before);
+        for w in &windows {
+            self.reach_again(w);
+        }
         // The configures of what changed (bounds): sent once.
         for w in &windows {
             if let Some(tl) = w.toplevel()
@@ -840,7 +866,7 @@ impl Comp {
             w.set(way, None);
         }
         self.refresh_factors();
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        self.tell_scales();
         self.send_now();
         tracing::info!("the output's scale {} drawn the {} way", self.scale(screen), way.name());
         self.backend.redraw_all();
@@ -874,7 +900,8 @@ impl Comp {
     /// home, as at a change of scale, once: the cascade from the home's size
     /// if that fits (moved in, its size kept, nothing asked), else the
     /// fitted size at the area's top left (one configure). One the person
-    /// moved stays where they put it; one still inside is not touched, unless
+    /// moved stays where they put it, or comes back in reach (its caller,
+    /// `Comp::reach_again`); one still inside is not touched, unless
     /// it is a modal dialog of a window that took another place or size: that
     /// goes over its middle again (dialogs.rs), after it. One that stands where
     /// it was kept (sessions.rs) is placed again from there, and one that was

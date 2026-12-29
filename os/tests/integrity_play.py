@@ -547,7 +547,8 @@ G10_SANDBOXED = ("com.rougeos.Launch.Sandboxed",
 # two tools it runs. `system.py run FAMILY HELPER`, as the user: the helper
 # started on pipes, its input held open, its first two lines with the
 # seconds each came after the start (read for at most 5 s), then its input
-# closed and its end waited for 3 s. One line of JSON each.
+# closed and its end waited for 3 s. With no FAMILY it is a program that says
+# one line by itself (rouge-menus, T2454). One line of JSON each.
 G9_SYSTEM = r"""import errno, json, os, re, select, stat, subprocess, sys, time
 
 
@@ -585,19 +586,27 @@ def static():
         except (OSError, subprocess.SubprocessError) as e:
             r[key] = [-1, "", str(e)]
     r["tools"] = {t: os.path.isfile(t) and os.access(t, os.X_OK) for t in ("/usr/bin/pw-dump", "/usr/bin/wpctl")}
+    # The reader of the apps' menus beside it (T2454).
+    try:
+        m = os.path.join(r["kit"][0], "rouge-menus")
+        st = os.lstat(m)
+        r["menus"] = [stat.S_ISREG(st.st_mode), oct(st.st_mode & 0o7777), st.st_uid, st.st_gid, "security.capability" in os.listxattr(m)]
+    except OSError as e:
+        r["menus"] = str(e)
     print(json.dumps(r))
 
 
 def run(family, helper):
     t0 = time.monotonic()
     try:
-        p = subprocess.Popen([helper, family], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        p = subprocess.Popen([helper, family] if family else [helper], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as e:
         print(json.dumps({"error": str(e)}))
         return
     buf, lines, times = b"", [], []
     fd = p.stdout.fileno()
-    while len(lines) < 2:
+    most = 2 if family else 1
+    while len(lines) < most:
         left = t0 + 5 - time.monotonic()
         if left <= 0 or not select.select([fd], [], [], left)[0]:
             break
@@ -605,7 +614,7 @@ def run(family, helper):
         if not chunk:
             break
         buf += chunk
-        while b"\n" in buf and len(lines) < 2:
+        while b"\n" in buf and len(lines) < most:
             line, buf = buf.split(b"\n", 1)
             lines.append(line.decode("utf-8", "replace")[:2000])
             times.append(round(time.monotonic() - t0, 3))
@@ -701,12 +710,13 @@ def g9_sound(line):
     if set(o) != {"source", "state", "value"} or o["state"] != "value" or not isinstance(o["value"], dict):
         return ""
     val = o["value"]
-    if set(val) != {"isPresent", "name", "volume", "isMuted"}:
+    if set(val) != {"isPresent", "name", "kind", "number", "volume", "isMuted"}:
         return ""
     if val["isPresent"] is False:
-        return "none" if all(val[k] is None for k in ("name", "volume", "isMuted")) else ""
+        return "none" if all(val[k] is None for k in ("name", "kind", "number", "volume", "isMuted")) else ""
     vol = val["volume"]
-    if (val["isPresent"] is True and (val["name"] is None or isinstance(val["name"], str))
+    if (val["isPresent"] is True and all(val[k] is None or isinstance(val[k], str) for k in ("name", "kind"))
+            and (val["number"] is None or type(val["number"]) is int and val["number"] >= 0)
             and (vol is None or (isinstance(vol, (int, float)) and not isinstance(vol, bool) and vol >= 0))
             and (val["isMuted"] is None or isinstance(val["isMuted"], bool))):
         return "output"
@@ -810,7 +820,9 @@ except Exception as e:  # noqa: BLE001
 # `spelling.py SOCK marks`: the text fields that hold words marked as
 # misspelled; `SOCK node ID`: one node of the tree (role, value, bounds in
 # window points); `SOCK window`: what draws the window (drawnOn: on, gpu,
-# why; T042).
+# why; T042). `SOCK rows PREFIX`: the id and name of each node whose id starts so;
+# `SOCK states ID`: one node's states ([] when it has none) and value, null when
+# there is no such node; `SOCK act ID press|focus`.
 G7_SPELLING = """import json, socket, sys
 def ask(op):
     s = socket.socket(socket.AF_UNIX)
@@ -840,6 +852,31 @@ if sys.argv[2] == "window":
 if sys.argv[2] == "hide":
     print(json.dumps(ask({"op": "override", "id": sys.argv[3], "style": {"hidden": True}}) is not None))
     sys.exit(0)
+if sys.argv[2] == "act":
+    print(json.dumps(ask({"op": "act", "id": sys.argv[3], "action": sys.argv[4]}) is not None))
+    sys.exit(0)
+if sys.argv[2] == "rows":
+    def rows(n):
+        if isinstance(n, dict):
+            if str(n.get("id")).startswith(sys.argv[3]):
+                out.append([n.get("id"), n.get("label")])
+            rows(n.get("children") or [])
+        elif isinstance(n, list):
+            for c in n:
+                rows(c)
+    rows(ask({"op": "tree"}))
+    print(json.dumps(out))
+    sys.exit(0)
+if sys.argv[2] == "states":
+    def find(n):
+        if isinstance(n, list):
+            return next((f for f in map(find, n) if f), None)
+        if not isinstance(n, dict):
+            return None
+        return n if n.get("id") == sys.argv[3] else find(n.get("children") or [])
+    n = find(ask({"op": "tree"}))
+    print(json.dumps(n and {"states": n.get("states") or [], "value": n.get("value"), "label": n.get("label")}))
+    sys.exit(0)
 if sys.argv[2] == "node":
     walk(ask({"op": "tree"}), lambda n: n.get("id") == sys.argv[3])
 elif sys.argv[2] == "textboxes":
@@ -848,6 +885,29 @@ else:
     walk(ask({"op": "tree"}), lambda n: bool(n.get("misspelled")))
 print(json.dumps(out))
 """
+
+
+def g7_figures(label):
+    """(per cent, bytes) in the name of a row of Task Manager's table, None
+    where it has none."""
+    got = [re.search(rf"([0-9]+(?:\.[0-9]+)?)\s*{unit}", str(label)) for unit in ("%", "MB")]
+    return [float(m.group(1)) * scale if m else None for m, scale in zip(got, (1, 1e6))]
+
+
+def g7_figures_agree(label, cpu, memory):
+    """Whether a row's figures are these: per cent of a processor and bytes."""
+    got = g7_figures(label)
+    return None not in got and abs(got[0] - cpu) <= 8 and abs(got[1] - memory) <= 0.15 * memory
+
+
+def g7_two_launches(rows, units):
+    """Whether `rows`, (id, name) of the rows under an app's row, are two rows of
+    two ids, each with a start time (no dash), that match the two `units`, each
+    (per cent, bytes), one to one in either order."""
+    if len(rows) != 2 or len(units) != 2 or rows[0][0] == rows[1][0] or any("\u2014" in str(n) for _, n in rows):
+        return False
+    return any(g7_figures_agree(rows[0][1], *a) and g7_figures_agree(rows[1][1], *b)
+               for a, b in (units, units[::-1]))
 
 
 def launcher_steps(state, press, shot, app, name):
@@ -1309,7 +1369,7 @@ def t_play():
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
             "the call, until its title bar is pressed. It asks for this machine's power readings (kit-system power among the "
-            "unit's processes) and Control with W leaves neither window nor process, both times. Task Manager (T853), typed in the launcher, opens one window the same way and leaves neither with Control and W (G7-task-manager.png). G7-settings.png is kept, to be looked at: the machine has no "
+            "unit's processes) and Control with W leaves neither window nor process, both times. Task Manager (T853), typed in the launcher, opens one window the same way and leaves neither with Control and W (G7-task-manager.png). A test app of two units, opened in it again, is one row of two processes that opens to two start times, with processor and memory figures that agree with the service manager's for those units (G7-task-manager-two.png). Last, in Settings again, the person changes their own password (T2447, G7-password.png): two new ones that differ and a wrong current one are each told at their field; the right change says so and empties the fields; after a sign-out the old password opens nothing and the new one opens the account and its folder. G7-settings.png is kept, to be looked at: the machine has no "
             "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
             "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
@@ -1409,15 +1469,17 @@ def t_play():
              "setgid), with no security.capability attribute (reading it gives ENODATA) and nothing from `getcap` for it, "
              "where the same getcap call prints /usr/bin/newuidmap's cap_setuid (so that its answer is a reading); `ldd` "
              "exits 0 and names only linux-vdso.so.1, libc.so.6, libm.so.6, libgcc_s.so.1 and the loader, libc.so.6 among "
-             "them, none not found; /usr/bin/pw-dump and /usr/bin/wpctl are executable files. After `rouge-session start`, "
+             "them, none not found; <folder>/rouge-menus is a regular file, root's, mode exactly 0755, with no security.capability "
+             "attribute; /usr/bin/pw-dump and /usr/bin/wpctl are executable files. After `rouge-session start`, "
              "as the signed-in user, with its input held open: `kit-system power` prints {\"protocol\":1,\"family\":\"power\"} "
              "and then, within 1 s of its start, the no-battery line (source power.battery, state value, isPresent false, "
              "percentage, state, warning, timeToEmpty, timeToFull, health and chargeCycles null, and no other key: the VM has no "
              "battery, and upower.service runs); `kit-system sound` prints {\"protocol\":1,\"family\":\"sound\"} and then, "
              "within 1 s, either {\"source\":\"sound.output\",\"state\":\"noService\"} or a value with exactly isPresent, "
-             "name, volume and isMuted (false and three nulls, or true with a string or null, a number of at least 0 or "
-             "null, and a boolean or null); a line of another shape, unknown, or no line fails. Each helper ends with exit "
-             "status 0 within 3 s of its input being closed. Recorded: the lines, their times, the helpers' standard error, "
+             "name, kind, number, volume and isMuted (false and five nulls, or true with a string or null for the first two, a whole "
+             "number or null, a number of at least 0 or null, and a boolean or null); a line of another shape, unknown, or no line fails. Each helper ends with exit "
+             "status 0 within 3 s of its input being closed; so does <folder>/rouge-menus, started the same way, whose first "
+             "line is {\"family\":\"menus\",\"protocol\":1}. Recorded: the lines, their times, the helpers' standard error, "
              "the binary's size, and the state of upower.service and the user's pipewire and wireplumber units")
     checks9, ev9 = {}, []
     # G10, recorded from the same machine, in G8's second session (task T591,
@@ -1588,8 +1650,9 @@ def t_play():
     crit34 = ("In the signed-in user's session: `flatpak list` names com.rougeos.TestSample in the installation \"rouge\", the "
               "image's own (task T515); `flatpak info` finds it there and says its permissions; the user cannot remove it; the Platform's C library there and /usr's are one file "
               "(one inode), and every file of the installation reads, so composefs accepts it; `flatpak run` opens the "
-              "app's window; inside it no font cache was built. Recorded: how many of the installation's files and bytes "
-              "are hard links.")
+              "app's window; inside it no font cache was built; its name typed in the launcher opens it again (G7-launcher-sample.png, for its icon). Recorded: how many of the installation's files and bytes "
+              "are hard links. The step at sign-in (D403), with small stand-ins as an account's copies: an older copy goes, the image's runs and the data and permissions stay; a newer one and one of unknown age stay; "
+              "with none nothing is started; it goes while the app is open; a held lock does not hold the sign-in; ten copies, both times said.")
     checks34, ev34 = {}, []
     # G16, recorded from the same machine and session (task T897).
     title16 = "Only the system changes the networks, and only the system hears of them"
@@ -1806,6 +1869,7 @@ def t_play():
             and gc_lines[0].startswith("/usr/bin/newuidmap") and "cap_setuid" in gc_lines[0])
         checks9["links glibc (and libgcc_s) only"] = (
             (s9.get("ldd") or [-1])[0] == 0 and links is not None and "libc.so.6" in links and set(links) <= G9_LINKS)
+        checks9["the reader of the apps' menus beside it: root's, mode 0755, no file capabilities"] = s9.get("menus") == [True, "0o755", 0, 0, False]
         checks9["pw-dump and wpctl are there"] = s9.get("tools") == {"/usr/bin/pw-dump": True, "/usr/bin/wpctl": True}
         ev9.append(f"--- the helper as installed, as root\n{json.dumps(s9, indent=1)[:4000]}")
 
@@ -1939,6 +2003,17 @@ def t_play():
                 g9_first(lines, fam) and kind in want and len(times) == 2 and times[1] <= 1.0)
             checks9[f"{fam}: ends when its input is closed"] = r.get("ended") is True and r.get("rc") == 0
             ev9.append(f"--- kit-system {fam}, as the user: {kind or 'not a line it may print'}\n{json.dumps(r, indent=1)[:3000]}")
+        # The reader of the apps' menus, by hand (T2454): the desktop starts its own for the first window that has
+        # menus, and one that finds the name on the bus taken says its first line all the same.
+        _, o = v.run(f"{mgr} python3 -I /run/g7/system.py run '' {os.path.join(os.path.dirname(helper), 'rouge-menus')} 2>&1 | tail -1", timeout=60)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            r = {}
+        r = r if isinstance(r, dict) else {}
+        checks9["rouge-menus: started in the session it says its first line, and ends when its input is closed"] = (
+            len(r.get("lines") or []) == 1 and g9_first(r["lines"], "menus") and r.get("ended") is True and r.get("rc") == 0)
+        ev9.append(f"--- rouge-menus, as the user\n{json.dumps(r, indent=1)[:2000]}")
         _, o = v.run(f"echo upower=$(systemctl is-active upower.service); "
                      f"echo pipewire=$({mgr} systemctl --user is-active pipewire.service pipewire.socket wireplumber.service "
                      f"| tr '\\n' ' ')", timeout=60)
@@ -3548,11 +3623,62 @@ def t_play():
                           timeout=90, lines=3)
         checks34["its first start built no font cache"] = rc_f == 0 and re.search(r"^0$", o_f, re.M) is not None
         rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)
+        # Then as a person starts it, by its name in the launcher (T2404), whose programs have no
+        # variable that names Flatpak's folders. The picture is taken with the name typed, for its
+        # icon to be looked at.
+        end = time.time() + 30
+        while time.time() < end and any(is_sample(w) for w in windows()):
+            time.sleep(1)
+        # A window left over would pass for one that the launcher opened.
+        read, left, _ = windows_checked()
+        gone = read and not any(is_sample(w) for w in left)
+
+        def panel_until(ok):
+            end = time.time() + 15
+            while True:
+                s = launcher_state().get("launcher") or {}
+                if ok(s) or time.time() >= end:
+                    return bool(ok(s))
+                time.sleep(0.25)
+
+        def keys(*names):
+            qmp_input([[{"type": "key", "data": {"down": d, "key": {"type": "qcode", "data": k}}}] for k, d in names])
+        keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+        listed = panel_until(lambda s: s.get("open"))
+        keys(*[(k, d) for k in "sample" for d in (True, False)])
+        time.sleep(1)
+        screendump(qsock, "G7-launcher-sample")
+        keys(("ret", True), ("ret", False))
+        seen_s, ws = wait_windows({"the sample app": is_sample}, seconds=60)
+        checks34["with no window of it left, its name typed in the launcher and Return opens it"] = (
+            gone and listed and seen_s["the sample app"])
+        if not seen_s["the sample app"] and (launcher_state().get("launcher") or {}).get("open"):
+            keys(("esc", True), ("esc", False), ("esc", True), ("esc", False))
+        rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)
         ev34.append(f"--- list (rc {rc_a})\n{o_a}\n--- info (rc {rc_n})\n{o_n}\n--- its permissions (rc {rc_p})\n{o_p}\n"
                     f"--- its entry's line: {o_e}\n" + "".join(f"--- {q} (rc {rc})\n{o}\n" for q, rc, o in asked) +
                     f"--- uninstall (rc {rc_u})\n{o_u}\n--- inodes\n{o_i}\n--- the installation\n{o_c}\n--- its ten largest files that are no links\n{o_big}\n"
                     f"--- start (rc {rc_r}) {o_r}; windows: {json.dumps(ws)[:2000]}\n--- its caches (rc {rc_f})\n{o_f}\n"
                     f"--- took {round(time.time() - t34)} s")
+
+        # G34 (T515, D403): the step at sign-in that removes an account's older copy, in an
+        # account made for it and wiped after it (os/tests/core-apps-signin-guest.py).
+        t_sweep = time.time()
+        row_pw = f"sweeprow-{random.getrandbits(32):08x}"
+        rc_1, o_1 = rcrun(f"NEWPASSWORD='{row_pw}' rouge-accounts create sweeprow --size 1G", timeout=300, lines=3)
+        rc_2, o_2 = rcrun(f"PASSWORD='{row_pw}' rouge-accounts signin sweeprow", timeout=300, lines=3)
+        push_file(v, os.path.join(here, "core-apps-signin-guest.py"), "/run/g7/core-apps-signin-guest.py")
+        _, o_s = v.run("python3 -I /run/g7/core-apps-signin-guest.py sweeprow > /run/g7/sweeprow 2>&1; tail -1 /run/g7/sweeprow",
+                       timeout=900)
+        try:
+            r = json.loads(o_s.strip().splitlines()[-1])
+            checks34.update({str(k): x is True for k, x in r["checks"].items()})
+            ev34.append("\n".join(str(line)[:1500] for line in r["seen"]))
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            checks34["the rows of the step at sign-in gave their result"] = False
+            ev34.append(f"--- no result from the guest (rc {rc_1} {o_1}; rc {rc_2} {o_2}; its output is in /run/g7/sweeprow)")
+        rcrun("rouge-accounts signout sweeprow; rouge-accounts wipe sweeprow", timeout=300, lines=3)
+        ev34.append(f"--- the step at sign-in took {round(time.time() - t_sweep)} s")
 
         # T2387: Settings, an app of the image that lives only while it has a window: opened by
         # its name in the launcher and by its name on the session's bus, each time in its own
@@ -3666,6 +3792,175 @@ def t_play():
         st = set_close()
         checks["Task Manager ends with its last window"] = was_open and set_gone(st)
         ev.append(f"--- Task Manager after Control and W: {json.dumps(st)[:2000]}")
+
+        # T853, the figures: a test app started twice, one copy holding 64 MiB and the other 128, each
+        # held to a fifth of a processor. Task Manager, opened again with its inspect
+        # interface, shows one row of two processes, which opens to a row for each,
+        # with figures that agree with the service manager's for the two units.
+        # A dash and a figure still settling are read again.
+        t_use = time.time()
+        use_id, use_sock = "org.rouge.Test.Usage", f"/run/user/{uid}/g7-usage.sock"
+        use_units = [f"app-{use_id}@{n}.service" for n in (1, 2)]
+        row_id = f"taskManager-table-{use_id}"
+
+        def use_ask(*words):
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {use_sock} {' '.join(words)} 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return None
+
+        def use_manager():
+            """Per cent of a processor over five seconds, and bytes, unit by unit."""
+            _, o = v.run(f"r() {{ for u in {' '.join(use_units)}; do echo $({mgr} systemctl --user show -P CPUUsageNSec $u) "
+                         f"$({mgr} systemctl --user show -P MemoryCurrent $u) $(date +%s%N); done; }}; r; sleep 5; r", timeout=60)
+            n = [[int(w) for w in line.split()] for line in o.splitlines() if re.fullmatch(r"\d+ \d+ \d+", line.strip())]
+            if len(n) != 4:
+                return []
+            return [(100 * (b[0] - a[0]) / (b[2] - a[2]), b[1]) for a, b in zip(n[:2], n[2:])]
+
+        def use_until(ok, seconds=45):
+            end = time.time() + seconds
+            while True:
+                got = use_ask("rows", row_id)
+                if (isinstance(got, list) and ok(got)) or time.time() >= end:
+                    return got if isinstance(got, list) else []
+                time.sleep(2)
+
+        # Clearly different amounts, so that each row can be only one of them.
+        for unit, mib in zip(use_units, (64, 128)):
+            rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={unit} -p CPUQuota=20% "
+                  f"""python3 -c 'x=b"x"*({mib}<<20);exec("while 1: pass")'""", timeout=60, lines=3)
+        v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={use_sock}")
+        # By its name on the bus: its unit started alone runs with no window.
+        rc_o, o_o = rcrun(f"{mgr} busctl --user --timeout=30 call {set_id} /com/rougeos/TaskManager "
+                          f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
+        st = set_until(set_up, 30)
+        v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
+        checks["Task Manager opens a window by its name on the session's bus, for its figures"] = rc_o == 0 and set_up(st)
+        time.sleep(5)
+        said = use_manager()
+        total = [sum(c) for c in zip(*said)] if said else [0, 0]
+
+        def one_row(got):
+            mine = [label for i, label in got if i == row_id]
+            return bool(mine) and "2 processes" in str(mine[0]) and g7_figures_agree(mine[0], *total)
+        rows = use_until(one_row)
+        checks["Task Manager shows a test app started twice as one row of two processes"] = any(
+            i == row_id and "2 processes" in str(label) for i, label in rows)
+        checks["that row's processor and memory agree with the service manager's for the two units"] = bool(said) and one_row(rows)
+        ev.append(f"--- the two units by the service manager (per cent, bytes): {said}; Task Manager's rows (rc {rc_o}) {o_o}: {json.dumps(rows)[:1000]}")
+        use_ask("act", f"{row_id}-disclosure", "press")
+
+        def two_starts(got):
+            under = [(i, label) for i, label in got if str(i).startswith(row_id + "/")
+                     and not str(i).endswith("-disclosure") and g7_figures(label) != [None, None]]
+            return g7_two_launches(under, said)
+
+        rows = use_until(two_starts)
+        checks["it opens to two start times, each with its unit's figures"] = two_starts(rows)
+        ev.append(f"--- opened: {json.dumps(rows)[:2000]}")
+        screendump(qsock, "G7-task-manager-two")
+        v.run(f"{mgr} systemctl --user stop {' '.join(use_units)} {set_unit}", timeout=60)
+        ev.append(f"--- Task Manager's figures took {round(time.time() - t_use)} s")
+
+        # T2447: the account's password changed in the installed Settings, in its own
+        # unit, its fields filled with the machine's keyboard and read from its inspect
+        # interface. A wrong repeat and a wrong current password each show at their
+        # field; the change after them needs the old password and a repeat field that
+        # was emptied, so neither changed anything. Then a sign-out: the old password
+        # opens nothing, the new one the account and its folder.
+        t_pass = time.time()
+        set_id, set_unit = "com.rougeos.Settings", "app-com.rougeos.Settings.service"
+        pass_sock = f"/run/user/{uid}/g7-password.sock"
+        new_password = f"next{random.getrandbits(32):08x}"
+
+        def pass_ask(*words):
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {pass_sock} {' '.join(words)} 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return None
+
+        def pass_node(name):
+            return pass_ask("states", name) or {}
+
+        def pass_until(ok, seconds=30):
+            end = time.time() + seconds
+            while True:
+                got = ok()
+                if got or time.time() >= end:
+                    return got
+                time.sleep(1)
+
+        def pass_type(field, text):
+            pass_ask("act", f"settings-password-{field}", "focus")
+            set_keys(*[({"-": "minus"}.get(ch, ch), down) for ch in text for down in (True, False)])
+
+        def pass_refused(field):
+            def shown():
+                states = pass_node(f"settings-password-{field}").get("states", [])
+                return "focused" in states and "invalid" in states
+            return bool(pass_until(shown))
+
+        v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={pass_sock}")
+        # By its name on the bus: its unit started alone runs with no window.
+        rc_o, o_o = rcrun(f"{mgr} busctl --user --timeout=30 call {set_id} /com/rougeos/Settings "
+                          f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
+        st = set_until(set_up, 30)
+        v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
+        if len(st["windows"]) == 1:
+            w = st["windows"][0]
+            press(qsock, w["x"] + w["width"] // 2, w["y"] + 22)
+        st = set_until(set_open, 15)
+        pass_until(lambda: pass_node("settings-area-password"))
+        pass_ask("act", "settings-area-password", "press")
+        page = bool(pass_until(lambda: pass_node("settings-password-current")))
+        checks["Settings has a page on which one's own password is changed"] = set_open(st) and page
+        ev.append(f"--- Settings for the password (rc {rc_o}) {o_o}: {json.dumps(st)[:1000]}")
+        if page:
+            screendump(qsock, "G7-password")
+            pass_type("current", password + "x")
+            pass_type("new", new_password)
+            pass_type("repeat", new_password + "x")
+            set_keys(("ret", True), ("ret", False))
+            checks["two new passwords that differ are told at the repeat field"] = pass_refused("repeat")
+            pass_type("repeat", new_password)
+            set_keys(("ret", True), ("ret", False))
+            checks["a wrong current password is told at its field"] = pass_refused("current")
+            # The service may have the person wait before the next try.
+            pass_until(lambda: "Try again" not in str(pass_node("settings-password-note")), 90)
+            pass_type("current", password)
+            set_keys(("ret", True), ("ret", False))
+
+            def pass_done():
+                return "Your password has been changed." in json.dumps(pass_node("settings-password-note"))
+            done = bool(pass_until(pass_done, 90))
+            checks["the right one says the password has been changed"] = done
+            checks["the three fields are then empty (Clear takes no press)"] = (
+                done and "disabled" in pass_node("settings-password-clear").get("states", []))
+            ev.append(f"--- its note: {json.dumps(pass_node('settings-password-note'))[:600]}")
+        set_close()
+
+        rc_m, _ = rcrun(f"{mgr} touch /home/{u}/user/before-the-new-password", timeout=60, lines=3)
+        rc_out, o_out = rcrun(f"rouge-accounts signout {u}", timeout=200, lines=3)
+        rc_old, o_old = rcrun(f"PASSWORD='{password}' rouge-accounts signin {u}", timeout=300, lines=3)
+        checks["after a sign-out, the old password opens nothing"] = rc_m == 0 and rc_out == 0 and rc_old != 0
+        for _ in range(4):
+            # A wait after a wrong password would refuse the right one too.
+            rc_new, o_new = rcrun(f"PASSWORD='{new_password}' rouge-accounts signin {u}", timeout=300, lines=3)
+            if rc_new == 0:
+                break
+            time.sleep(15)
+        rc_h, _ = v.run(f"test -e /home/{u}/user/before-the-new-password")
+        checks["the new password opens the account and its folder"] = rc_new == 0 and rc_h == 0
+        ev.append(f"--- sign-out (rc {rc_out}) {o_out}\n--- the old password (rc {rc_old}) {o_old}\n--- the new one (rc {rc_new}) {o_new}")
+        if rc_new == 0:
+            # What follows needs the session.
+            password = new_password
+        rc_se, o_se = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
+        checks["the session starts again after it"] = rc_se == 0
+        ev.append(f"--- session (rc {rc_se}) {o_se}\n--- the password took {round(time.time() - t_pass)} s")
 
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended

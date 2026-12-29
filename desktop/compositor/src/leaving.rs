@@ -97,11 +97,12 @@ use crate::app_scale::Placed;
 use crate::screens::ScreenId;
 use crate::blur::{Cache, MaterialDraw, MaterialElement, PxPart, draw_onto, merge, parts_px};
 use crate::damage::{App, Counted, share};
-use crate::fill::{FillElement, Tint, Tone};
+use crate::fill::{Colors, FillElement, Tone};
 use crate::frames::Frame;
 use crate::material::fill_of;
 use crate::render::{Around, OutElem, OutElems, RoundDraw, popup_from, popup_px, window_framed};
 use crate::state::{Comp, win_id};
+use crate::to_dock::Ways;
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod proto {
@@ -257,7 +258,7 @@ pub struct Last<'a> {
     pub scale: f64,
     /// The pass's pixels.
     pub out: Size<i32, Physical>,
-    pub tint: Tint,
+    pub colors: Colors<'a>,
     /// Whether materials are drawn.
     pub material: bool,
     /// The most pixels its picture may have, and the largest side.
@@ -286,6 +287,8 @@ pub struct GoneWindow {
     surface: WlSurface,
     /// The window it is drawn right over; none: it is under them all.
     over: Option<u64>,
+    /// It is on the way to the dock that this window is on (to_dock.rs), its own or the one it is a dialog of.
+    along: Option<u64>,
     kept: Kept,
 }
 
@@ -297,22 +300,37 @@ struct Kept {
     at: Rect,
     middle: (f64, f64),
     picture: Picture,
+    /// On its way to the dock: each half as large as the one before (`smaller`).
+    smaller: Vec<Picture>,
     exit: Exit,
     from: Start,
     since: Instant,
     look: Look,
+    /// Where it is on its way to the dock.
+    carried: Option<Rect>,
     id: Id,
     commit: CommitCounter,
 }
 
 impl Kept {
     fn new(scale: f64, at: Rect, middle: (f64, f64), picture: Picture, (exit, from): (Exit, Start), since: Instant) -> Kept {
-        Kept { scale, at, middle, picture, exit, from, since, look: exit.look(from, Duration::ZERO), id: Id::new(), commit: CommitCounter::default() }
+        Kept { scale, at, middle, picture, smaller: Vec::new(), exit, from, since, look: exit.look(from, Duration::ZERO), carried: None, id: Id::new(), commit: CommitCounter::default() }
     }
 
     /// Where it is drawn, in the pass's pixels: `o` the popup's surface there, or the output's corner.
     fn place(&self, o: Point<i32, Physical>, scale: f64) -> Rect {
-        placed(self.at, self.middle, self.look.size, scale / self.scale, o)
+        self.carried.unwrap_or_else(|| placed(self.at, self.middle, self.look.size, scale / self.scale, o))
+    }
+
+    /// As it is on the way of the window `root`. False: that has ended.
+    fn look_along(&mut self, ways: &Ways, root: u64) -> bool {
+        let Some((at, strength)) = ways.carried(root, self.at, self.scale) else { return false };
+        let look = Look { strength, size: 1.0 };
+        if (self.carried, self.look) != (Some(at), look) {
+            (self.carried, self.look) = (Some(at), look);
+            self.commit.increment();
+        }
+        true
     }
 
     /// As it is at `now`, or `held` that long after it went. False: it has ended.
@@ -567,6 +585,23 @@ impl Leaving {
         Some((&kept.picture, Rectangle::new((from.x * per, from.y * per).into(), (part.size.w * per, part.size.h * per).into()), kept.scale))
     }
 
+    /// The screen that the window is leaving on, whole until now, and its middle in the last frame, in points.
+    pub fn whole_on(&self, w: &Window) -> Option<(ScreenId, (f64, f64))> {
+        let surface = w.toplevel()?.wl_surface();
+        let g = self.windows.iter().find(|g| g.surface == *surface && g.kept.from.strength >= 1.0)?;
+        Some((g.screen, (g.kept.middle.0 / g.kept.scale, g.kept.middle.1 / g.kept.scale)))
+    }
+
+    /// The window that is leaving is on the way of the window `root`. `smaller` makes the smaller ones of its
+    /// picture.
+    pub fn goes_along(&mut self, w: &Window, root: u64, mut smaller: impl FnMut(&Picture) -> Vec<Picture>) {
+        let Some(surface) = w.toplevel().map(|t| t.wl_surface()) else { return };
+        for g in self.windows.iter_mut().filter(|g| g.surface == *surface) {
+            g.along = Some(root);
+            g.kept.smaller = smaller(&g.kept.picture);
+        }
+    }
+
     /// The window of `surface` is shown again: what is still seen of it as it was ends.
     pub fn is_back(&mut self, surface: &WlSurface) {
         self.windows.retain(|g| g.surface != *surface);
@@ -597,10 +632,13 @@ impl Leaving {
     }
 
     /// Each as it is now, and those that have ended let go.
-    fn look_now(&mut self) {
+    fn look_now(&mut self, ways: &Ways) {
         let (now, held) = (Instant::now(), self.held);
         self.gone.retain_mut(|g| g.kept.look_at(now, held) && g.root.alive());
-        self.windows.retain_mut(|g| g.kept.look_at(now, held));
+        self.windows.retain_mut(|g| match g.along {
+            Some(root) => g.kept.look_along(ways, root),
+            None => g.kept.look_at(now, held),
+        });
     }
 
     pub fn report(&self) -> serde_json::Value {
@@ -720,7 +758,7 @@ impl Comp {
     /// `s` goes: kept as a picture that leaves, when its client asked for it.
     fn leave(&mut self, s: Shown) {
         let t0 = Instant::now();
-        self.leaving.look_now();
+        self.leaving.look_now(&self.ways);
         let front = hand_on(self.leaving.gone.iter_mut().map(|g| &mut g.parent), s.popup.wl_surface(), &s.parent);
         let Some(exit) = asked(s.popup.wl_surface()) else {
             let why = "its app asked for no exit";
@@ -732,16 +770,17 @@ impl Comp {
         let kept = self.keep(s, if self.reduced_motion { Exit::Fade } else { exit });
         if let Some(gone) = self.leaving.stats.count("a popup", t0, kept) {
             self.leaving.gone.insert(front, gone);
-            self.let_go_later();
+            self.let_go_later(KEPT);
         }
     }
 
     /// Frames let a picture go as it ends; this does when none comes for it (its window unmapped or
     /// out of sight, its client gone), so that none is held on.
-    fn let_go_later(&mut self) {
-        let ended = Timer::from_duration(KEPT);
+    pub(crate) fn let_go_later(&mut self, after: Duration) {
+        let ended = Timer::from_duration(after);
         if let Err(e) = self.handle.insert_source(ended, |_, _, state: &mut Comp| {
-            state.leaving.look_now();
+            state.ways.end_late();
+            state.leaving.look_now(&state.ways);
             TimeoutAction::Drop
         }) {
             tracing::warn!("a picture of what has gone goes with the next frame: no timer: {e}");
@@ -775,7 +814,8 @@ impl Comp {
             return Err(format!("its picture of {w} by {h} pixels, its material of {behind}, is past the bounds"));
         }
         let material = self.material_global.drawn || self.material_global.off_for_failure;
-        let last = Last { what: What::Popup { surface, at, parts: &parts, fill }, scale, out, tint: self.tint, material, room, max_side: self.max_texture, may_halve: false };
+        let colors = Colors { tint: self.tint, ground: self.wallpaper.ground(out, scale), is_offered: self.material_global.drawn };
+        let last = Last { what: What::Popup { surface, at, parts: &parts, fill }, scale, out, colors, material, room, max_side: self.max_texture, may_halve: false };
         let (picture, place) = self.backend.keep(screen, &last)?;
         let cost = pixels(place).max(behind);
         self.leaving.spent.cost(is_front, cost);
@@ -795,12 +835,22 @@ impl Comp {
     /// A shown window is about to go, by `watch` or as its toplevel is destroyed: still among the
     /// windows, its popups still its own.
     pub fn window_leaves(&mut self, w: &Window) {
+        self.window_goes(w, false);
+    }
+
+    /// `window_leaves` for one that is minimized: its picture has also what of it is past the screen's edge, for
+    /// it goes to the dock.
+    pub fn window_is_put_away(&mut self, w: &Window) {
+        self.window_goes(w, true);
+    }
+
+    fn window_goes(&mut self, w: &Window, is_whole: bool) {
         let (Some(root), true) = (w.toplevel().map(|t| t.wl_surface()), self.space.element_location(w).is_some()) else { return };
         let (t0, id) = (Instant::now(), win_id(w));
-        self.leaving.look_now();
+        self.leaving.look_now(&self.ways);
         let screen = self.leaving.windows_shown.iter().find(|s| s.id == id).map(|s| s.screen);
         let from = self.entering.take(id).unwrap_or(AT_REST);
-        let kept = self.keep_window(w, id, from);
+        let kept = self.keep_window(w, id, from, is_whole);
         // Its popups are in its picture, or go at once with it.
         self.leaving.gone.retain(|g| g.root != *root);
         self.leaving.shown.retain(|s| s.root != *root);
@@ -811,12 +861,12 @@ impl Comp {
         if let Some(kept) = self.leaving.window_stats.count("a window", t0, kept)
             && let Some(screen) = screen
         {
-            self.leaving.windows.insert(at, GoneWindow { screen, surface: root.clone(), over: below, kept });
-            self.let_go_later();
+            self.leaving.windows.insert(at, GoneWindow { screen, surface: root.clone(), over: below, along: None, kept });
+            self.let_go_later(KEPT);
         }
     }
 
-    fn keep_window(&mut self, w: &Window, id: u64, from: Start) -> Result<Kept, String> {
+    fn keep_window(&mut self, w: &Window, id: u64, from: Start, is_whole: bool) -> Result<Kept, String> {
         let (Some(tl), Some(now_at)) = (w.toplevel(), self.space.element_location(w)) else { return Err("it is not shown".into()) };
         if !tl.wl_surface().alive() {
             return Err("its app is gone".into());
@@ -839,7 +889,16 @@ impl Comp {
         }
         let out: Size<i32, Physical> = area.size.to_physical_precise_round(scale);
         let middle = self.middle_of(w, now_at, loc, area.loc, scale);
-        let within = reach(out, middle);
+        let mut within = reach(out, middle);
+        if is_whole {
+            let body = self.frame_rect(w).map_or_else(|| crate::shape::geometry(w).size, |r| r.size).to_f64().to_physical(scale);
+            let round = 2.0 * f64::from(crate::frames::SHADOW_REACH_MAX) * scale;
+            let (w, h) = (body.w + round, body.h + round);
+            let whole = Rectangle::<f64, Physical>::new((middle.0 - w / 2.0, middle.1 - h / 2.0).into(), (w, h).into()).to_i32_round();
+            if pixels(whole) <= 2 * pixels(Rectangle::from_size(out)) {
+                within = merge(within, whole);
+            }
+        }
         let now = Instant::now();
         let Some(room) = self.leaving.windows_spent.room(now, pixels(within), WINDOWS_MAX) else {
             return Err("as many as may be were made just now".into());
@@ -852,7 +911,8 @@ impl Comp {
         let what = What::Window { window: w, frame, at, gone: &self.leaving.gone, within };
         let material = self.material_global.drawn || self.material_global.off_for_failure;
         let may_halve = self.backend.is_pixman() && !self.entering.has_halved() && !self.leaving.has_halved();
-        let last = Last { what, scale, out, tint: self.tint, material, room, max_side: self.max_texture, may_halve };
+        let colors = Colors { tint: self.tint, ground: self.wallpaper.ground(out, scale), is_offered: self.material_global.drawn };
+        let last = Last { what, scale, out, colors, material, room, max_side: self.max_texture, may_halve };
         let (picture, place) = self.backend.keep(screen, &last)?;
         let cost = picture.pixels();
         self.leaving.windows_spent.cost(cost);
@@ -873,7 +933,7 @@ impl Comp {
     /// now. A window's picture is of its screen as it was: at another scale it ends.
     pub fn leaving_prepare(&mut self) {
         self.popups_dismissed();
-        self.leaving.look_now();
+        self.leaving.look_now(&self.ways);
         let mut windows = std::mem::take(&mut self.leaving.windows);
         windows.retain(|g| g.kept.scale == self.draw_scale(g.screen));
         self.leaving.windows = windows;
@@ -919,9 +979,25 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    for g in gone.iter().filter(|g| of_screen.is_none_or(|s| s == g.screen) && here(g.over)) {
+    for g in gone.iter().filter(|g| of_screen.is_none_or(|s| s == g.screen) && g.along.is_none() && here(g.over)) {
         push(r, out, &g.kept, Point::default(), scale);
     }
+}
+
+/// The windows on their way to the dock in a pass, front to back.
+pub fn draw_along<R>(r: &mut R, out: &mut Vec<OutElem<R>>, gone: &[GoneWindow], of_screen: Option<ScreenId>, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    for g in gone.iter().filter(|g| of_screen.is_none_or(|s| s == g.screen) && g.along.is_some()) {
+        push(r, out, &g.kept, Point::default(), scale);
+    }
+}
+
+/// Whether a picture of that size has as many pixels each way as are drawn of it.
+pub(crate) fn holds((w, h): (u32, u32), drawn: Size<i32, Physical>) -> bool {
+    i64::from(w) >= i64::from(drawn.w) && i64::from(h) >= i64::from(drawn.h)
 }
 
 fn push<R>(r: &mut R, out: &mut Vec<OutElem<R>>, kept: &Kept, o: Point<i32, Physical>, scale: f64)
@@ -929,8 +1005,12 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    if let Some(tex) = R::kept(&kept.picture) {
-        out.push(OutElems::Leaving(LeavingElement::new(r.context_id(), tex.clone(), kept.id.clone(), kept.commit, kept.look.strength, kept.place(o, scale))));
+    let place = kept.place(o, scale);
+    // The smallest that is large enough: fewer pixels to read, and none of them left out.
+    let all = std::iter::once(&kept.picture).chain(&kept.smaller);
+    let picture = all.take_while(|p| holds(p.size(), place.size)).last().unwrap_or(&kept.picture);
+    if let Some(tex) = R::kept(picture) {
+        out.push(OutElems::Leaving(LeavingElement::new(r.context_id(), tex.clone(), kept.id.clone(), kept.commit, kept.look.strength, place)));
     }
 }
 
@@ -1086,7 +1166,7 @@ where
             out.extend(render_elements_from_surface_tree(r, surface, at, last.scale, 1.0, Kind::Unspecified).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
         }
         What::Window { window, frame, at, gone, within: w } => {
-            let around = Around { material: last.material, tint: last.tint, is_grabbed: false, is_focused: false, gone, cost: None };
+            let around = Around { material: last.material, colors: last.colors, is_grabbed: false, is_focused: false, gone, cost: None };
             window_framed(r, &mut out, window, frame, &at, last.scale, &around);
             within = Some(w);
         }
@@ -1106,7 +1186,7 @@ where
         return Err(format!("its picture of {} by {} pixels is past the bounds", region.size.w, region.size.h));
     }
     if let What::Popup { surface, parts, fill, .. } = last.what {
-        out.extend(FillElement::new(surface, fill, parts.to_vec(), None, last.tint).map(OutElems::Fill));
+        out.extend(FillElement::new(surface, fill, parts.to_vec(), None, &last.colors).map(OutElems::Fill));
         if last.material {
             out.extend(MaterialElement::new(surface, parts.to_vec(), None).map(OutElems::Material));
         }

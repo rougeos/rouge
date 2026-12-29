@@ -8,7 +8,8 @@
 //! (rouge-session@.service) holds it.
 //!
 //! The compositor's words of a change between people also come here
-//! (between.rs).
+//! (between.rs), and those of the question for an administrator's password
+//! (question.rs).
 //!
 //! On the connection, any number of times: one line `{"op":"check","length":N}`,
 //! then the N bytes of the password; one line of answer. The bytes go into one
@@ -25,6 +26,7 @@
 
 use crate::between::{Out, Sessions, Who, Word, WRITE};
 use crate::form;
+use crate::question;
 use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
@@ -61,7 +63,12 @@ const WORDS_MAX: usize = 256;
 /// `people`: a compositor may say its words here; `others`: changes are made
 /// (between.rs). Without them nothing says that there is such a thing.
 const READY: &str = r#"{"answer":"ready"}"#;
-const READY_FOR_WORDS: &str = r#"{"answer":"ready","people":1,"others":true}"#;
+const READY_FOR_WORDS: &str = r#"{"answer":"ready","people":2,"others":true}"#;
+/// The longest line, without its end, that a compositor takes before version 2 of
+/// `people`.
+const TAKEN: usize = 256;
+/// Beside "wrong": how the password that counts now was set (own.rs, `password_set`).
+pub(crate) const PASSWORD_SET: &str = "password_set";
 
 /// What a check came to.
 #[derive(Debug, PartialEq)]
@@ -77,15 +84,18 @@ pub enum Answer {
 }
 
 impl Answer {
-    pub fn line(&self) -> String {
-        let v = match self {
+    pub fn said(&self) -> Value {
+        match self {
             Answer::Right => json!({"answer": "right"}),
             Answer::Wrong(s) => json!({"answer": "wrong", "seconds": s}),
             Answer::Early(s) => json!({"answer": "early", "seconds": s}),
             Answer::Busy => json!({"answer": "busy"}),
             Answer::Unavailable(why) => json!({"answer": "unavailable", "reason": why}),
-        };
-        format!("{v}\n")
+        }
+    }
+
+    pub fn line(&self) -> String {
+        format!("{}\n", self.said())
     }
 }
 
@@ -236,16 +246,26 @@ enum Request {
     Change(Option<String>),
     /// An answer to a word, with the change's number.
     Said(Word, u64),
+    /// The bytes of an administrator's password follow, this many: for the question
+    /// of this number, the one at this place in its list.
+    Approve((u64, u64), usize),
+    /// A word about the question of this number.
+    Question(u64, question::Word),
 }
 
 impl Request {
     /// A field that is not known is passed over.
     fn of(v: &Value) -> Option<Request> {
+        let length = || v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| l as usize);
         match v["op"].as_str()? {
-            "check" => v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| Request::Check(l as usize)),
+            "check" => length().map(Request::Check),
+            "approve" => Some(Request::Approve((v["question"].as_u64()?, v["by"].as_u64()?), length()?)),
             "people" => v["version"].as_u64().filter(|n| *n >= 1 && v["shown"].is_boolean()).map(Request::People),
             "change" => (v["user"].is_null() || v["user"].is_string()).then(|| Request::Change(v["user"].as_str().map(String::from))),
-            op => Some(Request::Said(Word::of(op)?, v["change"].as_u64()?)),
+            op => match question::Word::of(v) {
+                Some((number, word)) => Some(Request::Question(number, word)),
+                None => Some(Request::Said(Word::of(op)?, v["change"].as_u64()?)),
+            },
         }
     }
 }
@@ -326,20 +346,25 @@ pub(crate) fn words(s: &mut UnixStream, leader: RawFd, arrive: Duration, session
 
 /// Answer the requests of an admitted connection, one of `session`'s (its
 /// number and its account), until it ends, or the process of `leader` (a
-/// pidfd) does. `check` gets the password in its one form.
+/// pidfd) does. `check` gets the password in its one form, and gives the line of
+/// the answer.
 pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Arc<Sessions>,
-             session: (&str, &str), check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
+             session: (&str, &str), check: &dyn Fn(&UnixStream, &[u8]) -> Value) {
     // Every line goes out through it, a change's words too: those are not to be
     // held up by one that takes nothing.
     let write = if sessions.makes_changes() { WRITE } else { ARRIVE };
     let Ok(out) = Out::new(&s, leader, write).map(Arc::new) else { return };
     requests(&mut s, leader, block, arrive, sessions, session, &out, check);
     sessions.gone(&out);
+    if sessions.makes_changes() {
+        // Nobody can be asked there any more.
+        crate::own::tell_people();
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Arc<Sessions>,
-            (session, name): (&str, &str), out: &Arc<Out>, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
+            (session, name): (&str, &str), out: &Arc<Out>, check: &dyn Fn(&UnixStream, &[u8]) -> Value) {
     let say = |a: &Answer| out.say(a.line().trim_end());
     // The place is held and the block is locked: a password can be asked.
     let makes_changes = sessions.makes_changes();
@@ -351,8 +376,9 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
         return;
     }
     // Words of a change are taken only from one that has said `people`, which
-    // is the first thing said on a connection.
-    let (mut is_people, mut is_first) = (false, true);
+    // is the first thing said on a connection, and those of a question only from
+    // its version 2 on.
+    let (mut people, mut is_first) = (0, true);
     loop {
         let (request, end) = match read_line(s, leader, arrive, most) {
             Ok(l) => l,
@@ -367,25 +393,33 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             return;
         }
         let first = std::mem::replace(&mut is_first, false);
-        let length = match request {
-            Request::Check(length) => length,
-            Request::People(version) if first && makes_changes => {
-                is_people = true;
-                // What both know: ours is the first.
-                sessions.spoke(session, Who::Person(name.into()), version.min(1), out);
+        let (length, asked) = match request {
+            Request::Check(length) => (length, None),
+            Request::Approve(asked, length) if people >= question::VERSION => (length, Some(asked)),
+            Request::Question(number, word) if people >= question::VERSION => {
+                question::heard(sessions, out, number, word);
                 continue;
             }
-            Request::Change(user) if is_people => {
+            Request::People(version) if first && makes_changes => {
+                // What both know: ours is the second.
+                people = version.min(question::VERSION);
+                sessions.spoke(session, Who::Person(name.into()), people, out);
+                // Whether an administrator can be asked for this person: from now on, or
+                // no more, after a connection that took questions.
+                crate::own::tell_people();
+                continue;
+            }
+            Request::Change(user) if people > 0 => {
                 // Not for one whose place another connection has taken.
                 let Some(from) = sessions.own(session, out) else { return };
                 sessions.change(from, user.as_deref());
                 continue;
             }
-            Request::Said(word, change) if is_people => {
+            Request::Said(word, change) if people > 0 => {
                 sessions.heard(session, change, word);
                 continue;
             }
-            Request::People(_) | Request::Change(_) | Request::Said(..) => {
+            _ => {
                 say(&Answer::Unavailable("request"));
                 return;
             }
@@ -396,19 +430,47 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             // A stop of the service waits for this answer (own.rs, `Requests`),
             // from when its bytes are here: not for a caller that sends none.
             answering = Some(crate::own::under_way());
-            match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, form)) {
-                Some(n) => check(s, &form[..n]),
-                None => Answer::Unavailable("request"),
+            let secret = std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, form)).map(|n| &form[..n]);
+            match asked {
+                Some(asked) => question::approve(sessions, out, asked, s, secret),
+                None => {
+                    let said = secret.map_or_else(|| Answer::Unavailable("request").said(), |secret| check(s, secret));
+                    fitting(said, people)
+                }
             }
         });
         block.wipe();
         let Some(answer) = answer else { return };
         // Nothing is said once the leader has ended.
-        if !say(&answer) {
+        if !out.say(&answer) {
             return;
         }
         drop(answering);
     }
+}
+
+/// `said` as a line that the compositor takes. Before version 2 of `people` it gives
+/// the connection up at one over `TAKEN`, which a very long name can make, and says
+/// that no password can be checked: to that one it goes without that field.
+fn fitting(mut said: Value, people: u64) -> String {
+    let line = said.to_string();
+    if people >= question::VERSION || line.len() <= TAKEN {
+        return line;
+    }
+    if let Some(fields) = said.as_object_mut() {
+        fields.remove(PASSWORD_SET);
+    }
+    said.to_string()
+}
+
+/// The answer to a password typed at the lock. Beside "wrong", and nothing else, how
+/// the password that counts now was set, where `how_set` says it.
+fn lock_says(answer: &Answer, how_set: impl FnOnce() -> Option<Value>) -> Value {
+    let mut said = answer.said();
+    if let Some(set) = matches!(answer, Answer::Wrong(_)).then(how_set).flatten() {
+        said[PASSWORD_SET] = set;
+    }
+    said
 }
 
 /// Who may connect to a socket, by its file's owner and mode.
@@ -443,7 +505,7 @@ pub(crate) fn listen(path: &str, open: Open) -> io::Result<UnixListener> {
 }
 
 /// The number of the group `name`, as the system knows it.
-fn gid_of(name: &std::ffi::CStr) -> Option<u32> {
+pub(crate) fn gid_of(name: &std::ffi::CStr) -> Option<u32> {
     let mut entry = std::mem::MaybeUninit::<libc::group>::uninit();
     let mut found = std::ptr::null_mut();
     // The entry's texts: a group of the image's own, with no member.
@@ -458,7 +520,7 @@ fn gid_of(name: &std::ffi::CStr) -> Option<u32> {
 /// Make the socket and answer on it, on threads of its own. `account`: the
 /// name of the account with this user ID; `check`: its password check.
 pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
-             check: fn(&str, &UnixStream, &[u8]) -> Answer) -> io::Result<()> {
+             check: fn(&str, &UnixStream, &[u8]) -> Answer, how_set: fn(&str) -> Option<Value>) -> io::Result<()> {
     // Without the group there is no socket: never one that is open to all.
     let gid = gid_of(GROUP).ok_or_else(|| io::Error::other("no group rouge-lock"))?;
     let listener = listen(SOCKET, Open::Group(gid))?;
@@ -468,7 +530,7 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
         accept(&listener, "password check", 1, &admit, Arc::new(move |(name, session): (String, String), stream, leader: OwnedFd| {
             match Block::new() {
                 Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &sessions, (&session, &name), &|s, pw| {
-                    counted(tries::shared(), &name, s, pw, Instant::now() + tries::WAIT, check)
+                    lock_says(&counted(tries::shared(), &name, s, pw, Instant::now() + tries::WAIT, check), || how_set(&name))
                 }),
                 Err(e) => rouge_peer::log!("password check: no locked memory: {e}"),
             }
@@ -688,7 +750,7 @@ mod tests {
             let t = std::thread::spawn(move || {
                 serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Arc::default(), ("1", "ann"), &|_, pw| {
                     got.send(pw.to_vec()).unwrap();
-                    Answer::Right
+                    Answer::Right.said()
                 });
             });
             told_ready(&near);
@@ -724,7 +786,7 @@ mod tests {
             let l = left.borrow_mut().take().unwrap();
             l.kill().unwrap();
             l.wait().unwrap();
-            Answer::Right
+            Answer::Right.said()
         });
         told_ready(&near);
         let mut l = String::new();
@@ -749,7 +811,7 @@ mod tests {
             let leader = pidfd(std::process::id());
             serve(far, leader.as_raw_fd(), &mut block, arrive, &theirs, ("1", "ann"), &|_, pw| {
                 got.send(pw.to_vec()).unwrap();
-                if pw == b"right" { Answer::Right } else { Answer::Wrong(0) }
+                if pw == b"right" { Answer::Right.said() } else { Answer::Wrong(0).said() }
             });
             block.0.to_vec()
         });
@@ -767,7 +829,7 @@ mod tests {
     }
 
     const READY: &[u8] = b"{\"answer\":\"ready\"}\n";
-    const READY_FOR_WORDS: &[u8] = b"{\"answer\":\"ready\",\"people\":1,\"others\":true}\n";
+    const READY_FOR_WORDS: &[u8] = b"{\"answer\":\"ready\",\"people\":2,\"others\":true}\n";
 
     /// The first line of an admitted connection, and nothing beyond it.
     fn told_ready(s: &UnixStream) {
@@ -912,7 +974,7 @@ mod tests {
             serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &theirs, ("1", "ann"), &|_, _| {
                 began.send(()).unwrap();
                 held.recv().unwrap();
-                Answer::Right
+                Answer::Right.said()
             });
         });
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -936,9 +998,69 @@ mod tests {
         assert!(!sessions.say("1", "{}"), "one that is gone");
     }
 
+    /// Whoever set it, with a name of this length.
+    fn set_by(name: &str) -> Value {
+        json!({"what": "password_by_administrator", "time": 1798459200, "by": {"name": "eve", "display_name": name}})
+    }
+
+    #[test]
+    fn how_the_password_was_set_is_told_beside_a_wrong_one_alone() {
+        let line = crate::first::tests::lines("answer").into_iter().find(|(name, _)| name == "lock-wrong-new-password").unwrap().1;
+        assert_eq!(lock_says(&Answer::Wrong(0), || Some(set_by("Eve"))), line);
+        assert_eq!(lock_says(&Answer::Wrong(7), || None), json!({"answer": "wrong", "seconds": 7}));
+        for other in [Answer::Right, Answer::Early(9), Answer::Busy, Answer::Unavailable("memory"), Answer::Unavailable("repair")] {
+            assert_eq!(lock_says(&other, || panic!("nobody asked for it")), other.said());
+        }
+    }
+
+    /// What a compositor before version 2 makes of a line (its accounts_line.rs and
+    /// check.rs): too long without its end, and it gives the connection up; a field
+    /// that it does not know it passes over.
+    fn by_an_old_one(line: &str) -> Option<u64> {
+        #[derive(serde::Deserialize)]
+        #[serde(tag = "answer", rename_all = "lowercase")]
+        enum Old {
+            Wrong { seconds: u64 },
+        }
+        let Old::Wrong { seconds } = serde_json::from_str(line.strip_suffix('\n').filter(|l| l.len() <= 256)?).ok()?;
+        Some(seconds)
+    }
+
+    /// A compositor of today ends the connection at a line that is too long for it.
+    #[test]
+    fn a_line_with_a_very_long_name_goes_only_to_a_compositor_that_takes_it() {
+        let bare = json!({"answer": "wrong", "seconds": 60});
+        let room = TAKEN - lock_says(&Answer::Wrong(60), || Some(set_by(""))).to_string().len();
+        for (version, name, is_told) in [
+            (0, "x".repeat(room), true), (0, "x".repeat(room + 1), false), (1, "x".repeat(room), true), (1, "x".repeat(room + 1), false),
+            (2, "x".repeat(room + 1), true), (2, "\u{1F600}".repeat(256), true),
+        ] {
+            let (near, far) = UnixStream::pair().unwrap();
+            let said = lock_says(&Answer::Wrong(60), || Some(set_by(&name)));
+            let (line, sessions) = (said.clone(), Sessions::switched_on());
+            let t = std::thread::spawn(move || {
+                let leader = pidfd(std::process::id());
+                serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &sessions, ("1", "ann"), &|_, _| line.clone());
+            });
+            near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut r = BufReader::new(&near);
+            assert_eq!(answer(&mut r).as_bytes(), READY_FOR_WORDS);
+            if version > 0 {
+                (&near).write_all(format!("{{\"op\":\"people\",\"version\":{version},\"shown\":true}}\n").as_bytes()).unwrap();
+            }
+            (&near).write_all(&request(b"old")).unwrap();
+            let heard = answer(&mut r);
+            assert!(heard.len() <= 8192, "{}", heard.len());
+            assert!(version == 2 || by_an_old_one(&heard) == Some(60), "{version} {heard}");
+            assert_eq!(serde_json::from_str::<Value>(&heard).unwrap(), if is_told { said } else { bare.clone() }, "{version} {}", name.len());
+            near.shutdown(std::net::Shutdown::Write).unwrap();
+            t.join().unwrap();
+        }
+    }
+
     #[test]
     fn the_version_both_know_is_kept_with_the_connection() {
-        for (said, kept) in [(1, 1), (7, 1)] {
+        for (said, kept) in [(1, 1), (2, 2), (7, 2)] {
             let ((s, sessions), _seen, t) = served_with_words();
             (&s).write_all(format!("{{\"op\":\"people\",\"version\":{said},\"shown\":false}}\n").as_bytes()).unwrap();
             let end = Instant::now() + Duration::from_secs(5);

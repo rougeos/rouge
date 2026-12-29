@@ -2,9 +2,10 @@
 //! app may ask for it with a surface (`zwp_idle_inhibit_manager_v1`), and the
 //! person sees which one does and can stop it.
 //!
-//! - **When a request counts**: while the last frame showed the surface, and
-//!   while a piece that takes `awake = yes` can show the app and stop it
-//!   (feed.rs). With no such piece no app keeps the screen on.
+//! - **When a request counts**: while the last frame showed the surface and the
+//!   desktop is in sight (`is_desktop_seen`), and while a piece that takes
+//!   `awake = yes` can show the app and stop it (feed.rs). With no such piece no
+//!   app keeps the screen on.
 //! - **Who asks** is never the app's own word. In a sandbox it is the id the
 //!   sandbox gave (sandbox.rs); outside one, the id in the name of the unit
 //!   the process ran in when it connected (`app_by_unit`), if the image has an
@@ -20,8 +21,8 @@
 //!   after any app, and is then shown, and stopped, as that app.
 //! - **The person's own hour** (the Control Center's "For 1 hour") is said by the
 //!   same piece, and is kept here: it ends by itself though that piece has gone.
-//!   It names no app, so it needs no surface and nobody to show it; behind the
-//!   lock, and with the session away, it holds nothing, as an app's does.
+//!   It names no app, so it needs no surface and nobody to show it; with the
+//!   desktop out of sight it holds nothing, as an app's does.
 //! - **A stop** goes by the id, for all of the app's windows and connections,
 //!   and ends when the person allows the app again or its last connection has
 //!   gone (`awake_left`): for the person it has quit then. Nothing else is
@@ -85,6 +86,9 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
 const MAX_ASKS: usize = 1024;
 /// The surfaces of one app that may ask at once; one more is not counted.
 const MAX_PER_APP: usize = 64;
+/// The apps in the list a piece is told, at most: the first by name. One more is
+/// not counted, for the person could not stop it.
+const MOST_LISTED: usize = 128;
 /// The longest `/proc/PID/cgroup` that is read; a real one has a few hundred
 /// bytes. A longer one names nobody.
 const MAX_GROUP: usize = 4096;
@@ -201,7 +205,8 @@ fn decide(desktop: bool, apps: impl IntoIterator<Item = String>, told: bool, is_
         return (desktop, Vec::new());
     }
     let apps: BTreeMap<String, bool> = apps.into_iter().map(|id| (is_stopped(&id), id)).map(|(s, id)| (id, s)).collect();
-    (desktop || apps.values().any(|stopped| !stopped), apps.into_iter().collect())
+    let list: Vec<Listed> = apps.into_iter().take(MOST_LISTED).collect();
+    (desktop || list.iter().any(|(_, stopped)| !stopped), list)
 }
 
 /// An app's id: elements of letters, digits, `_` and `-`, two at the least,
@@ -242,16 +247,18 @@ fn app_of_unit(unit: &str) -> Option<String> {
     is_app_id(&id).then_some(id)
 }
 
-/// The app that the unit of who connected is named after, read when it connects;
-/// None too if the image has no such app. The process is held by a descriptor of
-/// the kernel's meanwhile: if it still runs after its number was used, the
-/// number was its own.
-pub fn app_by_unit(stream: &UnixStream, pid: libc::pid_t, places: &Places) -> Option<String> {
-    let group = places.group.clone().or_else(|| group_of(stream, pid))?;
-    app_of_group(&group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
+/// The app that the unit of a control group is named after; None too if the image has no such app.
+pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
+    app_of_group(group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
 }
 
-/// The control group of who connected, whose number is `pid`.
+/// The control group of who connects, whose number is `pid`, read when it does. The process is held
+/// by a descriptor of the kernel's meanwhile: if it still runs after its number was used, the number
+/// was its own.
+pub fn group_as_it_comes(stream: &UnixStream, pid: libc::pid_t, places: &Places) -> Option<String> {
+    places.group.clone().or_else(|| group_of(stream, pid))
+}
+
 fn group_of(stream: &UnixStream, pid: libc::pid_t) -> Option<String> {
     let process = process_of(stream)?;
     let mut text = String::new();
@@ -432,15 +439,21 @@ impl Comp {
         }
     }
 
+    /// Whether the desktop is where somebody can see it: not behind the lock or
+    /// another session, nor with the screens dark (unused.rs) or all gone.
+    /// Whatever the last frame showed then: there may be none after it.
+    pub fn is_desktop_seen(&self) -> bool {
+        !(self.is_behind() || self.lock.is_shut() || self.unused.is_off() || self.screens.ids().all(|s| self.screens[s].is_dark))
+    }
+
     /// Whether something on the screen keeps it on, looked at again: right
-    /// after a frame pass, drawn or not, when the screen is given back, when
+    /// after a frame pass, drawn or not, when the desktop goes out of sight, when
     /// the person stopped an app, and when they can do so no more, or again
     /// (feed.rs). Not in between: until the next pass, a surface that was
     /// hidden and is shown again still has its old answer.
     /// So a request, its end and a surface that goes only ask for a pass: one
-    /// always comes while the session has the screen, and without it nothing is
-    /// shown, whatever the last frame was. (Nothing here turns a display off
-    /// yet; with one off nothing is shown either, and that belongs here then.)
+    /// always comes while the desktop is in sight. (Not as the screens go dark:
+    /// that waits until nothing keeps them on, or for the lock.)
     pub fn keep_awake_look(&mut self) {
         if self.awake.hour.is_some_and(|h| h.end <= since_boot()) {
             self.awake.hour = None;
@@ -449,9 +462,10 @@ impl Comp {
         if self.awake.keepers.is_empty() && self.awake.asks.is_empty() && self.awake.list.is_empty() && self.awake.hour.is_none() && !self.idle.is_kept_on() {
             return;
         }
-        let (desktop, apps) = if self.backend.is_active() { self.keepers_shown() } else { (false, Vec::new()) };
+        let is_seen = self.is_desktop_seen();
+        let (desktop, apps) = if is_seen { self.keepers_shown() } else { (false, Vec::new()) };
         let told = self.awake_is_told();
-        let hour = self.awake.hour.is_some() && self.backend.is_active() && !self.lock.is_shut();
+        let hour = self.awake.hour.is_some() && is_seen;
         let (on, list) = decide(desktop || hour, apps, told, |id| self.awake.stops.contains(id));
         if list != self.awake.list {
             self.awake.list = list;
@@ -468,7 +482,8 @@ impl Comp {
         // On any of the screens.
         let is_seen = |s: &WlSurface, states: &SurfaceData| surface_primary_scanout_output(s, states).is_some_and(|on| self.space.outputs().any(|o| *o == on));
         let mut look = |s: &WlSurface, states: &SurfaceData| match self.awake.keepers.get(&s.id()) {
-            Some(who) if is_seen(s, states) => match who {
+            // (An app that is paused shows nothing new.)
+            Some(who) if is_seen(s, states) && !crate::paused::is_paused(s) => match who {
                 Who::Desktop => desktop = true,
                 Who::App(id) => apps.push(id.clone()),
             },
@@ -485,7 +500,8 @@ impl Comp {
         let asks: HashSet<&str> = self.awake.asks.values().map(|(_, app)| app.as_str()).collect();
         for w in self.windows_in_sight().filter(|_| !asks.is_empty()) {
             let Some(client) = w.toplevel().and_then(|t| t.wl_surface().client()) else { continue };
-            let Some(id) = client.get_data::<ClientState>().and_then(id_of).filter(|id| asks.contains(id)) else { continue };
+            let data = client.get_data::<ClientState>().filter(|d| !d.paused.load(Ordering::Relaxed));
+            let Some(id) = data.and_then(id_of).filter(|id| asks.contains(id)) else { continue };
             let mut seen = false;
             w.with_surfaces(|s, states| seen |= is_seen(s, states));
             if seen {
@@ -694,6 +710,16 @@ mod tests {
         assert_eq!(decide(true, apps(), false, |_| false), (true, vec![]));
         assert_eq!(decide(true, none.clone(), true, |_| false), (true, vec![]));
         assert_eq!(decide(false, none, true, |_| false), (false, vec![]));
+    }
+
+    #[test]
+    fn there_is_an_end_to_the_list_and_who_is_past_it_does_not_count() {
+        let apps = |count: usize| (0..count).map(|n| format!("org.a.A{n:04}"));
+        let (is_on, list) = decide(false, apps(1000), true, |_| false);
+        assert!(is_on && list.len() == MOST_LISTED);
+        // All in the list are stopped, and the one behind them is not.
+        let (is_on, list) = decide(false, apps(MOST_LISTED + 1), true, |id| id != format!("org.a.A{MOST_LISTED:04}"));
+        assert!(!is_on && list.len() == MOST_LISTED && list.iter().all(|(_, stopped)| *stopped));
     }
 
     #[test]

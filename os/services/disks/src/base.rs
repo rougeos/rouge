@@ -3,8 +3,11 @@
 //! (disks.rs) know only this; real.rs is the computer, and the tests have one
 //! of their own.
 
+use std::collections::BTreeSet;
+
 use tokio::time::Instant;
 
+use crate::asleep::Sleep;
 use crate::messages::{Kind, Name, ReadOnly, State};
 use crate::records::{Count, Records};
 
@@ -75,7 +78,9 @@ pub struct Volume {
     pub content: Content,
     /// A switch on the card or the stick, or the disk as a whole.
     pub is_locked: bool,
-    pub mount: Option<Mount>,
+    /// Everybody's who has it open, in the order in which they were made. None is of the
+    /// same person as another.
+    pub mounts: Vec<Mount>,
 }
 
 impl Volume {
@@ -88,6 +93,16 @@ impl Volume {
             Some("ntfs") => Some(ReadOnly::NotClean),
             _ => None,
         }
+    }
+
+    /// Whether a second person can have it open. (os/disk-views/src/look.rs has the same list.
+    /// Discs allow no other owner of the files, and the rest has not been tried.)
+    pub fn can_be_shared(&self) -> bool {
+        matches!(self.file_system.as_deref(), Some("vfat" | "exfat" | "ntfs" | "ext2" | "ext3" | "ext4" | "btrfs"))
+    }
+
+    pub fn is_ntfs(&self) -> bool {
+        self.file_system.as_deref() == Some("ntfs")
     }
 
     /// Whether it can be opened for writing at all.
@@ -111,6 +126,8 @@ pub struct Mount {
     pub person: String,
     pub folder: String,
     pub is_read_only: bool,
+    /// Made from another person's, which was there already. udisks did not make it.
+    pub is_view: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,12 +188,21 @@ pub trait Base: 'static {
     /// The number of the disk that has this name now.
     fn seq(&self, device: &str) -> Option<u64>;
 
+    /// Whether a Windows sleeps on one of the disk's volumes: it had them all open.
+    async fn sleep(&self, disk: &Disk) -> Sleep;
     /// Has a volume looked at again, which gives its next folder a new name.
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault>;
-    /// The folder.
+    /// The folder. Only of a volume that nobody has open.
     async fn open(&self, volume: &Volume, person: &str, is_read_only: bool) -> Result<String, Fault>;
-    /// It writes out first, for as long as that takes.
-    async fn close(&self, volume: &Volume) -> Result<(), Fault>;
+    /// One more person opens what somebody has open. The folder: its name ends with
+    /// `number`, which is never given again.
+    async fn view(&self, disk: &Disk, volume: &Volume, person: &str, number: u64) -> Result<String, Fault>;
+    /// `view`: the folder, if it is not the one that udisks made. With the last of a
+    /// volume's, it writes out first, for as long as that takes.
+    async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault>;
+    /// Has the views of disks that have gone taken away. `listed`: the disks that udisks has.
+    /// False: something may be left, and it is worth another try.
+    async fn clear(&self, listed: &BTreeSet<u64>) -> bool;
     /// Has the disk write out what it holds. While what comes back is kept,
     /// nobody else can use the disk.
     async fn flush(&self, disk: &Disk) -> Result<Self::Held, NotOut>;

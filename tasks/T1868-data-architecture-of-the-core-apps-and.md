@@ -5,9 +5,10 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T14:15Z
+updated: 2026-12-29T05:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -146,3 +147,4 @@ Lean: 1
   - If the file cannot be read, the person is told, and the last good version is used.
   - **The other way:** settings in a database. Safer against a bad edit, but not something a person can open.
 - 2026-12-27T14:15Z asked: Two things are left on how data is kept. (1) The list of the computer's own services that you asked for is in the text above: what each one does, what it keeps and how much at most. Shall they go on keeping small files, and no database? I lean yes: each holds little, and none searches. (2) Before an app changes the shape of its database, shall it keep the one it had until the next such change? You could then go back to an older version of the app without losing everything. I lean yes: it takes little room. (1: Yes to both; 2: Yes to the small files, but no copy of the old database; 3: The copy yes, but I want to change something in the list of services; 4: Explain more)
+- 2026-12-29T05:42Z priority: high

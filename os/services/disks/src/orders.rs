@@ -4,7 +4,7 @@
 //!
 //! 1. After a loss that nobody was told of, no file says `done` or `safe`, and none says of a
 //!    disk that was taken out that nothing was being written.
-//! 2. What a caller was given stays open until an eject, a rest or a sign-out.
+//! 2. What a caller was given stays open until an eject, or a rest or a sign-out of that person.
 //! 3. When the computer is being switched off, nothing is asked of udisks or the disk again and
 //!    again.
 //! 4. A good disk is `done` and `safe` again after one eject that has told of the loss.
@@ -23,12 +23,16 @@ use crate::base::{Person, Still, Volume};
 use crate::messages::{Kind, Rest, Safety, State};
 
 const ANN: u32 = 1000;
+const BOB: u32 = 1001;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum What {
     /// Ann opens the first volume, or the second, of the disk that is there.
     Opens,
     OpensOther,
+    /// Bob opens the first volume, whether Ann has it open or not. Whoever does something is at
+    /// the screen.
+    BobOpens,
     Ejects,
     /// Ann's desktop agrees to a rest, for long enough.
     Rests,
@@ -47,7 +51,7 @@ enum What {
     Misses,
     /// For half a minute nobody can say how things are.
     Dark,
-    /// Ann signs out. Bob is there still.
+    /// Ann signs out. Bob is there always.
     SignsOut,
     ShutsDown,
     /// The service ends, and starts again.
@@ -75,7 +79,7 @@ use When::*;
 
 type Step = (What, When);
 
-const WHATS: [What; 14] = [Opens, OpensOther, Ejects, Rests, Waits, Loses, Stops, Closes, Changes, Misses, Dark, SignsOut, ShutsDown, Ends];
+const WHATS: [What; 15] = [Opens, OpensOther, BobOpens, Ejects, Rests, Waits, Loses, Stops, Closes, Changes, Misses, Dark, SignsOut, ShutsDown, Ends];
 const WHENS: [When; 7] = [Quiet, BeforeOpen, AfterOpen, BeforeLook, BeforeClose, AfterClose, AtFlush];
 
 /// How often each can be in one order. The others show nothing new so soon.
@@ -168,8 +172,9 @@ struct World {
     setting: Setting,
     /// Of the card that is in the reader.
     seq: u64,
-    mounts: [Option<Mount>; 2],
-    /// What udisks was asked to open, and has not opened yet.
+    /// Of each volume, everybody's.
+    mounts: [Vec<Mount>; 2],
+    /// What udisks, or the program for views, was asked to open, and has not opened yet.
     opening: usize,
     /// The kernel closes them then, whatever has become of the service.
     late: Vec<(Instant, String)>,
@@ -256,8 +261,15 @@ impl Computer {
         let Some(disks) = self.world().disks.upgrade() else { return };
         let (this, seq) = (self.clone(), self.world().seq);
         let is_closer = matches!(what, Ejects | Rests);
-        self.world().calls += 1;
-        self.world().closers += usize::from(is_closer);
+        let who = if what == BobOpens { BOB } else { ANN };
+        {
+            let mut world = self.world();
+            world.calls += 1;
+            world.closers += usize::from(is_closer);
+            if what != Waits && world.people.signed_in.iter().any(|p| p.uid == who) {
+                world.people.at_screen = Some(who);
+            }
+        }
         spawn_local(async move {
             this.alive().await;
             match what {
@@ -269,12 +281,12 @@ impl Computer {
                 }
                 Waits => sleep(Duration::from_secs(10)).await,
                 _ => {
-                    let place = if what == Opens { 1 } else { 2 };
-                    if let Reply::Opened { folder, .. } = disks.open(ANN, &format!("boot-{seq}-p{place}"), true, &|| true).await {
+                    let place = if what == OpensOther { 2 } else { 1 };
+                    if let Reply::Opened { folder, .. } = disks.open(who, &format!("boot-{seq}-p{place}"), true, &|| true).await {
                         let mut world = this.world();
                         let is_there = world.mounts.iter().flatten().any(|m| m.folder == folder);
                         // Not if something that closes it was asked for before it was there.
-                        if is_there && world.closers == 0 && world.people.signed_in.len() == 2 {
+                        if is_there && world.closers == 0 && world.people.signed_in.iter().any(|p| p.uid == who) {
                             world.given.insert(folder);
                         }
                     }
@@ -288,14 +300,16 @@ impl Computer {
 
     /// Whether it can happen now, and is something.
     fn happens(&self, what: What) -> bool {
-        if matches!(what, Ejects | Rests | SignsOut | ShutsDown) {
-            self.world().given.clear();
+        match what {
+            Ejects | ShutsDown => self.world().given.clear(),
+            Rests | SignsOut => self.world().given.retain(|folder| !folder.starts_with("/run/media/ann/")),
+            _ => {}
         }
         let mut world = self.world();
         let (seq, counts) = (world.seq, world.setting.counts);
-        let mut written = world.mounts.iter_mut().flatten().filter(|m| !m.is_read_only);
+        let mut written = world.mounts.iter_mut().filter(|v| v.iter().any(|m| !m.is_read_only));
         match what {
-            Opens | OpensOther | Ejects | Rests | Waits => {
+            Opens | OpensOther | BobOpens | Ejects | Rests | Waits => {
                 drop(world);
                 self.call(what);
                 return true;
@@ -311,20 +325,19 @@ impl Computer {
                 world.truth.is_lost(seq);
             }
             Stops => {
-                let Some(mount) = written.next_back() else { return false };
-                mount.is_read_only = true;
+                let Some(volume) = written.next_back() else { return false };
+                volume.iter_mut().for_each(|m| m.is_read_only = true);
                 world.has_stopped = true;
             }
-            Closes => match world.mounts.iter_mut().rev().find(|m| m.is_some()) {
+            Closes => match world.mounts.iter_mut().rev().find_map(Vec::pop) {
                 Some(mount) => {
-                    let folder = mount.take().unwrap().folder;
-                    world.given.remove(&folder);
+                    world.given.remove(&mount.folder);
                 }
                 None => return false,
             },
             Changes => {
                 world.seq += 1;
-                world.mounts = [None, None];
+                world.mounts = Default::default();
                 world.given.clear();
                 world.word = false;
             }
@@ -358,15 +371,19 @@ impl Computer {
 
 fn people(is_ann_there: bool) -> People {
     let person = |uid, name: &str| Person { uid, name: name.into() };
-    let mut signed_in = vec![person(ANN + 1, "bob")];
+    let mut signed_in = vec![person(BOB, "bob")];
     if is_ann_there {
         signed_in.push(person(ANN, "ann"));
     }
-    People { signed_in, at_screen: Some(if is_ann_there { ANN } else { ANN + 1 }), ..People::default() }
+    People { signed_in, at_screen: Some(if is_ann_there { ANN } else { BOB }), ..People::default() }
 }
 
 impl Base for Computer {
     type Held = u64;
+
+    async fn sleep(&self, _: &base::Disk) -> Sleep {
+        Sleep::No
+    }
 
     async fn changed(&self) {
         self.changed.notified().await;
@@ -399,7 +416,7 @@ impl Base for Computer {
             size: 500,
             content: Content::Files,
             is_locked: false,
-            mount: world.mounts[place - 1].clone(),
+            mounts: world.mounts[place - 1].clone(),
         };
         Ok(vec![base::Disk {
             seq: world.seq,
@@ -449,11 +466,11 @@ impl Base for Computer {
             let mut world = self.world();
             world.opening -= 1;
             let i = volume.place as usize - 1;
-            if world.mounts[i].is_some() || (i == 0 && world.setting.opening == AtOpen::Refused) {
+            if !world.mounts[i].is_empty() || (i == 0 && world.setting.opening == AtOpen::Refused) {
                 return Err(Fault::Refused("a test".into()));
             }
             let folder = format!("/run/media/{person}/boot-{}-p{}-{}", world.seq, volume.place, if world.setting.opening == AtOpen::Old { 0 } else { world.event });
-            world.mounts[i] = Some(Mount { person: person.into(), folder: folder.clone(), is_read_only });
+            world.mounts[i].push(Mount { person: person.into(), folder: folder.clone(), is_read_only, is_view: false });
             folder
         };
         sleep(MOMENT).await;
@@ -464,23 +481,57 @@ impl Base for Computer {
         if self.world().setting.opening == AtOpen::Lost { Err(Fault::Lost("a test".into())) } else { Ok(folder) }
     }
 
-    async fn close(&self, volume: &Volume) -> Result<(), Fault> {
+    async fn view(&self, disk: &base::Disk, volume: &Volume, person: &str, number: u64) -> Result<String, Fault> {
+        self.asks("a view");
+        self.world().opening += 1;
+        sleep(MOMENT).await;
+        self.reaches(BeforeOpen).await;
+        let folder = {
+            let mut world = self.world();
+            world.opening -= 1;
+            let i = volume.place as usize - 1;
+            // It is told the disk's number, and makes one for each person.
+            let first = world.mounts[i].first().filter(|_| world.seq == disk.seq && world.mounts[i].iter().all(|m| m.person != person));
+            let Some(is_read_only) = first.filter(|_| world.setting.opening != AtOpen::Refused).map(|m| m.is_read_only) else { return Err(Fault::Refused("a test".into())) };
+            let folder = format!("/run/media/{person}/boot-{}-p{}-v{}", world.seq, volume.place, if world.setting.opening == AtOpen::Old { 0 } else { number });
+            world.mounts[i].push(Mount { person: person.into(), folder: folder.clone(), is_read_only, is_view: true });
+            folder
+        };
+        sleep(MOMENT).await;
+        self.reaches(AfterOpen).await;
+        sleep(MOMENT).await;
+        self.alive().await;
+        self.world().is_first_look = true;
+        if self.world().setting.opening == AtOpen::Lost { Err(Fault::Lost("a test".into())) } else { Ok(folder) }
+    }
+
+    async fn clear(&self, _: &BTreeSet<u64>) -> bool {
+        true
+    }
+
+    async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault> {
         self.asks("a closing");
         let how = self.world().setting.closing;
+        let mounts = self.world().mounts[volume.place as usize - 1].clone();
+        if view.is_none() && !mounts.is_empty() && mounts.iter().all(|m| m.is_view) {
+            self.fails("udisks is asked for a view".into());
+        }
         // (Longer than the time between two looks.)
         sleep(MOMENT).await;
         self.reaches(BeforeClose).await;
         let i = volume.place as usize - 1;
+        // udisks knows of no view.
+        let folder = || self.world().mounts[i].iter().find(|m| view.map_or(!m.is_view, |view| m.folder == view)).map(|m| m.folder.clone());
         if how == AtClose::Held {
             sleep(Duration::from_millis(1500)).await;
             self.alive().await;
-            return if self.world().mounts[i].is_some() { Err(Fault::Busy) } else { Err(Fault::NotOpen) };
+            return if folder().is_some() { Err(Fault::Busy) } else { Err(Fault::NotOpen) };
         }
         self.alive().await;
         if how == AtClose::Refused {
             return Err(Fault::Refused("a test".into()));
         }
-        let Some(folder) = self.world().mounts[i].as_ref().map(|m| m.folder.clone()) else { return Err(Fault::NotOpen) };
+        let Some(folder) = folder() else { return Err(Fault::NotOpen) };
         if self.world().given.contains(&folder) {
             self.fails(format!("{folder} was given to somebody, and is closed"));
         }
@@ -491,7 +542,7 @@ impl Base for Computer {
             }
             return Err(Fault::Lost("a test".into()));
         }
-        self.world().mounts[i] = None;
+        self.world().mounts[i].retain(|m| m.folder != folder);
         self.reaches(AfterClose).await;
         sleep(MOMENT).await;
         self.alive().await;
@@ -501,7 +552,7 @@ impl Base for Computer {
     async fn flush(&self, disk: &base::Disk) -> Result<u64, NotOut> {
         self.asks("a flush");
         self.alive().await;
-        if self.world().mounts.iter().any(Option::is_some) || self.world().seq != disk.seq {
+        if self.world().mounts.iter().any(|v| !v.is_empty()) || self.world().seq != disk.seq {
             return Err(NotOut::Used);
         }
         let has_failed = std::mem::take(&mut self.world().word);
@@ -570,7 +621,7 @@ impl Base for Computer {
         let Some(state) = state.filter(|_| !self.has_ended()) else { return };
         let wrong = {
             let mut world = self.world();
-            let in_use = (world.opening > 0 || world.mounts.iter().any(Option::is_some)).then_some(world.seq);
+            let in_use = (world.opening > 0 || world.mounts.iter().any(|v| !v.is_empty())).then_some(world.seq);
             world.truth.reads(state, in_use)
         };
         wrong.into_iter().for_each(|why| self.fails(why));
@@ -626,7 +677,7 @@ impl Run {
             }
             let late: Vec<String> = self.computer.world().late.extract_if(.., |(when, _)| *when <= Instant::now()).map(|(_, folder)| folder).collect();
             if !late.is_empty() {
-                self.computer.world().mounts.iter_mut().for_each(|m| drop(m.take_if(|m| late.contains(&m.folder))));
+                self.computer.world().mounts.iter_mut().for_each(|v| v.retain(|m| !late.contains(&m.folder)));
                 self.computer.changed.notify_one();
             }
             if is_so(&self.computer.world.borrow()) {
@@ -658,7 +709,7 @@ fn how(setting: Setting, steps: &[Step], ejects: bool) -> How {
     let world = Rc::new(RefCell::new(World {
         setting,
         seq: 1,
-        mounts: [None, None],
+        mounts: Default::default(),
         opening: 0,
         late: Vec::new(),
         errors: 0,
@@ -700,7 +751,7 @@ fn how(setting: Setting, steps: &[Step], ejects: bool) -> How {
             }
             // In the middle of a call, or of what the service does by itself.
             run.until(Duration::from_secs(120), |w| w.calls == 0 || w.steps.len() < left).await;
-            let is_at_work = world.borrow().people.signed_in.len() == 1 && world.borrow().mounts.iter().any(Option::is_some);
+            let is_at_work = world.borrow().people.signed_in.len() == 1 && world.borrow().mounts.iter().any(|v| !v.is_empty());
             let more = if is_at_work { Duration::from_secs(30) } else { MOMENT };
             if !run.until(more, |w| w.steps.len() < left).await && world.borrow().broken.is_none() {
                 return How::Never;
@@ -740,7 +791,7 @@ fn how(setting: Setting, steps: &[Step], ejects: bool) -> How {
 /// things at one moment that have nothing to do with each other, one sequence is enough.
 fn is_next(steps: &[Step], what: What, when: When) -> bool {
     let under_way = || steps[steps.iter().rposition(|(_, w)| *w == Quiet).unwrap_or(0)..].iter().map(|(what, _)| *what);
-    let opens = || under_way().any(|w| matches!(w, Opens | OpensOther));
+    let opens = || under_way().any(|w| matches!(w, Opens | OpensOther | BobOpens));
     let can_be = match when {
         Quiet => true,
         BeforeOpen | AfterOpen | BeforeLook => opens(),

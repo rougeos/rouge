@@ -259,9 +259,11 @@ T659 starts with attaching a picture. Check the dialog above the caller with Fil
 
 **Decided in [D521](../decisions/D521-file-dialog-portal.md) (T692).** The shared desktop portal service forwards Open and Save requests to Files. If Files stops responding, the service returns an error to the caller without killing Files or interrupting a transfer. Keep a responsive dialog open as long as the person needs.
 
-**Decided in [D448](../decisions/D448-every-app-has-a-home-of-its-own.md) (T1910).** Every app gets a Home of its own on the disk, inside its app storage. It replaces the temporary Home and the refusal that [D545](../decisions/D545-refuse-temporary-home-writes.md) started with. Current limits on the person’s Home, the system dialog and its grants stay as they are. OS builds the change to the launcher in T2297. Until it lands, an app’s Home is still temporary.
+**Decided in [D448](../decisions/D448-every-app-has-a-home-of-its-own.md) (T1910).** The [launcher](../os/docs/apps.md) now gives each app a Home on disk inside its own storage (T2297). This replaces the temporary Home and the refusal proposed in [D545](../decisions/D545-refuse-temporary-home-writes.md). Access to the person’s Home and grants from the system dialog stay the same.
 
-An app can save in its own sandbox without ever asking Files. OS reproduced the hosted trial (T935) on the arm64 test image in T1071. In gedit 51.1’s own dialog, saving to the default Home appeared successful. After two normal exits and a forced stop, only the names remained in Recent. A document saved under `user/Documents` through the same dialog survived.
+An app can save in its own sandbox without ever asking Files. In image check F29 on x86_64 the app read the same document contents after exiting and starting again. Firefox and GIMP also used their own folders on the test PC. T1082 still needs a comparison on the installed desktop. Save and reopen a document in gedit using its own dialog, then repeat with an editor that calls Files through the system dialog. Check the contents of both files after relaunch.
+
+**Earlier trials with a temporary Home.** OS reproduced the hosted trial (T935) on the arm64 test image in T1071. In gedit 51.1’s own dialog, saving to the default Home appeared successful. After two normal exits and a forced stop, only the names remained in Recent. A document saved under `user/Documents` through the same dialog survived.
 
 KWrite and LibreOffice also lost documents saved in their temporary Home on normal exit. OS tried two alternatives with a stand-in for the sandbox launcher on the arm64 image. Neither gave an app more access to the person’s Home.
 
@@ -276,10 +278,10 @@ With gedit, removing the app and retaining its data kept the document through re
 
 Two launcher changes on main affect these checks.
 
-- The original trial needed a workaround to start LibreOffice. The [current rule for extra names](../decisions/D414-a-second-name-for-an-app.md) lets LibreOffice claim the name it needs (T1138). It started without the workaround in a headless Linux test. Opening a document in a window on the published image remains to be checked.
-- An app with access to the person’s entire `~/user` folder now gets a read-only list of standard folder locations (T1958). It can find the person’s Downloads folder even when its own Home is temporary. On the test PC, Chromium downloaded a 3 MB file to Downloads. The contents were intact after the browser closed.
+- The [current rule for extra names](../decisions/D414-a-second-name-for-an-app.md) lets LibreOffice start without the original workaround (T1138). On the published image, the running app opened a document from a second launch. A reader outside the app found the edit in the saved Word file.
+- An app with access to the person’s entire `~/user` folder now gets a read-only list of standard folder locations (T1958). On the test PC, Chromium downloaded a 3 MB file to the person’s Downloads folder. The contents were intact after the browser closed.
 
-**The study behind D448 (T1910).** OS started the 150 most used free apps twice with each kind of Home. Of the 141 that show a window, five stopped with a Home that refuses, and none with a Home of its own. Three lose their settings today. Nothing was pressed or typed, so these are the least that break. Removing an app with its data must warn that documents may go too, and Settings counts the folder once as app data.
+**The study behind D448 (T1910).** OS started the 150 most used free apps twice with each kind of Home. Of the 141 that showed a window, five stopped when Home refused writes and all started with a private Home on disk. Three lost their settings with a temporary Home. The trial covered startup alone. Removing an app with its data must warn that documents may go too, and Settings counts the folder once as app data.
 
 In the 20 December Flathub snapshots (T1909), 98 of 4,224 distinct app IDs requested writes directly to a hidden entry such as `~/.myapp`, excluding `.config`, `.cache`, `.local` and `.var`. Of those, 82 requested neither broad writes (`home` or `host`) nor persistence. A request can name a file or a shared folder. All four apps that had trouble in T1071 requested `host`, so a trial restricted to those 82 would miss them.
 
@@ -539,7 +541,9 @@ All 16 replacements under the same name produced a fresh page. None of the 48 in
 
 ## New Folder and Rename
 
-In Home on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder or select one file or folder and press Return to rename it in place in Large Icons, List or Columns. Both actions are also available in the toolbar and File menu. Return accepts the draft and Escape cancels. The owner approved this interaction in T634. T081 records the keyboard shortcuts.
+In Home on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder, from the toolbar or File menu (T634). T081 records the keyboard shortcuts.
+
+To rename one file or folder, press Enter with the item selected or choose **Rename** on its context menu (T2536, owner feedback on 28 December 2026). These are the two ways to begin. If the menu is on an unselected item, edit that item. Dismissing the menu leaves the previous selection alone. Edit the name in place in Large Icons, List or Columns. Return accepts the draft and Escape cancels.
 
 Neither operation replaces an existing item (T635). After Files checks the changed entry in the refreshed listing, it selects the item and returns keyboard focus to the list. Up and Down continue from the new position after sorting. If Files cannot confirm the result, it tells the person to check the folder before trying again. A late result cannot take focus in a different folder.
 

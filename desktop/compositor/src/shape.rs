@@ -5,7 +5,7 @@
 //! compositor puts its own close, minimize and zoom buttons, and whether
 //! it is drawn light or dark. All of its handling is here; decorations.rs
 //! and frames.rs ask through `shape_radius`, `controls_rect`,
-//! `in_drag_region` and `appearance`.
+//! `in_drag_region` and `said_dark`.
 //!
 //! Every client may bind it: it describes only the client's own window.
 //! - **Numbers the client chooses** are brought into ±`SANE` where they
@@ -125,7 +125,8 @@ struct Asked {
     radius: u32,
     drag: Option<Vec<Rect>>,
     controls: Option<(i64, i64)>,
-    dark: bool,
+    /// None: it has not said.
+    dark: Option<bool>,
     /// The buttons drawn disabled, bits of the protocol's `control`.
     disabled: u32,
     /// The window shows by itself that its app does not answer.
@@ -296,7 +297,7 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                     }
                 };
                 with_data(surface, |d| {
-                    d.pending.dark = dark;
+                    d.pending.dark = Some(dark);
                     d.dirty = true;
                 });
             }
@@ -371,12 +372,10 @@ fn size_of(w: &Window) -> (i64, i64) {
     (g.size.w as i64, g.size.h as i64)
 }
 
-/// The appearance the window's client says it is drawn in, for every piece
-/// the compositor draws for the window; light when it has said nothing. A
-/// window with the compositor's server frame has it too.
-pub fn appearance(w: &Window) -> Appearance {
-    let dark = w.toplevel().is_some_and(|tl| with_data(tl.wl_surface(), |d| d.current.as_ref().is_some_and(|s| s.dark)));
-    if dark { Appearance::Dark } else { Appearance::Light }
+/// Whether the window's client says that it is drawn dark; None when it has said nothing (what is
+/// drawn then: top_edge.rs, `appearance`). With the compositor's server frame too.
+pub fn said_dark(w: &Window) -> Option<bool> {
+    with_data(w.toplevel()?.wl_surface(), |d| d.current.as_ref()?.dark)
 }
 
 impl Comp {
@@ -518,9 +517,9 @@ impl Comp {
                     .map(|r| serde_json::json!([if r.add { "add" } else { "sub" }, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0]))
                     .collect::<Vec<_>>()
             });
-            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "disabled": disabled, "marked": marked, "recomputes": recomputes})
+            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark == Some(true), "disabled": disabled, "marked": marked, "recomputes": recomputes})
         })
         // Under our own bar only the appearance, the disabled buttons and the window's own mark apply.
-        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "disabled": disabled, "marked": marked, "recomputes": recomputes}))
+        .unwrap_or_else(|| serde_json::json!({"dark": self.appearance(w) == Appearance::Dark, "disabled": disabled, "marked": marked, "recomputes": recomputes}))
     }
 }

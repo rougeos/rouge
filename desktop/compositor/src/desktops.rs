@@ -182,7 +182,7 @@ impl Comp {
     /// one, unless that one is empty itself.
     pub fn step_desktop(&mut self, screen: ScreenId, way: Way) {
         // (Nor while fingers have the row.)
-        if self.lock.is_shut() || !self.row_is_free() || self.swipe.as_ref().is_some_and(|s| s.screen == screen) {
+        if self.input_is_taken() || !self.row_is_free() || self.swipe.as_ref().is_some_and(|s| s.screen == screen) {
             return;
         }
         let row = &self.screens[screen].row;
@@ -230,7 +230,7 @@ impl Comp {
 
     /// The shell asks for a desktop, at the person's press.
     pub fn desktop_said(&mut self, say: Say) {
-        let to = self.desktop_numbered(say.desktop).filter(|_| !self.lock.is_shut()).ok_or("no such desktop, or the screen is locked");
+        let to = self.desktop_numbered(say.desktop).filter(|_| !self.input_is_taken()).ok_or("no such desktop, or the screen is locked");
         if let Err(why) = to.and_then(|to| self.go_to_desktop(to, Going::Seen)) {
             tracing::debug!("desktop {}, asked for by the shell, is not shown: {why}", say.desktop);
         }
@@ -307,6 +307,7 @@ impl Comp {
         }
         // (No menu that closed above fades on the desktop that comes, nor a window that has gone.)
         self.leaving.screen_goes(screen);
+        self.ways.end(screen);
         tracing::debug!("desktop {} is shown, and {} no longer: {} windows come and {} go", to.0, from.0, coming.len(), leaving.len());
         if let Some(front) = first.or_else(|| crate::state::next_of(coming.iter())) {
             self.focus_window(front);

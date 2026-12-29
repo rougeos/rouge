@@ -1,12 +1,11 @@
 ---
 id: T2297
 title: Apps: a Home of its own for every app
-status: in-progress
+status: done
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:58Z
-blocked: On main with the eighteenth joint branch (c679471ad, run 52346729081): every app has a Home of its own that is kept. Left: GIMP and one browser, looked at on the test PC.
+updated: 2026-12-29T02:55Z
 parent: T1910
 ---
 
@@ -37,7 +36,7 @@ Apps does the other half: the question before an app is removed with its data sa
 - [x] The app sees nothing more of the person's real Home than before, and what it is told of the standard folders is unchanged
 - [x] Folders that an app declares to keep are found again after the update, in an account made before it
 - [x] An image test covers it and was seen red on an image without it
-- [ ] GIMP and one browser were looked at on the test PC
+- [x] GIMP and one browser were looked at on the test PC
 
 ## Log
 
@@ -83,3 +82,6 @@ Apps does the other half: the question before an app is removed with its data sa
 - 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
 - 2026-12-28T19:13Z blocked: On main with the eighteenth joint branch (c679471ad, run 52346729081): every app has a Home of its own that is kept. Left: GIMP and one browser, looked at on the test PC.
 - 2026-12-28T20:58Z On the test PC: Firefox, started from the launcher, has a Home of its own, and its files stay in the app's own folder. GIMP is not installed there; left for the next look.
+- 2026-12-29T02:55Z On the test PC, with the twenty-second image: GIMP from Flathub, started from the launcher. Its question named gimp.org as its publisher, confirmed, with the switch for the person's folders on. After Open it started, and what it writes is in the app's own folder, its Home there too. It is removed again. The browser was Firefox, looked at before.
+- 2026-12-29T02:55Z checked: GIMP and one browser were looked at on the test PC
+- 2026-12-29T02:55Z done

@@ -914,7 +914,10 @@ def costs(check):
 
     def a_round(costs_it):
         must("nmcli", "connection", "modify", "id", home, "connection.metered", "yes" if costs_it else "no")
-        must("nmcli", "-w", "30", "connection", "up", "id", home)
+        # Joining is judged in other parts. On a busy machine the test's radio
+        # is not heard now and then, and the network is looked for once more.
+        if not until(lambda: sh("nmcli", "-w", "30", "connection", "up", "id", home)[0] == 0, 90, 2):
+            must("nmcli", "-w", "30", "connection", "up", "id", home)
         # The cable counts first: it is the way out.
         for c in must("nmcli", "-g", "UUID,TYPE", "connection", "show", "--active").splitlines():
             if c.endswith("ethernet"):
@@ -1172,11 +1175,15 @@ def home_again():
 
 
 def nothing_refused(check):
-    """Nothing that it tried was refused, in its log since the start."""
+    """Nothing that it tried was refused, in its log since the start: what a
+    missing right makes it say. A thing that failed to open is not that by
+    itself: a card that the test has just taken away says the same. The line
+    with the reason is printed, and judged by its words."""
     log = must("journalctl", "-b", "-q", "-o", "cat", "-u", HELPER)
-    lines = sorted({x for x in log.splitlines() if re.search(r"(?i)denied|not permitted|read-only|not open|can(not|'t)|fail|error", x)})
+    lines = sorted({x for x in log.splitlines() if re.search(r"(?i)denied|not permitted|read-only|not open|can(not|'t)|fail|error|l2_packet|not supported by protocol", x)})
     print("helper: its log's lines about something that failed:", *(lines or ["none"]), sep="\n  ", flush=True)
-    check("nothing that it tried was refused", log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill|(can(not|'t)|not|fail(ed)? to) open", x)])
+    check("nothing that it tried was refused",
+          log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill|address family not supported", x)])
 
 
 def helper_on_the_bus(check):

@@ -3,8 +3,8 @@
 compositor from a piece file as `kit-react shell-piece` writes it. What the compositor does by itself
 is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here is the panel:
 
-- it is ready with nobody asking, and off the screen, and made only once the bar's first frame is on
-  it, as one thread draws both; at the key it is in the middle, whole in its
+- it is ready with nobody asking, and off the screen, and made only once the compositor has the
+  bar's first picture, as one thread draws both; at the key it is in the middle, whole in its
   first picture and with the material as it stays, and the letters typed right after are in its field;
 - Escape takes the text, then the panel, and the window that had the keyboard has it again; the next
   opening starts afresh; nothing is drawn while it is away and nothing changes;
@@ -75,6 +75,8 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
+# The material's opaque form, in light.
+OPAQUE = (0xE5, 0xE5, 0xE5)
 # The side, in pixels, that the row of apps has its icons read ahead at (shell-switcher's useIconsAhead.ts).
 ROW_SIDE = 96
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
@@ -86,11 +88,12 @@ BAR = (200, 14)
 
 class Desktop:
     """Our compositor with the desktop's program as its one piece, and a folder of apps. `through`: a
-    command that starts the program, given its words. `made_in` is where its folder is made."""
+    command that starts the program, given its words. `without`: keys of the piece's file to leave out.
+    `made_in` is where its folder is made."""
 
     made_in = "/tmp"
 
-    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None, through=()):
+    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None, through=(), without=()):
         self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir=self.made_in)
         self.at = lambda *p: os.path.join(self.work, *p)
         self.apps = self.at("data", "applications")
@@ -116,7 +119,7 @@ class Desktop:
                  "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_IMAGE": self.at("image"),
                  "KIT_TEST_IMAGE_SHARE": self.at("image", "share"), "FLATPAK_SYSTEM_DIR": self.flatpaks["systems"], **(env or {})}
         command = " ".join(["/usr/bin/env", *(f"{k}={v}" for k, v in given.items()), *through, os.path.realpath(NODE), CLI, "start", "--app", SHELL, "--bundle", bundle])
-        self.piece = [l for l in written.splitlines() if l and not l.startswith("#")]
+        self.piece = [l for l in written.splitlines() if l and not l.startswith("#") and l.split(" = ")[0] not in without]
         with open(self.at("shell.d", "desktop.shell"), "w") as f:
             f.write("\n".join(f"command = {command}" if l.startswith("command") else l for l in self.piece) + "\n")
         self.log_path = self.at("compositor.log")
@@ -177,6 +180,11 @@ class Desktop:
         self.key(LOGO, "press")
         self.key(SPACE)
         self.key(LOGO, "release")
+
+    def to_what_waits(self):
+        """Control-Command-N, the key that goes to a question or a notification that waits."""
+        for code, state in ((29, "press"), (LOGO, "press"), (49, None), (LOGO, "release"), (29, "release")):
+            self.key(code, state)
 
     def type(self, text):
         for letter in text:
@@ -282,6 +290,26 @@ def blurred(d, on):
     return heard
 
 
+def blur_behind(d, surface, place, corner, y):
+    """Whether what is behind the plate of the program's `surface` is blurred, with the test client's blocks
+    of color (`02000000`) behind it. `place`: the plate in that surface, with its corners' radius; `corner`:
+    where it begins on the screen; `y`: a row of it with nothing of its own in it, from its top. With the blur
+    on, the compositor is told that place, paints the plate's background, and no step from block to block is
+    seen along the row; with it off, all of the row is the opaque color; on again, as before."""
+    told, seen = lambda: (d.app.call("window").get("material") or {}).get(surface) or {}, []
+    for on in (True, False, True):
+        ask(d.ctl, {"cmd": "set_material", "on": on})
+        heard = bool(wait_for(lambda: told().get("drawn") is on, 5, 0.02))
+        time.sleep(0.4)
+        rows, now = d.picture(), told()
+        row = [pixel(rows, round(corner[0]) + x, round(corner[1]) + y) for x in range(place[4], int(place[2]) - place[4])]
+        step = max(abs(p - q) for a, b in zip(row, row[1:]) for p, q in zip(a, b))
+        seen.append({"heard": heard, "rects": now.get("rects"), "fill": now.get("fill"), "step": step, "colors": sorted(set(row))[::max(1, len(set(row)) // 4)]})
+    on, off, again = seen
+    is_blurred = [s["heard"] and s["rects"] == [place] and bool(s["fill"]) and s["step"] <= 4 and OPAQUE not in s["colors"] for s in (on, again)]
+    return all(is_blurred) and off["heard"] and off["colors"] == [OPAQUE], {"place": place, "corner": corner, "on": on, "off": off, "on again": again}
+
+
 def first_pictures(d, scale=1.0):
     """The first picture after the key. With the blur off: whether the plate is whole, and its color. With
     it on: whether the plate has the material, so neither that color nor the desktop's, and how far that
@@ -333,8 +361,8 @@ def as_it_ships():
             if "kit: shell trace " in l:
                 ms, what = l.split("kit: shell trace ", 1)[1].split(" ", 1)
                 at.setdefault(what.split(": Presented")[0].strip(), int(ms))
-        bar, panel = (next((at[w] for w in at if w.startswith(start)), None) for start in ("menu-bar: first frame presented", "launcher: show requested"))
-        check("launcher.made-after-the-bars-first-frame", bar is not None and panel is not None and bar <= panel, {"bar_ms": bar, "panel_ms": panel, "lines": sorted(at.items(), key=lambda i: i[1])[:12]})
+        bar, panel = (next((at[w] for w in at if w.startswith(start)), None) for start in ("every surface has given its picture", "launcher: show requested"))
+        check("launcher.made-after-the-bars-first-picture", bar is not None and panel is not None and bar <= panel, {"bar_ms": bar, "panel_ms": panel, "lines": sorted(at.items(), key=lambda i: i[1])[:12]})
         if not ready:
             print(d.text()[-3000:], flush=True)
             return

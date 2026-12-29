@@ -4,6 +4,7 @@
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
 import { automaticBrightness, displayBrightness } from "./powerService.ts";
+import { readAppMenuRows, type AppMenuRow } from "./appMenuRows.ts";
 import { isScope, observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
 import { current as valueNow, watch } from "./family.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
@@ -107,12 +108,22 @@ const battery: HelperSource<Battery> = { family: "power", name: "power.battery",
 /** The power family: the battery. */
 export const power = { battery } as const;
 
+const SOUND_DEVICE_KINDS = [
+  "headphones", "line-out", "speakers", "digital-output", "digital-input", "microphone", "headset-microphone", "line-in", "screen", "built-in",
+] as const;
+
+/** What a socket of the computer is, in the base system's words (os/docs/sound.md). */
+export type SoundDeviceKind = (typeof SOUND_DEVICE_KINDS)[number];
+
 /** The default sound output. Each field is undefined where the sound server does not say. */
 export interface SoundOutput {
   /** False when the server has no default output (the server runs, and says so). */
   readonly isPresent: boolean;
-  /** Its name, as the server gives it ("Speakers"). */
+  /** Its name, as the server gives it ("Speakers"): `soundDeviceName` gives the one to show. */
   readonly name: string | undefined;
+  /** As a device of the list has them. */
+  readonly kind: SoundDeviceKind | undefined;
+  readonly number: number | undefined;
   /** 0 to 1, on the scale volume controls show. */
   readonly volume: number | undefined;
   readonly isMuted: boolean | undefined;
@@ -121,11 +132,18 @@ export interface SoundOutput {
 /** What a write to the output sets: its volume (0 to 1), or its mute. */
 export type SoundOutputWrite = { readonly volume: number } | { readonly isMuted: boolean };
 
+/** What names a device. A kind that is not known here is none: the name is shown as it came. */
+const readDeviceName = (o: Record<string, unknown>): Pick<SoundDevice, "name" | "kind" | "number"> => ({
+  name: typeof o.name === "string" ? o.name : undefined,
+  kind: SOUND_DEVICE_KINDS.find((kind) => kind === o.kind),
+  number: numberOf(o.number),
+});
+
 function readSoundOutput(json: unknown): SoundOutput {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
   return {
     isPresent: o.isPresent === true,
-    name: typeof o.name === "string" ? o.name : undefined,
+    ...readDeviceName(o),
     volume: numberOf(o.volume),
     isMuted: typeof o.isMuted === "boolean" ? o.isMuted : undefined,
   };
@@ -142,8 +160,14 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
 export interface SoundDevice {
   /** The server's number for it, for as long as it is there: what a write names. */
   readonly id: number;
-  /** Its name, as the server gives it ("Speakers"); undefined where it gives none. */
+  /** Its name, as the server gives it ("Speakers"); undefined where it gives none.
+   *  `soundDeviceName` gives the one to show. */
   readonly name: string | undefined;
+  /** For a socket of the computer; undefined for what has a name of its own. */
+  readonly kind: SoundDeviceKind | undefined;
+  /** 2 for the second that would read the same, and so on; undefined for the first. It stays with the
+   *  device when another goes. `name` holds it already ("Headphones 2"). */
+  readonly number: number | undefined;
   /** Sound goes there, or comes from there. */
   readonly isDefault: boolean;
 }
@@ -161,7 +185,7 @@ function readDeviceList(json: unknown): readonly SoundDevice[] {
   return (Array.isArray(json) ? json : []).flatMap((entry) => {
     const o = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
     const id = numberOf(o.id);
-    return id === undefined ? [] : [{ id, name: typeof o.name === "string" ? o.name : undefined, isDefault: o.isDefault === true }];
+    return id === undefined ? [] : [{ id, ...readDeviceName(o), isDefault: o.isDefault === true }];
   });
 }
 
@@ -306,10 +330,12 @@ export type MediaPlayerAction = "play" | "pause" | "next" | "previous";
 
 /** A press on the player shown: what, and on which (its `player`). `seek` goes to a place in its
  *  track, in seconds from its start (past its end is its end), and names the song it was pressed on
- *  (its `track`): one that has gone since is `superseded`, and nothing moves. */
+ *  (its `track`): one that has gone since is `superseded`, and nothing moves. `pauseAll` is no press:
+ *  every player that plays is paused, whichever is shown. */
 export type MediaPlayerWrite =
   | { readonly action: MediaPlayerAction; readonly player: number }
-  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number };
+  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number }
+  | { readonly action: "pauseAll" };
 
 const PLAYER_STATES: readonly MediaPlayerState[] = ["playing", "paused", "stopped"];
 
@@ -347,10 +373,16 @@ const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
   family: "player",
   name: "player.current",
   read: readMediaPlayer,
-  write: (value) =>
-    value.action === "seek"
-      ? { action: value.action, player: value.player, track: value.track, seconds: value.seconds }
-      : { action: value.action, player: value.player },
+  write: (value) => {
+    switch (value.action) {
+      case "seek":
+        return { action: value.action, player: value.player, track: value.track, seconds: value.seconds };
+      case "pauseAll":
+        return { action: value.action };
+      default:
+        return { action: value.action, player: value.player };
+    }
+  },
 };
 
 /** The picture of the song shown. It comes after the song: until its `track` is that of
@@ -434,10 +466,33 @@ function readStatusIcons(json: unknown): StatusIcons {
 
 const items: HelperSource<StatusIcons> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
 
+/** What an app's icon has in its own menu, while that is open (`openStatusMenu`). */
+export interface StatusMenu {
+  /** Which opening it is of. */
+  readonly opening: number;
+  /** `none`: the app has no menu there, or none any more. `silent`: it did not answer in time. */
+  readonly state: "ready" | "none" | "silent";
+  /** The app's own words, bounded: at most 60 rows a menu and 300 in all. */
+  readonly rows: readonly AppMenuRow[];
+}
+
+type StatusMenuWrite = { readonly opening: number } & ({ readonly open: number } | { readonly press: number; readonly token?: string } | { readonly close: true });
+
+function readStatusMenu(json: unknown): StatusMenu | undefined {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const opening = numberOf(o.opening);
+  return opening === undefined ? undefined : { opening, state: o.state === "ready" || o.state === "silent" ? o.state : "none", rows: readAppMenuRows(o.items) };
+}
+
+const menu: WritableHelperSource<StatusMenu | undefined, StatusMenuWrite> = {
+  family: "statusIcons", name: "statusIcons.menu", read: readStatusMenu, write: (value) => value, isAbsentWithoutHelper: true,
+};
+
 /** The statusIcons family: the icons of the apps that ask for one. For the desktop's
  *  bar alone: while it is watched, this session tells its apps that there is a place for them.
- *  `unknown` while another program has that name. */
-export const statusIcons = { items } as const;
+ *  `unknown` while another program has that name. `menu` is that of the one icon whose menu is open:
+ *  `openStatusMenu` opens it. */
+export const statusIcons = { items, menu } as const;
 
 const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
 
@@ -644,6 +699,8 @@ export interface AppearanceSettings {
   readonly accentColor: string | undefined;
   readonly contrast: "high" | "normal" | undefined;
   readonly isMotionReduced: boolean | undefined;
+  /** Our colors in the apps built on libadwaita. Those that run keep what they have. */
+  readonly isColoringOtherApps: boolean | undefined;
 }
 
 /** A write changes one setting; undefined puts it back to the default. */
@@ -651,7 +708,8 @@ export type AppearanceWrite =
   | { readonly colorScheme: AppearanceSettings["colorScheme"] }
   | { readonly accentColor: AppearanceSettings["accentColor"] }
   | { readonly contrast: AppearanceSettings["contrast"] }
-  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] };
+  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] }
+  | { readonly isColoringOtherApps: AppearanceSettings["isColoringOtherApps"] };
 
 function readAppearance(json: unknown): AppearanceSettings {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
@@ -660,6 +718,7 @@ function readAppearance(json: unknown): AppearanceSettings {
     accentColor: typeof o.accentColor === "string" ? o.accentColor : undefined,
     contrast: o.contrast === "high" || o.contrast === "normal" ? o.contrast : undefined,
     isMotionReduced: typeof o.isMotionReduced === "boolean" ? o.isMotionReduced : undefined,
+    isColoringOtherApps: typeof o.isColoringOtherApps === "boolean" ? o.isColoringOtherApps : undefined,
   };
 }
 

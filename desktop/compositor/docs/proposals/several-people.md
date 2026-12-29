@@ -196,7 +196,7 @@ hardware, with piece 7.
 | Keyboard, pointer, touch | In front | The login service mutes them (D) | It lost them at the lock |
 | Arrangement and scale of the screens | Each person's own | Each compositor sets its own when it comes to the front | No change until the return |
 | Camera, microphone | In front | The person's own sound server lets go of every device. A sandboxed app gets them only from that server (D190, T1740) [OS] | The same as when a camera is unplugged |
-| Speakers | In front (D265) | The same: 0.05 s after the change its server lets go, and after 0.11 s the other's has them (M, T1940) | Its sound goes nowhere, and a player goes on into silence (M, T1940). So the desktop's own program pauses the players it knows as it goes behind, as the media key does. It starts none again |
+| Speakers | In front (D265) | The same: 0.05 s after the change its server lets go, and after 0.11 s the other's has them (M, T1940) | Its sound goes nowhere, and a player goes on into silence (M, T1940). So the desktop's own program pauses the players it knows as it goes behind, as the media key does (T2489). It starts none again. One that cannot pause goes on into silence |
 | Bluetooth headphones | In front | The sound server's manager gives them up when its session is not in front (D) [OS] | As the speakers |
 | Brightness, Bluetooth keyboards and mice, printers, Wi-Fi | The computer's | Nothing | Nothing |
 | A USB stick | Whoever opened it. A new one goes to whoever is in front | Nothing. The other can neither open nor eject it without an administrator's password (M, T1940) | It keeps its files open |
@@ -278,6 +278,10 @@ T1308, T1622).
    is one line, "Another person on this computer", with a size (R, spec 32), and cannot be ended from there.
 3. **Nothing is ended without an answer** (D173), behind either.
 
+**Today the guard pauses everybody's apps at once,** the largest first, whoever is in front (R, `os/memory-guard`). It
+pushes out the memory of those behind first. Step 1, and that apps go on by themselves at a return (below), are not
+built. [OS] The question, its one line for the others, and nothing of it at a locked screen are (T2487, T2317).
+
 **Pausing alone frees nothing:** 206 MB were in use before, and 15 s after (M, T1940). It only stops an app from growing.
 For room, the system also has to push the memory of a paused app into the compressed part (T1622). [OS]
 
@@ -306,9 +310,9 @@ For room, the system also has to push the memory of a paused app into the compre
 | The service's connections for password checks | 32, one for each session (R, `THREADS`) |
 | Memory | The real limit: about 0.5 GB for a desktop (E), its apps, and what is kept free (below) |
 
-- **It is said at the sign-in of one more person, before the password:** "There is not enough memory to open another
-  desktop. Someone who is signed in can close apps or sign out." It names nobody and no app. It comes from a reading of
-  memory at that moment, never from counting people. [OS]
+- **It is said at the sign-in of one more person, before the password:** "There is not enough memory until someone signs
+  out or closes apps." It names nobody and no app, and is one line on a small screen in every language. It comes from a
+  reading of memory at that moment, never from counting people. [OS]
 - **From the second sign-in on room is kept free,** and not looked for when it is needed: for the greeter, one password
   check, one change, and an administrator who signs somebody out. That is about 0.8 GB (E): a check asks for 576 MB (R,
   spec 32), and the rest is the greeter. [OS]

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { Socket } from "node:net";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const MANY = 50_000;
@@ -19,7 +20,7 @@ if (process.argv[2] === "program") {
     }
     return wasHeard;
   };
-  const { askForCheck, askForPerson, sayDrawn, watchKeys, watchLevel, watchLock } = await import("../src/lockLine.ts");
+  const { askForCheck, askForPerson, askToType, sayDrawn, watchKeys, watchLevel, watchLock } = await import("../src/lockLine.ts");
   const heard = state => {
     if (state.typed === 4) {
       // More than the socket holds, while nobody reads it.
@@ -36,12 +37,15 @@ if (process.argv[2] === "program") {
     if (state.typed === 3) {
       askForPerson("tom");
     }
+    if (state.layouts?.on === 1) {
+      askToType(0);
+    }
   };
   watchLevel(change => process.stdout.write(`LEVEL ${JSON.stringify(change)}\n`));
   watchKeys(key => process.stdout.write(`KEY ${JSON.stringify(key)}\n`));
   process.stdout.write(`NOW ${JSON.stringify(watchLock(heard).now ?? null)}\n`);
 } else {
-  const STATE = { n: 1, stage: "locked", rests: false, screens: ["eDP-1", "DP-2"], typed: 0, caps: false, layout: "English (US)", check: "ready", until: null };
+  const STATE = { n: 1, stage: "locked", rests: false, moves: true, screens: ["eDP-1", "DP-2"], typed: 0, caps: false, layout: "English (US)", check: "ready", until: null };
 
   /** What the program says on its output and on the line for these pieces of text, each written by itself. The line
    *  is read once all of them are written, where it is `late`. */
@@ -81,10 +85,19 @@ if (process.argv[2] === "program") {
     const { first, saw, said } = await run([one.slice(0, 5), one.slice(5, 60), one.slice(60) + two.slice(0, 9), two.slice(9)]);
     assert.equal(first, "NOW null");
     assert.deepEqual(saw, [
-      { number: 1, stage: "locked", isResting: false, screens: ["eDP-1", "DP-2"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready" },
-      { number: 2, stage: "locked", isResting: false, screens: ["eDP-1", "DP-2"], typed: 2, typings: 1, isCapsLockOn: true, layout: "English (US)", check: "wait", until: 90 },
+      { number: 1, stage: "locked", isResting: false, hasMoves: true, screens: ["eDP-1", "DP-2"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready" },
+      { number: 2, stage: "locked", isResting: false, hasMoves: true, screens: ["eDP-1", "DP-2"], typed: 2, typings: 1, isCapsLockOn: true, layout: "English (US)", check: "wait", until: 90 },
     ]);
     assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"submit":"now"}\n');
+  });
+
+  test("the keyboard layouts to choose from are told as they are, and one is asked for by its place (T2485)", async () => {
+    const names = ["English (US)", "French"];
+    const told = [{ names, on: 0 }, { names, on: 1 }, { names, on: 2 }, { names: ["French", 7], on: 0 }, { names: "French", on: 0 }, { on: 0 }, null];
+    const { saw, said } = await run([line({ lock: 1 }), ...told.map((layouts, i) => line({ ...STATE, n: i + 1, layouts }))]);
+    // (What is not understood is one alone: the lock itself does not hang on it.)
+    assert.deepEqual(saw.map(s => s.layouts), [{ names, on: 0 }, { names, on: 1 }, undefined, undefined, undefined, undefined, undefined]);
+    assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"layout":0}\n' + [3, 4, 5, 6, 7].map(n => `{"drawn":${n}}\n`).join(""));
   });
 
   test("the way to another person is told whole, or the line is left out", async () => {
@@ -94,6 +107,30 @@ if (process.argv[2] === "program") {
     assert.deepEqual(saw.map(({ number, between }) => ({ number, between })), [
       { number: 2, between: { hasField: false, hasOthers: true, isChanging: false } },
       { number: 3, between: { hasField: true, hasOthers: true, isChanging: false, why: "silent" } },
+    ]);
+    assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
+  });
+
+  test("a question for an administrator is told whole, or the line is left out (T2380)", async () => {
+    const question = {
+      number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Ho\u202eme", people: [{ name: "Marie", user: "marie", own: false }], more: 2,
+      by: [{ name: "Tom", user: "tom", own: false }, { name: " TOM", user: "tom2", own: false }], moreBy: 1, chosen: 1, typed: 3, caps: true, check: "cannot", until: null, why: "memory",
+      layouts: { names: ["English (US)", "French"], on: 1 },
+    };
+    const open = { ...STATE, stage: "open" };
+    const wrong = [
+      { number: 8 }, { screen: null }, { what: "else" }, { thing: 7 }, { people: null }, { people: [{ name: "Marie" }] }, { more: -1 }, { by: [] }, { by: [7, 7] }, { moreBy: "1" },
+      { chosen: 2 }, { chosen: -1 }, { typed: 14 }, { caps: undefined }, { check: "right" }, { until: "soon" }, { why: 7 },
+    ];
+    const bad = [line({ ...open, question: null }), ...wrong.map(w => line({ ...open, question: { ...question, ...w } }))];
+    const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...open, n: 2, question }), line({ ...open, n: 3 })]);
+    assert.deepEqual(saw.map(s => [s.number, s.question]), [
+      [2, {
+        number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Home", people: [{ user: "marie", name: "Marie", isNameShared: false }], morePeople: 2,
+        administrators: [{ user: "tom", name: "Tom", isNameShared: true }, { user: "tom2", name: "TOM", isNameShared: true }], moreAdministrators: 1, chosen: 1,
+        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory", layouts: { names: ["English (US)", "French"], on: 1 },
+      }],
+      [3, undefined],
     ]);
     assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
   });
@@ -113,7 +150,7 @@ if (process.argv[2] === "program") {
   test("a line that is not understood is left out, and is not answered", async () => {
     const bad = [
       "rubbish\n", "7\n", "null\n", line({ key: "down" }), line({ ...STATE, stage: "ajar" }), line({ ...STATE, check: "maybe" }), line({ ...STATE, screens: [] }),
-      line({ ...STATE, typed: "4" }), line({ ...STATE, layout: undefined }), line({ ...STATE, typed: -1 }), line({ ...STATE, rests: undefined }), line({ ...STATE, until: "soon" }),
+      line({ ...STATE, typed: "4" }), line({ ...STATE, layout: undefined }), line({ ...STATE, typed: -1 }), line({ ...STATE, rests: undefined }), line({ ...STATE, moves: undefined }), line({ ...STATE, until: "soon" }),
       line({ ...STATE, typed: 14 }), line({ ...STATE, screens: ["eDP-1", "eDP-1"] }),
     ];
     const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...STATE, n: 9 })]);
@@ -146,6 +183,42 @@ if (process.argv[2] === "program") {
     assert.deepEqual(saw.map(s => s.join), [undefined, "goes", "failed", undefined, undefined]);
   });
 
+  /** What is told of the password that counts, beside each of these. */
+  const passwordSets = async (...states) => {
+    const { saw } = await run([line({ lock: 1 }), ...states.map((more, i) => line({ ...STATE, n: i + 1, ...more }))]);
+    assert.equal(saw.length, states.length);
+    return saw.map(s => s.passwordSet);
+  };
+
+  test("how the password that counts was set is told as the account service's own example says it, beside a wrong one alone (T2499)", async () => {
+    const lines = readFileSync(new URL("../../../../os/accounts/first-account.jsonl", import.meta.url), "utf8").split("\n").filter(l => l !== "").map(l => JSON.parse(l));
+    const said = lines.map(l => l.answer).filter(a => a?.password_set !== undefined);
+    assert.ok(said.length > 0 && said.every(a => a.answer === "wrong"));
+    const [{ password_set }] = said;
+    assert.deepEqual(await passwordSets({ check: "wrong", password_set }), [{ how: "administrator", time: 1798459200, by: "Eve" }]);
+    for (const check of ["ready", "checking", "wait", "cannot"]) {
+      assert.deepEqual(await passwordSets({ check, password_set }), [undefined], check);
+    }
+  });
+
+  test("of a password that was set another way, or by somebody without a name, only what is known is told (T2499)", async () => {
+    const [time, eve] = [1798459200, { name: "eve", display_name: "Eve" }];
+    const cases = [
+      [{ what: "password_by_recovery_key", time }, { how: "recoveryKey", time }],
+      [{ what: "password_by_repair", time, by: eve }, { how: "repair", time }],
+      [{ what: "password_by_the_moon", time, by: eve }, { how: "unknown", time }],
+      [{ what: "constructor", time }, { how: "unknown", time }],
+      [{ what: "password_by_administrator", time }, { how: "unknown", time }],
+      [{ what: "password_by_administrator", time, by: { name: 7 } }, { how: "unknown", time }],
+      [{ what: "password_by_administrator", time, by: { name: "eve" } }, { how: "administrator", time, by: "eve" }],
+      [{ what: "password_by_administrator", time, by: { name: "eve", display_name: " \u200B\u3164" } }, { how: "administrator", time, by: "eve" }],
+      [{ what: "password_by_administrator", time, by: { name: "eve", display_name: "\u202Eev\nE\u2069" } }, { how: "administrator", time, by: "ev E" }],
+      ...[-1, 0.5, "soon", null, undefined, 2 ** 64].map(t => [{ what: "password_by_repair", time: t }, { how: "repair" }]),
+      ...[undefined, null, 7, "eve", [], {}, { time }, { what: 7, time }].map(set => [set, undefined]),
+    ];
+    assert.deepEqual(await passwordSets(...cases.map(([password_set]) => ({ check: "wrong", password_set }))), cases.map(([, want]) => want));
+  });
+
   test("of another version nothing is read, and it is said once", async () => {
     const { saw, said, log } = await run([line({ lock: 2 }) + line(STATE) + line({ ...STATE, n: 2 })]);
     assert.deepEqual([saw, said], [[], ""]);
@@ -171,7 +244,7 @@ if (process.argv[2] === "program") {
         { user: "ann", name: "Ann Example", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false },
         { user: "tom", name: "tom", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: true },
       ],
-      chosen: "ann", hasField: true, canContinue: false, isStarting: false,
+      chosen: "ann", hasField: true, canContinue: false, isStarting: false, isBusy: false,
     });
     assert.deepEqual(saw.map(({ signIn: s }) => [s.chosen, s.hasField, s.isStarting, s.why]), [
       // (The third: the field stays while a sign-in runs, also where everybody is being signed out.)
@@ -184,7 +257,23 @@ if (process.argv[2] === "program") {
   test("with no field, somebody who is signed in can go on to their own locked screen, but not while a change runs", async () => {
     const way = { field: false, others: true, change: false };
     const { saw } = await greeter({ ...way }, { ...way, chosen: "tom" }, { ...way, chosen: "tom", change: true }, { ...way, field: true, chosen: "tom" }, { chosen: "tom" });
-    assert.deepEqual(saw.map(({ signIn: s }) => [s.hasField, s.canContinue]), [[false, false], [false, true], [false, false], [true, false], [true, false]]);
+    assert.deepEqual(saw.map(({ signIn: s }) => [s.hasField, s.canContinue, s.isBusy]), [[false, false, false], [false, true, false], [false, false, true], [true, false, false], [true, false, false]]);
+  });
+
+  test("what a restart comes to at the sign-in screen is told, with those of its people who are signed in (T2455)", async () => {
+    const of = (is, more) => ({ leave: { what: "restart", is, closed: false, ...more } });
+    const { saw } = await greeter(
+      { check: "checking" }, of("begun"), of("held"), of("people", { people: ["tom", "ghost", 7], others: 1 }), of("people", { people: ["tom"] }), of("people", { people: [], others: -1 }), of("dances"),
+    );
+    assert.equal(saw[0].signIn.isBusy, true);
+    assert.deepEqual(saw.slice(1).map(({ leave }) => leave && [leave.is, leave.signedIn && [leave.signedIn.people.map(p => p.user), leave.signedIn.others]]), [
+      ["begun", undefined], ["held", undefined], ["people", [["tom"], 3]], ["people", undefined], ["people", undefined], undefined,
+    ]);
+  });
+
+  test("any state but active is one with a password, also one that is not known (T2507)", async () => {
+    const { saw } = await greeter(...["active", "inactive", "open", "moon", "Active", ""].map(state => ({ field: false, others: true, change: false, people: [{ ...ANN, state }] })));
+    assert.deepEqual(saw.map(({ signIn: s }) => [s.people[0].isSignedIn, s.people[0].isSigningOut, s.canContinue]), [[true, false, true], ...Array(5).fill([false, false, false])]);
   });
 
   test("a name is one line that can be seen, and two people who read the same are told apart", async () => {

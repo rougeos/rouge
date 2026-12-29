@@ -1,0 +1,21 @@
+A place for a system to give an output its name
+
+The name of a sound card's output or input is put together from the card and the
+profile, and cannot be changed once the node is made. Settings can only put a fixed
+text in its place. Where a system has a library of names, it is asked here. Without
+one, or when it cannot be read, nothing changes.
+
+--- a/src/scripts/monitors/alsa.lua
++++ b/src/scripts/monitors/alsa.lua
+@@ -500,6 +500,11 @@
+   if properties["node.description"] == own_description then
+     properties["node.description"] = buildNodeDescription (dev_props,
+         properties, dev, subdev, profile, profile_desc)
++    -- a system may have names of its own for them
++    local has_names, names = pcall (require, "rouge-output-names")
++    if has_names then
++      names.give (parent, id, properties, node_names_table)
++    end
+   end
+ 
+   if cutils.parseBool (properties ["node.disabled"]) then

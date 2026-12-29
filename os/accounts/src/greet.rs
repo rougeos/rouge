@@ -1405,7 +1405,7 @@ mod tests {
         let on = Arc::new(Sessions::making_changes(crate::between::tests::Fake::default(), crate::between::tests::AMPLE, Box::leak(Box::default())));
         for (sessions, first, then) in [
             (Arc::new(Sessions::default()), json!({"answer": "ready"}), json!({"answer": "unavailable", "reason": "request"})),
-            (on, json!({"answer": "ready", "people": 1, "others": true}), json!({"say": "get_ready", "picked": false})),
+            (on, json!({"answer": "ready", "people": 2, "others": true}), json!({"say": "get_ready", "picked": false})),
         ] {
             let (near, far) = UnixStream::pair().unwrap();
             near.set_read_timeout(Some(Duration::from_secs(20))).unwrap();

@@ -108,6 +108,11 @@ pub fn hold(device: &str, wanted: u64) -> Option<File> {
     open(device, 0).ok().filter(|f| seq(f).is_ok_and(|s| s == wanted))
 }
 
+/// A volume, to be read.
+pub fn reader(device: &str) -> io::Result<File> {
+    open(device, 0)
+}
+
 pub fn is_still(held: &File, wanted: u64) -> bool {
     seq(held).is_ok_and(|s| s == wanted)
 }
@@ -138,6 +143,17 @@ impl Device {
 
     pub fn seq(&self, device: &str) -> Option<u64> {
         self.read(device, "diskseq")?.parse().ok()
+    }
+
+    /// Whether there is a disk with this number. None: it cannot be told.
+    pub fn has(&self, seq: u64) -> Option<bool> {
+        let of = |entry: io::Result<fs::DirEntry>| match fs::read_to_string(entry?.path().join("diskseq")) {
+            // It has gone in between.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            text => text?.trim_ascii().parse().map(Some).map_err(|_| io::ErrorKind::InvalidData.into()),
+        };
+        let all: io::Result<Vec<Option<u64>>> = fs::read_dir(self.sys.join("block")).ok()?.map(of).collect();
+        all.ok().map(|all| all.contains(&Some(seq)))
     }
 
     pub fn is_removable(&self, device: &str) -> bool {
