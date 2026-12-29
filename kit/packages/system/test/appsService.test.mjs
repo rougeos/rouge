@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { appsService, appsServiceError, installationsOf } from "../src/appsService.ts";
+import { appsService, appsServiceError, installationsOf, readApp } from "../src/appsService.ts";
 import { callService, followService } from "../src/serviceCall.ts";
 import { startFakeService, unreadableImage } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
@@ -306,6 +306,96 @@ test("List: data is there, is not, or is not known, which is never that it is no
     const { apps, kept } = appsService.list.read({ apps: [{ ...APP, has_data }], kept: [{ ...KEPT, has_data }], sources: [] });
     assert.deepEqual([apps[0].hasData, kept.value[0].hasData], [expected, expected], `${has_data}`);
   }
+});
+
+test("List: what is not seen open is not \"not running\" while what is open cannot be told", () => {
+  const read = (app, mark) => appsService.list.read({ apps: [{ ...APP, open: [], ...app }], sources: [], ...mark }).apps[0];
+  const told = read({ running: false }, { open_mark: "5e1f" });
+  assert.deepEqual([told.isRunning, told.openBuilds], [false, { kind: "value", value: [] }]);
+  for (const mark of [{ open_mark_missing: "not-known" }, {}]) {
+    const unseen = read({ running: false }, mark);
+    assert.deepEqual([unseen.isRunning, unseen.openBuilds], [undefined, UNKNOWN]);
+    // One that was seen open is open.
+    const seen = read({ running: true, open: [{ count: 1 }] }, mark);
+    assert.deepEqual([seen.isRunning, seen.openBuilds.value.length], [true, 1]);
+  }
+});
+
+test("an app's own name and version come on one line, unturned and cut; a kept one's name too", () => {
+  const long = `Two\nlines \u202Eturned ${"😀".repeat(300)}`;
+  const { apps, kept } = appsService.list.read({ apps: [{ ...APP, name: long, version: long }], kept: [{ ...KEPT, name: long }], sources: [] });
+  for (const { value } of [apps[0].name, apps[0].version, kept.value[0].name]) {
+    assert.ok(value.startsWith("Two lines turned 😀"), value);
+    assert.equal(Array.from(value).length, 200);
+    assert.ok(value.isWellFormed());
+  }
+  // Nothing left of it is none.
+  assert.deepEqual(appsService.list.read({ apps: [{ ...APP, name: "\u202E" }], sources: [] }).apps[0].name, UNKNOWN);
+});
+
+// One app read afresh (`readApp`), at the place an app looks for the service.
+const INSTALLED_APP = { ...APP, running: false, installation: "i-1", others: [], open: [], has_data: "yes" };
+const GONE = { ...KEPT, id: APP.id, has_data: "not-known" };
+const SEEN = { image_apps: "known", kept_apps: "known", open_mark: "5e1f" };
+
+/** The apps service at the place an app looks for it, until the test ends. */
+async function service(t, onCall) {
+  const fake = await startFakeService(appsService.list.service, onCall);
+  const before = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = fake.folder;
+  t.after(async () => {
+    process.env.XDG_RUNTIME_DIR = before;
+    await fake.stop();
+  });
+  return fake;
+}
+
+test("one app read afresh: installed, kept, in neither list, and failed, each in its own place", async (t) => {
+  let reply;
+  await service(t, (call) => {
+    assert.deepEqual([call.method, call.parameters], ["Read", { id: APP.id }]);
+    reply(call);
+  });
+  const read = (answer) => {
+    reply = (call) => call.answer(answer);
+    return readApp(APP.id);
+  };
+  const installed = await read({ app: INSTALLED_APP, ...SEEN });
+  assert.deepEqual([installed.kind, installed.incomplete, installed.app.isRunning, installed.app.isInImage, installed.app.hasData, installed.app.installation.value],
+    ["installed", [], false, false, true, "i-1"]);
+  const kept = await read({ kept: GONE, ...SEEN });
+  assert.deepEqual([kept.kind, kept.incomplete, kept.app.hasData, kept.app.branches], ["kept", [], undefined, GONE.branches]);
+  // An older build of a removed app may still be open: "no" only with a mark of what is open.
+  const isRunning = async (running, words) => (await read({ kept: { ...GONE, running }, ...words })).app.isRunning;
+  assert.deepEqual([await isRunning(true, SEEN), await isRunning(false, SEEN), await isRunning(undefined, SEEN)], [true, false, undefined]);
+  const unmarked = { ...SEEN, open_mark: undefined, open_mark_missing: "not-known" };
+  assert.deepEqual([await isRunning(true, unmarked), await isRunning(false, unmarked)], [true, undefined]);
+  assert.deepEqual((await read({ app: null, kept: GONE, ...SEEN })).kind, "kept");
+
+  // What it could not see, and a service that does not say, is never "no".
+  for (const words of [{}, { image_apps: "not-known", kept_apps: "not-known", open_mark_missing: "not-known" }]) {
+    const { incomplete, app } = await read({ app: INSTALLED_APP, ...words });
+    assert.deepEqual([incomplete, app.isInImage, app.isRunning, app.openBuilds.kind], [["image-apps", "kept-apps", "open-apps"], undefined, undefined, "missing"]);
+  }
+  for (const [word, gap] of [["image_apps", "image-apps"], ["kept_apps", "kept-apps"], ["open_mark", "open-apps"]]) {
+    assert.deepEqual((await read({ app: INSTALLED_APP, ...SEEN, [word]: undefined })).incomplete, [gap]);
+    assert.deepEqual((await read({ kept: GONE, ...SEEN, [word]: undefined })).incomplete, [gap]);
+  }
+
+  reply = (call) => call.fail("UnknownApp");
+  assert.deepEqual(await readApp(APP.id), { kind: "neither" });
+  const failed = async () => {
+    const { kind, result } = await readApp(APP.id);
+    return [kind, result.kind, result.error ?? result.reason];
+  };
+  reply = (call) => call.fail("Failed");
+  assert.deepEqual(await failed(), ["failed", "failed", "com.rougeos.Apps.Failed"]);
+  for (const answer of [{}, { app: INSTALLED_APP, kept: GONE }]) {
+    reply = (call) => call.answer(answer);
+    assert.deepEqual(await failed(), ["failed", "unknown", "unreadable"], JSON.stringify(answer));
+  }
+  delete process.env.XDG_RUNTIME_DIR;
+  assert.deepEqual(await failed(), ["failed", "notSent", "noService"]);
 });
 
 // What an app gets, as the service answers for the three apps of os/tests/flatpak-would-get.
@@ -646,7 +736,7 @@ test("the readers and the interface file name the same fields, words and errors"
     }
     if (path === "List.image_apps") return pick.words[path] ?? "known";
     if (path.endsWith(".has_data")) return "yes";
-    if (path === "List.kept_apps") return "known";
+    if (path.endsWith(".kept_apps")) return "known";
     return { string: "text", int: 7, bool: true, object: {} }[type.name] ?? make(types[type.name], path, pick);
   };
   const enumerations = (type, path) => type.optional || type.list ? enumerations(type.optional ?? type.list, path)
@@ -664,14 +754,22 @@ test("the readers and the interface file name the same fields, words and errors"
   const later = [
     ...(isOlder ? ["List.apps.has_data", "List.kept", "List.kept_left_out"] : []),
     ...(methods.List.answer.fields.kept_apps ? [] : ["List.kept_apps"]),
-    ...(types.Kept?.fields.running ? [] : ["List.kept.running"]),
+    ...(types.Kept?.fields.running ? [] : ["List.kept.running", "Read.kept.running"]),
+    ...(methods.Read?.answer.fields.image_apps ? [] : ["Read.image_apps", "Read.kept_apps", "Read.open_mark", "Read.open_mark_missing"]),
   ];
   // Their words are not in a `_missing` field's comment as the others are: without a hyphen.
   const plain = { "Watch.jobs.id_missing": ["many", "shared"] };
   for (const method of Object.values(appsService)) {
+    if (method === appsService.read && !methods.Read) continue;
     const { answer } = methods[method.method];
     const ask = (pick) => {
-      const value = method.read(make(answer, method.method, { isMissing: false, words: {}, ...pick }));
+      const of = (type) => method.read(make(type, method.method, { isMissing: false, words: {}, ...pick }));
+      // `Read` answers with one of its two: each in turn.
+      if (method === appsService.read) {
+        const { app, kept, ...rest } = answer.fields;
+        return [of({ fields: { app: app.optional, ...rest } }), of({ fields: { kept: kept.optional, ...rest } })];
+      }
+      const value = of(answer);
       if (!isOlder || method !== appsService.list) return value;
       const { kept, keptApps, keptLeftOut, ...rest } = value;
       return rest;
@@ -689,7 +787,7 @@ test("the readers and the interface file name the same fields, words and errors"
       }
     }
     // The others' optional fields go by a step, not by a reason, or they have none.
-    if (![appsService.list, appsService.look, appsService.access, appsService.about, appsService.watch, appsService.setUpdates].includes(method)) continue;
+    if (![appsService.list, appsService.read, appsService.look, appsService.access, appsService.about, appsService.watch, appsService.setUpdates].includes(method)) continue;
     if (method === appsService.list) {
       for (const word of ["known", "not-known"]) assert.equal(ask({ words: { "List.image_apps": word } }).imageApps, word);
     }
@@ -706,6 +804,7 @@ test("the readers and the interface file name the same fields, words and errors"
   assert.deepEqual([...read].filter((f) => !declared.has(f) && !later.includes(f)), [], "fields read that the file does not have");
   for (const [name, parameters] of [
     ["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["About", ["id"]], ["Refresh", ["source"]], ["Watch", []],
+    ...(methods.Read ? [["Read", ["id"]]] : []),
     ["Install", ["id", "source", "commit"]],
     ["Update", ["id", "installations"]], ["UpdateAll", []], ["Remove", ["id", "installations"]], ["Cancel", ["job"]], ["SetUpdates", ["on"]],
   ]) {
@@ -740,5 +839,6 @@ test("the answers recorded from the service are read whole", () => {
     }
   }
   // Update and UpdateAll answer as Install does, and none of theirs is recorded.
-  assert.deepEqual(Object.keys(appsService).filter((name) => !asked.has(appsService[name])), ["update", "updateAll"], "a method without a recorded answer");
+  // Nor is one of Read yet.
+  assert.deepEqual(Object.keys(appsService).filter((name) => !asked.has(appsService[name]) && name !== "read"), ["update", "updateAll"], "a method without a recorded answer");
 });

@@ -11,9 +11,12 @@
 // What an app may do comes in two answers of one shape: `look`'s is what the build that the source
 // offers would get here, `access`'s what the installed one has now. What the person granted the app
 // earlier counts in both. Each names the build it speaks of (`source` and `commit`).
-// Every name in them comes from a stranger's package: draw it as plain text, cut to a length.
-import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
+// Every name in them comes from a stranger's package: draw it as plain text, cut to a length. The names
+// and versions of installed and removed apps come here already on one line, without the characters
+// that turn the direction of writing, and cut to 200 characters.
+import { callService, type ServiceAddress, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
+import { cleaned } from "./strangerName.ts";
 
 /** A value, or why there is none. `not-known`: the service cannot tell, or gives a reason that this
  *  file does not have yet. */
@@ -36,7 +39,8 @@ export interface InstalledApp {
   /** The system carries a copy, whichever one runs. `undefined`: not known (`imageApps`), which is
    *  shown as that and never as "it does not". */
   readonly isInImage: boolean | undefined;
-  readonly isRunning: boolean;
+  /** `undefined`: none was seen and what is open cannot be told (`openMark`), which is not "no". */
+  readonly isRunning: boolean | undefined;
   /** Whether its source has an update for it, as of when the source was last asked. That can be language
    *  files alone, for the build that is installed. */
   readonly hasUpdate: Given<boolean, "never-asked" | "not-offered" | "unknown-source" | "source-off">;
@@ -51,7 +55,8 @@ export interface InstalledApp {
   /** Its other branches in the account, which share its data. Empty for nearly every app. Missing
    *  only for a service that does not tell, which is never "there are none". */
   readonly otherBranches: Given<readonly AppBranch[], never>;
-  /** The builds of it that are open, the newest first; empty when it is not running. */
+  /** The builds of it that are open, the newest first; empty when it is not running. Missing: none
+   *  was seen and it cannot be told. */
   readonly openBuilds: Given<readonly OpenBuild[], never>;
   /** An open build is not the installed one: the next start uses the new one. */
   readonly needsRestart: Given<boolean, never>;
@@ -112,6 +117,26 @@ export function installationsOf(app: Pick<InstalledApp, "installation" | "otherB
   const known = all.flatMap((installation) => (installation.kind === "value" ? [installation.value] : []));
   return new Set(known).size === all.length ? known : undefined;
 }
+
+/** What a reading of one app could not see. `image-apps`: which apps the system itself carries, so a
+ *  copy may stand behind this one. `kept-apps`: the index of the removed apps, so more may be kept than
+ *  it says. `open-apps`: what is open, so it may be running. */
+export type AppGap = "image-apps" | "kept-apps" | "open-apps";
+
+/** An app that `read` found. With anything in `incomplete`, do not offer to remove it or to erase its
+ *  data as if it were known to be safe. */
+export type FoundApp =
+  | { readonly kind: "installed"; readonly app: InstalledApp; readonly incomplete: readonly AppGap[] }
+  | { readonly kind: "kept"; readonly app: KeptApp; readonly incomplete: readonly AppGap[] };
+
+/** One app, read now (`readApp`). */
+export type AppReading =
+  | FoundApp
+  /** In neither list: the service's `UnknownApp`, which it says only when it could read both the
+   *  system's apps and the kept ones. It does not say that data was erased. */
+  | { readonly kind: "neither" }
+  /** No reading: nothing is known of the app, not even that it is gone. `result` says why. */
+  | { readonly kind: "failed"; readonly result: Exclude<ServiceResult<FoundApp>, { readonly kind: "done" }> };
 
 export interface AppCatalogue {
   /** The folder of its files: of this catalogue alone, and gone once another one is there. */
@@ -362,6 +387,8 @@ const service: ServiceAddress = { interface: NAME, formerInterface: FORMER_NAME,
  *  it gives that job. */
 export const appsService: {
   readonly list: ServiceMethod<Record<string, never>, InstalledApps>;
+  /** One app, read now. Ask through `readApp`, which tells "in neither list" from a failure. */
+  readonly read: ServiceMethod<{ readonly id: string }, FoundApp>;
   readonly look: ServiceMethod<{ readonly id: string; readonly source: string }, OfferedApp>;
   /** What an installed app has now. */
   readonly access: ServiceMethod<{ readonly id: string }, InstalledAccess>;
@@ -391,6 +418,7 @@ export const appsService: {
   readonly setUpdates: ServiceMethod<{ readonly on: boolean }, Pick<AppJobs, "updates">>;
 } = {
   list: { service, method: "List", read: readInstalled },
+  read: { service, method: "Read", read: readFound },
   // It asks the network, and answers within 30 s.
   look: { service, method: "Look", read: readOffered, timeoutMs: 35_000 },
   access: { service, method: "Access", read: readAccess },
@@ -412,6 +440,14 @@ export const appsService: {
 /** Which of the service's errors `error` names (a result's `error`); `Failed` for one not known. */
 export function appsServiceError(error: string): AppsServiceError {
   return ERRORS.find((e) => error === `${NAME}.${e}` || error === `${FORMER_NAME}.${e}`) ?? "Failed";
+}
+
+/** One app as it is now, installed or removed with its data kept. A service from before `Read` is
+ *  `failed`. */
+export async function readApp(id: string, options: { readonly signal?: AbortSignal } = {}): Promise<AppReading> {
+  const result = await callService(appsService.read, { id }, options);
+  if (result.kind === "done") return result.value;
+  return result.kind === "failed" && appsServiceError(result.error) === "UnknownApp" ? { kind: "neither" } : { kind: "failed", result };
 }
 
 //
@@ -450,21 +486,48 @@ function readInstalled(answer: unknown): InstalledApps {
   const o = fieldsOf(answer);
   // A service older than the field reads as `not-known` too: it cannot say that it saw them all.
   const imageApps = oneOf(o.image_apps, ["known"]);
+  const openMark = givenText(o, "open_mark", []);
   const keptApps = oneOf(o.kept_apps, ["known"]);
-  const isOpenKnown = givenText(o, "open_mark", []).kind === "value";
-  const kept = told(o.kept, (v) => listOf(v, (item) => readKept(item, isOpenKnown)));
+  const kept = told(o.kept, (v) => listOf(v, (item) => readKept(item, openMark.kind === "value")));
   const isNoneUnread = keptApps === "not-known" && kept.kind === "value" && kept.value.length === 0;
   return {
-    apps: firstOfEach(listOf(o.apps, (item) => readApp(item, imageApps === "known"))),
+    apps: firstOfEach(listOf(o.apps, (item) => readInstalledApp(item, imageApps === "known", openMark.kind === "value"))),
     imageApps,
     kept: isNoneUnread ? { kind: "missing", reason: "not-known" } : kept,
     keptApps,
     keptLeftOut: told(keptApps === "known" ? o.kept_left_out : undefined, countOf),
     sharedDisk: given(o, "shared_disk", countOf, ["not-measured"]),
     sources: listOf(o.sources, readSource),
-    openMark: givenText(o, "open_mark", []),
+    openMark,
     sourcesMark: givenText(o, "sources_mark", []),
   };
+}
+
+/** `Read`'s answer: one of `app` and `kept`, and List's words for what it could not see. A service
+ *  that does not send those words has not said that it saw everything. */
+function readFound(answer: unknown): FoundApp {
+  const o = fieldsOf(answer);
+  const isImageKnown = oneOf(o.image_apps, ["known"]) === "known";
+  const isKeptKnown = oneOf(o.kept_apps, ["known"]) === "known";
+  const isOpenKnown = givenText(o, "open_mark", []).kind === "value";
+  const incomplete = ([["image-apps", isImageKnown], ["kept-apps", isKeptKnown], ["open-apps", isOpenKnown]] as const)
+    .flatMap(([gap, isKnown]) => (isKnown ? [] : [gap]));
+  if ((o.app == null) === (o.kept == null)) throw new Error("one of an installed and a kept app");
+  return o.app == null
+    ? { kind: "kept", app: readKept(o.kept, isOpenKnown), incomplete }
+    : { kind: "installed", app: readInstalledApp(o.app, isImageKnown, isOpenKnown), incomplete };
+}
+
+/** A stranger's text as it can be shown: one line, no characters that turn the direction of writing,
+ *  and not without end. */
+function shownText(v: unknown): string {
+  return Array.from(cleaned(textOf(v))).slice(0, 200).join("");
+}
+
+/** `givenText` for a text of an app's own. */
+function givenShown<Reason extends string>(o: Fields, name: string, reasons: readonly Reason[]): Given<string, Reason> {
+  const value = typeof o[name] === "string" && o[name] !== "" ? shownText(o[name]) : o[name];
+  return givenText({ ...o, [name]: value }, name, reasons);
 }
 
 function placeOf(v: unknown): "account" | "image" {
@@ -492,26 +555,28 @@ function firstOfEach(apps: readonly InstalledApp[]): readonly InstalledApp[] {
   return first;
 }
 
-function readApp(item: unknown, isImageKnown: boolean): InstalledApp {
+function readInstalledApp(item: unknown, isImageKnown: boolean, isOpenKnown: boolean): InstalledApp {
   const o = fieldsOf(item);
   const isInImage = truthOf(o.in_image);
+  const isRunning = truthOf(o.running);
+  const openBuilds = told(o.open, (v) => listOf(v, readOpenBuild));
   return {
     id: textOf(o.id),
-    name: givenText(o, "name", ["not-given"]),
-    version: givenText(o, "version", ["not-given"]),
+    name: givenShown(o, "name", ["not-given"]),
+    version: givenShown(o, "version", ["not-given"]),
     source: textOf(o.source),
     commit: textOf(o.commit),
     disk: countOf(o.disk),
     place: placeOf(o.place),
     // The service says no for one it did not see.
     isInImage: isInImage || isImageKnown ? isInImage : undefined,
-    isRunning: truthOf(o.running),
+    isRunning: isRunning || isOpenKnown ? isRunning : undefined,
     hasUpdate: given(o, "update", truthOf, ["never-asked", "not-offered", "unknown-source", "source-off"]),
     builtAt: given(o, "date", countOf, ["not-given"]),
     installedAt: given(o, "installed", countOf, ["not-recorded"]),
     installation: givenText(o, "installation", ["not-recorded"]),
     otherBranches: told(o.others, (v) => listOf(v, readBranch)),
-    openBuilds: told(o.open, (v) => listOf(v, readOpenBuild)),
+    openBuilds: !isOpenKnown && openBuilds.kind === "value" && openBuilds.value.length === 0 ? { kind: "missing", reason: "not-known" } : openBuilds,
     needsRestart: given(o, "restart", truthOf, []),
     hasData: hasDataOf(o.has_data),
   };
@@ -528,7 +593,7 @@ function readKept(item: unknown, isOpenKnown: boolean): KeptApp {
   const isRunning = o.running === undefined ? undefined : truthOf(o.running);
   return {
     id: textOf(o.id),
-    name: givenText(o, "name", ["not-given"]),
+    name: givenShown(o, "name", ["not-given"]),
     icon: givenText(o, "icon", ["not-given"]),
     removedAt: countOf(o.removed),
     branches: listOf(o.branches, readKeptBranch),

@@ -55,8 +55,13 @@ export { takeAppNotices } from "./appNoticesService.ts";
 export type { AppNotice, AppNoticeEntry, AppNoticesTaken, StoredNotices } from "./appNoticesService.ts";
 export { catalogueOf, readCatalogueArt, readCatalogueText, readInstalledArt } from "./appsCatalogue.ts";
 export type { Art, ArtSize, CatalogueOf, CataloguePicture, CatalogueReadStop, InstalledIconOf, InstalledPicture } from "./appsCatalogue.ts";
-export { appsService, appsServiceError, installationsOf } from "./appsService.ts";
+export { appsService, appsServiceError, installationsOf, readApp } from "./appsService.ts";
 export type {
+  KeptBranch,
+  KeptApp,
+  FoundApp,
+  AppReading,
+  AppGap,
   AppAbout, AppBranch, AppCatalogue, AppExtra, AppJob, AppJobs, AppPermission, AppPermissions, AppReason, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
   InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
 } from "./appsService.ts";
