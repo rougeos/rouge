@@ -278,6 +278,16 @@ mod linux {
                     let request = Request::decode(kind, body).ok()?;
                     if matches!(request, Request::Release { .. } | Request::Flush { .. }) {
                         self.input.drain(at..at + size);
+                        // What waited before a seek is taken and gone, as with the real one.
+                        if matches!(request, Request::Flush { .. }) {
+                            while let Ok(Some((_, _, size))) = protocol::frame(&self.input[..at], protocol::REQUEST_MAX) {
+                                self.input.drain(..size);
+                                at -= size;
+                                if !self.send(&Reply::Taken) {
+                                    return None;
+                                }
+                            }
+                        }
                         is_news = true;
                         if !self.act(request) {
                             return None;
