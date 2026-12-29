@@ -120,6 +120,7 @@ mod linux {
         held: [bool; protocol::POOL_SLOTS as usize],
         waiting: VecDeque<i64>,
         given: usize,
+        flushes: usize,
     }
 
     const SLOT: usize = WIDTH * HEIGHT * 3;
@@ -127,7 +128,7 @@ mod linux {
     impl Connection {
         fn new(stand: Arc<Stand>, socket: UnixStream) -> Connection {
             let mode = *stand.mode.lock().unwrap();
-            Connection { stand, socket, input: Vec::new(), mode, is_video: false, pool: None, held: Default::default(), waiting: VecDeque::new(), given: 0 }
+            Connection { stand, socket, input: Vec::new(), mode, is_video: false, pool: None, held: Default::default(), waiting: VecDeque::new(), given: 0, flushes: 0 }
         }
 
         fn fill(&mut self) -> bool {
@@ -246,6 +247,7 @@ mod linux {
                 }
                 Request::Flush { number } => {
                     self.waiting.clear();
+                    self.flushes += 1;
                     if self.mode == Mode::LateFlushed && self.is_video {
                         // An earlier seek's answer, and pictures of before this one.
                         if !self.send(&Reply::Flushed { number: number.wrapping_sub(1) }) {
@@ -331,7 +333,12 @@ mod linux {
             if self.pool.is_none() && !self.pool() {
                 return false;
             }
+            let before = self.flushes;
             let Some(slot) = self.slot() else { return false };
+            // A seek that came while this one waited for a slot: it is gone, as with the real one.
+            if self.flushes != before {
+                return true;
+            }
             let number = ((pts as f64 / 1e9 * FPS as f64).round() as usize) & 255;
             let is_ten = self.mode == Mode::TenBits;
             let sample = if is_ten { 2 } else { 1 };

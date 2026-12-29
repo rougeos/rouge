@@ -16,13 +16,16 @@ tone. The sound goes to a sound server started for this check, which says who pl
   file names, or by its lines where it names none;
 - turned, pixels: a clip with a turn in its tag stands as it says, one with pixels twice as wide as
   high is seen so;
-- silent: a sound server that goes away in the middle leaves the picture playing.
+- silent: a sound server that goes away in the middle leaves the picture playing;
+- system: H.264 and H.265, which go to the system's decoder, show its pictures of 8 and of 10 bits in
+  their colors. A stand-in of the decoder answers on its socket; with KIT_MEDIA_SERVICE (the base's
+  program) and KIT_FFMPEG (with libx264 and libx265) the decoder is the real one, on clips of the patches.
 
 Linux, in the headless session, on the GPU painter (a software one there), the only one that draws
 surfaces. It needs GStreamer, `gst-launch-1.0` and PulseAudio (tests/ci/setup-fedora.sh).
 
     python3 packages/components/test/video.py"""
-import json, os, shutil, subprocess, sys, tempfile, time
+import fcntl, json, mmap, os, shutil, socket, struct, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -82,7 +85,15 @@ TURNED = (
     ("rotate-270", (1, 3, 0, 2)),
     ("flip-rotate-0", (1, 0, 3, 2)),
 )
-CLIPS = [c[0] for c in COLORED] + [f"{turn}.mp4" for turn, _ in TURNED] + ["pixels.mkv"]
+BT2020 = (0.2627, 0.0593)
+# What the system's decoder is asked for: each clip, its bits, the code points that it says of its pictures
+# (matrix, range), and what they are.
+SYSTEM = (
+    ("system8.mp4", 8, 1, 1, BT709, False),
+    ("system10.mp4", 10, 9, 2, BT2020, True),
+)
+CLIPS = [c[0] for c in COLORED] + [f"{turn}.mp4" for turn, _ in TURNED] + ["pixels.mkv"] + [c[0] for c in SYSTEM]
+DATA = os.path.join(KIT, "crates", "video", "tests", "data")
 
 
 def rgb(patch, matrix, is_full):
@@ -119,6 +130,153 @@ def make_others(folder):
     for turn, _ in TURNED:
         launch(folder, f"{raw} ! video/x-raw,format=I420 ! vp9enc deadline=1 target-bitrate=3000000 ! taginject tags=image-orientation={turn} ! vp9parse ! mp4mux ! filesink location={turn}.mp4")
     launch(folder, f"{raw} ! video/x-raw,format=I420 ! vp8enc deadline=1 target-bitrate=3000000 ! capssetter join=true caps=video/x-vp8,pixel-aspect-ratio=(fraction)2/1 ! matroskamux ! filesink location=pixels.mkv")
+
+
+class Decoder:
+    """The system's decoder's socket (os/services/media/protocol): the base's program, one a connection,
+    or a stand-in whose pictures are the patches."""
+
+    def __init__(self, program):
+        self.program = program
+        self.folder = os.path.join(os.environ["XDG_RUNTIME_DIR"], "rouge-media")
+        os.makedirs(self.folder, mode=0o700, exist_ok=True)
+        path = os.path.join(self.folder, "decode")
+        if os.path.exists(path):
+            os.remove(path)
+        self.socket = socket.socket(socket.AF_UNIX)
+        self.socket.bind(path)
+        self.socket.listen()
+        self.opened = []
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            try:
+                connection = self.socket.accept()[0]
+            except OSError:
+                return
+            self.opened.append(connection.fileno())
+            if self.program:
+                child = subprocess.Popen([self.program], stdin=connection)
+                connection.close()
+                threading.Thread(target=child.wait, daemon=True).start()
+            else:
+                threading.Thread(target=stand_in, args=(connection,), daemon=True).start()
+
+    def stop(self):
+        self.socket.close()
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
+def stand_in(connection):
+    """One stream: each packet of video is a picture of the patches, 8 bits for H.264 and 10 for H.265,
+    each of sound is silence."""
+    said = b""
+
+    def more():
+        nonlocal said
+        part = connection.recv(65536)
+        if not part:
+            raise ConnectionError
+        said += part
+
+    def send(kind, body, fds=()):
+        message = struct.pack("<IB", len(body) + 1, kind) + body
+        if fds:
+            sent = socket.send_fds(connection, [message], fds)
+            connection.sendall(message[sent:])
+        else:
+            connection.sendall(message)
+
+    width, height, slots, held, pool = 320, 240, 6, set(), None
+    size = width * height * 3
+    try:
+        while b"\0" not in said:
+            more()
+        call, said = said.split(b"\0", 1)
+        codec = json.loads(call)["parameters"]["codec"]
+        connection.sendall(b'{"parameters":{"version":1}}\0')
+        bits = 8 if codec == "h264" else 10
+        _, _, matrix, color_range, _, _ = SYSTEM[0 if bits == 8 else 1]
+        sample = 1 if bits == 8 else 2
+        band = width // len(PATCHES)
+        planes = []
+        for i, (w, h) in enumerate(((width, height), (width // 2, height // 2), (width // 2, height // 2))):
+            row = b"".join((p[i] * (1 if bits == 8 else 4)).to_bytes(sample, "little") * (band * w // width) for p in PATCHES)
+            planes.append(row * h)
+        picture = b"".join(planes)
+        waiting = []
+        while True:
+            while len(said) >= 4 and len(said) >= 4 + struct.unpack_from("<I", said)[0]:
+                length = struct.unpack_from("<I", said)[0]
+                kind, body, said = said[4], said[5:4 + length], said[4 + length:]
+                if kind == 1:
+                    send(24, b"")
+                    waiting.append(body[:8])
+                elif kind == 2:
+                    held.discard(struct.unpack("<II", body)[1])
+                elif kind == 3:
+                    send(19, b"")
+                elif kind == 4:
+                    waiting = []
+                    send(21, body)
+            while waiting:
+                if codec == "aac":
+                    send(18, waiting.pop(0) + struct.pack("<IIQ", RATE, 1, 4) + bytes(4096))
+                    continue
+                free = [n for n in range(slots) if n not in held]
+                if not free:
+                    break
+                if pool is None:
+                    fd = os.memfd_create("stand-in", os.MFD_ALLOW_SEALING)
+                    os.ftruncate(fd, size * slots)
+                    pool = mmap.mmap(fd, size * slots)
+                    # F_ADD_SEALS: no shrinking, no growing, no new writers.
+                    fcntl.fcntl(fd, 1033, 2 | 4 | 0x10)
+                    send(16, struct.pack("<III", 1, slots, size), [fd])
+                slot = free[0]
+                pool[slot * size:slot * size + len(picture)] = picture
+                offsets = [slot * size, slot * size + len(planes[0]), slot * size + len(planes[0]) + len(planes[1])]
+                strides = [width * sample, width // 2 * sample, width // 2 * sample]
+                send(17, struct.pack("<II", 1, slot) + waiting.pop(0) + struct.pack("<II4I", width, height, 0, 0, width, height)
+                     + bytes([1 if bits == 8 else 2, matrix, color_range, 2, 2, 0]) + struct.pack("<3I3I", *offsets, *strides))
+                held.add(slot)
+            more()
+    except (ConnectionError, OSError):
+        pass
+    finally:
+        connection.close()
+
+
+def make_system(folder):
+    """The clips of SYSTEM. For the stand-in, whose pictures are its own, clips of crates/video/tests/data;
+    for the real decoder, the patches, encoded."""
+    ffmpeg = os.environ.get("KIT_FFMPEG") if os.environ.get("KIT_MEDIA_SERVICE") else None
+    for (name, bits, matrix, _, _, is_full), stored in zip(SYSTEM, ("h264-aac.mp4", "hevc-aac.mp4")):
+        if not ffmpeg:
+            shutil.copy(os.path.join(DATA, stored), os.path.join(folder, name))
+            continue
+        width, height = 320, 240
+        band = width // len(PATCHES)
+        planes = [b"".join(bytes([p[i]]) * (band // (1 if i == 0 else 2)) for p in PATCHES) * (height // (1 if i == 0 else 2)) for i in range(3)]
+        with open(os.path.join(folder, "pictures"), "wb") as f:
+            f.write(b"".join(planes) * FPS)
+        encoder = "libx264" if bits == 8 else "libx265"
+        pixels = "yuv420p" if bits == 8 else "yuv420p10le"
+        space = "bt709" if matrix == 1 else "bt2020nc"
+        # The values as they are: 10 bits are 8 bits times four.
+        subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{width}x{height}", "-r", str(FPS),
+                        "-i", "pictures", "-vf", f"format={pixels}", "-c:v", encoder, "-preset", "medium", "-crf", "4", "-colorspace", space,
+                        "-color_range", "pc" if is_full else "tv", "-pix_fmt", pixels, name], cwd=folder, check=True, timeout=120)
+
+
+def judge_system(a):
+    """The clips of SYSTEM, in their order."""
+    for name, _, _, _, matrix, is_full in SYSTEM:
+        a.inspect.act("open-next")
+        places = [(int(200 + (i - 1.5) * 100), 150) for i in range(4)]
+        is_shown, last = stand(a, places, [rgb(p, matrix, is_full) for p in PATCHES], off=6, seconds=10)
+        check(f"video.system.{name.split('.')[0]}", is_shown, last)
 
 
 class Sound:
@@ -261,6 +419,7 @@ def judge_others(a):
     # 640 by 240 as it is seen: 400 by 150, from 75 down.
     is_shown, last = stand(a, ((100, 112), (300, 112), (100, 187), (300, 187), (200, 40), (200, 260)), (*QUARTERS, BLACK, BLACK))
     check("video.pixels.shape", is_shown, last)
+    judge_system(a)
 
 
 def judge(a, folder, sound):
@@ -355,11 +514,13 @@ def main():
         check("video.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
     folder = os.path.realpath(tempfile.mkdtemp(prefix="kit-video-"))
-    sound = a = None
+    sound = a = decoder = None
     try:
         make(folder, "wide.webm", 640, 240)
         make(folder, "tall.webm", 120, 240)
         make_others(folder)
+        make_system(folder)
+        decoder = Decoder(os.environ.get("KIT_MEDIA_SERVICE"))
         with open(os.path.join(folder, "noise.webm"), "wb") as f:
             f.write(bytes((i * 2654435761 >> 24) & 255 for i in range(65536)))
         sound = Sound(folder)
@@ -372,6 +533,8 @@ def main():
             a.stop()
         if sound:
             sound.stop()
+        if decoder:
+            decoder.stop()
         shutil.rmtree(folder, ignore_errors=True)
     return len(failures)
 
