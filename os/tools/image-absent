@@ -26,6 +26,9 @@ GL = "usr/lib/*-linux-gnu/GL"
 NVIDIA = "usr/lib/firmware/nvidia"
 
 # (what, patterns of paths from the root; `*` crosses folders)
+NETWORKD_UNITS = ("systemd-networkd.service", "systemd-networkd.socket", "systemd-networkd-varlink.socket",
+                  "systemd-networkd-varlink-metrics.socket", "systemd-networkd-resolve-hook.socket")
+
 ABSENT = [
     ("the printer database", ["usr/share/foomatic", "usr/share/foomatic/*"]),
     ("Mesa's OpenCL and what only it loads", [
@@ -65,6 +68,9 @@ PRESENT = [
     "usr/share/dbus-1/system.d/rouge-networkd.conf", "usr/share/polkit-1/rules.d/60-rouge-networkd.rules",
     "usr/bin/rouge-network-word", "usr/lib/systemd/system/multi-user.target.wants/rouge-network-word.service",
     "usr/lib/systemd/system/rouge-network-word-back.timer",
+    "usr/lib/systemd/system/rouge-network-word-check.service",
+    # What keeps networkd shut without the word.
+    *[f"usr/lib/systemd/system/{u}.d/50-rouge-cable-word.conf" for u in NETWORKD_UNITS],
 ]
 
 # Files that describe a library or a program to whoever loads it.
@@ -142,6 +148,8 @@ def self_test():
         "usr/share/dbus-1/system.d/rouge-networkd.conf": "", "usr/share/polkit-1/rules.d/60-rouge-networkd.rules": "",
         "usr/bin/rouge-network-word": "", "usr/lib/systemd/system/multi-user.target.wants/rouge-network-word.service": "",
         "usr/lib/systemd/system/rouge-network-word-back.timer": "",
+        "usr/lib/systemd/system/rouge-network-word-check.service": "",
+        **{f"usr/lib/systemd/system/{u}.d/50-rouge-cable-word.conf": "" for u in NETWORKD_UNITS},
         f"{NVIDIA}/tu102/gsp/gsp-570.144.bin.zst": "",
         f"{NVIDIA}/tu102/gsp/bootloader-535.113.01.bin.zst": "",
         f"{NVIDIA}/tu102/gsp/bootloader-570.144.bin.zst": "->bootloader-535.113.01.bin.zst",

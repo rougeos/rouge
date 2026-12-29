@@ -31,7 +31,13 @@ config:
   # The word that says who holds the cables, and the way back (T2345). Every
   # computer starts with `present`: nothing in the image sets another.
   - install -Dm755 -t "%{install-root}%{bindir}" rouge-network-word
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-network-word.service rouge-network-word-back.service rouge-network-word-back.timer
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-network-word.service rouge-network-word-back.service rouge-network-word-back.timer rouge-network-word-check.service
+  # Nothing starts networkd or its sockets while the word is not `cable`.
+  - |
+    set -eu
+    for unit in systemd-networkd.service systemd-networkd.socket systemd-networkd-varlink.socket systemd-networkd-varlink-metrics.socket systemd-networkd-resolve-hook.socket; do
+      install -Dm644 50-rouge-cable-word.conf "%{install-root}%{indep-libdir}/systemd/system/$unit.d/50-rouge-cable-word.conf"
+    done
   - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
   - ln -s ../rouge-network-word.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-network-word.service"
   - |

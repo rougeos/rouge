@@ -1,5 +1,5 @@
-# The way back (T2345): the time of an unconfirmed change is over. It writes the
-# word `present` and has rouge-network-word.service carry that out.
+# The way back (T2345): the time of an unconfirmed change is over. It is run
+# again until NetworkManager holds the cables.
 [Unit]
 Description=Take back an unconfirmed change of who holds the cables
 # Every change starts it: several in a few seconds must all be carried out.
@@ -8,20 +8,34 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/rouge-network-word back
-CapabilityBoundingSet=
+Restart=on-failure
+RestartSec=10s
+# It calls systemctl, nmcli, networkctl and ip, writes /run and its folder of
+# the machine area, takes off a card what networkd put there, and removes what
+# rouge-cable-write wrote in folders of that user's.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_NET_ADMIN
 NoNewPrivileges=yes
 ProtectSystem=full
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
-PrivateNetwork=yes
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+ProtectKernelTunables=yes
+BindReadOnlyPaths=/sys
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
+TimeoutStartSec=6min

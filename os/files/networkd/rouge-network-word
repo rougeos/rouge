@@ -12,44 +12,87 @@ that is missing or cannot be read counts as `present`. A change made with
 --until-confirmed goes back to `present` unless it is confirmed within ten
 minutes, and at the computer's next start.
 
-The command writes the word; rouge-network-word.service carries it out, so
-that a session which the change cuts off does not stop it half way. It runs
-`apply`, and rouge-network-word-back.service runs `back`.
+The state of this run of the computer, in /run, is two records:
+
+    taken   NetworkManager is owed the cards. Written before anything is taken
+            from it; removed when it holds them again.
+    trial   The end of a change with a time limit, in seconds of this run. Past
+            it (0: at once) a way back is owed, whatever the word says.
+            Removed by `confirm` before the end, by a change with no limit, or
+            when NetworkManager holds the cards again.
+
+The command writes the word; rouge-network-word.service carries it out
+(`apply`), so that a session which the change cuts off does not stop it half
+way. A run that fails or is killed is run again by systemd, and every run does
+the whole of its change again. rouge-network-word-back.service (`back`) is the
+way back when the time is up, and rouge-network-word-check.service (`check`)
+looks, once networkd is up, whether it holds the cards.
 """
 import contextlib
 import fcntl
 import os
+import shutil
 import stat
 import subprocess
 import sys
+import time
 
 AREA = "/var/lib/rouge/area"
 FOLDER = f"{AREA}/shared/network-word"
 WORD = f"{FOLDER}/word"
-# There while the cables are networkd's: the two sockets and rouge-network
-# look for it.
+# There while the cables are networkd's: networkd, its sockets, rouge-network
+# and its two sockets look for it.
 CABLE = "/run/rouge/network-cable"
 NM_CONF = "/run/NetworkManager/conf.d/50-rouge-cable.conf"
-# There from a change with a time limit until the computer's next start.
+TAKEN = "/run/rouge-network-word.taken"
 TRIAL = "/run/rouge-network-word.trial"
 LOCK = "/run/rouge-network-word.lock"
+NET = "/sys/class/net"
 WORDS = ("present", "cable", "own")
+# Ten minutes, as rouge-network-word-back.timer counts them.
+LIMIT = 600
 TIMER = "rouge-network-word-back.timer"
+SERVICE = "rouge-network-word.service"
+CHECK = "rouge-network-word-check.service"
 SOCKETS = ("rouge-cable-write-ask.socket", "rouge-online-router.socket")
-ADDITIONS = tuple(f"/run/systemd/network/50-rouge-cable-{n}.network.d/10-rouge.conf" for n in range(1, 9))
+# The routing rules that rouge-cable-write has networkd make, by priority.
+RULES = frozenset(range(19001, 19009)) | frozenset(range(20001, 20009))
+# By name: a pattern would take whatever a later systemd names so.
+NETWORKD = "systemd-networkd.service"
+NETWORKD_SOCKETS = ("systemd-networkd.socket", "systemd-networkd-varlink.socket",
+                    "systemd-networkd-varlink-metrics.socket", "systemd-networkd-resolve-hook.socket")
+FOLDERS = tuple(f"/run/systemd/network/50-rouge-cable-{n}.network.d" for n in range(1, 9))
+# Seconds one run may take, its commands together; the units allow more.
+BUDGET = 120
+deadline = None
 
 
 def say(what):
     print(f"rouge-network-word: {what}", flush=True)
 
 
-def run(*command, check=True):
+def left():
+    return BUDGET if deadline is None else max(1, deadline - time.monotonic())
+
+
+def run(*command, check=True, wait=True):
     """Its output. A command that fails ends this run, where CHECK: nothing
-    after it may rest on what did not happen."""
-    r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=90)
+    after it may rest on what did not happen. WAIT=False: no limit of ours."""
+    limit = min(60, left()) if wait else None
+    try:
+        r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=limit)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        if check:
+            raise SystemExit(f"rouge-network-word: `{' '.join(command)}` failed: {e}")
+        return ""
     if check and r.returncode != 0:
         raise SystemExit(f"rouge-network-word: `{' '.join(command)}` failed: {r.stdout.strip()[:500]}")
     return r.stdout
+
+
+def now():
+    # The clock of systemd's timers: it does not count a sleep.
+    return time.clock_gettime(time.CLOCK_MONOTONIC)
 
 
 def area_is_open():
@@ -83,6 +126,8 @@ def read():
 
 def write(word, is_trial):
     """Whole or not at all, and on the disk when this returns."""
+    if not area_is_open():
+        raise OSError("the machine area is not open")
     os.makedirs(FOLDER, 0o700, exist_ok=True)
     new = f"{WORD}~"
     with contextlib.suppress(FileNotFoundError):
@@ -100,109 +145,334 @@ def write(word, is_trial):
             os.close(fd)
 
 
+def take_back(why):
+    """The word becomes `present`, where it can be written: the way back does
+    not wait for it."""
+    say(f"{why}: back to present")
+    try:
+        write("present", False)
+    except OSError as e:
+        say(f"the word cannot be written ({e.strerror or e}): going back all the same")
+
+
+def put(path, text):
+    """A small file of /run, whole or not there."""
+    os.makedirs(os.path.dirname(path), 0o755, exist_ok=True)
+    with open(f"{path}~", "w") as f:
+        f.write(text)
+    os.chmod(f"{path}~", 0o644)
+    os.replace(f"{path}~", path)
+
+
+def remove(path):
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(path)
+
+
+def trial_end():
+    """The end of the change on trial, or None when there is none. A record
+    that cannot be read is one whose time is up."""
+    try:
+        with open(TRIAL) as f:
+            return float(f.read(64))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return 0.0
+
+
 @contextlib.contextmanager
 def lock():
+    global deadline
     with open(LOCK, "w", opener=lambda p, f: os.open(p, f, 0o600)) as f:
         fcntl.flock(f, fcntl.LOCK_EX)
+        deadline = time.monotonic() + BUDGET
         yield
 
 
-def is_running(unit):
-    return run("systemctl", "is-active", unit, check=False).strip() == "active"
+def state(unit):
+    """What systemd says of a unit: `active`, `inactive`, `failed`,
+    `activating`, `reloading`, `deactivating`, or nothing when not known."""
+    out = run("systemctl", "is-active", unit, check=False).split()
+    return out[0] if out else ""
+
+
+def settled(unit):
+    """Its state once it is not on its way somewhere. A question that fails is
+    a failure, not a unit that does not run."""
+    while True:
+        got = state(unit)
+        if got in ("active", "inactive", "failed", "unknown"):
+            return got
+        if got not in ("activating", "reloading", "deactivating") or left() <= 1:
+            raise SystemExit(f"rouge-network-word: the state of {unit} is not known: {got or 'no answer'}")
+        time.sleep(0.5)
+
+
+def cards():
+    """The wired cards: hardware, Ethernet, not wireless."""
+    found = []
+    for name in sorted(os.listdir(NET)):
+        base = f"{NET}/{name}"
+        if os.path.exists(f"{base}/device") and not any(os.path.exists(f"{base}/{x}") for x in ("wireless", "phy80211")):
+            with contextlib.suppress(OSError), open(f"{base}/type") as f:
+                if f.read().strip() == "1":
+                    found.append(name)
+    return found
+
+
+def has_link(card):
+    try:
+        with open(f"{NET}/{card}/carrier") as f:
+            return f.read().strip() == "1"
+    except OSError:
+        return False
+
+
+def networkd_holds():
+    """The cards that networkd says are its own."""
+    if state(NETWORKD) != "active":
+        return set()
+    held = set()
+    for line in run("networkctl", "--no-legend", "--no-pager", "list", check=False).splitlines():
+        fields = line.split()
+        if len(fields) > 2 and fields[-1] in ("configuring", "configured", "failed"):
+            held.add(fields[1])
+    return held
+
+
+def network_manager_states():
+    """{card: NetworkManager's state of it}."""
+    out = run("nmcli", "-t", "-f", "DEVICE,STATE", "device", check=False)
+    return dict(line.split(":", 1) for line in out.splitlines() if ":" in line)
 
 
 def reload_network_manager():
-    if is_running("NetworkManager.service"):
+    if settled("NetworkManager.service") == "active":
         run("nmcli", "general", "reload", "conf")
+        return True
+    return False
+
+
+def clean_folders():
+    """What was written for single cards. Whatever it is, and never a reason
+    to stop: a link is removed, not followed."""
+    for folder in FOLDERS:
+        try:
+            for entry in os.scandir(folder):
+                if entry.is_dir(follow_symlinks=False):
+                    shutil.rmtree(entry.path)
+                else:
+                    os.unlink(entry.path)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            say(f"{folder} cannot be emptied: {e.strerror or e}")
 
 
 def to_cable():
     """NetworkManager lets go first, and only then does networkd start."""
-    os.makedirs(os.path.dirname(NM_CONF), 0o755, exist_ok=True)
-    with open(NM_CONF, "w") as f:
-        f.write("# Written by rouge-network-word: the cables are networkd's (T2345).\n"
-                # Not `[device] managed=0`: at a reload that leaves a card
-                # that NetworkManager holds already (seen on the image).
-                "[keyfile]\nunmanaged-devices=type:ethernet\n")
-    os.chmod(NM_CONF, 0o644)
-    reload_network_manager()
-    os.makedirs(os.path.dirname(CABLE), 0o755, exist_ok=True)
-    with open(CABLE, "w"):
-        pass
+    put(TAKEN, "")
+    put(NM_CONF, "# Written by rouge-network-word: the cables are networkd's (T2345).\n"
+                 # Not `[device] managed=0`: at a reload that leaves a card
+                 # that NetworkManager holds already (seen on the image).
+                 "[keyfile]\nunmanaged-devices=type:ethernet\n")
+    if reload_network_manager():
+        wired = cards()
+        while True:
+            states = network_manager_states()
+            kept = [c for c in wired if states.get(c, "") != "unmanaged"]
+            if not kept:
+                break
+            if left() <= BUDGET / 2:
+                raise SystemExit(f"rouge-network-word: NetworkManager still holds {', '.join(kept)}")
+            time.sleep(0.5)
+    put(CABLE, "")
     # A word that changed several times in a few seconds: systemd's limit on
     # how often a unit starts is not to leave the cables with nobody.
-    run("systemctl", "reset-failed", "systemd-networkd.service", *SOCKETS, check=False)
+    units = (NETWORKD, *NETWORKD_SOCKETS, *SOCKETS)
+    run("systemctl", "reset-failed", *units, "rouge-network.service", check=False)
     # --no-block: at a start these units wait for this one to end.
-    run("systemctl", "--no-block", "start", "systemd-networkd.service", *SOCKETS)
+    run("systemctl", "--no-block", "start", *units)
     run("systemctl", "--no-block", "try-restart", "rouge-network.service")
+    run("systemctl", "--no-block", "restart", CHECK)
 
 
 def to_present():
     """Where nothing was ever the cable's, nothing is done: so is every start
     of a computer with the word `present`."""
-    if not os.path.exists(CABLE) and not os.path.exists(NM_CONF):
+    if not os.path.exists(TAKEN):
         return
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(CABLE)
+    # First: networkd and its sockets cannot start again without it.
+    remove(CABLE)
     # The second is a request that is being answered now.
-    run("systemctl", "stop", *SOCKETS, "rouge-cable-write-ask@*.service")
+    run("systemctl", "stop", *SOCKETS, "rouge-cable-write-ask@*.service", check=False)
     # Its sockets too, or a caller would start it again.
-    run("systemctl", "stop", "systemd-networkd*")
-    for path in ADDITIONS:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(path)
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(NM_CONF)
-    reload_network_manager()
+    run("systemctl", "stop", *NETWORKD_SOCKETS, NETWORKD, check=False)
+    if settled(NETWORKD) == "active":
+        raise SystemExit("rouge-network-word: networkd does not stop")
+    give_back()
+    # After the cards are back: nothing in these folders can keep them away.
+    clean_folders()
+    remove(TAKEN)
+    run("systemctl", "reset-failed", "rouge-network.service", check=False)
     run("systemctl", "--no-block", "try-restart", "rouge-network.service")
 
 
-def apply():
+def clean_card(card):
+    """Takes off a card what networkd put there: stopped in order it does that
+    itself, killed it does not, and NetworkManager would then take the card as
+    set up by somebody else (`connected (externally)`) and renew nothing."""
+    run("ip", "link", "set", "dev", card, "down", check=False)
+    run("ip", "address", "flush", "dev", card, check=False)
+
+
+def clean_rules():
+    for family in ("-4", "-6"):
+        for line in run("ip", family, "rule", "show", check=False).splitlines():
+            priority = line.partition(":")[0]
+            if priority.isdigit() and int(priority) in RULES:
+                run("ip", family, "rule", "del", "priority", priority, check=False)
+
+
+def network_manager_runs():
+    return settled("NetworkManager.service") == "active"
+
+
+def give_back():
+    """NetworkManager takes the cards again, and holds them when this returns:
+    each card with a link on a connection of its own, or on the way to one."""
+    states = network_manager_states() if network_manager_runs() else {}
+    for card in cards():
+        # A card that it holds already is left as it is.
+        if states.get(card, "unmanaged") in ("unmanaged", "connected (externally)"):
+            clean_card(card)
+    clean_rules()
+    remove(NM_CONF)
+    if not reload_network_manager():
+        # It is to run: it is how this computer gets back on its network.
+        run("systemctl", "reset-failed", "NetworkManager.service", check=False)
+        run("systemctl", "--no-block", "start", "NetworkManager.service")
+    asked = set()
+    while True:
+        states = network_manager_states() if network_manager_runs() else {}
+        wrong = []
+        for card in cards():
+            got = states.get(card)
+            if got is None or got == "unmanaged":
+                run("nmcli", "device", "set", card, "managed", "yes", check=False)
+            elif got == "connected (externally)":
+                clean_card(card)
+                run("nmcli", "--wait", "0", "device", "connect", card, check=False)
+            elif got == "disconnected" and has_link(card) and card not in asked:
+                # It gives a card up after some tries with no answer.
+                asked.add(card)
+                run("nmcli", "--wait", "0", "device", "connect", card, check=False)
+            else:
+                continue
+            wrong.append(f"{card}: {got or 'not there'}")
+        if not wrong and network_manager_runs():
+            return
+        if left() <= BUDGET / 3:
+            raise SystemExit(f"rouge-network-word: NetworkManager does not hold the cards: {', '.join(wrong) or 'it does not run'}")
+        time.sleep(0.5)
+
+
+def apply(end_of_way_back=False):
     with lock():
+        end = trial_end()
+        if end_of_way_back and (end is None or now() < end):
+            return    # confirmed, or an earlier change's time
         word, is_trial = read()
-        if is_trial and not os.path.exists(TRIAL):
-            say(f"`{word}` was not confirmed before this start: present")
+        if end is None and is_trial:
+            take_back(f"`{word}` was not confirmed before this start")
             word, is_trial = "present", False
-            write(word, is_trial)
+        elif end is not None:
+            why = None
+            if now() >= end:
+                why = "not confirmed in time, or a way back that is owed"
+            elif word == "cable" and state(TIMER) != "active":
+                why = "no clock runs for this trial"
+            if why:
+                put(TRIAL, "0")
+                take_back(why)
+                word, is_trial = "present", False
         if word == "own":
             say("`own` is not built yet: treated as present")
-        (to_cable if word == "cable" else to_present)()
+        if word == "cable":
+            to_cable()
+        else:
+            to_present()
+            if trial_end() is not None:
+                remove(TRIAL)
+                run("systemctl", "stop", TIMER, check=False)
         say(f"{word}{', until confirmed' if is_trial else ''}")
 
 
-def back():
-    with lock():
-        word, is_trial = read()
-        if not is_trial:
+def check():
+    """Once networkd is up: each wired card with a link is its own, or the
+    computer goes back to NetworkManager by itself."""
+    global deadline
+    deadline = time.monotonic() + BUDGET
+    while True:
+        if not os.path.exists(CABLE):
             return
-        say(f"`{word}` was not confirmed in time: back to present")
-        write("present", False)
-    run("systemctl", "restart", "rouge-network-word.service")
+        running = state(NETWORKD)
+        held = networkd_holds()
+        missing = [c for c in cards() if has_link(c) and c not in held]
+        if running == "active" and not missing:
+            return
+        if left() <= BUDGET - 30:
+            break
+        time.sleep(0.5)
+    with lock():
+        if not os.path.exists(CABLE):
+            return
+        put(TRIAL, "0")
+        take_back(f"networkd {'does not hold ' + ', '.join(missing) if running == 'active' else 'does not run'}")
+    # The service does it, and does it again if it fails.
+    run("systemctl", "--no-block", "restart", SERVICE)
 
 
 def confirm():
     with lock():
         word, is_trial = read()
-        if not is_trial:
+        end = trial_end()
+        if not is_trial or end is None:
             raise SystemExit(f"rouge-network-word: nothing to confirm: the word is {word}")
+        if now() >= end:
+            raise SystemExit("rouge-network-word: too late to confirm: the time is over")
         write(word, False)
-        run("systemctl", "stop", TIMER)
+        remove(TRIAL)
+        run("systemctl", "stop", TIMER, check=False)
     say(f"{word}, confirmed")
 
 
 def set_word(word, is_trial):
-    with lock():
-        if not area_is_open():
-            raise SystemExit("rouge-network-word: the machine area is not open: the word cannot be kept")
-        if is_trial:
-            with open(TRIAL, "w"):
-                pass
-        write(word, is_trial)
-        # The clock runs before anything changes. Anew for each change.
-        run("systemctl", "stop", TIMER)
-        if is_trial:
-            run("systemctl", "start", TIMER)
-    run("systemctl", "restart", "rouge-network-word.service")
+    try:
+        with lock():
+            if not area_is_open():
+                raise SystemExit("rouge-network-word: the machine area is not open: the word cannot be kept")
+            if is_trial:
+                before = trial_end()
+                # The clock runs before anything is written. Anew for each change.
+                run("systemctl", "restart", TIMER)
+                put(TRIAL, repr(now() + LIMIT))
+                try:
+                    write(word, is_trial)
+                except OSError:
+                    put(TRIAL, repr(before)) if before is not None else remove(TRIAL)
+                    raise
+            else:
+                write(word, is_trial)
+                remove(TRIAL)
+                run("systemctl", "stop", TIMER, check=False)
+    except BaseException:
+        # A trial may be left without its clock: the service sees to it.
+        run("systemctl", "--no-block", "restart", SERVICE, check=False)
+        raise
+    # As long as the unit may take, which is more than one run.
+    run("systemctl", "restart", SERVICE, wait=False)
     say(f"{word}" + (": run `rouge-network-word confirm` within ten minutes, or it goes back to present" if is_trial else ""))
 
 
@@ -213,7 +483,9 @@ def main(args):
         case ["apply"]:
             apply()
         case ["back"]:
-            back()
+            apply(end_of_way_back=True)
+        case ["check"]:
+            check()
         case ["confirm"]:
             confirm()
         case [word] if word in WORDS:

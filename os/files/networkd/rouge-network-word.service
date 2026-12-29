@@ -14,15 +14,18 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/rouge-network-word apply
-# It calls systemctl and nmcli, writes /run and its folder of the machine area,
-# and removes what rouge-cable-write wrote in folders of that user's.
-CapabilityBoundingSet=CAP_DAC_OVERRIDE
+Restart=on-failure
+RestartSec=10s
+# It calls systemctl, nmcli, networkctl and ip, writes /run and its folder of
+# the machine area, takes off a card what networkd put there, and removes what
+# rouge-cable-write wrote in folders of that user's.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_NET_ADMIN
 NoNewPrivileges=yes
 ProtectSystem=full
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
 IPAddressDeny=any
 ProtectKernelTunables=yes
 BindReadOnlyPaths=/sys
@@ -41,7 +44,7 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-TimeoutStartSec=2min
+TimeoutStartSec=6min
 
 [Install]
 WantedBy=multi-user.target

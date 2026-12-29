@@ -1,0 +1,42 @@
+# Started by rouge-network-word after it has given the cables to networkd
+# (T2345): where networkd does not hold them, they go back to NetworkManager.
+[Unit]
+Description=Whether networkd holds the computer's cables
+# Once networkd has started, or has failed to.
+After=rouge-network-word.service systemd-networkd.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rouge-network-word check
+Restart=on-failure
+RestartSec=10s
+# It calls systemctl, nmcli, networkctl and ip, writes /run and its folder of
+# the machine area, takes off a card what networkd put there, and removes what
+# rouge-cable-write wrote in folders of that user's.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+ProtectKernelTunables=yes
+BindReadOnlyPaths=/sys
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+TimeoutStartSec=6min

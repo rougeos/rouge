@@ -150,6 +150,10 @@ def begin(late=False, networks=1, **settings):
     for n in range(1, networks + 1):
         nets.network(n, late, **settings)
         nets.cable(n, n)
+    # networkd starts only where the cables are its own: said by hand, as the
+    # word says it (rouge-network-word).
+    os.makedirs("/run/rouge", exist_ok=True)
+    open("/run/rouge/network-cable", "w").close()
     sh("systemctl", "restart", "systemd-networkd.service")
     sh("systemctl", "start", "systemd-resolved.service")
 
