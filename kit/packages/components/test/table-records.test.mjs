@@ -107,7 +107,8 @@ test("another selection from the app sends the rows it changes", async () => {
   await sent({ rows: ROWS, selected: ["b"] });
   const marks = (records) => records.map((r) => [r.key, r.isSelected]);
   assert.deepEqual(marks(await sent({ rows: ROWS, selected: ["d"] })), [["b", false], ["c", false], ["d", true]]);
-  assert.deepEqual(marks(await sent({ rows: ROWS, selected: [] })), [["d", false]]);
+  // With none left the keyboard's ring goes to the first row: one splice, from it to the row let go.
+  assert.deepEqual(marks(await sent({ rows: ROWS, selected: [] })), [["a", false], ["b", false], ["c", false], ["d", false]]);
   // As many keys as before, but not the same.
   await sent({ rows: ROWS, selected: ["a"] });
   assert.deepEqual(marks(await sent({ rows: ROWS, selected: ["b"] })), [["a", false], ["b", true]]);
