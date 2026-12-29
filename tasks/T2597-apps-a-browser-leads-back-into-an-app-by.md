@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T11:22Z
+updated: 2026-12-29T11:24Z
 ---
 
 ## Goal
@@ -25,3 +25,7 @@ It starts after image 26, which brings web links from apps (T2055).
 - [ ] With two test apps that declare one kind, the system names both, and none gets the link before the person chose
 - [ ] A link to a file, to a folder or of a kind of the system's own is refused as before
 - [ ] Both outside harnesses have read it before it merges
+
+## Log
+
+- 2026-12-29T11:24Z The kept choice of an app's own links goes to the service that keeps people's answers, together with the install it was made for. Agreed with the desktop's side; its half (T2596) starts after its seventy-second build.

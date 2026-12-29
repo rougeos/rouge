@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T10:35Z
+updated: 2026-12-29T11:33Z
 ---
 
 ## Goal
@@ -25,3 +25,5 @@ When: after the twenty-fourth joint branch and the administrator's question (T87
 
 - 2026-12-29T10:35Z started
 - 2026-12-29T10:35Z Copies listed; moving each question into os/peer, with no change of rule.
+- 2026-12-29T11:32Z Committed locally, not pushed: has_left, may_call, PEOPLE and the state file writer are in os/peer; review points for the coordinator are in the agent's report.
+- 2026-12-29T11:33Z Written and read: whether a caller has left, who may call and who counts as a person are each written once now, with no rule changed. It goes with image 27.

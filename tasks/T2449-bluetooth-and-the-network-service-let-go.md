@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T10:59Z
+updated: 2026-12-29T11:33Z
 parent: T2391
 ---
 
@@ -25,3 +25,6 @@ Small, and it waits: it is a change of three unit files, for a later joint branc
 ## Log
 
 - 2026-12-29T10:59Z started
+- 2026-12-29T11:25Z BlueZ, rouge-bluetooth and rouge-network now stop with the machine area and are started again when it is opened; committed locally, not pushed. Checked with real systemd and stand-in units, red without the change.
+- 2026-12-29T11:25Z NetworkManager is left running on purpose, so it still has to be stopped by hand before the area. MS1 and MS2 are shortened and have not run on an image.
+- 2026-12-29T11:33Z Written and read: Bluetooth and the network service stop with the machine's own area and come back when it is opened. Tried with stand-in services; its rows run on image 27.

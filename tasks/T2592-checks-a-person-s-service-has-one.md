@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T11:05Z
+updated: 2026-12-29T11:33Z
 ---
 
 ## Goal
@@ -21,3 +21,5 @@ Both were seen in image 25's full run (G22 and MG2).
 
 - 2026-12-29T11:05Z started
 - 2026-12-29T11:05Z Writing both checks and their planted faults, after listing the services a person's manager runs.
+- 2026-12-29T11:33Z Both checks written and committed locally, not pushed; planted faults pass on macOS and Linux. Every extra Exec line was tried on systemd 259 and each costs a command its namespace.
+- 2026-12-29T11:33Z The listed services that were in the apps' slice now say session.slice. Waiting for the coordinator to read the diff.
