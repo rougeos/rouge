@@ -74,6 +74,7 @@ mod pictures;
 mod light;
 mod layout;
 mod leave;
+mod leave_service;
 mod login;
 mod meet;
 mod mode;
@@ -686,6 +687,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         Some(socket) if state.lock.is_greeter => state.greet_start(socket),
         Some(socket) => state.check_start(socket),
         None => {}
+    }
+    let leaves = if args.headless { test_hooks::var_os(Hook::Leave).map(PathBuf::from) } else { Some(leave_service::SOCKET.into()) };
+    if let Some(socket) = leaves.filter(|_| state.lock.is_greeter)
+        && let Err(e) = state.accounts_start(leave_service::LEAVE, socket)
+    {
+        tracing::warn!("the sign-in screen cannot restart the computer or shut it down: {e}");
     }
     state.lock_field();
     if state.is_in_front() {

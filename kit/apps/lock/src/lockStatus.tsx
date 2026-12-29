@@ -1,7 +1,7 @@
 // The locked screen's bar: what the computer says of itself, as signs, and the menu to put it to sleep, restart it
 // or shut it down (T2219), and for a person with several keyboard layouts the menu of those (T2485). Nothing in it says which network, which app or whose notification, but for the menu of
 // the networks that the computer has saved, after a press on their sign. Beside it is the way to somebody else, or
-// everybody at the sign-in screen, which has no desktop to do what the menus say.
+// everybody at the sign-in screen, whose one menu has Restart and Shut Down (T2455).
 import type { FC } from "react";
 import { PressableContext, type MenuEntry } from "@rouge-kit/components";
 import { batteryLevel, keyboard, moon, network, power, rotateCw, wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type Icon } from "@rouge-kit/icons";
@@ -117,7 +117,7 @@ export const LockStatus: FC<LockStatusProps> = props => {
     ...(hasOther && !isChanging ? [{ id: SOMEBODY_ELSE, onPress: chooseOther }] : []),
     ...(hasNetworks ? [{ id: NETWORK }] : []),
     ...(layouts ? [{ id: LAYOUT }] : []),
-    ...(signIn ? [] : [{ id: POWER }]),
+    ...(signIn?.isBusy ? [] : [{ id: POWER }]),
   ], leave?.is === "asks" || question !== undefined, SCREEN);
   const known = useKnownNetworks(!isResting && menu === NETWORK);
   const { names } = useLayoutNames(layouts);
@@ -144,15 +144,15 @@ export const LockStatus: FC<LockStatusProps> = props => {
     } satisfies LockBarItem] : signIn ? [
       { kind: "status", testID: LAYOUT, icon: keyboard, label: t`Keyboard Layout: ${layout}`, text: layout } satisfies LockBarItem,
     ] : []),
-    ...(signIn ? [] : [{
-      kind: "menu", testID: POWER, trigger: power, label: t`Power`,
+    {
+      kind: "menu", testID: POWER, trigger: power, label: t`Power`, isDisabled: signIn?.isBusy,
       entries: [
-        { value: "sleep", label: t`Sleep`, icon: moon },
+        ...(signIn ? [] : [{ value: "sleep" as const, label: t`Sleep`, icon: moon }]),
         { value: "restart", label: t`Restart`, icon: rotateCw },
         { value: "shutDown", label: t`Shut Down`, icon: power },
       ] satisfies { value: LockStart; label: Text; icon: Icon }[],
       onAction: what => askToStart(what as LockStart),
-    } satisfies LockBarItem]),
+    } satisfies LockBarItem,
   ] satisfies LockBarItem[];
 
   return (
