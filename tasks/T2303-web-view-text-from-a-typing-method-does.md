@@ -1,11 +1,11 @@
 ---
 id: T2303
 title: Web view: text from a typing method does not reach a page's field
-status: queued
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T13:44Z
+updated: 2026-12-28T22:07Z
 ---
 
 ## Goal
@@ -75,3 +75,8 @@ Whether an app's page is hit in the same way, and whether macOS is, is not known
 - 2026-12-28T13:44Z checked: It is shown where the text is lost, on Linux and on macOS
 - 2026-12-28T13:44Z checked: Text from a typing method arrives in a page's field, and the page tells where its caret is
 - 2026-12-28T13:44Z checked: A check types it that way into a page and was seen red without the repair
+- 2026-12-28T22:07Z done
+
+## Result
+
+Text from a typing method reaches a page's field, and the page tells where its caret is. On main since the 59th build (dee5decaf), all three items checked.

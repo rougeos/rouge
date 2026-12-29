@@ -10,6 +10,7 @@
 
 mod answer;
 mod ask;
+mod between;
 mod check;
 mod client;
 mod mounts;
@@ -18,6 +19,7 @@ mod slow;
 mod util;
 
 mod dm;
+mod events;
 mod first;
 mod folder;
 mod form;
@@ -27,9 +29,11 @@ mod room;
 mod luks;
 mod memory_guard;
 mod own;
+mod pair;
 mod people;
 mod record;
 mod resizer;
+mod seal;
 mod session;
 mod signin;
 mod space;

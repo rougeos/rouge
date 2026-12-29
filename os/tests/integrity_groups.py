@@ -58,6 +58,9 @@ GROUPS = {
         # The places a sign-in starts things from, against the list (T2150): one
         # start and one account.
         "G33",
+        # What the image holds of fcitx5, and Korean typed with it in the
+        # desktop's limits (T2308): one start and one account.
+        "G37",
     ],
     # Split from boot (T1491): 393 s of tests in base run 51564142537.
     "sleep": [
@@ -190,7 +193,7 @@ GROUPS = {
         # changes the networks (G16, T897), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
-        # repository (G21, T611), and our services' locks against their unit files (G22, T1692).
+        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps (G34, T515).
         "G7",
         # The sign-in screen and its helper (T1306): two boots.
         "G20",
@@ -214,6 +217,18 @@ GROUPS = {
         "IW1",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
+        # The network of a person's apps and containers (T2143): one boot.
+        "G35",
+        # A desktop that hangs is ended by its unit's watch and starts again, locked
+        # (T2442): one start, about three minutes, most of them waiting for the watch.
+        # Here and not in graphics, which took 14.1 minutes against this group's 9.2 in
+        # run 52310576446.
+        "G42",
+    ],
+    # The question that an app's first start waits for (T1733): two starts and
+    # three sessions.
+    "questions": [
+        "G38",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.

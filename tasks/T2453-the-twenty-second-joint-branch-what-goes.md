@@ -1,0 +1,61 @@
+---
+id: T2453
+title: The twenty-second joint branch: what goes in, and its whole check
+status: done
+owner: joint-22
+area: os
+created: 2026-12-28
+updated: 2026-12-29T00:02Z
+---
+
+## Goal
+
+Test the next finished pieces of the base system together, in one long run, and bring the desktop's sixty-fifth version into the image.
+
+It holds the question at an app's first start (T1733), our core apps in the image (T515), commands on the computer from a dev environment (T2355) and several people signed in at once (T1940).
+
+With them come a start entry that is whole after a power cut (T2433), a network of its own for each person's apps (T2143), the packages for typing Korean and Chinese (T2308), and a desktop that hangs and is started again (T2442).
+
+A piece whose own run is red comes out again. Others may join before the full run.
+
+## Done when
+
+- [x] The accepted pieces are merged, one merge each, and every local check is green
+- [x] The desktop's pin is moved, with what the base has to do for it
+- [x] Every piece that needs an image run of its own has a green one, or is out again
+- [x] A full run on the branch's head is green, and the branch is on main
+
+## Log
+
+- 2026-12-28T19:51Z started
+- 2026-12-28T19:51Z The ten pieces are merged locally, one commit each. Three things where two pieces meet need a repair of their own before the push.
+- 2026-12-28T20:20Z The tree is whole: fifteen branches merged, the desktop's new version pinned in 19 elements, and four repairs of what no single branch could show. All local checks are green on it; not pushed yet, it is being read.
+- 2026-12-28T20:22Z Pushed as base/joint-22-full at 9594c1e6f2, after it was read; the full run is 52378108775.
+  - All 41 source checks pass in the build machine, and every separate check on the Mac.
+  - It holds thirteen branches in fifteen merges (the line before this one said fifteen branches): T2442, T1733, T2433, T515, T2355, T1940, T2308, T2143, T2305, three checks without a pipe, the desktop's sixty-fifth version with T2441, T853, and T2341 with T2409.
+- 2026-12-28T20:23Z checked: The accepted pieces are merged, one merge each, and every local check is green
+- 2026-12-28T20:23Z checked: The desktop's pin is moved, with what the base has to do for it
+- 2026-12-28T21:14Z The first full run is red in the check of our units against the running system's rules. Repairs of that and of four test rows go on a branch beside it, for a whole run of its own; the first run goes on, for its other tests.
+- 2026-12-28T21:33Z The final tree is whole: the repair of the two units, those of the test rows, and one count of checks. All source checks are green, and every step of the image check passes on the first run's Arm images with the repaired units in them. Its run starts when the first run's x86_64 image is built.
+- 2026-12-28T22:13Z Taken over by a new session of the same name. While the full run of the final tree goes on, the landing is prepared and the twenty-third joint branch is started locally.
+- 2026-12-28T22:40Z The full run of the final tree has two red rows so far, each in a test's own list and with a cause of its own. Both are repaired in one commit, tests only; the image stays as it is.
+  - G33: the image's own app installation (T515) is a new place where a sign-in looks for units; it lies in the image and holds none.
+  - G25: the helper of the apps' network (T2143) is a service of the system under the person's number, and has the computer's language.
+  - The two rows run again on the same image once the other jobs have ended.
+  - The twenty-third is joined locally: seventeen branches so far, not pushed.
+- 2026-12-28T22:41Z The line before this one counted wrong: the twenty-third holds fourteen branches so far.
+- 2026-12-28T23:15Z The second full run is on e702e8c8f0 (52404729987), with the repairs of four tests: G25, G33, G35 and K3.
+  - The twenty-third joint branch is together locally, with the desktop's sixty-sixth version merged. Source checks 38 passed, 0 failed, 4 need Linux. No image yet.
+  - Its pin of the desktop moves after the twenty-second is on main: until then main lacks one commit that the image has already (T2441).
+- 2026-12-28T23:17Z The twenty-third joint branch is read and its first full run started (52406749707, accounts-root 52406749755), at 97089334df.
+  - It has today's desktop version. The next one goes in once the twenty-second is on main, and then a second full run follows.
+  - The look at a sleeping Windows (T2467) is in it for this run only: its review points are repaired first, or it comes out before the landing.
+- 2026-12-28T23:50Z The second round of the twenty-third joint branch is prepared locally: six more changes on top of the head under test, and the step that moves the desktop's pin is written and tried.
+  - clippy on the ten changed crates named three places in new lines, all of them style, and they are repaired. The tests of the person network (23), the network service (117) and the picture helper (40) pass.
+- 2026-12-29T00:02Z checked: Every piece that needs an image run of its own has a green one, or is out again
+- 2026-12-29T00:02Z checked: A full run on the branch's head is green, and the branch is on main
+- 2026-12-29T00:02Z done
+
+## Result
+
+On main as 463cddb27f at 00:00Z on 29 December, after a full run with every job green (52404729987). One row was not judged for want of room in the test's folder (S-C-died); it is repaired with the twenty-third.

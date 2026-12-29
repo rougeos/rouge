@@ -1,6 +1,6 @@
 # What the compositor works around in its libraries
 
-The compositor's running list of behaviours in the libraries it builds on that it works around, and of changes it carries on their source, after the base system's list (`os/docs/upstream.md`).
+The compositor's running list of behaviours in the libraries it builds on that it works around, and of changes it carries on their source, after the base system's list (`os/docs/upstream.md`). The last part is of the apps' own libraries, where the compositor does something for a fault of theirs.
 
 Reporting to an outside project is the owner's call each time: nobody files an issue, a pull request or a comment in another project without the owner's word. When the owner says yes for a row, the row gets the date and the link.
 
@@ -29,3 +29,12 @@ The pinned release with one change of ours, beside it as `turns.patch`; the `NOT
 | What the change is for | Where | Checks | Since | State |
 | --- | --- | --- | --- | --- |
 | Each app has its turn: one call reads one client's socket, once (`dispatch_all_clients`, `next_request`). `main.rs` calls it again for up to 4 ms (`CLIENTS_TURN`). | `turns.patch`, two files | `turns` | T109 | Not reported; the owner has not been asked. |
+
+## The apps' libraries
+
+Not in the image and not pinned by us: they come with each app. A row is read again when the exception it is for is looked at.
+
+| What the library does | What we do instead, and where | Checks | Since | State |
+| --- | --- | --- | --- | --- |
+| GTK 3 on Wayland (`selection_buffer_notify`, gdk/wayland/gdkselection-wayland.c) tells every requestor of a selection that its answer is there, not only those that asked for that type. When a program waits in `gtk_clipboard_wait_for_targets` and asks for the types again as the news of a new copy (`owner-change`) is handled inside that wait, its first request is answered twice. The surplus answer is matched by widget and selection, not by type, so the content asked for next gets it, with 0 bytes. The function is the same at the head of the branch `gtk-3-24` (read 2026-12-28). | The release of a first click waits 30 ms for the app to know of the copy (src/first_click.rs). | `first_click_paste` | T1683 | Not reported; the owner has not been asked. |
+| LibreOffice with GTK 3 (`VclGtkClipboard`): `OwnerPossiblyChanged` asks for the types again from inside `owner-change`, which is what meets the row above; and after a copy of its own `getContents` gives that copy until `owner-change` is handled, though another app has copied since. A paste asked for as the window gets the keyboard pastes nothing, or the old copy. Both are the same in its main branch (read 2026-12-28). | The same wait. | `first_click_paste` (the order; Writer itself was tried in a hosted job) | T1683 | Not reported; the owner has not been asked. |

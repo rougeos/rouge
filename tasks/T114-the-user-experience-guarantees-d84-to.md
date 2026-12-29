@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-27T15:10Z
+updated: 2026-12-28T14:58Z
 ---
 
 ## Goal
@@ -160,3 +160,4 @@ Lean: 1
   - The section names one folder, marked as assumed.
   - To do on the TEST image: read the manager's own search path, put a harmless unit and a timer into each place on it that a person can write to, and check that the list shows all of them, and marks one that carries the name of a unit of the system's.
   - Why now: a user of another immutable Linux reports a program that stayed on the computer through exactly such a unit (https://discourse.nixos.org/t/found-a-backdoor-on-my-nixos-laptop-disguised-as-a-nix-update-service/80793; the account is not verified). Found by the daily reading (T2103).
+- 2026-12-28T14:58Z From T1922, for os-coordinator: fcitx5, which the compositor starts for typing Korean and Chinese, needs a limit on its number of threads, from the group that it runs in.
