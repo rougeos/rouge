@@ -1466,7 +1466,7 @@ pub(crate) fn screen_signin(caller: Option<&UnixStream>, name: &str, pw: signin:
     let is_wrong = matches!(kind, Answer::Wrong(_));
     let mut said = signin::answered(r, kind);
     if let Some(set) = is_wrong.then(|| password_set(&svc().area, name)).flatten() {
-        said["password_set"] = set;
+        said[check::PASSWORD_SET] = set;
     }
     said
 }
@@ -2674,7 +2674,7 @@ pub fn run() {
         // An unlock with the recovery key is written down before it is one.
         let right = |_, _| if tries::is_recovery_key(secret) { key_used(name) } else { Ok(()) };
         check_password(name, caller, secret, Instant::now() + CHECK_WAIT, || Ok(()), right)
-    }) {
+    }, |name| password_set(&svc().area, name)) {
         // Sign-in and the rest go on without it.
         rouge_peer::log!("password check: {e}");
     }

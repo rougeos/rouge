@@ -858,7 +858,7 @@ mod tests {
             let theirs = sessions.clone();
             let serving = std::thread::spawn(move || {
                 let mut block = check::Block::new().unwrap();
-                let lock = |_: &UnixStream, secret: &[u8]| if secret == b"lock" { Answer::Right } else { Answer::Wrong(0) };
+                let lock = |_: &UnixStream, secret: &[u8]| if secret == b"lock" { Answer::Right.said() } else { Answer::Wrong(0).said() };
                 check::serve(far, pidfd().as_raw_fd(), &mut block, HEARD, &theirs, (session, "kim"), &lock);
                 let (raw, form) = block.parts();
                 [&*raw, &*form].concat()
