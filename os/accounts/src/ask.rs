@@ -1088,6 +1088,9 @@ pub fn once_written(said: Said, are_written: impl Fn() -> bool) -> Said {
     }
 }
 
+type Asking = Box<dyn FnOnce(&UnixStream) -> (Said, own::UnderWay<'static>)>;
+type Confirming = Box<dyn FnOnce(&UnixStream, Instant) -> Said>;
+
 /// What a call came to.
 enum Next {
     Said(Said),
@@ -1096,7 +1099,7 @@ enum Next {
     Waits(Waits),
     /// An administrator is asked first, at the desktop. With the reply, what a stop
     /// of the service waits for until that is sent.
-    Asks(Box<dyn FnOnce(&UnixStream) -> (Said, own::UnderWay<'static>)>),
+    Asks(Asking),
 }
 
 /// A recovery key that counts once its `Confirm` comes.
@@ -1104,7 +1107,7 @@ pub struct Waits {
     pub key: RecoveryKey,
     /// Makes it count, or says why it does not. It waits for no lock after the
     /// time that it is given.
-    pub confirm: Box<dyn FnOnce(&UnixStream, Instant) -> Said>,
+    pub confirm: Confirming,
     /// Leaves nothing of what waited, and waits as `confirm` does. Also after one
     /// that refused, for whatever reason: the key opens nothing then.
     pub undo: Box<dyn FnOnce(Instant)>,

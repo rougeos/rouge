@@ -148,7 +148,7 @@ struct Requests {
 static REQUESTS: Requests = Requests { open: Mutex::new((0, BTreeSet::new())), over: Condvar::new() };
 
 /// One of them, until it is dropped.
-pub(crate) struct UnderWay<'a>(&'a Requests, u64);
+pub(crate) struct UnderWay<'a>(&'a Requests, pub(crate) u64);
 
 impl Requests {
     fn begin(&self) -> UnderWay<'_> {
@@ -2704,8 +2704,13 @@ pub fn run() {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// Whether a stop of the service would wait for this one.
+    pub(crate) fn is_waited_for(number: u64) -> bool {
+        REQUESTS.open.lock().unwrap().1.contains(&number)
+    }
 
     // Task T1988: the log's reader goes away in the middle of a change, and the
     // change is finished. The service itself, built as the image builds it (a

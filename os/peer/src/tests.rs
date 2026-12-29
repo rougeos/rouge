@@ -1344,9 +1344,12 @@ mod at_the_screen {
             std::fs::remove_file(folder.0.join(file)).unwrap();
             assert!(ours.is_written(), "{file} is gone");
         }
-        // Not known is yes.
+        // Not known is yes, and from then on: the folder is there again, and is not
+        // watched. (Though the first event read is of a file of ours.)
+        sessions.writes("4");
         std::fs::remove_dir_all(&sessions.0).unwrap();
-        assert!(ours.is_written());
+        std::fs::create_dir(&sessions.0).unwrap();
+        assert!(ours.is_written() && ours.is_written() && ours.is_written());
         assert!(Written::watch(&[(Path::new("/no-such-folder"), None)]).is_err());
     }
 

@@ -2,6 +2,7 @@
 //! person at the screen and for now: a change of who is in front, a lock, a
 //! sleep, and the end of its time (the leave service, the account service).
 
+use std::cell::Cell;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read};
@@ -15,7 +16,8 @@ pub const SEATS: &str = "/run/systemd/seats";
 pub const SESSIONS: &str = "/run/systemd/sessions";
 
 /// The login service writes a seat's file anew, by a rename, at each change of
-/// who is in front, and a session's at each lock and unlock. Its library's own
+/// who is in front, and a session's at each lock and unlock, though the word is
+/// not in it (tried with systemd 259: `SetLockedHint`, each way). Its library's own
 /// monitor (sd_login_monitor_new) watches the same two events. Both files are
 /// written at a few other moments too, as when a session behind begins or ends,
 /// or a mouse is plugged in. They are not told apart: the kernel makes one event
@@ -25,6 +27,8 @@ pub struct Written {
     events: File,
     /// The number of each folder that is watched, and the file that counts there.
     files: Vec<(i32, Option<OsString>)>,
+    /// The kernel took a watch away: from then on nothing here can be told.
+    is_lost: Cell<bool>,
 }
 
 impl Written {
@@ -48,7 +52,7 @@ impl Written {
             }
             files.push((number, file.map(OsString::from)));
         }
-        Ok(Written { events, files })
+        Ok(Written { events, files, is_lost: Cell::new(false) })
     }
 
     /// Was one of them written or removed since this was last asked, or since
@@ -58,7 +62,7 @@ impl Written {
         loop {
             match (&self.events).read(&mut events) {
                 Ok(n) if n > 0 => is_one |= self.has_ours(&events[..n]),
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return is_one,
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return is_one || self.is_lost.get(),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 _ => return true,
             }
@@ -69,20 +73,20 @@ impl Written {
     /// happened, a cookie, the length of the name, and the name, filled up with
     /// NULs.
     fn has_ours(&self, mut events: &[u8]) -> bool {
+        let mut is_one = false;
         while let Some((head, rest)) = events.split_at_checked(16) {
             let field = |i: usize| u32::from_ne_bytes([head[i], head[i + 1], head[i + 2], head[i + 3]]);
             let Some((name, rest)) = rest.split_at_checked(field(12) as usize) else { return true };
             events = rest;
             // Anything else, as events that were lost or a folder that is gone.
-            if field(4) & !(libc::IN_MOVED_TO | libc::IN_DELETE) != 0 {
-                return true;
+            is_one |= field(4) & !(libc::IN_MOVED_TO | libc::IN_DELETE) != 0;
+            if field(4) & libc::IN_IGNORED != 0 {
+                self.is_lost.set(true);
             }
             let name = OsStr::from_bytes(name.split(|b| *b == 0).next().unwrap_or_default());
-            if self.files.iter().any(|(number, file)| *number == field(0) as i32 && file.as_deref().is_none_or(|f| f == name)) {
-                return true;
-            }
+            is_one |= self.files.iter().any(|(number, file)| *number == field(0) as i32 && file.as_deref().is_none_or(|f| f == name));
         }
-        false
+        is_one
     }
 }
 

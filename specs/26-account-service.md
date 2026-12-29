@@ -1172,22 +1172,22 @@ Kim is in front and wants to restart. Marie is signed in too. Kim's program call
 - **Nobody gets a right by it.** The service that asks had the right before, and holds it back until the yes. The yes says nothing of who gave it.
 - **Who may ask** is a table in the code, of a unit and its user, both. Root is not in it, and nothing is read of anybody else. A person's own "on" of the app data switch is asked by this service itself.
 - **It goes to the compositor of the person in front,** on the connection for the lock's check, and only to one that has said `people` with version 2. **With version 1 nothing is said to it,** the asker hears `NotAsked`, `screen`, and all else is as it was. The same with a locked screen, with somebody else in front, and where the switch is off.
-- **One question on the whole computer.** None begins beside a change between two people, and a change that begins ends it.
+- **One question on the whole computer.** None begins beside a change between two people, and a change that begins ends it. The desktop hears `ended` before the first word of the change: the change says it itself, and waits for nothing else of the question. One that is over before its `ask` went out is not heard of at all.
 - **The yes is made at `confirm`, once.** Before it everything is looked at anew: the person is in front, their screen is open, the computer has not slept, and the account whose password it was is an administrator still.
-- **It ends** at a lock, a sleep, somebody else in front, a lost or replaced connection, an asker that has gone, or a limit. The limits run on while the computer sleeps, and none of them is the compositor's.
+- **It ends** at a lock, a sleep, somebody else in front, a lost or replaced connection, an asker that has gone, or a limit. The limits run on while the computer sleeps, and none of them is the compositor's. After a sleep of any length the question is over for whoever comes first: a password that is typed then is not looked at.
 
 | From, to | Limit |
 | --- | --- |
-| `ask`, to `asked` | 2 s |
+| `ask`, to `asked` | 2 s, the way there and back included |
 | `asked` or a wrong password, to the next try | 2 minutes. No other answer starts it anew. A password sent in time is in time, however long its check takes |
 | `asked`, to the end | 10 minutes |
-| `right`, to `confirm` | 2 s |
+| `right`, to `confirm` | 2 s, the way there and back included |
 | The end, to the next question for the same person | 5 s; none after a yes |
 | The third in a row that they said no to, or that was taken back once shown, to the next one | 1 minute |
 
 - **Whose password.** An administrator in front gives their own, on the count of their own lock. Anybody else has a count of their own here (`accounts/tries-question/ID.json`, by the account's ID), whichever administrator's password they try, with the steps of "Waits after wrong passwords". So nobody can use up an administrator's tries at their own lock. A right one sets it back. A new password of the asking person does not, since whoever sits there could give themselves one; it goes with the account.
 - **A recovery key is a wrong password here,** and counts: it opens a folder and is no sign of who is there.
-- **Names** come from the records, never from the asker, which gives user IDs. The network's or the device's name is somebody's text. Both are cleaned and cut to 64 characters, and none stands in a log.
+- **Names** come from the records, never from the asker, which gives user IDs. The network's or the device's name is somebody's text. Both are cleaned and cut to 64 characters. No name that people see stands in a log: a person's, a network's, a device's. The service's own record of a check has the administrator's sign-in name, as at the lock.
 - **A stop of the service** waits for a password that is being checked, and from a right one to the end. It does not wait for a question that only stands.
 
 **Known limits:**

@@ -11,16 +11,20 @@
 //! - **It belongs to the connection that it was put on,** the check's, of a
 //!   compositor that has said `people` with version 2 or later. A lower one is
 //!   asked nothing, and the asker hears `screen`.
-//! - **The asker's thread owns it:** it alone says `ask` and `ended`, holds the
-//!   limits, and looks at what nobody tells it: whether the asker is there, who is
-//!   in front, a lock, a sleep. The connection's thread notes what the compositor
-//!   says and checks the password.
+//! - **The asker's thread owns it:** it says `ask` and `ended`, and looks at what
+//!   nobody tells it: whether the asker is there, who is in front, a lock. The
+//!   connection's thread notes what the compositor says and checks the password.
+//!   Only a change says `ended` for it, before any word of its own.
+//! - **The limits and a sleep** hold at every use of the question (`Standing::now`),
+//!   whichever thread comes first.
 //! - **The yes is made at `confirm`,** once, within 2 s of a right password, after
 //!   one more look at all of that and at whether that account is an administrator.
 //! - A question that only waits holds up no stop of the service. From a password's
 //!   bytes on until their answer, and from a right one until the yes is handed
 //!   over, a stop waits (own.rs, `Requests`).
-//! - No name stands in a log, and no password anywhere.
+//! - No name that people see stands in a log: a person's, a network's, a device's.
+//!   The service's own record of a check has the sign-in name, as at the lock.
+//! - A password stands nowhere.
 
 use crate::between::{Out, Sessions, State};
 use crate::check::{self, Answer};
@@ -38,7 +42,7 @@ use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 const SOCKET: &str = "/run/rouge/accounts-question";
@@ -53,8 +57,8 @@ const MESSAGE_MAX: usize = 4096;
 const TIME: Duration = Duration::from_secs(5);
 /// How often the question looks at what nobody tells it.
 const LOOK: Duration = Duration::from_millis(100);
-/// The longest a change between two people waits for `ended` to be said.
-const GIVES_WAY: Duration = Duration::from_secs(1);
+/// The longest a reply waits for its asker to take it: `ended` comes after it.
+const TOLD: Duration = Duration::from_secs(1);
 
 const fn seconds(n: u64) -> Duration {
     Duration::from_secs(n)
@@ -110,8 +114,7 @@ pub struct Ask {
     /// The person who called the asker: they have to be in front.
     pub uid: u32,
     /// Restart and shut down: who else is signed in. Forget: who saved it.
-    #[serde(default)]
-    pub people: Vec<u32>,
+    pub people: Option<Vec<u32>>,
     /// The network's or the device's name.
     pub thing: Option<String>,
 }
@@ -130,7 +133,7 @@ impl Ask {
         let is_fit = match ask.what {
             What::Restart | What::ShutDown => ask.thing.is_none(),
             What::ForgetNetwork | What::ForgetDevice => ask.thing.as_ref().is_some_and(|t| !t.is_empty()),
-            What::AppData => ask.thing.is_none() && ask.people.is_empty(),
+            What::AppData => ask.thing.is_none() && ask.people.as_ref().is_none_or(Vec::is_empty),
         };
         (method == "com.rougeos.Question.Ask" && is_fit).then_some(ask)
     }
@@ -198,10 +201,39 @@ enum Stage {
     Over(How),
 }
 
-/// The question that stands.
-struct Standing {
+/// What the desktop hears of a question, from whichever thread. `is_up` is held while
+/// a line is written: `ended` is said once, and only after `ask`.
+struct Voice {
     number: u64,
     out: Arc<Out>,
+    /// It has heard `ask`, and not `ended`.
+    is_up: Mutex<bool>,
+}
+
+impl Voice {
+    /// `ask`, but for one that is over before it: of that the desktop hears nothing.
+    fn asks(&self, sessions: &Sessions, line: &str) {
+        let mut is_up = self.is_up.lock().unwrap_or_else(|e| e.into_inner());
+        *is_up = standing(&mut sessions.state(), self.number, &self.out).is_some();
+        if *is_up {
+            // One that is not taken ends the connection, which the next look sees.
+            self.out.say(line);
+        }
+    }
+
+    fn ended(&self, how: How) {
+        let mut is_up = self.is_up.lock().unwrap_or_else(|e| e.into_inner());
+        if std::mem::take(&mut *is_up) {
+            self.out.say(&json!({"say": "ended", "question": self.number, "how": how}).to_string());
+        }
+    }
+}
+
+/// The question that stands.
+struct Standing {
+    voice: Arc<Voice>,
+    /// Before the first look at who is in front.
+    begun: Moment,
     world: Arc<dyn World>,
     /// The administrators it names, in the order of the line.
     by: Vec<Who>,
@@ -222,14 +254,16 @@ struct Standing {
 }
 
 impl Standing {
-    /// The question as it is now: over, once a limit has passed or its connection has
-    /// not its place any more.
+    /// The question as it is now: over, once a limit has passed, the computer has slept,
+    /// or its connection is gone or has not its place any more.
     fn now(&mut self, is_connected: bool) -> Stage {
-        let now = self.world.moment().since_start;
+        let moment = self.world.moment();
+        let now = moment.since_start;
         let has_passed = |since: Duration, limit| now >= since + limit;
         let how = match self.stage {
             Stage::Over(_) => return self.stage,
-            _ if !is_connected => Some(How::Failed),
+            _ if !is_connected || self.voice.out.gone() => Some(How::Failed),
+            _ if moment.has_slept_since(&self.begun) => Some(How::Sleep),
             Stage::Sent => has_passed(self.since, SHOWN).then_some(How::NotShown),
             // A password that came in time is in time, however long its check takes.
             Stage::Shown => (!self.is_checked && has_passed(self.since, TRY)).then_some(How::Time),
@@ -285,19 +319,22 @@ impl Asked {
 /// The question `number`, where it stands on the connection `out`.
 fn standing<'a>(state: &'a mut State, number: u64, out: &Arc<Out>) -> Option<&'a mut Standing> {
     let is_connected = state.is_connected(out);
-    let q = state.asked.standing.as_mut().filter(|q| q.number == number && Arc::ptr_eq(&q.out, out))?;
+    let q = state.asked.standing.as_mut().filter(|q| q.voice.number == number && Arc::ptr_eq(&q.voice.out, out))?;
     (!matches!(q.now(is_connected), Stage::Over(_))).then_some(q)
 }
 
-/// A change between two people has its place: a standing question is over, and what
-/// is said of that comes before anything of the change.
+/// A change between two people has its place: a standing question is over, and the
+/// desktop hears that here, before anything of the change. The asker's thread can be
+/// busy for longer than a change should wait. (Where its yes is being handed over just
+/// now, the desktop hears `answered`.)
 pub fn gives_way(mut state: MutexGuard<'_, State>, news: &Condvar) {
     let Some(q) = &mut state.asked.standing else { return };
-    if !matches!(q.stage, Stage::Over(_)) {
-        q.stage = Stage::Over(How::Behind);
-    }
+    let how = if let Stage::Over(how) = q.stage { how } else { How::Behind };
+    q.stage = Stage::Over(how);
+    let voice = q.voice.clone();
+    drop(state);
     news.notify_all();
-    drop(news.wait_timeout_while(state, GIVES_WAY, |s| s.asked.standing.is_some()));
+    voice.ended(how);
 }
 
 // --- what the compositor says -------------------------------------------------------
@@ -443,15 +480,13 @@ impl World for Computer {
 struct Question<'a> {
     sessions: &'a Sessions,
     world: Arc<dyn World>,
-    out: Arc<Out>,
-    number: u64,
+    voice: Arc<Voice>,
     what: What,
     session: String,
     uid: u32,
     by: Vec<Who>,
     line: String,
     written: Written,
-    begun: Moment,
 }
 
 /// Has `ask` put to the person in front, and waits for its end. `is_gone`: whether
@@ -487,15 +522,25 @@ fn is_id(id: &str) -> bool {
     id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
+/// The connection that a question for `uid` can be put on now, by what is known here.
+fn where_to_put(state: &mut State, session: &str, uid: u32, now: Duration) -> Result<Arc<Out>, &'static str> {
+    if state.is_changing() || state.asked.standing.is_some() || state.asked.must_wait(uid, now) {
+        return Err("busy");
+    }
+    state.takes_questions(|s| s.session == session).ok_or(SCREEN)
+}
+
 fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask) -> Result<Question<'a>, &'static str> {
     let failed = |what: &str, e: String| {
         rouge_peer::log!("question: {what}: {e}");
         FAILED
     };
     let uid = ask.uid;
-    let (session, _) = world.front().ok_or(SCREEN)?;
-    // From here on nothing is missed: watched first, looked at then.
+    let (session, _) = world.front().filter(|(_, its)| *its == uid).ok_or(SCREEN)?;
     let begun = world.moment();
+    // Any program of theirs can ask again and again: what costs nothing comes first.
+    where_to_put(&mut sessions.state(), &session, uid, begun.since_start)?;
+    // From here on nothing is missed: watched first, looked at then.
     let (seats, all) = world.folders();
     let written = Written::watch(&[(&seats, Some("seat0")), (&all, Some(&session))]).map_err(|e| failed("the login service's files", e.to_string()))?;
     is_there(&*world, &session, uid).map_err(|how| if how == How::Failed { FAILED } else { SCREEN })?;
@@ -511,7 +556,7 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask) -> Result
     if !is_id(&own.luks_uuid) {
         return Err(failed("an account's ID", "not one".into()));
     }
-    let mut people = ask.people.clone();
+    let mut people = ask.people.clone().unwrap_or_default();
     people.sort();
     people.dedup();
     let known: Vec<&Record> = accounts.iter().filter(|r| people.contains(&r.uid)).collect();
@@ -532,7 +577,7 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask) -> Result
         _ => 0,
     };
     // Nobody is left out in silence, one without an account neither.
-    let more = [("more_people", people.len() - known.len().min(NAMED)), ("more_by", administrators.len().saturating_sub(NAMED))];
+    let more = [("more_people", people.len().saturating_sub(known.len().min(NAMED))), ("more_by", administrators.len().saturating_sub(NAMED))];
     for (field, n) in more.map(|(field, n)| (field, n as u64)).into_iter().chain([("seconds", wait)]).filter(|(_, n)| *n > 0) {
         line[field] = json!(n);
     }
@@ -540,22 +585,18 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask) -> Result
 
     let mut state = sessions.state();
     let now = world.moment().since_start;
-    if state.is_changing() || state.asked.standing.is_some() || state.asked.must_wait(uid, now) {
-        return Err("busy");
-    }
-    let out = state.takes_questions(|s| s.session == session).ok_or(SCREEN)?;
-    let number = state.next_number();
-    line["question"] = json!(number);
-    state.asked.standing = Some(Standing { number, out: out.clone(), world: world.clone(), by: by.clone(), is_own, counted, stage: Stage::Sent, since: now,
+    let out = where_to_put(&mut state, &session, uid, now)?;
+    let voice = Arc::new(Voice { number: state.next_number(), out, is_up: Mutex::new(false) });
+    line["question"] = json!(voice.number);
+    state.asked.standing = Some(Standing { voice: voice.clone(), begun, world: world.clone(), by: by.clone(), is_own, counted, stage: Stage::Sent, since: now,
                                            shown: None, is_checked: false, _holds: None });
     drop(state);
-    Ok(Question { sessions, world, out, number, what: ask.what, session, uid, by, line: line.to_string(), written, begun })
+    Ok(Question { sessions, world, voice, what: ask.what, session, uid, by, line: line.to_string(), written })
 }
 
 impl Question<'_> {
     fn run(self, is_gone: &dyn Fn() -> bool, tell: &mut dyn FnMut(Reply) -> bool) {
-        // One that is not taken ends the connection, which the next look sees.
-        self.out.say(&self.line);
+        self.voice.asks(self.sessions, &self.line);
         let ended = self.until_over(is_gone);
         let was_shown = self.sessions.state().asked.standing.as_ref().is_some_and(|q| q.shown.is_some());
         let mut how = ended.err().unwrap_or(How::Answered);
@@ -572,19 +613,18 @@ impl Question<'_> {
         if how == How::Answered && !is_told {
             how = How::Withdrawn;
         }
-        self.out.say(&json!({"say": "ended", "question": self.number, "how": how}).to_string());
+        self.voice.ended(how);
         rouge_peer::log!("question: {:?} for uid {}: {how:?}", self.what, self.uid);
         // Its place is given back only now, so that no `ask` comes before `ended`.
         let now = self.world.moment().since_start;
         self.sessions.state().asked.is_over(self.uid, how, now);
-        self.sessions.news.notify_all();
     }
 
     /// The question as it is, once somebody has said something of it or after `LOOK`.
     fn look(&self) -> Stage {
         let waits = |s: &mut State| s.asked.standing.as_ref().is_some_and(|q| !matches!(q.stage, Stage::Confirmed(_) | Stage::Over(_)));
         let (mut state, _) = self.sessions.news.wait_timeout_while(self.sessions.state(), LOOK, waits).unwrap_or_else(|e| e.into_inner());
-        standing(&mut state, self.number, &self.out);
+        standing(&mut state, self.voice.number, &self.voice.out);
         state.asked.standing.as_ref().map_or(Stage::Over(How::Failed), |q| q.stage)
     }
 
@@ -592,8 +632,8 @@ impl Question<'_> {
     /// of the administrator, which nothing takes back from here on.
     fn ends(&self, end: Result<usize, How>) -> Result<usize, How> {
         let mut state = self.sessions.state();
-        if let Some(q) = standing(&mut state, self.number, &self.out) {
-            q.stage = end.map_or_else(Stage::Over, Stage::Confirmed);
+        if let Some(q) = standing(&mut state, self.voice.number, &self.voice.out) {
+            q.stage = Stage::Over(end.err().unwrap_or(How::Answered));
             return end;
         }
         match state.asked.standing.as_ref().map(|q| q.stage) {
@@ -609,23 +649,15 @@ impl Question<'_> {
                 Stage::Confirmed(place) => Some(place),
                 _ => None,
             };
-            let is_written = self.written.is_written();
-            let fault = if is_gone() {
-                Some(How::Withdrawn)
-            } else if self.out.gone() {
-                Some(How::Failed)
-            } else if self.world.moment().has_slept_since(&self.begun) {
-                Some(How::Sleep)
-            } else if is_written || confirmed.is_some() {
-                is_there(&*self.world, &self.session, self.uid).err()
-            } else {
-                None
-            };
-            match (fault, confirmed) {
-                (Some(how), _) => return self.ends(Err(how)),
-                (None, Some(place)) => return self.ends(if self.world.is_administrator(&self.by[place]) { Ok(place) } else { Err(How::Failed) }),
-                (None, None) => {}
-            }
+            let must_look = self.written.is_written() || confirmed.is_some();
+            let there = if must_look { is_there(&*self.world, &self.session, self.uid) } else { Ok(()) };
+            return self.ends(match (there, confirmed) {
+                _ if is_gone() => Err(How::Withdrawn),
+                (Err(how), _) => Err(how),
+                (_, Some(place)) if self.world.is_administrator(&self.by[place]) => Ok(place),
+                (_, Some(_)) => Err(How::Failed),
+                _ => continue,
+            });
         }
     }
 }
@@ -650,17 +682,23 @@ pub fn forget(id: &str) {
 pub fn for_app_data(uid: u32, caller: &UnixStream) -> Result<(Who, UnderWay<'static>), &'static str> {
     // For one that is gone, which no reply reaches.
     let mut end = Err(FAILED);
-    let it = Ask { what: What::AppData, uid, people: Vec::new(), thing: None };
-    ask(Sessions::shared(), Arc::new(Computer), &it, &|| hung_up(caller.as_raw_fd()), &mut |reply| {
-        end = match reply {
-            Reply::Yes(by) => Ok((by, own::under_way())),
-            Reply::Declined(_) => Err("declined"),
-            Reply::NotAsked(reason @ ("busy" | FAILED)) => Err(reason),
-            _ => Err("not_allowed"),
-        };
-        true
-    });
+    let it = Ask { what: What::AppData, uid, people: None, thing: None };
+    let is_gone = || hung_up(caller.as_raw_fd());
+    ask(Sessions::shared(), Arc::new(Computer), &it, &is_gone, &mut |reply| takes(&mut end, reply, &is_gone));
     end
+}
+
+/// `reply` as `for_app_data` gives it. False for a caller that has gone: nothing is
+/// switched then, and the desktop is not to say that it was.
+fn takes(end: &mut Result<(Who, UnderWay<'static>), &'static str>, reply: Reply, is_gone: &dyn Fn() -> bool) -> bool {
+    *end = match reply {
+        Reply::Yes(_) if is_gone() => return false,
+        Reply::Yes(by) => Ok((by, own::under_way())),
+        Reply::Declined(_) => Err("declined"),
+        Reply::NotAsked(reason @ ("busy" | FAILED)) => Err(reason),
+        _ => Err("not_allowed"),
+    };
+    true
 }
 
 /// One call of an asker that may ask for `may`: nothing is read of one that may not
@@ -681,7 +719,7 @@ fn serve_one(s: &mut UnixStream, may: &[What], put: impl FnOnce(&Ask, &dyn Fn() 
         }
     };
     let fd = s.as_raw_fd();
-    let mut tell = |reply: Reply| rouge_peer::write_message(s, reply.message().as_bytes(), TIME.min(GIVES_WAY)).is_ok();
+    let mut tell = |reply: Reply| rouge_peer::write_message(s, reply.message().as_bytes(), TOLD).is_ok();
     match said {
         Ok(ask) => put(&ask, &|| hung_up(fd), &mut tell),
         Err(reply) => drop(tell(reply)),
@@ -710,7 +748,6 @@ mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::os::fd::{FromRawFd, OwnedFd, RawFd};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Mutex;
     use std::thread::JoinHandle;
 
     /// Much longer than anything here takes: a wait for it ends with what it waits for.
@@ -749,6 +786,17 @@ mod tests {
         /// Held by a test while a check is to be under way.
         gate: Mutex<()>,
         begun: AtomicUsize,
+        /// The same for the look at the lock, which can take seconds.
+        slow_look: Mutex<()>,
+        /// The looks that cost something: files, a program, the accounts.
+        looks: AtomicUsize,
+        /// Happens at the next look whether somebody is an administrator.
+        at_the_last_look: Mutex<Option<fn(&Fake)>>,
+    }
+
+    fn tries_in(dir: &std::path::Path, clock: &Clock) -> Tries {
+        let clock = clock.clone();
+        Tries::new(dir, Box::new(move || ("boot".into(), clock.lock().unwrap().0.as_millis() as u64)))
     }
 
     impl Fake {
@@ -758,13 +806,11 @@ mod tests {
                 std::fs::create_dir_all(dir.join(d)).unwrap();
             }
             let clock: Clock = Arc::new(Mutex::new((seconds(5000), seconds(1000))));
-            let tries = ["tries-question", "tries"].map(|d| {
-                let clock = clock.clone();
-                Tries::new(&dir.join(d), Box::new(move || ("boot".into(), clock.lock().unwrap().0.as_millis() as u64)))
-            });
+            let tries = ["tries-question", "tries"].map(|d| tries_in(&dir.join(d), &clock));
             Arc::new(Fake {
                 dir, accounts: Mutex::new(accounts), clock, front: Mutex::new(Some((FRONT.into(), KIM))), locked: Mutex::new(Some(false)), tries,
                 checked: Mutex::default(), says: Mutex::default(), gate: Mutex::default(), begun: AtomicUsize::new(0),
+                slow_look: Mutex::default(), looks: AtomicUsize::new(0), at_the_last_look: Mutex::default(),
             })
         }
         fn passes(&self, time: Duration) {
@@ -800,16 +846,23 @@ mod tests {
             self.front.lock().unwrap().clone()
         }
         fn is_locked(&self, session: &str) -> Option<bool> {
+            self.looks.fetch_add(1, Ordering::SeqCst);
+            drop(self.slow_look.lock().unwrap());
             assert_eq!(self.front().unwrap().0, session);
             *self.locked.lock().unwrap()
         }
         fn folders(&self) -> (PathBuf, PathBuf) {
+            self.looks.fetch_add(1, Ordering::SeqCst);
             (self.dir.join("seats"), self.dir.join("sessions"))
         }
         fn accounts(&self) -> Res<Vec<Record>> {
+            self.looks.fetch_add(1, Ordering::SeqCst);
             Ok(self.accounts.lock().unwrap().clone())
         }
         fn is_administrator(&self, who: &Who) -> bool {
+            if let Some(happens) = self.at_the_last_look.lock().unwrap().take() {
+                happens(self);
+            }
             self.accounts.lock().unwrap().iter().any(|r| r.admin && (r.uid, &r.user_name) == (who.0, &who.1))
         }
         fn check(&self, by: &Who, _: &UnixStream, secret: &[u8]) -> Answer {
@@ -871,7 +924,10 @@ mod tests {
             let lines = BufReader::new(near.try_clone().unwrap());
             let mut c = Compositor { near, lines, serving: Some(serving) };
             assert_eq!(c.hears(), json!({"answer": "ready", "people": 2, "others": true}));
-            c.says(&json!({"op": "people", "version": version, "shown": true}), b"");
+            // The oldest says nothing.
+            if version > 0 {
+                c.says(&json!({"op": "people", "version": version, "shown": true}), b"");
+            }
             // Answered in its turn, so that is heard, and it has its place.
             c.hears_nothing_more();
             c
@@ -1096,10 +1152,14 @@ mod tests {
         let before = noes();
         let mut gate = None;
         let mut change = None;
-        let numbered = |line: &Value, number: &Value| {
+        // The question's number and the change's, as they are here.
+        let numbered = |line: &Value, number: &Value, change: Option<u64>| {
             let mut line = line.clone();
             if line.get("question").is_some() {
                 line["question"] = number.clone();
+            }
+            if line.get("change").is_some() {
+                line["change"] = json!(change.unwrap());
             }
             line
         };
@@ -1117,12 +1177,10 @@ mod tests {
                     ("not-shown-within-2-seconds", _) => fake.passes(SHOWN),
                     ("the-service-sees-the-lock-first", _) => fake.locks(),
                     (_, Some("behind")) => {
-                        let sessions = desk.sessions.clone();
-                        change = Some(std::thread::spawn(move || {
-                            let making = sessions.begin("2").unwrap();
-                            assert!(sessions.say(FRONT, &json!({"say": "lock", "change": 41}).to_string()));
-                            drop(making);
-                        }));
+                        // Its answers are heard from this session.
+                        let making = desk.sessions.begin(FRONT).unwrap();
+                        assert!(desk.sessions.say(FRONT, &json!({"say": "lock", "change": making.change}).to_string()));
+                        change = Some(making);
                     }
                     _ => {}
                 }
@@ -1141,7 +1199,7 @@ mod tests {
                     number = line["question"].clone();
                     alike(&line, want);
                 } else {
-                    assert_eq!(line, numbered(want, &number), "{name}");
+                    assert_eq!(line, numbered(want, &number, change.as_ref().map(|m| m.change)), "{name}");
                 }
                 if want["say"] == "ended" {
                     drop(gate.take());
@@ -1170,7 +1228,7 @@ mod tests {
                     true => WRONG,
                     false => b"",
                 };
-                c.says(&numbered(line, &number), secret);
+                c.says(&numbered(line, &number, change.as_ref().map(|m| m.change)), secret);
                 if is_long {
                     until("the check", || fake.begun.load(Ordering::SeqCst) > begun);
                 }
@@ -1179,8 +1237,10 @@ mod tests {
                 }
             }
         }
-        change.into_iter().for_each(|t| t.join().unwrap());
         c.hears_nothing_more();
+        if let Some(making) = change {
+            assert_eq!(making.heard.next(Instant::now() + HEARD), Some(crate::between::Word::Locked), "{name}");
+        }
         if name == "a-second-question" {
             assert_eq!(noes(), before, "a `busy` is no end of a question");
             askers.remove(0).goes();
@@ -1260,6 +1320,11 @@ mod tests {
     fn a_call_that_does_not_fit_what_it_asks_is_none() {
         let of = |parameters: Value| Ask::of(call(parameters).to_string().as_bytes());
         assert!(of(json!({"what": "restart", "uid": KIM})).is_some());
+        // As the interface has it: no list, `null` and an empty one are the same.
+        for people in [Value::Null, json!([])] {
+            assert!(of(json!({"what": "restart", "uid": KIM, "people": people, "thing": null})).is_some());
+            assert!(of(json!({"what": "app_data", "uid": KIM, "people": people})).is_some());
+        }
         for bad in [json!({"what": "restart"}), json!({"what": "sleep", "uid": 1}), json!({"what": "restart", "uid": -1}), json!({"what": "restart", "uid": 1, "x": 1}),
                     json!({"what": "restart", "uid": 1, "thing": "x"}), json!({"what": "forget_network", "uid": 1}), json!({"what": "forget_device", "uid": 1, "thing": ""}),
                     json!({"what": "forget_network", "uid": 1, "thing": " \u{202e}\n"}), json!({"what": "app_data", "uid": 1, "people": [1001]}),
@@ -1285,6 +1350,11 @@ mod tests {
         assert_eq!((&line["people"], &line["more_people"]), (&json!([{"name": "Marie  !", "user": "marie"}]), &json!(1)));
         assert_eq!(line["by"], json!([{"name": "anna", "user": "anna"}, {"name": "paul", "user": "paul"}]));
         asker.goes();
+        // Two records of one number, as after a fault: no more than are named.
+        let (desk, mut c) = Desk::of(family().into_iter().chain([account(1001, "mary", false)]).collect());
+        let _asker = desk.restart();
+        let line = c.hears();
+        assert_eq!((line["people"].as_array().unwrap().len(), line.get("more_people")), (2, None));
     }
 
     #[test]
@@ -1301,19 +1371,24 @@ mod tests {
         asker.goes();
     }
 
-    /// What images will really have: a compositor that says version 1. Nobody is asked,
-    /// not a byte is said to it, and everything else on its connection is as before.
+    /// What images will really have: a compositor that says version 1, or that says no
+    /// `people`. Nobody is asked, not a byte is said to it, and everything else on its
+    /// connection is as before.
     #[test]
     fn a_compositor_of_version_1_is_asked_nothing() {
         let desk = Desk { fake: Fake::new(family()), sessions: Sessions::switched_on() };
         // Nor is one that has not connected at all.
         assert_eq!(desk.restart().hears(), not_asked("screen"));
-        let mut c = Compositor::connects(&desk.sessions, FRONT, 1);
-        for _ in 0..5 {
-            assert_eq!(desk.restart().hears(), not_asked("screen"));
+        for version in [0, 1] {
+            let mut c = Compositor::connects(&desk.sessions, FRONT, version);
+            for _ in 0..5 {
+                assert_eq!(desk.restart().hears(), not_asked("screen"));
+            }
+            assert!(desk.sessions.state().asked.pauses.is_empty() && desk.stage().is_none());
+            c.hears_nothing_more();
+            c.goes();
         }
-        assert!(desk.sessions.state().asked.pauses.is_empty() && desk.stage().is_none());
-        c.hears_nothing_more();
+        let mut c = Compositor::connects(&desk.sessions, FRONT, 1);
         // The words of a change are its own as ever.
         let making = desk.sessions.begin(FRONT).unwrap();
         c.says(&json!({"op": "drawn", "change": making.change}), b"");
@@ -1321,8 +1396,10 @@ mod tests {
         drop(making);
         c.hears_nothing_more();
         // And those of a question are none that it can say: as any line that is not known.
-        for line in examples().iter().filter_map(|e| e.get("to_service")).filter(|l| l["op"] != "people") {
-            let mut c = Compositor::connects(&desk.sessions, FRONT, 1);
+        let lines = examples();
+        let lines = lines.iter().filter_map(|e| e.get("to_service")).filter(|l| l["op"] != "people");
+        for (line, version) in lines.flat_map(|l| [(l, 0), (l, 1)]) {
+            let mut c = Compositor::connects(&desk.sessions, FRONT, version);
             c.says(line, b"");
             assert_eq!(c.hears(), json!({"answer": "unavailable", "reason": "request"}), "{line}");
             assert_eq!(c.lines.read_line(&mut String::new()).unwrap(), 0, "{line}");
@@ -1372,6 +1449,142 @@ mod tests {
         let making = desk.sessions.begin("2").unwrap();
         assert!(making.change > first.as_u64().unwrap());
         assert_eq!(c.hears()["how"], "behind");
+    }
+
+    /// The asker's thread is held for as long as it likes: the desktop hears that the
+    /// question is over before the first word of the change, and hears it once.
+    #[test]
+    fn a_change_says_that_the_question_is_over_before_its_own_first_word() {
+        let (desk, mut c) = Desk::new();
+        let (mut asker, n) = desk.shown(&mut c);
+        let slow = desk.fake.slow_look.lock().unwrap();
+        let looks = desk.fake.looks.load(Ordering::SeqCst);
+        desk.fake.writes("sessions/3");
+        until("a look", || desk.fake.looks.load(Ordering::SeqCst) > looks);
+        let making = desk.sessions.begin("2").unwrap();
+        assert!(desk.sessions.say(FRONT, "{\"say\":\"lock\"}"));
+        assert_eq!(c.hears(), json!({"say": "ended", "question": n, "how": "behind"}));
+        assert_eq!(c.hears(), json!({"say": "lock"}));
+        drop((slow, making));
+        assert_eq!(asker.hears(), declined("behind"));
+        desk.is_free();
+        c.hears_nothing_more();
+    }
+
+    #[test]
+    fn a_question_that_is_over_before_it_is_put_is_not_heard_of() {
+        let (desk, mut c) = Desk::new();
+        let it = Ask { what: What::Restart, uid: KIM, people: None, thing: None };
+        let question = begin(&desk.sessions, desk.fake.clone(), &it).unwrap();
+        drop(desk.sessions.begin("2"));
+        let (mut reply, end) = (None, Instant::now() + HEARD);
+        question.run(&|| Instant::now() > end, &mut |r| reply.replace(r).is_none());
+        assert_eq!(reply, Some(Reply::NotAsked("screen")));
+        c.hears_nothing_more();
+    }
+
+    /// A change that begins while the yes is handed over takes nothing back.
+    #[test]
+    fn a_change_finds_a_question_that_was_answered_as_it_is() {
+        let (desk, mut c) = Desk::new();
+        let (sessions, fake) = (desk.sessions.clone(), desk.fake.clone());
+        let asking = std::thread::spawn(move || {
+            let mut stage = None;
+            ask(&sessions, fake, &Ask { what: What::Restart, uid: KIM, people: None, thing: None }, &|| false, &mut |reply| {
+                assert!(matches!(reply, Reply::Yes(_)));
+                drop(sessions.begin("2").unwrap());
+                stage = sessions.state().asked.standing.as_ref().map(|q| q.stage);
+                true
+            });
+            stage
+        });
+        let n = c.hears()["question"].clone();
+        c.says(&json!({"op": "asked", "question": n}), b"");
+        assert_eq!(c.approves(&n, 0, RIGHT)["answer"], "right");
+        c.says(&json!({"op": "confirm", "question": n}), b"");
+        assert_eq!(asking.join().unwrap(), Some(Stage::Over(How::Answered)));
+        assert_eq!(c.hears()["how"], "answered");
+        desk.is_free();
+        c.hears_nothing_more();
+        assert!(desk.sessions.state().asked.pauses.is_empty(), "a yes makes no pause");
+    }
+
+    /// Whoever asks again and again, where nothing can be put, costs next to nothing.
+    #[test]
+    fn what_costs_something_is_looked_at_last() {
+        let (desk, mut c) = Desk::new();
+        let refused = |reason: &str, what: &str| {
+            let before = desk.fake.looks.load(Ordering::SeqCst);
+            assert_eq!(desk.restart().hears(), not_asked(reason), "{what}");
+            assert_eq!(desk.fake.looks.load(Ordering::SeqCst), before, "{what}");
+        };
+        *desk.fake.front.lock().unwrap() = Some((FRONT.into(), 1001));
+        refused("screen", "somebody else in front");
+        *desk.fake.front.lock().unwrap() = Some((FRONT.into(), KIM));
+        let making = desk.sessions.begin("2").unwrap();
+        refused("busy", "a change");
+        drop(making);
+        let (asker, _) = desk.shown(&mut c);
+        refused("busy", "one stands");
+        asker.goes();
+        assert_eq!(c.hears()["how"], "withdrawn");
+        desk.is_free();
+        refused("busy", "the pause");
+        desk.fake.passes(PAUSE);
+        let old = Compositor::connects(&desk.sessions, FRONT, 1);
+        refused("screen", "a desktop that takes none");
+        old.goes();
+    }
+
+    /// What changes while the slow looks go on is seen where the question is put.
+    #[test]
+    fn what_costs_nothing_is_looked_at_again_when_it_is_put() {
+        let (desk, mut c) = Desk::new();
+        // So many ask, and are held at the look at the lock.
+        let held = |n: usize| {
+            let (slow, before) = (desk.fake.slow_look.lock().unwrap(), desk.fake.looks.load(Ordering::SeqCst));
+            let askers: Vec<_> = (0..n).map(|_| desk.restart()).collect();
+            until("their looks", || desk.fake.looks.load(Ordering::SeqCst) == before + 2 * n);
+            (slow, askers)
+        };
+        let (slow, mut askers) = held(1);
+        let making = desk.sessions.begin("2").unwrap();
+        drop(slow);
+        assert_eq!(askers[0].hears(), not_asked("busy"));
+        drop(making);
+        // Two at one time: one is put, and stands.
+        let (slow, mut askers) = held(2);
+        drop(slow);
+        let line = c.hears();
+        assert_eq!(line["say"], "ask");
+        c.hears_nothing_more();
+        c.says(&json!({"op": "asked", "question": line["question"]}), b"");
+        c.says(&json!({"op": "decline", "question": line["question"], "why": "person"}), b"");
+        let replies = [askers[0].hears(), askers[1].hears()];
+        assert!(replies.contains(&not_asked("busy")) && replies.contains(&declined("declined")), "{replies:?}");
+        assert_eq!(c.hears()["how"], "declined");
+        desk.is_free();
+        desk.fake.passes(PAUSE);
+        let (slow, mut askers) = held(1);
+        let old = Compositor::connects(&desk.sessions, FRONT, 1);
+        drop(slow);
+        assert_eq!(askers[0].hears(), not_asked("screen"));
+        old.goes();
+    }
+
+    /// The person's own switch: whoever has gone has nothing switched, and the desktop
+    /// is not to say that it was.
+    #[test]
+    fn a_yes_for_a_caller_that_has_gone_is_not_taken() {
+        let paul = || Reply::Yes((1000, "paul".into()));
+        let mut end = Err("");
+        assert!(!takes(&mut end, paul(), &|| true) && end.is_err());
+        assert!(takes(&mut end, paul(), &|| false) && end.is_ok_and(|(who, _)| who == (1000, "paul".into())));
+        for (reply, reason) in [(Reply::Declined(How::Time), "declined"), (Reply::NotAsked("busy"), "busy"), (Reply::NotAsked(FAILED), FAILED), (Reply::NotAsked(SCREEN), "not_allowed")] {
+            let mut end = Err("");
+            assert!(takes(&mut end, reply, &|| false));
+            assert_eq!(end.err(), Some(reason));
+        }
     }
 
     #[test]
@@ -1537,7 +1750,7 @@ mod tests {
     }
 
     /// A sleep as short or as long as it likes, at each stage: no yes comes of it, and
-    /// nothing that is typed after it is looked at. (A long one can pass a limit too.)
+    /// nothing that is typed after it is looked at.
     #[test]
     fn a_computer_that_sleeps_in_the_middle_ends_it() {
         for stage in ["sent", "shown", "right"] {
@@ -1556,8 +1769,8 @@ mod tests {
                 desk.fake.sleeps(time);
                 let reply = asker.hears();
                 let how = c.hears()["how"].clone();
-                assert!(how == "sleep" || time >= TRY && how == if stage == "sent" { "not_shown" } else { "time" }, "{stage} {time:?} {how}");
-                assert_eq!(reply, if stage == "sent" { not_asked("screen") } else { declined(how.as_str().unwrap()) }, "{stage} {time:?}");
+                assert_eq!(how, "sleep", "{stage} {time:?}");
+                assert_eq!(reply, if stage == "sent" { not_asked("screen") } else { declined("sleep") }, "{stage} {time:?}");
                 c.says(&json!({"op": "confirm", "question": n}), b"");
                 assert_eq!(c.approves(&n, 0, RIGHT)["reason"], "over");
                 assert!(desk.fake.checked().is_empty());
@@ -1566,13 +1779,40 @@ mod tests {
         }
     }
 
+    /// Before the asker's thread has seen it: neither the password that comes first
+    /// after it is looked at, nor does one count that was typed before it.
+    #[test]
+    fn a_sleep_ends_it_for_whoever_comes_first() {
+        let (desk, mut c) = Desk::new();
+        let (mut asker, n) = desk.shown(&mut c);
+        // Its thread is held at a look, and the connection's comes first.
+        let slow = desk.fake.slow_look.lock().unwrap();
+        let looks = desk.fake.looks.load(Ordering::SeqCst);
+        desk.fake.writes("sessions/3");
+        until("a look", || desk.fake.looks.load(Ordering::SeqCst) > looks);
+        desk.fake.sleeps(Duration::from_millis(1));
+        assert_eq!(c.approves(&n, 0, RIGHT)["reason"], "over");
+        assert!(desk.fake.checked().is_empty());
+        drop(slow);
+        desk.ends(&mut asker, &mut c, declined("sleep"), "sleep");
+        // While the confirm is being looked at, after everything else was.
+        desk.fake.passes(PAUSE);
+        let (mut asker, n) = desk.shown(&mut c);
+        assert_eq!(c.approves(&n, 0, RIGHT)["answer"], "right");
+        *desk.fake.at_the_last_look.lock().unwrap() = Some(|f| f.sleeps(Duration::from_millis(1)));
+        c.says(&json!({"op": "confirm", "question": n}), b"");
+        desk.ends(&mut asker, &mut c, declined("sleep"), "sleep");
+    }
+
     /// Nothing told the service of any of these: the look at the confirm finds them.
     #[test]
     #[allow(clippy::type_complexity)]
     fn at_the_confirm_everything_is_looked_at_once_more() {
-        let changes: [(&str, fn(&Fake)); 5] = [
+        let changes: [(&str, fn(&Fake)); 6] = [
             ("locked", |f| *f.locked.lock().unwrap() = Some(true)),
+            // Another session of theirs, and this one's number at somebody else's.
             ("behind", |f| *f.front.lock().unwrap() = Some(("2".into(), KIM))),
+            ("behind", |f| *f.front.lock().unwrap() = Some((FRONT.into(), 1001))),
             ("sleep", |f| f.sleeps(Duration::from_millis(1))),
             // No administrator any more: both of them, and the one who typed alone.
             ("failed", |f| f.accounts.lock().unwrap().iter_mut().for_each(|r| r.admin = false)),
@@ -1644,7 +1884,7 @@ mod tests {
             let near = c.near.try_clone().unwrap();
             let asking = std::thread::spawn(move || {
                 let mut reply = None;
-                ask(&sessions, fake, &Ask { what: What::AppData, uid: KIM, people: vec![], thing: None }, &|| false, &mut |r| {
+                ask(&sessions, fake, &Ask { what: What::AppData, uid: KIM, people: None, thing: None }, &|| false, &mut |r| {
                     // Before the desktop is told that it is over.
                     // SAFETY: one byte of ours.
                     let n = unsafe { libc::recv(near.as_raw_fd(), (&mut 0u8 as *mut u8).cast(), 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) };
@@ -1666,7 +1906,7 @@ mod tests {
         let (desk, mut c) = Desk::new();
         let (sessions, fake) = (desk.sessions.clone(), desk.fake.clone());
         let asking = std::thread::spawn(move || {
-            ask(&sessions, fake, &Ask { what: What::AppData, uid: KIM, people: vec![], thing: None }, &|| false, &mut |_| false);
+            ask(&sessions, fake, &Ask { what: What::AppData, uid: KIM, people: None, thing: None }, &|| false, &mut |_| false);
         });
         let n = c.hears()["question"].clone();
         c.says(&json!({"op": "asked", "question": n}), b"");
@@ -1709,26 +1949,26 @@ mod tests {
         for who in ["anna", "paul", "kim", &id(1000), &id(1002)] {
             assert_eq!((left(0, who), left(1, who)), (0, 0), "{who}");
         }
-        // The next question says so, also after a new service has started.
+        // The next question says so.
         asker.goes();
         assert_eq!(c.hears()["how"], "withdrawn");
         desk.is_free();
         desk.fake.passes(PAUSE);
-        let asker = desk.restart();
+        let _asker = desk.restart();
         let line = c.hears();
         assert_eq!(line["seconds"], 55);
-        assert!(desk.fake.dir.join("tries-question").join(format!("{kim}.json")).exists());
+        // A service that has started again knows it, from the folder alone.
+        let dir = desk.fake.dir.join("tries-question");
+        let after_a_start = || tries_in(&dir, &desk.fake.clock).enter(&kim, b"", Instant::now(), &|| false).err();
+        assert!(matches!(after_a_start(), Some(tries::Refused::Early(55))));
         // A right one sets it back.
+        let n = &line["question"];
+        c.says(&json!({"op": "asked", "question": n}), b"");
+        until("shown", || desk.stage() == Some(Stage::Shown));
         desk.fake.passes(seconds(55));
-        c.says(&json!({"op": "asked", "question": line["question"]}), b"");
-        assert!(desk.stage().is_some(), "the wait is no try, and it stands");
-        drop(asker);
-        c.hears();
-        desk.is_free();
-        desk.fake.passes(LONG_PAUSE);
-        let (_asker, n) = desk.shown(&mut c);
-        assert_eq!(c.approves(&n, 0, RIGHT)["answer"], "right");
-        assert_eq!((left(0, &kim), desk.fake.dir.join("tries-question").join(format!("{kim}.json")).exists()), (0, false));
+        assert_eq!(c.approves(n, 0, RIGHT)["answer"], "right");
+        assert_eq!((left(0, &kim), dir.join(format!("{kim}.json")).exists()), (0, false));
+        assert!(after_a_start().is_none());
     }
 
     #[test]
@@ -1777,15 +2017,16 @@ mod tests {
     #[test]
     fn only_from_a_right_password_on_is_a_stop_held_up() {
         let (desk, mut c) = Desk::new();
-        let holds = || desk.sessions.state().asked.standing.as_ref().map(|q| q._holds.is_some());
+        let held = || desk.sessions.state().asked.standing.as_ref().and_then(|q| q._holds.as_ref().map(|h| h.1));
         let (mut asker, n) = desk.shown(&mut c);
         c.approves(&n, 0, WRONG);
-        assert_eq!(holds(), Some(false));
+        assert_eq!(held(), None);
         c.approves(&n, 0, RIGHT);
-        assert_eq!(holds(), Some(true));
+        let number = held().unwrap();
+        assert!(own::tests::is_waited_for(number));
         desk.fake.passes(CONFIRM);
         desk.ends(&mut asker, &mut c, declined("time"), "time");
-        assert_eq!(holds(), None);
+        assert!(!own::tests::is_waited_for(number));
     }
 
     /// Though the one before is still open: its place is what counts.

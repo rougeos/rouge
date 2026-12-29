@@ -311,6 +311,10 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
     let Ok(out) = Out::new(&s, leader, write).map(Arc::new) else { return };
     requests(&mut s, leader, block, arrive, sessions, session, &out, check);
     sessions.gone(&out);
+    if sessions.makes_changes() {
+        // Nobody can be asked there any more.
+        crate::own::tell_people();
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -358,10 +362,9 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
                 // What both know: ours is the second.
                 people = version.min(question::VERSION);
                 sessions.spoke(session, name, people, out);
-                if people == question::VERSION {
-                    // From now on an administrator can be asked for this person.
-                    crate::own::tell_people();
-                }
+                // Whether an administrator can be asked for this person: from now on, or
+                // no more, after a connection that took questions.
+                crate::own::tell_people();
                 continue;
             }
             Request::Change(user) if people > 0 => {
@@ -959,6 +962,19 @@ mod tests {
         }
     }
 
+    /// What a compositor before version 2 makes of a line (its accounts_line.rs and
+    /// check.rs): too long without its end, and it gives the connection up; a field
+    /// that it does not know it passes over.
+    fn by_an_old_one(line: &str) -> Option<u64> {
+        #[derive(serde::Deserialize)]
+        #[serde(tag = "answer", rename_all = "lowercase")]
+        enum Old {
+            Wrong { seconds: u64 },
+        }
+        let Old::Wrong { seconds } = serde_json::from_str(line.strip_suffix('\n').filter(|l| l.len() <= 256)?).ok()?;
+        Some(seconds)
+    }
+
     /// A compositor of today ends the connection at a line that is too long for it.
     #[test]
     fn a_line_with_a_very_long_name_goes_only_to_a_compositor_that_takes_it() {
@@ -984,6 +1000,7 @@ mod tests {
             (&near).write_all(&request(b"old")).unwrap();
             let heard = answer(&mut r);
             assert!(heard.len() <= 8192, "{}", heard.len());
+            assert!(version == 2 || by_an_old_one(&heard) == Some(60), "{version} {heard}");
             assert_eq!(serde_json::from_str::<Value>(&heard).unwrap(), if is_told { said } else { bare.clone() }, "{version} {}", name.len());
             near.shutdown(std::net::Shutdown::Write).unwrap();
             t.join().unwrap();

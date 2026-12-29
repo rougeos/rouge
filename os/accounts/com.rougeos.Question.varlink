@@ -11,7 +11,9 @@
 # Its unit takes the socket's group (SupplementaryGroups=rouge-question).
 #
 # A yes gives the service no right that it had not: it holds its own back until
-# then. Who said yes is not told.
+# then. Who said yes is not told. The desktop hears `ended` with `answered`: that
+# says that the person's answer was right and the question is over, not that what was
+# asked for has happened.
 #
 # The reply can take 10 minutes. Close the connection to take the question back.
 # Meanwhile look yourself at whether what you ask for still stands, and look at all
