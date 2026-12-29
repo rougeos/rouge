@@ -2,8 +2,7 @@
 // nothing else: an entry of its own, `@rouge-kit/system/installer`. Its names are those of the service's
 // interface file (os/files/test-install/installer). What refuses another program is the service's socket,
 // which answers the screens' user only.
-import { followAlways } from "./followAlways.ts";
-import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
+import { followService, type ServiceAddress, type ServiceMethod } from "./serviceCall.ts";
 import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf } from "./serviceRead.ts";
 
 //
@@ -159,10 +158,30 @@ const watchInstall: ServiceMethod<Record<string, never>, InstallState> = {
   service, method: "Watch", read: readState, isSubscription: true, timeoutMs: Infinity,
 };
 
+/** How long until it is asked again after the service was lost. */
+const AGAIN_MS = 1000;
+
 /** The installation as it is, and each change of it, asked for again for as long as it is followed.
- *  `onLost`: what was told may be so no longer. */
+ *  `onLost`: what was told may be so no longer. The service ends a watch with the state that a run ended
+ *  in (not `followAlways`, which takes an end for a loss). */
 export function followInstall(onState: (state: InstallState) => void, onLost: () => void): () => void {
-  return followAlways(watchInstall, { name: "installer.watch", onValue: onState, onLost, onNoService: () => {}, onUnknown: () => {} });
+  const over = new AbortController();
+  let again: ReturnType<typeof setTimeout> | undefined;
+  const ask = async () => {
+    const result = await followService(watchInstall, {}, { signal: over.signal, onProgress: onState });
+    if (over.signal.aborted) return;
+    if (result.kind === "done") {
+      onState(result.value);
+      if (result.value.state === "installed" || result.value.state === "failed") return;
+    }
+    onLost();
+    again = setTimeout(ask, AGAIN_MS);
+  };
+  void ask();
+  return () => {
+    over.abort();
+    clearTimeout(again);
+  };
 }
 
 export const restartComputer: ServiceMethod<{ readonly target: "system" | "firmware_settings" }, void> = {

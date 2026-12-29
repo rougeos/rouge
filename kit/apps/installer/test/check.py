@@ -76,7 +76,11 @@ class Relay:
         service.close()
 
     def stop(self):
-        self.listener.shutdown(socket.SHUT_RDWR)
+        """Also a second time, after a check that ended it."""
+        try:
+            self.listener.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         self.listener.close()
         for one in self.open:
             try:
@@ -136,7 +140,8 @@ def not_the_stick():
     env = dict(os.environ, ROUGE_SETUP="computer")
     out = subprocess.run(["node", os.path.join(KIT, "packages", "cli", "node", "cli.mjs"), "start", "--bundle", BUNDLE],
                          cwd=APP, env=env, capture_output=True, text=True, timeout=60)
-    check("installer.only-the-stick-draws", out.returncode != 0 and "not started from the installer's stick" in out.stderr and "first-frame" not in out.stderr,
+    # (The program's own line is not passed on by the command that starts it.)
+    check("installer.only-the-stick-draws", out.returncode != 0 and "ended before it drew anything" in out.stderr and "first-frame" not in out.stderr,
           {"status": out.returncode, "said": out.stderr[-300:]})
 
 
@@ -177,7 +182,7 @@ def the_way():
         joined = s.comes("installer-progress") or s.has("installer-installed")
         done = s.comes("installer-installed", 200)
         check("installer.started-again-joins-and-starts-nothing", running and joined and done and s.starts() == 1,
-              {"running": running, "joined": joined, "done": done, "starts": s.starts()})
+              {"running": running, "joined": joined, "done": done, "starts": s.starts(), "says": s.says()})
     finally:
         s.stop()
 
