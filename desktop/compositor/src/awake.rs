@@ -86,6 +86,9 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
 const MAX_ASKS: usize = 1024;
 /// The surfaces of one app that may ask at once; one more is not counted.
 const MAX_PER_APP: usize = 64;
+/// The apps in the list a piece is told, at most: the first by name. One more is
+/// not counted, for the person could not stop it.
+const MOST_LISTED: usize = 128;
 /// The longest `/proc/PID/cgroup` that is read; a real one has a few hundred
 /// bytes. A longer one names nobody.
 const MAX_GROUP: usize = 4096;
@@ -202,7 +205,8 @@ fn decide(desktop: bool, apps: impl IntoIterator<Item = String>, told: bool, is_
         return (desktop, Vec::new());
     }
     let apps: BTreeMap<String, bool> = apps.into_iter().map(|id| (is_stopped(&id), id)).map(|(s, id)| (id, s)).collect();
-    (desktop || apps.values().any(|stopped| !stopped), apps.into_iter().collect())
+    let list: Vec<Listed> = apps.into_iter().take(MOST_LISTED).collect();
+    (desktop || list.iter().any(|(_, stopped)| !stopped), list)
 }
 
 /// An app's id: elements of letters, digits, `_` and `-`, two at the least,
@@ -706,6 +710,16 @@ mod tests {
         assert_eq!(decide(true, apps(), false, |_| false), (true, vec![]));
         assert_eq!(decide(true, none.clone(), true, |_| false), (true, vec![]));
         assert_eq!(decide(false, none, true, |_| false), (false, vec![]));
+    }
+
+    #[test]
+    fn there_is_an_end_to_the_list_and_who_is_past_it_does_not_count() {
+        let apps = |count: usize| (0..count).map(|n| format!("org.a.A{n:04}"));
+        let (is_on, list) = decide(false, apps(1000), true, |_| false);
+        assert!(is_on && list.len() == MOST_LISTED);
+        // All in the list are stopped, and the one behind them is not.
+        let (is_on, list) = decide(false, apps(MOST_LISTED + 1), true, |id| id != format!("org.a.A{MOST_LISTED:04}"));
+        assert!(!is_on && list.len() == MOST_LISTED && list.iter().all(|(_, stopped)| *stopped));
     }
 
     #[test]

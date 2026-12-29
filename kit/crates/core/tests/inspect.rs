@@ -90,6 +90,9 @@ fn answers_each_op() {
     // Reduced motion, the same: refused by the default, and a value that is not a boolean.
     assert!(handle(&f, r#"{"op":"reduced_motion","on":true}"#)["error"].is_string());
     assert!(handle(&f, r#"{"op":"reduced_motion","on":"yes"}"#)["error"].as_str().unwrap().contains("true, false or null"));
+    // The accent, the same: refused by the default, and a value that is no color.
+    assert!(handle(&f, r#"{"op":"accent"}"#)["error"].is_string());
+    assert!(handle(&f, r#"{"op":"accent","color":"blue"}"#)["error"].as_str().unwrap().contains("#rrggbb or null"));
     let t = f.tree(None).unwrap();
     assert_eq!(t.find("inc").unwrap().label.as_deref(), Some("+"));
     // This stand-in reports no drawing: the default refuses.

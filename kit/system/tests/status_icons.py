@@ -678,11 +678,13 @@ try:
     mute = App("Mute")
     mute.icon(Title="Mute")
     mute.do(register="/a")
-    helper.until(shows(mute, "Mute"))
+    # (Not given up as early as others are: the app would go silent in the middle of its first read, and an icon
+    # with no name is what that leaves. A machine that stands still for a moment is enough.)
+    shown = helper.until(shows(mute, "Mute"), 10)
     mute.do(error="org.freedesktop.DBus.Error.NoReply")
     mute.do(signal="NewTitle", icon="/a")
     quiet = helper.quiet(4)
-    report(quiet == [] and shows(mute, "Mute")(helper.icons), "one-that-is-not-reached-keeps-its-icon", quiet)
+    report(shown is not None and quiet == [] and shows(mute, "Mute")(helper.icons), "one-that-is-not-reached-keeps-its-icon", (shown, quiet))
     early = App("Early")
     early.do(register="/a")
     early.do(signal="NewTitle", icon="/a")
@@ -815,9 +817,9 @@ try:
     before = int(App("Before").names[0][3:])
     result = helper.write(opening=1, open=menu_of(talk))
     took = helper.comes(is_at(1, "ready", *TITLES))
-    said = said_by(talk, "GetLayout 0 5")
+    said = said_by(talk, "GetLayout 0 6")
     after = int(App("After").names[0][3:])
-    report(silent is None and result == "done" and took is not None and said == ["AboutToShow 0", "Event 0 opened", "GetLayout 0 5"], "a-menu-is-asked-for-as-it-opens-and-not-before", (silent, result, took, said))
+    report(silent is None and result == "done" and took is not None and said == ["AboutToShow 0", "Event 0 opened", "GetLayout 0 6"], "a-menu-is-asked-for-as-it-opens-and-not-before", (silent, result, took, said))
     report(helper.menu() is not None and [row for row in helper.menu()["items"] if row["id"] in (2, 4, 5)] == [
         {"id": 2, "title": "Away", "mark": "checkmark", "isMarked": True}, {"id": 4, "title": "Not now", "isDisabled": True},
         {"id": 5, "title": "More", "isMenu": True, "items": [{"id": 6, "title": "Inner"}]}], "with-what-each-row-is", helper.menu())

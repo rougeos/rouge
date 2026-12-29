@@ -3,7 +3,7 @@
 // windows, the apps, the people and everything that happens are made up. LibreOffice Writer stands
 // for an app that is not ours and has not been saved: its question is drawn as an app might draw it.
 import { useEffect, useState, type FC } from "react";
-import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { entry, knob, setKnobs, useKnobs, runNow } from "@rouge-kit/canvas";
 import { image } from "@rouge-kit/icons";
 import { Button, Column, Dialog, Icon, Preview, ProgressBar, Row, SegmentedControl, WindowFrame } from "@rouge-kit/components";
 import { approvedIconFakes, approvedIconFile } from "@rouge-kit/components/canvas-icons";
@@ -278,7 +278,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     fake(useDesktops, () => ({ row: { all: [1], inSight: 1 }, go: () => undefined })),
     fake(useFocusedApp, () => ({ app: { appId: "org.example.Writer", title: "Letter to the Landlord" } })),
     fake(useAppName, () => ({ name: "LibreOffice Writer" })),
-    fake(useClock, () => ({ now: Date.UTC(2026, 0, 15, 16, 40), offset: 0 })),
+    fake(useClock, () => ({ now: runNow(Date.UTC(2026, 0, 15, 16, 40)).getTime(), offset: 0 })),
     fake(useBattery, () => ({ battery: { percentage: 82, state: "discharging", timeToEmpty: undefined, timeToFull: undefined } })),
     fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
     fake(useSound, () => soundFixture()),

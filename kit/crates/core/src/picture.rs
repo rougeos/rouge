@@ -13,6 +13,8 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::style::Color;
+
 /// The largest picture, in pixels on either side.
 pub const MAX_SIDE: u32 = 8192;
 /// How many pictures may wait while one renders; one more is refused as [`FailKind::Busy`].
@@ -20,7 +22,8 @@ pub const QUEUE: usize = 64;
 /// How many recent pictures the inspect interface reports.
 pub const KEPT: usize = 16;
 
-/// What to render: a size in points, the pixels per point, and the appearance.
+/// What to render: a size in points, the pixels per point, the appearance, and the accent when it
+/// is not to be the person's.
 #[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Spec {
@@ -29,6 +32,8 @@ pub struct Spec {
     pub scale: f32,
     #[serde(default)]
     pub appearance: Appearance,
+    #[serde(default, skip_serializing)]
+    pub accent: Option<Color>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -40,7 +45,7 @@ pub enum Appearance {
 }
 
 impl Spec {
-    /// From the interface's JSON (`{"width", "height", "scale", "appearance"}`).
+    /// From the interface's JSON (`{"width", "height", "scale", "appearance", "accent"}`).
     pub fn decode(json: &str) -> Result<Spec, Failure> {
         serde_json::from_str(json).map_err(|e| Failure::new(FailKind::Failed, format!("picture spec: {e}")))
     }
@@ -260,7 +265,7 @@ mod tests {
 
     #[test]
     fn a_spec_gives_its_pixels_rounded_up_and_refuses_what_is_too_large() {
-        let s = |w, h, scale| Spec { width: w, height: h, scale, appearance: Appearance::Light };
+        let s = |w, h, scale| Spec { width: w, height: h, scale, appearance: Appearance::Light, accent: None };
         assert_eq!(s(1024.0, 64.0, 2.0).pixels(), Ok((2048, 128)));
         assert_eq!(s(10.5, 3.2, 1.0).pixels(), Ok((11, 4)));
         assert_eq!(s(4097.0, 10.0, 2.0).pixels().unwrap_err().kind, FailKind::TooLarge);

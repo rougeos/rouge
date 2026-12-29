@@ -155,6 +155,17 @@ goes on.
   (`ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS`), 5 s otherwise.
 - An app that stands still with no word of the guard's is cut off, and its window goes in the same turn.
 
+And no app takes the desktop from the others (T109; README, "What an app may have"). Each is tried with a
+program that does it without end, whose requests are written by hand, as no library of a real app would send them.
+
+- `test/steps/turns.py`: 1, 4 and 40 programs that write without a pause. A key is taken, another app is answered,
+  and beside 1 and 4 it draws on as before; each program has its turn. And a log that nobody takes: nothing waits
+  for it, and what is missing is said.
+- `test/steps/shares.py`: as many surfaces, windows, objects, commits that wait and pictures as there may be, which
+  goes on, and without end, which ends that app alone, tells it why, and leaves nothing of it. The compositor's own
+  memory is read at its highest. The limit for pictures is 64 MB here (`ROUGE_COMPOSITOR_TEST_PICTURES_MB`), and the
+  mark for all apps together 2 MB (`ROUGE_COMPOSITOR_TEST_HEAVY_MB`), which it is past from the start.
+
 Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
 shell process that hands over plain colored pieces made in code and can be told to misbehave),
 each check naming its point: an ordinary client is not offered the painter's global; a hello with
@@ -242,8 +253,8 @@ last, by either protocol, also while it was hidden or maximized meanwhile; and t
 server-framed windows, with the same bounds and judged the same way.
 What the bar is behind them has a step of its own (T828, `bar_grounds`), over plain colors: our
 windows' fill over the blur, light, dark and tinted, with neither the window's content nor its
-shadow in it; the opaque color with the blur off, failing and past its caps, where 32 apps' own
-materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
+shadow in it; the opaque color with the blur off, and the wallpaper's even color under the fill
+when the blur fails and past its caps, where 32 apps' own materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
 Whether that bar is dark for an app that says nothing has one too (T1534, `bar_tone`), by pictures and by the
 `windows` report's `top`: a light and a dark app, each known after one read of its first rows; a change while it runs,
 and two a second apart; nothing read while it draws below those rows, nor while it draws there without a pause, when
@@ -323,6 +334,16 @@ in the end; under an opaque window none keeps a picture on pixman. A new color i
 a tint and without. Eleven round parts one over the other fill each of their pixels once, and none
 beside them, nor outside a window's curve. Sixteen round parts with a new color at each frame, then
 20,000 colors, leave the compositor answering (its times printed). A killed client leaves no fill.
+
+And what a see-through color has behind it with no blur (task T1608, `even_color`), at scale 1 and
+1.5 over the desktop's gradient, with 32 small surfaces of the shell holding every blur there is. A
+window's fill, light and dark, a client that paints its own color and its menu are each one even
+color, within 2 of the wallpaper's mean there with its saturation raised, over a window of blocks of
+color that would show sharp. It is within 2 of the mean of the window's own blur over the wallpaper
+alone. Moved across the screen the color is that of each place, by at most 3 levels between two places
+55 points apart, its corners with it. Full screen has it too, a window that closes keeps it in its
+last picture, at rest there is no frame, the client is told nothing, and with room again the blur is
+back.
 
 And the fill with the wallpaper the compositor draws (`fill_wallpaper`): the tint is the gradient's
 own mean, an opaque fill is the tone the design's code gives for it, light and dark, at scale 1 and

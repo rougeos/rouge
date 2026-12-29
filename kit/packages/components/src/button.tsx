@@ -37,6 +37,8 @@ export interface ButtonProps extends PressableControlProps {
   readonly isIconFilled?: boolean;
   /** The accessible name when the label is not plain text. */
   readonly label?: Text;
+  /** What assistive technology says after the name: what stands beside the button and one chooses by. */
+  readonly description?: Text;
   /** The light variant without its resting fill (the second style, kept until apps show which
    *  one they need). */
   readonly isBare?: boolean;
@@ -118,14 +120,14 @@ const Label = tiwi.text`
 /** A button with a text label, and an icon before it if given. */
 export const Button: FC<ButtonProps> = props => {
   const {
-    variant, size, isPill, icon, isIconFilled, label, isBare, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState,
+    variant, size, isPill, icon, isIconFilled, label, description, isBare, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState,
     testID, children, onPress, onTrack, isDestructive,
   } = props;
   const joined = useContext(JoinedContext);
   const isOnMaterial = useOnMaterial();
   const m = useMetrics(useControlSize(size ?? joined?.size));
   const press: PressableInput = {
-    isDisabled, isDefault, isCancel, isDestructive, isOpen, popup, shortcut, forceState, testID, onPress, onTrack, hasPressHold: true,
+    isDisabled, isDefault, isCancel, isDestructive, isOpen, popup, shortcut, forceState, testID, onPress, onTrack, hasPressHold: true, description,
     label: label ?? (typeof children === "string" || isMsg(children) ? children : undefined),
   };
   const host = usePressable(press);

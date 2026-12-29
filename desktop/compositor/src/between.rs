@@ -74,7 +74,7 @@ const MOMENT: Duration = Duration::from_millis(1500);
 const FRAME: Duration = Duration::from_millis(16);
 
 /// The sign-in screen's connection for these words.
-pub const WORDS: Holder = Holder { line: |state| &mut state.between.line, longest: check::LONGEST, said: Comp::between_said, lost: Comp::between_lost };
+pub const WORDS: Holder = Holder { line: |state| &mut state.between.line, longest: check::LONGEST, end: b'\n', opened: |_| {}, said: Comp::between_said, lost: Comp::between_lost };
 
 /// What the account service says at any moment.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -914,7 +914,7 @@ mod tests {
         assert_eq!(change(true, None).ends(no()), Some((Some(Sign::Cannot), Some("memory".into()))));
         let closing = Answer::Unavailable { reason: "closing".into() };
         assert_eq!(change(true, None).ends(closing), Some((Some(Sign::Wait), Some("closing".into()))));
-        for answer in [back(41), Answer::Done { change: 41 }, Answer::Right, Answer::Wrong { seconds: 0 }] {
+        for answer in [back(41), Answer::Done { change: 41 }, Answer::Right, Answer::Wrong { seconds: 0, password_set: None }] {
             assert_eq!(change(true, None).ends(answer), None);
         }
         // Taken.

@@ -1,4 +1,5 @@
-// Section and SectionRow: the kinds of row, the states of a row that opens, long content and the
+// Section, SectionRow and SectionPart: the kinds of row, the states of a row that opens, parts
+// that are no rows, rows that act and say how something stands, long content and the
 // cases that look odd (a disabled row, a row with nothing at its end, a section of one row).
 // All names and figures are made up.
 import type { FC } from "react";
@@ -9,7 +10,9 @@ import { Button } from "./button.tsx";
 import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
+import { Row } from "./row.tsx";
 import { Section } from "./section.tsx";
+import { SectionPart } from "./sectionPart.tsx";
 import { SectionRow } from "./sectionRow.tsx";
 import { Select } from "./select.tsx";
 import { Slider } from "./slider.tsx";
@@ -24,6 +27,7 @@ const STATES: readonly { readonly title: string; readonly forceState: ForcedStat
   { title: "Keyboard focus", forceState: ["focus"] },
 ];
 const PLACES = ["First", "Middle", "Last"];
+const LEVELS = [62, 55, 48, 41, 36, 30, 44, 61, 78, 90, 86, 79];
 
 //
 // Props.
@@ -64,6 +68,28 @@ const SliderBox = tiwi.view`
   w-full
 `;
 
+const Figure = tiwi(Column)`
+  gap-2
+  w-full
+`;
+
+const Heading = tiwi.text`
+  text-xs
+  text-primary
+`;
+
+const Bars = tiwi(Row)`
+  items-end
+  gap-1
+  h-16
+`;
+
+const Bar = tiwi.view`
+  flex-1
+  rounded-[2px]
+  bg-accent
+`;
+
 //
 // Component.
 //
@@ -72,6 +98,16 @@ const Tile: FC<TileProps> = props => {
   const { glyph } = props;
   return <Square role="none"><Icon icon={glyph} size={17} /></Square>;
 };
+
+// A made-up chart, as a part of a section draws one.
+const Levels: FC = () => (
+  <Figure role="group" aria-label="Battery level">
+    <Heading role="heading">Battery Level</Heading>
+    <Bars role="image" aria-label="62% falling to 30%, then rising to 79%">
+      {LEVELS.map((level, at) => <Bar key={at} role="none" style={{ h: (level / 100) * 64 }} />)}
+    </Bars>
+  </Figure>
+);
 
 //
 // Entries.
@@ -113,6 +149,50 @@ export const Opening = entry("Section: rows that open", () => (
           ))}
         </Section>
       )))}
+    </Page>
+  </Preview>
+), settings);
+
+export const Parts = entry("Section: parts that are no rows", () => (
+  <Preview>
+    <Page>
+      <Section title="Alone">
+        <SectionPart><Levels /></SectionPart>
+      </Section>
+      <Section title="First">
+        <SectionPart><Levels /></SectionPart>
+        <SectionRow label="Last Charged" value="Yesterday" />
+      </Section>
+      <Section title="In the middle">
+        <SectionRow label="Time Remaining" value="About 4 hours" />
+        <SectionPart><Levels /></SectionPart>
+        <SectionRow label="Last Charged" value="Yesterday" />
+      </Section>
+      <Section title="Last">
+        <SectionRow label="Time Remaining" value="About 4 hours" />
+        <SectionPart><Levels /></SectionPart>
+      </Section>
+      <Section title="Found by a search">
+        <SectionPart isMarked><Levels /></SectionPart>
+        <SectionRow label="Last Charged" value="Yesterday" />
+      </Section>
+    </Page>
+  </Preview>
+), settings);
+
+export const Acting = entry("Section: rows that act and say how they stand", () => (
+  <Preview>
+    <Page>
+      <Section title="Networks">
+        <SectionRow label="Harbor" detail="Saved" isAction onPress={() => {}} />
+        <SectionRow label="Meadow" isAction forceState={["press"]} onPress={() => {}} />
+        <SectionRow label="Orchard" isAction forceState={["focus"]} onPress={() => {}} />
+        <SectionRow label="Show All" spokenLabel="Show All Networks" onPress={() => {}} />
+      </Section>
+      <Section title="Software" note="Checked a minute ago." isStatus>
+        <SectionRow label="System Update" detail="Downloading" value="42%" isStatus />
+        <SectionRow label="Up to date" isStatus><Button size="small">Check Now</Button></SectionRow>
+      </Section>
     </Page>
   </Preview>
 ), settings);

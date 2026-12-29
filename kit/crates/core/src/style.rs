@@ -462,10 +462,12 @@ impl Env {
     }
 
     /// A number that changes only when what is drawn of a style could: the breakpoint, the
-    /// appearance, whether the window is active, whether it is translucent and who paints its
-    /// material. A resize within one breakpoint keeps it, so cached subtrees stay valid.
+    /// appearance, whether the window is active, whether it is translucent, who paints its
+    /// material, and the accent. A resize within one breakpoint keeps it, so cached subtrees stay
+    /// valid.
     pub fn bucket(&self) -> u64 {
         let bp = BREAKPOINTS.iter().filter(|&&m| self.width >= m).count() as u64;
-        bp * 16 + self.dark as u64 + 2 * self.inactive as u64 + 4 * self.translucent as u64 + 8 * self.material_filled as u64
+        let accent = u64::from(crate::accent::key()) << 32;
+        accent + bp * 16 + self.dark as u64 + 2 * self.inactive as u64 + 4 * self.translucent as u64 + 8 * self.material_filled as u64
     }
 }

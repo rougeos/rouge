@@ -15,7 +15,7 @@ use kit_core::inspect::{Action, Drawn, InspectNode, Inspector};
 use kit_core::protocol::Event;
 use kit_core::review::{CoreEdit, CoreView, DrawnFont, EditFn, Layout, Placed, ReadFn};
 use kit_core::role::Role;
-use kit_core::style::Env;
+use kit_core::style::{Color, Env};
 use serde_json::{Value, json};
 
 use crate::host::{Host, OWN_WINDOW, Slot};
@@ -503,6 +503,13 @@ impl Inspector for RuneInspector {
         // As the `appearance` request does.
         crate::HANDLE.get().ok_or("not running")?.set_look(dark);
         Ok(())
+    }
+
+    fn accent(&self, set: Option<Option<Color>>) -> Result<[Color; 2], String> {
+        if let Some(chosen) = set {
+            crate::accent::stand_in(chosen);
+        }
+        Ok([kit_core::accent::now(), crate::accent::of_first_frame().ok_or("nothing was drawn yet")?])
     }
 
     fn reduced_motion(&self, on: Option<bool>) -> Result<(), String> {

@@ -1,11 +1,15 @@
 ---
 id: T2540
 title: First-launch permission dialog: translucent material, movable window, and clearer permission wording
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2540-first-start
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T04:45Z
+updated: 2026-12-29T05:42Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: canvas kit/t2540-first-start: App’s first dialog
+priority: high
 ---
 
 ## Goal
@@ -16,9 +20,36 @@ Owner feedback from testing Station01 (2026-12-28) on the first-launch app permi
 2. Movable window: make the first-launch permission dialog window movable by dragging.
 3. Translucent material: render the dialog with our translucent/frosted material (with blur behind it).
 
+## Choice
+
+Which words should make it clear that the dialog at an app's first start is about the app's permissions?
+
+You said on the test PC that this is not clear. Today the title is "Open This App?". Below it come the app's name and where it is from, and then a list of switches with no heading: "See and change files in your folders", "Record sound with the microphone", "Send you notifications".
+
+Each choice below changes the title, or adds one line, or both. The switches stay as they are, and so do the two buttons: "Open" opens the app with what is switched on, and "Don't Open" closes the dialog without starting it.
+
+Someone who had never seen the dialog read all three, and found the second the clearest: the words stand right above the switches. In the first, the title still asks about opening, not about permissions. In the third, the added line stands further away from the switches.
+
+Being done in any case: the dialog can be dragged, and it gets the see-through material with the blur behind it.
+
+1. Title "Open This App?", as today, and right above the switches: "This app asks for permission to:"
+2. Title "Choose This App’s Permissions", and right above the switches: "Allow this app to:"
+3. Title "App Permissions", and between the app’s details and the switches: "Choose what this app is allowed to do."
+
+Lean: 2
+
 ## Done when
 
 - [ ] Cold-read question with concrete wording/framing options for the permission dialog is placed in the owner's inbox (tools/task ask) and answered
 - [ ] The first-launch permission dialog window is movable by dragging
 - [ ] The dialog uses the translucent/frosted material with blur behind it
 - [ ] Updated dialog verified in tests and on the desktop
+
+## Log
+
+- 2026-12-29T04:46Z assigned: t2540-first-start
+- 2026-12-29T04:46Z asked: Which words should make it clear that the dialog at an app's first start is about the app's permissions? You said on the test PC that this is not clear. Today the title is "Open This App?". Below it come the app's name and where it is from, and then a list of switches with no heading: "See and change files in your folders", "Record sound with the microphone", "Send you notifications". Each choice below changes the title, or adds one line, or both. The switches stay as they are, and so do the two buttons: "Open" opens the app with what is switched on, and "Don't Open" closes the dialog without starting it. Someone who had never seen the dialog read all three, and found the second the clearest: the words stand right above the switches. In the first, the title still asks about opening, not about permissions. In the third, the added line stands further away from the switches. Being done in any case: the dialog can be dragged, and it gets the see-through material with the blur behind it. (1: Title "Open This App?", as today, and right above the switches: "This app asks for permission to:"; 2: Title "Choose This App’s Permissions", and right above the switches: "Allow this app to:"; 3: Title "App Permissions", and between the app’s details and the switches: "Choose what this app is allowed to do.")
+- 2026-12-29T04:46Z started
+- 2026-12-29T04:48Z preview: canvas kit/t2540-first-start: App’s first dialog
+- 2026-12-29T04:56Z Branch 4e6050543f: the card has the material; it is moved by its empty parts (the compositor moves it). The canvas entry draws as before. Hosted runs started on both processors.
+- 2026-12-29T05:42Z priority: high

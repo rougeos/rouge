@@ -5,9 +5,10 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T05:15Z
+updated: 2026-12-29T05:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -88,3 +89,7 @@ Lean: 1
   - A small program of the system, one for each signed-in person, passes polkit's question to the account service. The service checks the password and gives the answer.
   - The other form, a program that runs as the person, is left out: the account service could not be sure what is being asked.
   - Next: the list of names with its build check. The rest waits for T878.
+- 2026-12-29T05:33Z Piece 1 committed on base/reauth-list, not pushed: the list of names, the polkit file made from it, the build check with its planted faults, and an image test row (not run on a machine). Nothing answers the questions yet.
+- 2026-12-29T05:36Z The list of names is built and read by the coordinator: five names, the polkit file made from the list, a check that refuses anything wider, and a row for the image test.
+  - 33 planted faults were all refused. It goes into the twenty-fifth image. Nothing answers these questions yet.
+- 2026-12-29T05:42Z priority: high

@@ -152,7 +152,7 @@
         "src/noticeView.ts:59"
       ],
       "state": "draft",
-      "translation": "모두 저장하기 전에 컴퓨터의 전원이 끊겼습니다. 최근 작업을 확인하세요."
+      "translation": "모두 저장하기 전에 컴퓨터의 전원이 끊겼습니다. 최근 작업을 확인하십시오."
     },
     "2lQmByug": {
       "source": "Disk space is low",
@@ -168,7 +168,7 @@
         "src/noticeView.ts:61"
       ],
       "state": "draft",
-      "translation": "{$size}{$unit} 남음. 더 이상 필요 없는 파일을 삭제하세요."
+      "translation": "{$size}{$unit} 남음. 더 이상 필요 없는 파일을 삭제하십시오."
     },
     "oEUXedFT": {
       "source": "The disk is almost full",
@@ -218,7 +218,7 @@
         "match": [
           "count"
         ],
-        "other": "앱을 다시 열까요?"
+        "other": "앱을 다시 열겠습니까?"
       }
     },
     "VuWJgzX0": {
@@ -262,7 +262,7 @@
         "src/noticeView.ts:77"
       ],
       "state": "draft",
-      "translation": "전원 어댑터를 연결하세요."
+      "translation": "전원 어댑터를 연결하십시오."
     },
     "D6QoJPdu": {
       "source": {
@@ -279,7 +279,7 @@
         "match": [
           "percent"
         ],
-        "other": "{$percent}% 남음. 전원 어댑터를 연결하세요."
+        "other": "{$percent}% 남음. 전원 어댑터를 연결하십시오."
       }
     },
     "D-NlUCFN": {

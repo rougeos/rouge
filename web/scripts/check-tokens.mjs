@@ -28,7 +28,8 @@ function extractThemeBlock(css, fileLabel) {
     if (!decl) {
       continue
     }
-    tokens.set(decl[1], decl[2].replace(/\s+/g, ' ').trim())
+    // (The desktop's name for the accent a person chose, before our own color: a website has ours.)
+    tokens.set(decl[1], decl[2].replace(/\s+/g, ' ').trim().replace(/^var\(--chosen-[a-z-]+, (.*)\)$/, '$1'))
   }
   return tokens
 }

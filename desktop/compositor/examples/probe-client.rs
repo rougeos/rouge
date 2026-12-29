@@ -15,6 +15,7 @@
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
 //!   decoration server                            the same, set_mode(server_side)
+//!   decoration either                            the same, unset_mode
 //!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N |
 //!     disable N | mark N                         (its raw bits: 1 close, 2 minimize; the window's own
 //!                                                mark: 0 none, 1 not answering)
@@ -40,6 +41,7 @@
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
+//!   toplevel ... either                          make the decoration object then, and name no mode
 //!   extra N W H RRGGBB [newbind] [child] [app=ID]         N more windows on this connection, mapped (newbind:
 //!                                                on a second xdg_wm_base; child: the window is their
 //!                                                parent); answers "extras N"
@@ -1434,6 +1436,9 @@ impl Dialogs {
                     Some(o) => o.destroy(),
                     None => {}
                 }
+                if let Some(o) = d.win.decoration {
+                    o.destroy();
+                }
                 d.win.toplevel.destroy();
                 d.win.xdg.destroy();
                 d.win.surface.destroy();
@@ -1721,10 +1726,12 @@ fn main() {
                 }
                 cx.state.bounds = None;
                 // A server frame asked for before the first commit.
-                if flags.contains(&"server") {
+                if flags.contains(&"server") || flags.contains(&"either") {
                     let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
                     let d = m.get_toplevel_decoration(&wn.toplevel, &cx.qh, ());
-                    d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+                    if flags.contains(&"server") {
+                        d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+                    }
                     wn.decoration = Some(d);
                 }
                 if flags.contains(&"nobuffer") {
@@ -1822,8 +1829,12 @@ fn main() {
                     cx.roundtrip();
                 }
                 let (before, dbefore) = (cx.state.configures, cx.state.decorations);
-                let mode = if mode == ["server"] { zxdg_toplevel_decoration_v1::Mode::ServerSide } else { zxdg_toplevel_decoration_v1::Mode::ClientSide };
-                wn.decoration.as_ref().unwrap().set_mode(mode);
+                let d = wn.decoration.as_ref().unwrap();
+                match mode {
+                    ["either"] => d.unset_mode(),
+                    ["server"] => d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide),
+                    _ => d.set_mode(zxdg_toplevel_decoration_v1::Mode::ClientSide),
+                }
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 // As a client does: the acknowledged state applies at a commit.

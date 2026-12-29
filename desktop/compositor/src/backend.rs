@@ -1171,12 +1171,14 @@ impl Comp {
                     self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
+                    self.ready_queued(screen);
                     match flip {
                         Some(at) => self.headless_queue(screen, at, fb, seq),
                         None => {
                             fb.presented(self.screens[screen].pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                             self.launcher.on_screen(std::time::Duration::from(self.screens[screen].pass_began) + frame.mul_f64(refreshes));
                             self.lock.on_screen(screen);
+                            self.ready_on_screen(screen);
                             self.unused_shown();
                         }
                     }
@@ -1220,6 +1222,7 @@ impl Comp {
         fb.presented(time, Refresh::fixed(self.frame_duration(screen)), seq, flags);
         self.launcher.on_screen(time.into());
         self.lock.on_screen(screen);
+        self.ready_on_screen(screen);
         self.unused_shown();
         self.refreshed(screen, at, true);
     }
@@ -1335,6 +1338,9 @@ impl Comp {
         let mut input = scene_input!(self, screen, pointer);
         if is_captured && let Some(cover) = self.lock.cover_captured(scale) {
             (input.cover, input.lock, input.moved, input.pointer) = (Some(cover), None, None, None);
+        }
+        if is_captured {
+            input.question = None;
         }
         match &mut self.backend {
             Backend::Headless(h) if is_captured => {

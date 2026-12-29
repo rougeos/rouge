@@ -67,7 +67,7 @@ test("the last hardware test keeps its calendar day, version and only the tested
   process.env.LC_ALL = "en_US.UTF-8";
   const render = report(t);
   const single = await render({ ...strict, tested });
-  assert.match(single, /FlatPort Report\nIn its last hardware test \(Jan 1 2026\), FlatPort rated version 3\.84\.1 Silver on x86_64\./);
+  assert.match(single, /FlatPort Report\nIn its last hardware test \(Jan 1, 2026\), FlatPort rated version 3\.84\.1 Silver on x86_64\./);
   assert.doesNotMatch(single, /aarch64|this build|your device|Disclosures/);
   for (const tier of ["gold", "compatible"]) {
     const both = await render({ ...strict, tested: { ...tested, tier, architectures: ["x86_64", "aarch64"] } });

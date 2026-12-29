@@ -100,10 +100,11 @@ use smithay::{
 };
 
 use crate::{
+    check::PasswordSet,
     feed::{self, Level, LevelIs, SystemKey},
     greet::Who,
     launcher::{is_configured, tell_size},
-    leave::{Leave, Saved, Start},
+    leave::{Saved, Start},
     lock::{Sign, Stage},
     password::{Did, For},
     screens::ScreenId,
@@ -161,6 +162,8 @@ struct Told {
     /// started, its sleeps included: it needs no other line while that comes,
     /// nor when it is past.
     until: Option<u64>,
+    /// Beside a wrong password, and only there: how the one that counts was set.
+    password_set: Option<PasswordSet>,
     /// Where the account service knows of a change between people (between.rs).
     way: Option<Way>,
     /// What was started here, as `Leave::told` says it.
@@ -196,6 +199,9 @@ impl Told {
         });
         if let Some(way) = &self.way {
             (line["field"], line["others"], line["change"], line["why"]) = (json!(way.has_field), json!(way.has_others), json!(way.is_asked), json!(way.why));
+        }
+        if let Some(set) = &self.password_set {
+            line["password_set"] = json!(set);
         }
         if let Some(layouts) = &self.layouts {
             line["layouts"] = layouts.clone();
@@ -797,7 +803,7 @@ impl Comp {
     fn lock_program_may_ask(&mut self) -> Option<Press> {
         let is_seen = match self.asking.has_input() {
             true => self.asking_counts(),
-            false => self.between.takes_keys() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s)),
+            false => self.between.takes_keys() && !self.leave_is_sent() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s)),
         };
         self.lock_program.takes_press().filter(|_| is_seen)
     }
@@ -807,7 +813,7 @@ impl Comp {
     /// longer than that.
     pub fn lock_program_is_free(&self) -> bool {
         let is_lit = self.lock.is_shut() && !self.lock.rests() && !self.unused.rests();
-        is_lit && self.between.takes_keys() && !self.between.changes() && !self.check.runs()
+        is_lit && self.between.takes_keys() && !self.between.changes() && !self.check.runs() && !self.leave_is_sent()
     }
 
     /// Whether it has drawn the keyboard layouts that there are now: a place in another list is not one in this.
@@ -973,10 +979,10 @@ impl Comp {
         if stage == Stage::Open {
             // (Its picture is there as the next lock begins, which has the account's own.)
             let layout = self.layouts.own().name.clone();
-            // The layouts are for the locked screen's bar: a question has the account's own.
+            // (A question has its own: the picture of the locked screen begins with the account's.)
             let question = self.asking_told();
             let layouts = question.is_none().then(|| self.typing_at_lock()).flatten();
-            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, layouts, check: "ready", until: None, way: None, leave: None, join: None, keys, who: None, question };
+            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, layouts, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys, who: None, question };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -986,6 +992,7 @@ impl Comp {
             Some(Sign::Wait) => "wait",
             Some(Sign::Cannot) => "cannot",
         };
+        let password_set = self.check.password_set.clone().filter(|_| check == "wrong");
         let (layout, layouts) = (self.layouts.has().name.clone(), self.typing_at_lock());
         // As it opens the keys are the apps' already: it hears no more of them.
         let last = self.lock_program.line.as_ref().and_then(|l| l.told.as_ref());
@@ -1001,7 +1008,7 @@ impl Comp {
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, way, leave: self.leave.as_ref().map(Leave::told), join: self.join.told(), keys, who: self.greet_who(), question: None }
+        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, password_set, way, leave: self.leave.as_ref().map(|l| l.told(|user| self.check.greet.knows(user))), join: self.join.told(), keys, who: self.greet_who(), question: None }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -1082,9 +1089,12 @@ impl Comp {
         }
     }
 
-    /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
+    /// Another session comes to the front, or a sleep: what was begun on it counts no more after that. (But for a
+    /// restart that nobody can take back: leave_service.rs.)
     pub fn lock_program_forgets(&mut self) {
-        self.leave_over();
+        if !self.leave_is_sent() {
+            self.leave_over();
+        }
         self.join_forgets();
         self.lock_program.menu_closes();
         self.lock_program.bar_closes();
@@ -1263,8 +1273,9 @@ impl Comp {
         self.lock_program.bar_closes();
         // (One that wakes the lock has done so by now: `between_wakes`.)
         if button == BTN_LEFT {
+            self.leave_ends_late();
             let press = || Press { at: Some(Instant::now()), did: self.lock_program_returns(), question: self.leave_question(), is_button: true, has_opened: false };
-            let takes = if self.asking.has_input() { self.asking_counts() } else { self.between.takes_keys() };
+            let takes = if self.asking.has_input() { self.asking_counts() } else { self.between.takes_keys() && !self.leave_is_sent() };
             self.lock_program.press = takes.then(press);
         }
         self.lock_program_button(button, ButtonState::Pressed, time);
@@ -1318,9 +1329,13 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), way: None, leave: None, join: None, keys: 7, who: None, question: None };
+        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, who: None, question: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "moves": true, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90, "keys": 7});
         assert_eq!(told.line(3), is);
+        // How the password that counts was set goes on as the service said it.
+        let set = json!({"what": "password_by_administrator", "time": 1798459200, "by": {"name": "eve"}});
+        let told = Told { password_set: serde_json::from_value(set.clone()).unwrap(), ..told };
+        assert_eq!(told.line(3)["password_set"], set);
     }
 
     fn press(p: &mut LockProgram, sym: u32) -> bool {
@@ -1493,7 +1508,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, way: None, leave: None, join: None, keys: 0, who: None, question: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, who: None, question: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

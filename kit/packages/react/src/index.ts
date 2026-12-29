@@ -30,6 +30,7 @@ export { when, plural, TemplateError, type FieldRef, type Field, type Fields } f
 export { log, runtimeName, heapBytes, shellFeed, shellLock, isCommandLogo, subscribeCommandLogo, useIsCommandLogo, isWindowlessStart } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { mayConfirm } from "./mayConfirm.ts";
+export { useAccent } from "./accent.ts";
 export { useDisplayScale } from "./displayScale.ts";
 export { useIsMotionReduced } from "./motionReduced.ts";
 export { addFieldListener } from "./focusedField.ts";
