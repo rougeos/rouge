@@ -136,7 +136,7 @@ def run():
         photos, film = window(PHOTOS), window(FILM)
         # What should not come has no end to wait for.
         time.sleep(3)
-        check("disk.an-eject-from-before-says-nothing", up and not there("disk-surface"), {"up": up, "surface": d.node("disk-surface")})
+        check("disk.an-eject-from-before-says-nothing", up and not there("disk-question"), {"up": up, "dialog": d.node("disk-question")})
 
         disks.ends("busy")
         came = comes("disk-question")
@@ -150,14 +150,14 @@ def run():
         waiting = comes("disk-waiting")
         time.sleep(1.5)
         check("disk.quit-asks-that-app-alone", waiting and asked(photos) == 1 and asked(film) == 0 and not there("disk-question") and not disks.ejects,
-              {"waiting": waiting, "photos": asked(photos), "film": asked(film), "ejects": disks.ejects, "surface": d.node("disk-surface"), "confirm": d.node("disk-question-confirm")})
+              {"waiting": waiting, "photos": asked(photos), "film": asked(film), "ejects": disks.ejects, "dialog": there("disk-question")})
 
         disks.held_by()
         photos.close()
         ejected = bool(wait_for(lambda: disks.ejects, 8, 0.02))
         time.sleep(2.5)
-        check("disk.the-window-gone-it-is-ejected-once", ejected and disks.ejects == ["a"] and goes("disk-waiting") and not there("disk-surface"),
-              {"ejects": disks.ejects, "surface": d.node("disk-surface"), "waiting": d.node("disk-waiting")})
+        check("disk.the-window-gone-it-is-ejected-once", ejected and disks.ejects == ["a"] and goes("disk-waiting") and not there("disk-question"),
+              {"ejects": disks.ejects, "dialog": there("disk-question"), "waiting": there("disk-waiting")})
 
         disks.ejects.clear()
         disks.held_by(PHOTOS)
@@ -170,7 +170,7 @@ def run():
         disks.held_by()
         photos.close()
         time.sleep(3)
-        check("disk.cancel-ejects-nothing", came and waiting and gone and not disks.ejects and not there("disk-surface"),
+        check("disk.cancel-ejects-nothing", came and waiting and gone and not disks.ejects and not there("disk-question"),
               {"came": came, "waiting": waiting, "gone": gone, "ejects": disks.ejects})
 
         disks.held_by(PHOTOS)
