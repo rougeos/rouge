@@ -225,9 +225,9 @@ again in under a minute. The compositor's own `target` there is bounded the same
   starts itself, once per head (`gh workflow run kit.yml --ref <branch>`, `kit/tests/tools/ci
   macos|x86|all`); nothing is pushed to the branch while that run goes. (On 2026-12-23 sixteen jobs stood in line there, six of them first
   compiles that a free runner would have done at once.)
-- Never wait on the machine. If it cannot be reached (exit 3), if it says its disk is short, or
-  if your run is queued behind others for long, push and use the workflow instead, and say so in
-  your task's log.
+- Never wait on the machine. If it cannot be reached (exit 3), if it says its disk is short (it has
+  then cleaned what it may, see "Limits"), or if your run is queued behind others for long, push and
+  use the workflow instead, and say so in your task's log.
 - Pictures and anything on macOS stay elsewhere: the machine runs the Linux container only.
 - A cargo command there carries `--locked`, as the workflow's do. Without it cargo quietly
   repairs a `Cargo.lock` that a merge left short, the remote proof passes, and the workflow's
@@ -302,6 +302,21 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
     build reads them.
   - The image, about 3.4 GB, one at a time; each slot's worktree a few hundred MB with
     its `node_modules` (178 MB).
+
+  A start that finds less than 15 GB free cleans first (T2498), since no run could start to do it. It
+  removes what the bounds above allow, in every slot and in cargo's home; then, one at a time, the
+  largest leftover of any slot, until there is room. What goes is named in the start's answer.
+  - Nothing goes while a run or an image's set-up is up, or when docker does not answer. The start is then
+    refused as before, and the next one with nobody up cleans.
+  - Starts come one at a time, so that no run begins under a cleaning. One that has waited 5 minutes
+    for the others is refused.
+  - A target folder within its bound, npm's cache and the image are never removed for room. When that is
+    all there is, the start is refused and says what each slot's target and cargo's home hold.
+  - The check of it, `tests/ci/remote_disk_test.py`, runs the script on a copy of the folders, with
+    stand-ins for docker and the free disk.
+
+  On 2026-12-29, before this, the machine stood still with 13 GB free and 3 to 4 GB of leftovers in each
+  slot, all within the bounds, until two folders were removed by hand.
 
   Measured on 2026-12-22, before these bounds: kit used 62 GB. Each slot held 14 to 25 GB, most
   of it leftovers (12.5 GB in one slot, 60 and more entries under its `build/`, of which only

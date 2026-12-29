@@ -90,7 +90,7 @@ mkdir -p "$R/cargo" "$R/npm" "$R/locks" "$R/runs" "$R/bin"
 KR_SLOTS=2          # kit jobs at once; each has its own worktree and target folder (kit/docs/remote.md)
 KR_JOBS=6           # cargo's parallel jobs per kit job
 KR_MEM=6656m        # memory one job's container may use: the slots' sum is what the host has free
-KR_MIN_FREE_GB=15   # no run starts with less free disk
+KR_MIN_FREE_GB=15   # no run starts with less free disk; a start that finds less cleans first (T2498)
 KR_TARGET_MAX_GB=8  # a slot's target folder is emptied before a run when it has grown past this
 KR_INCREMENTAL_MAX_MB=800 # ... and the compiler's incremental caches in it, each, past this
 KR_SCRATCH_DAYS=3   # what runs left in a slot (its build/, ...) is removed before a run after this many days unwritten
@@ -213,7 +213,8 @@ done
 # (cargo output folders, renderer checkouts, pictures), and the framework's build/, its test
 # results and the compositor's target stay too, since a slot keeps its ignored files. An entry
 # where nothing was written for KR_SCRATCH_DAYS days goes; then, the least recently written first,
-# entries go while the rest holds more than KR_SCRATCH_MAX_GB.
+# entries go while the rest holds more than KR_SCRATCH_MAX_GB. The machine's side has the same rules
+# for a disk too full for a run (`clean`, T2498): change both.
 now=$(date +%s); kept=$(mktemp); gone=0 n=0
 drop() { # drop ENTRY KB WRITTEN WHY: removes it, naming it when it is 100 MB or more
   rm -rf "$1"; gone=$(( gone + $2 )); n=$(( n + 1 ))
@@ -319,9 +320,87 @@ emit() { # emit ID FROM: the log's lines after line FROM, then the end line
 
 check_id() { case "$1" in *[!0-9a-z-]*|'') echo "KR-ERROR bad run id"; exit 2 ;; esac; [ -d "$R/runs/$1" ] || { echo "KR-ERROR no run $1"; exit 2; }; }
 
-free_gb() { df -g "$root" | awk 'NR==2 {print $4}'; }
+free_kb() { df -k "$root" | awk 'NR==2 {print $4}'; }
+free_gb() { echo $(( $(free_kb) / 1048576 )); }
 
 slot() { echo "$root/build/worktrees/kit-remote-$1"; }
+
+# Room for a run (T2498). A run keeps its own slot within the bounds as it starts (job-ci.sh), but
+# none starts under KR_MIN_FREE_GB: on 2026-12-29, with 13 GB free and 3 to 4 GB of leftovers in each
+# slot, nothing could start and so nothing cleaned. A start that finds the disk short therefore cleans
+# first, when no run is up: what the bounds allow, in every slot, then the largest leftovers until
+# there is room. Starts come one at a time (`start` below), so no run begins under a cleaning.
+kb() { local k; k=$(du -sk "$1" 2>/dev/null | cut -f1); echo "${k:-0}"; }
+
+nobody_up() { # whether no run is up, waiting ones and an image's set-up counted; says why not
+  local up
+  up=$(docker ps --filter 'name=^kr-' --format '{{.Names}}' 2>/dev/null) \
+    || { echo "kit-remote: nothing cleaned from here on: docker does not answer, so a run may be up"; return 1; }
+  [ -z "$up" ] || { echo "kit-remote: nothing cleaned from here on: a run is up (" $up ")"; return 1; }
+}
+
+away() { # away FOLDER ENTRY KB WHY: removes ENTRY, a path inside FOLDER (a real path), and names it
+  local d before i
+  nobody_up || exit 0  # out of clean's own shell; asked each time, for a run an older tool started
+  d=$(dirname "$1/$2")
+  if [ "$(cd -P "$d" 2>/dev/null && pwd -P)" != "$d" ]; then  # a run's command can leave any link in its slot
+    echo "kit-remote: left ${1##*/}/$2: a link on the way to it leads elsewhere"; return 1
+  fi
+  before=$(free_kb)
+  rm -rf "$1/$2" 2>/dev/null
+  if [ -e "$1/$2" ]; then echo "kit-remote: ${1##*/}/$2 could not be removed whole"; return 1; fi
+  echo "kit-remote: removed ${1##*/}/$2 ($(( $3 / 1024 )) MB): $4"
+  # The free disk can follow late, and not at all for what a slot shares with another's clone.
+  for i in 1 2 3 4 5; do
+    [ $(( $(free_kb) - before )) -lt $(( $3 / 2 )) ] || break
+    sleep 1
+  done
+}
+
+clean() ( # makes room for a run, naming all that goes
+  now=$(date +%s) W=() E=() K=() T=()
+  nobody_up || exit 0
+  for s in $(seq 1 "$KR_SLOTS"); do
+    w=$(cd -P "$(slot "$s")" 2>/dev/null && pwd -P) || continue
+    k=$(kb "$w/kit/target")
+    [ "$k" -le $(( KR_TARGET_MAX_GB * 1048576 )) ] || away "$w" kit/target "$k" "over $KR_TARGET_MAX_GB GB; the slot's next build is cold"
+    for e in kit/target/debug/incremental desktop/compositor/target/debug/incremental; do
+      k=$(kb "$w/$e")
+      [ "$k" -le $(( KR_INCREMENTAL_MAX_MB * 1024 )) ] || away "$w" "$e" "$k" "over $KR_INCREMENTAL_MAX_MB MB"
+    done
+    first=${#E[@]} total=0
+    for p in "$w"/build/* "$w/kit/build" "$w/kit/tests/results" "$w/desktop/compositor/target"; do
+      [ -e "$p" ] || continue
+      e=${p#"$w"/} k=$(kb "$p") t=$(find "$p" -exec stat -f %m {} + 2>/dev/null | sort -n | tail -n 1)
+      [ -n "$t" ] || continue
+      if [ $(( now - t )) -gt $(( KR_SCRATCH_DAYS * 86400 )) ]; then away "$w" "$e" "$k" "over $KR_SCRATCH_DAYS days old"; continue; fi
+      W+=("$w") E+=("$e") K+=("$k") T+=("$t"); total=$(( total + k ))
+    done
+    for i in $(for (( i = first; i < ${#E[@]}; i++ )); do echo "${T[$i]} $i"; done | sort -n | cut -d' ' -f2); do
+      [ "$total" -gt $(( KR_SCRATCH_MAX_GB * 1048576 )) ] || break
+      away "${W[$i]}" "${E[$i]}" "${K[$i]}" "the slot's leftovers were over $KR_SCRATCH_MAX_GB GB"
+      total=$(( total - K[i] )); K[$i]=-1
+    done
+  done
+  c=$(cd -P "$R/cargo" && pwd -P) k=$(kb "$R/cargo")
+  if [ "$k" -gt $(( KR_CARGO_MAX_GB * 1048576 )) ]; then
+    for p in "$c"/git/checkouts/* "$c"/registry/src/*; do
+      [ ! -e "$p" ] || away "$c" "${p#"$c"/}" "$(kb "$p")" "cargo's home was over $KR_CARGO_MAX_GB GB; made again offline"
+    done
+  fi
+  for i in $(for (( i = 0; i < ${#E[@]}; i++ )); do [ "${K[$i]}" -lt 0 ] || echo "${K[$i]} $i"; done | sort -rn | cut -d' ' -f2); do
+    [ "$(free_gb)" -lt "$KR_MIN_FREE_GB" ] || break
+    away "${W[$i]}" "${E[$i]}" "${K[$i]}" "the largest leftover, and still no room for a run"
+  done
+)
+
+held() { # what a cleaning leaves, for whoever has to make room by hand
+  local s w
+  for s in $(seq 1 "$KR_SLOTS"); do
+    w=$(slot "$s"); [ ! -d "$w" ] || printf "slot %s's target %s MB, " "$s" "$(( $(kb "$w/kit/target") / 1024 ))"
+  done
+  echo "cargo's home $(( $(kb "$R/cargo") / 1024 )) MB"
+}
 
 build_image() { # build_image TAG: the workflow's container, set up once by its own script, kept as an image
   local tag=$1 c=kr-setup-$$
@@ -343,12 +422,25 @@ build_image() { # build_image TAG: the workflow's container, set up once by its 
 
 cmd=$1; shift
 case "$cmd" in
-start)
+start) # one start at a time (lockf(1) is the Mac's flock): none passes the disk's check while another cleans
+  lockf -k -t 300 "$R/locks/start.lock" bash -c "$BASH_EXECUTION_STRING" kit-remote "$root" start-alone "$@"
+  code=$?
+  [ "$code" != 75 ] || { echo "KR-ERROR other starts have held the machine for 5 minutes: ask again later"; exit 3; }
+  exit "$code"
+  ;;
+start-alone)
   id=$1 branch=$2 command=$3 proof=${4:-}
   case "$branch" in *[!A-Za-z0-9._/-]*|'') echo "KR-ERROR bad branch name"; exit 2 ;; esac
   find "$R/runs" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null
+  case "$(free_kb)" in ''|*[!0-9]*) echo "KR-ERROR the machine's free disk could not be read"; exit 3 ;; esac
   f=$(free_gb)
-  [ "$f" -ge "$KR_MIN_FREE_GB" ] || { echo "KR-ERROR only $f GB free on the machine (a run needs $KR_MIN_FREE_GB): use the workflow"; exit 3; }
+  if [ "$f" -lt "$KR_MIN_FREE_GB" ]; then
+    echo "kit-remote: only $f GB free on the machine (a run needs $KR_MIN_FREE_GB)"
+    clean
+    f=$(free_gb)
+    [ "$f" -ge "$KR_MIN_FREE_GB" ] || { echo "KR-ERROR only $f GB free on the machine (a run needs $KR_MIN_FREE_GB): use the workflow. Still there: $(held)"; exit 3; }
+    echo "kit-remote: $f GB free now"
+  fi
   git fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" || { echo "KR-ERROR cannot fetch $branch from origin"; exit 2; }
   sha=$(git rev-parse "refs/remotes/origin/$branch")
   mounts=()
@@ -449,7 +541,7 @@ list)
     use="$use, slot $s $(du -sk "$w" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}') GB (target $(du -sk "$w/kit/target" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}'))"
   done
   img=$(docker image ls kit-remote-env --format '{{.Size}}' 2>/dev/null | head -n 1)
-  echo "free disk: $(free_gb) GB (no run starts under $KR_MIN_FREE_GB)"
+  echo "free disk: $(free_gb) GB (no run starts under $KR_MIN_FREE_GB; a start cleans first, when no run is up)"
   echo "kit's use: $use, image ${img:-none}"
   ;;
 records) # one line a run made in the last $1 days, its fields between bars, from the runs' own files; changes nothing
@@ -555,6 +647,7 @@ def call(cfg, *args, once=False):
             out = c.stdout
             m = re.search(r"^KR-ERROR (.*)$", out, re.M)
             if m:
+                told(out)
                 sys.exit(f"remote: {m.group(1)}")
             return out, p.returncode
         if once:
@@ -574,6 +667,13 @@ def call(cfg, *args, once=False):
           + ". The machine is up: try again later; a run already started goes on and can be read then.",
           file=sys.stderr)
     sys.exit(BUSY)
+
+
+def told(out):
+    """Prints what the machine's side did on the way: its lines that begin with kit-remote."""
+    for line in out.splitlines():
+        if line.startswith("kit-remote:"):
+            print(line, file=sys.stderr)
 
 
 WINDOWS_MAX = 64  # the remote-access tool's windows a session, as it said when it refused (2026-12-22)
@@ -670,9 +770,7 @@ def start(cfg, branch, command, proof=False):
                      "on the machine; start it again")
         print(f"remote: run {rid} started for {branch} (its start's answer was lost; status found it)", file=sys.stderr)
         return rid
-    for line in out.splitlines():
-        if line.startswith("kit-remote:"):
-            print(line, file=sys.stderr)
+    told(out)
     m = re.search(r"^KR-STARTED (\S+) (\S+)", out, re.M)
     if not m:
         sys.exit("remote: the run did not start:\n" + out[-2000:])
