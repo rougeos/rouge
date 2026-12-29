@@ -679,13 +679,13 @@ const nameMenu = (label: string, appId: string, name: string, menus: readonly st
       <Screen
         state={{ label, app: { appId, title: "" }, battery: CASES.tasks.battery, menus, openMenu: { title: name, state: "ready" } }}
         wallpaper="dark"
-        height={180}
+        height={320}
         hasExtras={false}
         center="rest"
         playing="none"
       />
     </Page>
-  ), { group: GROUP, size: [SCREEN[0] + 48, 228], padding: 24, background: "sunken" });
+  ), { group: GROUP, size: [SCREEN[0] + 48, 420], padding: 24, background: "sunken" });
 
 const LONG_NAME = "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt";
 
