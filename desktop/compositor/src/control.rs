@@ -453,7 +453,7 @@ enum Request {
     TestFront { shift: bool },
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
-    TestUnits { entries: std::path::PathBuf, group: Option<String>, cgroups: Option<std::path::PathBuf> },
+    TestUnits { entries: std::path::PathBuf, group: Option<String>, starts: Option<std::path::PathBuf> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
@@ -1350,9 +1350,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.restore_in_front();
             json!({"ok": true})
         }
-        Request::TestUnits { entries, group, cgroups } => {
-            let cgroups = cgroups.unwrap_or_else(|| state.awake.places.cgroups.clone());
-            state.awake.places = crate::awake::Places { entries, group, cgroups };
+        Request::TestUnits { entries, group, starts } => {
+            let starts = starts.unwrap_or_else(|| state.awake.places.starts.clone());
+            state.awake.places = crate::awake::Places { entries, group, starts };
             json!({"ok": true})
         }
         Request::TestLookup { step } => {

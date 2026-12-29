@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T17:48Z
+updated: 2026-12-29T19:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2602
@@ -50,3 +50,13 @@ Lean: 1
 - 2026-12-29T17:45Z On the joint branch, with everything built: the dock's keys all pass on x86_64. On arm64 the dock lost the keyboard after a folder opened as a list, and three later checks fell with it.
   - On both, one check of an app that ends under another name does not see its mark (dock.a-crash-under-another-id, dock.no-window-under-another-id); it was green before the join. Both go back to the piece.
 - 2026-12-29T17:48Z Merged kit/joint-75. Repair pushed (4182c962f7): a folder shown as a list kept the focus on a removed element when the view was stored after its menu closed; the mark check now waits for the picture. Proving both in gh-52578705307 (arm64) and gh-52578721435 (x86_64).
+- 2026-12-29T19:06Z Both reds repaired on kit/t2613-dock-keys (c6bc753fc5).
+  - 1. Folder as a list: the view is stored after its menu closes; the press is then another element, and the keyboard stayed on the removed one. Code fix in dockItem.tsx. Forced order: green with it, red without (gh-52578705307, gh-52578721435).
+  - 2. Mark: never lost, only read before it was drawn (x86: seen 2 of 10 reads with the change, 0 of 10 without, mark there about 50 ms later; arm64: 0 both ways). The check now waits for it (red with no badge).
+  - Also: dock-keys.hides compared the whole screen with the bar's clock in it; now the dock's part (red with Escape broken, gh-52584450430).
+  - Five runs each green on arm64 and x86_64: dock gh-52579667258, gh-52579685622; dock-keys gh-52584475823, gh-52584498416.
+- 2026-12-29T19:06Z Both reds are repaired and in the seventy-fifth (c6bc753fc5), read by the coordinator.
+  - A real fault: a folder's view that is stored after its menu closed left the keyboard on an element that was gone. Seen red with a slow store, green with the repair.
+  - Two checks read the screen too early or too much of it. Each is still red with its fault.
+  - Five runs of each part on both processors are green.
+- 2026-12-29T19:28Z On main with the desktop's 75th build (cbceefe867). Left: the ring's place, by the owner's answer.

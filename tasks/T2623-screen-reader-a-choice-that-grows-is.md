@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T18:47Z
+updated: 2026-12-29T18:56Z
 parent: T2602
 ---
 
@@ -35,3 +35,5 @@ Both come from the framework's controls, so other apps have them too. The second
 - 2026-12-29T15:46Z Point 1 is read and in the seventy-fourth's joint branch (098ed30462). The coordinator made one repair: a long choice is compared in one pass, where it took the square of its length.
   - Point 2, a table's count from the folder before, is the reader's own order of work and goes with the base's repair of the reader (T2423).
 - 2026-12-29T18:47Z On main (6e252fc20d): a choice that grows or shrinks is said. Left: the count of a folder that is entered.
+- 2026-12-29T18:56Z Heard in the real Files app on the 74th build, arm64, by Apps (job 52590040513): Shift with an arrow gives one sentence, "Study added, 2 chosen".
+  - The count of a folder that is entered is still the one of the folder before, in six of six visits: the reader there does not have the base's repair (T2423). It is heard again on an image that has both.
