@@ -79,7 +79,8 @@ const LIMIT: Duration = Duration::from_secs(10);
 const WAITING: usize = 256;
 /// So many connections are noted, and so many strokes and modifiers of each.
 const CONNECTIONS: usize = 8;
-const STROKES: usize = 512;
+/// (Orca 50.3 asks for 464: libatspi sends each of its keys four times.)
+const STROKES: usize = 4096;
 /// So many calls wait behind the one that is checked.
 const CALLS: usize = 4;
 /// So many answers wait to be sent; the last half of the room is not for refusals.
