@@ -1283,6 +1283,28 @@ pub fn books_full(b: &Books) -> bool {
     b.total.saturating_sub(b.used).saturating_add(still) < b.reserve.saturating_add(4 << 20)
 }
 
+/// A folder with less room for its bookkeeping than this is given more, by
+/// the space manager's pass, before it runs out (task T2494). One writer of
+/// tiny files took 6 MiB of it a second, so this is two 5 s passes: one may
+/// be left to a request that waits.
+pub const BOOKS_LOW: u64 = 64 << 20;
+
+/// What the folder's file system has to grow by for `BOOKS_LOW` of room, in
+/// whole `STEP`s, and what a shrink may take and leave that room. (0, all)
+/// where the metadata chunks hold it as they are.
+pub fn books_want(b: &Books) -> (u64, u64) {
+    let short = BOOKS_LOW.saturating_add(b.reserve).saturating_sub(b.total.saturating_sub(b.used));
+    if short == 0 {
+        return (0, u64::MAX);
+    }
+    // What is to stay in no chunk: every copy, past the first MiB.
+    let wanted = short.saturating_mul(b.copies).saturating_add(1 << 20);
+    (wanted.saturating_sub(b.unallocated).div_ceil(STEP).saturating_mul(STEP), b.unallocated.saturating_sub(wanted))
+}
+
+/// `books_want` of a folder of which nothing is known.
+const BOOKS_FINE: (u64, u64) = (0, u64::MAX);
+
 /// `dir`'s file system; None if it cannot be read, or keeps data and
 /// metadata in the same chunks (then `statfs` counts both).
 pub fn books(dir: &File) -> Option<Books> {
@@ -2428,6 +2450,8 @@ struct Look {
     past: Vec<u64>,
     /// Not to be asked now for a shrink, for a growth.
     not_now: Vec<(bool, bool)>,
+    /// `books_want` of each.
+    books: Vec<(u64, u64)>,
 }
 
 /// What a folder that runs out gets.
@@ -2471,12 +2495,35 @@ impl Look {
     /// The ordinary moves (`pass_plan`); none where none is worth making.
     fn moves(&self) -> Vec<i64> {
         let (mut d, _) = pass_plan_measured(&self.floor, self.free as i64, &self.have, self.band);
-        for (d, not_now) in d.iter_mut().zip(&self.not_now) {
+        for (((d, not_now), books), h) in d.iter_mut().zip(&self.not_now).zip(&self.books).zip(&self.have) {
             if if *d < 0 { not_now.0 } else { not_now.1 } {
                 *d = 0;
             }
+            // A shrink takes what is in no chunk, which the bookkeeping of
+            // a folder near its end needs: it would grow and shrink by turns.
+            if *d < 0 && d.unsigned_abs() > books.1 {
+                let most = round_down(books.1);
+                *d = if most < self.band { 0 } else { -(most as i64) };
+            }
+            // One short of room for its bookkeeping (T2494) is one that runs
+            // out, whatever it reads as free: it grows by what that takes,
+            // under the band too.
+            if let Some((Some(h), true)) = *h {
+                if books.0 > 0 && !not_now.1 {
+                    *d = (*d).max(round_down(books.0.min(h.max.saturating_sub(h.size))) as i64);
+                }
+            }
         }
         self.worth(d)
+    }
+
+    /// The folders `d` grows, in the order they are grown in: those short of
+    /// room for their bookkeeping first, so that another's share does not take
+    /// what they need.
+    fn growing(&self, d: &[i64]) -> Vec<usize> {
+        let mut grow: Vec<usize> = (0..d.len()).filter(|i| d[*i] > 0).collect();
+        grow.sort_by_key(|i| self.books[*i].0 == 0);
+        grow
     }
 
     fn worth(&self, mut d: Vec<i64>) -> Vec<i64> {
@@ -3148,7 +3195,8 @@ fn rebalance_pass() -> Vec<String> {
             None => done.push(format!("{u}: busy or signed out, not shrunk")),
         }
     }
-    for (i, (u, id)) in open.iter().enumerate().filter(|(i, _)| d[*i] > 0) {
+    for i in now.growing(&d) {
+        let (u, id) = &open[i];
         if somebody_waits() {
             return done;
         }
@@ -3183,21 +3231,23 @@ fn look(open: &[(String, u64)], p: Res<(u64, u64)>) -> Option<Look> {
     let (psize, pfree) = p.ok()?;
     // Each folder keeps min_free, hold or not (G1); grows only from above the
     // reserve or the floor held (G2).
-    let mut l = Look { floor: Floor::now(psize), free: short_in_test(pfree), band: band(psize), have: Vec::new(), past: Vec::new(), not_now: Vec::new() };
+    let mut l = Look { floor: Floor::now(psize), free: short_in_test(pfree), band: band(psize), have: Vec::new(), past: Vec::new(), not_now: Vec::new(), books: Vec::new() };
     let low = l.low();
     for (u, id) in open {
         let read = with_folder(u, *id, |o| {
             let h = try_have_of(o).ok();
+            let want = books(&o.dir).map_or(BOOKS_FINE, |b| books_want(&b));
             let runs_out = h.filter(|h| h.free < low);
             let past = runs_out.and_then(|h| past_end(o, h.size).ok()).unwrap_or(0);
             let grows = !o.is_leaving() && !o.has_failed() && strays(u) == 0 && !o.put_off().holds(Instant::now(), l.free)
                 && (runs_out.is_none() || quiet(&o.dir).is_ok());
-            (h, past, (o.refused_lately(), !grows))
+            (h, past, (o.refused_lately(), !grows), want)
         });
-        let (h, past, not_now) = read.unwrap_or((None, 0, (false, false)));
+        let (h, past, not_now, want) = read.unwrap_or((None, 0, (false, false), BOOKS_FINE));
         l.have.push(h.map(|h| (Some(h), true)).or_else(|| fetch(u, *id).map(|_| (last_seen(u, *id), false))));
         l.past.push(past);
         l.not_now.push(not_now);
+        l.books.push(want);
     }
     Some(l)
 }
@@ -4900,6 +4950,8 @@ mod tests {
         /// What is set aside past the end of each.
         past: Vec<u64>,
         reads: Vec<Reads>,
+        /// The bookkeeping of those a test says it of.
+        books: Vec<Option<Books>>,
         /// Of a growth, the part in `n` that each file system keeps for itself
         /// and never shows as free; 0: none.
         keeps: Vec<u64>,
@@ -4933,7 +4985,7 @@ mod tests {
         fn new(left: u64, have: &[Have]) -> Shared {
             let n = have.len();
             Shared { left: left as i64, floor: Floor { reserve: KEPT, held: 0 }, have: have.to_vec(), past: vec![0; n], reads: vec![Reads::Now; n],
-                     keeps: vec![0; n], fails: vec![0; n], no_piece: vec![0; n], put_off: vec![PutOff::default(); n], besides: 0, band: G,
+                     books: vec![None; n], keeps: vec![0; n], fails: vec![0; n], no_piece: vec![0; n], put_off: vec![PutOff::default(); n], besides: 0, band: G,
                      now: Instant::now(), asked: 0, commits: 0 }
         }
 
@@ -4946,7 +4998,8 @@ mod tests {
                 Some(((*r != Reads::Never).then_some(*h), matches!(r, Reads::Now | Reads::CannotGrow)))
             });
             let not_now = self.put_off.iter().zip(&self.reads).map(|(p, r)| (false, *r == Reads::CannotGrow || p.holds(self.now, self.free())));
-            let mut l = Look { floor: self.floor, free: self.free(), band: self.band, have: have.collect(), past: self.past.clone(), not_now: not_now.collect() };
+            let mut l = Look { floor: self.floor, free: self.free(), band: self.band, have: have.collect(), past: self.past.clone(), not_now: not_now.collect(),
+                books: self.books.iter().map(|b| b.map_or(BOOKS_FINE, |b| books_want(&b))).collect() };
             for (p, h) in l.past.iter_mut().zip(&self.have) {
                 *p = if h.free < l.band.max(settings().min_free) { *p } else { 0 };
             }
@@ -4972,6 +5025,9 @@ mod tests {
             }
             self.past[i] -= by;
             self.put_off[i] = PutOff::default();
+            if let Some(b) = &mut self.books[i] {
+                b.unallocated += by;
+            }
             let kept = by.checked_div(self.keeps[i]).unwrap_or(0);
             let h = &mut self.have[i];
             (h.size, h.free) = (h.size + by, h.free + by - kept);
@@ -4983,6 +5039,9 @@ mod tests {
             let h = &mut self.have[i];
             let had = h.size + self.past[i];
             (h.size, h.free) = (h.size - by, h.free - by);
+            if let Some(b) = &mut self.books[i] {
+                b.unallocated = b.unallocated.saturating_sub(by);
+            }
             let now = had.min(punch_from(DATA_OFFSET + h.size) - DATA_OFFSET);
             self.left += (had - now) as i64;
             self.past[i] = now - h.size;
@@ -4998,7 +5057,7 @@ mod tests {
             for i in (0..d.len()).filter(|i| d[*i] < 0) {
                 self.shrink(i, d[i].unsigned_abs());
             }
-            for i in (0..d.len()).filter(|i| d[*i] > 0) {
+            for i in now.growing(&d) {
                 let by = growth(d[i], self.left.max(0) as u64);
                 if by >= PIECE {
                     self.grow(i, by);
@@ -5064,6 +5123,76 @@ mod tests {
         // The ordinary moves come first and stay as they were.
         // A shrink's punch leaves what is under 64 MiB, here 48.
         assert_eq!(given(0, &[h(30 * G, 20 * G), h(2 * G, 0)]), [-10 * 1024, 10 * 1024 - 48]);
+    }
+
+    /// A 4 GiB folder's figures (task T2494), with `room` left beside the
+    /// reserve and `unallocated` in no chunk.
+    fn books_with(room: u64, unallocated: u64) -> Books {
+        Books { unallocated, total: 262 * M, used: 262 * M - 6 * M - room, reserve: 6 * M, copies: 2 }
+    }
+
+    // Task T2494: a folder whose bookkeeping nears its end is one that runs
+    // out, whatever it reads as free, through the same rules.
+    #[test]
+    fn a_folder_short_of_bookkeeping_is_given_room() {
+        // What it wants: 64 MiB of room, kept twice and past the first MiB.
+        assert_eq!(books_want(&books_with(4 * M, M)), (128 * M, 0));
+        assert_eq!(books_want(&books_with(63 * M, M)), (64 * M, 0));
+        assert_eq!(books_want(&books_with(64 * M, M)), (0, u64::MAX));
+        assert_eq!(books_want(&books_with(4 * M, 200 * M)), (0, 79 * M));
+        let short = books_with(4 * M, M);
+        // Two that share what is there: neither reads as running out, and
+        // nothing is moved for them.
+        let have = [h(100 * G, 400 * M), h(100 * G, 400 * M)];
+        let two = |left: i64| {
+            let mut w = Shared::new(0, &have);
+            (w.left, w.band) = (left, 64 * M);
+            w
+        };
+        let mut w = two(100 * M as i64);
+        assert_eq!(w.pass(), [0, 0]);
+        // With one short, it gets what there is up to what it wants, the
+        // second in the list too.
+        for i in 0..2 {
+            let mut w = two(100 * M as i64);
+            w.books[i] = Some(short);
+            assert_eq!(w.pass()[i], 100 * M as i64);
+        }
+        // A full partition, a floor held for an update: nothing, and at rest.
+        for (left, held) in [(0, 0), (-(400 * M as i64), KEPT + 400 * M)] {
+            let mut w = two(left);
+            (w.books[0], w.floor.held) = (Some(short), held);
+            assert_eq!((w.pass(), w.passes(), w.commits), (vec![0, 0], 0, 0));
+        }
+        // A growth put off stays put off.
+        let mut w = two(100 * M as i64);
+        (w.books[0], w.no_piece[0]) = (Some(short), 1);
+        assert_eq!((w.pass(), w.pass(), w.asked), (vec![0, 0], vec![0, 0], 1));
+    }
+
+    // Its share does not take back what its bookkeeping needs, so it does not
+    // grow and shrink by turns, however much it reads as free; and another's
+    // share does not take the room before it.
+    #[test]
+    fn room_for_bookkeeping_is_not_taken_back_by_the_share() {
+        let mut w = Shared::new(0, &[h(100 * G, 20 * G), h(2 * G, 0)]);
+        w.books[0] = Some(books_with(4 * M, M));
+        assert_eq!(w.pass(), [0, 0]);
+        // Only what is beyond that room, in the band's steps or not at all.
+        let mut w = Shared::new(0, &[h(100 * G, 20 * G), h(100 * G, 0)]);
+        w.books[0] = Some(books_with(4 * M, 3 * G));
+        let d = w.pass();
+        assert!(d[0] < 0 && d[0].unsigned_abs() <= 3 * G - 121 * M, "{d:?}");
+        // The other, far under its share, is grown after it.
+        let mut w = Shared::new(200 * M, &[h(100 * G, G), h(100 * G, 20 * G)]);
+        w.books[1] = Some(books_with(4 * M, M));
+        assert_eq!(w.pass(), [72 * M as i64, 128 * M as i64]);
+        for left in [200 * M, G, 40 * G] {
+            let mut w = Shared::new(left, &[h(100 * G, 20 * G), h(100 * G, G)]);
+            w.books[0] = Some(books_with(4 * M, M));
+            w.passes();
+            assert_eq!(books_want(&w.books[0].unwrap()).0, 0, "{w:?}");
+        }
     }
 
     // What the ordinary rule would take back at the next pass is not given: the
@@ -5870,6 +5999,82 @@ mod root {
         assert_eq!(told(), statfs_says());
         assert!(std::fs::write(format!("{at}/again"), [7u8; 1500]).is_ok());
         sign_out("ty");
+    }
+
+    // Task T2494: a folder whose bookkeeping is full gets room through the
+    // pass, although it reads hundreds of MB free and its share moves
+    // nothing; new files can be made past where they were refused. With the
+    // partition full, the passes do nothing and it is told as 0.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_folder_full_of_tiny_files_is_given_room_before_others_read_short() {
+        let _torn = Torn(setup("tiny-room", "6G"));
+        for u in ["ty", "un"] {
+            let vk = create(u, 4 << 30);
+            sign_in(u, &vk).unwrap();
+        }
+        let at = |u: &str| format!("{}/{u}/user", folder::HOMES);
+        let free = |u: &str| statfs_path(&at(u)).unwrap().1;
+        let size = || size_of("ty");
+        let told = || match inside("ty", Duration::from_secs(5)).unwrap() {
+            Inside::Read { free, .. } => free,
+            other => panic!("{other:?}"),
+        };
+        // All of its device into data chunks, then every third piece away.
+        assert!(sh(&format!("cd {} && i=0; while fallocate -l 4M b$i 2>/dev/null; do i=$((i+1)); done; \
+                             j=0; while [ $j -lt $i ]; do rm -f b$j; j=$((j+3)); done; sync", at("ty"))));
+        // The other has about as much free, so the shares move nothing.
+        assert!(free("un") > free("ty"), "{} {}", free("un"), free("ty"));
+        assert!(sh(&format!("fallocate -l {} {}/b && sync", free("un") - free("ty"), at("un"))));
+        // Nothing left on the partition above what it keeps.
+        let fill = |above: u64| {
+            let (psize, pfree) = partition().unwrap();
+            let by = pfree.saturating_sub(Floor::now(psize).kept() + above);
+            assert!(sh(&format!("fallocate -l {by} {}/.fill && sync", folder::IMAGES)));
+        };
+        fill(4 * M);
+        rebalance();
+        let was = size();
+        let mut made = 0u32;
+        let more = |made: &mut u32, most: u32| loop {
+            if *made == most {
+                break None;
+            }
+            match std::fs::write(format!("{}/t{made}", at("ty")), [7u8; 1500]) {
+                Ok(()) => *made += 1,
+                Err(e) => break e.raw_os_error(),
+            }
+        };
+        assert_eq!(more(&mut made, u32::MAX), Some(libc::ENOSPC), "after {made} files");
+        sh("sync");
+        for _ in 0..3 {
+            let did = rebalance();
+            assert!(did.is_empty(), "with the partition full: {did:?}");
+        }
+        let raw = free("ty");
+        rouge_peer::log!("refused after {made} files: statfs {} MiB free, told {} MiB", raw >> 20, told() >> 20);
+        assert!(size() == was && raw > 256 * M, "{} {was} {raw}", size());
+        assert_eq!(told(), 0, "told as free with no new file possible");
+        // Room on the partition again, too little for the shares to move.
+        assert!(sh(&format!("rm {}/.fill && sync", folder::IMAGES)));
+        fill(96 * M);
+        let did = rebalance();
+        rouge_peer::log!("with 96 MiB to give: {did:?}");
+        assert!(size() >= was + 64 * M, "not grown: {did:?}");
+        assert_eq!(told(), free("ty"), "told with room for new files");
+        let refused_at = made;
+        assert_eq!(more(&mut made, refused_at + 10_000), None, "refused again after {made} files");
+        // What the two ioctls cost each pass and folder.
+        let d = File::open(at("ty")).unwrap();
+        let t0 = Instant::now();
+        for _ in 0..1000 {
+            assert!(books(&d).is_some());
+        }
+        rouge_peer::log!("books: {:?} a reading", t0.elapsed() / 1000);
+        drop(d);
+        for u in ["ty", "un"] {
+            sign_out(u);
+        }
     }
 
     // D155, the new Part C in miniature: the partition full (data and
