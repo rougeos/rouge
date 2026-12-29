@@ -1598,13 +1598,24 @@ mod user_unit {
     }
 }
 
+// Task T309: a socket with no peer recorded (not connected, or not a Unix
+// socket) has no user ID, though the kernel answers with "no user".
+#[test]
+fn a_socket_without_a_peer_has_no_user_id() {
+    use std::os::fd::AsFd;
+    let unconnected = std::os::unix::net::UnixDatagram::unbound().unwrap();
+    assert_eq!(crate::peer_uid(unconnected.as_fd()), None);
+    let network = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    assert_eq!(crate::peer_uid(network.as_fd()), None);
+}
+
 // Task T309: the one call that reads the user ID alone.
 #[test]
 fn the_user_id_alone_is_the_one_that_connected() {
     use std::os::fd::AsFd;
     let (a, _b) = UnixStream::pair().unwrap();
     // SAFETY: no arguments.
-    assert_eq!(crate::peer_uid(a.as_fd()), Some(unsafe { libc::geteuid() }));
+    assert_eq!(crate::peer_uid(a.as_fd()).map(crate::UncheckedUid::number), Some(unsafe { libc::geteuid() }));
     let no_socket = std::fs::File::open("/dev/null").unwrap();
     assert_eq!(crate::peer_uid(no_socket.as_fd()), None);
 }

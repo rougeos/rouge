@@ -198,9 +198,9 @@ What it **cannot** tell, and what you must therefore never build on:
 
 Test 8 of the crate's table below is that case; `SV4` in the skeleton's test shows it on a running image.
 
-**The user ID alone.** `rouge_peer::peer_uid` reads the number the socket has and judges nothing. It is not a caller check, and two places of the account service use it on purpose, neither of which the whole check can replace without changing who is let in (T309):
+**The user ID alone.** `rouge_peer::peer_uid` reads the number the socket has and judges nothing. It is not a caller check: what it gives is an `UncheckedUid`, which does not pass where a checked caller's user ID is asked, and a socket with no peer recorded gives none. Two places of the account service use it on purpose, neither of which the whole check can replace without changing who is let in (T309):
 
-- **The user database** (`/run/systemd/userdb/com.rougeos.Accounts`) answers every user, and its records hold nothing secret. Whatever looks up a user asks there: `nobody`, containers, and processes early in the start in a control group no rule knows, all of which the check refuses. The number only counts connections, per user.
+- **The user database** (`/run/systemd/userdb/com.rougeos.Accounts`) answers every user, and its records hold nothing secret. Whatever looks up a user asks there: `nobody`, a container's processes under a subordinate ID, and processes early in the start in a control group no rule knows, all of which the check refuses (a person's own rootless container that runs as the person, it takes). The number only counts connections, per user.
 - **`room`, on root's socket**, which only root can open. It asks for user ID 0 once more, so that a changed mode cannot open it to others. It does not ask where that root process runs: root can claim anything, and the check would refuse root in a group it does not know.
 
 Anything that answers by who calls uses `caller` or `serve`.

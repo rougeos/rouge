@@ -2443,7 +2443,7 @@ fn dispatch(req: &Value) -> R {
 /// (H4). The caller must not half-close its end (shutdown for writing): the
 /// service reads that as the end of the hold.
 fn op_room(stream: &UnixStream, req: &Value) -> Result<(space::Hold, Value), Value> {
-    root_alone(rouge_peer::peer_uid(stream.as_fd()))?;
+    root_alone(rouge_peer::peer_uid(stream.as_fd()).map(rouge_peer::UncheckedUid::number))?;
     let (bytes, want) = room_args(req)?;
     space::hold_room(bytes, want)
 }
@@ -2796,13 +2796,27 @@ pub(crate) mod tests {
         }
     }
 
+    // The request itself, not only the rule: who is not root hears so before
+    // anything of what was asked is read.
+    #[test]
+    fn room_says_who_may_before_it_reads_what_is_asked() {
+        // SAFETY: no arguments.
+        let me = unsafe { libc::geteuid() };
+        let (ours, _theirs) = match me {
+            0 => crate::util::as_user(1000, || UnixStream::pair().unwrap()),
+            _ => UnixStream::pair().unwrap(),
+        };
+        let said = op_room(&ours, &json!({"bytes": "all of it"})).map(|_| ()).unwrap_err().to_string();
+        assert!(said.contains("NotAllowed"), "{said}");
+    }
+
     #[test]
     #[ignore = "needs root (accounts-root.yml)"]
     fn room_takes_root_alone_by_the_real_socket() {
         // The socket's credentials are those of whoever made it.
         for uid in [0, 1000, 850, 65534] {
             let (ours, _theirs) = crate::util::as_user(uid, || UnixStream::pair().unwrap());
-            let read = rouge_peer::peer_uid(ours.as_fd());
+            let read = rouge_peer::peer_uid(ours.as_fd()).map(rouge_peer::UncheckedUid::number);
             assert_eq!(read, Some(uid));
             assert_eq!(root_alone(read).is_ok(), uid == 0, "{uid}");
         }
