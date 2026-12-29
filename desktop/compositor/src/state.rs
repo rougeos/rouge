@@ -2117,7 +2117,7 @@ impl Comp {
     }
 
     /// Whether the seat is not to see this key (reader.rs); the reader is told it then.
-    fn reader_takes_first(&mut self, code: smithay::input::keyboard::Keycode, pressed: bool, time: smithay::backend::input::InputTime, may_take: bool) -> bool {
+    fn reader_takes_first(&mut self, code: smithay::input::keyboard::Keycode, pressed: bool, time: smithay::backend::input::InputTime, may_hear: bool, may_take: bool) -> bool {
         let kb = self.seat.get_keyboard().unwrap();
         let (first, sym, modifiers) = kb.with_xkb_state(self, |context| {
             let key = smithay::input::keyboard::KeysymHandle::new(context.xkb(), code);
@@ -2126,7 +2126,7 @@ impl Comp {
         if !self.reader.takes_first(code.raw(), first, sym.raw(), modifiers, pressed, time.micros(), may_take) {
             return false;
         }
-        if may_take {
+        if may_hear {
             self.reader.says(code.raw(), pressed, sym, modifiers, true);
         }
         true
@@ -2164,7 +2164,9 @@ impl Comp {
         if !may_hear {
             self.reader.hushes();
         }
-        if !self.reader.is_idle() && self.reader_takes_first(code, pressed, time, may_hear) {
+        // (Not the press that only lights the screen, nor one of a window moved from the dock.)
+        let may_take = may_hear && !is_menu && !self.unused.only_lights && self.dock_move.is_none();
+        if !self.reader.is_idle() && self.reader_takes_first(code, pressed, time, may_hear, may_take) {
             return None;
         }
         let waiting_goes = if pressed { self.waiting_key_goes(code) } else { None };

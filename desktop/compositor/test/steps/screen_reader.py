@@ -8,8 +8,10 @@ alone); every other process is asked of the kernel, as in the image, and is in n
 Each of these is a fault that was put back and seen here: any process taken for one in the unit; unit files not
 looked at; any process of the unit taken for its main one; a main process that changes not heeded; a
 caller that goes not forgotten; keys told under the lock; a release told whose press was not; the
-reader's modifier shown to the seat; no second press; the interface served at the sign-in screen; calls not
-done in their order; no bound on the calls that wait; a change during a check not heeded."""
+reader's modifier shown to the seat; no second press; the interface served at the sign-in screen; more than
+one call of a caller waiting; no bound on the calls that wait; a change during a check not heeded; a caller
+watched for leaving only after its check, or every name watched; a unit at another path taken; the key that
+lights a dark screen taken."""
 
 import os
 import re
@@ -55,6 +57,8 @@ def bus_with(hc):
         def __init__(self, path):
             self.pids, self.replies, self.signals_seen, self.requested = {}, {}, [], []
             self.fragment, self.drop_ins, self.main, self.ours = UNIT_FILE, [], 0, None
+            # The unit's object, and in their order the rules that are set and dropped and the callers asked about.
+            self.unit_path, self.asked = UNIT_PATH, []
             # While `holding`, what a caller's check asks first is answered at `release`; `then_main`: the manager
             # says that the main process is another just before it answers with the one it was.
             self.holding, self.held, self.then_main = False, [], None
@@ -90,7 +94,11 @@ def bus_with(hc):
                     if first == MANAGER:
                         self.ours = conn
                     reply("u", struct.pack("<I", 1))
+                elif member in ("AddMatch", "RemoveMatch"):
+                    self.asked.append((member, first))
+                    reply()
                 elif member == "GetConnectionCredentials" and first in self.pids:
+                    self.asked.append((member, first))
                     if self.holding:
                         self.held.append(lambda reply=reply, first=first: self.credentials(reply, first))
                     else:
@@ -104,7 +112,7 @@ def bus_with(hc):
                         self.then_main = None
                     reply("v", b"\x01u\0\0" + struct.pack("<I", was))
                 elif member == "GetUnit":
-                    reply("o", string(b"", UNIT_PATH))
+                    reply("o", string(b"", self.unit_path))
                 elif member == "Get" and b"FragmentPath" in body:
                     reply("v", string(b"\x01s\0\0", self.fragment))
                 elif member == "Get" and b"DropInPaths" in body:
@@ -166,6 +174,9 @@ def bus_with(hc):
 
         def gone(self, name):
             del self.pids[name]
+            self.says_gone(name)
+
+        def says_gone(self, name):
             body = string(string(string(b"", name), name), "")
             self.message(4, [(1, "o", "/org/freedesktop/DBus"), (2, "s", "org.freedesktop.DBus"), (3, "s", "NameOwnerChanged"),
                              (7, "s", "org.freedesktop.DBus")], "sss", body, conn=self.ours)
@@ -241,6 +252,10 @@ def step(hc, renderer, target, work):
             error = asks("WatchKeyboard")
             say(error == denied, f"with {where} the reader is refused: {error}")
         bus.fragment, bus.drop_ins = UNIT_FILE, ["/usr/lib/systemd/user/service.d/a.conf"]
+        bus.unit_path = UNIT_PATH + "_2d"
+        error = asks("WatchKeyboard")
+        say(error == denied, f"a unit at another path than the one listened to is refused: {error}")
+        bus.unit_path = UNIT_PATH
 
         since = len(bus.signals_seen)
         error = asks("WatchKeyboard")
@@ -311,7 +326,23 @@ def step(hc, renderer, target, work):
         say(freed and app_got == press(H, A) and len(bus.signals_seen) == since,
             f"a reader that goes loses its grabs and its watch: {app_got}, {bus.signals_seen[since:]}")
 
+        def rules(member, name):
+            return [i for i, (m, rule) in enumerate(bus.asked) if m == member and "NameOwnerChanged" in rule and f"arg0='{name}'" in rule]
+
+        added, checked = rules("AddMatch", OTHER), bus.asked.index(("GetConnectionCredentials", OTHER))
+        every = [rule for m, rule in bus.asked if m == "AddMatch" and "NameOwnerChanged" in rule and "arg0=" not in rule]
+        dropped = hc.wait_for(lambda: rules("RemoveMatch", OTHER) and rules("RemoveMatch", READER), timeout=3)
+        say(added and added[0] < checked and not every and dropped,
+            f"a caller alone is watched for leaving, from before its check until it is refused or gone: {added}, {checked}, {every}, {bool(dropped)}")
+
         bus.pids[READER] = sleepers[0].pid
+        # It leaves between the watch and the answer about its process.
+        bus.holding = True
+        bus.send(READER, "GrabKeyboard")
+        hc.wait_for(lambda: bus.held)
+        bus.says_gone(READER)
+        bus.release()
+        say(hc.wait_for(lambda: typed(H) == press(H), timeout=3), "a caller that leaves while it is checked is seen as gone")
 
         def answers(serials):
             hc.wait_for(lambda: all(s in bus.replies for s in serials))
@@ -324,16 +355,22 @@ def step(hc, renderer, target, work):
         time.sleep(0.3)  # they have reached the compositor
         bus.release()
         done, app_got = answers(calls), typed(H)
-        say(done == [None] * 3 and app_got == press(H), f"a caller's calls are done in their order: {done}, {app_got}")
+        say(done == [None, None, denied] and app_got == [],
+            f"one call of a caller waits behind the checked one, in its order: {done}, {app_got}")
+        asks("UngrabKeyboard")
 
-        # One checked, four behind it: the other three are refused while the check waits.
+        # One checked, four of others behind it: the other three are refused while the check waits.
+        others = [f":1.5{i}" for i in range(1, 8)]
+        bus.pids.update({name: sleepers[0].pid for name in others})
         bus.holding = True
-        calls = [bus.send(READER, "WatchKeyboard") for _ in range(8)]
+        calls = [bus.send(name, "WatchKeyboard") for name in [READER] + others]
         hc.wait_for(lambda: sum(c in bus.replies for c in calls) >= 3, timeout=3)
         early = [bus.replies[c] for c in calls if c in bus.replies]
         bus.release()
         done = answers(calls)
         say(early == [denied] * 3 and done.count(None) == 5, f"calls past the few are refused at once: {early}, {done}")
+        for name in others:
+            bus.gone(name)
 
         bus.then_main = sleepers[2].pid
         error = asks("GrabKeyboard")
@@ -372,6 +409,24 @@ def step(hc, renderer, target, work):
         comps.append((comp, log))
         time.sleep(1.0)  # the person's session had the name well within this
         say(before == 1 and bus.requested.count(MANAGER) == 1, f"at the sign-in screen the name is not taken: {bus.requested}")
+
+        # A screen that is dark and not locked (no service checks passwords here): the press only lights it.
+        dim = os.path.join(rt, "dim")
+        os.mkdir(dim, 0o700)
+        with open(os.path.join(dim, "screen.json"), "w") as f:
+            f.write('{"lockAfter": 30}')
+        comp, ctl, _, log = hc.start(renderer, target, dim, "wayland-screen-reader-dim", {
+            **{k: v for k, v in env.items() if k != "ROUGE_COMPOSITOR_TEST_CHECK"},
+            "ROUGE_SHORTCUT_KEY_FOLDER": dim, "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS": "100"})
+        comps.append((comp, log))
+        hc.wait_for(lambda: bus.requested.count(MANAGER) == 2)
+        error = grabs([CAPS_SYM], [])
+        is_dark = hc.wait_for(lambda: hc.ask(ctl, {"cmd": "test_idle"})["screen"]["is_off"], 8)
+        since = len(bus.signals_seen)
+        key(CAPS)
+        time.sleep(0.3)
+        say(error is None and is_dark and len(bus.signals_seen) == since,
+            f"the press that lights a dark screen is not the reader's: {error}, {is_dark}, {bus.signals_seen[since:]}")
     finally:
         if app:
             app.close()

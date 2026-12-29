@@ -7,10 +7,11 @@
 //!   `rouge-screen-reader.service` and stands in it, and that unit's files are the image's. No bus
 //!   name says so. Everyone else gets one error, whatever the reason, and learns nothing of whether
 //!   a reader is on. A registration ends as the caller goes, as the unit's main process changes,
-//!   as the events for the reader are full, and with this service: its grabs and watches end at
-//!   once, and a held key of its own stays only so that its release is swallowed.
-//! - **Calls and the bus's signals are handled by one task**, in the order they came: one caller
-//!   is checked at a time, a few wait, the rest are refused.
+//!   as the events for the reader are full or the bus takes none, and with this service: its grabs
+//!   and watches end at once, and a held key of its own stays only so that its release is swallowed.
+//! - **Calls and the bus's signals are handled by one task**: one caller is checked at a time, a
+//!   few wait (one of each connection), the rest are refused. Only the names that are checked or let
+//!   in are watched for leaving. Nothing is waited for there: answers go out from a task of their own.
 //! - **Nobody gets a key** while the screen is locked or a question for an administrator stands
 //!   (`Comp::input_is_taken`); the grabs are in force again after it. At the sign-in screen and in
 //!   setup nothing is served at all (main.rs). A release is told only where its press was, so
@@ -19,9 +20,11 @@
 //!   a reader that watches. With Command held, or where the key switches the typing language, the
 //!   reader's modifiers and the lock keys are left alone; a lock key's grab counts only with no
 //!   modifier held.
-//! - **A grabbed key** goes to the reader and to no app. While a modifier of the reader's is held,
-//!   every other key that is not a modifier is grabbed; Shift, Control and the rest go on, so that
-//!   the reader is told that they are held.
+//! - **A grabbed key** goes to the reader and to no app, and is taken only once there is room to
+//!   tell it. While a modifier of the reader's is held, every other key is grabbed.
+//! - **Modifiers always go on to the seat**, also under GrabKeyboard, so that no app's idea of them
+//!   goes stale; the reader is told of them. The two exceptions are asked for by name: a reader's
+//!   modifier, and a lock's key among the grabbed strokes.
 //! - **A reader's modifier** is Caps Lock, Shift Lock, Insert or the keypad's, and nothing else: a
 //!   reader that named Super would take every shortcut. Its press never reaches the seat, so that
 //!   no lamp and no lock changes. Pressed and let go alone, and pressed again within the key repeat
@@ -79,6 +82,10 @@ const CONNECTIONS: usize = 8;
 const STROKES: usize = 512;
 /// So many calls wait behind the one that is checked.
 const CALLS: usize = 4;
+/// So many answers wait to be sent; the last half of the room is not for refusals.
+const ANSWERS: usize = 8;
+/// The bytes of a SetKeyGrabs at its bounds: two lengths, the modifiers, the strokes.
+const BODY: usize = 4 + 4 * MODIFIERS.len() + 4 + 8 * STROKES;
 const DOUBLE_US: u64 = crate::state::REPEAT_DELAY_MS as u64 * 1000;
 
 const MODIFIERS: [u32; 4] = [keysyms::KEY_Caps_Lock, keysyms::KEY_Shift_Lock, keysyms::KEY_Insert, keysyms::KEY_KP_Insert];
@@ -91,6 +98,8 @@ const COMMAND: u32 = 64;
 /// What one connection of the reader's asked for.
 #[derive(Default)]
 struct Client {
+    /// The number of the last call that was let in (`Noted`).
+    of: u64,
     grabs_all: bool,
     watches: bool,
     modifiers: Vec<u32>,
@@ -102,6 +111,10 @@ pub enum Change {
     GrabAll(bool),
     Watch(bool),
     Grabs(Vec<u32>, Vec<(u32, u32)>),
+    /// The number of the call whose change comes next.
+    Of(u64),
+    /// The bus took no event for the registration of this number.
+    Failed(u64),
     Gone,
     /// The unit's main process is another, or the service ended: everyone is forgotten.
     AllGone,
@@ -111,7 +124,8 @@ pub enum Change {
 pub struct Told(String, Change);
 
 struct Key {
-    to: Vec<String>,
+    /// Each with its registration's number.
+    to: Vec<(String, u64)>,
     body: (bool, u32, u32, u32, u16),
 }
 
@@ -128,6 +142,10 @@ struct Held {
 pub struct Reader {
     clients: HashMap<String, Client>,
     events: Option<mpsc::Sender<Key>>,
+    /// Room taken for what the press at hand says.
+    room: Option<mpsc::OwnedPermit<Key>>,
+    /// Told of each registration that ends, so that the service forgets it too.
+    ended: Option<mpsc::UnboundedSender<(String, u64)>>,
     held: HashMap<u32, Held>,
     /// The modifier that was last pressed and let go alone, and when it went up.
     tapped: Option<(u32, u64)>,
@@ -162,8 +180,20 @@ impl Reader {
     }
 
     /// Whether a key that the compositor has no use for is the reader's.
-    pub fn takes(&self, first: u32, sym: u32, modifiers: u32, is_modifier: bool) -> bool {
-        self.grabs_all() || !is_modifier && (self.held.values().any(|h| h.modifier.is_some()) || self.has_stroke([first, sym], modifiers))
+    pub fn takes(&mut self, first: u32, sym: u32, modifiers: u32, is_modifier: bool) -> bool {
+        !is_modifier
+            && (self.grabs_all() || self.held.values().any(|h| h.modifier.is_some()) || self.has_stroke([first, sym], modifiers))
+            && self.has_room()
+    }
+
+    /// Room for a press, before it is taken. Where there is none every registration ends, and
+    /// the press goes on as any key.
+    fn has_room(&mut self) -> bool {
+        self.room = self.events.clone().and_then(|events| events.try_reserve_owned().ok());
+        if self.room.is_none() {
+            self.ends(None);
+        }
+        self.room.is_some()
     }
 
     /// A key before the seat sees it: true where it is never to see it (a modifier of the reader's,
@@ -173,7 +203,7 @@ impl Reader {
     pub fn takes_first(&mut self, code: u32, first: u32, sym: u32, modifiers: u32, pressed: bool, time_us: u64, may_take: bool) -> bool {
         if !pressed {
             let Some(held) = self.held.remove(&code) else { return false };
-            self.tapped = (!held.is_used).then_some((code, time_us));
+            self.tapped = (may_take && !held.is_used).then_some((code, time_us));
             return true;
         }
         self.held.remove(&code);
@@ -185,9 +215,7 @@ impl Reader {
         }
         let modifier = Some(first).filter(|m| MODIFIERS.contains(m) && self.clients.values().any(|c| c.modifiers.contains(m)));
         // (A grab of a lock's key is one with no modifiers; the locks that are on are none.)
-        let is_lock = modifier.is_none()
-            && LOCKS.contains(&first)
-            && (self.grabs_all() || modifiers & !LOCKED == 0 && self.has_stroke([first, first], 0));
+        let is_lock = modifier.is_none() && LOCKS.contains(&first) && modifiers & !LOCKED == 0 && self.has_stroke([first, first], 0);
         if modifier.is_none() && !is_lock {
             return false;
         }
@@ -195,18 +223,25 @@ impl Reader {
         if modifier.is_some() && is_second && !self.grabs_all() {
             return false;
         }
-        self.held.insert(code, Held { modifier, is_used: is_lock });
+        if !self.has_room() {
+            return false;
+        }
+        // With another modifier held it is no lone tap.
+        let is_used = is_lock || modifiers & !LOCKED != 0 || self.held.values().any(|h| h.modifier.is_some());
+        self.held.insert(code, Held { modifier, is_used });
         true
     }
 
     /// Tells a key: to who watches, and, of a grabbed one, to who grabs. A release goes to who was
     /// told the press.
     pub fn says(&mut self, code: u32, pressed: bool, sym: Keysym, modifiers: u32, is_taken: bool) {
+        let room = self.room.take();
         let to: Vec<String> = if pressed {
             let to: Vec<String> = self
                 .clients
                 .iter()
-                .filter(|(_, c)| c.watches || is_taken && (c.grabs_all || !c.modifiers.is_empty() || !c.strokes.is_empty()))
+                // (Who grabs the keyboard is told of the modifiers, which it does not get.)
+                .filter(|(_, c)| c.watches || c.grabs_all && sym.is_modifier_key() || is_taken && (c.grabs_all || !c.modifiers.is_empty() || !c.strokes.is_empty()))
                 .map(|(name, _)| name.clone())
                 .collect();
             self.told.insert(code, to.clone());
@@ -219,25 +254,30 @@ impl Reader {
         }
         let unichar = sym.key_char().map_or(0, u32::from);
         let Ok(keycode) = u16::try_from(code) else { return };
+        let to = to.into_iter().filter_map(|name| self.clients.get(&name).map(|c| (name, c.of))).collect();
         let key = Key { to, body: (!pressed, modifiers, sym.raw(), unichar, keycode) };
         // Full: the reader does not take them. No key waits for it, and none is taken for it
         // until it asks again.
-        if self.events.as_ref().is_some_and(|events| events.try_send(key).is_err()) {
+        if let Some(room) = room {
+            room.send(key);
+        } else if self.events.as_ref().is_some_and(|events| events.try_send(key).is_err()) {
             self.ends(None);
         }
     }
 
     /// The registration of `name` is over, or of everyone.
     fn ends(&mut self, name: Option<&str>) {
+        let ended = self.ended.clone();
+        self.clients.retain(|n, c| {
+            let stays = name.is_some_and(|name| name != n.as_str());
+            if !stays && let Some(ended) = &ended {
+                _ = ended.send((n.clone(), c.of));
+            }
+            stays
+        });
         match name {
-            Some(name) => {
-                self.clients.remove(name);
-                self.told.values_mut().for_each(|to| to.retain(|t| t != name));
-            }
-            None => {
-                self.clients.clear();
-                self.told.clear();
-            }
+            Some(name) => self.told.values_mut().for_each(|to| to.retain(|t| t != name)),
+            None => self.told.clear(),
         }
         self.settles();
     }
@@ -257,6 +297,10 @@ impl Reader {
         match change {
             Change::Gone => self.ends(Some(&name)),
             Change::AllGone => self.ends(None),
+            Change::Of(of) => self.clients.entry(name).or_default().of = of,
+            // A late word of a registration that is over ends no newer one.
+            Change::Failed(of) if self.clients.get(&name).is_some_and(|c| c.of == of) => self.ends(Some(&name)),
+            Change::Failed(_) => {}
             Change::GrabAll(is_on) => self.clients.entry(name).or_default().grabs_all = is_on,
             Change::Watch(is_on) => self.clients.entry(name).or_default().watches = is_on,
             Change::Grabs(modifiers, strokes) => {
@@ -281,11 +325,13 @@ pub fn start(handle: &LoopHandle<'static, Comp>, reader: &mut Reader) -> Result<
     handle.insert_source(told, heard).map_err(|e| e.to_string())?;
     let (events, keys) = mpsc::channel(WAITING);
     reader.events = Some(events);
+    let (ended, ends) = mpsc::unbounded_channel();
+    reader.ended = Some(ended);
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     let serves = move || {
         // However the service ends, and also by a panic, the registrations end with it.
         let _last = Last(tell.clone());
-        if let Err(e) = runtime.block_on(serve(tell, keys)) {
+        if let Err(e) = runtime.block_on(serve(tell, keys, ends)) {
             tracing::warn!("no screen reader gets keys: {e}");
         }
     };
@@ -303,7 +349,9 @@ impl Drop for Last {
 /// Who was let in.
 #[derive(Default)]
 struct Noted {
-    names: HashSet<String>,
+    /// Each with the number of its last call that was let in.
+    names: HashMap<String, u64>,
+    calls: u64,
     /// The unit's main process as they were let in.
     main: Option<u32>,
 }
@@ -313,24 +361,33 @@ impl Noted {
     fn main_is(&mut self, now: u32) -> bool {
         let is_another = self.main.is_some_and(|was| was != now);
         if is_another {
-            *self = Self::default();
+            (self.names, self.main) = Default::default();
         }
         is_another
     }
 
-    /// Notes a caller of the main process `main`; false where there are enough.
-    fn lets_in(&mut self, name: &str, main: u32) -> bool {
-        if !self.names.contains(name) && self.names.len() >= CONNECTIONS {
-            return false;
+    /// Notes a call of the main process `main`: its number; None where there are enough names.
+    fn lets_in(&mut self, name: &str, main: u32) -> Option<u64> {
+        if !self.names.contains_key(name) && self.names.len() >= CONNECTIONS {
+            return None;
         }
         self.main = Some(main);
-        self.names.insert(name.into());
-        true
+        self.calls += 1;
+        self.names.insert(name.into(), self.calls);
+        Some(self.calls)
+    }
+
+    /// The compositor ended the registration of this number: forgotten here too, unless a later
+    /// call was let in meanwhile.
+    fn ended(&mut self, name: &str, of: u64) {
+        if self.names.get(name) == Some(&of) {
+            self.names.remove(name);
+        }
     }
 
     /// True where `name`, which left the bus, was let in.
     fn leaves(&mut self, name: &str) -> bool {
-        self.names.remove(name)
+        self.names.remove(name).is_some()
     }
 }
 
@@ -351,13 +408,28 @@ fn asked(call: &Message) -> Result<Change, &'static str> {
     if header.path().is_none_or(|p| p.as_str() != PATH) || header.interface().is_none_or(|i| i.as_str() != IFACE) {
         return Err(unknown);
     }
-    match header.member().map(|m| m.as_str()) {
-        Some("GrabKeyboard") => Ok(Change::GrabAll(true)),
-        Some("UngrabKeyboard") => Ok(Change::GrabAll(false)),
-        Some("WatchKeyboard") => Ok(Change::Watch(true)),
-        Some("UnwatchKeyboard") => Ok(Change::Watch(false)),
-        Some("SetKeyGrabs") => call.body().deserialize().ok().and_then(|(m, s)| grabs_of(m, s)).ok_or(DENIED),
-        _ => Err(unknown),
+    let body = call.body();
+    let change = match header.member().map(|m| m.as_str()) {
+        Some("GrabKeyboard") => Change::GrabAll(true),
+        Some("UngrabKeyboard") => Change::GrabAll(false),
+        Some("WatchKeyboard") => Change::Watch(true),
+        Some("UnwatchKeyboard") => Change::Watch(false),
+        // (Its size first: the lists are read only where they can be within the bounds.)
+        Some("SetKeyGrabs") => {
+            let lists = (body.len() <= BODY).then(|| body.deserialize().ok()).flatten();
+            return lists.and_then(|(m, s)| grabs_of(m, s)).ok_or(DENIED);
+        }
+        _ => return Err(unknown),
+    };
+    if body.len() == 0 { Ok(change) } else { Err(DENIED) }
+}
+
+type Answer = (Message, Option<&'static str>);
+
+/// A refusal is dropped where answers pile up; it is never waited for.
+fn refuses(answers: &mpsc::Sender<Answer>, call: Message, error: &'static str) {
+    if answers.capacity() > ANSWERS / 2 {
+        _ = answers.try_send((call, Some(error)));
     }
 }
 
@@ -377,25 +449,27 @@ struct Checking {
     call: Message,
     name: String,
     change: Change,
-    main: Pin<Box<dyn Future<Output = Option<u32>>>>,
+    /// The watch for its leaving, and the answer: the unit's main process.
+    check: Pin<Box<dyn Future<Output = (Option<MessageStream>, Option<u32>)>>>,
     mains: HashSet<u32>,
-    is_gone: bool,
 }
 
 enum Heard {
     Unit(Message),
-    Owner(Message),
+    Gone(String),
+    Ended(String, u64),
     Call(Message),
-    Checked(Option<u32>),
+    Checked((Option<MessageStream>, Option<u32>)),
 }
 
-async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>) -> zbus::Result<()> {
-    let bus = Connection::session().await?;
-    // All three before the name is taken, and so before anyone calls.
-    let rule = MatchRule::builder().msg_type(Type::MethodCall).build();
-    let mut calls = MessageStream::for_match_rule(rule, &bus, Some(64)).await?;
+/// What says that `name` left the bus.
+async fn leaving(bus: &Connection, name: &str) -> zbus::Result<MessageStream> {
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
-    let mut owners = MessageStream::for_match_rule(rule.arg(2, "")?.build(), &bus, Some(4096)).await?;
+    MessageStream::for_match_rule(rule.arg(0, name)?.arg(2, "")?.build(), bus, Some(4)).await
+}
+
+async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc::UnboundedReceiver<(String, u64)>) -> zbus::Result<()> {
+    let bus = Connection::session().await?;
     // The unit's main process: the manager says when it changes, once it is asked to.
     let manager = Some("org.freedesktop.systemd1.Manager");
     within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &()))
@@ -403,21 +477,36 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>) -> zbus::Resul
         .ok_or_else(|| zbus::Error::Failure("the service manager does not say what changes".into()))?;
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(SYSTEMD)?.interface("org.freedesktop.DBus.Properties")?.member("PropertiesChanged")?;
     let mut changes = MessageStream::for_match_rule(rule.path(UNIT_PATH)?.arg(0, SERVICE)?.build(), &bus, Some(4096)).await?;
+    // The calls, before the name is taken and so before anyone calls; and last, as the bus's
+    // socket is not read while this short queue is full. The loop below only takes from it.
+    let rule = MatchRule::builder().msg_type(Type::MethodCall).build();
+    let mut calls = MessageStream::for_match_rule(rule, &bus, Some(8)).await?;
     bus.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
-    let sends = bus.clone();
+    let (sends, failed) = (bus.clone(), tell.clone());
     tokio::spawn(async move {
         while let Some(key) = keys.recv().await {
-            for to in &key.to {
+            for (to, of) in key.to {
                 if let Err(e) = sends.emit_signal(Some(to.as_str()), PATH, IFACE, "KeyEvent", &key.body).await {
                     tracing::debug!("the reader is not told a key: {e}");
+                    _ = failed.send(Told(to, Change::Failed(of)));
                 }
             }
+        }
+    });
+    let (answers, mut answering) = mpsc::channel::<Answer>(ANSWERS);
+    let replies = bus.clone();
+    tokio::spawn(async move {
+        while let Some((call, error)) = answering.recv().await {
+            answer(&replies, &call, error).await;
         }
     });
     let mut noted = Noted::default();
     let mut waiting: VecDeque<(Message, Change)> = VecDeque::new();
     let mut checking: Option<Checking> = None;
+    // The names that were let in, each with what says that it left.
+    let mut watched: HashMap<String, MessageStream> = HashMap::new();
     loop {
+        watched.retain(|name, _| noted.names.contains_key(name));
         // Many signals at once must not hold back what the reader is told.
         tokio::task::yield_now().await;
         if checking.is_none()
@@ -426,24 +515,34 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>) -> zbus::Resul
             // (No sender: no name to check, and it is refused.)
             let name = call.header().sender().map(ToString::to_string).unwrap_or_default();
             let (bus, caller) = (bus.clone(), name.clone());
-            let main = Box::pin(async move { is_the_reader(&bus, &caller).await });
-            checking = Some(Checking { call, name, change, main, mains: HashSet::new(), is_gone: false });
+            let check = Box::pin(async move {
+                // Watched before it is checked: one that leaves from here on is heard of.
+                let left = within(leaving(&bus, &caller)).await;
+                let main = if left.is_some() { is_the_reader(&bus, &caller).await } else { None };
+                (left, main)
+            });
+            checking = Some(Checking { call, name, change, check, mains: HashSet::new() });
         }
         // The signals first: what the bus said before an answer of the check is heard before it.
         let next = poll_fn(|cx| {
             if let Poll::Ready(said) = Pin::new(&mut changes).poll_next(cx) {
                 return Poll::Ready(said.map(|m| m.map(Heard::Unit)));
             }
-            if let Poll::Ready(said) = Pin::new(&mut owners).poll_next(cx) {
-                return Poll::Ready(said.map(|m| m.map(Heard::Owner)));
+            for (name, left) in &mut watched {
+                if let Poll::Ready(said) = Pin::new(left).poll_next(cx) {
+                    return Poll::Ready(said.map(|m| m.map(|_| Heard::Gone(name.clone()))));
+                }
             }
-            if let Poll::Ready(said) = Pin::new(&mut calls).poll_next(cx) {
-                return Poll::Ready(said.map(|m| m.map(Heard::Call)));
+            if let Poll::Ready(Some((name, of))) = ends.poll_recv(cx) {
+                return Poll::Ready(Some(Ok(Heard::Ended(name, of))));
             }
-            match &mut checking {
-                Some(checking) => checking.main.as_mut().poll(cx).map(|main| Some(Ok(Heard::Checked(main)))),
-                None => Poll::Pending,
+            // The check's answer before new calls, however many of those there are.
+            if let Some(checking) = &mut checking
+                && let Poll::Ready(answered) = checking.check.as_mut().poll(cx)
+            {
+                return Poll::Ready(Some(Ok(Heard::Checked(answered))));
             }
+            Pin::new(&mut calls).poll_next(cx).map(|said| said.map(|m| m.map(Heard::Call)))
         });
         let Some(heard) = next.await else { break };
         // (An error is the socket's, and its stream ends next.)
@@ -466,31 +565,38 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>) -> zbus::Resul
                     _ = tell.send(Told(String::new(), Change::AllGone));
                 }
             }
-            Heard::Owner(message) => {
-                let Ok((name, _, _)) = message.body().deserialize::<(String, String, String)>() else { continue };
-                if let Some(checking) = &mut checking {
-                    checking.is_gone |= checking.name == name;
-                }
+            Heard::Gone(name) => {
+                watched.remove(&name);
                 if noted.leaves(&name) {
                     _ = tell.send(Told(name, Change::Gone));
                 }
             }
+            Heard::Ended(name, of) => noted.ended(&name, of),
             Heard::Call(call) => match asked(&call) {
-                Ok(change) if waiting.len() < CALLS => waiting.push_back((call, change)),
-                Ok(_) => answer(&bus, &call, Some(DENIED)).await,
-                Err(error) => answer(&bus, &call, Some(error)).await,
+                Ok(change) if waiting.len() < CALLS && !waiting.iter().any(|(c, _)| c.header().sender() == call.header().sender()) => {
+                    waiting.push_back((call, change));
+                }
+                Ok(_) => refuses(&answers, call, DENIED),
+                Err(error) => refuses(&answers, call, error),
             },
-            Heard::Checked(main) => {
-                let Some(Checking { call, name, change, mains, is_gone, .. }) = checking.take() else { continue };
-                // Still there, and of the process that was checked.
-                let main = main.filter(|main| !is_gone && mains.iter().all(|now| now == main));
-                let is_in = main.is_some_and(|main| {
+            Heard::Checked((left, main)) => {
+                let Some(Checking { call, name, change, mains, .. }) = checking.take() else { continue };
+                // Of the process that was checked.
+                let main = main.filter(|main| mains.iter().all(|now| now == main));
+                let of = main.and_then(|main| {
                     if noted.main_is(main) {
                         _ = tell.send(Told(String::new(), Change::AllGone));
                     }
-                    noted.lets_in(&name, main) && tell.send(Told(name, change)).is_ok()
+                    noted.lets_in(&name, main)
                 });
-                answer(&bus, &call, (!is_in).then_some(DENIED)).await;
+                let is_in = of.is_some_and(|of| tell.send(Told(name.clone(), Change::Of(of))).and_then(|()| tell.send(Told(name.clone(), change))).is_ok());
+                match left.filter(|_| is_in) {
+                    Some(left) => {
+                        watched.insert(name, left);
+                        _ = answers.try_send((call, None));
+                    }
+                    None => refuses(&answers, call, DENIED),
+                }
             }
         }
     }
@@ -545,6 +651,10 @@ async fn the_images_unit(bus: &Connection) -> Option<u32> {
     let manager = "org.freedesktop.systemd1.Manager";
     let unit = within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", Some(manager), "GetUnit", &UNIT)).await?;
     let unit: OwnedObjectPath = unit.body().deserialize().ok()?;
+    // The path whose changes are listened to.
+    if unit.as_str() != UNIT_PATH {
+        return None;
+    }
     let property = async |of: &str, property: &str| {
         let answer = within(bus.call_method(Some(SYSTEMD), &unit, Some("org.freedesktop.DBus.Properties"), "Get", &(of, property))).await?;
         answer.body().deserialize::<OwnedValue>().ok()
@@ -618,8 +728,8 @@ mod tests {
         assert!(grabs_of(vec![], vec![(0, 0)]).is_none());
         assert!(matches!(grabs_of(vec![keysyms::KEY_Super_L, CAPS], vec![(A, 0); STROKES]), Some(Change::Grabs(m, _)) if m == [CAPS]));
         let mut noted = Noted::default();
-        assert!((0..CONNECTIONS).all(|i| noted.lets_in(&i.to_string(), 7)));
-        assert!(!noted.lets_in("more", 7) && noted.lets_in("0", 7), "connections are not bounded");
+        assert!((0..CONNECTIONS).all(|i| noted.lets_in(&i.to_string(), 7).is_some()));
+        assert!(noted.lets_in("more", 7).is_none() && noted.lets_in("0", 7).is_some(), "connections are not bounded");
         assert!(!noted.leaves("more"), "one that was not let in is reported");
         assert!(noted.leaves("0"));
     }
@@ -634,6 +744,98 @@ mod tests {
         assert!(down(&mut r, 2, CAPS, LOCKED) && up(&mut r, 2));
         // Shift, Control and Alt held: the reader's modifier stays its own.
         assert!(down(&mut r, 1, INSERT, 1 | 4 | 8));
+    }
+
+    #[test]
+    fn a_press_without_room_goes_on() {
+        for grabbed in [false, true] {
+            let (mut r, _keys) = reader(1);
+            r.told_of(Told(":1".into(), Change::GrabAll(true)));
+            r.says(9, true, Keysym::new(A), 0, true);
+            let is_taken = if grabbed { r.takes(A, A, 0, false) } else { down(&mut r, 1, INSERT, 0) };
+            assert!(!is_taken && r.clients.is_empty(), "a key is taken that cannot be told");
+        }
+    }
+
+    #[test]
+    fn a_late_failure_ends_no_newer_registration() {
+        let (mut r, _keys) = reader(8);
+        r.told_of(Told(":1".into(), Change::Of(2)));
+        r.told_of(Told(":1".into(), Change::Failed(1)));
+        assert!(!r.clients.is_empty(), "an old failure ends a new registration");
+        r.told_of(Told(":1".into(), Change::Failed(2)));
+        assert!(r.clients.is_empty(), "a reader that gets nothing keeps its grabs");
+    }
+
+    #[test]
+    fn what_the_compositor_ends_the_service_forgets() {
+        let (mut r, _keys) = reader(1);
+        let (ended, mut ends) = mpsc::unbounded_channel();
+        r.ended = Some(ended);
+        let mut noted = Noted::default();
+        let of = noted.lets_in(":1", 7).unwrap();
+        r.told_of(Told(":1".into(), Change::Of(of)));
+        r.says(1, true, Keysym::new(A), 0, true);
+        r.says(9, true, Keysym::new(A), 0, true);
+        let (name, ended) = ends.try_recv().expect("the service is not told");
+        let later = noted.lets_in(":1", 7).unwrap();
+        noted.ended(&name, ended);
+        assert!(noted.leaves(":1"), "a later call is forgotten with the former");
+        noted.lets_in(":1", 7).filter(|n| *n > later).expect("no newer number");
+        noted.ended(":1", noted.calls);
+        assert!(!noted.leaves(":1"), "what the compositor ended is still noted");
+    }
+
+    #[test]
+    fn modifiers_go_on_under_a_grab_of_all() {
+        let (mut r, mut keys) = reader(8);
+        r.told_of(Told(":1".into(), Change::GrabAll(true)));
+        for sym in [keysyms::KEY_Shift_L, keysyms::KEY_Control_L, keysyms::KEY_Num_Lock, CAPS] {
+            r.told_of(Told(":1".into(), Change::Grabs(vec![], vec![])));
+            assert!(!down(&mut r, 1, sym, 0) && !r.takes(sym, sym, 0, true), "a modifier is taken: {sym:#x}");
+        }
+        r.says(2, true, Keysym::new(keysyms::KEY_Shift_L), 0, false);
+        assert!(keys.try_recv().is_ok(), "who grabs all is not told of a modifier");
+    }
+
+    #[test]
+    fn no_tap_is_noted_where_it_may_not_count() {
+        let (mut r, _keys) = reader(8);
+        // Let go while keys may not be taken.
+        assert!(down(&mut r, 1, INSERT, 0) && r.takes_first(1, 0, 0, 0, false, 0, false));
+        assert!(down(&mut r, 1, INSERT, 0), "a tap of then counts");
+        // Pressed with Shift held, and with the reader's other modifier held.
+        assert!(up(&mut r, 1) && down(&mut r, 2, CAPS, 1) && up(&mut r, 2));
+        assert!(down(&mut r, 2, CAPS, 0), "a tap with Shift counts");
+        assert!(down(&mut r, 1, INSERT, 0) && up(&mut r, 1));
+        assert!(down(&mut r, 1, INSERT, 0), "a tap beside another of the reader's counts");
+        assert!(!r.takes_first(3, INSERT, INSERT, 0, true, 0, false), "a key is taken that may not be");
+    }
+
+    fn call(member: &str, body: Option<(Vec<u32>, Vec<(u32, u32)>)>) -> Message {
+        let call = Message::method_call(PATH, member).unwrap().interface(IFACE).unwrap();
+        match body {
+            Some(body) => call.build(&body),
+            None => call.build(&()),
+        }
+        .unwrap()
+    }
+
+    #[test]
+    fn a_body_past_its_bounds_is_not_read() {
+        assert!(asked(&call("SetKeyGrabs", Some((MODIFIERS.to_vec(), vec![(A, 0); STROKES])))).is_ok());
+        assert_eq!(call("SetKeyGrabs", Some((MODIFIERS.to_vec(), vec![(A, 0); STROKES]))).body().len(), BODY);
+        assert!(asked(&call("GrabKeyboard", None)).is_ok());
+        assert!(asked(&call("GrabKeyboard", Some((vec![], vec![])))).is_err(), "a body where none belongs");
+    }
+
+    #[test]
+    fn refusals_leave_room_and_are_never_waited_for() {
+        let (answers, _unread) = mpsc::channel(ANSWERS);
+        for _ in 0..ANSWERS * 3 {
+            refuses(&answers, call("GrabKeyboard", None), DENIED);
+        }
+        assert_eq!(answers.capacity(), ANSWERS / 2);
     }
 
     #[test]
