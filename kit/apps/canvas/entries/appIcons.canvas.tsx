@@ -65,7 +65,7 @@ const FAKES = [
   fake(useLauncherApps, () => ({ apps: APPS.map(name => ({ id: idOf(name), name, icon: approvedIconFile(name) })), failed: undefined, start: nothing })),
   fake(useAppCommands, () => ({ front: undefined, desktopCommands: [], run: nothing })),
   fake(useIconsAhead, nothing),
-  fake(useDockApps, () => ({ apps: DOCK_APPS, minimized: [], onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
+  fake(useDockApps, () => ({ apps: DOCK_APPS, minimized: [], movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
   fake(useDockFolders, () => ({ folders: [], onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
   fake(useQuestionIcon, id => ({ icon: ICONS.get(id) })),
 ];

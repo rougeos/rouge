@@ -77,7 +77,6 @@ use smithay::{
 use zbus::{Connection, MatchRule, Message, MessageStream, export::futures_core::Stream, message::Type, zvariant::OwnedValue};
 
 use crate::state::Comp;
-use crate::test_hooks::{self, Hook};
 
 /// How long the bus and the service have for an answer.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -111,7 +110,7 @@ const PERSON_UNUSED: &str = "the person's keyboard layout cannot be used: the co
 const NOT_TAKEN: &str = "a keymap is not taken: the keyboard's layout stays";
 
 /// A layout by its names: its code ("ch"), and the variant ("fr"), if it is one.
-#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 pub struct Names {
     pub layout: String,
     #[serde(default)]
@@ -120,7 +119,7 @@ pub struct Names {
 
 /// The keymap of one, what the keyboard's data calls it ("French (Switzerland)"), and the group that is typed
 /// with. The menu bar finds the translation by this name, so it is told as it is here, in English.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keymap {
     pub names: Names,
     pub name: String,
@@ -142,7 +141,7 @@ pub struct Layouts {
     has: Keymap,
     said: Vec<&'static str>,
     /// The check's: while this file is there, the seat takes no keymap.
-    refuse: Option<PathBuf>,
+    pub refuse: Option<PathBuf>,
 }
 
 impl Layouts {
@@ -153,9 +152,9 @@ impl Layouts {
         }
     }
 
-    /// What the keyboard's data calls the one that is typed with now.
-    pub fn name(&self) -> &str {
-        &self.has.name
+    /// The one that is typed with now.
+    pub fn has(&self) -> &Keymap {
+        &self.has
     }
 
     /// The account's own, or the computer's where it has none.
@@ -243,7 +242,6 @@ pub fn begins(state: &mut Comp) {
 
 /// `folder`: instead of the base system's (the check's).
 pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
-    state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).filter(|_| state.test_input).map(PathBuf::from);
     if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
         tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
     }
@@ -539,12 +537,11 @@ impl Comp {
         self.typing_list_settles();
     }
 
-    /// That one of the person's list holds from now, or the account's own again.
+    /// That one of the person's list holds from now, or the account's own again. (Also the same as before: the seat
+    /// may not have taken it.)
     pub fn layout_is(&mut self, listed: Option<Arc<Keymap>>) {
-        if listed != self.layouts.listed {
-            self.layouts.listed = listed;
-            self.keymap_take();
-        }
+        self.layouts.listed = listed;
+        self.keymap_take();
     }
 
     /// The seat types with what holds now. Every client is sent its keymap, and what

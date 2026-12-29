@@ -650,9 +650,13 @@ pub(crate) fn show(app: &rune::AppHandle<Host>) {
     }
 }
 
+/// What a token has in the place of an app's name where the press may open no window: no app can have
+/// this name. Our compositor then leaves the keyboard where it is (docs/activation.md there).
+const CAN_OPEN_NOTHING: &str = "can-open-nothing";
+
 /// Answers with one `activationtoken` (kit-core's protocol.rs), by [`ask_token`].
-pub(crate) fn give_token(req: u64) {
-    ask_token(None, move |token| crate::emit(Event::ActivationToken { req, environment: kit_core::launch::token_environment(token.as_deref()) }));
+pub(crate) fn give_token(req: u64, can_open_nothing: bool) {
+    ask_token(can_open_nothing.then_some(CAN_OPEN_NOTHING), move |token| crate::emit(Event::ActivationToken { req, environment: kit_core::launch::token_environment(token.as_deref()) }));
 }
 
 /// Asks the compositor for a token for a program the app starts now, for the person's last press or

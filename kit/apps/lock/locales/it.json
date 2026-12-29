@@ -105,7 +105,7 @@
       "source": "Restart",
       "where": [
         "src/lockLeave.tsx:106",
-        "src/lockStatus.tsx:135"
+        "src/lockStatus.tsx:148"
       ],
       "state": "draft",
       "translation": "Riavvia"
@@ -114,7 +114,7 @@
       "source": "Shut Down",
       "where": [
         "src/lockLeave.tsx:106",
-        "src/lockStatus.tsx:136"
+        "src/lockStatus.tsx:149"
       ],
       "state": "draft",
       "translation": "Spegni"
@@ -481,7 +481,7 @@
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [
-        "src/lockStatus.tsx:32"
+        "src/lockStatus.tsx:34"
       ],
       "state": "draft",
       "translation": "Batteria {$level}%, in carica"
@@ -489,7 +489,7 @@
     "P9EkMFNh": {
       "source": "Battery {$level}%, on power",
       "where": [
-        "src/lockStatus.tsx:33"
+        "src/lockStatus.tsx:35"
       ],
       "state": "draft",
       "translation": "Batteria {$level}%, collegata"
@@ -497,7 +497,7 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/lockStatus.tsx:34"
+        "src/lockStatus.tsx:36"
       ],
       "state": "draft",
       "translation": "Batteria {$level}%"
@@ -505,7 +505,7 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/lockStatus.tsx:36"
+        "src/lockStatus.tsx:38"
       ],
       "state": "draft",
       "translation": "{$level}%"
@@ -513,7 +513,7 @@
     "cM6BAoIE": {
       "source": "{$name} (No Password)",
       "where": [
-        "src/lockStatus.tsx:44"
+        "src/lockStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "{$name} (senza password)"
@@ -521,7 +521,7 @@
     "wb3v6BP7": {
       "source": "Looking for Networks…",
       "where": [
-        "src/lockStatus.tsx:45"
+        "src/lockStatus.tsx:47"
       ],
       "state": "draft",
       "translation": "Ricerca di reti…"
@@ -529,7 +529,7 @@
     "NtLnGEYq": {
       "source": "Network Status Not Available",
       "where": [
-        "src/lockStatus.tsx:46"
+        "src/lockStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Stato della rete non disponibile"
@@ -537,7 +537,7 @@
     "rdIJQoTR": {
       "source": "No Known Networks",
       "where": [
-        "src/lockStatus.tsx:46"
+        "src/lockStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Nessuna rete conosciuta"
@@ -545,7 +545,7 @@
     "gWnCL-T-": {
       "source": "Wi-Fi: Connecting…",
       "where": [
-        "src/lockStatus.tsx:57"
+        "src/lockStatus.tsx:59"
       ],
       "state": "draft",
       "translation": "Wi-Fi: connessione…"
@@ -553,7 +553,7 @@
     "xrb3FG7l": {
       "source": "Ethernet: Connected",
       "where": [
-        "src/lockStatus.tsx:58"
+        "src/lockStatus.tsx:60"
       ],
       "state": "draft",
       "translation": "Ethernet: connesso"
@@ -561,7 +561,7 @@
     "eTvNmg3k": {
       "source": "Wi-Fi: Connected",
       "where": [
-        "src/lockStatus.tsx:59"
+        "src/lockStatus.tsx:61"
       ],
       "state": "draft",
       "translation": "Wi-Fi: connesso"
@@ -569,7 +569,7 @@
     "eGHsyvTn": {
       "source": "Wi-Fi: Off",
       "where": [
-        "src/lockStatus.tsx:60"
+        "src/lockStatus.tsx:62"
       ],
       "state": "draft",
       "translation": "Wi-Fi: disattivato"
@@ -577,7 +577,7 @@
     "kzelo34L": {
       "source": "Wi-Fi: Not Connected",
       "where": [
-        "src/lockStatus.tsx:61"
+        "src/lockStatus.tsx:63"
       ],
       "state": "draft",
       "translation": "Wi-Fi: non connesso"
@@ -585,7 +585,7 @@
     "GSVM8t8D": {
       "source": "Microphone in use",
       "where": [
-        "src/lockStatus.tsx:105"
+        "src/lockStatus.tsx:107"
       ],
       "state": "draft",
       "translation": "Microfono in uso"
@@ -593,7 +593,7 @@
     "7sI1Vtxm": {
       "source": "Microphone use not known",
       "where": [
-        "src/lockStatus.tsx:105"
+        "src/lockStatus.tsx:107"
       ],
       "state": "draft",
       "translation": "Uso del microfono sconosciuto"
@@ -601,7 +601,7 @@
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/lockStatus.tsx:121"
+        "src/lockStatus.tsx:126"
       ],
       "state": "draft",
       "translation": "Wi-Fi"
@@ -609,15 +609,24 @@
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/lockStatus.tsx:130"
+        "src/lockStatus.tsx:138",
+        "src/lockStatus.tsx:142"
       ],
       "state": "draft",
       "translation": "Layout di tastiera: {$layout}"
     },
+    "jWIftGiA": {
+      "source": "Keyboard Layout",
+      "where": [
+        "src/lockStatus.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "Layout di tastiera"
+    },
     "NHfDC5II": {
       "source": "Power",
       "where": [
-        "src/lockStatus.tsx:132"
+        "src/lockStatus.tsx:145"
       ],
       "state": "draft",
       "translation": "Alimentazione"
@@ -625,7 +634,7 @@
     "57mYwImI": {
       "source": "Sleep",
       "where": [
-        "src/lockStatus.tsx:134"
+        "src/lockStatus.tsx:147"
       ],
       "state": "draft",
       "translation": "Stop"
@@ -633,7 +642,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/lockStatus.tsx:145"
+        "src/lockStatus.tsx:158"
       ],
       "state": "draft",
       "translation": "Sistema"

@@ -307,6 +307,7 @@ impl Comp {
         }
         // (No menu that closed above fades on the desktop that comes, nor a window that has gone.)
         self.leaving.screen_goes(screen);
+        self.ways.end(screen);
         tracing::debug!("desktop {} is shown, and {} no longer: {} windows come and {} go", to.0, from.0, coming.len(), leaving.len());
         if let Some(front) = first.or_else(|| crate::state::next_of(coming.iter())) {
             self.focus_window(front);

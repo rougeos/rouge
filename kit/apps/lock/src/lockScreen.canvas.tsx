@@ -8,7 +8,7 @@ import { SIGN_IN } from "@rouge-kit/lock-look";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
-import type { Between, LockState } from "./lockLine.ts";
+import type { Between, LockLayouts, LockState } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { useRecording } from "@rouge-kit/shell-menubar/useRecording";
@@ -18,6 +18,7 @@ import { useFieldHint } from "./useFieldHint.ts";
 import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
 import { useLockMove } from "./useLockMove.ts";
 import { useLockTime } from "./useLockTime.ts";
+import { useLayoutNames } from "./useLayoutNames.ts";
 import { useLevel } from "./useLevel.ts";
 import { useNetwork } from "./useNetwork.ts";
 import { usePerson } from "./usePerson.ts";
@@ -34,10 +35,12 @@ const W = 1440;
 const H = 900;
 
 const LOCKED: LockState = {
-  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
+  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined,
   leave: undefined, join: undefined, signIn: undefined, between: undefined,
 };
 const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
+
+const LAYOUTS = { layout: "French", layouts: { names: ["English (US)", "French", "German (Switzerland)"], on: 1 } };
 
 const noop = () => undefined;
 
@@ -61,6 +64,7 @@ const fakes = [
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
   fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(new Date(2026, 2, 3, 10, 24)) : undefined)),
+  fake(useLayoutNames, (layouts: LockLayouts | undefined) => ({ names: layouts?.names ?? [] })),
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
   fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })),
   fake(useSlowCheck, () => ({ isSlow: false })),
@@ -82,6 +86,8 @@ interface ScreenProps {
   readonly isOther?: boolean;
   /** Given: the menu of the networks is open, with these. */
   readonly networks?: KnownNetworksController;
+  /** The menu of the keyboard layouts is open. */
+  readonly isChoosingLayout?: boolean;
 }
 
 //
@@ -89,9 +95,10 @@ interface ScreenProps {
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, change, between, gone, isOther, networks } = props;
+  const { state, change, between, gone, isOther, networks, isChoosingLayout } = props;
   const leaving = gone === undefined ? undefined : { ...SIGN_IN, at: gone, isFadedAround: true };
-  const opened = networks ? [fake(useKnownNetworks, () => networks), fake(useBarKeys, () => useOpened("lock-network"))] : [];
+  const opened = networks ? [fake(useKnownNetworks, () => networks), fake(useBarKeys, () => useOpened("lock-network"))]
+    : isChoosingLayout ? [fake(useBarKeys, () => useOpened("lock-layout"))] : [];
 
   return (
     <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), fake(useLockMove, () => ({ leaving })), ...opened]}>
@@ -128,6 +135,8 @@ export const NoSleep = entry("It could not sleep", () => <Screen state={{ leave:
 export const Networks = entry("The networks that it knows", () => <Screen networks={KNOWN} />, OPTIONS);
 export const NoNetworks = entry("It knows no network near by", () => <Screen networks={{ rows: [], look: "done" }} />, OPTIONS);
 export const AlikeNetworks = entry("Two networks of one name", () => <Screen networks={ALIKE} />, OPTIONS);
+export const SeveralLayouts = entry("Several keyboard layouts", () => <Screen state={LAYOUTS} />, OPTIONS);
+export const ChooseLayout = entry("The keyboard layouts to choose from", () => <Screen state={LAYOUTS} isChoosingLayout />, OPTIONS);
 export const Joining = entry("Joining a network", () => <Screen state={{ join: "goes" }} />, OPTIONS);
 export const NotJoined = entry("The network could not be joined", () => <Screen state={{ join: "failed" }} />, OPTIONS);
 export const Resting = entry("Nobody sees it: no time", () => <Screen state={{ isResting: true }} />, OPTIONS);

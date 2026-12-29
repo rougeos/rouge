@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""A wait that runs out says so, and the job's summary counts it (tests/lib/waits.py, T419).
+"""A wait that runs out says so, and the job's summary counts it (tests/lib/waits.py, T419). And a
+checkout does not wait for a connection that stands still (T1394).
 
     python3 kit/tests/ci/unittest-lines.py ci.waits kit/tests/ci/waits_test.py
 """
-import contextlib, io, os, subprocess, sys, tempfile, unittest
+import contextlib, glob, io, os, re, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
@@ -50,6 +51,17 @@ class Waits(unittest.TestCase):
         self.assertIn("| one | passed | 1m01s | 1 | 0 | 0 | 0 | 0 | 1 |", out)
         self.assertIn("| two | passed | 0m02s | 1 | 0 | 0 | 0 | 0 | 0 |", out)
         self.assertIn("[one] WAIT x.never 30 ms: it never came", out)
+
+
+class Checkouts(unittest.TestCase):
+    def test_no_wait_for_a_silent_connection(self):
+        flows = [f for n in ("kit*.yml", "desktop.yml") for f in glob.glob(os.path.join(HERE, "../../../.github/workflows", n))]
+        self.assertGreaterEqual(len(flows), 5)
+        for f in flows:
+            with open(f) as t:
+                top = re.search(r"^env:\n((?:  .*\n)+)", t.read(), re.M)
+            for name in ("LIMIT: 1000", "TIME: 30"):
+                self.assertIn(f"  GIT_HTTP_LOW_SPEED_{name}\n", top[1] if top else "", os.path.basename(f))
 
 
 if __name__ == "__main__":

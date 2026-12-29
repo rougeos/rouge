@@ -96,6 +96,13 @@ export interface Between {
   readonly why: string | undefined;
 }
 
+/** The keyboard layouts to choose from (T2485), the account's own first, by the same names. */
+export interface LockLayouts {
+  readonly names: readonly string[];
+  /** The place of the one that is on. */
+  readonly on: number;
+}
+
 export interface LockState {
   /** The state's number, for `sayDrawn`. */
   readonly number: number;
@@ -115,6 +122,8 @@ export interface LockState {
   readonly isCapsLockOn: boolean;
   /** What the keyboard types with, by its name in the keyboard's data: "English (US)". */
   readonly layout: string;
+  /** Undefined: there is that one alone. */
+  readonly layouts: LockLayouts | undefined;
   readonly check: LockCheck;
   /** When the next password can be tried, in seconds since the computer started, its sleeps included. One
    *  that is past is a wait that is over: no line comes for that. */
@@ -159,6 +168,12 @@ function leaveOf(value: unknown): LockLeave | undefined {
   const isWhat = STARTS.find(s => s === what);
   const isIs = LEAVES.find(l => l === is);
   return isWhat !== undefined && isIs !== undefined ? { what: isWhat, is: isIs, hasClosed: closed === true } : undefined;
+}
+
+/** Undefined for one alone, or what is not understood. */
+function layoutsOf(value: unknown): LockLayouts | undefined {
+  const { names, on } = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return Array.isArray(names) && names.every(name => typeof name === "string") && isCount(on) && on < names.length ? { names, on } : undefined;
 }
 
 function keyOf({ key, menu, bar }: Record<string, unknown>): LockKey | undefined {
@@ -217,7 +232,7 @@ function betweenOf({ field, others, change, why }: Record<string, unknown>): Bet
 
 /** The state that a line tells; undefined for one that tells none. */
 function stateOf(line: Record<string, unknown>): LockState | undefined {
-  const { n, stage, rests, moves, screens, typed, caps, layout, check, until, leave, join } = line;
+  const { n, stage, rests, moves, screens, typed, caps, layout, layouts, check, until, leave, join } = line;
   const isStage = STAGES.find(s => s === stage);
   const signIn = signInOf(line);
   const between = "field" in line ? betweenOf(line) : undefined;
@@ -228,7 +243,7 @@ function stateOf(line: Record<string, unknown>): LockState | undefined {
     && "field" in line === (between !== undefined)
     // The sign-in screen says who there is in each state, and nobody else in any: once told, it is that for good.
     && (signIn !== undefined || !(state?.signIn || SIGN_IN.some(word => word in line)));
-  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined, leave: leaveOf(leave), join: JOINS.find(j => j === join), signIn, between } : undefined;
+  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, leave: leaveOf(leave), join: JOINS.find(j => j === join), signIn, between } : undefined;
 }
 
 /** What a line says; undefined where it is no object. */
@@ -339,4 +354,6 @@ export const leaveBar = (): void => say({ bar: "closed" });
 export const askToStart = (what: LockStart): void => say({ start: what });
 /** A saved network, by its `savedId`: once for a press too. */
 export const askToJoin = (network: string): void => say({ join: network });
+/** To type with that layout, by its place in the state's: the same. */
+export const askToType = (place: number): void => say({ layout: place });
 export const answer = (isYes: boolean): void => say({ answer: isYes ? "yes" : "no" });

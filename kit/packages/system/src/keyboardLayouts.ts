@@ -5,7 +5,7 @@
 // The names in English are the ones in the keymaps too, which is where the compositor takes the name that
 // it tells the menu bar: the bar finds the layout by it.
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
-import type { OwnSource } from "./sources.ts";
+import type { OwnSource, SystemValue } from "./sources.ts";
 
 //
 // Types.
@@ -122,6 +122,12 @@ export function keyboardLayoutsAt(share: string): OwnSource<readonly KeyboardLay
 
 /** The layouts of this system. `noService` on a Mac. */
 export const keyboardLayouts = keyboardLayoutsAt("/usr/share");
+
+/** The name in the app's language of a layout that the compositor tells by its English one: that one still where
+ *  the list is not read or has no translation, so there always is a name. */
+export function translatedLayout(layouts: SystemValue<readonly KeyboardLayout[]>, englishName: string): string {
+  return (layouts.kind === "value" ? layouts.value.find(one => one.englishName === englishName)?.name : undefined) ?? englishName;
+}
 
 /** The name of a saved layout, an account's or the computer's: of the first one, where it is a list.
  *  Undefined: the system has no such layout. */
