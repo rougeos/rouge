@@ -255,7 +255,9 @@ test("Quit asks once for the selected copy, leaves unsaved work to it and never 
   assert.deepEqual(ui.enabled(), [false, false]);
   assert.match(ui.status(), /Asking.*Studio/);
   await act(() => pending.resolve(["noWindow"]));
-  assert.match(ui.status(), /Studio.*no open window.*Force Quit/);
+  // A visible X11 window can belong to the display server's launch.
+  assert.match(ui.status(), /Couldn’t ask.*Studio.*to quit/);
+  assert.doesNotMatch(ui.status(), /no open window|Force Quit/);
   assert.deepEqual(ui.props(Table).selected, ["studio/one"]);
   assert.deepEqual(ui.enabled(), [true, true]);
   assert.equal(ui.dialogs().length, 0);
