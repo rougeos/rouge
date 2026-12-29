@@ -11,6 +11,8 @@ import type { Text as Words } from "@rouge-kit/intl";
 interface InstallerPageProps {
   readonly testID: string;
   readonly title: Words;
+  /** What the page says that nothing gives the keys to: a screen reader is told it with the title, once. */
+  readonly said?: readonly Words[];
   readonly buttons?: ReactNode;
   readonly children?: ReactNode;
 }
@@ -46,7 +48,7 @@ const Buttons = tiwi(Row)`
 `;
 
 // Read by assistive technology alone: a status is announced as it is added or renamed, so a new page
-// says its title.
+// says its title and what it says.
 const Said = tiwi.view`
   absolute
   w-px
@@ -58,11 +60,11 @@ const Said = tiwi.view`
 //
 
 export const InstallerPage: FC<InstallerPageProps> = props => {
-  const { testID, title, buttons, children } = props;
+  const { testID, title, said = [], buttons, children } = props;
   return (
     <Page role="group" testID={testID}>
       <Title role="heading">{title}</Title>
-      <Said role="status" aria-label={title} />
+      <Said role="status" aria-label={[title, ...said].map(String).join("\n")} />
       <Body>{children}</Body>
       <Buttons>{buttons}</Buttons>
     </Page>

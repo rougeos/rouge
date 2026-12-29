@@ -60,7 +60,9 @@ and failed in the workflow). Either check refuses a session whose output is not 
 
 - `assistive.choice.table`, `.list`, `.grid`: test/app/readerChoice.tsx (T2623). Shift with an arrow,
   Command with a press and Select All say the row added or taken away and how many are chosen, once each.
-  A plain arrow and a press on another row say nothing: the reader says that row.
+  A plain arrow and a press on another row say nothing: the reader says that row. But in a list and a table
+  the first arrow with nothing chosen says "1 chosen", as the reader stands on that row already, and the
+  keyboard coming to the control with several chosen says how many (T2644).
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import difflib, json, os, re, subprocess, sys, time
@@ -435,10 +437,13 @@ def choice():
             c = Client(a.p.pid)
             time.sleep(1.0)
             ahead, back = ("Right", "Left") if control == "grid" else ("Down", "Up")
-            steps = [("first", lambda: key(ahead), []),
+            # With nothing chosen a reader stands on a list's and a table's first row, and on none of a grid's.
+            steps = [("first", lambda: key(ahead), [] if control == "grid" else ["1 chosen"]),
                      ("second", lambda: chord("shift", ahead), ["Study added, 2 chosen"]),
                      ("third", lambda: chord("shift", ahead), ["Readme added, 3 chosen"]),
                      ("back", lambda: chord("shift", back), ["Readme removed, 2 chosen"]),
+                     ("leaves", lambda: chord("shift", "Tab"), []),
+                     ("comes", lambda: key("Tab"), ["2 chosen"]),
                      ("command-takes", lambda: modclick(a, "choice-change", "ctrl"), ["Change removed, 1 chosen"]),
                      ("command-adds", lambda: modclick(a, "choice-change", "ctrl"), ["Change added, 2 chosen"]),
                      ("all", lambda: chord("ctrl", "a"), ["Readme added, 3 chosen"]),
