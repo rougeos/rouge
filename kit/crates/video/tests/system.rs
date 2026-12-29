@@ -24,7 +24,7 @@ mod protocol;
 mod linux {
     use std::collections::VecDeque;
     use std::fs::File;
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
@@ -510,7 +510,7 @@ mod linux {
             }
             if self.mode == Mode::ClosesHolding {
                 self.batch.extend_from_slice(&message);
-                if self.given % protocol::POOL_SLOTS as usize != 0 {
+                if !self.given.is_multiple_of(protocol::POOL_SLOTS as usize) {
                     return true;
                 }
                 let _ = self.socket.write_all(&self.batch);
