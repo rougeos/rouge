@@ -311,6 +311,15 @@ elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
 decision = "D423"
 
 [[notice]]
+name = "xdg-desktop-portal, with our patch"
+license = "LGPL-2.1-or-later"
+used = "what apps in a sandbox may ask of the desktop"
+keeper = "os"
+text = ["os/patches/xdg-desktop-portal/NOTICE", "os/patches/xdg-desktop-portal/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/xdg-desktop-portal on the image"
+decision = "D423"
+
+[[notice]]
 name = "Noto 3D, the emoji font, changed by us"
 license = "OFL-1.1"
 used = "emoji, in every program"
