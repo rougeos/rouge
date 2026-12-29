@@ -36,6 +36,11 @@ ASIDE = ".first-opening-kept"
 # The folders the renderer, Mesa and Nvidia's driver keep their programs in, under XDG_CACHE_HOME.
 PROGRAMS = ("rune", "mesa_shader_cache", "mesa_shader_cache_db", "mesa_shader_cache_sf", "nvidia")
 SETTINGS = "com.rougeos.Settings"
+# What a program of the session is started with, of what the desktop's program has (the compositor's own list,
+# shell.rs `PASSED`). Never WAYLAND_SOCKET: it is the desktop's own connection, and no child can use it.
+SESSION = ("HOME", "USER", "LOGNAME", "PATH", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XDG_SESSION_ID", "XDG_SEAT", "XDG_CURRENT_DESKTOP",
+           "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS", "XDG_STATE_HOME", "LANG", "LANGUAGE", "PANGO_LANGUAGE",
+           "KIT_LANG", "TZ", "DBUS_SESSION_BUS_ADDRESS")
 
 ESC, CTRL, SPACE, LEFT, VOLUME_DOWN, VOLUME_UP, COMMAND = 1, 29, 57, 105, 114, 115, 125
 # linux/uinput.h and linux/input-event-codes.h.
@@ -300,6 +305,8 @@ class Session:
             if not wait_for(lambda: any(w.get("mapped") for w in self.control.ask("windows")["windows"]), 8, 0.1):
                 return None
             return row
+        except OSError:
+            return None  # no `gio` here
         finally:
             for p in processes(ends) - before:
                 os.kill(p, signal.SIGTERM)
@@ -325,7 +332,7 @@ class Session:
 
     def round(self):
         pid, start = self.start_again()
-        env = environment(pid)
+        env = {k: v for k, v in environment(pid).items() if k in SESSION}
         rows = {"the desktop's start (to the launcher ready)": start}
         rows["launcher"] = self.watch(pid, lambda: self.tap(SPACE, held=COMMAND))
         self.tap(SPACE, held=COMMAND)
