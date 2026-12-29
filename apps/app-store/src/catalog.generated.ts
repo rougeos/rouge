@@ -15,7 +15,7 @@ export const CATALOG = [
     "name": "Files",
     "summary": "Browse folders in Home",
     "description": "Shows the folders in Home, and filters the one that is open by name.",
-    "license": "MIT",
+    "license": "GPL-3.0-only",
     "opens": [
       "inode/directory"
     ],
