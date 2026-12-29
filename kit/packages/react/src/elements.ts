@@ -42,6 +42,20 @@ export interface Binding {
   extend?: boolean;
 }
 
+/** What an element offers to a drag: one thing, in each form it has. */
+export interface Offer {
+  /** Absolute paths. */
+  readonly files?: readonly string[];
+  readonly text?: string;
+}
+
+/** What was let go over an element: files, or a text. A path that is not UTF-8 is a `Buffer`, as a
+ *  launch gives it. */
+export interface Dropped {
+  readonly files?: readonly (string | Buffer)[];
+  readonly text?: string;
+}
+
 export interface BaseProps {
   key?: Key | null;
   ref?: Ref<HostNode>;
@@ -186,6 +200,13 @@ export interface BaseProps {
   /** An overlay asks to close: Escape, unless what is over it or the focused field uses that, and for a
    *  modal one a press outside it. Remove it to close it. */
   onDismiss?: () => void;
+  /** What a drag that begins on the element carries out of its window: to another app's window.
+   *  None while the element is disabled. */
+  offer?: Offer | null;
+  /** What of a drag from outside the window the element takes, told by `onDrop`. */
+  takes?: readonly ("files" | "text")[];
+  /** Something `takes` names was let go over the element. */
+  onDrop?: (dropped: Dropped) => void;
   /** A secondary press (right-click, Control-click) over the element, at a point in the window. Of
    *  nested elements that listen, the innermost is called; a disabled one is passed over. The menu key
    *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim

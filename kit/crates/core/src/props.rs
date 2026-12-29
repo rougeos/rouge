@@ -419,6 +419,23 @@ pub enum SortDirection {
     Descending,
 }
 
+/// What a node offers to a drag: one thing, in each form it has.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Offer {
+    /// Absolute paths.
+    pub files: Vec<String>,
+    pub text: Option<String>,
+}
+
+/// A form of a drag that a node takes.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Taken {
+    Files,
+    Text,
+}
+
 /// Makes the two types a node's props are kept in, and the one they are read as: what is sent is one
 /// flat object, whatever is kept where.
 macro_rules! kept_apart {
@@ -656,6 +673,10 @@ pub struct Rare {
     pub drag: Option<Drag>,
     /// The user drags this node: how it is held and where it may go ([`crate::drag`]).
     pub draggable: Option<crate::drag::Draggable>,
+    /// What a drag that begins on this node carries out of its window.
+    pub offer: Option<Offer>,
+    /// What this node takes of a drag from outside its window, told by [`crate::protocol::Event::Drop`].
+    pub takes: Vec<Taken>,
     /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
     /// of its own).
     pub handle_of: Option<crate::NodeId>,
