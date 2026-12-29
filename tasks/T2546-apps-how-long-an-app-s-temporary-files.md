@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T06:47Z
+updated: 2026-12-29T08:16Z
 priority: high
 ---
 
@@ -78,3 +78,10 @@ Lean: 1
   - A work branch builds it now. For apps from a store that is a change to Flatpak, so it is tried on a machine first.
 - 2026-12-29T06:46Z checked: The owner has chosen where an app's temporary files are and how long they stay
 - 2026-12-29T06:47Z started
+- 2026-12-29T07:18Z Built on base/app-tmp (not pushed): a Flatpak app's /tmp is its tmp folder (Flatpak patch 0018); emptied once after a restart by a user unit marked with the boot id; 10 days. Tried on a build machine with the patched Flatpak: sockets, locks, exec, two copies, sub-sandbox, --sandbox, and LibreOffice killed and started again.
+- 2026-12-29T07:47Z Committed on base/app-tmp, not pushed. The now-playing picture reader reads an app's /tmp from the same folder now; its check passes. Image tests are written and not yet run: they need an image run.
+- 2026-12-29T07:48Z Built on a branch and read: /tmp and the app's own temporary folder are one, emptied at the first sign-in after a restart.
+  - Next: the daily cleaning leaves a running app's folder alone. For image 26.
+- 2026-12-29T07:53Z The daily cleaning leaves a running app's temporary folder alone (committed, not pushed). Next: merge with the permission branch, one Flatpak build, trials.
+- 2026-12-29T08:16Z Merged with the permission branch; Flatpak built with both patches. Cleaning trial: a running app keeps its socket and files, a closed one loses them; /tmp and permission trials pass in a container. Not run on an image.
+- 2026-12-29T08:16Z The daily cleaning leaves the folder of a running app alone. Built and read, for image 26; its new image tests have not run yet.

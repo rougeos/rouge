@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T06:43Z
+updated: 2026-12-29T08:32Z
 parent: T2034
 ---
 
@@ -70,3 +70,5 @@ It never errs the other way: a drive is not called ejected when something is mis
 - 2026-12-29T01:42Z Nobody works on this now. Next, after the disks' branch (T2305) is pushed: which programs ask a stick that question.
 - 2026-12-29T05:03Z assigned: os-coordinator
 - 2026-12-29T06:43Z Waits its turn: nobody works on it now. The disks' branch it comes after (T2305) is in the twenty-fourth image, whose check of external disks passes.
+- 2026-12-29T08:23Z started
+- 2026-12-29T08:32Z A question that comes right after the volume was opened, or right before an eject, still ended it as failed: no look on one side of it. A look at each of those two moments ends that, by the same rule; unit tests red without each, green with them (branch base/eject-refused, local)

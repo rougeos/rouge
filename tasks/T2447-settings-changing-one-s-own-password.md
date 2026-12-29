@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:19Z
+updated: 2026-12-29T07:22Z
 parent: T2446
 ---
 
@@ -26,7 +26,7 @@ The account is made for the test and goes with the machine. The page comes with 
 ## Done when
 
 - [ ] On the TEST image, a person made for the test changes their password in the installed Settings; after a sign-out the new one opens the account and its folder, and the old one does not.
-- [ ] A wrong current password changes nothing and says so at its field; two new ones that differ send nothing.
+- [x] A wrong current password changes nothing and says so at its field; two new ones that differ send nothing.
 - [ ] The row was seen red with a build that has no password page, and green with the one that has it.
 
 ## Log
@@ -50,3 +50,8 @@ The account is made for the test and goes with the machine. The page comes with 
 - 2026-12-29T05:03Z assigned: os-coordinator
 - 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
 - 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.
+- 2026-12-29T07:22Z Done by hand on the test PC with image 23: a person made for it changed their password in the installed Settings.
+  - A wrong repeat and a wrong current password were each named at their own field, and nothing changed.
+  - After a sign-out the old password was refused and the new one opened the account and its folder. The account was removed.
+  - Left: the same as rows of the image tests, seen red without the page.
+- 2026-12-29T07:22Z checked: A wrong current password changes nothing and says so at its field; two new ones that differ send nothing.
