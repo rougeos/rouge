@@ -5,7 +5,7 @@ status: in-progress
 owner: t2418-web-door
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T03:00Z
+updated: 2026-12-29T04:50Z
 ---
 
 ## Goal
@@ -36,3 +36,8 @@ kit-coordinator, 2026-12-29: find first where the wait is (our program, the rend
 - 2026-12-29T03:00Z The way chosen by the coordinator: a press alone damages nothing, and a pass that put nothing on the screen uses up no refresh, so the app's answer is drawn at once. Apps still get no more than one frame callback a refresh. For the desktop's 70th build.
 - 2026-12-29T03:00Z started
 - 2026-12-29T03:00Z kit-coordinator: repair it in the compositor, a press alone damages nothing, and an empty pass uses up no refresh (#18026). Branch kit/t2515-press from kit/joint-69, for the 70th.
+- 2026-12-29T04:17Z Change made: kit/t2515-press (compositor; joint-69 merged at 7179edd046). A pass that draws nothing no longer uses up a refresh: the first commit with damage after it is drawn at once.
+  - Step press_at_rest, arm64, 4 runs green (gh-52441972732): at rest, from the app's commit to its frame callback 0.2 ms; 15.6 to 15.8 ms without the change (red). With every damaged commit drawn at once, a window that damages outside itself gets 924 callbacks a second (red). Asking and committing nothing: 60 a second, both ways.
+  - Now running: the compositor's whole checks on arm64 and x86_64, and the popover's opening and the processor time at rest, with and without (gh-52447515840).
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T04:50Z Green: a pop-up is on the screen 7.6 ms after the press, where it took 23 (without a field 3.8, where it took 19.4), and the processor rests as before. The desktop's run has four red lines, all of T111's old check, which the 69th build repaired.

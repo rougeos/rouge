@@ -164,7 +164,9 @@ report(account.file() == {"colorScheme": "dark", "fromALaterImage": {"a": [1, "b
        "other-and-unknown-keys-are-kept", account.file())
 helper.write({"contrast": "high"})
 helper.write({"accentColor": "#0A84ff"})
-report(helper.told({"colorScheme": "dark", "contrast": "high", "accentColor": "#0A84ff", "isMotionReduced": True}), "all-four-keys", helper.value)
+helper.write({"isColoringOtherApps": True})
+report(helper.told({"colorScheme": "dark", "contrast": "high", "accentColor": "#0A84ff", "isMotionReduced": True, "isColoringOtherApps": True}), "all-five-keys", helper.value)
+helper.write({"isColoringOtherApps": None})
 helper.write({"accentColor": None})
 report("accentColor" not in account.file() and (account.file() or {}).get("fromALaterImage"), "null-takes-the-key-out", account.file())
 
@@ -175,7 +177,7 @@ report([a.get("result") for a in answers] == ["done", "done"] and (before.st_ino
        "a-write-that-changes-nothing-writes-nothing", (answers, before.st_ino, after.st_ino))
 
 kept = account.bytes()
-wrong = [{"colorScheme": "dusk"}, {"accentColor": "red"}, {"contrast": 1}, {"isMotionReduced": "true"}, {"fromALaterImage": None},
+wrong = [{"colorScheme": "dusk"}, {"accentColor": "red"}, {"contrast": 1}, {"isMotionReduced": "true"}, {"isColoringOtherApps": 1}, {"fromALaterImage": None},
          {"colorScheme": "light", "contrast": "high"}, {}, None, "dark"]
 answers = [helper.write(w).get("result") for w in wrong]
 report(answers == ["invalid"] * len(wrong) and account.bytes() == kept, "what-no-key-takes-is-invalid", answers)

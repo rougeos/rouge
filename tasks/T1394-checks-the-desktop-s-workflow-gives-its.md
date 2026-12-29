@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T03:17Z
+updated: 2026-12-29T04:59Z
 ---
 
 ## Goal
@@ -177,3 +177,9 @@ More parts mean more machines at once, and each pays for its own start. So measu
 - 2026-12-29T03:17Z The `pinyin` stop has its cause, seen in the stop itself (gh-52434389969, run 7 of 8; 1 stop in 25 runs on three arm64 machines): as the app connected, the list of methods was empty ("offered false, added false"), as T2511's builder had read it. Their repair of the step is in this branch.
   - The same trial showed one more weak place, 2 of 25 runs: `locked_hint` on pixman ended early with a broken pipe. The compositor leaves a bus that does not answer after 10 s, as it should, and the library takes the old connection's rules back after the new one has come. The stand-in bus took that for the newest word and wrote to the old connection, which was closed then. From the code so far; the proof with that word late on purpose waits for a free runner.
   - Repaired in 47bc8df202: a connection counts from its first word, not its last. The head is new, so the count of green rounds begins again with round 8.
+- 2026-12-29T04:19Z Started at 04:17Z, the runners being nearly empty: round 8 of the desktop in slices (52447541461, 47bc8df202), the proof of the `locked_hint` repair (gh-52447541010), the parts' first of three rounds on both processors (gh-52447553778, gh-52447570718 on arm64, gh-52447588197, gh-52447604227 on x86_64, ff116c5ed3), and the second trial of keys on a select (gh-52447555485).
+  - Rounds 9 to 12 follow one after the other, each only while the runners are free, and stop at the first that is not green. None begins after 04:50Z until the 69th's whole run is through.
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-29T04:59Z The five jobs on the parts are read (ff116c5ed3). Four are green on both processors; the first arm64 one had one red line: a menu bar check asked for a small window that was not open yet.
+  - Round 8 in slices never got a machine and is stopped. It starts again when the desktop's 69th build has its results.

@@ -6,9 +6,11 @@ import { LockField, LockPerson, LockPrompt, LockSubmit, PROMPT } from "@rouge-ki
 import { Column, CrossFade, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { besideName, calledName } from "./calledName.ts";
+import { changedPasswordMessage } from "./changedPassword.ts";
 import type { LockState } from "./lockLine.ts";
 import type { LockedPerson } from "./usePerson.ts";
 import { useFieldHint } from "./useFieldHint.ts";
+import { useNow } from "./useNow.ts";
 import { PERSON_FADE_MS, usePersonFade } from "./usePersonFade.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
@@ -29,8 +31,8 @@ function cannotMessage({ signIn, between }: LockState, name: string): Text {
     case undefined: return t`The password cannot be checked now.`;
     // Asked for from one's own locked screen, it is the sign-in screen that did not come.
     case "silent": return signIn ? t`${name}’s desktop does not answer.` : t`The sign-in screen does not answer.`;
-    // On one's own locked screen one desktop is open.
-    case "memory": return signIn?.people.every(p => !p.isSignedIn) ? t`There is not enough memory to open the desktop.` : t`There is not enough memory to open another desktop.`;
+    // Beside a desktop that is open, as one's own is on a locked screen, somebody can make room. No name, and no app's.
+    case "memory": return signIn?.people.every(p => !p.isSignedIn) ? t`There is not enough memory to open the desktop.` : t`There is not enough memory until someone signs out or closes apps.`;
     case "space": return t`There is not enough room to open this account.`;
     // The word is the short code for whoever helps.
     case "image":
@@ -85,12 +87,13 @@ const FieldPlace = tiwi(Row)`
 export const LockPassword: FC<LockPasswordProps> = props => {
   const { person, top, state, onSubmit } = props;
   const { user, color } = person;
-  const { between, check, isCapsLockOn, isResting, signIn, typed, typings, until } = state;
+  const { between, check, isCapsLockOn, isResting, passwordSet, signIn, typed, typings, until } = state;
   const name = calledName(person);
   const isChecking = check === "checking";
   const hasField = (signIn ?? between)?.hasField !== false;
   const { left, isUnknown } = useWait(until, hasField && !isResting);
   const { isSlow } = useSlowCheck(isChecking && !isResting);
+  const { now } = useNow();
   const { restKey, fadeKey } = usePersonFade(user, typings);
   const isChanging = between?.isChanging === true;
   const { isShown: isHintShown } = useFieldHint(!hasField && !signIn && !isChanging && !isResting);
@@ -103,7 +106,7 @@ export const LockPassword: FC<LockPasswordProps> = props => {
     : left !== undefined ? waitMessage(left)
     : isUnknown && check !== "ready" ? t`Too many attempts. Try again later.`
     : isCapsLock ? t`Caps Lock is on`
-    : check === "wrong" ? t`Incorrect password. Try again.`
+    : check === "wrong" ? passwordSet ? changedPasswordMessage(passwordSet, now) : t`Incorrect password. Try again.`
     : check === "wait" && (signIn ?? between)?.why === "closing" ? t`Still signing out. Try again in a moment.`
     // The line has one word for another check that runs and for another change.
     : check === "wait" && until === undefined ? (between ? t`Try again in a moment.` : t`Another check is going on. Try again in a moment.`)

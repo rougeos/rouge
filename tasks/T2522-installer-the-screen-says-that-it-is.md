@@ -1,11 +1,11 @@
 ---
 id: T2522
 title: Installer: the screen says that it is ready as its program's window is there
-status: in-progress
+status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T03:16Z
+updated: 2026-12-29T06:04Z
 parent: T2512
 ---
 
@@ -21,9 +21,9 @@ In the same change: the image's check looks for the words `--size WxH` in the pr
 
 ## Done when
 
-- [ ] With a program that opens an ordinary window full screen and no other program of the shell, the compositor says ready as that window's first picture is on the screen, seen by a check that is red today
-- [ ] With the desktop's own programs nothing changes: the session's checks of ready stay as they are and green
-- [ ] The program that never draws is still followed by ready at the limit
+- [x] With a program that opens an ordinary window full screen and no other program of the shell, the compositor says ready as that window's first picture is on the screen, seen by a check that is red today
+- [x] With the desktop's own programs nothing changes: the session's checks of ready stay as they are and green
+- [x] The program that never draws is still followed by ready at the limit
 
 ## Log
 
@@ -35,3 +35,19 @@ In the same change: the image's check looks for the words `--size WxH` in the pr
   - A program that draws late or never is still followed by ready at 2 s.
   - A second planted fault, ready as the frame is handed over and not yet shown, is red too.
   - The headless check runs again (gh-52439293583): two rows of mine were wrong in the first run, since a window over the whole screen has a desktop of its own.
+- 2026-12-29T03:22Z The second headless run (gh-52439293583) found a gap in the change: a program whose first window is covered by another's brings no new frame, so it was counted only with the next one. It is counted now by the pass that finds the screen as it should be (d5b2acd8bc).
+  - On the stick nothing covers the program's window, so what was seen on the virtual card stands. Both runs go again: gh-52440338813 (headless, four faults) and 52440347836 (virtual card).
+- 2026-12-29T04:16Z Both runs are green at d5b2acd8bc, and the coordinator has read the code: to be joined into the desktop's 69th build.
+  - Headless (gh-52440338813): 675 unit tests, clippy, the session's checks of ready 40 of 40 with each renderer, and all four planted faults red.
+  - On a virtual card (52440347836): 91 pass, 0 fail. Ready comes with the first frame that shows the program's window, 147 ms and 198 ms after the start in that run, where it was 2000 ms. Both planted faults red.
+  - Not seen yet: the installation stick itself.
+- 2026-12-29T04:16Z checked: With a program that opens an ordinary window full screen and no other program of the shell, the compositor says ready as that window's first picture is on the screen, seen by a check that is red today
+- 2026-12-29T04:16Z checked: With the desktop's own programs nothing changes: the session's checks of ready stay as they are and green
+- 2026-12-29T04:16Z checked: The program that never draws is still followed by ready at the limit
+- 2026-12-29T04:18Z Joined into the desktop's 69th build (kit/joint-69 fd9437f7bd). Nothing is left to do here but its landing.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:04Z done
+
+## Result
+
+The screen says that it is ready as the installer's window is there. On main in 74d797e860.

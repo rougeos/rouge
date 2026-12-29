@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T02:10Z
+updated: 2026-12-29T04:31Z
 blocked: Waits for the owner's next try with real fingers, on T643: the zoom without the stop at 100%, on main since the desktop's 65th build.
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
@@ -318,3 +318,4 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 - 2026-12-29T00:30Z The 68th's last pin (pin-2026-12-28i, kit/pin-68 13d70901fc) is green on both processors: gh-52412940524 (arm64), gh-52412957952 (x86_64). Nine parts and the backend's 144 tests.
 - 2026-12-29T02:10Z blocked: Waits for the owner's next try with real fingers, on T643: the zoom without the stop at 100%, on main since the desktop's 65th build.
 - 2026-12-29T02:10Z Waiting for the owner's try of the zoom view (T643, iteration 9). Nothing runs here; the two open lines stand. Meanwhile I work on T1602.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

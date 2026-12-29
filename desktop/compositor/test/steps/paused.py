@@ -11,7 +11,7 @@ import socket
 import subprocess
 import time
 
-SECONDS = (33, 34)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (42, 34)  # pixman and gles on a hosted runner, as the check prints them
 
 RED, GREEN, PLAIN = (0xCC, 0x22, 0x22), (0x22, 0xAA, 0x44), (0x99, 0x33, 0x66)
 QUESTION, SIZE = "question", (300, 200)
@@ -58,11 +58,12 @@ class Guard:
         self.said = self.watch and self.call(self.watch)
         return self.said
 
-    def tell(self, *units, enough=True, others=None):
-        """`units`: (id, name, app, bytes)."""
+    def tell(self, *units, enough=True, others=None, named=None):
+        """`units`: (id, name, app, bytes). `others`: what other people's take. `named`: with the name of an app of
+        theirs, which the base's guard never says."""
         told = [{"id": i, "app": app, "name": name, "kind": "app" if app else "scope", "bytes": n, "yours": True} for i, name, app, n in units]
         if others:
-            told.append({"id": 0, "app": None, "name": None, "kind": "others", "bytes": others, "yours": False})
+            told.append({"id": 0, "app": named, "name": named and f"app-{named}-1.scope", "kind": "others", "bytes": others, "yours": False})
         state = {"paused": bool(told), "units": told, "enough": enough}
         self.watch.sendall(json.dumps({"parameters": state, "continues": True}).encode() + b"\0")
 
@@ -74,6 +75,8 @@ class Guard:
         calls = []
         for name in answers:
             calls.append(self.call(s))
+            if calls[-1] is None:
+                break
             says = {"error": f"com.rougeos.MemoryGuard.{name}", "parameters": {}} if name else {"parameters": {}}
             s.sendall(json.dumps(says).encode() + b"\0")
         calls.append(self.call(s))
@@ -110,6 +113,9 @@ def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(ok, f"{renderer}: paused: {what} (T1485)")
     apps_are_paused(hc, say, renderer, target, os.path.join(work, f"{renderer}-paused"))
     its_program_hangs(hc, say, renderer, target, os.path.join(work, f"{renderer}-paused-hangs"))
+    # (It is about what is said and taken: each renderer has drawn the question above.)
+    if renderer != "gles":
+        somebody_behind(hc, renderer, target, os.path.join(work, f"{renderer}-paused-behind"))
 
 
 def its_program_hangs(hc, say, renderer, target, rt):
@@ -197,6 +203,128 @@ def its_program_hangs(hc, say, renderer, target, rt):
         say(comp.poll() is None, "the compositor runs on, with a program that hangs")
     finally:
         for p in running:
+            p.close()
+        hc.stop(comp, log)
+        guard.listener.close()
+        for listener in listeners.values():
+            listener.close()
+
+
+def somebody_behind(hc, renderer, target, rt):
+    """Two people are signed in as memory runs out (T2317; docs/proposals/several-people.md, section 7). This is the
+    desktop of one of them: in front, then behind the other's, and in front again. A program that does not draw the
+    question is ended after four looks at it, 0.3 s apart here, once it has run for twelve."""
+    say = lambda ok, what: hc.check(bool(ok), f"{renderer}: paused, with two people signed in: {what} (T2317)")
+    folder, listeners = pieces(rt, os.path.abspath(os.path.join(target, "examples", "probe-client")))
+    guard = Guard(os.path.join(rt, "memory"))
+    comp, ctl, _, log = hc.lock_start(renderer, target, rt, "wayland-paused-behind", extra_env={
+        "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "300", "ROUGE_COMPOSITOR_TEST_MEMORY": guard.path}, extra_args=("--shell-folders", folder))
+    mid, theirs, shut, looks = (hc.SIZE[0] // 2, hc.SIZE[1] // 2), "org.example.Diary", {"locked": True}, 16 * 0.3
+    desk = bar = None
+
+    def ask(**req):
+        return hc.told_to(ctl, req)
+
+    def mine(*mib):
+        return [(n + 1, f"app-org.example.{name}-1.scope", f"org.example.{name}", m * MIB) for n, (name, m) in enumerate(zip("AB", mib))]
+
+    def told():
+        return last_told(desk)
+
+    def becomes(want, what):
+        hc.wait_for(lambda: what() == want, 4)
+        return what()
+
+    def apps():
+        return [u["app"] for u in (told() or {}).get("units", [])]
+
+    def refusals():
+        return sum(json.loads(line).get("memory") == "refused" for line in json.loads(desk("feed"))["lines"])
+
+    def is_seen():
+        hc.caught_up(ctl)
+        return hc.close(hc.pixel(hc.png_rgba(ask(cmd="picture")["png"])[2], mid[0] - 10, mid[1] - 10), PLAIN)
+
+    def go_on():
+        """A press on the question's place, and its program's order for that. What the guard is asked."""
+        for state in ("press", "release"):
+            ask(cmd="test_button", x=mid[0], y=mid[1], state=state)
+        says(desk, memory="goOn")
+        return guard.orders(None, within=0.4)
+
+    def draws():
+        """Its program says that it has drawn what it is told by now, which is what it was told."""
+        now = told() or {}
+        says(desk, memory="drawn", n=now.get("n", 0))
+        return now
+
+    def runs():
+        return os.path.exists(f"/proc/{pid}")
+
+    try:
+        ask(cmd="unlock")
+        assert hc.lock_opened(ctl), "the desktop is open"
+        desk, bar = hc.ShellProbe(listeners["desk"]), hc.ShellProbe(listeners["bar"])
+        pid = int(desk("pid").split()[1])
+        desk(f"layer {QUESTION} overlay {SIZE[0]} {SIZE[1]} 993366 anchor=t keyboard=exclusive")
+        bar("feed")
+        guard.watched()
+
+        guard.tell(others=5000 * MIB, named=theirs)
+        time.sleep(0.3)
+        alone = told(), is_seen()
+        guard.tell(*mine(300, 200), others=5000 * MIB, named=theirs)
+        ok = becomes(["org.example.A", "org.example.B"], apps) == ["org.example.A", "org.example.B"]
+        first = draws()
+        say(alone == (None, False), f"nobody is asked while only the other one's apps are paused: {alone}")
+        say(ok and is_seen() and first["others"] == 5000 * MIB, f"one is asked about one's own apps, and is told a size for the other one's: {first}")
+
+        # The other one comes to the front, with the question unanswered, and just pressed: its program owes a picture.
+        time.sleep(0.6)
+        for state in ("press", "release"):
+            ask(cmd="test_button", x=mid[0], y=mid[1], state=state)
+        ask(cmd="test_lock", event="away")
+        gone = becomes(shut, told)
+        guard.tell(*mine(100), others=6000 * MIB, named=theirs)
+        says(desk, memory="goOn")
+        refused = becomes(1, refusals)
+        time.sleep(looks)
+        say(gone == told() == shut and refused == 1 and guard.orders(None, within=0.3) == [] and runs(),
+            f"behind the other's desktop it is told that the screen is locked and no more, its order for a press from before is refused, and nobody waits for its picture: {gone}, {told()}, {refused}")
+        ask(cmd="test_lock", event="front")
+        calls = go_on()
+        say(told() == shut and not is_seen() and calls == [], f"in front again there is the locked screen first, and a press where the question was orders nothing: {told()}, {calls}")
+
+        # (It is told as the screen begins to open, and has its time to draw from then on.)
+        ask(cmd="unlock")
+        ok = becomes(["org.example.A"], apps) == ["org.example.A"]
+        back = draws()
+        early = go_on()
+        draws()
+        ok = hc.lock_opened(ctl) and is_seen() and ok
+        time.sleep(0.6)
+        calls = go_on()
+        draws()
+        say(ok and runs() and back["n"] > first["n"] and back["others"] == 6000 * MIB, f"with the password the question is there, with what is paused by now: {back}, {runs()}")
+        say(early == [] and calls == [{"method": "com.rougeos.MemoryGuard.Resume"}, None], f"and takes an order, but for a press as it comes: {early}, {calls}")
+
+        # The other one answers for all.
+        ask(cmd="test_lock", event="away")
+        becomes(shut, told)
+        guard.tell()
+        over = becomes(None, told)
+        ask(cmd="test_lock", event="front")
+        ask(cmd="unlock")
+        say(hc.lock_opened(ctl) and over is None and told() is None and not is_seen() and runs(), f"where all went on meanwhile nobody is asked: {over}, {told()}")
+
+        log.flush()
+        with open(log.name, errors="replace") as f:
+            said = {"the log": f.read(), "the question's program": desk("feed"), "the bar": bar("feed")}
+        say("org.example.A" in said["the log"] and not [where for where, text in said.items() if theirs in text],
+            f"the name of an app of the other one's is nowhere, though the guard says it here: {[where for where, text in said.items() if theirs in text]}")
+        say(comp.poll() is None, "the compositor runs on")
+    finally:
+        for p in filter(None, (desk, bar)):
             p.close()
         hc.stop(comp, log)
         guard.listener.close()

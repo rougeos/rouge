@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-29T03:12Z
+updated: 2026-12-29T06:05Z
 blocked: At the next installed sign-in, verify the selection in Home and which of the two Files windows is in front before activating either. Documents retained its selection on image 22.
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
@@ -148,3 +148,6 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-29T02:49Z blocked: At the next installed sign-in, verify the selection in Home and which of the two Files windows is in front before activating either. Documents retained its selection on image 22.
 - 2026-12-29T03:12Z Desktop 68 includes T741. Reviewed the Files menu on main at fbf812412d. New Window depends on the window’s edit state, New Folder and Rename on the listing and selection. Losing keyboard focus alone does not disable them. No app binds Command-?.
   - On an installed desktop, invoke New Window from the launcher and the shortcut list. Check which window receives it with two overlapping windows. Check the menu bar separately when T2369 lands.
+- 2026-12-29T03:23Z Removed the idle macOS compilation cache for the approved New Window preview under the shared build lock. The preview module and its inputs remain available. No change to Files or the installed sign-in trial.
+  - The cache measured 26 GiB including shared blocks. Free space rose by about 85 MiB during removal.
+- 2026-12-29T06:05Z The menu bar now follows the front window on main with desktop 69 (T2369). Kit expects image 25 to include it. With two Files windows open, check that New Window acts on the front folder and that Rename follows its selection.

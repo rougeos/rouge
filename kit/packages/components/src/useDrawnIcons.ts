@@ -4,12 +4,11 @@
 //
 // They are drawn while the control renders, all that it asks for, so that its first frame is whole: a
 // frame that is late is preferred to one with empty places (D70). There are `drawnIcons` and no more.
-import { useDisplayScale, type DecodedImage } from "@rouge-kit/react";
+import { useAccent, useDisplayScale, type DecodedImage } from "@rouge-kit/react";
 import { drawOwnSvg } from "@rouge-kit/react/own-svg";
 import { useCallback, useEffect, useMemo } from "react";
 import type { DrawnIcon } from "./drawn-icons.ts";
 import { PICTURE, SMALL_TILE } from "./folder-drawing.ts";
-import { useIconAccent } from "./useIconAccent.ts";
 
 //
 // Types.
@@ -54,7 +53,7 @@ function letGo(): void {
 
 /** `size` is the side of the icon's tile, in points. */
 export function useDrawnIcons(size: number): PictureOfIcon {
-  const accent = useIconAccent();
+  const accent = useAccent();
   const side = Math.round(size * PICTURE * useDisplayScale());
   const isSmall = size <= SMALL_TILE;
 

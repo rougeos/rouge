@@ -1,11 +1,11 @@
 ---
 id: T1151
 title: Task Manager — Ask the desktop to quit the selected running copies
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1151-quit
 area: kit
 created: 2026-12-24
-updated: 2026-12-28T12:50Z
+updated: 2026-12-29T06:01Z
 blocked: T662: the common way in which the desktop asks an app to quit. T1148 is settled: D541 has both scopes.
 parent: T506
 ---
@@ -34,3 +34,10 @@ Example. Two copies are running. The person picks a target, then one copy exits 
 - 2026-12-27T22:52Z Wish of the apps' coordinator (from T2233): an app is still running when another version with another name is installed under the same id. Its row then takes the new name.
   - To build with this task: each running copy says which installation it was started from and whether that is still the installed one, and keeps the name from the moment the desktop saw it start. A copy whose start nobody saw has the id alone.
 - 2026-12-28T12:50Z Kit confirmed to Apps that the read-only launch list can come before T662. T506 can use the original launch IDs, names, start times and available readings independently. Quit and Force Quit still depend on T662.
+- 2026-12-29T05:01Z assigned: t1151-quit
+- 2026-12-29T05:01Z Moved up: the owner found Task Manager's buttons disabled on the test PC (T2544). Force Quit can be wired by the app now, with what the framework has. This task builds the other half, a Quit that lets the app ask about unsaved work.
+- 2026-12-29T05:07Z started
+- 2026-12-29T05:07Z Design: a private Wayland global rouge_quit_v1, offered to the image's Task Manager alone by the unit it connected from. A press on it per order, copies named by their launches' start ids.
+  - Compositor part on kit/t1151-quit; a hosted job is building and checking it.
+- 2026-12-29T05:16Z The framework's call is pushed at 2515e390c5: quit(copies) with one answer a copy (the apps team builds against it). A hosted job is checking the compositor, the framework and one app end to end, with three faults put back.
+- 2026-12-29T06:01Z The coordinator has read the code: a copy is named by its own start, windows are only asked to close, one order for one press. Both outside readings run.

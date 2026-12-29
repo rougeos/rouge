@@ -1,6 +1,8 @@
 # Apps working plan
 
-**Installed today** — The pinned image can browse Home read-only. Files on `main` also supports [New Folder and Rename](16-files-app.md#new-folder-and-rename) in Home on Linux (T634). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+**Installed on image 22.** Files includes [New Folder and Rename](16-files-app.md#new-folder-and-rename) in Home and restores multiple windows (T634, T1709). Renaming in Icons and Columns still switches to List on this image.
+
+**Next installed checks.** Image 23 on `main` includes desktop 67. Check inline editing there (T775) and the context menu on a later image with T2536. The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -19,33 +21,39 @@ While installed checks wait, compare Notes with one editor and the shared sideba
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
+Open the matching Settings page from each menu bar status menu (T2533, T498). Kit owns the menu items and shared link names. Apps adds Wi-Fi, Bluetooth and Keyboard in that order and enables each item with its page. Check each link at launch and in an existing window, including when a search hides the destination. Preserve window size and restore the last page on an ordinary launch.
+
 Settings and the sound menu share device names as of desktop 68 (T2492). On an image with T2477 too, compare two outputs of the same kind and a device actually named “Speakers”. Check that the kind and number translate together, an unknown kind keeps the full device name and the selection stays with the same `node.name`.
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
 
-Try Kit’s section changes (T1630) with the Storage gauge and the automatic app updates switch (T802, T852). Check that a screen reader announces a changed save status once and keeps focus on the switch. Repeated readings of the same status should stay quiet.
+With the section controls in desktop 69 (T1630), check the Sound output note (T498) and the automatic updates switch (T852) with a screen reader. Announce a pending or failed change once. Keep focus on the control and keep repeated readings, volume percentages and the return to ordinary help text quiet. Make Check Again one action and keep the arrow on rows that open another page.
+
+In the next Settings design round (T372, T802), use one section part for the Storage gauge, legend and explanation, and another for battery history. Check the spacing and search highlight with and without an adjacent row.
 
 Desktop 66 lets the signed-in person change their password (T2446). On image 23, try a disposable account, sign out and check that only the new password works (T2447). Check which actions each account allows (T2406, T2424). Show Dev Mode only for the signed-in person when the service offers it (T2458). Distinguish an unknown state from Off.
 
 Try Kit’s protected recovery key display against the installed service (T1984) for adding a person, replacing a key and turning on advanced protection. Confirm only after the whole key has appeared. Dismissing the page must end the offer.
 
-For Files New Window (T1709), select a different file in each of two overlapping windows. After sign-in, minimize only the windows opened by the test image. Compare the selections and overlap before activating either Files window. Then try New Window from the launcher and Command-? list (T741). Check the menu bar separately with Kit in T2369.
+For Files New Window (T1709), select a different file in each of two overlapping windows. After sign-in, minimize only the windows opened by the test image. Compare the selections and overlap before activating either Files window. Then try New Window from the launcher and Command-? list (T741). On image 25, check that the menu bar acts on the front window’s folder and selection (T2369).
 
 On image 22 the dock showed each Files window’s folder name, including the minimized window (T2451, T2390). The app switcher showed Files once. Command or Alt with the key above Tab cycles through its windows directly ([D264](../decisions/D264-a-row-of-icons-switches-between-apps.md)).
 
 Review **Keep in Dock** on the same folder in the Files list and sidebar (T2417). The preview uses a temporary list. Once the wording is settled, connect both menus to the dock’s list (T774, T780). Ship the dock’s removal command with the Files action that can put a folder back. Removing a shortcut must leave the folder and Favorites intact.
 
-Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Check that Rename keeps the current view and returns keyboard focus to the selected item.
+Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Remove Rename from the toolbar (T2536). Offer it on the item’s context menu and on Enter. Check that both start editing the intended item in the current view and return keyboard focus to it. Use Kit’s row menus for Table, List and IconGrid.
 
 Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). Check the first frame, selection in active and inactive windows, and that real thumbnails take precedence.
 
 After T1709, review the [choice between a temporary window and Retry](16-files-app.md#window-state) when the window database is full or busy (T2370). Check that a later launch can save again without repeating a file operation.
 
-The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). On image 22, memory readings for two installed and two bundled apps agreed with the service manager after excluding cached files (T853). Check an ordinary child and a portal helper across two launches (T1661, T2337, T2412). Verify search and sort after reopening and account separation with two people signed in. Keep Quit and Force Quit disabled until the desktop can recheck the selected launches (T1151, T662). Check that collapsing a group clears the selected child, a replacement launch survives confirmation and Quit protects unsaved work.
+The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). The owner found both buttons permanently disabled on image 22. Connect Quit and Force Quit to the desktop actions used by the Dock (T2544, T1151, T662). Check that collapsing a group clears the selected child, the desktop rechecks the original launches, a replacement survives confirmation and Quit protects unsaved work.
+
+On image 22, memory readings for two installed and two bundled apps agreed with the service manager after excluding cached files (T853). Check an ordinary child and a portal helper across two launches (T1661, T2337, T2412). Verify search and sort after reopening and account separation with two people signed in.
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Image 22 tested first launch with Firefox and Chromium. Software still needs its signed package and a check that it can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
-When Kit 69 lands, verify the American English date and matching Software assertion together (T2510). At the next Korean catalog edit, align the 16 Files prompts and two Task Manager questions with Kit’s formal style (T2519). Keep the translations marked as drafts pending review.
+Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
 Check Preview’s transition from pinching to scrolling on a trackpad in T643 iteration 9. Keep zoom continuous through 100%. Compare any jump with the recorded frames before bringing the shared control into the installed viewer (T1118, T1120).
 
@@ -88,7 +96,7 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 - After Kit 65, try **Use as Wallpaper** on one picture in Files once the desktop can keep a copy (T2444, T1528). Check that moving the original leaves the wallpaper in place.
 - After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).
-- Keep account access with the system. Settle the [adapter lifetime](adapter-access.md) in T2081 before connecting Mail, Calendar and Contacts. Coordinate the Google provider with Branding (T1951).
+- Keep account access with the system. For Mail, Calendar and Contacts, check [reuse of one adapter process per app and source](adapter-access.md) with a fresh channel per attempt (D564). Work through background updates with OS and Kit (Q547). Coordinate the Google provider with Branding (T1951).
 - Start Video with local playback (T504), then browse a Plex or Jellyfin library (T1685). Compare DOCX, XLSX and PPTX round trips before choosing defaults for the [productivity suite](17-first-party-apps.md#productivity-suite) (T1636).
 - Coordinate Terminal with developer environments (T507, T742, T826). Check interrupted sessions, Control-C with and without selected text and Control-V under both shortcut settings (T1796, T2349).
 - In Settings, check pairing and removing Bluetooth devices and forgetting saved Wi-Fi networks across accounts (T498, T2224, T2344). Coordinate the startup system and delay with OS (T2351). Follow developer mode through creating an environment and linking an app from Settings or Software (T2352, T2353, T2357).

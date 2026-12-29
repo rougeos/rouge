@@ -1,11 +1,11 @@
 ---
 id: T2459
 title: External disks: file names on an NTFS stick are garbled, and the next person cannot change the last one's files
-status: in-progress
-owner: t2305-disks
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T03:23Z
+updated: 2026-12-29T05:19Z
 parent: T2305
 ---
 
@@ -55,3 +55,7 @@ A name that was already saved garbled stays as it is: the stick has the wrong le
 - 2026-12-29T03:23Z checked: Of two people who use the same NTFS stick one after the other, each can change what the other saved, as on FAT and exFAT
 - 2026-12-29T03:23Z checked: A row of G29 has both for NTFS, seen red without the repair
 - 2026-12-29T03:23Z All three are shown. It closes when the twenty-third joint branch is on main.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589: every row passed. main's own full run is 52455504048.
+- 2026-12-29T05:19Z done

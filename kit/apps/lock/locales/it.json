@@ -4,7 +4,7 @@
     "_JSe1gFY": {
       "source": "Restart the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:29"
+        "src/administratorQuestion.tsx:30"
       ],
       "state": "draft",
       "translation": "Riavviare il computer?"
@@ -12,7 +12,7 @@
     "N9YMxBpQ": {
       "source": "Shut Down the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:30"
+        "src/administratorQuestion.tsx:31"
       ],
       "state": "draft",
       "translation": "Spegnere il computer?"
@@ -20,7 +20,7 @@
     "S1ooy4ZJ": {
       "source": "Forget Network?",
       "where": [
-        "src/administratorQuestion.tsx:31"
+        "src/administratorQuestion.tsx:32"
       ],
       "state": "draft",
       "translation": "Dimenticare la rete?"
@@ -28,7 +28,7 @@
     "bNBWSqQP": {
       "source": "Forget Device?",
       "where": [
-        "src/administratorQuestion.tsx:32"
+        "src/administratorQuestion.tsx:33"
       ],
       "state": "draft",
       "translation": "Dimenticare il dispositivo?"
@@ -36,7 +36,7 @@
     "OnFsEIwb": {
       "source": "Show App Data?",
       "where": [
-        "src/administratorQuestion.tsx:33"
+        "src/administratorQuestion.tsx:34"
       ],
       "state": "draft",
       "translation": "Mostrare i dati delle app?"
@@ -50,7 +50,7 @@
         "other": "{$all} and {$morePeople} more people"
       },
       "where": [
-        "src/administratorQuestion.tsx:41"
+        "src/administratorQuestion.tsx:42"
       ],
       "state": "draft",
       "translation": {
@@ -65,7 +65,7 @@
     "9ZFLMJ6N": {
       "source": "This needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:44"
+        "src/administratorQuestion.tsx:45"
       ],
       "state": "draft",
       "translation": "Per questo serve la password di un amministratore."
@@ -73,7 +73,7 @@
     "xNAv5qeq": {
       "source": "Forgetting it needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:47"
+        "src/administratorQuestion.tsx:48"
       ],
       "state": "draft",
       "translation": "Per dimenticarlo serve la password di un amministratore."
@@ -81,7 +81,8 @@
     "Zgf7O5cS": {
       "source": "Somebody else",
       "where": [
-        "src/administratorQuestion.tsx:48"
+        "src/administratorQuestion.tsx:49",
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
       "translation": "Un’altra persona"
@@ -89,7 +90,7 @@
     "wwLHiUva": {
       "source": "{$who} saved “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:49"
+        "src/administratorQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "“{$thing}” è stata salvata da: {$who}. {$needed}"
@@ -97,7 +98,7 @@
     "Yi35G_As": {
       "source": "{$who} paired “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:49"
+        "src/administratorQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "“{$thing}” è stato abbinato da: {$who}. {$needed}"
@@ -111,7 +112,7 @@
         "other": "A restart needs an administrator’s password."
       },
       "where": [
-        "src/administratorQuestion.tsx:51"
+        "src/administratorQuestion.tsx:52"
       ],
       "state": "draft",
       "translation": {
@@ -131,7 +132,7 @@
         "other": "The computer restarts once the windows are closed."
       },
       "where": [
-        "src/administratorQuestion.tsx:55"
+        "src/administratorQuestion.tsx:56"
       ],
       "state": "draft",
       "translation": {
@@ -145,7 +146,7 @@
     "4dLm9fxI": {
       "source": "{$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:57"
+        "src/administratorQuestion.tsx:58"
       ],
       "state": "draft",
       "translation": "{$needed} {$then}"
@@ -159,7 +160,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/administratorQuestion.tsx:59"
+        "src/administratorQuestion.tsx:60"
       ],
       "state": "draft",
       "translation": {
@@ -174,7 +175,7 @@
     "OgI3cvQv": {
       "source": "{$signedIn} {$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:60"
+        "src/administratorQuestion.tsx:61"
       ],
       "state": "draft",
       "translation": "{$signedIn} {$needed} {$then}"
@@ -182,7 +183,7 @@
     "r6tdhq01": {
       "source": "There is not enough memory to check the password. Close something and try again.",
       "where": [
-        "src/administratorQuestion.tsx:66"
+        "src/administratorQuestion.tsx:67"
       ],
       "state": "draft",
       "translation": "Memoria insufficiente per controllare la password. Chiudi qualcosa e riprova."
@@ -190,7 +191,7 @@
     "S3miadsO": {
       "source": "The account of {$name} cannot be checked ({$why}).",
       "where": [
-        "src/administratorQuestion.tsx:70"
+        "src/administratorQuestion.tsx:71"
       ],
       "state": "draft",
       "translation": "Impossibile controllare l’account di {$name} ({$why})."
@@ -198,7 +199,7 @@
     "XoeQdNcy": {
       "source": "{$name} is no longer an administrator.",
       "where": [
-        "src/administratorQuestion.tsx:71"
+        "src/administratorQuestion.tsx:72"
       ],
       "state": "draft",
       "translation": "{$name} non può più amministrare questo computer."
@@ -206,8 +207,8 @@
     "ZT0hPz5Y": {
       "source": "The password cannot be checked now.",
       "where": [
-        "src/administratorQuestion.tsx:72",
-        "src/lockPassword.tsx:29"
+        "src/administratorQuestion.tsx:73",
+        "src/lockPassword.tsx:31"
       ],
       "state": "draft",
       "translation": "Ora non è possibile verificare la password."
@@ -215,8 +216,8 @@
     "J-8Selsv": {
       "source": "Still checking. This takes longer than usual.",
       "where": [
-        "src/administratorQuestion.tsx:209",
-        "src/lockPassword.tsx:100"
+        "src/administratorQuestion.tsx:211",
+        "src/lockPassword.tsx:103"
       ],
       "state": "draft",
       "translation": "Verifica ancora in corso, più lunga del solito."
@@ -224,8 +225,8 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/administratorQuestion.tsx:209",
-        "src/lockPassword.tsx:100"
+        "src/administratorQuestion.tsx:211",
+        "src/lockPassword.tsx:103"
       ],
       "state": "draft",
       "translation": "Verifica in corso…"
@@ -233,8 +234,8 @@
     "7QjEsVrl": {
       "source": "Too many attempts. Try again later.",
       "where": [
-        "src/administratorQuestion.tsx:211",
-        "src/lockPassword.tsx:104"
+        "src/administratorQuestion.tsx:213",
+        "src/lockPassword.tsx:107"
       ],
       "state": "draft",
       "translation": "Troppi tentativi. Riprova più tardi."
@@ -242,8 +243,8 @@
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/administratorQuestion.tsx:213",
-        "src/lockPassword.tsx:105"
+        "src/administratorQuestion.tsx:215",
+        "src/lockPassword.tsx:108"
       ],
       "state": "draft",
       "translation": "Blocco maiuscole è attivo"
@@ -251,8 +252,8 @@
     "cJRvVHHV": {
       "source": "Incorrect password. Try again.",
       "where": [
-        "src/administratorQuestion.tsx:214",
-        "src/lockPassword.tsx:106"
+        "src/administratorQuestion.tsx:216",
+        "src/lockPassword.tsx:109"
       ],
       "state": "draft",
       "translation": "Password errata. Riprova."
@@ -260,8 +261,8 @@
     "Fk8kqqt0": {
       "source": "Another check is going on. Try again in a moment.",
       "where": [
-        "src/administratorQuestion.tsx:215",
-        "src/lockPassword.tsx:109"
+        "src/administratorQuestion.tsx:217",
+        "src/lockPassword.tsx:112"
       ],
       "state": "draft",
       "translation": "Un’altra verifica è in corso. Riprova tra poco."
@@ -269,8 +270,8 @@
     "FaptqtOC": {
       "source": "Administrator",
       "where": [
-        "src/administratorQuestion.tsx:226",
-        "src/administratorQuestion.tsx:229"
+        "src/administratorQuestion.tsx:228",
+        "src/administratorQuestion.tsx:231"
       ],
       "state": "draft",
       "translation": "Amministratore"
@@ -278,16 +279,25 @@
     "uxe6oA9d": {
       "source": "Administrator: {$name}",
       "where": [
-        "src/administratorQuestion.tsx:238"
+        "src/administratorQuestion.tsx:240"
       ],
       "state": "draft",
       "translation": "Amministratore: {$name}"
     },
+    "jWIftGiA": {
+      "source": "Keyboard Layout",
+      "where": [
+        "src/administratorQuestion.tsx:252",
+        "src/lockStatus.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "Layout di tastiera"
+    },
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/administratorQuestion.tsx:250",
-        "src/lockPassword.tsx:130"
+        "src/administratorQuestion.tsx:258",
+        "src/lockPassword.tsx:133"
       ],
       "state": "draft",
       "translation": "Password di {$name}"
@@ -295,8 +305,8 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/administratorQuestion.tsx:251",
-        "src/lockPassword.tsx:131"
+        "src/administratorQuestion.tsx:259",
+        "src/lockPassword.tsx:134"
       ],
       "state": "draft",
       "translation": "Password"
@@ -310,7 +320,7 @@
         "other": "{$moreAdministrators} more administrators can do this from their own account."
       },
       "where": [
-        "src/administratorQuestion.tsx:264"
+        "src/administratorQuestion.tsx:272"
       ],
       "state": "draft",
       "translation": {
@@ -325,8 +335,8 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/administratorQuestion.tsx:270",
-        "src/lockLeave.tsx:103"
+        "src/administratorQuestion.tsx:278",
+        "src/lockLeave.tsx:115"
       ],
       "state": "draft",
       "translation": "Annulla"
@@ -342,7 +352,7 @@
         "other": "Forget"
       },
       "where": [
-        "src/administratorQuestion.tsx:274"
+        "src/administratorQuestion.tsx:282"
       ],
       "state": "draft",
       "translation": {
@@ -373,26 +383,156 @@
       "state": "draft",
       "translation": "({$user})"
     },
+    "1FksXBXQ": {
+      "source": "Your password was changed by {$name}.",
+      "where": [
+        "src/changedPassword.ts:37"
+      ],
+      "state": "draft",
+      "translation": "{$name} ha cambiato la tua password."
+    },
+    "b-fiHUyZ": {
+      "source": "Your password was changed with the recovery key.",
+      "where": [
+        "src/changedPassword.ts:38"
+      ],
+      "state": "draft",
+      "translation": "La tua password è stata cambiata con la chiave di recupero."
+    },
+    "_Tx6UBtb": {
+      "source": "Your password was changed in a repair of the account.",
+      "where": [
+        "src/changedPassword.ts:39"
+      ],
+      "state": "draft",
+      "translation": "La tua password è stata cambiata durante una riparazione dell’account."
+    },
+    "uEppsOSf": {
+      "source": "A new password was set.",
+      "where": [
+        "src/changedPassword.ts:40"
+      ],
+      "state": "draft",
+      "translation": "È stata impostata una nuova password."
+    },
+    "TKHccjfX": {
+      "source": "Your password was changed by {$name} on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:47"
+      ],
+      "state": "draft",
+      "translation": "{$name} ha cambiato la tua password ({$day}, {$hour})."
+    },
+    "i9TrZDbo": {
+      "source": "Your password was changed with the recovery key on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:48"
+      ],
+      "state": "draft",
+      "translation": "La tua password è stata cambiata con la chiave di recupero ({$day}, {$hour})."
+    },
+    "DMUW5UGa": {
+      "source": "Your password was changed in a repair of the account on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:49"
+      ],
+      "state": "draft",
+      "translation": "La tua password è stata cambiata durante una riparazione dell’account ({$day}, {$hour})."
+    },
+    "OrhY1zg1": {
+      "source": "A new password was set on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:50"
+      ],
+      "state": "draft",
+      "translation": "È stata impostata una nuova password ({$day}, {$hour})."
+    },
+    "qu_HqXS1": {
+      "source": "Your password was changed by {$name} on {$date}.",
+      "where": [
+        "src/changedPassword.ts:56"
+      ],
+      "state": "draft",
+      "translation": "{$name} ha cambiato la tua password ({$date})."
+    },
+    "gK-wqBno": {
+      "source": "Your password was changed with the recovery key on {$date}.",
+      "where": [
+        "src/changedPassword.ts:57"
+      ],
+      "state": "draft",
+      "translation": "La tua password è stata cambiata con la chiave di recupero ({$date})."
+    },
+    "d_t9m-Wl": {
+      "source": "Your password was changed in a repair of the account on {$date}.",
+      "where": [
+        "src/changedPassword.ts:58"
+      ],
+      "state": "draft",
+      "translation": "La tua password è stata cambiata durante una riparazione dell’account ({$date})."
+    },
+    "EnEMV8RF": {
+      "source": "A new password was set on {$date}.",
+      "where": [
+        "src/changedPassword.ts:59"
+      ],
+      "state": "draft",
+      "translation": "È stata impostata una nuova password ({$date})."
+    },
+    "fvg2KTA4": {
+      "source": "Restarting…",
+      "where": [
+        "src/lockGoing.tsx:39",
+        "src/lockLeave.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "Riavvio…"
+    },
+    "XfjWYGc4": {
+      "source": "Shutting down…",
+      "where": [
+        "src/lockGoing.tsx:39",
+        "src/lockLeave.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "Spegnimento…"
+    },
     "kqX_TGv3": {
       "source": "Some apps are still open. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:20"
+        "src/lockLeave.tsx:21"
       ],
       "state": "draft",
       "translation": "Alcune app sono ancora aperte. Sblocca prima lo schermo."
     },
+    "2YyJqypS": {
+      "source": "Everybody has to sign out first.",
+      "where": [
+        "src/lockLeave.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "Prima devono uscire tutti."
+    },
     "OPRGkqKw": {
       "source": "Other people are signed in. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:23"
+        "src/lockLeave.tsx:24"
       ],
       "state": "draft",
       "translation": "Altre persone hanno effettuato l’accesso. Sblocca prima lo schermo."
     },
+    "-DtJ4W68": {
+      "source": "The computer has to finish something first. Try again in a few minutes.",
+      "where": [
+        "src/lockLeave.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Il computer deve prima completare un’operazione. Riprova tra qualche minuto."
+    },
     "9yqusutl": {
       "source": "The computer could not go to sleep.",
       "where": [
-        "src/lockLeave.tsx:25"
+        "src/lockLeave.tsx:29"
       ],
       "state": "draft",
       "translation": "Impossibile mettere il computer in stop."
@@ -400,7 +540,7 @@
     "aYZy0131": {
       "source": "The computer could not be restarted.",
       "where": [
-        "src/lockLeave.tsx:26"
+        "src/lockLeave.tsx:30"
       ],
       "state": "draft",
       "translation": "Impossibile riavviare il computer."
@@ -408,7 +548,7 @@
     "xVRuq6_o": {
       "source": "The computer could not be shut down.",
       "where": [
-        "src/lockLeave.tsx:27"
+        "src/lockLeave.tsx:31"
       ],
       "state": "draft",
       "translation": "Impossibile spegnere il computer."
@@ -416,7 +556,7 @@
     "bTcgQgXA": {
       "source": "The network could not be joined.",
       "where": [
-        "src/lockLeave.tsx:90"
+        "src/lockLeave.tsx:101"
       ],
       "state": "draft",
       "translation": "Impossibile connettersi alla rete."
@@ -424,8 +564,8 @@
     "ADctrKOY": {
       "source": "Restart?",
       "where": [
-        "src/lockLeave.tsx:96",
-        "src/lockLeave.tsx:99"
+        "src/lockLeave.tsx:108",
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "Riavviare?"
@@ -433,8 +573,8 @@
     "4cRu0Drf": {
       "source": "Shut Down?",
       "where": [
-        "src/lockLeave.tsx:96",
-        "src/lockLeave.tsx:99"
+        "src/lockLeave.tsx:108",
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "Spegnere?"
@@ -442,7 +582,7 @@
     "Sq_3-RoA": {
       "source": "Open apps will be closed.",
       "where": [
-        "src/lockLeave.tsx:100"
+        "src/lockLeave.tsx:112"
       ],
       "state": "draft",
       "translation": "Le app aperte verranno chiuse."
@@ -450,7 +590,7 @@
     "6z9W13KB": {
       "source": "Restart",
       "where": [
-        "src/lockLeave.tsx:106",
+        "src/lockLeave.tsx:118",
         "src/lockStatus.tsx:151"
       ],
       "state": "draft",
@@ -459,32 +599,32 @@
     "ptoeFx-w": {
       "source": "Shut Down",
       "where": [
-        "src/lockLeave.tsx:106",
+        "src/lockLeave.tsx:118",
         "src/lockStatus.tsx:152"
       ],
       "state": "draft",
       "translation": "Spegni"
     },
-    "fvg2KTA4": {
-      "source": "Restarting…",
+    "RSpZRqHW": {
+      "source": "Still signed in:",
       "where": [
-        "src/lockLeave.tsx:111"
+        "src/lockLeave.tsx:127"
       ],
       "state": "draft",
-      "translation": "Riavvio…"
+      "translation": "Accesso ancora attivo per:"
     },
-    "XfjWYGc4": {
-      "source": "Shutting down…",
+    "1tz1L0HQ": {
+      "source": "Other people",
       "where": [
-        "src/lockLeave.tsx:111"
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
-      "translation": "Spegnimento…"
+      "translation": "Altre persone"
     },
     "c-BHuTSt": {
       "source": "Some apps may have been closed.",
       "where": [
-        "src/lockLeave.tsx:115"
+        "src/lockLeave.tsx:130"
       ],
       "state": "draft",
       "translation": "Alcune app potrebbero essere state chiuse."
@@ -492,7 +632,7 @@
     "HSOo7vSn": {
       "source": "{$name}’s desktop does not answer.",
       "where": [
-        "src/lockPassword.tsx:31"
+        "src/lockPassword.tsx:33"
       ],
       "state": "draft",
       "translation": "La scrivania di {$name} non risponde."
@@ -500,7 +640,7 @@
     "gspNGf6N": {
       "source": "The sign-in screen does not answer.",
       "where": [
-        "src/lockPassword.tsx:31"
+        "src/lockPassword.tsx:33"
       ],
       "state": "draft",
       "translation": "La schermata di accesso non risponde."
@@ -508,23 +648,23 @@
     "52fokL0o": {
       "source": "There is not enough memory to open the desktop.",
       "where": [
-        "src/lockPassword.tsx:33"
+        "src/lockPassword.tsx:35"
       ],
       "state": "draft",
       "translation": "Memoria insufficiente per aprire la scrivania."
     },
-    "1-nV0gvL": {
-      "source": "There is not enough memory to open another desktop.",
+    "EwtZxfLv": {
+      "source": "There is not enough memory until someone signs out or closes apps.",
       "where": [
-        "src/lockPassword.tsx:33"
+        "src/lockPassword.tsx:35"
       ],
       "state": "draft",
-      "translation": "Memoria insufficiente per aprire un’altra scrivania."
+      "translation": "Memoria insufficiente finché qualcuno non esce o chiude delle app."
     },
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",
       "where": [
-        "src/lockPassword.tsx:34"
+        "src/lockPassword.tsx:36"
       ],
       "state": "draft",
       "translation": "Spazio insufficiente per aprire questo account."
@@ -532,7 +672,7 @@
     "x7d_RaIV": {
       "source": "This account cannot be opened ({$why}).",
       "where": [
-        "src/lockPassword.tsx:38"
+        "src/lockPassword.tsx:40"
       ],
       "state": "draft",
       "translation": "Impossibile aprire questo account ({$why})."
@@ -540,7 +680,7 @@
     "ahxZPaXV": {
       "source": "The desktop did not start.",
       "where": [
-        "src/lockPassword.tsx:39"
+        "src/lockPassword.tsx:41"
       ],
       "state": "draft",
       "translation": "La scrivania non si è avviata."
@@ -548,7 +688,7 @@
     "mVmvIafM": {
       "source": "Signing in did not work.",
       "where": [
-        "src/lockPassword.tsx:40"
+        "src/lockPassword.tsx:42"
       ],
       "state": "draft",
       "translation": "Accesso non riuscito."
@@ -556,7 +696,7 @@
     "m_AbJBkx": {
       "source": "Cannot change now.",
       "where": [
-        "src/lockPassword.tsx:40"
+        "src/lockPassword.tsx:42"
       ],
       "state": "draft",
       "translation": "Ora non si può cambiare."
@@ -564,7 +704,7 @@
     "tFI3Lphi": {
       "source": "Signing out…",
       "where": [
-        "src/lockPassword.tsx:46"
+        "src/lockPassword.tsx:48"
       ],
       "state": "draft",
       "translation": "Uscita in corso…"
@@ -572,7 +712,7 @@
     "7ZDgr9U3": {
       "source": "Not everything was saved at the last sign-out.",
       "where": [
-        "src/lockPassword.tsx:47"
+        "src/lockPassword.tsx:49"
       ],
       "state": "draft",
       "translation": "All’ultima uscita non è stato salvato tutto."
@@ -580,7 +720,7 @@
     "q2v4sGiH": {
       "source": "Signed in",
       "where": [
-        "src/lockPassword.tsx:48"
+        "src/lockPassword.tsx:50"
       ],
       "state": "draft",
       "translation": "Accesso effettuato"
@@ -588,7 +728,7 @@
     "mRv0caRZ": {
       "source": "Signing in…",
       "where": [
-        "src/lockPassword.tsx:99"
+        "src/lockPassword.tsx:102"
       ],
       "state": "draft",
       "translation": "Accesso in corso…"
@@ -596,7 +736,7 @@
     "WjpNYxlG": {
       "source": "One moment…",
       "where": [
-        "src/lockPassword.tsx:101"
+        "src/lockPassword.tsx:104"
       ],
       "state": "draft",
       "translation": "Un momento…"
@@ -604,7 +744,7 @@
     "yaKYxzT9": {
       "source": "Still signing out. Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:107"
+        "src/lockPassword.tsx:110"
       ],
       "state": "draft",
       "translation": "Uscita ancora in corso. Riprova tra poco."
@@ -612,7 +752,7 @@
     "u62wQ4gZ": {
       "source": "Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:109"
+        "src/lockPassword.tsx:112"
       ],
       "state": "draft",
       "translation": "Riprova tra poco."
@@ -620,7 +760,7 @@
     "8rslA8Ol": {
       "source": "Click or press Escape to enter your password.",
       "where": [
-        "src/lockPassword.tsx:110"
+        "src/lockPassword.tsx:113"
       ],
       "state": "draft",
       "translation": "Fai clic o premi Esc per la password."
@@ -628,7 +768,7 @@
     "bvvLORw0": {
       "source": "Continue as {$name}",
       "where": [
-        "src/lockPassword.tsx:126"
+        "src/lockPassword.tsx:129"
       ],
       "state": "draft",
       "translation": "Continua come {$name}"
@@ -636,8 +776,8 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:132",
-        "src/lockScreen.tsx:73"
+        "src/lockPassword.tsx:135",
+        "src/lockScreen.tsx:74"
       ],
       "state": "draft",
       "translation": "Accedi"
@@ -645,7 +785,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/lockScreen.tsx:73"
+        "src/lockScreen.tsx:74"
       ],
       "state": "draft",
       "translation": "Schermata di blocco"
@@ -653,7 +793,7 @@
     "YQsxQBYC": {
       "source": "{$time}, {$date}",
       "where": [
-        "src/lockScreen.tsx:78"
+        "src/lockScreen.tsx:79"
       ],
       "state": "draft",
       "translation": "{$time}, {$date}"
@@ -794,14 +934,6 @@
       ],
       "state": "draft",
       "translation": "Layout di tastiera: {$layout}"
-    },
-    "jWIftGiA": {
-      "source": "Keyboard Layout",
-      "where": [
-        "src/lockStatus.tsx:141"
-      ],
-      "state": "draft",
-      "translation": "Layout di tastiera"
     },
     "NHfDC5II": {
       "source": "Power",

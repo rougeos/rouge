@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T02:52Z
+updated: 2026-12-29T06:04Z
 ---
 
 ## Goal
@@ -51,3 +51,14 @@ It is a visual matter. No code before the owner has seen it with the bar's other
   - From 9:59 to 10:00 the bar moves by 5.5 pt, as the hour gains a figure.
   - Pictures of the minutes and of that hour are in the first of these runs: the folder twelve, and twentyfour for the 24-hour clock, korean and chinese for theirs.
   - The 69th's joint branch has come, and it changes how a time is written and what is in the bar. It is merged in (9f6ea93766), and the same checks run on that head, with the new menus of the app in front.
+- 2026-12-29T03:29Z The same checks again on kit/t2505-clock-width 9f6ea93766, which has the 69th's code (menubar, app-icons, app-menus, column, bar-walk, typing-item, system-menu-key, menu-key, notices).
+  - arm64, gh-52436371582: all green, 261 passed and none failed.
+  - x86_64, gh-52436390780: all green but one line, typing-item.word (T1922's list of words). Every fault of the clock was caught on both.
+  - Before the hand-in I look whether that line is the clock's doing: the part 12 times with the new clock and 12 times with the old one.
+- 2026-12-29T04:17Z Handed in for the 69th: kit/t2505-clock-width 9f6ea93766.
+  - The run on the red line typing-item.word, gh-52441298011 (x86_64), hit its limit of 45 minutes. Until then the part was green 12 of 12 with the new clock and 11 of 11 with the old one. The red did not come again, and its cause is not shown yet.
+  - A repair of that check is on kit/t2505-word-check 8b02f3f128: it waits for the words of the list to go, and tells the values it judged. Its proof is running, gh-52447557448 (x86_64).
+- 2026-12-29T04:19Z 9f6ea93766 is read and joined into the 69th by the coordinator. The repair of typing-item.word follows once its proof has ended; T1922's builder is told what changes in their check.
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.

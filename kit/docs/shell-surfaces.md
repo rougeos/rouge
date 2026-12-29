@@ -398,7 +398,7 @@ the window's number, whether it is the app's only one, whose it is, and where it
 is handed over first: `{"app_menu":"press","window":12,"n":5}`, with a press as the lock's order. The compositor
 answers `"now"` once that window has the keyboard and its app answers, and `"refused"` if another window is in front by
 then. In `@rouge-kit/shell-feed`: `watchFrontWindow`, `handOverTo`. A part takes the menus themselves from
-`@rouge-kit/shell-app-menus` (`readFrontMenus`, `chooseInAppMenu`), and what an app calls its items goes into no log.
+`@rouge-kit/shell-app-menus` (`readFrontMenus`; `watchAppMenuBar` and `openInAppMenu`; `chooseInAppMenu`), and what an app calls its items goes into no log.
 
 The one piece that declares `ordersSessionEnd` (the menu bar; `ends = yes`, T933) has `"canEnd":true`
 in its state line. Before a sign-out, a restart or a shutdown it says `{"end":"begins"}`, with a press
@@ -717,7 +717,8 @@ What is started there, Sleep, Restart, Shut Down and a saved network and nothing
 networks are read while their menu is open and no longer (`useKnownNetworks`); the bar's sign needs none
 (`network.connection`). Which are offered, and why one with no password is not always: the compositor's
 `docs/proposals/lock-and-sign-in.md`, section 8. The desktop's program does it (`watchLeave` and `sayLeaves` of
-`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`). At rest the screen draws no menu,
+`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`). At the sign-in screen the compositor
+does Restart and Shut Down itself, and there is nothing else to start (T2455). At rest the screen draws no menu,
 whatever is pressed late.
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture

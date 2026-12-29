@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T00:58Z
+updated: 2026-12-29T04:31Z
 blocked: The laptop: a browser playing a video keeps the screen on, and it turns off after the video ends. Everything else of the task is on main.
 preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
 ---
@@ -208,3 +208,4 @@ A closed lid, or choosing Sleep, always wins.
   - Left on this task is the browser's video on the laptop, which is not this piece.
 - 2026-12-28T23:18Z checked: A covered, minimized or locked-away window does not hold the screen; the checks see each of them, and see the time start again when it is covered
 - 2026-12-29T00:58Z blocked: The laptop: a browser playing a video keeps the screen on, and it turns off after the video ends. Everything else of the task is on main.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T02:53Z
+updated: 2026-12-29T04:31Z
 blocked: Built; it reaches main with the desktop's 68th build. Item 1 waits for the owner's word on the words that are said and on the key, Control-Command-N; it comes with the day's report.
 parent: T2414
 ---
@@ -78,3 +78,4 @@ It is a design for the owner, for later: no new round while the inbox is as full
 - 2026-12-29T01:13Z Nothing is left to build here: the key is in the sixty-eighth's branch (kit/joint-68). Item 1 waits for the owner's word on the words and the small text, which kit-coordinator has. I work on T2422 (a check of the dock) meanwhile.
 - 2026-12-29T02:53Z blocked: Built, and on main with the desktop's 68th build. Item 1 waits for the owner's word on the words that are said and on the key, Control-Command-N; it comes with the day's report.
 - 2026-12-29T02:53Z blocked: Built; it reaches main with the desktop's 68th build. Item 1 waits for the owner's word on the words that are said and on the key, Control-Command-N; it comes with the day's report.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

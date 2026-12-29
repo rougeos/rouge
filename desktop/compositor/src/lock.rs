@@ -15,7 +15,8 @@
 //! - **Every start is a locked one**, after a crash too, with nothing written
 //!   down about it. It opens once as it comes to the front after a sign-in, by
 //!   the account service's word (between.rs, `is_told_open`), or at the first time by the
-//!   permission that a service leaves which does not know that word (`Permit`).
+//!   permission that a service leaves which does not say that word (`Permit`: it
+//!   stays until no image has the change between people switched off, T2507).
 //! - **Who had the keyboard** is kept as it is while a layer surface holds it
 //!   exclusively (`Comp::focus_return`), and has it again as the lock opens.
 //!
@@ -1139,13 +1140,18 @@ impl Comp {
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
         let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
+        // (The computer is about to go: leave_service.rs.)
+        self.leave_ends_late();
+        if self.leave_is_sent() {
+            return Did::Nothing;
+        }
         let name = named(syms, held);
         self.lock_program.any_key(name);
         if self.leave_key(syms, held) {
             return Did::Nothing;
         }
         // (On a dark screen it only lights it.)
-        if matches!(name, Some(TAB | BACKTAB)) && !self.lock.is_greeter && self.lock_program_is_free() {
+        if matches!(name, Some(TAB | BACKTAB)) && self.lock_program_is_free() {
             self.lock_program.bar_opens();
         }
         if name.is_some_and(|name| self.lock_program.key(name)) {

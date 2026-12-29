@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T03:17Z
+updated: 2026-12-29T06:04Z
 ---
 
 ## Goal
@@ -213,3 +213,5 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
 - 2026-12-29T03:13Z The app's own rows in its icon's menu, and the token before a row's press, are on main with the 68th (fbf812412d). Left of this task: the end of apps with neither window nor icon, which waits for a first day's log from the image; Quit's gentler way, which waits for T111; and a real app from the store on the image.
 - 2026-12-29T03:17Z The one red line of the helper's check is explained. With the helper and the app stopped for 3.2 s the check as it was gives the same line, word for word: it gave up on the icon and had its app go silent in the middle of the first read.
   - It waits longer now and says how long. With the same stall it is green, 106 passed and none failed (gh-52438454669). kit/t2301-shown-first, 5 lines of that check alone.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.

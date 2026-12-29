@@ -2,14 +2,13 @@
 //! files (D239) and whether Flatpak runs it, and by Flatpak, whether it has the person's folder
 //! anyway. It is asked on a thread of its own, since the answers may be on any disk.
 use std::ffi::OsString;
-use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use rustix::event::{PollFd, PollFlags, Timespec};
-use rustix::fs::{Mode, OFlags};
+use rustix::fs::OFlags;
 use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags};
 
@@ -135,15 +134,7 @@ fn answer(mut question: Command, until: Instant) -> Option<Vec<u8>> {
 }
 
 fn text(path: &Path) -> io::Result<String> {
-    // Links are followed: Flatpak's folder holds nothing else. A pipe is not waited for.
-    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
-    let file = File::from(rustix::fs::open(path, flags, Mode::empty())?);
-    if !file.metadata()?.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    let mut text = String::new();
-    file.take(MAX.saturating_add(1)).read_to_string(&mut text)?;
-    if text.len() as u64 > MAX { Err(io::ErrorKind::FileTooLarge.into()) } else { Ok(text) }
+    rouge_portal::files::text(path, MAX)
 }
 
 /// Whether the entry has the key with such a value.

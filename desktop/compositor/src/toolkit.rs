@@ -30,7 +30,7 @@
 //! method (T1922, typing.rs): whether text may be put in its fields
 //! (`Marks::takes_text`; docs/proposals/text-insert.md, section 3). Of the
 //! toolkits only Qt takes an offer that comes later, so the connection waits
-//! for the answer before it is let in, `WAIT` at most (`comes`). That is too
+//! for the answer before it is let in, `WAIT_TO_COME` at most (`comes`). That is too
 //! early for the toolkit itself: Electron's data file is not there yet.
 
 use std::{
@@ -57,6 +57,9 @@ use crate::{
 
 /// How long a window's first configure waits for the answer.
 const WAIT: Duration = Duration::from_millis(100);
+/// And a connection, before it is let in. Longer: on a busy computer a read can take over 100 ms, and what is not known
+/// by then never is, for as long as the app runs. Nobody waits but that app.
+const WAIT_TO_COME: Duration = Duration::from_secs(1);
 /// Reads in progress at most, of everyone and of one app.
 const READS: usize = 32;
 const READS_EACH: usize = 4;
@@ -377,7 +380,7 @@ impl Comp {
         let key = crate::clients::key_of(&data);
         match self.toolkits.start(Waits::Coming(Some(Box::new((stream, data)))), key, pid) {
             Ok(n) => {
-                let timer = self.handle.insert_source(Timer::from_duration(WAIT), move |_, _, state| {
+                let timer = self.handle.insert_source(Timer::from_duration(WAIT_TO_COME), move |_, _, state| {
                     state.comes_unread(n);
                     TimeoutAction::Drop
                 });
@@ -396,7 +399,7 @@ impl Comp {
         if let Some((Waits::Coming(coming), _)) = self.toolkits.of.get_mut(&n)
             && let Some(coming) = coming.take()
         {
-            tracing::info!("toolkit: {:?} not read within {} ms as it connects: no text is put in its fields", coming.1.process.and_then(Process::pid), WAIT.as_millis());
+            tracing::info!("toolkit: {:?} not read within {} ms as it connects: no text is put in its fields", coming.1.process.and_then(Process::pid), WAIT_TO_COME.as_millis());
             self.let_in(coming.0, coming.1);
         }
     }

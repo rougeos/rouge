@@ -1,11 +1,11 @@
 ---
 id: T2514
 title: Two lines of the framework's whole run that hosted machines are said hardly ever to judge
-status: in-progress
+status: done
 owner: t2330-app-icon
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T02:50Z
+updated: 2026-12-29T06:03Z
 parent: T1394
 ---
 
@@ -31,3 +31,9 @@ One that it cannot judge becomes a FIGURE line and not a check, with the reason 
 - 2026-12-29T02:50Z checked: For each line: what hosted runs say of it, on both processors, measured
 - 2026-12-29T02:50Z checked: Each is judged on hosted machines, or is a FIGURE line with its reason
 - 2026-12-29T02:50Z x86_64 for the dialogs lines, read after I ticked the item: in the whole run 52430226518 the part portal-dialogs ran and ended 'all passed' on x86_64 too (25 s).
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:03Z done
+
+## Result
+
+Both lines are judged on hosted machines again. On main in 74d797e860.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T03:11Z
+updated: 2026-12-29T06:04Z
 blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
 parent: T1276
 ---
@@ -78,3 +78,18 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
 - 2026-12-29T02:37Z Leave service: review points repaired, one commit on base/greeter-leave (local). Its tests: 46 passed; each new rule seen red without it. LV2's calls at the sign-in screen are changed with it and have not run on an image yet.
   - O37's red side: its image is being built (run 52434382649); part O follows on it.
 - 2026-12-29T03:11Z The image without the repair is built (52434382649). Part O runs on it now (52438909049): O35 and O37 are expected red, O34 not.
+- 2026-12-29T04:28Z Test O37 was green with the planted fault, and now is not: one commit on base/greeter-leave (local), the test alone.
+  - The image had the fault. The stop gives any request 2 s for its answer, and a sign-in that is opening its folder ends by itself then; let go after 1 s, the test could not tell that from the wait for the account's lock.
+  - Held for 5 s: passes without the fault, fails with it. Tried in a virtual machine with both services; not yet on an image of CI's.
+  - Harness tests and check-sources pass.
+- 2026-12-29T04:28Z Why test O37 stayed green on the image with a planted fault: the service's stop gives every request under way 2 s, and the test let go after 1 s, so it passed either way. The wait it judges is needed, and is in the service.
+  - 9fb884a33d holds the sign-in for 5 s. In a virtual machine the new test fails with the fault and passes without it. It runs now on the image with the fault, where only O37 may be red.
+- 2026-12-29T04:39Z Handed in for the desktop's 69th build: kit/t2455-sign-in-power, 21a6f8eaee, on the joint tree fd9437f7bd.
+  - Green on that head on both processors: the compositor's steps with 1212 lines (gh-52447600410, gh-52447616642), the program's parts with 85 (gh-52447632765, gh-52447649205), types and unit tests.
+  - Each of the 26 faults of the compositor's steps was seen red at its line, and so were those of the program.
+  - The two red runs before were one German sentence, which spoke to the person with Sie; it is repaired.
+  - Not proven: nothing has spoken with the real leave service on an image yet. That service's half is on base/greeter-leave.
+  - The items are ticked when it is on main. The leave service that asks for an administrator is T2532.
+- 2026-12-29T04:39Z Read by the coordinator and joined into the desktop's 69th build. Green on both processors: 1212 lines of the compositor, 85 of the sign-in and lock program.
+- 2026-12-29T05:15Z Test O37 was run against a planted fault (run 52448972746): it is red, as it has to be. The only other red row, the slow requests of the same part, names the same sign-in that O37 holds.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.

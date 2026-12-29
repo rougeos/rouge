@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T11:13Z
+updated: 2026-12-29T05:42Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
 preview: canvas kit/t497-look: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Welcome to Rouge (soft controls); Apps/Onboarding/Personal setup
+priority: high
 ---
 
 ## Goal
@@ -256,3 +257,6 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - A connection alone cannot establish internet access. Wait for a confirmed result before showing Online. Sign-in on an already configured computer makes no check.
 - 2026-12-28T08:44Z Kit confirmed in T2161 that the desktop sign-in window will also work during setup without the menu bar. The window handles sign_in_open and its fallback. Setup only needs to request the check and open that shared window when the result requires sign-in.
 - 2026-12-28T11:13Z The owner’s T2056 answer adds a location choice during setup (D467). With permission, the system can ask its cloud service for an approximate location. When off, a person can type a place. The current comparison is still open. Wait for the service disclosure before revising the wording.
+- 2026-12-28T14:42Z OS confirmed the display name rule in T1813 also applies when creating the first account. Before submitting the name, replace straight double quotes with typographic quotes and reject a backslash in the field. The service can reject the whole request without identifying the field.
+  - Check this in the system setup flow with T1757. The current preview still uses sample accounts.
+- 2026-12-29T05:42Z priority: high

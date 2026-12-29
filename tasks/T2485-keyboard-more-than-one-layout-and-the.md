@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:40Z
+updated: 2026-12-29T05:28Z
 parent: T1797
 ---
 
@@ -17,11 +17,11 @@ The key that goes to the next one, the menu bar's item and the list in the accou
 
 ## Done when
 
-- [ ] A person with two or more layouts in the list goes from one to the next with the key and with the bar's item that typing methods have, and every app follows
-- [ ] Layouts and typing methods stand in one list, in the person's order
-- [ ] A password at the locked screen is typed in the account's own layout until the person changes it there, and the screen says which one is on
+- [x] A person with two or more layouts in the list goes from one to the next with the key and with the bar's item that typing methods have, and every app follows
+- [x] Layouts and typing methods stand in one list, in the person's order
+- [x] A password at the locked screen is typed in the account's own layout until the person changes it there, and the screen says which one is on
 - [ ] Shortcuts stay where they are, by the letter or by the key's place, whichever layout is on
-- [ ] What it costs an app of another maker, seen in one of each toolkit
+- [x] What it costs an app of another maker, seen in one of each toolkit
 
 ## Log
 
@@ -78,3 +78,14 @@ The key that goes to the next one, the menu bar's item and the list in the accou
   - The Settings page stays for the next build: it waits for the owner's look.
 - 2026-12-29T01:40Z The lock half's own parts are green on both processors at 15cca12a9a: the compositor's steps (1278 lines) and the program's (250 lines), 0 failed. All 23 faults of the step lock_layouts were seen.
 - 2026-12-29T01:40Z The parts of the locked screen's half are green on both processors (compositor gh-52420237199, gh-52420250858; framework gh-52421799460, gh-52421817531), and all 23 faults of its step were seen.
+- 2026-12-29T04:18Z checked: A person with two or more layouts in the list goes from one to the next with the key and with the bar's item that typing methods have, and every app follows
+- 2026-12-29T04:18Z checked: Layouts and typing methods stand in one list, in the person's order
+- 2026-12-29T04:18Z checked: A password at the locked screen is typed in the account's own layout until the person changes it there, and the screen says which one is on
+- 2026-12-29T04:18Z checked: What it costs an app of another maker, seen in one of each toolkit
+- 2026-12-29T04:18Z The compositor's part, the bar's rows and the locked screen's sign and menu are on main with the desktop's 68th build (fbf812412d).
+  - Ticked by what is seen there: going from one layout to the next by the key and in the bar, one list in the person's order (steps layouts, switching; typing-item.layouts), and the locked screen (step lock_layouts, lock.the-layout-that-is-on-is-said).
+  - What it costs other makers' apps was measured in gh-52399328203: 1 to 11 ms for the next key, in GTK, Qt, Firefox and Chromium.
+  - Still open: shortcuts. Each layout by itself is checked (T1797, T2376), but no check presses a shortcut after a switch between two layouts of one list. That line is to be written.
+  - Settings' page to add a layout is a draft on kit/t2485-settings. It waits for the owner's look; then come its checks.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-29T05:28Z The Keyboard page of Settings comes with the apps' own commit in the desktop's 70th build (a30cd54453, green on both processors). The draft on kit/t2485-settings is not used. The look stays open for the owner.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T03:07Z
+updated: 2026-12-29T04:31Z
 parent: T193
 preview: canvas kit/t1922-settings-page: Keyboard: Korean and Pinyin; Keyboard: the account's own alone; Keyboard: forgetting, the question; Keyboard: forgetting, not confirmed
 ---
@@ -339,3 +339,4 @@ Lean: 1
 - 2026-12-29T01:25Z Nothing of this task is being built now. Its parts are on main or in the 68th's joint tree; the page in Settings (`kit/t1922-settings-page`) waits for the owner's look, by the task's Open Preview. The agent works on T2380 meanwhile.
 - 2026-12-29T03:07Z The work goes on in its parts: T2380 (its layouts and captures are in the 69th's joint tree), T2511 (handed in) and T2509 (its checks are running).
   - This task itself waits for the owner's look at Settings' page, a trial on the test PC, T2308's third lot and T2481.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

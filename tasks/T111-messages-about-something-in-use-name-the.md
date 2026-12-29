@@ -2,10 +2,10 @@
 id: T111
 title: An app's "in use" error: the shell draws the message and names the holder (D88)
 status: in-progress
-owner: t111-disk-in-use
+owner: t111-copy-case
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T03:18Z
+updated: 2026-12-29T06:04Z
 ---
 
 ## Goal
@@ -29,7 +29,7 @@ The dialog's look goes to the owner (its pictures are of 2026-12-29).
 
 ## Done when
 
-- [ ] How the holder is found is there to build on (T113).
+- [x] How the holder is found is there to build on (T113).
 - [ ] The framework's error dialog hands a file, a port or a device that is in use to the portal backend, and the shell's message names the holder; a check holds a case of each, and that the app is not told the name.
 - [ ] The desktop's own messages (file manager, eject, settings) never say that something is in use without the name; a check reads every such message.
 - [ ] Checked by the coordinator and on main.
@@ -110,3 +110,15 @@ The dialog's look goes to the owner (its pictures are of 2026-12-29).
 - 2026-12-29T02:44Z Fourth reading by t2200-system-menu (8f4e9c23c7..07d684f51f, code only, nothing run): the points of the third are repaired, and no new fault was found in the compositor's part.
   - Left: a check that was taken out of closing.py without a word (an app asked once is left alone afterward), Not Now beside Eject, a canvas entry for a disk that nothing uses any more, and the merge with the 68th before the hand-in.
 - 2026-12-29T03:18Z kit/t111-disk-in-use at d66127f023 (merged with kit/joint-69). Since 4d69c16c85: nothing is stopped by force; an order to quit says who gave it; a window that stays gives the dialog back; 'Nothing is using “Disk” any more.' with Eject and Not Now. Behaviour run gh-52435248058: disk-question 9/0 twice, the new fault caught. Running on the merged head: gh-52439817836, gh-52439838689 (arm64), gh-52439860708, gh-52439882623 (x86_64); compositor faults gh-52435278591.
+- 2026-12-29T03:29Z Read whole by the coordinator and joined into the desktop's 69th build. arm64 is green twice, and the compositor's faults are caught; x86_64 still runs.
+- 2026-12-29T04:16Z Compositor check repaired (b37e7f81c9, closing.py alone): gh-52441240728 (arm64) and gh-52441262101 (x86_64), clean 40/0 pixman and 39/0 gles, three faults red. A later dialog of an answered app takes the keyboard with no order too, so nothing to repair. The run at d66127f023 had 4 red lines in that step although the job read 'passed'. Told the coordinator to join b37e7f81c9.
+- 2026-12-29T04:18Z Read again by t2200-system-menu from 07d684f51f to b37e7f81c9: closing.rs and apps.rs did not change, and the check that was lost is back. Code read only, nothing run. One question on that check is with t111-disk-in-use: whether its later dialog really stands without the keyboard.
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T04:51Z assigned: t111-copy-case
+- 2026-12-29T04:52Z Copy case red: hosted job gh-52452032714 writes the dialog's words with their times. Reading of the check: its stand-in gives the disk no name, so the dialog cannot say 'Atlas'; the pulled-out case counts the eject of the case before.
+- 2026-12-29T05:46Z kit/t111-disk-in-use at 047707279a: the two red lines were the check's own (no disk name in its stand-in; an eject of the case before counted), the dialog is right. disk-question 11/0 five times on arm64 (gh-52456602206) and once on x86_64 (gh-52456608697); the three faults each seen red on the Files copy line. For the coordinator to read and join.
+- 2026-12-29T05:46Z The check's two cases for Files are green on both processors (five rounds on arm64) and in kit/joint-70. Both red lines were the check's own: its stand-in gave the disk no name.
+  - Three faults put back turn the lines red.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T06:04Z checked: How the holder is found is there to build on (T113).

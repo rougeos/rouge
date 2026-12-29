@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T02:52Z
+updated: 2026-12-29T05:22Z
 parent: T951
 ---
 
@@ -30,11 +30,11 @@ First users: the empty state (T951), dialogs and tooltips. Until this exists, th
 
 ## Done when
 
-- [ ] A text can ask for balanced lines: they are about equally long, never more of them than without, on Linux and on macOS, with a behaviour check
-- [ ] A text can ask that its last line is not one short word, without changing the app's other texts
-- [ ] Text with a soft hyphen, a right-to-left text and one that is cut after a number of lines keep working in both ways
-- [ ] The empty state, dialogs and tooltips use it, and the width set by hand is gone
-- [ ] What it costs to lay out a long text and a list of many is measured
+- [x] A text can ask for balanced lines: they are about equally long, never more of them than without, on Linux and on macOS, with a behaviour check
+- [x] A text can ask that its last line is not one short word, without changing the app's other texts
+- [x] Text with a soft hyphen, a right-to-left text and one that is cut after a number of lines keep working in both ways
+- [x] The empty state, dialogs and tooltips use it, and the width set by hand is gone
+- [x] What it costs to lay out a long text and a list of many is measured
 
 ## Log
 
@@ -65,3 +65,24 @@ First users: the empty state (T951), dialogs and tooltips. Until this exists, th
   - Found on the way: a tooltip of two lines and a field's reason of two lines were as wide as they may be (288 pt), whatever their lines. A balanced text alone does not change that, so the two now take their longest line's width.
   - A dialog's description: balanced, after seeing both. Pretty changed nothing in our examples.
   - Running: the parts that touch what changed and pictures before and after (gh-52436470434), x86_64 (gh-52435254385), a Mac (gh-52435258030).
+- 2026-12-29T03:25Z The trial is green and the final branches are pushed.
+  - Proof on the trial's head (arm64, gh-52438420986): 384 lines pass and none fails, wrap-style with all of its 21 cases, among them the box as wide as its longest line, the tooltip and the field's reason.
+  - Seen in the pictures before and after: a tooltip with a long label ran out of its panel on one line, and now stands on two; a reason on two lines was always 288 pt wide, and now ends with its text.
+  - Final branches: t1602-balance on the fork, two signed commits on pin-2026-12-29a (687f45ee, 5de192a3); kit/t1602-balance on kit/joint-69, the pin apart in its own commit so that the next pin can replace it.
+  - Running on that head (39017a58df): gh-52440822180 (arm64), gh-52440843266 (x86_64, with the fault), gh-52440848583 (macOS).
+- 2026-12-29T04:18Z All three runs on the final head 39017a58df are green, and the piece is handed in for the 70th.
+  - arm64 (gh-52440822180): types, the packages' tests, conformance, and twelve behaviour parts, 384 lines pass and none fails.
+  - x86_64 (gh-52440843266): the core's and the style crate's tests, 100 texts at 70 widths, wrap-style 21 of 21. With a painter that passes neither way on, 15 of the 21 are red.
+  - macOS (gh-52440848583): wrap-style 18 of 18; the window's three cases are Linux only.
+  - Pictures: 5 of the 10 entries drawn changed: Empty state, Empty state narrow with long words, Dialog destructive, Tooltip (one tooltip was added to it), and why a value is refused.
+  - The width set by hand was in the empty state's prototype, which is no longer in the tree. The 300 pt left in EmptyState is its widest measure and breaks no sentence by itself.
+  - Not run: the whole kit workflow, and the apps' own entries before and after.
+- 2026-12-29T04:18Z checked: A text can ask for balanced lines: they are about equally long, never more of them than without, on Linux and on macOS, with a behaviour check
+- 2026-12-29T04:18Z checked: A text can ask that its last line is not one short word, without changing the app's other texts
+- 2026-12-29T04:18Z checked: Text with a soft hyphen, a right-to-left text and one that is cut after a number of lines keep working in both ways
+- 2026-12-29T04:18Z checked: The empty state, dialogs and tooltips use it, and the width set by hand is gone
+- 2026-12-29T04:18Z checked: What it costs to lay out a long text and a list of many is measured
+- 2026-12-29T04:20Z The 70th's pin is 5de192a3 as it stands: T1627 brings no commit of the renderer (its author's word), so nothing else joins it.
+  - Trial tree kit/t1602-pin-trial (56ee99fe4c): the 69th's joint branch, this branch and kit/t1627-drag-out together. Running on arm64 as gh-52447916159: the core's and the backend's tests, wrap-style, drag-out, lists, sidebar-rows, table-rows and row-menu. The tag is pushed when it is green.
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T05:22Z The two ways of breaking lines are in the desktop's 70th build, with the renderer's version of the 29th. The joint trial with dragging out of a window was green (gh-52452247384, 235 behavior lines).

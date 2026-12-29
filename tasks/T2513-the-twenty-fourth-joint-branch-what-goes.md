@@ -2,10 +2,10 @@
 id: T2513
 title: The twenty-fourth joint branch: what goes in, and its whole check
 status: in-progress
-owner: joint-24
+owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T02:50Z
+updated: 2026-12-29T06:43Z
 ---
 
 ## Goal
@@ -57,3 +57,15 @@ A piece whose own run is red comes out again.
   - Its test LV2 has not run on an image yet, so its rows are the first thing to read in the branch's own run.
 - 2026-12-29T02:50Z The kernel's own branch has the repaired checks of F14 and NW24 now, so that a red one there is the kernel's: base/kernel-24 at 9937626dec, local.
   - Of code only those two tests changed. The source checks pass, 38 on the Mac and all 42 on Linux.
+- 2026-12-29T04:30Z The branch is put together locally: the desktop's sixty-eighth version, external disks, full folders, the microphone, the installer's screen. Still to come in: the repaired test O37 (9fb884a33d), the image's checks as a tool of their own (T1499), and the twenty-third once it is on main. Then its full run.
+- 2026-12-29T04:30Z base/joint-24 is assembled at 5fc1b18401, local. New in it: the twenty-third as it stood at b58ba7542b, the desktop's 68th version, two people at one disk (T2305), the stick's own screen (T2512), and own-elements with one element a line (T1389). No merge had a conflict.
+  - The source checks pass, 39 on the Mac and all 43 on Linux, and so do the tests of nine crates. No image has been built from it yet.
+  - Two tests of the desktop's package need a quiet Mac. A third waits for the desktop's copy of the disk examples, its planned last step (T2421).
+  - Handed off. Next come the twenty-third's new head, once it is on main, and base/lint-images (T1499).
+- 2026-12-29T04:35Z The first full run has started: 52449855772 (118d92d3b6). It holds the twenty-third's last head, the repaired test O37, and the image's checks as a tool of their own (T1499). check-sources: 39 of 39 on the Mac, 43 of 43 on Linux.
+  - It runs beside the twenty-third's, so that a new desktop version is built now and not after that landing.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T05:03Z The first full image run is going: 52449855772. The coordinator reads it.
+- 2026-12-29T06:43Z The first full run of the twenty-fourth: 64 jobs right, 4 test jobs wrong (run 52449855772).
+  - Three were the tests' own: two lists that did not know the desktop's newest version, a held sign-in counted as slow, and a listener that began too early. Repaired.
+  - The fourth, a text on the installer's stick, is being looked into. Then a second full run.

@@ -49,6 +49,8 @@ The design page of T1119, read by the coordinator on 2026-12-24 and built as wri
 
 **A compositor that hangs** holds up nothing. The service says what is, not each change: some of it at a time, and the next part once the compositor has read this one.
 
+**What is open outlasts a restart of this service.** No app is told that it went, so none would ask again. The open requests are in a file of the service's own runtime folder (`awake.json`), with the bus and the front end they are of. Started again, it goes on with them, and looks up whether each app is still there. With another front end, or another bus, it begins with none.
+
 **A part of this service that ends, ends the service**, and it is started again. One of the parts is what tells the compositor: without it, apps would go on being told "taken" while nothing kept the screen on.
 
 **A request that never closes** has no limit of time: a film has none either. It is held by the rows above: the app has to run, be seen and be in the menu bar's list.
@@ -64,7 +66,7 @@ The design page of T1119, read by the coordinator on 2026-12-24 and built as wri
 
 - Paths closed before they were asked for, as above.
 - Paths of what was refused here, and of the file dialogs' requests. Their `Close` is not taken for one that came early, or the app's next request with that path would be refused.
-- After this service was started again, the end of an older request looks like one that came early. If the app asks again with the same path within 5 seconds, that one request is not taken. (Its own `Close` then looks early too: if the app closes that one and asks once more within 5 seconds, it is not taken either.) **Firefox does not notice**: the front end says a refusal in a signal that Firefox does not listen to (read). It asks again at the next pause and play.
+- After this service was started again with another front end, the end of an older request looks like one that came early. If the app asks again with the same path within 5 seconds, that one request is not taken. (Its own `Close` then looks early too: if the app closes that one and asks once more within 5 seconds, it is not taken either.) **Firefox does not notice**: the front end says a refusal in a signal that Firefox does not listen to (read). It asks again at the next pause and play.
 
 ## 3. What an app can learn
 
@@ -137,7 +139,7 @@ Beyond the limits and the ends above:
 `test/awake.py` has the service's, with a stand-in for the compositor; the step `kept_awake` of the compositor's check has the compositor's. Each is first seen failing with the fault put in.
 
 1. A request with "idle" keeps the screen on, is in the menu bar's list under the right id, and ends with `Close`.
-2. It ends with the app's connection, with the front end and with this service.
+2. It ends with the app's connection and with the front end. This service, started again, goes on with it, unless one of the two went meanwhile (step `goes_on`).
 3. It does not count while no window of the app is in the last frame, and counts again after.
 4. **An app that is gone before its request arrives**, and **one that goes between the two steps** (the request written down, then its name looked up): nothing stays. The test holds each moment open; it does not sleep.
 5. A connection's name that comes back as another process is never the same holder. The bus gives no name twice, so the test says it in the bus's place.

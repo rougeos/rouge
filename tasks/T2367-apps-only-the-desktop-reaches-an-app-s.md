@@ -2,10 +2,10 @@
 id: T2367
 title: Apps: only the desktop reaches an app's menu
 status: in-progress
-owner: t2367-menu-reach
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:13Z
+updated: 2026-12-29T06:43Z
 parent: T741
 ---
 
@@ -49,3 +49,5 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
 - 2026-12-28T19:13Z checked: Seen on an image: an app in a sandbox tries another app's menu by its own name and by its connection's number, and is refused; the desktop's own way works
 - 2026-12-28T19:13Z checked: Seen on an image: only the desktop can own the name under which menus are registered
 - 2026-12-28T19:13Z On main (c679471ad, run 52346729081): G36 shows on an image that only the desktop reaches an app's menu.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T06:43Z Still right on the twenty-fourth image (G36). Left: the written page on what a permission to talk with another app means for its menu.

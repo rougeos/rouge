@@ -3,7 +3,7 @@
 # like the build machine the suites pass on. Nobody waits for it: an agent pushes its branch and
 # reads the result later (kit/tests/tools/ci).
 #
-# Sixteen jobs per architecture: the build, then unit, unit-rust, pictures, conformance in two, and the
+# Sixteen jobs per architecture (and on arm64 unit-first, beside the build): the build, then unit, unit-rust, pictures, conformance in two, and the
 # behaviour checks in ten shards (each part declares its shard, packages/components/test/parts/), then a check that the shards ran every
 # behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
@@ -62,6 +62,9 @@ on:
       - os/tests/apps-service-answers/**
       - os/elements/kit/node-host.bst
       - os/tools/desktop-entries-check
+      # The system helper's crate from the base system: who holds a disk (T111).
+      - os/who/**
+      - '!os/who/**/*.md'
   workflow_dispatch:
     inputs:
       fresh:
@@ -260,10 +263,10 @@ jobs:
         kit() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
             kit/apps/tasks/fixture/*) return 0 ;;
-            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md) return 1 ;;
+            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md|os/who/*.md) return 1 ;;
             kit/*|package.json|package-lock.json|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
             .github/workflows/kit-mac-module.yml|.github/actions/kit-mac-checks/*|.github/workflows/kit-macos-27.yml|desktop/compositor/protocols/*.xml|desktop/portal/*|os/services/*/*.varlink|os/services/apps/examples.jsonl|os/services/disks/examples.jsonl|os/services/network/examples.jsonl|\
-            os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check) return 0 ;;
+            os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check|os/who/*) return 0 ;;
           esac
           return 1
         }
@@ -346,7 +349,7 @@ jobs:
           return 1
         }
         debug() { # and the system helper's workspace, which this job's clippy reads (T1374)
-          case "$1" in kit/system/*.rs|kit/system/*Cargo.toml|kit/system/Cargo.lock|kit/system/rust-toolchain.toml) return 0 ;; esac
+          case "$1" in kit/system/*.rs|kit/system/*Cargo.toml|kit/system/Cargo.lock|kit/system/rust-toolchain.toml|os/who/*.rs|os/who/Cargo.toml) return 0 ;; esac
           native "$1"
         }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
@@ -568,8 +571,8 @@ jobs:
   # for this job's condition, which GitHub reads only once the arm64 tests have ended.
   build-x86_64-after:
     name: build (x86_64, after arm64)
-    needs: [plan, test-arm64, behaviour-arm64]
-    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now != 'true' && needs.test-arm64.result == 'success' && needs.behaviour-arm64.result == 'success' }}
+    needs: [plan, unit-first-arm64, test-arm64, behaviour-arm64]
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now != 'true' && needs.unit-first-arm64.result == 'success' && needs.test-arm64.result == 'success' && needs.behaviour-arm64.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     continue-on-error: true
@@ -577,6 +580,35 @@ jobs:
       built: ${{ steps.build.outcome }}
       box: ${{ steps.box.outputs.box }}
     steps: *build-steps
+
+  # What of the unit tests needs nothing built (T1394): it starts with the run, so a wrong type or a
+  # failed test of a package is known before the build has ended. The rest is `unit`'s, below. On
+  # x86_64 and on the short path `unit` runs all of it.
+  unit-first-arm64:
+    name: unit-first (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.kit == 'true' && needs.plan.outputs.apps_only != 'true')) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Start the Fedora 44 container
+      timeout-minutes: 25
+      run: kit/tests/ci/box.sh start
+    - name: Run unit-first
+      run: kit/tests/ci/suite.sh unit-first
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "unit-first ($RUNNER_ARCH)"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-unit-first-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
 
   test-arm64:
     name: ${{ matrix.suite }} (arm64)
@@ -586,6 +618,8 @@ jobs:
     if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    env:
+      KIT_UNIT_FIRST: 1
     strategy:
       fail-fast: false
       matrix:

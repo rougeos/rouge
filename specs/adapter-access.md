@@ -1,8 +1,14 @@
 # What an adapter gets for one operation
 
-**Proposal for [spec 19](19-adapters.md), T2081 and Q209.** No service or adapter implements this proposal yet.
+## Decided
 
 [D260](../decisions/D260-online-accounts-belong-to-the-system.md) puts online accounts in the system. An adapter receives only what it needs while it works. Mail owns its messages. A service for the signed-in person owns the calendars and contacts that several apps use. Each writer controls its own storage ([D259](../decisions/D259-an-apps-database-is-its-own.md)).
+
+[D564](../decisions/D564-adapter-process-lifetime.md) settles Q544 (T2081). Keep a process for one app and source until idle. Mail can use the same process for successive pages of Work mail. Personal uses a separate process. A second app also gets its own process, even for Work.
+
+Each attempt gets a fresh channel. The process may remember data from previous calls. Closing the first channel ends the first attempt's access even if the process stays alive to fetch a second page.
+
+The following design and trials are **proposals** for [spec 19](19-adapters.md) and Q209. No service or adapter implements them yet.
 
 ## Mark one message as read
 
@@ -28,7 +34,7 @@ An authenticated mailbox socket could let a worker delete messages even if it ne
 
 1. **Dispatch.** Check the live binding before every exchange. Reject a second use of a completed attempt. Capture which operations may already have reached the provider.
 2. **Delivery.** Check the binding again before passing data to the worker and before delivering its result or error to the writer. Serialize delivery with revocation. Mail rechecks its source, pending edit and sequence in the transaction that accepts the reply. A newer local edit wins.
-3. **End.** On completion, failure, cancellation, deadline, crash, worker replacement, grant withdrawal, account removal or sign-out, invalidate the channel first. Cancel outstanding work. A saved method or queued callback cannot restart the attempt. Stop the worker too, except in the proposed reuse case after a normal return. A restarted service starts with no live channels.
+3. **End.** Close the attempt's channel on completion, failure, cancellation or deadline. A saved method or queued callback cannot restart it. On grant withdrawal, account removal, sign-out, crash or worker replacement, invalidate all affected channels and subscriptions first. Cancel outstanding work and retire the affected process. A restarted service starts with no live channels.
 4. **Reconnect.** Require a new grant check and a fresh attempt even for the same sign-in. Verify continuity of the original account, source and server before resuming a pending edit. A new account called Work never inherits the queue. Leave Personal running.
 
 If Work disconnects after the server changes the flag, a late reply is discarded. Mail keeps the edit pending. Under fresh authority, read the flag and revision before deciding whether to retry. For a send, look for a provider receipt or a matching operation ID first. If the result is still uncertain, show that state and avoid an automatic duplicate. Cancellation cannot recall a message already sent.
@@ -39,14 +45,18 @@ Keep the host in charge of storage. Separate display information from access, bi
 
 For D260, put the checks in the system and keep authentication there too. Expiring a client only controls work that goes through it. Restrict other routes to the account and cut off access immediately, even if shutting down the worker takes longer. No reference code or provider data is needed for the trial.
 
-## Open choice and first trial
+## Background updates
 
-Start a fresh worker for each operation, including one bounded page of changes, or keep a worker warm for one caller and source until idle (Q544). Both would get a fresh channel every time. A fresh process drops the previous operation's memory. Reuse may save launch time but retains data between calls and needs an eviction policy. Never reuse a worker across accounts.
+**Open in Q547.** The owner raised mail, file and calendar updates as cases that may need a continuous connection. A quiet mailbox can still have a listener waiting for new mail. Which protocols need that listener? When does it count as idle? How does the person see and stop it under [D85](../decisions/D085-no-app-runs-in-the-background-unseen.md)? Work with OS and Kit on what happens during sleep, on battery and on metered networks.
 
-The first trial should start fresh. Measure time to first result, total time for ten pages and peak memory before considering reuse. Keep the choice of transport, enforcement for each protocol and the design of the shared calendar and contacts service open.
+**Proposal.** Authorize a subscription to changes in the Work mailbox separately from individual reads and writes. A notification that mail changed can prompt Mail to fetch a page through a fresh channel. Check the subscription before delivering each notice and again on reconnect. If Work access ends, close its subscription and discard queued notices. Personal continues. Sign-out ends both.
 
-Use generated accounts and a recording provider for the first trial. Check what arrives at the worker, provider and writer separately.
+## First trial
 
+Use generated accounts and a recording provider. Check what arrives at the worker, provider and writer separately. The transport, enforcement for each protocol and the shared calendar and contacts service remain open under Q209.
+
+- Fetch ten Work pages in one process. Check for ten distinct channels and reject a call saved from the first page. Measure time to first result, total time and peak memory. Verify that Personal and a second app use separate processes.
+- Leave a Work subscription waiting between updates. Revoke access while a notice is queued, then reconnect. Verify that the old notice never reaches Mail and that the new subscription needs fresh permission.
 - Mark Work 42 as read. Try changing the key, setting another flag and reading Personal 42. The provider should see exactly one allowed change.
 - Revoke before dispatch, after dispatch and while a result or error awaits delivery. Expect no send in the first case and no stale delivery in any case. Verify the pending edit survives restart.
 - Reconnect with the same label and a different source. Try a saved method and an old reply. Neither should affect the new source. Reconcile an uncertain send once the original source returns.

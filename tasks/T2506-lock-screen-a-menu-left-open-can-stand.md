@@ -5,7 +5,7 @@ status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T03:15Z
+updated: 2026-12-29T04:24Z
 parent: T2219
 ---
 
@@ -21,8 +21,8 @@ Not found yet: why. A likely line of search is that the menu leaves with its exi
 
 ## Done when
 
-- [ ] The first picture after a rest never has a menu, over at least 40 rounds under load
-- [ ] The check fails on such a picture, seen with the fault put back
+- [x] The first picture after a rest never has a menu, over at least 40 rounds under load
+- [x] The check fails on such a picture, seen with the fault put back
 
 ## Log
 
@@ -54,3 +54,19 @@ Not found yet: why. A likely line of search is that the menu leaves with its exi
   - The lock sets a state at rest with it, but not while a question for an administrator stands over the open desktop, or goes.
   - New checks: lock.no-closing-menu-as-it-is-seen-again (a menu closed 30, 70 and 110 ms before the rest), unseen-exit.rest, and a unit test of the batch.
   - Proving, with 40 rounds under load and the fault put back: gh-52439513881.
+- 2026-12-29T03:22Z The coordinator agreed to `atRest(fn)` (#18066), with conditions, all in the branch's next commit:
+  - which of the two to use when stands beside `instantly` in the code and in protocol.md; the change's entry says it is for the desktop's own surfaces that are covered or put to rest; a case that is no menu is checked twice: a plain box on its way out (`unseen-exit.rest`) and the lock's question before a restart (`lock.no-closing-question-as-it-is-seen-again`).
+  - Not known, and left so: what closes the menu first under load when the compositor is made not to say that it closed. The repair does not depend on it.
+- 2026-12-29T04:17Z The proving job, gh-52439513881 (arm64, on `c238b0d1d9`), read:
+  - Under load, the menu open as the screen rests: 40 of 40 rounds with no pixel that differs from the same return with nothing opened.
+  - The parts `lock` (42) and `unseen-exit` (6) are green, the core's tests too.
+  - With the fault put back: 11 of 14 loaded rounds show the menu, and both new checks are red (`lock.no-closing-menu-as-it-is-seen-again`, about 3,000 of the points compared differ; `unseen-exit.rest`).
+  - Without load the older check, `lock.no-menu-as-it-is-seen-again`, stays green with the fault in: the new one is what catches it.
+  - The interface's list is written (one operation more, the number stays 1.0). Next: the last head on both processors.
+- 2026-12-29T04:17Z checked: The first picture after a rest never has a menu, over at least 40 rounds under load
+- 2026-12-29T04:17Z checked: The check fails on such a picture, seen with the fault put back
+- 2026-12-29T04:18Z The head to prove is `948565c706`: the interface's list written, and kit/joint-69 of 04:16Z joined, because it changes the lock's field (T2509). No file is changed by both.
+  - Four hosted jobs, two on each processor:
+  - gh-52447578999 (arm64) and gh-52447612731 (x86_64): the core's and the backend's tests, clippy, the interface, six parts of motion and exits.
+  - gh-52447596426 (arm64) and gh-52447627705 (x86_64): nine parts of the lock, questions and surfaces, and 40 rounds under load.
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.

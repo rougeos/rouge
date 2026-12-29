@@ -1,0 +1,39 @@
+---
+id: T2534
+title: Qt and KDE's apps: our font and colors, from a file of ours
+status: in-progress
+owner: t2534-kde
+area: kit
+created: 2026-12-29
+updated: 2026-12-29T05:43Z
+parent: T482
+---
+
+## Goal
+
+Qt and KDE's apps in a sandbox take our font, colors, accent and light or dark, as GTK's apps do (T482).
+
+The trial of 2026-12-29 (gh-52448820468) found a way that needs no new permission and no patch: a small file of ours stands in for the person's own `kdeglobals`, in a folder that every sandbox already sees, and our portal answers KDE's names.
+
+The base system's half is three lines in the global override for sandboxed apps; it is a task of area `os`.
+
+Known limit: Dolphin turns only in part until it is opened again. The cause is not known.
+
+## Done when
+
+- [ ] The desktop writes a kdeglobals of its own, with our font and colors, and again at each change of the look
+- [ ] Our portal answers KDE's names for the font and the colors
+- [ ] KCalc and qBittorrent turn from light to dark while they run, in an image
+
+## Log
+
+- 2026-12-29T04:38Z assigned: t2534-kde
+- 2026-12-29T04:39Z started
+- 2026-12-29T04:44Z Built: rouge-gtk-style writes icons/rouge-look/kdeglobals, portal answers org.kde.kdeglobals.* from the same values, toolkit.rs no longer calls widgets apps unknown under KDE's theme. Job with the four apps next.
+- 2026-12-29T05:34Z Done on kit/t2534-kde at f1f4695bb0, not landed.
+  - Four apps with the real writer and portal: 82 checks, 0 red (gh-52454194401). KClock was one change behind (the file read before it was written) until the portal told KDE's values again when the file is replaced.
+  - Portal units, clippy and the style unit after the last small fix: passed (gh-52456883607).
+  - Not tried in an image or with our Flatpak.
+- 2026-12-29T05:38Z The desktop's half is built (kit/t2534-kde f1f4695bb0): KDE's and Qt's apps take our font and colors, checked with four such apps, 82 checks, none red.
+  - Both outside readings of it have started. The base's half (a few lines of the Flatpak settings) follows when ours is on main.
+- 2026-12-29T05:43Z Both outside readings received, judged. One repair round: the colors come from the framework's own accent rule, so that words stay readable with every accent.

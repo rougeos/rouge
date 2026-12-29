@@ -9,6 +9,8 @@ the whole way from what the guard says to the order that it gets.
   dimmed without the question in it;
 - a press in the first half second orders nothing, and one after it does;
 - Force Quit ends every unit of the app that it stands beside, and Resume lets all go on;
+- one that the guard refuses after a while is said to have failed, and nothing else of it;
+- what somebody else who is signed in has open is one line with a size, whatever the guard says of it (T2317);
 - it is away behind the lock, and there again after it;
 - a program that draws what it is told is not taken for one that hangs, however long the question stands;
 - when the desktop's program ends while it stands, the next one shows it and takes the person's order.
@@ -38,6 +40,7 @@ MIB = 1 << 20
 # twelve (paused.rs). As it ships they are 5 s apart.
 LOOK = 2
 DRAW, MAIL = "org.example.Draw", "org.example.Mail"
+THEIRS = "org.example.Diary"
 # (id, the unit, its app, its memory.) Two of them are of one app.
 UNITS = ((11, "app-org.example.Mail-1.scope", MAIL, 900 * MIB), (12, "app-org.example.Draw-1.scope", DRAW, 700 * MIB), (13, "app-org.example.Draw-2.scope", DRAW, 500 * MIB))
 END, GO_ON = "com.rougeos.MemoryGuard.End", "com.rougeos.MemoryGuard.Resume"
@@ -52,6 +55,7 @@ class Guarded:
         def prepare(desktop):
             desktop.install(DRAW, "Draw")
             desktop.install(MAIL, "Mail")
+            desktop.install(THEIRS, "Diary")
             env.update(ROUGE_COMPOSITOR_TEST_MEMORY=desktop.at("guard"), ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS=str(LOOK * 1000))
             self.guard = Guard(desktop.at("guard"))
 
@@ -125,15 +129,31 @@ def the_whole_way():
         g.press("memory-question-confirm")
         early = guard.orders(within=1)
         time.sleep(0.6)
+        is_quitting = lambda: "disabled" in ((d.node("memory-end-app " + MAIL) or {}).get("states") or [])
+        g.press("memory-end-app " + MAIL)
+        line = guard.accept()
+        call = line and guard.call(line)
+        quitting = bool(wait_for(is_quitting, 3, 0.02))
+        line and line.sendall(b'{"error":"com.rougeos.MemoryGuard.Failed","parameters":{}}\0')
+        told = bool(wait_for(lambda: d.node("memory-failed") and not is_quitting(), 3))
+        time.sleep(0.5)
+        stands = bool(d.node("memory-failed")) and "Everything is paused" in json.dumps(g.question())
+        line and line.close()
+        check("memory-guarded.one-refused-late-says-that-alone", said([call]) == [(END, 11)] and quitting and told and stands, {"call": call, "quitting": quitting, "told": told, "stands": stands})
         g.press("memory-end-app " + DRAW)
         ends = said(guard.orders(None, None))
         check("memory-guarded.a-press-at-once-orders-nothing", seen and not early, {"seen": seen, "orders": early})
         # (Pressed where a surface in the middle of the screen has the button.)
         check("memory-guarded.force-quit-ends-every-unit-of-the-app", ends == [(END, 12), (END, 13)], {"calls": ends})
         ending = bool(wait_for(lambda: "disabled" in ((d.node("memory-end-app " + DRAW) or {}).get("states") or []), 3))
-        guard.tell(UNITS[0], enough=True)
+        guard.tell(UNITS[0], enough=True, others=3 << 30, named=THEIRS)
         gone = bool(wait_for(lambda: d.node(f"memory-app-app {DRAW}-label") is None, 3))
         check("memory-guarded.it-says-that-the-app-ends", ending and gone and g.question() is not None, {"ending": ending, "gone": gone})
+
+        line = [(d.node(f"memory-others-{part}") or {}).get("label") for part in ("label", "detail", "value")]
+        whole = json.dumps(g.question() or {})
+        ends = whole.count('"memory-end-')
+        check("memory-guarded.somebody-else-s-apps-are-one-line-with-a-size", "3.2" in str(line[2]) and ends == 1 and THEIRS not in whole and "Diary" not in whole, {"line": line, "apps that can be ended": ends})
 
         ask_ok(d.ctl, {"cmd": "lock"})
         away = bool(wait_for(lambda: g.question() is None, 5, 0.02))

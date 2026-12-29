@@ -2,10 +2,10 @@
 id: T2351
 title: Start-up: a person chooses which system starts, and how long the list stays
 status: in-progress
-owner: os-coordinator
+owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T02:50Z
+updated: 2026-12-29T06:15Z
 parent: T1619
 ---
 
@@ -67,3 +67,11 @@ The list is there at every start, whichever system is chosen. It shows the other
   - The page now says how a person has Windows check its start-up partition, which has no drive letter. A real Windows has to show whether it does so by itself.
 - 2026-12-29T02:02Z Main is merged (c10fb5201a) and the review points are repaired on top, ending at e192769c7f; not pushed. After the image: parts IW, IG and I by hand.
 - 2026-12-29T02:50Z The branch ends at 0b19ac1d86 now (merge c10fb5201a, three commits on top); not pushed.
+- 2026-12-29T04:30Z The image with our boot loader is green (52437851829), and the installer's tests run on it now (52448088538). Review points are being repaired; the branch waits for that and for the twenty-third.
+- 2026-12-29T04:40Z Review points repaired: the seven small ones and the check of a label on real volumes are one local commit on the work branch, not pushed. Source checks: 41 passed on Linux, 37 on the Mac, 0 failed. Not run on it yet: the runs with power cuts and the virtual machine's cases. The work goes on with a new agent.
+- 2026-12-29T04:44Z Review points repaired: running the source checks, the runs with power cuts and the virtual machine's cases on the local commit.
+- 2026-12-29T04:44Z assigned: t1619-beside
+- 2026-12-29T05:32Z Run on the local commit with the review points repaired, all right: each repair taken out is seen red (94) and the controls are green; the virtual machine's four cases; the start-up partition's cuts; source checks, 37 on the Mac and 41 on Linux, 0 failed. The installer's engine with cuts is still running.
+- 2026-12-29T05:40Z The installer's engine with power cuts is right on the local commit too: 871 cuts and every partial write between them, none wrong. Nothing needed a change. Not run on it: an image and the update tests' parts.
+- 2026-12-29T06:05Z main (with the twenty-third) is merged into base/start-up-loader as a commit of its own, both sides kept; unit tests, source checks on Mac and Linux and the cut trials pass. Not pushed.
+- 2026-12-29T06:15Z Brought up to date with the image of today and in the branch of the twenty-fifth image. The first image that carries our own start-up loader comes from it.

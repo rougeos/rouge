@@ -2129,6 +2129,7 @@ impl Comp {
                     self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
+                    self.ready_queued(screen);
                     // An app's picture shown says nothing of how long our drawing takes:
                     // pace.rs goes on from the frames we composed.
                     if !direct {
@@ -2237,6 +2238,7 @@ impl Comp {
         }
         self.say_shown(word);
         self.ready_shown("its first frame is on the screen");
+        self.ready_on_screen(screen);
         self.unused_shown();
         self.screens[screen].frames.flips += 1;
         #[cfg(feature = "scanout-check")]

@@ -2,10 +2,10 @@
 id: T2447
 title: Settings: changing one's own password, tried on an installed image
 status: in-progress
-owner: t-settings-image
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T01:46Z
+updated: 2026-12-29T05:19Z
 parent: T2446
 ---
 
@@ -47,3 +47,6 @@ The account is made for the test and goes with the machine. The page comes with 
 - 2026-12-28T22:20Z base/t2447 now holds Task Manager's checks too: the password row runs after them, as its sign-out ends their session. Local only; parsed, check-sources passed before this last merge, not run in a machine.
 - 2026-12-29T00:06Z Finished and read; waits for the twenty-third joint branch, whose second round takes the desktop's sixty-seventh version. Nobody works on it until then.
 - 2026-12-29T01:46Z The test of a password changed in the installed Settings is in the twenty-third joint branch's second full run (52427324947), which tests an image with the desktop's sixty-seventh version. Its result is read when that run ends.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.

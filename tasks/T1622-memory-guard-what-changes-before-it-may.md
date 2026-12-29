@@ -2,10 +2,10 @@
 id: T1622
 title: Memory guard: what changes before it may pause apps
 status: in-progress
-owner: t1308-guard
+owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T03:26Z
+updated: 2026-12-29T06:47Z
 parent: T1308
 ---
 
@@ -50,3 +50,18 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T03:11Z started
 - 2026-12-29T03:11Z Preparing the switch on base/guard-switch: the desktop's X server units first, then pausing as shipped.
 - 2026-12-29T03:26Z X server units count as their app (tests, red without). Pausing is installed by its own element, only beside the desktop (TEST/dev images); MG1 and M1 updated. Source checks pass; no image run yet.
+- 2026-12-29T04:18Z base/guard-switch is ready to read (3 commits, local). It must not land before the image's compositor and desktop pins carry the memory question: the pins on main do not yet.
+- 2026-12-29T04:18Z Correction to the pins: the twenty-fourth joint branch's compositor and desktop pins have the memory question, main's do not yet. The switch lands after it, never before.
+- 2026-12-29T04:22Z Read by the coordinator: base/guard-switch 288153f787 (three commits). Pausing goes only into images that have the desktop, for now TEST and dev.
+  - It lands after the twenty-fourth, whose desktop has the question. Both outside readers have the text now. Its first image run comes after their points.
+- 2026-12-29T04:29Z The first outside reading is in. The coordinator's decision from it: a person's apps are paused only while that person has a desktop that is connected and can ask. With nobody to ask, the guard only watches.
+  - That also settles what was open for an image for people: somebody signed in without a desktop. Review points are being sorted; the second reading is still running.
+- 2026-12-29T04:44Z assigned: t1622-guard
+- 2026-12-29T05:46Z Tried on a machine of our image: pausing with and without telling the person's service manager. The answer is with the coordinator; no code changed.
+- 2026-12-29T05:46Z Tried on our image: the guard does not have to tell a person's service manager that it pauses an app. That part is taken out, about 950 lines.
+  - Review points are being repaired. Pausing stays switched off until then.
+- 2026-12-29T05:47Z Taking the helper out; the rules for pausing are tried on a test VM first.
+- 2026-12-29T05:59Z Tried the three repair rules on a test VM: they work, but one needs a different check than the one ordered (that one would take a new right). Code unchanged; the coordinator decides.
+- 2026-12-29T05:59Z The rules for pausing were shown to work on a machine. They need no new right for the guard. The code is changed now.
+- 2026-12-29T06:21Z Memory guard, local commits: units are frozen and thawed by their file alone (the helper is gone), and a unit that its manager is busy with is not left frozen. Unit tests pass. Trying the binary on a test machine next.
+- 2026-12-29T06:47Z Memory guard checked on a test machine: the memory test's parts pass but one line that the way of installing explains, and a paused app now sees its end signal at a sign-out. Two local commits wait for the coordinator's reading; nothing is pushed.
