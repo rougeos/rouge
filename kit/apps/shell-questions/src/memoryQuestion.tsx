@@ -1,6 +1,6 @@
-// The question when memory runs out (T2487), a part of the desktop's one program. Its surface is there
-// from the program's first frame on with nothing in it, since to make one at that moment would need the
-// memory that is missing; its size never changes, for the same reason. The compositor leaves it out
+// The question when memory runs out (T2487), a part of the desktop's one program. Its surface is made
+// right after the program's first pictures (useMemoryQuestion.ts) with nothing in it, since to make one when
+// it is needed would take the memory that is missing; its size never changes, for the same reason. The compositor leaves it out
 // of the picture until there is a question, and dims the screen under it then
 // (desktop/compositor/docs/memory-line.md).
 //
