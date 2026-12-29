@@ -844,6 +844,10 @@ button held, a press on a stuck window moves neither kind (S8).
   compositor's and the client takes its size from its own theme, the numbers the painter draws
   with. A later version may tell it.
 - **The reserved key to leave fullscreen** (T263, above) comes with the shortcuts.
+- **A banner past the 32 blurs of a frame shows the desktop sharp through its color** (T1608, T2491). Any
+  other material without a blur has the wallpaper's even color behind it. A surface whose blur follows its
+  own pixels (`set_tint`) has not: the color would be seen where it paints nothing. It would have to be cut
+  by those pixels, as the blur is. Left as it is, because so many blurs at once are rare.
 
 - **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,
