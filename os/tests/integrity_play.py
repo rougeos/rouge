@@ -1441,7 +1441,7 @@ def t_play():
              "program and after a new start; a snapshot of ~/apps holds nothing of it; an app that never ran starts; the "
              "other folders are unchanged. Then with the apps that run: Files (its unit), the demo (the opener's unit) and Messages (as from a "
              "terminal) have those folders and values; Files started again has the same cache; a snapshot of ~/apps holds "
-             "windows.sqlite and nothing of cache, tmp and reserved; what the user's manager runs at sign-in empties tmp and leaves "
+             "windows.sqlite and nothing of cache, tmp and reserved; what the user's manager runs at the first sign-in after a restart empties tmp and leaves "
              "the cache; and a folder opened by the framework's opener with Files' own variables goes to the program the "
              "user chose for folders, not to Files, which has the session's folders and none of Files', as has a sandboxed "
              "app that it starts. Recorded: the launcher's time with and without the folders. "

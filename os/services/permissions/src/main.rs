@@ -155,7 +155,7 @@ fn question(kind: Kind, app: &str, words: &[String], token: Option<String>, abou
             .iter()
             .map(|word| Permission {
                 word: word.clone(),
-                on: is_confirmed && kind != Kind::Alone && word != messages::MICROPHONE,
+                on: kind != Kind::Alone && (word == messages::REAUTHENTICATION || (is_confirmed && word != messages::MICROPHONE)),
                 reason: about.reasons.iter().find(|r| r.word == *word).map(|r| r.text.clone()),
             })
             .collect(),

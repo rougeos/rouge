@@ -445,7 +445,7 @@ method About(id: string) -> (
 
 # Why an app wants something, in its own words.
 type Why (
-  # files, notifications, microphone, camera, location
+  # files, notifications, microphone, camera, location, reauthentication
   word: string,
   # One line of at most 120 characters, in the first of the person's languages
   # that the package has, else in English (D450). Nobody has checked it, so

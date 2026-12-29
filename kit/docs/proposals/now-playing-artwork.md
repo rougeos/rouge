@@ -178,13 +178,14 @@ At most 4 KB of text, but for `data:`. Whatever is not listed is "no picture": o
 
 ### `file:`
 
-The folders of a sandboxed app: its own `/tmp` (outside, `$XDG_RUNTIME_DIR/.flatpak/<app id>/tmp`),
-its `data`, `cache` and `tmp` in `~/apps/<app id>`, and `$XDG_RUNTIME_DIR/app/<app id>`. The first is
-shared by the app's running instances, and stays after they end. The path the player
-names, as it sees it, is turned into one of these; the app id is a single name in it, never `.` or
-`..`. Two browsers were seen to write a page's picture to a file of their own and name that, so a
-page does not choose the path: one in its `/tmp`, one in its `data` (T680). `cache` and `tmp`, which
-the app's `TMPDIR` names (T756), are as much its own, and other players may write there.
+The folders of a sandboxed app: its `data`, `cache` and `tmp` in `~/apps/<app id>`, and
+`$XDG_RUNTIME_DIR/app/<app id>`. Its own `/tmp` is that `tmp` folder too (T2546,
+[D474](../../../decisions/D474-temporary-files-in-one-folder-for-ten-days.md)), shared by the app's
+running instances; it stays after they end. The path the player names, as it sees it, is turned into
+one of these; the app id is a single name in it, never `.` or `..`. Two browsers were seen to write a
+page's picture to a file of their own and name that, so a page does not choose the path: one in its
+`/tmp`, one in its `data` (T680). `cache` and `tmp`, which the app's `TMPDIR` names (T756), are as
+much its own, and other players may write there.
 
 1. **To the folder.** Every step from a root the app cannot write (`$HOME`, `$XDG_RUNTIME_DIR`) is
    taken with no link followed (`RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`), and each must be a
