@@ -57,7 +57,7 @@ const RECTS_IN_ALL: u32 = 262_144;
 const PICTURES: u64 = 2 << 30;
 
 const LOOK: u32 = 1_024;
-const ALL: Duration = Duration::from_secs(10);
+const ALL: Duration = Duration::from_millis(100);
 
 /// The desktop's own memory, past which the app that made it grow is ended: this, or half of what the
 /// computer has. Far above what a day's work comes to.
