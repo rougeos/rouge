@@ -1,11 +1,11 @@
 ---
 id: T2082
 title: Services: what each one keeps, in one table for the owner
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-29T20:07Z
+updated: 2026-12-29T20:13Z
 parent: T1868
 ---
 
@@ -29,7 +29,7 @@ The table goes to the desktop's coordinator, who puts it to the owner with the r
 ## Done when
 
 - [x] Each service of the computer's own is in the table: what it does, what it keeps, in which file, how large at most, as which user it runs, who may change it, and whether it goes into a backup
-- [ ] Read by the coordinator against the source, and with the desktop's coordinator
+- [x] Read by the coordinator against the source, and with the desktop's coordinator
 
 ## Log
 
@@ -39,3 +39,10 @@ The table goes to the desktop's coordinator, who puts it to the owner with the r
 - 2026-12-29T20:06Z Every row of the table read against the next build's source: wrong cells corrected, missing services added, wording made plainer. Nothing run; it waits for the coordinator's reading.
 - 2026-12-29T20:06Z checked: Each service of the computer's own is in the table: what it does, what it keeps, in which file, how large at most, as which user it runs, who may change it, and whether it goes into a backup
 - 2026-12-29T20:06Z The table is read by the coordinator and with the desktop's coordinator, who puts it to the owner with the rest of T1868.
+- 2026-12-29T20:13Z checked: Read by the coordinator against the source, and with the desktop's coordinator
+- 2026-12-29T20:13Z done
+
+## Result
+
+The table is a page of the base's documentation now: os/docs/what-services-keep.md, linked from D281.
+The owner answered the question itself on 2026-12-29: small files, no database (D281). Whoever adds a service adds its row there.
