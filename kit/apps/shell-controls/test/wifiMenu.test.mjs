@@ -29,7 +29,7 @@ const { wifiEntries, wifiPick } = await import(pathToFileURL(join(dir, "wifiMenu
 
 const NAME = "Zebra Crossing";
 const row = { key: NAME, name: { text: NAME, bytes: "WmVicmE=" }, security: "open", bars: 2, savedId: undefined, hasWrongPassword: false, isJoined: false, isGone: false };
-const controller = (more) => ({ shown: { kind: "notJoined" }, isOn: true, rows: [row], isBusy: false, failure: undefined, setOn: () => {}, join: () => {}, ...more });
+const controller = (more) => ({ shown: { kind: "notJoined" }, isOn: true, rows: [row], isBusy: false, failure: undefined, setOn: () => {}, join: () => {}, openSignIn: undefined, ...more });
 const none = { isOffered: false, open: () => {} };
 const offered = { isOffered: true, open: () => {} };
 const first = (more) => wifiEntries(controller(more), none)[0];
@@ -91,4 +91,16 @@ test("joined with the internet not known, the menu claims nothing of the interne
   for (const file of ["apps/shell-controls/src/wifiMenu.ts", "apps/shell-controls/src/wifiTile.tsx", "apps/shell-menubar/src/wifiStatus.tsx"]) {
     assert.doesNotMatch(readFileSync(join(kit, file), "utf8"), /t(\.string)?`[^`]*\bonline\b/i, file);
   }
+});
+
+test("the sign-in window has a row only while there is one to open", () => {
+  const shown = { kind: "joined", name: NAME, bars: 2, internet: "signIn" };
+  const rows = (more) => wifiEntries(controller({ shown, ...more }), none).filter((entry) => entry.value === "sign-in");
+  assert.equal(rows({}).length, 0);
+  const asked = [];
+  const openSignIn = () => asked.push("open");
+  assert.deepEqual(rows({ openSignIn }).map((entry) => String(entry.label)), ["Open Sign-In Page…"]);
+  assert.equal(rows({ openSignIn, isOn: false }).length, 0);
+  wifiPick(controller({ openSignIn, setOn: () => asked.push("switch"), join: () => asked.push("join") }), none)("sign-in");
+  assert.deepEqual(asked, ["open"]);
 });

@@ -30,7 +30,7 @@ if (process.env.PAGES === "one") {
 
 const WIFI: WifiController = {
   shown: { kind: "off" }, isOn: false, rows: [], isBusy: false, failure: undefined, question: undefined,
-  setOn: () => undefined, join: () => undefined,
+  setOn: () => undefined, join: () => undefined, openSignIn: undefined,
 };
 
 const BLUETOOTH = bluetoothFixture([]);

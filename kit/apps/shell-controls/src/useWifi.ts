@@ -1,10 +1,11 @@
 // The computer's Wi-Fi as the bar's item and the column's tile show it, and what they ask of it: the
 // controller of both (kit/docs/app-structure.md). The networks near by are asked for only while the
 // menu of the one that calls this is open.
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { controller, usePassword, type Password } from "@rouge-kit/react";
 import { tellJoinFailed } from "@rouge-kit/shell-notices";
 import { network, useNearbyNetworks, useSystemValue, type NotJoinedReason } from "@rouge-kit/system";
+import { useOpenSignIn } from "./signInAsk.ts";
 import { looksAround, needsPassword, wifiRows, wifiShown, type WifiRow, type WifiShown } from "./wifiModel.ts";
 
 //
@@ -48,6 +49,8 @@ export interface WifiController {
   readonly question: WifiQuestion | undefined;
   readonly setOn: (isOn: boolean) => void;
   readonly join: (row: WifiRow) => void;
+  /** Opens the network's sign-in window again. Undefined: there is none to open. */
+  readonly openSignIn: (() => void) | undefined;
 }
 
 interface Asked {
@@ -76,6 +79,13 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     wasThere.current = wifi !== undefined;
   }
   const { nearby } = useNearbyNetworks(network, looksAround(read, isMenuOpen));
+  const openSignIn = useOpenSignIn();
+  // The person may have signed in since the window was closed: the list's opening has the network
+  // asked again, so that the menu does not go on saying that a sign-in is required.
+  const isToAskAgain = isMenuOpen && openSignIn !== undefined;
+  useEffect(() => {
+    if (isToAskAgain) void network.checkInternet();
+  }, [isToAskAgain]);
   // What is being asked of the switch.
   const [asked, setAsked] = useState<boolean | undefined>(undefined);
   const isOn = asked ?? wifi?.isOn;
@@ -175,5 +185,6 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     },
     setOn,
     join,
+    openSignIn,
   };
 });

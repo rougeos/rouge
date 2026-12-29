@@ -289,7 +289,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
   fake(useBattery, () => ({ battery: state.battery })),
   fake(useWifi, () => ({
     shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, rows: [], isBusy: false,
-    failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
+    failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined, openSignIn: undefined,
   })),
   fake(useAppStatusIcons, () => ({ icons: [] })),
   fake(useRecording, () => recording),

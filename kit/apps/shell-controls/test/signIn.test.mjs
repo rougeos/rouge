@@ -23,14 +23,16 @@ const STAND_INS = {
     export { cleaned, isolated } from ${JSON.stringify(join(kit, "packages/system/src/strangerName.ts"))};
     export const network = globalThis.signIn.network;
     export const networkSettings = "settings";
+    export const useNearbyNetworks = () => ({ nearby: { kind: "looking" } });
     export const useSystemValue = (source) => source === "settings" ? globalThis.signIn.settings : globalThis.signIn.read;`,
-  "@rouge-kit/react": `export const controller = (hook) => hook;`,
+  "@rouge-kit/react": `export const controller = (hook) => hook; export const usePassword = () => ({});`,
+  "@rouge-kit/shell-notices": `export const tellJoinFailed = () => {};`,
   "@rouge-kit/shell-feed": `export const watchLocked = (listener) => globalThis.signIn.watchLocked(listener);`,
   "@rouge-kit/intl": `export const t = () => "";`,
 };
-const bundle = async (name) => {
+const bundle = async (name, ...more) => {
   await build({
-    entryPoints: [join(app, `src/${name}.ts`)],
+    stdin: { contents: [name, ...more].map((one) => `export * from "./src/${one}.ts";`).join(""), resolveDir: app },
     outfile: join(dir, `${name}.mjs`),
     bundle: true,
     platform: "node",
@@ -39,7 +41,7 @@ const bundle = async (name) => {
     plugins: [{
       name: "stand-ins",
       setup: (on) => {
-        on.onResolve({ filter: /^@rouge-kit\/(system|react|shell-feed|intl)$/ }, (it) => ({ path: it.path, namespace: "stand-in" }));
+        on.onResolve({ filter: /^@rouge-kit\/(system|react|shell-feed|shell-notices|intl)$/ }, (it) => ({ path: it.path, namespace: "stand-in" }));
         on.onLoad({ filter: /.*/, namespace: "stand-in" }, (it) => ({ contents: STAND_INS[it.path], loader: "js", resolveDir: kit }));
       },
     }],
@@ -50,7 +52,7 @@ const bundle = async (name) => {
 globalThis.signIn = { network: {} };
 const { signInAddress, shownAddress } = await import(await bundle("signInAddress"));
 const { signInName } = await import(await bundle("signInName"));
-const controllerAt = await bundle("useSignIn");
+const controllerAt = await bundle("useSignIn", "signInAsk", "useWifi");
 
 const NOBODYS = "http://192.0.2.1/";
 
@@ -67,6 +69,25 @@ test("only http with an address in numbers is opened", () => {
     `http://[${"0:".repeat(40)}1]/`,
   ];
   for (const text of bad) assert.equal(signInAddress(text), NOBODYS, String(text));
+});
+
+test("only a remote numeric address is opened, in whatever way it is written", () => {
+  const own = Object.values(process.getBuiltinModule("node:os").networkInterfaces()).flat()
+    .filter((one) => !one.address.includes("%"))
+    .map((one) => (one.family === "IPv4" ? `http://${one.address}/` : `http://[${one.address}]/`));
+  const near = [
+    "127.0.0.1", "127.255.255.254", "0.0.0.0", "0.1.2.3", "[::1]", "[::]", "[0:0:0:0:0:0:0:1]", "[0000::0001]",
+    "[::ffff:127.0.0.1]", "[::ffff:7f00:1]", "[0:0:0:0:0:ffff:127.0.0.1]", "[::ffff:0.0.0.0]", "[::127.0.0.1]",
+    "[::7f00:1]", "[::ffff:0:127.0.0.1]", "[64:ff9b::127.0.0.1]", "[64:ff9b::7f00:1]", "[64:ff9b::0.0.0.0]",
+  ];
+  // Short, octal, hex and one-number forms: a URL parser reads each as this computer or nobody.
+  const short = ["127.1", "127.0.1", "2130706433", "017700000001", "0177.0.0.1", "0x7f.1", "0x7f000001", "0", "0.0"];
+  for (const host of short) assert.match(URL.parse(`http://${host}/`).hostname, /^(127\.0\.0\.1|0\.0\.0\.0)$/, host);
+  for (const text of [...[...near, ...short].map((host) => `http://${host}/`), ...own]) assert.equal(signInAddress(text), NOBODYS, text);
+  // The same forms of another computer are not refused for their form.
+  for (const good of ["http://10.0.0.1/", "http://192.168.77.201/", "http://169.254.7.9/", "http://[64:ff9b::203.0.113.7]/", "http://[fd00::203.0.113.7]/"]) {
+    assert.equal(signInAddress(good), good);
+  }
 });
 
 test("a page's address is shown as its scheme and host, and a long host by its end", () => {
@@ -118,9 +139,12 @@ async function start(t, read, { lock = false, isCheckOn = true } = {}) {
     network: { state: "state", checkInternet: () => { made.checks += 1; return Promise.resolve({ kind: "done" }); } },
   };
   globalThis.signIn = made;
-  const { useSignIn } = await import(`${controllerAt}?${Math.random()}`);
+  const { useSignIn, useOpenSignIn, useWifi } = await import(`${controllerAt}?${Math.random()}`);
   let shown;
-  const Probe = () => { shown = useSignIn(); return null; };
+  let open;
+  let isMenuOpen = false;
+  const Menu = () => { useWifi(isMenuOpen); return null; };
+  const Probe = () => { shown = useSignIn(); open = useOpenSignIn(); return React.createElement(Menu); };
   let root;
   await act(async () => { root = render(React.createElement(Probe)); });
   // Also after a check that failed: a timer left behind would keep the run from ending.
@@ -132,6 +156,9 @@ async function start(t, read, { lock = false, isCheckOn = true } = {}) {
     name: () => shown.name,
     become: async (state) => { made.read = state; await again(); },
     close: () => act(async () => { shown.close(); }),
+    isOffered: () => open !== undefined,
+    reopen: () => act(async () => { open(); }),
+    menu: async (isOpen) => { isMenuOpen = isOpen; await again(); },
     lock: (isLocked) => act(async () => { made.listener(isLocked); }),
     set: async (isOn) => { made.settings = { kind: "value", value: { isSignInCheckOn: isOn } }; await again(); },
   };
@@ -147,7 +174,7 @@ test("it opens by itself when a sign-in is wanted, and closes when the network n
   await it.become(wifiState());
   assert.equal(it.page(), PAGE);
   assert.equal(it.name(), "Cafe");
-  await it.become(wifiState({ internet: "unknown" }));
+  await it.become(wifiState({ internet: "noInternet" }));
   assert.equal(it.page(), undefined);
   // Once for each join: the same one asking again brings nothing.
   await it.become(wifiState());
@@ -249,4 +276,65 @@ test("while the screen is locked, or before the feed has said, nothing is asked"
   } finally {
     mock.timers.reset();
   }
+});
+
+test("one \"not known\" leaves the window, and one that stays closes it", async (t) => {
+  mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  try {
+    const it = await start(t, wifiState());
+    await it.become(wifiState({ internet: "unknown", signInPage: undefined }));
+    assert.equal(it.page(), PAGE);
+    await act(async () => mock.timers.tick(9999));
+    await it.become(wifiState());
+    await act(async () => mock.timers.tick(60_000));
+    assert.equal(it.page(), PAGE, "asked again in time");
+    await it.become(wifiState({ internet: "unknown", signInPage: undefined }));
+    await act(async () => mock.timers.tick(9999));
+    assert.equal(it.page(), PAGE);
+    await act(async () => mock.timers.tick(1));
+    assert.equal(it.page(), undefined);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("a closed window can be opened again for the same join, while the network asks", async (t) => {
+  const it = await start(t, wifiState());
+  assert.equal(it.isOffered(), false, "it is open");
+  await it.close();
+  assert.equal(it.isOffered(), true);
+  await it.reopen();
+  assert.equal(it.page(), PAGE);
+  assert.equal(it.isOffered(), false);
+  await it.close();
+  await it.lock(true);
+  assert.equal(it.isOffered(), false, "locked");
+  await it.lock(false);
+  await it.set(false);
+  assert.equal(it.isOffered(), false, "switched off by the person");
+  await it.set(true);
+  for (const state of [wifiState({ internet: "online" }), unchecked(), offline, { kind: "unknown" }]) {
+    await it.become(state);
+    assert.equal(it.isOffered(), false, JSON.stringify(state));
+  }
+});
+
+test("opening the network list has the network asked again, only while a window can be opened", async (t) => {
+  const it = await start(t, wifiState());
+  await it.menu(true);
+  await it.menu(false);
+  assert.equal(it.made.checks, 0, "the window is open and asks by itself");
+  await it.close();
+  assert.equal(it.made.checks, 0, "the list is closed");
+  await it.menu(true);
+  assert.equal(it.made.checks, 1);
+  await it.become(wifiState());
+  assert.equal(it.made.checks, 1, "once for each opening");
+  await it.menu(false);
+  await it.menu(true);
+  assert.equal(it.made.checks, 2);
+  await it.menu(false);
+  await it.become(wifiState({ internet: "online" }));
+  await it.menu(true);
+  assert.equal(it.made.checks, 2);
 });

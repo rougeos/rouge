@@ -26,9 +26,18 @@ export function joinOf({ cable, wifi }: NetworkState): string | undefined {
 export function followSignIn(before: SignInLife, state: NetworkState, isCheckOn: boolean): SignInLife {
   const join = joinOf(state);
   const isNew = join !== before.join || !state.isChecked;
+  // "Not known" from a network that asked can be one check that failed: the window stays, and the
+  // controller closes it where the answer stays (useSignIn.ts).
+  if (!isNew && isCheckOn && before.page !== undefined && state.internet === "unknown") return before;
   const wasSpent = !isNew && before.isSpent;
   const isWanted = isCheckOn && join !== undefined && state.isChecked && state.internet === "signIn";
   const page = !isWanted ? undefined : wasSpent ? before.page : signInAddress(state.signInPage);
   const isSpent = wasSpent || isWanted;
   return join === before.join && isSpent === before.isSpent && page === before.page ? before : { join, isSpent, page };
+}
+
+/** The window again for the same join, at the person's word, while the network still asks. */
+export function reopenSignIn(before: SignInLife, state: NetworkState): SignInLife {
+  const isWanted = state.isChecked && state.internet === "signIn" && joinOf(state) === before.join;
+  return isWanted && before.page === undefined ? { ...before, page: signInAddress(state.signInPage) } : before;
 }

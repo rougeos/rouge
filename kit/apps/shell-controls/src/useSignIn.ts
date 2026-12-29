@@ -6,7 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { watchLocked } from "@rouge-kit/shell-feed";
 import { network, networkSettings, useSystemValue } from "@rouge-kit/system";
-import { followSignIn, NO_SIGN_IN } from "./signInModel.ts";
+import { offerSignIn } from "./signInAsk.ts";
+import { followSignIn, NO_SIGN_IN, reopenSignIn } from "./signInModel.ts";
 
 //
 // Types.
@@ -25,6 +26,8 @@ export interface SignInController {
 //
 
 const WHILE_OPEN_MS = 5000;
+/** A network that asked and is "not known" for this long no longer asks: two more checks fit in it. */
+const DOUBT_MS = 2 * WHILE_OPEN_MS;
 
 //
 // Controller.
@@ -62,6 +65,17 @@ export const useSignIn = controller(function useSignIn(): SignInController {
   }, [isWatched]);
 
   const close = useCallback(() => setLife((now) => ({ ...now, page: undefined })), []);
+  const isDoubted = isWatched && read.value.internet === "unknown";
+  useEffect(() => {
+    if (!isDoubted) return undefined;
+    const timer = setTimeout(close, DOUBT_MS);
+    return () => clearTimeout(timer);
+  }, [isDoubted, close]);
+
+  // While the window is closed and the network asks, the Wi-Fi menu can open it again.
+  const state = isAsking && next.page === undefined && read.value.isChecked && read.value.internet === "signIn" ? read.value : undefined;
+  useEffect(() => (state === undefined ? undefined : offerSignIn(() => setLife((now) => reopenSignIn(now, state)))), [state]);
+
   const wifi = read.kind === "value" && read.value.cable !== "joined" ? read.value.wifi : undefined;
 
   return { page: next.page, name: wifi?.joined?.name.text, close };

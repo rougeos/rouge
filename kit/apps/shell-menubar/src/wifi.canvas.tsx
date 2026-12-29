@@ -32,7 +32,7 @@ const ROWS: readonly WifiRow[] = [
 
 const ON: WifiController = {
   shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, rows: ROWS,
-  isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
+  isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined, openSignIn: undefined,
 };
 
 const NOT_JOINED: WifiController = { ...ON, shown: { kind: "notJoined" }, rows: ROWS.map(one => ({ ...one, isJoined: false })) };

@@ -41,6 +41,9 @@ export function wifiEntries(controller: WifiController, settings: SettingsRowCon
   if (isOn && shown.kind === "joined" && shown.internet !== "usual") {
     notes.push(menuNote("internet", shown.internet === "none" ? t.string`No Internet Connection` : t.string`Sign In Required`));
   }
+  if (isOn && controller.openSignIn) {
+    notes.push({ value: "sign-in", label: t`Open Sign-In Page…` });
+  }
   return [
     { value: "switch", label: t`Wi-Fi`, isSwitchedOn: !isHeldOff && !!isOn, isDisabled: isHeldOff },
     ...notes,
@@ -60,6 +63,8 @@ export function wifiEntries(controller: WifiController, settings: SettingsRowCon
 export const wifiPick = (controller: WifiController, settings: SettingsRowController) => (value: string): void => {
   if (value === "settings") {
     settings.open();
+  } else if (value === "sign-in") {
+    controller.openSignIn?.();
   } else if (value === "switch") {
     controller.setOn(!controller.isOn);
   } else if (value.startsWith("join:")) {
