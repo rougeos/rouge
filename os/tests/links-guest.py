@@ -264,6 +264,15 @@ class Person:
                 os.chown(path, self.lent.UID, self.lent.USER.pw_gid)
             elif os.path.exists(path):
                 os.unlink(path)
+        # The index of the folder's kinds, as update-desktop-database writes it: GLib takes them from there alone.
+        cache = f"{folder}/mimeinfo.cache"
+        if on:
+            with open(cache, "w") as f:
+                apps = "".join(f"{name}.desktop;" for name in BROWSERS)
+                f.write("[MIME Cache]\n" + "".join(f"x-scheme-handler/{kind}={apps}\n" for kind in ("http", "https", "mailto")))
+            os.chown(cache, self.lent.UID, self.lent.USER.pw_gid)
+        elif os.path.exists(cache):
+            os.unlink(cache)
         # Until the portal's front end has seen it.
         want, end = "yes" if on else "no", time.monotonic() + 15
         while (said := self.ask([["SchemeSupported", "https"]])["answers"]) != [want] and time.monotonic() < end:
@@ -307,6 +316,8 @@ class Person:
             for name in BROWSERS:
                 if os.path.exists(f"{kept['apps']}/{name}.desktop"):
                     os.unlink(f"{kept['apps']}/{name}.desktop")
+            if os.path.exists(f"{kept['apps']}/mimeinfo.cache"):
+                os.unlink(f"{kept['apps']}/mimeinfo.cache")
             for path, content in ((kept["choices"], kept["saved"]), (lent.GRANT, kept["grant"])):
                 if os.path.exists(path):
                     os.unlink(path)
