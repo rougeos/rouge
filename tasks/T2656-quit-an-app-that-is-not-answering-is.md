@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T21:45Z
+updated: 2026-12-29T23:40Z
 parent: T853
 ---
 
@@ -32,3 +32,5 @@ Today it is told only that the app stayed, as for one that waits for the person 
 - 2026-12-29T21:45Z checked: It says so again when that changes while the order stands
 - 2026-12-29T21:45Z checked: The framework gives it to an app, with a missing word read as not known
 - 2026-12-29T21:45Z Read by the coordinator and accepted for the 77th (kit/quit-not-answering, e19f9b9f9e). Task Manager's words for it come from the Apps area and land in the same build.
+- 2026-12-29T23:02Z Apps saw it work on a test image with the early 77 build (arm64): after a group's Quit the copy that answers closed, and after 3 s Task Manager said that the other one is not responding and that Force Quit is there. The warning went when that copy ended.
+- 2026-12-29T23:40Z In the desktop's 77th build (7e3426ed22 on kit/joint-77), whose final runs are going.
