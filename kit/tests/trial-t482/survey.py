@@ -253,7 +253,52 @@ def qt():
         watch.terminate()
 
 
-part = {"today": today, "start": start, "qt": qt}[sys.argv[1]]
+COLORED = {"isColoringOtherApps": True}
+
+
+def colors():
+    """Our colors in libadwaita's apps: asked for or not, light and dark, high contrast, an app that forces dark or has
+    an accent of its own, an app on an older GNOME, and the other GTK apps, which should change in nothing."""
+    serve("ours")
+    style = lambda: subprocess.run(["/src/desktop/portal/target/checked/rouge-gtk-style", "on"], check=True)
+    comp = Compositor("wl-colors")
+    small = lambda kind: run(comp, "org.gnome.gedit", str(HERE / "probe_adw.py"), kind, options=["--command=python3", f"--filesystem={HERE}:ro", "--socket=wayland"], log="probe.log")
+
+    def shot(name, state, turn=None):
+        if not until(comp.windows, 60, 0.05):
+            said("COLORS", what=name, result="no window", last=(W / "probe.log").read_text(errors="replace")[-600:])
+            return
+        time.sleep(5)
+        said("COLORS", what=name, state=state, **look(comp, name))
+        for again, then in turn or ():
+            choose(then)
+            time.sleep(3)
+            said("COLORS", what=f"{name}-{again}", state=then, **look(comp, f"{name}-{again}"))
+
+    try:
+        for ours in ({}, COLORED):
+            word = "ours" if ours else "theirs"
+            light, dark = {"colorScheme": "light", **ours}, {"colorScheme": "dark", **ours}
+            choose(light)
+            style()
+            for kind in ("plain", "dark", "own"):
+                choose(light)
+                small(kind)
+                shot(f"small-{kind}-{word}-light", light, [("turned", dark), ("contrast", {"contrast": "high", **dark}), ("back", light)] if kind == "plain" else None)
+                close(comp, "org.gnome.gedit")
+            apps = ["org.gnome.Calculator", "org.gnome.TextEditor", "org.pulseaudio.pavucontrol", "org.gnome.gedit", (W / "old").read_text().strip()]
+            for app in apps:
+                choose(light)
+                run(comp, app)
+                shot(f"{app}-{word}-light", light, [("turned", dark)])
+                if ours and app == apps[-1]:
+                    said("OLD", app=app, runtime=subprocess.run(["flatpak", "--user", "info", "-r", app], capture_output=True, text=True).stdout.strip(), says=(W / f"{app}.log").read_text(errors="replace")[-800:])
+                close(comp, app)
+    finally:
+        comp.stop()
+
+
+part = {"today": today, "start": start, "qt": qt, "colors": colors}[sys.argv[1]]
 try:
     part()
 except Exception:
