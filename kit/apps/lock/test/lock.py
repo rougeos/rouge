@@ -145,7 +145,7 @@ for line in feed.makefile():
             f.write(said["join"] + "\\n")
         feed.sendall(b'{"joins":"failed","n":%d}\\n' % said["n"])
 """
-VOLUME_UP, TAB, DOWN = 115, 15, 108
+VOLUME_UP, TAB, DOWN, BACKSPACE = 115, 15, 108, 14
 CTRL, SPACE = 29, 57
 # What the program reads of the network (packages/system/src/network.ts), here a file of the check's.
 NETWORK = "/run/rouge/network/state.json"
@@ -602,10 +602,35 @@ def run(work, built):
         wait_for(lambda: message_in(png_rows(picture())) > 60, 5)
         accounts.asked.clear()
         # One that is open as nobody sees the screen any more is not in the picture that it is seen again with.
+        # Held against the same return with nothing opened, pixel by pixel over the whole screen: a count of white
+        # pixels lets most of a gray menu pass (T2506). No time stands on a screen at rest.
+        def whole(name):
+            with open(os.path.join(work, f"{name}.png"), "rb") as f:
+                rows = png_rows(f.read())
+            return [pixel(rows, x, y) for y in range(0, H, 2) for x in range(0, W, 2)]
+        def left_over(name):
+            return sum(not near(a, b) for a, b in zip(whole(name), without))
+        behind("unseen-nothing")
+        without = whole("unseen-nothing")
         key(TAB, ENTER)
         opened = lists()
         rested, _, first = behind("unseen-menu")
-        check("lock.no-menu-as-it-is-seen-again", bool(opened) and rested and bool(first) and not first["cover"] and first["menu"] < 20 and bare() is not None, {"opened": bool(opened), "at rest": rested, "the first after it": first})
+        left = left_over("unseen-menu") if first else None
+        check("lock.no-menu-as-it-is-seen-again", bool(opened) and rested and bool(first) and not first["cover"] and left == 0 and bare() is not None, {"opened": bool(opened), "at rest": rested, "pixels that differ": left, "the first after it": first})
+        # Closed for the compositor too: what is typed next is the field's, and the arrows are no menu's.
+        closed = wait_for(lambda: not (program()["menu"] or program()["bar"]), 5)
+        typed("abc")
+        dots = bool(wait_for(lambda: is_composed() and dots_in(png_rows(picture())) > 10, 5))
+        key(BACKSPACE, BACKSPACE, BACKSPACE)
+        check("lock.the-keys-are-the-fields-after-a-rest-with-a-menu", bool(closed) and dots, {"closed": bool(closed), "dots": dots, "program": program()})
+        # The same for the question before a restart, which ends with the rest.
+        key(TAB, ENTER)
+        opened = lists()
+        key(DOWN, ENTER)
+        asked = shows("unseen-question-asked")
+        rested, _, first = behind("unseen-question")
+        left = left_over("unseen-question") if first else None
+        check("lock.no-question-as-it-is-seen-again", bool(opened) and asked is not None and rested and bool(first) and left == 0 and bare() is not None, {"asked": asked is not None, "at rest": rested, "pixels that differ": left, "the first after it": first})
         # The keyboard's layouts, for a person who has several (T2485).
         def file_says(*layouts):
             with open(os.path.join(work, "keyboard.new"), "w") as f:
