@@ -21,6 +21,9 @@ use crate::appearance::{Appearance, NAMESPACES, Setting, Value};
 const MAX_NAMES: usize = 64;
 const MAX_NAME: usize = 255;
 
+/// What KDE's names begin with (kde.rs).
+const KDE: &str = "org.kde.";
+
 /// Why the program ends when the file's thread is gone.
 pub const UNREAD: &str = "the file is no longer read";
 
@@ -70,17 +73,19 @@ impl Settings {
 
 /// Signals each value that changes. The first time, every value: this program may have been started
 /// again, and missed a change meanwhile. And every value at each `again`: a front end that has just
-/// come heard nothing of what changed while there was none, and the apps hear through it. It returns
+/// come heard nothing of what changed while there was none, and the apps hear through it. And KDE's
+/// values again at each `written`: its apps read our file when they are told, and the file may have
+/// been replaced only since. It returns
 /// only when no change would be told any more, and says why.
-pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>, again: &Notify) -> String {
+pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>, again: &Notify, written: &Notify) -> String {
     let signal = async |setting: Setting| Settings::setting_changed(emitter, setting.namespace, setting.key, sent(setting.value)).await;
-    announce_by(signal, file, show, again).await
+    announce_by(signal, file, show, again, written).await
 }
 
 /// A state is shown to readers as its signals begin, and the next one waits for them. So an app that
 /// reads is told of every later change to what it read, even when the file changes there and back
 /// while the signals are held up.
-async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>, again: &Notify) -> String {
+async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>, again: &Notify, written: &Notify) -> String {
     let mut sent: Vec<Setting> = Vec::new();
     loop {
         let next = file.borrow_and_update().unwrap_or_default();
@@ -92,17 +97,30 @@ async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file
             }
         }
         sent = now;
-        let (mut changed, mut came) = (pin!(file.changed()), pin!(again.notified()));
-        let next = poll_fn(|context| match changed.as_mut().poll(context) {
-            Poll::Ready(changed) => Poll::Ready(changed.map(|()| false).ok()),
-            Poll::Pending => came.as_mut().poll(context).map(|()| Some(true)),
+        let (mut changed, mut came, mut replaced) = (pin!(file.changed()), pin!(again.notified()), pin!(written.notified()));
+        let next = poll_fn(|context| {
+            if let Poll::Ready(changed) = changed.as_mut().poll(context) {
+                Poll::Ready(changed.map(|()| Wake::Changed).ok())
+            } else if came.as_mut().poll(context).is_ready() {
+                Poll::Ready(Some(Wake::Came))
+            } else {
+                replaced.as_mut().poll(context).map(|()| Some(Wake::Written))
+            }
         });
         match next.await {
             None => return UNREAD.into(),
-            Some(true) => sent.clear(),
-            Some(false) => {}
+            Some(Wake::Came) => sent.clear(),
+            Some(Wake::Written) => sent.retain(|setting| !setting.namespace.starts_with(KDE)),
+            Some(Wake::Changed) => {}
         }
     }
+}
+
+/// What ends `announce_by`'s wait.
+enum Wake {
+    Changed,
+    Came,
+    Written,
 }
 
 /// A value as the bus carries it.
@@ -215,6 +233,7 @@ mod tests {
             file,
             show,
             &Notify::new(),
+            &Notify::new(),
         ));
         assert_eq!(*told.borrow(), dark.settings().map(|setting| setting.key).collect::<Vec<_>>());
         assert_eq!(ended, UNREAD);
@@ -237,6 +256,7 @@ mod tests {
             },
             file,
             show,
+            &Notify::new(),
             &Notify::new(),
         ));
         assert_eq!(told.borrow().len(), all + 1);
@@ -262,8 +282,37 @@ mod tests {
             file,
             show,
             &again,
+            &Notify::new(),
         ));
         assert_eq!(told.borrow().len(), 2 * all);
+    }
+
+    #[test]
+    fn a_new_file_of_ours_is_told_under_kde_s_names_again() {
+        let (write, file) = watch::channel(Some(Appearance::default()));
+        let (show, _shown) = watch::channel(Appearance::default());
+        let (write, told, written) = (RefCell::new(Some(write)), RefCell::new(Vec::new()), Notify::new());
+        let all = Appearance::default().settings().count();
+        let theirs = Appearance::default().settings().filter(|setting| setting.namespace.starts_with(KDE)).count();
+        run(announce_by(
+            async |setting| {
+                told.borrow_mut().push((setting.namespace, setting.key));
+                match told.borrow().len() {
+                    count if count == all => written.notify_one(),
+                    count if count == all + theirs => drop(write.take()),
+                    _ => {}
+                }
+                Ok(())
+            },
+            file,
+            show,
+            &Notify::new(),
+            &written,
+        ));
+        let again = &told.borrow()[all..];
+        assert_eq!(again.len(), theirs);
+        assert!(again.iter().all(|(namespace, _)| namespace.starts_with(KDE)));
+        assert_eq!(again.last().map(|(_, key)| *key), Some("ColorScheme"));
     }
 
     #[test]
@@ -272,7 +321,7 @@ mod tests {
         let (write, file) = watch::channel(None);
         drop(write);
         let (show, _shown) = watch::channel(Appearance::default());
-        let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show, &Notify::new()));
+        let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show, &Notify::new(), &Notify::new()));
         assert_eq!(ended, "changes can no longer be signaled: no bus");
     }
 
@@ -281,9 +330,10 @@ mod tests {
         sent.deserialize().map(|(wanted, _)| wanted)
     }
 
+    /// Which of the first four, the namespaces that are not KDE's.
     fn asked(names: &[&str]) -> [bool; 4] {
         let wanted = wanted(names).expect("a list within the limits");
-        NAMESPACES.map(|namespace| wanted.has(namespace))
+        std::array::from_fn(|at| NAMESPACES.get(at).is_some_and(|namespace| wanted.has(namespace)))
     }
 
     #[test]
@@ -305,6 +355,12 @@ mod tests {
         for none in ["org.freedesktop", "org.freedesktop.appearanc", "org.freedesktop.appearance.", "org.freedesktop.appearance.*", "org.free.*", "*.appearance", ".*", " "] {
             assert_eq!(asked(&[none]), [false; 4], "{none}");
         }
+    }
+
+    #[test]
+    fn kde_s_namespaces_are_asked_for_under_their_star() {
+        let has = |names: &[&str]| NAMESPACES.iter().filter(|namespace| wanted(names).expect("a list").has(namespace)).count();
+        assert_eq!((has(&["org.kde.kdeglobals.*"]), has(&["org.kde.kdeglobals.General"]), has(&["*"])), (10, 1, NAMESPACES.len()));
     }
 
     #[test]
