@@ -550,6 +550,21 @@ def filled_as_it_opens(desk, a):
     got = desk.until(lambda l: l.get("menu") == 1 and titles((l.get("items") or [{}, {}])[1]) == ["Deep"], 3)
     report(before == 64 and got is not None, "those-that-are-gone-take-no-room", f"{before}, {got}, {a.calls()}")
     desk.ask(50, close=1)
+    # Three in one another, and an app so slow that the time to ask is over before the third: it is not asked for, and the
+    # menu is not read once more for nothing. It is asked for with the next change.
+    last = item(11, "Deeper", [item(13, "Deepest")], isLazy=True)
+    a.tell({"menu": [item(1, "File", [item(20, "More", [item(10, "Deep", [last], isLazy=True)], isLazy=True)]), MENU[1]], "isSaid": True})
+    desk.rest(), a.calls()
+    a.tell({"slow": 300})
+    desk.ask(50, open=1)
+    desk.rest(2)
+    before = a.calls()
+    a.tell({"slow": 0, "signals": 1})
+    got = desk.until(lambda l: l.get("menu") == 1 and "Deepest" in str(l), 3)
+    calls = a.calls()
+    report(before.count("GetLayout 1 5") == 3 and "AboutToShow 11" not in before and got is not None and calls.count("AboutToShow 11") == 1,
+           "no-round-without-time", f"{before}, {got}, {calls}")
+    desk.ask(50, close=1)
     a.tell({"menu": MENU, "isSaid": True})
     desk.rest(1), a.calls()
 

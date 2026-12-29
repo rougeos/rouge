@@ -268,6 +268,10 @@ impl App {
         asked.retain(|id| first.contains(id));
         let mut ids = first;
         for _ in depth..menu::DEPTH {
+            // (With no time left to ask, nothing new comes of another reading.)
+            if Instant::now() >= until - ANSWER {
+                break;
+            }
             let (before, mut is_slow) = (asked.len(), false);
             for id in ids {
                 // (One that is left out, or given up while the app has not answered, is asked for the next time.)
