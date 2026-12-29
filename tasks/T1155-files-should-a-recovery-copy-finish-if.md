@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-29T20:47Z
-blocked: Waiting for OS T770 and Kit T1331 before checking a removal and reinstall with an authorized recovery copy.
+updated: 2026-12-29T22:10Z
+blocked: Waiting for OS T770 on an installed image to try removal and same-build reinstall during a real copy. T2655 tracks changes outside the service, including a manually deleted data folder.
 parent: T771
 ---
 
@@ -64,3 +64,6 @@ Lean: 1
 - 2026-12-27T04:27Z T1948 reproduced the original file result with the actual Kit reader and a temporary change at the Files copy call. Only the app’s state was simulated. A name lookup after replacement correctly refused to copy the other file.
 - 2026-12-29T20:47Z Reviewed Kit’s fresh reading and change notices at a537b565bc. For a new copy, open the original file, read the installation again and compare its status and identity before passing that same open file to the copy. A changed or incomplete answer cannot authorize a new copy.
   - The service watch misses a manual reinstall or a deleted retained folder. Kit has asked OS for a way to detect these changes. T1865 covers the file already open. The installed removal and reinstall trial remains pending.
+- 2026-12-29T22:10Z Kit T1331 landed in desktop 76 at 87ec495aa9. Compared the installed app reader and change notices with the version reviewed at a537b565bc. They match.
+  - Take the watch mark before reading. Discard pending authorizations on a changed installation or a lost watch. A fresh read must still match after opening the source. Preserve the already authorized open file through removal.
+- 2026-12-29T22:10Z blocked: Waiting for OS T770 on an installed image to try removal and same-build reinstall during a real copy. T2655 tracks changes outside the service, including a manually deleted data folder.

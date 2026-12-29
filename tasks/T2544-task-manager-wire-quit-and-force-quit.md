@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T21:53Z
-blocked: Waiting for Kit to integrate kit/t2544-kept with T2656 in desktop 77 and run the joint checks. OS has the installed checks for both processors. Verify Save and reopen with desktop 76, then the unresponsive copy and recovery with desktop 77. The visible X11 case needs T919.
+updated: 2026-12-29T22:10Z
+blocked: Waiting for the joint desktop 77 checks and the installed trials with OS. Try Cancel, Save and reopen on image 31 with desktop 76. With desktop 77 check one unresponsive copy, the other responding and recovery on both processors. A visible X11 window needs T919.
 ---
 
 ## Goal
@@ -101,3 +101,5 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
   - Kit can miss a hang that starts after Quit if nobody interacts with the app. Task Manager follows the reports it receives.
 - 2026-12-29T21:53Z Read the two focused Linux runs at ca70e4c5b0. Arm64 52621501961 and x86_64 52621521505 passed 24 of 24 tests each, including the new messages, recovery and stale replies. On each, types passed, the bundle had no warnings and both catalogs were complete. These tests use controlled desktop replies.
 - 2026-12-29T21:53Z blocked: Waiting for Kit to integrate kit/t2544-kept with T2656 in desktop 77 and run the joint checks. OS has the installed checks for both processors. Verify Save and reopen with desktop 76, then the unresponsive copy and recovery with desktop 77. The visible X11 case needs T919.
+- 2026-12-29T22:10Z The Quit fix in T2648 landed with desktop 76 at cbe2a7b0b6. Kit joined the new replies and Task Manager messages in kit/joint-77 at 5622992db4. Compared the Task Manager folder with ca70e4c5b0. It matches.
+- 2026-12-29T22:10Z blocked: Waiting for the joint desktop 77 checks and the installed trials with OS. Try Cancel, Save and reopen on image 31 with desktop 76. With desktop 77 check one unresponsive copy, the other responding and recovery on both processors. A visible X11 window needs T919.

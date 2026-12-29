@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T21:39Z
-blocked: Waiting for OS to provide the first installed image with desktop 76 for the clean check on both processors. Kit is correcting the brief extra copy in T2649 for desktop 77. Recheck from the first change in the list with the group collapsed and expanded.
+updated: 2026-12-29T22:10Z
+blocked: Waiting for image 31 with desktop 76 for installed launch checks on both processors. Repeat on desktop 77 with the T2649 first event repair.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -336,3 +336,6 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - I quit just the second copy in Task Manager and repeated the launch with the list expanded. The pending launch appeared as a second child in one tree sample. Kit confirmed the first event needs a fix in T2649 for desktop 77.
 - 2026-12-29T21:38Z Controls from the launcher with no open copy showed no early row. Both the updated Papaya and a fresh Fennel launch had about 100 ms between starting and the waiting flag. I read the tree inside that interval in both cases. Fennel’s Don’t Open also exited 193. Sent Kit and OS the two reproductions and both controls.
 - 2026-12-29T21:39Z blocked: Waiting for OS to provide the first installed image with desktop 76 for the clean check on both processors. Kit is correcting the brief extra copy in T2649 for desktop 77. Recheck from the first change in the list with the group collapsed and expanded.
+- 2026-12-29T22:10Z Compared desktop 76 at cbe2a7b0b6 with the arm64 trial at 5c17a68ba9. Task Manager, the helper, the Kit system reader and the compositor sources match. T2649 still covers the first event with another copy open.
+  - Kit reproduced an empty command line at first observation in 24 of 300 starts. Its repair is on kit/t2649-first-event. Check both the row count and the expanded group from the first event.
+- 2026-12-29T22:10Z blocked: Waiting for image 31 with desktop 76 for installed launch checks on both processors. Repeat on desktop 77 with the T2649 first event repair.
