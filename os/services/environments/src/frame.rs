@@ -48,31 +48,56 @@ pub fn read_size(payload: &[u8]) -> Option<(u16, u16)> {
     (rows > 0 && columns > 0).then_some((rows, columns))
 }
 
+/// The longest payload that is held whole. Only input may be longer (up to
+/// `MAX`), and is handed on in pieces of this, which mean the same: what a
+/// reader holds is then never more than a piece and what was last pushed.
+const PIECE: usize = 1 << 16;
+
 /// Frames out of bytes as they come.
 #[derive(Default)]
-pub struct Reader(Vec<u8>);
+pub struct Reader {
+    bytes: Vec<u8>,
+    /// What is still to come of an input that is handed on in pieces.
+    left: usize,
+}
 
 impl Reader {
     pub fn push(&mut self, bytes: &[u8]) {
-        self.0.extend_from_slice(bytes);
+        self.bytes.extend_from_slice(bytes);
     }
 
-    /// The next whole frame. An error: one longer than allowed, after which
-    /// nothing can be read.
+    /// Whether what comes next is input.
+    pub fn is_input(&self) -> bool {
+        self.left > 0 || self.bytes.first() == Some(&INPUT)
+    }
+
+    /// The next frame, or the next piece of an input. An error: one longer
+    /// than allowed, after which nothing can be read.
     pub fn next(&mut self) -> Result<Option<(u8, Vec<u8>)>, ()> {
-        let Some(head) = self.0.get(..HEAD) else {
-            return Ok(None);
-        };
-        let length = u32::from_le_bytes([head[1], head[2], head[3], head[4]]) as usize;
-        if length > MAX {
-            return Err(());
+        if self.left == 0 {
+            let Some(head) = self.bytes.get(..HEAD) else {
+                return Ok(None);
+            };
+            let (kind, length) = (head[0], u32::from_le_bytes([head[1], head[2], head[3], head[4]]) as usize);
+            if length > if kind == INPUT { MAX } else { PIECE } {
+                return Err(());
+            }
+            if length <= PIECE {
+                if self.bytes.len() < HEAD + length {
+                    return Ok(None);
+                }
+                let payload = self.bytes[HEAD..HEAD + length].to_vec();
+                self.bytes.drain(..HEAD + length);
+                return Ok(Some((kind, payload)));
+            }
+            self.bytes.drain(..HEAD);
+            self.left = length;
         }
-        if self.0.len() < HEAD + length {
+        let n = self.left.min(PIECE);
+        if self.bytes.len() < n {
             return Ok(None);
         }
-        let kind = self.0[0];
-        let payload = self.0[HEAD..HEAD + length].to_vec();
-        self.0.drain(..HEAD + length);
-        Ok(Some((kind, payload)))
+        self.left -= n;
+        Ok(Some((INPUT, self.bytes.drain(..n).collect())))
     }
 }

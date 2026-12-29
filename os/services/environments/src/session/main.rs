@@ -34,19 +34,26 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
-/// Windows of one session at once, and connections that only ask or end.
+/// Windows of one session at once.
 const WINDOWS: usize = 8;
-const CONNECTIONS: usize = 16;
-/// Input that may wait for the program before windows are no longer read.
+/// Connections that are no window at once. One more takes the place of the
+/// oldest, so that however many say nothing, the next is heard.
+const ASKERS: usize = 8;
+/// Input that waits for the program: with this much, no more is taken.
 const INPUT: usize = 1 << 20;
 /// While more than this waits for a window, the program's output is not read,
 /// as a terminal's own slowness holds a program back.
 const BEHIND: usize = 1 << 20;
-/// A window that takes nothing for this long while it is behind is dropped, so
-/// that it holds nobody back.
-const STALLED: Duration = Duration::from_secs(5);
+/// A window that has been behind for this long without a break is dropped, so
+/// that it holds nobody back, however little by little it takes. One that only
+/// reads slowly is behind for moments; the longest it has to make up is a whole
+/// replay, some 5 MiB, at half a MiB a second.
+const STALLED: Duration = Duration::from_secs(10);
 /// How long a program that is ended has, before it is killed.
 const GRACE: Duration = Duration::from_secs(2);
+/// How long the terminal stays for what is left when the program was ended by a
+/// signal, as at a stop or a sign-out: as long as a stop gives (`life::GRACE`).
+const LINGER: Duration = Duration::from_secs(10);
 
 struct Asked {
     socket: PathBuf,
@@ -159,7 +166,8 @@ fn signal(pid: libc::pid_t, what: i32) {
     unsafe { libc::kill(pid, what) };
 }
 
-/// Every process of the program's session, those in groups of their own too.
+/// Every process of the program's session that still runs, those in groups of
+/// their own too.
 fn of_session(session: libc::pid_t) -> Vec<libc::pid_t> {
     let Ok(processes) = std::fs::read_dir("/proc") else { return Vec::new() };
     processes
@@ -168,9 +176,22 @@ fn of_session(session: libc::pid_t) -> Vec<libc::pid_t> {
             let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
             // After the name: state, parent, group, session.
             let fields = stat.rsplit_once(") ").map(|(_, rest)| rest).unwrap_or_default();
-            fields.split(' ').nth(3).and_then(|s| s.parse().ok()) == Some(session)
+            !fields.starts_with('Z') && fields.split(' ').nth(3).and_then(|s| s.parse().ok()) == Some(session)
         })
         .collect()
+}
+
+/// Kills the program's session until none of it is left: one may start another
+/// while we look. Not for ever: one that the kernel holds does not go.
+fn kill_all(session: libc::pid_t) {
+    for _ in 0..200 {
+        let left = of_session(session);
+        if left.is_empty() {
+            return;
+        }
+        left.into_iter().for_each(|p| signal(p, libc::SIGKILL));
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 struct Connection {
@@ -179,8 +200,10 @@ struct Connection {
     /// What it is owed while it is no window.
     owed: Vec<u8>,
     window: bool,
-    /// When it last took something, or had little waiting.
-    moved: Instant,
+    /// It asked for the end, and hears of it when the stream ends.
+    ends: bool,
+    /// Since when more than `BEHIND` has waited for it.
+    behind: Option<Instant>,
 }
 
 /// What a connection asked for that is the holder's to do.
@@ -191,19 +214,27 @@ enum Did {
     Gone,
 }
 
-fn take(c: &mut Connection, id: u64, keeper: &mut Keeper, name: &str, input: &mut Vec<u8>) -> Did {
+/// Reads what a connection has sent. False: it is gone.
+fn take(c: &mut Connection) -> bool {
     let mut bytes = [0; 65536];
     match c.stream.read(&mut bytes) {
-        Ok(0) => return Did::Gone,
-        Ok(n) => c.reader.push(&bytes[..n]),
-        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => return Did::Nothing,
-        Err(_) => return Did::Gone,
+        Ok(0) => false,
+        Ok(n) => {
+            c.reader.push(&bytes[..n]);
+            true
+        }
+        Err(e) => matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted),
     }
+}
+
+/// Does what has been read asks, as far as it may be done now: input that
+/// finds no room stays where it is, with all behind it.
+fn heed(c: &mut Connection, id: u64, keeper: &mut Keeper, name: &str, input: &mut Vec<u8>) -> Did {
     let mut did = Did::Nothing;
-    loop {
+    while input.len() < INPUT || !c.reader.is_input() {
         let (kind, payload) = match c.reader.next() {
             Ok(Some(next)) => next,
-            Ok(None) => return did,
+            Ok(None) => break,
             Err(()) => return Did::Gone,
         };
         match (kind, frame::read_size(&payload)) {
@@ -214,18 +245,23 @@ fn take(c: &mut Connection, id: u64, keeper: &mut Keeper, name: &str, input: &mu
             }
             (frame::SIZE, Some((rows, columns))) if c.window => keeper.want(id, rows, columns),
             (frame::INPUT, _) if c.window => {
-                keeper.typed(id);
-                input.extend_from_slice(&payload);
+                if !payload.is_empty() {
+                    keeper.typed(id);
+                    input.extend_from_slice(&payload);
+                }
             }
-            (frame::INFO, _) => {
-                let info = serde_json::json!({"name": name, "windows": keeper.windows()});
-                c.owed.clear();
-                frame::put(&mut c.owed, frame::INFO, info.to_string().as_bytes());
+            // One answer: a window's stream takes none between its frames.
+            (frame::INFO, _) if !c.window => {
+                if c.owed.is_empty() {
+                    let info = serde_json::json!({"name": name, "windows": keeper.windows()});
+                    frame::put(&mut c.owed, frame::INFO, info.to_string().as_bytes());
+                }
             }
             (frame::END, _) => return Did::End,
             _ => return Did::Gone,
         }
     }
+    did
 }
 
 /// Writes what waits, as much as is taken now. False: the connection is gone.
@@ -239,6 +275,67 @@ fn give(stream: &mut UnixStream, waiting: &mut Vec<u8>) -> bool {
     }
 }
 
+fn want(on: bool, what: i16) -> i16 {
+    if on { what } else { 0 }
+}
+
+/// `poll`, until `until` at the latest.
+fn wait(polled: &mut [libc::pollfd], until: Option<Instant>) -> Result<(), String> {
+    let timeout = until.map_or(-1, |d| d.saturating_duration_since(Instant::now()).as_millis() as i32 + 1);
+    // SAFETY: as many as are named.
+    if unsafe { libc::poll(polled.as_mut_ptr(), polled.len() as libc::nfds_t, timeout) } < 0
+        && Error::last_os_error().kind() != ErrorKind::Interrupted
+    {
+        return Err(last("poll"));
+    }
+    Ok(())
+}
+
+/// The socket, listening at its name.
+fn listen(at: &Path) -> Result<UnixListener, String> {
+    let said = |e: Error| format!("{}: {e}", at.display());
+    // Under another name until it listens: one that refuses is taken for left
+    // behind by a holder that was killed, and removed.
+    let new = at.with_extension("new");
+    let made = UnixListener::bind(&new).and_then(|listener| {
+        // The folder it is in is what keeps others out; the person reaches it
+        // from outside as another ID where the image has a user of its own.
+        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o666))?;
+        listener.set_nonblocking(true)?;
+        std::fs::rename(&new, at)?;
+        Ok(listener)
+    });
+    if made.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    made.map_err(said)
+}
+
+/// The program, and what tells that it has ended.
+fn program_at(command: &[String], program: &File) -> Result<(std::process::Child, OwnedFd), String> {
+    let mut child = start(command, program)?;
+    // SAFETY: no conditions; the descriptor is ours alone.
+    let ended = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id() as libc::pid_t, 0) } as RawFd;
+    if ended < 0 {
+        let failed = last("pidfd");
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(failed);
+    }
+    // SAFETY: as above.
+    Ok((child, unsafe { OwnedFd::from_raw_fd(ended) }))
+}
+
+/// The session, from the start of its program to its end.
+///
+/// Whom it hears: a connection that is no window, always; a window, while less
+/// than `INPUT` waits for the program. One that has gone and is not being read
+/// is dropped with what it sent.
+///
+/// When it ends: when its program has, at once. Two things keep the terminal
+/// longer for what else is in the program's session: `END`, after which each
+/// has `GRACE` and is then killed; and a program that was ended by a signal,
+/// after which they have `LINGER` and are left alone.
 fn hold(a: Asked) -> Result<(), String> {
     let (mut master, program) = terminal()?;
     resize(&master, (a.rows, a.columns));
@@ -249,79 +346,63 @@ fn hold(a: Asked) -> Result<(), String> {
             libc::signal(signal, libc::SIG_IGN);
         }
     }
-    let mut child = start(&a.command, &program)?;
+    // Before the program: a holder with no socket starts none.
+    let listener = listen(&a.socket)?;
+    let (mut child, pidfd) = program_at(&a.command, &program).inspect_err(|_| {
+        let _ = std::fs::remove_file(&a.socket);
+    })?;
     let pid = child.id() as libc::pid_t;
-    // SAFETY: no conditions; the descriptor is ours alone.
-    let ended = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as RawFd;
-    if ended < 0 {
-        return Err(last("pidfd"));
-    }
-    // SAFETY: as above.
-    let ended = unsafe { OwnedFd::from_raw_fd(ended) };
-    let at = |e: Error| format!("{}: {e}", a.socket.display());
-    // Under another name until it listens: one that refuses is taken for left
-    // behind by a holder that was killed, and removed.
-    let new = a.socket.with_extension("new");
-    let listener = UnixListener::bind(&new).map_err(at)?;
-    // The folder it is in is what keeps others out; the person reaches it from
-    // outside as another ID where the image has a user of its own.
-    std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o666)).map_err(at)?;
-    std::fs::rename(&new, &a.socket).map_err(at)?;
-    listener.set_nonblocking(true).map_err(at)?;
 
     let mut keeper = Keeper::new(a.rows, a.columns, screen::Screen::new(screen::HISTORY, screen::FULL));
     let mut connections: BTreeMap<u64, Connection> = BTreeMap::new();
     let mut next = 0;
     let mut input = Vec::new();
     let mut size = (a.rows, a.columns);
-    // When to give the true size again, and when to kill what is being ended.
-    let (mut redraw, mut kill): (Option<Instant>, Option<Instant>) = (None, None);
+    // When to give the true size again.
+    let mut redraw: Option<Instant> = None;
+    // How the program ended, whether `END` was asked for, and until when the
+    // terminal stays for what is left of the session.
+    let mut exited: Option<std::process::ExitStatus> = None;
+    let mut ending = false;
+    let mut until: Option<Instant> = None;
     let status = loop {
-        let want = |on: bool, what: i16| if on { what } else { 0 };
         // The windows that hold the program back, and since when the one that
-        // is stuck longest.
+        // has done so longest.
         let now = Instant::now();
         let mut stuck: Option<Instant> = None;
         for (id, c) in &mut connections {
             if keeper.waiting(*id).is_some_and(|w| w.len() > BEHIND) {
-                stuck = Some(stuck.map_or(c.moved, |s| s.min(c.moved)));
+                let since = *c.behind.get_or_insert(now);
+                stuck = Some(stuck.map_or(since, |s| s.min(since)));
             } else {
-                c.moved = now;
+                c.behind = None;
             }
         }
+        // What is being ended is not held back: it has to write and go.
+        let read = stuck.is_none() || ending || exited.is_some();
         let mut polled = vec![
-            (master.as_raw_fd(), want(stuck.is_none(), libc::POLLIN) | want(!input.is_empty(), libc::POLLOUT)),
-            (ended.as_raw_fd(), libc::POLLIN),
-            (listener.as_raw_fd(), want(connections.len() < CONNECTIONS, libc::POLLIN)),
+            (master.as_raw_fd(), want(read, libc::POLLIN) | want(!input.is_empty(), libc::POLLOUT)),
+            (if exited.is_none() { pidfd.as_raw_fd() } else { -1 }, libc::POLLIN),
+            (listener.as_raw_fd(), libc::POLLIN),
         ];
         let ids: Vec<u64> = connections.keys().copied().collect();
         for id in &ids {
             let c = &connections[id];
             let waits = !c.owed.is_empty() || keeper.waiting(*id).is_some_and(|w| !w.is_empty());
-            polled.push((c.stream.as_raw_fd(), want(input.len() < INPUT, libc::POLLIN) | want(waits, libc::POLLOUT)));
+            let hears = !c.window || input.len() < INPUT;
+            polled.push((c.stream.as_raw_fd(), want(hears, libc::POLLIN) | want(waits, libc::POLLOUT)));
         }
         let mut polled: Vec<libc::pollfd> =
             polled.into_iter().map(|(fd, events)| libc::pollfd { fd, events, revents: 0 }).collect();
-        let timeout = [redraw, kill, stuck.map(|s| s + STALLED)]
-            .iter()
-            .flatten()
-            .min()
-            .map_or(-1, |d| d.saturating_duration_since(Instant::now()).as_millis() as i32 + 1);
-        // SAFETY: as many as are named.
-        if unsafe { libc::poll(polled.as_mut_ptr(), polled.len() as libc::nfds_t, timeout) } < 0 {
-            if Error::last_os_error().kind() == ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(last("poll"));
-        }
+        // Nothing tells that the last of the session has gone: looked for.
+        let look = exited.map(|_| now + Duration::from_millis(20));
+        let stalled = stuck.filter(|_| !read).map(|s| s + STALLED);
+        let due = until.filter(|&u| u > now);
+        wait(&mut polled, [redraw, due, stalled, look].into_iter().flatten().min())?;
         let now = Instant::now();
         if redraw.is_some_and(|d| d <= now) {
             redraw = None;
             resize(&master, size);
-        }
-        if kill.is_some_and(|d| d <= now) {
-            kill = None;
-            of_session(pid).into_iter().for_each(|p| signal(p, libc::SIGKILL));
         }
         // The program's output, one read a round, so that windows are heard
         // while it writes without end.
@@ -334,7 +415,7 @@ fn hold(a: Asked) -> Result<(), String> {
         if polled[0].revents & libc::POLLOUT != 0 {
             match master.write(&input) {
                 Ok(n) => drop(input.drain(..n)),
-                Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
                 Err(_) => input.clear(),
             }
         }
@@ -345,47 +426,45 @@ fn hold(a: Asked) -> Result<(), String> {
                 if !c.owed.is_empty() {
                     there = give(&mut c.stream, &mut c.owed);
                 } else if let Some(waiting) = keeper.waiting(*id) {
-                    let had = waiting.len();
                     there = give(&mut c.stream, waiting);
-                    if waiting.len() < had {
-                        c.moved = now;
-                    }
                 }
             }
+            // A hang-up is told whether asked for or not.
             if there && polled.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
-                match take(c, *id, &mut keeper, &a.name, &mut input) {
-                    Did::Nothing => {}
-                    Did::Attached => {
-                        if keeper.needs_redraw() {
-                            // A size that changes is what makes it draw anew.
-                            let (rows, columns) = keeper.size();
-                            resize(&master, (if rows > 1 { rows - 1 } else { 2 }, columns));
-                            redraw = Some(now + Duration::from_millis(50));
-                        }
+                there = polled.events & libc::POLLIN != 0 && take(c);
+            }
+            // Also when nothing came: what waited for room may have it now.
+            match heed(c, *id, &mut keeper, &a.name, &mut input) {
+                Did::Nothing => {}
+                Did::Attached => {
+                    if keeper.needs_redraw() {
+                        // A size that changes is what makes it draw anew.
+                        let (rows, columns) = keeper.size();
+                        resize(&master, (if rows > 1 { rows - 1 } else { 2 }, columns));
+                        redraw = Some(now + Duration::from_millis(50));
                     }
-                    Did::End => {
-                        // SAFETY: a descriptor that is open.
-                        let front = unsafe { libc::tcgetpgrp(master.as_raw_fd()) };
-                        for group in [pid, front] {
-                            if group > 0 {
-                                signal(-group, libc::SIGHUP);
-                                signal(-group, libc::SIGCONT);
-                            }
-                        }
-                        kill.get_or_insert(now + GRACE);
-                    }
-                    Did::Gone => there = false,
                 }
+                Did::End => {
+                    c.ends = true;
+                    if !ending {
+                        ending = true;
+                        until = Some(now + GRACE);
+                        for process in of_session(pid) {
+                            signal(process, libc::SIGHUP);
+                            signal(process, libc::SIGCONT);
+                        }
+                    }
+                }
+                Did::Gone => there = false,
             }
             if !there {
                 keeper.detach(*id);
                 connections.remove(id);
             }
         }
-        let now = Instant::now();
         connections.retain(|id, c| {
-            let holds = keeper.waiting(*id).is_some_and(|w| w.len() > BEHIND);
-            let dropped = holds && now.duration_since(c.moved) >= STALLED;
+            let dropped = c.behind.is_some_and(|b| now.duration_since(b) >= STALLED)
+                && keeper.waiting(*id).is_some_and(|w| w.len() > BEHIND);
             if dropped {
                 keeper.detach(*id);
             }
@@ -393,53 +472,79 @@ fn hold(a: Asked) -> Result<(), String> {
         });
         // One that let too much wait is no window any more.
         connections.retain(|id, c| !c.window || keeper.attached(*id));
+        keeper.announce();
         if keeper.size() != size {
             size = keeper.size();
             if redraw.is_none() {
                 resize(&master, size);
             }
         }
-        if polled[2].revents & libc::POLLIN != 0
-            && let Ok((stream, _)) = listener.accept()
-            && stream.set_nonblocking(true).is_ok()
-        {
-            next += 1;
-            connections
-                .insert(next, Connection {
-                    stream,
-                    reader: Default::default(),
-                    owed: Vec::new(),
-                    window: false,
-                    moved: now,
-                });
+        if polled[2].revents & libc::POLLIN != 0 {
+            match listener.accept() {
+                Ok((stream, _)) if stream.set_nonblocking(true).is_ok() => {
+                    let askers = connections.iter().filter(|(_, c)| !c.window);
+                    if askers.clone().count() >= ASKERS
+                        && let Some(oldest) = askers.map(|(id, c)| (c.ends, *id)).min()
+                    {
+                        connections.remove(&oldest.1);
+                    }
+                    next += 1;
+                    let new = Connection {
+                        stream,
+                        reader: Default::default(),
+                        owed: Vec::new(),
+                        window: false,
+                        ends: false,
+                        behind: None,
+                    };
+                    connections.insert(next, new);
+                }
+                // Out of descriptors, say: waited out, not spun on.
+                Err(e) if e.kind() != ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(100)),
+                _ => {}
+            }
         }
         if polled[1].revents != 0
             && let Some(status) = child.try_wait().map_err(|e| format!("the program: {e}"))?
         {
+            exited = Some(status);
+            if !ending && status.signal().is_some() {
+                until = Some(now + LINGER);
+            }
+        }
+        let over = until.is_none_or(|u| u <= now);
+        if ending && over {
+            kill_all(pid);
+        }
+        if let Some(status) = exited
+            && (over || of_session(pid).is_empty())
+        {
             break status;
         }
     };
-    // Ended by the person: nothing of it stays.
-    if kill.is_some() {
-        of_session(pid).into_iter().for_each(|p| signal(p, libc::SIGKILL));
-    }
     let _ = std::fs::remove_file(&a.socket);
     // What it wrote last, but not for ever: what it started may write on.
-    let mut bytes = [0; 65536];
+    let (mut rest, mut bytes) = (Vec::new(), [0; 65536]);
     for _ in 0..64 {
         match master.read(&mut bytes) {
-            Ok(n) if n > 0 => keeper.output(&bytes[..n]),
+            Ok(n) if n > 0 => rest.extend_from_slice(&bytes[..n]),
             _ => break,
         }
     }
-    keeper.ended(status.into_raw() as u32);
-    let until = Instant::now() + GRACE;
-    while !connections.is_empty() && Instant::now() < until {
-        connections.retain(|id, c| match keeper.waiting(*id) {
-            Some(waiting) => !waiting.is_empty() && give(&mut c.stream, waiting) && !waiting.is_empty(),
-            None => false,
+    keeper.ended(&rest, status.into_raw() as u32);
+    // The windows have a while to take it. Whoever asked for the end hears of
+    // it now, by the end of its stream.
+    connections.retain(|_, c| c.window);
+    let limit = Instant::now() + STALLED;
+    while !connections.is_empty() && Instant::now() < limit {
+        let mut polled: Vec<libc::pollfd> = connections
+            .values()
+            .map(|c| libc::pollfd { fd: c.stream.as_raw_fd(), events: libc::POLLOUT, revents: 0 })
+            .collect();
+        wait(&mut polled, Some(limit))?;
+        connections.retain(|id, c| {
+            keeper.waiting(*id).is_some_and(|waiting| give(&mut c.stream, waiting) && !waiting.is_empty())
         });
-        std::thread::sleep(Duration::from_millis(5));
     }
     Ok(())
 }

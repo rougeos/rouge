@@ -96,7 +96,7 @@ In these two cases the unit ends, so the calls that wait are closed.
 
 A `stop` (and `remove`), a sign-out, a restart and a shutdown send SIGTERM to the engine's process (`KillMode=mixed`). It asks what runs in the containers to end, and kills what is left after 10 s. Dev mode going off and another network wait for nothing. An engine that ends because nobody uses it has no container that runs, so nobody to ask.
 
-1. What was run in the main container (`run`, `exec`) gets SIGTERM, and SIGHUP where it has a terminal. A container's stop signal does not reach these.
+1. What was run in the main container (`run`, `exec`, the sessions) gets SIGTERM. A container's stop signal does not reach these. At a terminal a program gets SIGHUP too; one that catches only one of the two is sent that one alone, so that the other does not end it before it has saved; a shell (at a terminal, taking no SIGTERM) is hung up on only when nothing else runs in its terminal session, after 4 s at most, as its end hangs up on those.
 2. Once that has ended, or after 5 s, every other container is stopped with its own stop signal.
 3. The main container holds only `sleep`, so it goes with the engine.
 
@@ -120,11 +120,13 @@ Terminal sessions that go on when their window is closed (T2354; [spec 43](../..
 
 **What comes back** is the program's own output, not a picture of the screen, so the window's terminal reads again what it would have read: every colour, letter and mode it knows. Kept: 4 MiB of the normal screen and 1 MiB of the full (alternate) one, which therefore takes nothing from the history. Both are counted in bytes, not lines: output with a colour of its own for every letter comes back with fewer lines. Of a full screen that was left, only the entry and the leave are kept, which hold the saved cursor. Left out: what would make a terminal answer, and so type into the program (its queries), and what would act again (the clipboard, notifications, the bell). Where the oldest output is cut off, the modes, scrolling region and colour it had set are set again. A window of another width than the one the output was written for wraps it differently.
 
-**Limits.** 32 sessions an environment, 8 windows a session. A program writes no faster than the slowest window reads; a window that takes nothing for 5 s while 1 MiB waits for it is dropped, and attaches again. With no window, nothing holds it back. The holder and the programs are in the engine's unit (`app.slice`), so they are paused and ended as an app is.
+**Limits.** 32 sessions an environment, 8 windows a session. A program writes no faster than the slowest window reads; a window that has had more than 1 MiB waiting for it for 10 s without a break is dropped, however little by little it takes, and attaches again (a whole replay, some 5 MiB, is made up in that time at half a MiB a second). With no window, nothing holds it back. The holder and the programs are in the engine's unit (`app.slice`), so they are paused and ended as an app is.
 
 **What a terminal has to do.** Treat all output as untrusted. Answer a program's queries (they are not in the replay, but come live to every window: with two windows the program hears two answers).
 
-**What ends a session:** its program; `EndSession` (a hangup, and 2 s later everything of its terminal session is killed); the environment stopping; dev mode going off; the person's network being replaced; a sign-out. The holder takes no SIGTERM or SIGHUP, so that a program that is asked to end can still write to its terminal. At a stop or a sign-out a program in a session is hung up on as well as asked (`src/env/life.rs`): one that saves only at SIGTERM is ended by the SIGHUP. Where a stream stops with no end of the program and the engine left why, the last line says it.
+**What ends a session:** its program; `EndSession`; the environment stopping; dev mode going off; the person's network being replaced; a sign-out. An ordinary end of the program ends the session at once, as in any terminal. `EndSession` hangs up on every process of its terminal session, and 2 s later kills what is left. Where the program was ended by a signal, the terminal stays until the rest of its session has gone, 10 s at most.
+
+**At a stop or a sign-out** a program in a session is asked as any program in the main container is ([above](#asked-before-it-is-ended)); at a sign-out every process is also sent SIGTERM by the account service, so one that saves only at SIGHUP is ended there, as outside an environment. The holder takes no SIGTERM or SIGHUP, so that a program that is asked to end can still write to its terminal. Where a stream stops with no end of the program and the engine left why, the last line says it.
 
 A main container made before this has no holder in it: it is made anew at its next start, as for other folders, and until then `NewSession` answers `restart_needed`.
 
@@ -132,7 +134,7 @@ A main container made before this has no holder in it: it is made anew at its ne
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE34 are the sessions.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35 are the sessions.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

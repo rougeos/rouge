@@ -17,6 +17,7 @@ use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -31,8 +32,16 @@ const SESSIONS: usize = 32;
 const CALL: usize = 64 << 10;
 /// How long a caller has to send a call and to take its answer.
 const CALLER: Duration = Duration::from_secs(60);
-/// How long a holder has to answer.
+/// How long a holder has to answer, and the holders of one environment all
+/// together when they are listed.
 const HOLDER: Duration = Duration::from_secs(2);
+/// How long each of those listed has of it, so that one that says nothing
+/// hides no other.
+const EACH: Duration = Duration::from_millis(500);
+/// The longest answer of a holder to `INFO`: a name and a number.
+const INFO: usize = 4 << 10;
+/// How long Podman has to start a holder.
+const EXEC: Duration = Duration::from_secs(60);
 /// What waits for one side of a window before the other is no longer read.
 const ROOM: usize = 256 << 10;
 /// How long what is left has to be taken once a side has gone.
@@ -93,26 +102,41 @@ fn shown(name: &str) -> String {
     name.chars().filter(|c| !c.is_control()).take(64).collect()
 }
 
-/// A holder's answer to `INFO`, made fit to be shown: its name and windows.
-fn info(answer: &[u8]) -> Option<(String, u64)> {
-    let said: Value = serde_json::from_slice(answer).ok()?;
-    Some((shown(said.get("name")?.as_str()?), said.get("windows")?.as_u64()?))
+/// A holder's answer to `INFO`.
+#[derive(serde::Deserialize)]
+struct Info {
+    name: String,
+    windows: u64,
 }
 
-fn ask(folder: &Path, session: &str) -> std::io::Result<(String, u64)> {
+/// A holder's answer to `INFO`, made fit to be shown: its name and windows.
+fn info(answer: &[u8]) -> Option<(String, u64)> {
+    let said: Info = serde_json::from_slice(answer).ok()?;
+    Some((shown(&said.name), said.windows))
+}
+
+fn ask(folder: &Path, session: &str, within: Duration) -> std::io::Result<(String, u64)> {
+    let began = Instant::now();
     let mut holder = connect(folder, session)?;
     let mut call = Vec::new();
     frame::put(&mut call, frame::INFO, &[]);
     holder.write_all(&call)?;
     let mut reader = frame::Reader::default();
-    let mut bytes = [0; 4096];
-    let began = Instant::now();
-    while began.elapsed() < HOLDER {
-        let n = holder.read(&mut bytes)?;
+    // The head of a frame and the longest answer: no more is taken.
+    let mut bytes = [0; 5 + INFO];
+    let mut have = 0;
+    while have < bytes.len() {
+        let left = within.saturating_sub(began.elapsed());
+        if left.is_zero() {
+            break;
+        }
+        holder.set_read_timeout(Some(left))?;
+        let n = holder.read(&mut bytes[have..])?;
         if n == 0 {
             break;
         }
-        reader.push(&bytes[..n]);
+        reader.push(&bytes[have..have + n]);
+        have += n;
         match reader.next() {
             Ok(Some((frame::INFO, answer))) => {
                 return info(&answer).ok_or(ErrorKind::InvalidData.into());
@@ -128,26 +152,34 @@ fn holders(person: &Person, id: &str) -> std::path::PathBuf {
     person.run_of(id).join("sessions")
 }
 
+/// The sockets in a holders' folder that may be a session's, by name.
+fn sockets(folder: &OwnedFd) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(by_fd(folder)) else { return Vec::new() };
+    // Programs of the environment can write here: not looked at without end.
+    let mut names: Vec<String> = entries
+        .take(4096)
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| std::os::unix::fs::FileTypeExt::is_socket(&t)))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|name| check_id(name).is_ok())
+        .collect();
+    names.sort();
+    names
+}
+
 /// The sessions of one environment, as their holders say. Starts nothing.
 fn sessions_of(person: &Person, id: &str) -> Vec<Value> {
     let folder = holders(person, id);
     let Ok(open) = open_directory(&folder) else { return Vec::new() };
-    let Ok(entries) = std::fs::read_dir(by_fd(&open)) else { return Vec::new() };
-    // Programs of the environment can write here: not looked at without end.
-    let mut names: Vec<String> = entries
-        .take(4 * SESSIONS)
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|name| check_id(name).is_ok())
-        .collect();
-    names.sort();
     let first = person.load(id).ok().and_then(|r| r.folders.first().cloned());
     let began = Instant::now();
     let mut found = Vec::new();
-    for name in names.into_iter().take(SESSIONS) {
-        if began.elapsed() > 2 * HOLDER {
+    for name in sockets(&open).into_iter().take(SESSIONS) {
+        let left = HOLDER.saturating_sub(began.elapsed());
+        if left.is_zero() {
             break;
         }
-        match ask(&folder, &name) {
+        match ask(&folder, &name, left.min(EACH)) {
             Ok((title, windows)) => found.push(json!({"id": name, "environment": id, "name": title,
                                                       "folder": first, "windows": windows})),
             // Left by one that was killed.
@@ -158,6 +190,13 @@ fn sessions_of(person: &Person, id: &str) -> Vec<Value> {
         }
     }
     found
+}
+
+/// `command`, ended after `limit`, with the exit code 124 then.
+fn within(limit: Duration, command: &Command) -> Command {
+    let mut bounded = Command::new("/usr/bin/timeout");
+    bounded.arg("--kill-after=5").arg(limit.as_secs_f32().to_string()).arg(command.get_program()).args(command.get_args());
+    bounded
 }
 
 /// Ids of the records, in the order `list` shows them.
@@ -238,7 +277,9 @@ fn new_session(person: &Person, parameters: &Value) -> Value {
         if !crate::holds_sessions(person, id).map_err(failed)? {
             return Err(refused("restart_needed"));
         }
-        if sessions_of(person, id).len() >= SESSIONS {
+        // Every socket counts, answering or not; those left behind go first.
+        sessions_of(person, id);
+        if open_directory(&holders(person, id)).is_ok_and(|open| sockets(&open).len() >= SESSIONS) {
             return Err(refused("busy"));
         }
         let session = new_id().map_err(failed)?;
@@ -251,13 +292,16 @@ fn new_session(person: &Person, parameters: &Value) -> Value {
             .arg(format!("{FOLDER}/{session}"))
             .args(["--rows", &rows.to_string(), "--columns", &columns.to_string()])
             .args([OsStr::new("--name"), OsStr::new(name)]);
-        let done = run.output().map_err(|e| failed(format!("podman: {e}")))?;
+        let done = within(EXEC, &run).output().map_err(|e| failed(format!("podman: {e}")))?;
+        if done.status.code() == Some(124) {
+            return Err(not_known());
+        }
         if !done.status.success() {
             return Err(failed(format!("podman exec: {}", String::from_utf8_lossy(&done.stderr).trim())));
         }
         let folder = holders(person, id);
         let began = Instant::now();
-        while ask(&folder, &session).is_err() {
+        while ask(&folder, &session, EACH).is_err() {
             if began.elapsed() > Duration::from_secs(10) {
                 return Err(not_known());
             }
@@ -350,18 +394,22 @@ fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() 
                     Ok(None) => break,
                     Err(()) => return,
                 };
+                let sized = || frame::read_size(&payload).is_some();
                 let may = match (from, kind) {
-                    (0, frame::INPUT | frame::SIZE) => true,
-                    (0, frame::DETACH) => {
+                    (0, frame::INPUT) => true,
+                    (0, frame::SIZE) => sized(),
+                    (0, frame::DETACH) if payload.is_empty() => {
                         over[0] = true;
                         until = Some(Instant::now() + LEFT);
                         true
                     }
-                    (1, frame::ENDED) => {
+                    (1, frame::ENDED) if payload.len() == 4 => {
                         ended = true;
                         true
                     }
-                    (1, frame::OUTPUT | frame::IN_FORCE | frame::REPLAYED) => true,
+                    (1, frame::IN_FORCE) => sized(),
+                    (1, frame::REPLAYED) => payload.is_empty(),
+                    (1, frame::OUTPUT) => true,
                     _ => false,
                 };
                 if !may {
@@ -404,7 +452,7 @@ fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() 
             if got & libc::POLLOUT != 0 {
                 match sides[i].write(&waiting[i]) {
                     Ok(n) => drop(waiting[i].drain(..n)),
-                    Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                    Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
                     // The window has gone, or the holder takes no more.
                     Err(_) if i == 0 => return,
                     Err(_) => waiting[1].clear(),
@@ -414,7 +462,7 @@ fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() 
                 let mut bytes = [0; 65536];
                 match sides[i].read(&mut bytes) {
                     Ok(n) if n > 0 => readers[i].push(&bytes[..n]),
-                    Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                    Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
                     _ if i == 0 => return,
                     _ => {
                         over[1] = true;
@@ -453,9 +501,21 @@ fn next_call(conn: &mut UnixStream, rest: &mut Vec<u8>) -> Option<Vec<u8>> {
         }
         match conn.read(&mut bytes) {
             Ok(n) if n > 0 => rest.extend_from_slice(&bytes[..n]),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
             _ => return None,
         }
     }
+}
+
+/// Asks the holder to take this connection for a window, and gives its first
+/// frame, the size in force, which says that it has.
+fn let_in(holder: &mut UnixStream, rows: u16, columns: u16) -> Option<[u8; 9]> {
+    let mut attach = Vec::new();
+    frame::put(&mut attach, frame::ATTACH, &frame::size(rows, columns));
+    holder.write_all(&attach).ok()?;
+    let mut first = [0; 9];
+    holder.read_exact(&mut first).ok()?;
+    (first[..5] == [frame::IN_FORCE, 4, 0, 0, 0]).then_some(first)
 }
 
 fn answer(conn: &mut UnixStream, reply: &Value) -> bool {
@@ -496,13 +556,19 @@ fn connection(person: &Person, mut conn: UnixStream) {
                 return;
             }
         };
-        let mut attach = Vec::new();
-        frame::put(&mut attach, frame::ATTACH, &frame::size(rows, columns));
-        if holder.write_all(&attach).is_err() {
-            answer(&mut conn, &refused("no_session"));
-        } else if answer(&mut conn, &ok(json!({}))) {
-            let why = || std::fs::read_to_string(person.why_of(&id)).ok().filter(|w| !w.is_empty());
-            relay(conn, holder, rest, why);
+        match let_in(&mut holder, rows, columns) {
+            Some(first) => {
+                if answer(&mut conn, &ok(json!({}))) && conn.write_all(&first).is_ok() {
+                    let why = || std::fs::read_to_string(person.why_of(&id)).ok().filter(|w| !w.is_empty());
+                    relay(conn, holder, rest, why);
+                }
+            }
+            // One that still answers is there, and has no room.
+            None => {
+                let session = text(&parameters, "session").unwrap_or_default();
+                let there = ask(&holders(person, &id), session, HOLDER).is_ok();
+                answer(&mut conn, &refused(if there { "busy" } else { "no_session" }));
+            }
         }
         return;
     }

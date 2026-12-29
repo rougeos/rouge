@@ -12,7 +12,7 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE34; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE35; one line each, exit 1 when one failed.
 """
 import fcntl
 import glob
@@ -1505,8 +1505,9 @@ def ee34():
         os.unlink(f)
     session = session_of(env)
     one = attach(env, session)
-    # At a terminal, a program that is asked to end is hung up on as well.
-    write(f"{WORK}/save.sh", saver("kept-session", "TERM HUP"))
+    # It saves at SIGTERM only: a hang-up of its terminal, too early, would end
+    # it first.
+    write(f"{WORK}/save.sh", saver("kept-session", "TERM"))
     one.type(f"sh {WORK}/save.sh\r")
     ready = until(lambda: os.path.exists(f"{WORK}/kept-session.ready"), 20)
     took = sign_out()
@@ -1522,6 +1523,36 @@ def ee34():
     start_network()
     check("EE34 sign-out: a program in a session has the sign-out's moment, and the session ends", checks,
           {"took": took, "session": session, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee35():
+    """Stop, and a program in a session that saves at one signal only."""
+    env = sessions_environment("session-stop")
+    for f in glob.glob(f"{WORK}/kept-*"):
+        os.unlink(f)
+    windows = []
+    for name, sig in (("kept-term", "TERM"), ("kept-hup", "HUP")):
+        write(f"{WORK}/{name}.sh", saver(name, sig))
+        windows.append(attach(env, session_of(env)))
+        windows[-1].type(f"sh {WORK}/{name}.sh\r")
+    ready = until(lambda: len(glob.glob(f"{WORK}/kept-*.ready")) == 2, 20)
+    began = time.monotonic()
+    rc, out = env_cmd("stop", env)
+    took = time.monotonic() - began
+    checks = {
+        "both programs were running": ready,
+        "stopped": rc == 0,
+        "the one that saves at SIGTERM saved": saved("kept-term"),
+        "the one that saves at SIGHUP saved": saved("kept-hup"),
+        "both windows hear that the program ended": all(w.has(ENDED) for w in windows),
+        "no holder is left": holders() == [],
+        "no longer than they took": took < 9,
+    }
+    check("EE35 stop: a program in a session has its moment, whichever of the two signals it saves at", checks,
+          {"took": took, "out": out, "files": os.listdir(WORK), "journal": journal(env)})
+    for w in windows:
+        w.close()
     env_cmd("remove", env)
 
 
@@ -1593,6 +1624,7 @@ def main():
         guard("EE31", ee31)
         guard("EE32", ee32)
         guard("EE33", ee33)
+        guard("EE35", ee35)
         guard("EE34", ee34)
         guard("EE28", ee28)
     finally:

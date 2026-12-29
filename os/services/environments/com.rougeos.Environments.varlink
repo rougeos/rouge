@@ -35,12 +35,14 @@ method Sessions(environment: ?string) -> (sessions: []Session)
 # folder. The session is detached: Attach it.
 method NewSession(environment: string, name: ?string, rows: int, columns: int) -> (session: string)
 
-# Its program gets a hangup, and is killed with all it started 2 s later.
+# Everything in its terminal session gets a hangup, and what of it is left 2 s
+# later is killed.
 method EndSession(environment: string, session: string) -> ()
 
 # With "upgrade": true. Never starts a session: a pair that does not exist is
 # Refused "no_session". After a lost connection, list again and attach the same
-# pair. After the reply the connection carries frames, each: 1 byte kind,
+# pair. The reply comes once the holder has let the window in. After it the
+# connection carries frames, each: 1 byte kind,
 # 4 bytes length (little-endian, at most 1 MiB), the payload.
 #   from the window:  0 input, 2 size wanted (u16 rows, u16 columns), 3 detach
 #   to the window:    1 output, 4 ended (u32 wait status),
@@ -49,12 +51,14 @@ method EndSession(environment: string, session: string) -> ()
 # Order: 5, then the replay as 1, then 6 (also when the replay is empty), then
 # live output. 5 again at every change, to every window. Only 4 says that the
 # program ended: a stream that just stops means "not known" (the session may run
-# on: a window that takes nothing for 5 s is dropped). The last window typed in
-# sets the size. A program writes no faster than the slowest window reads.
+# on: a window that has had more than 1 MiB waiting for it for 10 s without a
+# break is dropped). The last window typed in sets the size; an input with
+# nothing in it types nothing. A program writes no faster than the slowest window
+# reads.
 method Attach(environment: string, session: string, rows: int, columns: int) -> ()
 
 # reason: not_in_dev_mode, not_allowed, no_environment, no_session, name, busy
-# (32 sessions in one environment), not_started (the service's log and
+# (32 sessions in one environment, or 8 windows on one session), not_started (the service's log and
 # `rouge-env list` say why), restart_needed
 # (the environment has to be stopped once before it can hold sessions).
 # Certainly not done.

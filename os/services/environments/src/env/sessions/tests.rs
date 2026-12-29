@@ -131,3 +131,166 @@ fn a_window_that_reads_nothing_is_let_go_when_its_holder_drops_it() {
     running.join().unwrap();
     drop(window);
 }
+
+/// A person with one environment, in a scratch folder.
+fn someone(name: &str) -> (std::path::PathBuf, Person, String) {
+    let dir = scratch(name);
+    let person = Person { uid: 1000, home: dir.join("home"), runtime: dir.join("run") };
+    let id = "0123456789ab".to_owned();
+    std::fs::create_dir_all(person.environments()).unwrap();
+    let record = crate::record::Record { id: id.clone(), name: "one".into(), image: "x".into(), folders: vec![] };
+    person.save(&record).unwrap();
+    std::fs::create_dir_all(holders(&person, &id)).unwrap();
+    (dir, person, id)
+}
+
+/// A holder that says `answer` to whatever it is asked, and closes; with none,
+/// it keeps the connection and says nothing.
+fn holder(folder: &Path, session: &str, answer: Option<Vec<u8>>) {
+    let listener = UnixListener::bind(folder.join(session)).unwrap();
+    std::thread::spawn(move || {
+        let mut kept = Vec::new();
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let _ = stream.read(&mut [0; 64]);
+            match &answer {
+                Some(answer) => drop(stream.write_all(answer)),
+                None => kept.push(stream),
+            }
+        }
+    });
+}
+
+fn named_so(name: &str) -> Option<Vec<u8>> {
+    Some(framed(&[(crate::frame::INFO, format!(r#"{{"name":"{name}","windows":0}}"#).as_bytes())]))
+}
+
+fn ids(found: &[Value]) -> Vec<&str> {
+    found.iter().filter_map(|s| s["id"].as_str()).collect()
+}
+
+#[test]
+fn a_holder_that_says_much_of_itself_is_not_listened_to() {
+    let (dir, person, id) = someone("much");
+    let folder = holders(&person, &id);
+    holder(&folder, "aaaaaaaaaaaa", named_so("work"));
+    let more = format!(r#"{{"name":"much","windows":0,"more":"{}"}}"#, "x".repeat(8000));
+    holder(&folder, "bbbbbbbbbbbb", Some(framed(&[(crate::frame::INFO, more.as_bytes())])));
+    assert_eq!(ids(&sessions_of(&person, &id)), ["aaaaaaaaaaaa"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn holders_that_say_nothing_hide_no_other() {
+    let (dir, person, id) = someone("silent");
+    let folder = holders(&person, &id);
+    holder(&folder, "000000000000", None);
+    holder(&folder, "000000000001", None);
+    holder(&folder, "ffffffffffff", named_so("work"));
+    assert_eq!(ids(&sessions_of(&person, &id)), ["ffffffffffff"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn files_that_are_no_socket_hide_no_session() {
+    let (dir, person, id) = someone("junk");
+    let folder = holders(&person, &id);
+    holder(&folder, "ffffffffffff", named_so("work"));
+    for i in 0..2000 {
+        std::fs::write(folder.join(format!("{i:012x}")), "").unwrap();
+    }
+    assert_eq!(ids(&sessions_of(&person, &id)), ["ffffffffffff"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// What `Attach` answers where the session's holder does as `holder` does.
+fn attached(name: &str, says: Option<Vec<u8>>) -> (Value, Vec<u8>) {
+    let (dir, person, id) = someone(name);
+    holder(&holders(&person, &id), "aaaaaaaaaaaa", says);
+    let (mut window, ours) = UnixStream::pair().unwrap();
+    window.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    let serving = std::thread::spawn(move || connection(&person, ours));
+    let call = json!({"method": format!("{INTERFACE}.Attach"), "upgrade": true,
+                      "parameters": {"environment": id, "session": "aaaaaaaaaaaa", "rows": 24, "columns": 80}});
+    window.write_all(format!("{call}\0").as_bytes()).unwrap();
+    let heard = all(&window);
+    serving.join().unwrap();
+    let end = heard.iter().position(|&b| b == 0).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+    (serde_json::from_slice(&heard[..end]).unwrap(), heard[end + 1..].to_vec())
+}
+
+#[test]
+fn attach_says_yes_only_once_the_holder_has_let_the_window_in() {
+    use crate::frame::*;
+    // Closed with no word, as a holder does with a ninth window.
+    let (said, _) = attached("not-let-in", Some(Vec::new()));
+    assert_eq!(said["error"], format!("{INTERFACE}.Refused"), "{said}");
+    let frames = framed(&[(IN_FORCE, &size(24, 80)), (REPLAYED, b""), (ENDED, &[0; 4])]);
+    let (said, after) = attached("let-in", Some(frames.clone()));
+    assert_eq!(said, json!({"parameters": {}}));
+    assert_eq!(after, frames);
+}
+
+/// The frames in `bytes`, all of them whole.
+fn frames(mut bytes: &[u8]) -> Vec<(u8, Vec<u8>)> {
+    let mut found = Vec::new();
+    while !bytes.is_empty() {
+        let length = u32::from_le_bytes(bytes[1..5].try_into().unwrap()) as usize;
+        found.push((bytes[0], bytes[5..5 + length].to_vec()));
+        bytes = &bytes[5 + length..];
+    }
+    found
+}
+
+#[test]
+fn a_long_input_is_passed_on_in_pieces_and_no_other_frame_is_held_whole() {
+    use crate::frame::*;
+    let (mut window, mut holder, running) = between(Vec::new(), None);
+    let long: Vec<u8> = (0..MAX).map(|i| (i % 251) as u8).collect();
+    let sent = framed(&[(INPUT, &long), (SIZE, &size(30, 100))]);
+    let writing = std::thread::spawn(move || {
+        window.write_all(&sent).unwrap();
+        window
+    });
+    // Sixteen pieces and the size.
+    let mut got = vec![0; MAX + 16 * 5 + 9];
+    holder.read_exact(&mut got).unwrap();
+    let window = writing.join().unwrap();
+    let got = frames(&got);
+    let (last, pieces) = got.split_last().unwrap();
+    assert!(pieces.iter().all(|(kind, piece)| *kind == INPUT && piece.len() <= 1 << 16), "{}", pieces.len());
+    assert_eq!(pieces.iter().flat_map(|p| p.1.clone()).collect::<Vec<u8>>(), long);
+    assert_eq!(*last, (SIZE, size(30, 100).to_vec()));
+    drop(window);
+    running.join().unwrap();
+    // A holder gives its output in pieces: a longer one is none of its.
+    let (window, mut holder, running) = between(Vec::new(), None);
+    let _ = holder.write_all(&framed(&[(OUTPUT, &vec![b'x'; 100_000])]));
+    assert_eq!(all(&window), b"");
+    running.join().unwrap();
+}
+
+#[test]
+fn a_frame_with_a_payload_that_is_not_its_kinds_closes_the_stream() {
+    use crate::frame::*;
+    for (kind, payload) in [(IN_FORCE, &b"123"[..]), (IN_FORCE, &[0; 4][..]), (ENDED, &b""[..]), (REPLAYED, &b"x"[..])] {
+        let (window, mut holder, running) = between(Vec::new(), None);
+        holder.write_all(&framed(&[(kind, payload)])).unwrap();
+        assert_eq!(all(&window), b"", "{kind}");
+        running.join().unwrap();
+    }
+    for (kind, payload) in [(SIZE, &b"1"[..]), (DETACH, &b"x"[..])] {
+        let (mut window, holder, running) = between(Vec::new(), None);
+        window.write_all(&framed(&[(kind, payload)])).unwrap();
+        assert_eq!(all(&holder), b"", "{kind}");
+        running.join().unwrap();
+    }
+}
+
+#[test]
+fn a_command_that_does_not_end_is_ended() {
+    let mut slow = std::process::Command::new("/bin/sleep");
+    slow.arg("600");
+    assert_eq!(within(Duration::from_millis(200), &slow).status().unwrap().code(), Some(124));
+}

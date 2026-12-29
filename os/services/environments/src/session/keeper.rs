@@ -14,6 +14,8 @@ struct Window {
     size: (u16, u16),
     /// When it was last typed in; 0 never.
     typed: u64,
+    /// When it attached, among the windows.
+    since: u64,
 }
 
 pub struct Keeper {
@@ -21,11 +23,14 @@ pub struct Keeper {
     size: (u16, u16),
     screen: Screen,
     keys: u64,
+    attached: u64,
+    /// The size that every window has been told.
+    told: (u16, u16),
 }
 
 impl Keeper {
     pub fn new(rows: u16, columns: u16, screen: Screen) -> Keeper {
-        Keeper { windows: BTreeMap::new(), size: (rows, columns), screen, keys: 0 }
+        Keeper { windows: BTreeMap::new(), size: (rows, columns), screen, keys: 0, attached: 0, told: (rows, columns) }
     }
 
     /// The size in force.
@@ -48,13 +53,16 @@ impl Keeper {
         if self.windows.is_empty() {
             self.size = (rows, columns);
         }
+        // Those who are there first, so that all have been told the same.
+        self.announce();
         let mut out = Vec::new();
         frame::put(&mut out, frame::IN_FORCE, &frame::size(self.size.0, self.size.1));
         for part in self.screen.replay().chunks(1 << 16) {
             frame::put(&mut out, frame::OUTPUT, part);
         }
         frame::put(&mut out, frame::REPLAYED, &[]);
-        self.windows.insert(window, Window { out, size: (rows, columns), typed: 0 });
+        self.attached += 1;
+        self.windows.insert(window, Window { out, size: (rows, columns), typed: 0, since: self.attached });
     }
 
     /// The window whose size counts: the last typed in, and until anybody has
@@ -63,11 +71,19 @@ impl Keeper {
         let ruler = self
             .windows
             .iter()
-            .max_by_key(|(id, window)| (window.typed, std::cmp::Reverse(**id)));
-        let Some(size) = ruler.map(|(_, window)| window.size) else { return };
-        if size != self.size {
+            .max_by_key(|(_, window)| (window.typed, std::cmp::Reverse(window.since)));
+        if let Some(size) = ruler.map(|(_, window)| window.size) {
             self.size = size;
-            self.tell(frame::IN_FORCE, &frame::size(size.0, size.1));
+        }
+    }
+
+    /// Tells the windows the size in force, if it is another than they were
+    /// told: once for all that has happened since, so that none hears of a
+    /// size that the terminal never has.
+    pub fn announce(&mut self) {
+        if self.size != self.told {
+            self.told = self.size;
+            self.tell(frame::IN_FORCE, &frame::size(self.size.0, self.size.1));
         }
     }
 
@@ -111,8 +127,16 @@ impl Keeper {
         }
     }
 
-    pub fn ended(&mut self, status: u32) {
-        self.tell(frame::ENDED, &status.to_le_bytes());
+    /// The program's last output and its end, to every window, however much
+    /// waits for it: nobody is dropped now, and nothing comes after.
+    pub fn ended(&mut self, last: &[u8], status: u32) {
+        self.screen.push(last);
+        for window in self.windows.values_mut() {
+            for part in last.chunks(1 << 16) {
+                frame::put(&mut window.out, frame::OUTPUT, part);
+            }
+            frame::put(&mut window.out, frame::ENDED, &status.to_le_bytes());
+        }
     }
 
     /// What waits to be written to a window.
@@ -187,6 +211,7 @@ mod tests {
         assert_eq!(heard(&mut k, 2)[0], sized(24, 80));
         heard(&mut k, 1);
         k.typed(2);
+        k.announce();
         assert_eq!(k.size(), (50, 200));
         assert_eq!((heard(&mut k, 1), heard(&mut k, 2)), (vec![sized(50, 200)], vec![sized(50, 200)]));
         // The other one's new size waits until it is typed in.
@@ -201,6 +226,7 @@ mod tests {
         k.typed(2);
         heard(&mut k, 1);
         k.detach(2);
+        k.announce();
         assert_eq!(k.size(), (25, 90));
         assert_eq!(heard(&mut k, 1), [sized(25, 90)]);
     }
@@ -225,7 +251,58 @@ mod tests {
         let mut k = keeper();
         k.attach(1, 24, 80);
         heard(&mut k, 1);
-        k.ended(0x0100);
-        assert_eq!(heard(&mut k, 1), [(frame::ENDED, 0x0100u32.to_le_bytes().to_vec())]);
+        k.ended(b"last", 0x0100);
+        assert_eq!(heard(&mut k, 1), [out("last"), (frame::ENDED, 0x0100u32.to_le_bytes().to_vec())]);
+    }
+
+    #[test]
+    fn the_end_is_not_lost_to_a_window_that_has_much_waiting() {
+        let mut k = keeper();
+        k.attach(1, 24, 80);
+        // As much as may wait, to the byte.
+        while k.windows[&1].out.len() + 5 + (1 << 16) <= WAITING {
+            k.output(&[b'x'; 1 << 16]);
+        }
+        k.output(&vec![b'x'; WAITING - k.windows[&1].out.len() - 5]);
+        assert_eq!(k.windows[&1].out.len(), WAITING);
+        k.ended(b"", 0);
+        assert!(k.attached(1));
+        assert_eq!(heard(&mut k, 1).last().unwrap().0, frame::ENDED);
+    }
+
+    #[test]
+    fn no_size_is_told_after_the_end() {
+        let mut k = keeper();
+        k.attach(1, 24, 80);
+        k.attach(2, 50, 200);
+        k.ended(b"", 0);
+        heard(&mut k, 2);
+        k.detach(1);
+        assert_eq!(heard(&mut k, 2), []);
+    }
+
+    #[test]
+    fn a_size_that_was_never_in_force_is_told_to_nobody() {
+        let mut k = keeper();
+        k.attach(1, 24, 80);
+        heard(&mut k, 1);
+        k.want(1, 30, 90);
+        k.want(1, 40, 100);
+        k.announce();
+        assert_eq!(heard(&mut k, 1), [sized(40, 100)]);
+        k.want(1, 30, 90);
+        k.want(1, 40, 100);
+        k.announce();
+        assert_eq!(heard(&mut k, 1), []);
+    }
+
+    #[test]
+    fn the_window_that_has_been_there_longest_is_the_one_that_attached_first() {
+        let mut k = keeper();
+        // Taken in the other order than they attached.
+        k.attach(2, 24, 80);
+        k.attach(1, 50, 200);
+        k.want(2, 25, 81);
+        assert_eq!(k.size(), (25, 81));
     }
 }

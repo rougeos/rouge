@@ -79,6 +79,21 @@ impl Held {
         false
     }
 
+    /// The windows the holder says it has: a question of its own each time.
+    fn windows(&self) -> u64 {
+        let mut info = self.connect();
+        info.send(frame::INFO, &[]);
+        assert!(info.until(|w| w.heard.iter().any(|f| f.0 == frame::INFO)), "no answer");
+        let said = String::from_utf8_lossy(&info.heard[0].1).into_owned();
+        said.split("\"windows\":").nth(1).unwrap().split([',', '}']).next().unwrap().parse().unwrap()
+    }
+
+    /// The program's own process.
+    fn program(&self) -> String {
+        let holder = self.holder.id();
+        std::fs::read_to_string(format!("/proc/{holder}/task/{holder}/children")).unwrap().trim().to_owned()
+    }
+
     fn resident(&self) -> usize {
         let status = std::fs::read_to_string(format!("/proc/{}/status", self.holder.id())).unwrap();
         let line = status.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
@@ -92,6 +107,19 @@ impl Drop for Held {
         let _ = self.holder.wait();
         let _ = std::fs::remove_file(&self.socket);
     }
+}
+
+/// A file of one test's program.
+fn marker(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("rs-{}-{name}.mark", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    path
+}
+
+/// The shell's own `kill`: a build sandbox has no program of that name.
+fn kill(signal: &str, pid: &str) {
+    let done = Command::new("/bin/sh").args(["-c", &format!("kill {signal} {pid}")]).status().unwrap();
+    assert!(done.success());
 }
 
 struct Window {
@@ -186,20 +214,36 @@ fn a_window_that_stops_reading_stops_nothing() {
     let held = Held::new("deaf", "while :; do seq 1 100000; done");
     let _deaf = held.attach(24, 80);
     let mut hears = held.attach(24, 80);
-    let began = Instant::now();
-    let mut total = 0;
     let mut bytes = [0; 65536];
-    while total < 40 << 20 && began.elapsed() < Duration::from_secs(20) {
-        total += hears.stream.read(&mut bytes).unwrap_or(0);
+    let mut read = |most: usize| {
+        let began = Instant::now();
+        let mut total = 0;
+        while total < most && began.elapsed() < Duration::from_millis(500) {
+            total += hears.stream.read(&mut bytes).unwrap_or(0);
+        }
+        total
+    };
+    // Until the deaf one is dropped. The limit is only there to end a test that
+    // would hang: a busy machine takes what it takes.
+    let began = Instant::now();
+    while {
+        read(1 << 20);
+        held.windows() != 1
+    } {
+        assert!(began.elapsed() < Duration::from_secs(120), "the deaf window is kept");
     }
-    // It waited a moment for the deaf one, and no longer.
-    assert!(total >= 40 << 20, "{total}");
+    // And the one that hears is given what comes after.
+    let mut after = 0;
+    while after < 16 << 20 {
+        after += read(1 << 20);
+        assert!(began.elapsed() < Duration::from_secs(240), "the program was stopped: {after}");
+    }
     assert!(held.resident() < 60 << 20, "{}", held.resident());
     let mut info = held.connect();
     info.send(frame::INFO, &[]);
     assert!(info.until(|w| w.heard.iter().any(|f| f.0 == frame::INFO)));
     let said = String::from_utf8_lossy(&info.heard[0].1).into_owned();
-    assert!(said.contains("\"windows\":1") && said.contains("\"name\":\"work\""), "{said}");
+    assert!(said.contains("\"name\":\"work\""), "{said}");
 }
 
 #[test]
@@ -227,11 +271,6 @@ fn a_session_that_is_ended_ends_with_what_it_started_even_what_takes_no_hangup()
 
 #[test]
 fn a_hangup_and_a_term_leave_the_holder_to_its_program() {
-    // The shell's own `kill`: a build sandbox has no program of that name.
-    let kill = |signal: &str, pid: &str| {
-        let done = Command::new("/bin/sh").args(["-c", &format!("kill {signal} {pid}")]).status().unwrap();
-        assert!(done.success());
-    };
     // What a sign-out and a stop of the environment send to every process.
     let mut held = Held::new("term", "trap 'echo saved; exit 0' TERM; echo ready; while :; do sleep 0.1; done");
     let mut window = held.attach(24, 80);
@@ -242,8 +281,7 @@ fn a_hangup_and_a_term_leave_the_holder_to_its_program() {
     }
     std::thread::sleep(Duration::from_millis(300));
     assert!(held.holder.try_wait().unwrap().is_none());
-    let shell = std::fs::read_to_string(format!("/proc/{holder}/task/{holder}/children")).unwrap();
-    kill("-TERM", shell.trim());
+    kill("-TERM", &held.program());
     assert!(window.sees("saved"));
     assert!(held.ends());
 }
@@ -276,4 +314,174 @@ fn a_window_that_reads_slower_than_the_program_writes_misses_nothing() {
 fn a_holder_that_leads_a_session_of_its_own_starts_its_program_all_the_same() {
     let held = Held::start("leader", "echo ran; sleep 30", true);
     assert!(held.attach(24, 80).sees("ran"));
+}
+
+#[test]
+fn a_window_that_only_trickles_holds_nobody_back_for_long() {
+    let full = marker("trickle");
+    let held = Held::new("trickle", &format!("seq 1 800000; : >{}; while :; do seq 1 1000; done", full.display()));
+    let began = Instant::now();
+    while !full.exists() {
+        assert!(began.elapsed() < Duration::from_secs(60), "no history");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // Takes some, again and again, and far less than waits for it: by this
+    // rate it is behind for over a minute.
+    let mut trickle = held.attach(24, 80);
+    let taking = std::thread::spawn(move || {
+        let mut bytes = [0; 32768];
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            if matches!(trickle.stream.read(&mut bytes), Ok(0)) {
+                break;
+            }
+        }
+    });
+    std::thread::sleep(Duration::from_secs(1));
+    let began = Instant::now();
+    while held.windows() != 0 {
+        assert!(began.elapsed() < Duration::from_secs(40), "it is kept");
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    drop(held);
+    let _ = taking.join();
+    let _ = std::fs::remove_file(full);
+}
+
+#[test]
+fn input_that_nobody_reads_is_not_gathered_from_windows_that_come_and_go() {
+    let held = Held::new("input", "stty raw -echo; echo ready; exec sleep 600");
+    assert!(held.attach(24, 80).sees("ready"));
+    let early = held.resident();
+    for _ in 0..200 {
+        let mut window = held.attach(24, 80);
+        window.stream.set_write_timeout(Some(Duration::from_millis(100))).unwrap();
+        let mut bytes = Vec::new();
+        frame::put(&mut bytes, frame::INPUT, &[b'x'; 60_000]);
+        for _ in 0..2 {
+            let _ = window.stream.write_all(&bytes);
+        }
+    }
+    // Time for all of them to be looked at.
+    std::thread::sleep(Duration::from_secs(2));
+    let late = held.resident();
+    assert!(late < early + (12 << 20), "{early} {late}");
+}
+
+#[test]
+fn a_session_is_asked_and_ended_whatever_its_input_and_however_many_say_nothing() {
+    let mut held = Held::new("heard", "stty raw -echo; echo ready; exec sleep 600");
+    let mut window = held.attach(24, 80);
+    assert!(window.sees("ready"));
+    window.stream.set_write_timeout(Some(Duration::from_millis(500))).unwrap();
+    let mut bytes = Vec::new();
+    frame::put(&mut bytes, frame::INPUT, &[b'x'; 60_000]);
+    for _ in 0..40 {
+        if window.stream.write_all(&bytes).is_err() {
+            break;
+        }
+    }
+    let _silent: Vec<Window> = (0..24).map(|_| held.connect()).collect();
+    assert_eq!(held.windows(), 1);
+    held.connect().send(frame::END, &[]);
+    assert!(held.ends(), "it is not ended");
+}
+
+#[test]
+fn a_program_that_saves_at_a_hangup_has_its_time_though_the_shell_goes_first() {
+    let saved = marker("saved-end");
+    // In a group of its own, as a job of a shell is.
+    let script = format!(
+        "set -m; (trap 'sleep 1; echo saved >{}; exit 0' HUP; echo armed; while :; do sleep 0.1; done) & wait",
+        saved.display()
+    );
+    let mut held = Held::new("job", &script);
+    let mut window = held.attach(24, 80);
+    assert!(window.sees("armed"));
+    held.connect().send(frame::END, &[]);
+    assert!(held.ends());
+    assert_eq!(std::fs::read_to_string(&saved).unwrap_or_default(), "saved\n");
+    let _ = std::fs::remove_file(saved);
+}
+
+#[test]
+fn a_shell_ended_by_a_signal_leaves_its_programs_the_terminal_while_they_save() {
+    let saved = marker("saved-signal");
+    let script = format!(
+        "(trap 'sleep 1; echo still here && echo saved >{}; exit 0' HUP; echo armed; while :; do sleep 0.1; done) & wait",
+        saved.display()
+    );
+    let mut held = Held::new("signal", &script);
+    let mut window = held.attach(24, 80);
+    assert!(window.sees("armed"));
+    kill("-HUP", &held.program());
+    assert!(window.until(|w| w.heard.iter().any(|f| f.0 == frame::ENDED)));
+    assert!(window.output().contains("still here"), "{}", window.output());
+    assert!(held.ends());
+    assert_eq!(std::fs::read_to_string(&saved).unwrap_or_default(), "saved\n");
+    let _ = std::fs::remove_file(saved);
+}
+
+#[test]
+fn a_window_that_is_slow_when_the_program_ends_still_hears_it() {
+    let written = marker("last");
+    let mut held = Held::new("last", &format!("read a; seq 1 140000; : >{}; exit 3", written.display()));
+    let mut window = held.attach(24, 80);
+    window.send(frame::INPUT, b"\r");
+    let began = Instant::now();
+    // Not read meanwhile, which holds the program back only past 1 MiB.
+    while !written.exists() {
+        assert!(began.elapsed() < Duration::from_secs(30), "not written");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(window.until(|w| w.heard.iter().any(|f| f.0 == frame::ENDED)), "{}", window.output().len());
+    assert_eq!(window.heard.last().unwrap(), &(frame::ENDED, (3u32 << 8).to_le_bytes().to_vec()));
+    assert!(window.output().contains("140000"));
+    assert!(held.ends());
+    let _ = std::fs::remove_file(written);
+}
+
+#[test]
+fn an_input_with_nothing_in_it_types_nothing() {
+    let held = Held::new("empty", "echo ready; sleep 60");
+    let mut one = held.attach(24, 80);
+    let mut two = held.attach(40, 120);
+    assert!(one.sees("ready") && two.sees("ready"));
+    two.send(frame::INPUT, b"");
+    let began = Instant::now();
+    let other = (frame::IN_FORCE, frame::size(40, 120).to_vec());
+    one.until(|w| w.heard.contains(&other) || began.elapsed() > Duration::from_secs(1));
+    assert!(!one.heard.contains(&other), "it sets the size");
+}
+
+#[test]
+fn a_window_is_not_answered_as_one_that_asks() {
+    let held = Held::new("asks", "echo ready; sleep 60");
+    let mut window = held.attach(24, 80);
+    assert!(window.sees("ready"));
+    window.send(frame::INFO, &[]);
+    window.until(|w| w.heard.iter().any(|f| f.0 == frame::INFO));
+    assert!(!window.heard.iter().any(|f| f.0 == frame::INFO), "an answer among the output");
+}
+
+#[test]
+fn a_holder_that_cannot_make_its_socket_starts_no_program() {
+    let ran = marker("ran");
+    let socket = std::env::temp_dir().join(format!("rs-{}-taken.sock", std::process::id()));
+    let _ = std::fs::remove_dir_all(&socket);
+    std::fs::create_dir_all(socket.join("in-the-way")).unwrap();
+    let done = Command::new(env!("CARGO_BIN_EXE_rouge-session"))
+        .arg("--socket")
+        .arg(&socket)
+        .args(["--", "/bin/sh", "-c", &format!("trap '' HUP; : >{}", ran.display())])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(!done.success());
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(!ran.exists(), "the program ran");
+    assert!(!socket.with_extension("new").exists(), "a socket is left");
+    let _ = std::fs::remove_dir_all(socket);
 }
