@@ -56,6 +56,8 @@ The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): nam
 
 `create`, `rename`, `folders`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/user`, with no symbolic link, colon or line break in its path.
 
+Starting, changing and removing one environment wait for each other. A command does not stop an engine that was running before it and does not answer it; `stop` does.
+
 **What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's. Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
 
 **The engine.** `rouge-environments-engine@<id>.socket` and `.service`, units of the person's manager, in `app.slice` with 4096 tasks at most. The service runs `rouge-person-net podman rouge-env engine <id>`, so it is in the person's network, and does not run without it ([os/person-net](../../person-net/README.md)). `rouge-env engine` then builds what Podman sees:
@@ -72,7 +74,7 @@ The engine has a user namespace of its own, below the one that owns the person's
 
 The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
 
-**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays.
+**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`.
 
 ### When an engine ends
 

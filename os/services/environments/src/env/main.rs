@@ -162,14 +162,21 @@ fn start(person: &Person, record: &Record) -> Res<()> {
         person.open_folder(folder)?;
     }
     network()?;
+    // One that already runs keeps running, whatever this command finds.
+    let ran = state(person, &record.id)? == "running";
     let why = person.why_of(&record.id);
     // What an earlier start left.
-    let _ = std::fs::remove_file(&why);
+    if !ran {
+        let _ = std::fs::remove_file(&why);
+    }
     let (socket, service) = (unit(&record.id, "socket"), unit(&record.id, "service"));
     // What failed before may work now.
     let _ = systemctl(&["reset-failed", &socket, &service]);
     systemctl(&["start", &socket, &service])?;
     if !answers(person, &record.id)? {
+        if ran {
+            return Err("the engine runs and does not answer (rouge-env stop ends it)".into());
+        }
         let said = std::fs::read_to_string(&why).unwrap_or_default();
         stop(&record.id)?;
         let said = if said.is_empty() {
@@ -225,6 +232,10 @@ fn folders_of_main(person: &Person, id: &str) -> Res<Vec<PathBuf>> {
     let label = format!("{{{{index .Config.Labels \"{FOLDERS}\"}}}}");
     command.args(["container", "inspect", MAIN, "--format", &label]);
     let said = ask(command, "podman inspect")?;
+    // Made before there was a note: not known, and so made anew at the next start.
+    if said.is_empty() {
+        return Ok(Vec::new());
+    }
     serde_json::from_str(&said).map_err(|e| format!("the main container's folders: {e}"))
 }
 
@@ -238,7 +249,11 @@ fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     if let Some(state) = &made {
         let had = folders_of_main(person, &record.id)?;
         if state == "running" {
-            return Ok(had);
+            return Ok(if had.is_empty() {
+                record.folders.clone()
+            } else {
+                had
+            });
         }
         if had != record.folders {
             let mut keep = client(person, &record.id);
@@ -247,8 +262,16 @@ fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
             let mut gone = client(person, &record.id);
             gone.args(["rm", MAIN]);
             ask(gone, "podman rm")?;
-            (made, image) = (None, KEPT);
+            made = None;
         }
+    }
+    // There from the moment it is kept until its container is made anew, so
+    // that one that was cut off is taken up again.
+    let mut exists = client(person, &record.id);
+    exists.args(["image", "exists", KEPT]);
+    let kept = made.is_none() && exists.status().is_ok_and(|s| s.success());
+    if kept {
+        image = KEPT;
     }
     if made.is_some() {
         command.args(["start", MAIN]);
@@ -284,6 +307,11 @@ fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
             String::from_utf8_lossy(&done.stderr).trim()
         ));
     }
+    if kept {
+        let mut done_with = client(person, &record.id);
+        done_with.args(["untag", KEPT]);
+        ask(done_with, "podman untag")?;
+    }
     folders_of_main(person, &record.id)
 }
 
@@ -311,6 +339,9 @@ fn checked_folders(person: &Person, mut folders: Vec<PathBuf>) -> Res<Vec<PathBu
     for folder in &folders {
         person.open_folder(folder)?;
     }
+    // Named twice, it would be mounted twice, which Podman refuses.
+    let mut seen = std::collections::HashSet::new();
+    folders.retain(|f| seen.insert(f.clone()));
     Ok(folders)
 }
 
@@ -318,6 +349,7 @@ fn rename(person: &Person, id: &str, mut words: impl Iterator<Item = String>) ->
     let (Some(name), None) = (words.next(), words.next()) else {
         return Err("usage: rouge-env rename ID NAME".into());
     };
+    let _lock = person.lock(id)?;
     let mut record = person.load(id)?;
     record.name = checked_name(name)?;
     dev_mode_is_on(person)?;
@@ -333,6 +365,7 @@ fn set_folders(person: &Person, id: &str, mut words: impl Iterator<Item = String
             _ => return Err(format!("unknown option {word}")),
         }
     }
+    let _lock = person.lock(id)?;
     let mut record = person.load(id)?;
     dev_mode_is_on(person)?;
     record.folders = checked_folders(person, folders)?;
@@ -430,6 +463,7 @@ fn list(person: &Person) -> Res<()> {
 /// The store has files of the person's subordinate IDs, so it is deleted
 /// inside their user namespace.
 fn remove(person: &Person, id: &str) -> Res<()> {
+    let _lock = person.lock(id)?;
     person.load(id)?;
     stop(id)?;
     let _ = std::fs::remove_file(person.why_of(id));
@@ -445,25 +479,22 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     }
     let folder = person.folder_of(id);
     std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    match std::fs::remove_dir_all(person.run_of(id)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("{}: {e}", person.run_of(id).display()))
-        }
-        _ => Ok(()),
-    }
+    Ok(())
 }
 
-/// Deletes the store. No symbolic link in it is followed.
+/// Deletes the store and the runtime folder. No symbolic link in it is followed.
 fn wipe(id: &str) -> Res<()> {
     check_id(id)?;
     let person = Person::of(0)?;
-    let store = person.folder_of(id).join("store");
-    match std::fs::remove_dir_all(&store) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("{}: {e}", store.display()))
+    for folder in [person.folder_of(id).join("store"), person.run_of(id)] {
+        match std::fs::remove_dir_all(&folder) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {e}", folder.display()));
+            }
+            _ => {}
         }
-        _ => Ok(()),
     }
+    Ok(())
 }
 
 fn command() -> Res<i32> {
@@ -493,12 +524,12 @@ fn command() -> Res<i32> {
         "folders" => set_folders(&Person::of(uid())?, &id, words)?,
         "socket" => {
             let person = Person::of(uid())?;
+            let _lock = person.lock(&id)?;
             start(&person, &person.load(&id)?)?;
             say(&format!("unix://{}", person.socket_of(&id).display()));
         }
         "run" => {
             let person = Person::of(uid())?;
-            let record = person.load(&id)?;
             let mut words: Vec<String> = words.collect();
             if words.first().is_some_and(|w| w == "--") {
                 words.remove(0);
@@ -506,8 +537,12 @@ fn command() -> Res<i32> {
             if words.is_empty() {
                 return Err("run needs a command".into());
             }
+            let lock = person.lock(&id)?;
+            let record = person.load(&id)?;
             start(&person, &record)?;
             let folders = main_container(&person, &record)?;
+            // Not held while the command runs.
+            drop(lock);
             let mut exec = client(&person, &id);
             exec.args(["exec", "-i"]);
             if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {

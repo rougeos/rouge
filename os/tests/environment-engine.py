@@ -11,14 +11,16 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE17; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE25; one line each, exit 1 when one failed.
 """
+import fcntl
 import glob
 import json
 import os
 import pwd
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -852,6 +854,160 @@ def ee17():
     env_cmd("remove", env)
 
 
+def ee18():
+    """An engine that runs and is slow to answer is not stopped."""
+    env = create("slow", WORK)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ":")
+    pid = engine_pid(env)
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        rc, out = env_cmd("socket", env, timeout=120)
+        kept = alive(pid) is not None
+    finally:
+        if alive(pid):
+            os.kill(pid, signal.SIGCONT)
+    rc2, out2 = env_cmd("run", env, "--", "cat", "MARK-work")
+    check("EE18 a running engine that does not answer is left running", {
+        "the command fails and says so": rc != 0 and "does not answer" in out,
+        "the engine is not stopped": kept,
+        "and goes on": rc2 == 0 and engine_pid(env) == pid,
+    }, {"out": out, "again": out2, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee19():
+    """Starting and removing one environment do not cross."""
+    env = create("locked", WORK)
+    held = os.open(f"{HOME}/config/environments/{env}", os.O_RDONLY)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    got, threads = {}, []
+    for args in (("socket", env), ("remove", env)):
+        threads.append(threading.Thread(target=lambda a=args: got.__setitem__(a[0], env_cmd(*a, timeout=120))))
+    threads[0].start()
+    time.sleep(3)
+    checks = {"a start waits": "socket" not in got and engine_pid(env) is None}
+    threads[1].start()
+    time.sleep(3)
+    checks["a removal too"] = "remove" not in got and os.path.isdir(f"{HOME}/config/environments/{env}")
+    os.close(held)
+    for t in threads:
+        t.join(120)
+    checks["both end, and nothing is left"] = (got.get("remove", (1,))[0] == 0 and engine_pid(env) is None
+                                              and not os.path.lexists(f"{HOME}/config/environments/{env}"))
+    check("EE19 a start and a removal wait for each other", checks, got)
+    env_cmd("stop", env)
+
+
+def ee20():
+    """What another ID wrote in the runtime folder, and a folder named twice."""
+    env = create("twice", WORK, WORK)
+    engine_socket(env)
+    rc, out = env_cmd("run", env, "--", "cat", "MARK-work")
+    env_cmd("stop", env)
+    theirs = f"{RUNTIME}/rouge-environments/run-{env}/theirs"
+    os.mkdir(theirs)
+    write(f"{theirs}/file", "x")
+    first, group = (int(next(l for l in open(f) if l.startswith(f"{USER}:")).split(":")[1])
+                    for f in ("/etc/subuid", "/etc/subgid"))
+    os.chown(f"{theirs}/file", first, group)
+    os.chown(theirs, first, group)
+    os.chmod(theirs, 0o700)
+    rc2, out2 = env_cmd("remove", env)
+    check("EE20 a folder named twice runs, and remove deletes what another ID owns", {
+        "it runs": rc == 0 and out.splitlines()[-1:] == ["x"],
+        "removed": rc2 == 0,
+        "nothing of it is left": not os.path.lexists(f"{RUNTIME}/rouge-environments/run-{env}")
+        and not os.path.lexists(f"{HOME}/config/environments/{env}"),
+    }, {"run": out, "remove": out2})
+
+
+def ee21():
+    """A main container that has no note of its folders, as the first piece made it."""
+    env = create("unmarked", WORK)
+    engine_socket(env)
+    podman(env, "run", "-d", "--name", "main", "--network=host", "-v", f"{WORK}:{WORK}", IMAGE, "sleep", "infinity")
+    podman(env, "exec", "main", "sh", "-c", ": > /kept-in-the-container")
+    rc, out = env_cmd("run", env, "--", "cat", "MARK-work")
+    checks = {"run works on it as it runs": rc == 0 and out.splitlines()[-1] == "x"}
+    env_cmd("stop", env)
+    rc, out2 = env_cmd("run", env, "--", "ls", "/kept-in-the-container")
+    checks["and after a stop, with what was in it"] = rc == 0 and out2.splitlines()[-1] == "/kept-in-the-container"
+    check("EE21 a main container with no note of its folders", checks, {"running": out, "stopped": out2})
+    env_cmd("remove", env)
+
+
+def ee22():
+    """A change of folders that was cut off keeps what was in the container."""
+    env = create("cut", WORK)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ": > /kept-in-the-container")
+    podman(env, "stop", "-t", "0", "main")
+    env_cmd("folders", env, "--folder", SECOND)
+    # The running engine does not have the new folder: the new container fails.
+    rc, out = env_cmd("run", env, "--", "sh", "-c", ":")
+    env_cmd("stop", env)
+    rc2, out2 = env_cmd("run", env, "--", "ls", "/kept-in-the-container")
+    check("EE22 what was in the main container outlasts a change of folders that failed", {
+        "it failed": rc != 0,
+        "and at the next start all is there": rc2 == 0 and out2.splitlines()[-1] == "/kept-in-the-container",
+    }, {"failed": out, "again": out2})
+    env_cmd("remove", env)
+
+
+def ee23():
+    """A change of the record waits for whoever has the environment."""
+    env = create("held", WORK)
+    held = os.open(f"{HOME}/config/environments/{env}", os.O_RDONLY)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    got, threads = {}, []
+    for args in (("rename", env, "other"), ("folders", env, "--folder", SECOND)):
+        threads.append(threading.Thread(target=lambda a=args: got.__setitem__(a[0], env_cmd(*a, timeout=120))))
+        threads[-1].start()
+    time.sleep(3)
+    checks = {"both wait": got == {}}
+    os.close(held)
+    for t in threads:
+        t.join(120)
+    row = state_of(env)
+    checks["and neither undoes the other"] = row["name"] == "other" and row["folders"] == [SECOND]
+    check("EE23 rename and folders take turns", checks, {"got": got, "row": row})
+    env_cmd("remove", env)
+
+
+def ee24():
+    """An engine that ends by a signal: why is said."""
+    env = create("killed", WORK)
+    engine_socket(env)
+    first = int(open(f"/proc/{engine_pid(env)}/status").read().split("PPid:")[1].split()[0])
+    os.kill(first, signal.SIGKILL)
+    until(lambda: running(env) == [])
+    time.sleep(1)
+    row = state_of(env)
+    check("EE24 an engine that was killed: list says why", {
+        "not running": row["engine"] != "running",
+        "why is said": "ended" in row.get("why", ""),
+    }, row)
+    env_cmd("remove", env)
+
+
+def ee25():
+    """No time without containers is too short to wait out."""
+    env = create("zero", WORK)
+    idle_after(env, 0)
+    env_cmd("socket", env)
+    held = socket.socket(socket.AF_UNIX)
+    held.connect(f"{RUNTIME}/rouge-environments/engine-{env}.sock")
+    main = int(ctl("show", "-p", "MainPID", "--value", f"rouge-environments-engine@{env}.service")[1])
+    time.sleep(2)
+    before = switches(main)
+    time.sleep(5)
+    woke = switches(main) - before
+    held.close()
+    check("EE25 a time of nothing does not spin", {"it sleeps between its looks": woke < 100}, woke)
+    env_cmd("remove", env)
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -905,6 +1061,14 @@ def main():
         guard("EE15", ee15)
         guard("EE16", ee16)
         guard("EE17", ee17)
+        guard("EE18", ee18)
+        guard("EE19", ee19)
+        guard("EE20", ee20)
+        guard("EE21", ee21)
+        guard("EE22", ee22)
+        guard("EE23", ee23)
+        guard("EE24", ee24)
+        guard("EE25", ee25)
     finally:
         cleanup()
     print(f"{len(FAILED)} failed: {', '.join(FAILED)}" if FAILED else "all passed")

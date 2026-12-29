@@ -207,8 +207,11 @@ fn end_if_unused(engine: libc::pid_t, socket: &Path, mark: &Path) -> bool {
     while !podman.iter().all(|&p| stopped(p)) && Instant::now() < still {
         std::thread::sleep(Duration::from_millis(1));
     }
+    // Not every one of them held still: it may take a call meanwhile. None at
+    // all: it is still starting.
+    let held = !podman.is_empty() && podman.iter().all(|&p| stopped(p));
     let unused =
-        !containers_run() && connected(socket) == Some(false) && File::create(mark).is_ok();
+        held && !containers_run() && connected(socket) == Some(false) && File::create(mark).is_ok();
     if unused {
         end(engine);
     } else {
@@ -243,7 +246,8 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
     let idle = std::env::var("ROUGE_ENV_IDLE_SECONDS")
         .ok()
         .and_then(|s| s.parse().ok())
-        .map_or(IDLE, Duration::from_secs);
+        // Nothing would be a loop, and too much no time at all.
+        .map_or(IDLE, |s: u64| Duration::from_secs(s.clamp(1, 86400)));
     let mark = person.idle_of(id);
     // Watched before it is looked at: no change falls in between.
     let mut watch = Watch::new(person)?;
@@ -274,7 +278,13 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
             if from_engine {
                 // The end of the pipe is the end of the engine.
                 if !reaped.read(&mut [0; 256]).is_ok_and(|n| n > 0) {
-                    return Ok(view::wait(engine, None));
+                    let code = view::wait(engine, None);
+                    // Ended without a word of its own: by a signal, say.
+                    let why = person.why_of(id);
+                    if code != 0 && std::fs::metadata(&why).is_ok_and(|m| m.len() == 0) {
+                        let _ = std::fs::write(why, format!("the engine ended with {code}"));
+                    }
+                    return Ok(code);
                 }
                 // Something of it ended, a container's monitor perhaps.
                 patience = idle;
