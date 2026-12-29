@@ -966,7 +966,11 @@ def listens(user, port):
 
 def reached():
     """T2334: another device at home reaches a server in an app after the person's yes, and not before."""
-    sh("ip netns del g41 2>/dev/null; ip netns del t2334 2>/dev/null; ip netns del t2334v 2>/dev/null")
+    # What an earlier run may have left, when it ended early or what it tried was at fault.
+    sh(f"pkill -f {RUN}/dial.py; systemctl stop t2334-wire")
+    for user in (A, B):
+        sh(f"{person(user)} systemctl --user stop rouge-person-reached.service t2334-a t2334-b app-flatpak-{OTHER}-1.scope")
+    sh("ip netns del g41 2>/dev/null; ip netns del t2334 2>/dev/null; ip netns del t2334v 2>/dev/null; ip link del t2334a 2>/dev/null")
     time.sleep(2)
     cable, far = card(CABLE), card(FAR_END)
     for name, text in (("serve.py", SERVE), ("dial.py", DIAL), ("save.py", SAVE)):
@@ -1068,6 +1072,7 @@ def reached():
     stop(B, "t2334-b")
     sh(f"{person(A)} systemctl --user stop app-flatpak-{OTHER}-1.scope")
     sh("systemctl stop t2334-wire")
+    sh(f"pkill -f {RUN}/dial.py")
     sh(f"ip netns del t2334; ip netns del t2334v; ip link del t2334a; ip addr flush dev {cable}; rm -f {long}")
 
 
