@@ -221,7 +221,8 @@ const Body = tiwi.view`
 `;
 
 // The second choice, then the pair: each at its own size, the pair taking the rest of the line, or
-// of the next one.
+// of the next one. With no default button the focus rests on the row: it presses nothing, so it has
+// no ring.
 const Actions = tiwi.view`
   flex
   flex-row
@@ -230,6 +231,7 @@ const Actions = tiwi.view`
   shrink-0
   gap-controls
   mx-dialog
+  outline-none
 
   ${{
     spaced: "mt-dialog",
