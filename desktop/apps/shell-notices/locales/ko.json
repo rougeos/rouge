@@ -10,10 +10,18 @@
       "unsure": "Said by a screen reader only: the area where banners show.",
       "translation": "알림 배너"
     },
+    "DOZiu4o-": {
+      "source": "{$appName}: {$title}. {$words}",
+      "where": [
+        "src/noticeCard.tsx:422"
+      ],
+      "state": "draft",
+      "translation": "{$appName}: {$title}. {$words}"
+    },
     "Thry0Gri": {
       "source": "{$appName}: {$title}",
       "where": [
-        "src/noticeCard.tsx:419"
+        "src/noticeCard.tsx:422"
       ],
       "state": "draft",
       "translation": "{$appName}: {$title}"
@@ -21,7 +29,7 @@
     "bUW6N8vR": {
       "source": "Open {$appName}: {$title}",
       "where": [
-        "src/noticeCard.tsx:439"
+        "src/noticeCard.tsx:442"
       ],
       "state": "draft",
       "translation": "{$appName} 열기: {$title}"
@@ -29,7 +37,7 @@
     "hzS5fUmf": {
       "source": "{$title}. {$body}",
       "where": [
-        "src/noticeCard.tsx:443"
+        "src/noticeCard.tsx:446"
       ],
       "state": "draft",
       "translation": "{$title}. {$body}"
@@ -37,8 +45,8 @@
     "OtVxO6BY": {
       "source": "Close {$title}",
       "where": [
-        "src/noticeCard.tsx:451",
-        "src/noticeCard.tsx:461"
+        "src/noticeCard.tsx:454",
+        "src/noticeCard.tsx:464"
       ],
       "state": "draft",
       "translation": "{$title} 닫기"
@@ -46,8 +54,8 @@
     "0HkRiw7K": {
       "source": "Clear {$title}",
       "where": [
-        "src/noticeCard.tsx:451",
-        "src/noticeCard.tsx:461"
+        "src/noticeCard.tsx:454",
+        "src/noticeCard.tsx:464"
       ],
       "state": "draft",
       "translation": "{$title} 지우기"

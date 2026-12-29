@@ -59,7 +59,7 @@ function rowOf(device: BluetoothDevice, i: number, failure: BluetoothController[
     return {
       ...row,
       isChecked: true,
-      submenu: [{ ...menuNote(`lost:${i}`, lostWords(lost)), isWarning: true }, { value: `drop:${i}`, label: t.string`Disconnect Anyway` }],
+      submenu: [{ ...menuNote(`lost:${i}`, lostWords(lost)), isWarning: true }, { value: `drop:${i}`, label: t.string`Disconnect Anyway`, description: lostWords(lost) }],
     };
   }
   return { ...row, isChecked: device.link === "connected", isDisabled: !mayToggle(device) };
@@ -79,7 +79,8 @@ export function bluetoothEntries(controller: BluetoothController, settings: Sett
   if (details?.power === "noAdapter") notes.push(menuNote("no-adapter", t.string`No Bluetooth Adapter`));
   if (details?.power === "onForKeyboard") notes.push(menuNote("for-keyboard", t.string`On Because No Other Keyboard Is Connected`));
   if (leaving) {
-    notes.push({ ...menuNote("leaving", lostWords(leaving)), isWarning: true }, { value: "off", label: t.string`Turn Off Anyway` });
+    // The keys go past the warning to the item under it, which says it again for a reader.
+    notes.push({ ...menuNote("leaving", lostWords(leaving)), isWarning: true }, { value: "off", label: t.string`Turn Off Anyway`, description: lostWords(leaving) });
   }
   if (failure?.kind === "switch") {
     notes.push(menuNote("failure", failure.isOn ? t.string`Couldn’t Turn Bluetooth On` : t.string`Couldn’t Turn Bluetooth Off`));

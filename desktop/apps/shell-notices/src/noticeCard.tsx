@@ -12,14 +12,15 @@
 // card or the keyboard is in it, over the text, which fades out under them; nothing moves. And the
 // card tells its owner when the pointer is over it, so that a banner stays while it is read.
 //
-// A banner is announced when it appears: a polite status named by its app and title; a critical
-// one an assertive alert. It never takes the keyboard by itself.
+// A banner is announced when it appears: a polite status named by its app, title and text; a critical
+// one an assertive alert. A press target says the text after its name. It never takes the keyboard by itself.
 import { useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { Button, Column, IconButton, Pressable, Row } from "@rouge-kit/components";
 import { x } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { cleaned } from "@rouge-kit/system";
 
 //
 // Types.
@@ -371,6 +372,8 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
   const isLeftToRight = useLocale().direction === "ltr";
   const isPlaced = (paragraph: string) => isLeftToRight && RIGHT_TO_LEFT.test(paragraph);
   const placed = (words: Text) => String(words).split("\n").map(line => (isPlaced(line) ? `\u200E\u202B${line}\u202C` : line)).join("\n");
+  // As a reader is told it: an app's words, in which nothing breaks a line or turns the writing around.
+  const words = cleaned(String(body));
   const role = !isAnnounced ? "listitem" : isCritical ? "alert" : "status";
   const isOverlaid = controls !== "always";
   const hasFooter = footer !== undefined;
@@ -416,7 +419,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
     <Card
       isWindowMaterial={isOverDesktop}
       role={role}
-      aria-label={t`${appName}: ${title}`}
+      aria-label={isAnnounced && words !== "" ? t`${appName}: ${title}. ${words}` : t`${appName}: ${title}`}
       focusable={false}
       takesPointer={place === "banner"}
       testID={testID}
@@ -436,7 +439,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
       $motion={motion}
     >
       {onOpen ? (
-        <Main ref={focusRef} label={t`Open ${appName}: ${title}`} testID={`${testID}-open`} onPress={onOpen} $reserved={!isOverlaid}>
+        <Main ref={focusRef} label={t`Open ${appName}: ${title}`} description={words === "" ? undefined : words} testID={`${testID}-open`} onPress={onOpen} $reserved={!isOverlaid}>
           {contents}
         </Main>
       ) : (
