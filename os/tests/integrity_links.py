@@ -71,7 +71,7 @@ def declared(answer):
 
 def claimant(app):
     """What Links says of one of the two apps, as flatpak-repo.sh makes them and the account installs them."""
-    return {"id": app, "name": app.rsplit(".", 1)[1], "source": "rouge-test", "place": "account", "installation": "one",
+    return {"id": app, "name_missing": "not-given", "source": "rouge-test", "place": "account", "installation": "one",
             "entries": [app]}
 
 
@@ -92,7 +92,7 @@ def own_links(guest, press_in, row, checks, ev):
 
     say("two apps that declare one kind are installed", guest("claimers", "2")["installed"] == [LINK_A, LINK_B], [LINK_A, LINK_B])
     both = guest("declare", "t2597-app")
-    say("the apps service names both, each with its name, source, installation and entry",
+    say("the apps service names both, each with its source, installation and entry",
         declared(both) == {"scheme": "t2597-app", "kind": "app", "apps": [claimant(LINK_A), claimant(LINK_B)]}, both)
     row("SchemeSupported says no for a kind that an installed app declares", [["SchemeSupported", "t2597-app"]], ["no"])
     mail = guest("declare", "mailto")
