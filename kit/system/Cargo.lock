@@ -244,6 +244,7 @@ version = "0.0.1"
 dependencies = [
  "futures-lite",
  "kit-artwork",
+ "rouge-who",
  "rustix",
  "serde_json",
  "tokio",
@@ -434,6 +435,15 @@ dependencies = [
  "kit-system",
  "rustix",
  "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
+name = "rouge-who"
+version = "0.1.0"
+dependencies = [
+ "rustix",
  "tokio",
  "zbus",
 ]

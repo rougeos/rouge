@@ -6,10 +6,11 @@
 //! over. The caller bounds the bytes (folders.rs); what comes out is bounded here.
 use crate::player::clean;
 
+/// Whether an id can be an app's, and the longest (os/who): a desktop file's id is a file's name.
+pub use rouge_who::{MAX_ID, is_id};
+
 /// The longest name given, in characters: a bound on what is sent, not a look.
 pub const MAX_NAME: usize = 64;
-/// The longest id: a desktop file's id is a file's name.
-pub const MAX_ID: usize = 255;
 /// The longest icon, in bytes: a path's most.
 const MAX_ICON: usize = 4096;
 
@@ -76,13 +77,6 @@ impl Languages {
         let language = rest.strip_prefix(b"[")?.strip_suffix(b"]")?;
         self.0.iter().position(|l| l.as_bytes() == language)
     }
-}
-
-/// Whether `id` can be an app's: what a window can have, as the compositor sends it, so with none
-/// of the characters it takes out.
-pub fn is_id(id: &str) -> bool {
-    let is_taken_out = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-    !id.is_empty() && id.len() <= MAX_ID && !id.chars().any(is_taken_out)
 }
 
 /// What the entry in `bytes` says, if it is an app's and has a name, or says that it was removed.

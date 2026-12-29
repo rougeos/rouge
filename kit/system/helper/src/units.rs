@@ -31,8 +31,10 @@ use zbus::message::{Sequence, Type as MessageType};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, Message, MessageStream};
 
+/// Which app a unit is named after: one rule with the look at who holds a disk (os/who).
+pub(crate) use rouge_who::app_of;
+
 use crate::bus::{self, Failure, Tries};
-use crate::entry::is_id;
 use crate::{input, lines};
 
 const SOURCE: &str = "apps.runs";
@@ -871,19 +873,6 @@ fn app_of_path(path: &str) -> Option<String> {
 /// The name of the unit at `path`.
 fn unit_of_path(path: &str) -> Option<String> {
     unescaped(path.strip_prefix(UNITS)?, "_")
-}
-
-/// The app that a unit is named after: `app-ID.service`, `app-ID@ANY.service` or `app-ID-ANY.scope`,
-/// each with or without a launcher's name before the id, as the compositor reads it. A `-` in a name
-/// is written `\x2d`, so that one more is always between two names.
-pub(crate) fn app_of(unit: &str) -> Option<String> {
-    let (names, kind) = unit.strip_prefix("app-")?.rsplit_once('.')?;
-    let names = match kind {
-        "service" => names.split_once('@').map_or(names, |(names, _)| names),
-        "scope" => names.rsplit_once('-')?.0,
-        _ => return None,
-    };
-    unescaped(names.rsplit_once('-').map_or(names, |(_, id)| id), "\\x").filter(|id| is_id(id))
 }
 
 /// `text` with each byte that is written as `mark` and two digits put back.
