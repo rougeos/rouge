@@ -59,23 +59,21 @@ const Browser: FC = () => {
   const opened = entries.find((e) => e.isFolder && place.selected.length === 1 && place.selected[0] === e.id);
   useCommandHandler(Open, () => setPlace({ name: opened!.name, selected: [] }), { isEnabled: !!opened });
   useCommandHandler(Back, () => setPlace({ name: "Home", selected: [place.name.toLowerCase()] }), { isEnabled: place.name !== "Home" });
-  const shared = { label: place.name, contentKey: place.name, selected: place.selected, onSelectionChange: select, shouldAutoFocus: true, testID: "choice", className: "grow" };
-
   return (
     <Layout>
       {process.env.KIT_CHOICE === "list" ? (
-        <List {...shared} items={entries.map((e) => ({ id: e.id, title: e.name, icon: e.isFolder ? folder : fileText }))} selectionMode="multiple" />
+        <List label={place.name} contentKey={place.name} selected={place.selected} onSelectionChange={select} shouldAutoFocus testID="choice" className="grow" items={entries.map((e) => ({ id: e.id, title: e.name, icon: e.isFolder ? folder : fileText }))} selectionMode="multiple" />
       ) : process.env.KIT_CHOICE === "grid" ? (
-        <IconGrid {...shared} items={entries} itemKey={(e) => e.id} title={(e) => e.name} icon={(e) => (e.isFolder ? folder : fileText)} />
+        <IconGrid label={place.name} contentKey={place.name} selected={place.selected} onSelectionChange={select} shouldAutoFocus testID="choice" className="grow" items={entries} itemKey={(e) => e.id} title={(e) => e.name} icon={(e) => (e.isFolder ? folder : fileText)} />
       ) : (
-        <Table {...shared} rows={entries} rowKey={(e) => e.id} columns={COLUMNS} />
+        <Table label={place.name} contentKey={place.name} selected={place.selected} onSelectionChange={select} shouldAutoFocus testID="choice" className="grow" rows={entries} rowKey={(e) => e.id} columns={COLUMNS} />
       )}
     </Layout>
   );
 };
 
 const App: FC = () => {
-  const registry = useCommandRegistry({ keymap: KEYMAP });
+  const registry = useCommandRegistry(KEYMAP);
 
   return (
     <CommandWindow registry={registry}>
