@@ -410,6 +410,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("rouge-greeter.service", started)
         self.assertIn("loginctl activate 3", asked)
+        # At once: it is the screen's own terminal that is waited for, not ben's.
+        with open(os.path.join(self.t, "proc/uptime")) as f:
+            self.assertEqual(f.read(), "100.0 0\n")
         # Every state in which a unit holds its terminal is asked for: the wait
         # for a restart after a crash, and a stop that is not over.
         self.assertIn("--state=active,activating,reloading,refreshing,deactivating,maintenance", asked)
