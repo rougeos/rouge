@@ -43,7 +43,7 @@ job runs it for the desktop's locks. It fails when:
 - a line names a file that is gone;
 - a license is outside the set of `desktop/system/tests/spdx.py` and the line, or a
   `[[package_license]]` entry, names no decision for it;
-- the border between the repository's two licenses is crossed (`license_border.py`, D477): something
+- the border between the repository's two licenses is crossed (`border.py`, D477): something
   in `kit/` imports, links, embeds or builds from a `GPL-3.0-only` part, or a manifest names another
   license than its folder's. It says which folders of other areas are still `MIT`.
 

@@ -9,7 +9,7 @@ and its lock files (kit/docs/notices.md).
 Fails when a license or notice file of the repository is on no line, when a lock file is not named,
 when a file that a line names is gone, and when a license is outside the set (desktop/system/tests/spdx.py)
 with no decision of its own, and when the border between the repository's two licenses is crossed
-(license_border.py). Needs git and, but for --files, cargo, which fetches what a lock names.
+(border.py). Needs git and, but for --files, cargo, which fetches what a lock names.
 """
 import glob, json, os, re, subprocess, sys, tomllib
 
@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(root, "desktop", "system", "tests"))
 from spdx import has_allowed_choice  # noqa: E402
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import license_border  # noqa: E402
+import border  # noqa: E402
 
 listing = "--list" in sys.argv
 files_only = "--files" in sys.argv
@@ -61,7 +61,7 @@ for line in notices:
 
 # The repository's own licenses (D477), but where one folder's packages are asked for.
 if not under:
-    crossed, state = license_border.check(root, tracked)
+    crossed, state = border.check(root, tracked)
     failed += crossed
     told += state
 
