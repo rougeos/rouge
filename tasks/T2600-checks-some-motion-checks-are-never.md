@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T18:47Z
+updated: 2026-12-29T20:15Z
 ---
 
 ## Goal
@@ -63,3 +63,9 @@ Wanted is a way of measuring that a slow machine cannot spoil, such as a clock t
   - The picture that comes late (5028f1785b) was forced too: late once passes 3 of 3 on both, always late is red.
 - 2026-12-29T18:39Z The count from rest is proved on both processors (gh-52586426989, gh-52586454577): 6 of 6 green as it is, 3 of 3 with a late frame forced, where the check as before is red. Without the failure it is red.
 - 2026-12-29T18:47Z On main (6e252fc20d). The runs' summary names what was not judged in the last five runs on main; it is read again once there have been five.
+- 2026-12-29T19:46Z Main's run of the 75th (52596608761) had one red in about 34,000 checks: two hundred stuck windows, x86_64, p95 5.76 ms where 5.6 are allowed, while other programs ran on the runner. The usual figure is 1.3 to 1.5 ms. The bound stays. The check now measures up to three rounds and judges the best, as another program's turn lengthens one round and a real cost lengthens each. Proof, quiet, under bursts of load and with a cost put in, is running.
+- 2026-12-29T19:57Z Main's framework run of the 75th (52596608547) is green on every job, with a verdict from each canvas check.
+- 2026-12-29T19:58Z Correction: that run is not green on every job. behaviour-8 on x86_64 has one red, the bar's music (music.py, the last player to start is not shown). It is being looked at.
+- 2026-12-29T19:58Z The red of main's run (music.py, x86_64) was the check's: its three players started within milliseconds, and one that plays before the desktop follows it is counted when it answers, so the bar may show another than the last. The step is about pausing them, whichever is shown. It now waits until each is seen. In the 76th build.
+- 2026-12-29T20:05Z The lock prototype's sign-in that did not go (lock-move.gold.signs-in-again, once, on main's run of the 74th) did not come again in 14 rounds on x86_64 (gh-52594529006); two more under load failed by time alone, elsewhere. Nothing shows that the library loses a key. If it comes again, the step presses Return a second time and says what happened.
+- 2026-12-29T20:15Z Proof of the best of three rounds (gh-52599872182 arm64, gh-52599881361 x86_64): 11 normal rounds on each pass, five of them beside programs that come and go, and with 25 microseconds more for each window it is red three times of three, 8.3 to 8.8 ms where 5.1 are allowed. Three other checks of that step are red in such a job always, as it has no program that draws the spinner's sheet; the whole run has it.
