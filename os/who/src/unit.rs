@@ -51,6 +51,8 @@ mod tests {
             ("app-shell-org.example.Photos-12.scope", "org.example.Photos"),
             ("app-flatpak-org.example.Photos-12.scope", "org.example.Photos"),
             (r"app-caf\xc3\xa9@1.service", "caf\u{e9}"),
+            // Whatever a launcher is called, the id is what follows the last name's `-`.
+            ("app-desktop-shell-org.example.Photos-12.scope", "org.example.Photos"),
         ] {
             assert_eq!(app_of(unit).as_deref(), Some(app), "{unit}");
         }
