@@ -103,7 +103,7 @@ mod tests {
         fn new(name: &str) -> Folders {
             let root = std::env::temp_dir().join(format!("rouge-menus-{}-{name}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
-            std::fs::create_dir_all(root.join("build/files/share/rouge")).unwrap();
+            std::fs::create_dir_all(root.join("build/files").join(PACKAGE_FILE).parent().unwrap()).unwrap();
             std::fs::create_dir_all(root.join("image")).unwrap();
             std::fs::create_dir_all(root.join("build/export/share/applications")).unwrap();
             let folders = Folders(root);

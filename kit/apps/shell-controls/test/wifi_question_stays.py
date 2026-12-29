@@ -38,8 +38,8 @@ column.BUNDLE = os.path.join(column.KIT, "apps", "shell", "dist", "wifiQuestionS
 class Question:
     """The menu and the question of one place: "bar" or "column"."""
 
-    def __init__(self, c, place):
-        self.c, self.d, self.place = c, c.d, place
+    def __init__(self, c, place, with_window):
+        self.c, self.d, self.place, self.with_window = c, c.d, place, with_window
         self.anchor = "menu-bar-wifi" if place == "bar" else "control-center-wifi"
         self.opener = "menu-bar-wifi" if place == "bar" else "control-center-wifi-detail"
         # The bar's surface is at the screen's corner; the column's at its end, under the bar.
@@ -68,6 +68,11 @@ class Question:
         self.d.key(CTRL, "release")
         if not wait_for(lambda: self.d.node("menu-bar-system-menu"), 5):
             return "no system menu"
+        # With a window in front, the menu under its app's name comes first (T2537).
+        if self.with_window:
+            self.key(RIGHT)
+            if not wait_for(lambda: self.d.node("menu-bar-app-menu-name-menu"), 5):
+                return "no app menu at Right"
         self.key(RIGHT)
         return None if wait_for(self.row, 5) else "no menu at Right"
 
@@ -134,7 +139,7 @@ def run(place, with_window, late=None):
     """`late`: when the menu's loss of the keyboard is heard, "asked" or "open" (KIT_TEST_LATE_LEAVE)."""
     EXTRA.update({"KIT_TEST_LATE_LEAVE": late, "WIFI_QUESTION_LATE": "1"} if late else {})
     c = Column(services=False)
-    q = Question(c, place)
+    q = Question(c, place, with_window)
     at = f"wifi-question-stays.{place}{'' if with_window else '.no-window'}{f'.late-{late}' if late else ''}"
     try:
         ready = bool(wait_for(lambda: c.d.node("menu-bar-clock"), 30)) and (not with_window or c.maximized())
