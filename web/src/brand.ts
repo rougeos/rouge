@@ -22,6 +22,7 @@ export interface BrandConfig {
   readonly helpPath: string
   readonly workerName: string
   readonly license: string
+  readonly frameworkLicense: string
   readonly nav: readonly BrandLink[]
   readonly footerColumns: readonly BrandFooterColumn[]
   readonly pageTitle: (sectionKey?: MessageKey, locale?: Locale) => string
@@ -36,7 +37,8 @@ export const BRAND: BrandConfig = {
   domain: 'rouge.example',
   helpPath: HELP_PATH,
   workerName: 'rouge-web',
-  license: 'MIT',
+  license: 'GPL-3.0-only',
+  frameworkLicense: 'MIT OR Apache-2.0',
   nav: [
     { labelKey: 'nav.overview', href: '/' },
     { labelKey: 'nav.guide', href: '/guide' },

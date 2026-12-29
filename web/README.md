@@ -4,6 +4,15 @@ The public website built with TanStack Start, Vite, React, Tailwind CSS v4, Tiwi
 
 `web/` has its own `package.json` and `package-lock.json`, intentionally isolated from the root npm workspace so website dependencies never affect `kit/` or base-system builds.
 
+## License
+
+The website and its local preview tool use [GNU GPL version 3 only](LICENSE)
+(`GPL-3.0-only`), the repository default. The Kit app framework and the
+OS service interface files (`os/**/*.varlink`) are available under either
+MIT or Apache 2.0 (`MIT OR Apache-2.0`). Third-party components retain their
+own licenses. [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md)
+explains the exceptions and supersedes D122.
+
 ## Commands
 
 Run all commands from `web/`:

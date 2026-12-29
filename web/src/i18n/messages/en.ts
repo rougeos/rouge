@@ -26,6 +26,8 @@ export const EN_MESSAGES = {
   'footer.heading.project': 'Project',
   'footer.link.vision': 'Vision',
   'footer.link.health': 'Service health',
+  'footer.defaultLicense': '{license} by default',
+  'footer.kitLicense': 'Kit app framework ({license})',
   'footer.statusNote': 'Open-source operating system in active development.',
 
   'rfds.description':
