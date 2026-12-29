@@ -105,6 +105,32 @@ as a user outside a sandbox 25 of 29 are the same, in a Flatpak sandbox 25 of 34
 partly the sandbox (its process numbers, its devices, its network) and partly the list below. On the
 hosted runner all are the same.
 
+## Real programs
+
+2026-12-29. 32-bit programs of Debian as a Flatpak runtime in the sandbox on the TEST image, against the
+same programs run by the kernel on the hosted runner: all the same output, byte for byte. Seconds, kernel
+and translated, which run on different computers (`tests/real/tools-sandbox.sh`; `tools.sh` compares on
+one computer, and there they are within a third of each other).
+
+| Case | Kernel | Translated |
+| --- | --- | --- |
+| shell with pipes | 0.8 | 1.3 |
+| xz, threads | 15.6 | 17.8 |
+| zstd, threads | 4.3 | 5.0 |
+| pigz | 0.3 | 0.4 |
+| lame | 0.4 | 0.4 |
+| ffmpeg, a short clip | 2.7 | 2.9 |
+| python, threads and processes | 1.0 | 1.3 |
+| perl | 0.2 | 0.2 |
+| Python's own tests, 7,692 of them | 86 | 87 |
+
+Python's tests failed in the same five files on both. Some single tests answer otherwise: the image's
+kernel lacks protocols, and the virtual machine has other groups and no network.
+
+Wine 32-bit (`org.winehq.Wine//stable-25.08`, `tests/real/wine.sh`), translated in the sandbox: its
+console programs and 7-Zip give the same files as natively, in up to 2.5 times the time (wineboot 8 to
+14 s, natively 5 to 8 s); Notepad, winecfg, 7-Zip's file manager and Notepad++ show their windows.
+
 ## Known limits
 
 What a program can notice. Refused things are in `requests/rows.rs` with their reasons, and the first
@@ -112,6 +138,10 @@ four are the ones worth knowing.
 
 - **Refused:** debuggers (`ptrace`), a program's own filter for requests, `io_uring`, and the
   kernel's asynchronous reading. Programs have ways without the last two.
+- **Not translated:** `userfaultfd`. Wine asks for it and does without.
+- **Wine's default branch** runs a 32-bit Windows program from a 64-bit program, which makes a 32-bit
+  request by itself. The sandbox's filter ends it: the translator is not asked. Its `stable-25.08`
+  branch, whose programs are 32-bit, runs.
 - **Refused too:** the first, shorter forms of what shared memory, semaphores and queues of messages
   tell and take (`ipc` without `IPC_64`), but for the limits of shared memory. C libraries of the last
   twenty years use the later ones.
