@@ -25884,7 +25884,8 @@ def opening(renderer, target, work):
         button = lambda state: ask(ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": state})
         r = fails(before=lambda: button("press"))
         button("release")
-        after = launcher()["open"]
+        # (At once, or with its next picture, which it waits 0.3 s for.)
+        after = bool(wait_for(lambda: launcher()["open"], 0.6, 0.01))
         check(r == ("wrote", False) and after, f"{renderer}: with a button held since the panel was there, it comes at the release: {r}, {after} (T455)")
         chord()
         goes_back("that panel closed", ib)
