@@ -89,8 +89,10 @@ def damage(n):
     def does(hc, path):
         w = hc.HandWritten(path)
         surface = w.surface()
-        for i in range(n):
-            yield w.ask(surface, 2, hc.wire_words(i % 500, i % 300, 1, 1))
+        w.flush()
+        thousand = b"".join(hc.wire_request(surface, 2, hc.wire_words(i % 500, i % 300, 1, 1)) for i in range(1000))
+        for _ in range(n // 1000):
+            yield w.s.sendall(thousand)
         w.answered()
     return does
 
@@ -258,7 +260,7 @@ def step(hc, renderer, target, work):
         past("questions for the next picture without end", callbacks(1_000_000), OBJECTS - 100, f"it has more than {OBJECTS} objects", 120)
         within("as many commits that wait as there may be", commits_that_wait(WAITS))
         past("commits that wait without end", commits_that_wait(1_000_000), WAITS, f"more than {WAITS} of its commits wait", 60)
-        within("damage without end and no commit", damage(1_000_000), 20)
+        within("damage without end and no commit", damage(5_000_000), 20)
         told = len(lines("the rest is not taken"))
         within("a region of a million rectangles", rectangles(1, 1_000_000), 20)
         within("a thousand regions of a thousand", rectangles(1000, 1000), 60)

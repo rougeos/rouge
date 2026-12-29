@@ -343,11 +343,11 @@ impl Awake {
     pub async fn run(mut self) -> String {
         let mut done = self.go_on().await;
         loop {
-            let sent = match done {
-                Ok(()) => send(&self.bus, &mut self.out).await,
-                Err(error) => Err(error.into()),
+            let failed = match done {
+                Ok(()) => send(&self.bus, &mut self.out).await.err().map(|error| error.to_string()),
+                Err(error) => Some(error.to_string()),
             };
-            if let Err(error) = sent {
+            if let Some(error) = failed {
                 return format!("the requests to keep the screen on ended: {error}");
             }
             let Some(event) = self.events.recv().await else { return "nothing more is heard of the bus".into() };
