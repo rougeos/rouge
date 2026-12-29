@@ -73,6 +73,28 @@ changes then. Measured on an Apple M5 under load, Node 26, 2026-12-27:
 
 The native side was not measured: `kit-intl` has no call from JavaScript yet.
 
+## Forms of address
+
+Each language speaks to the person in one way (T2519): **as macOS does in that language**, since our
+behaviour follows it. Read on a Mac with macOS 27 on 29 December 2026, from the system's own strings
+(sign-in window, Finder, Control Center, Notification Center and others): the form below in every
+string that had one, and none of the other. Only counts of the words were taken.
+
+| Language | Form | How often, and the other |
+| --- | --- | --- |
+| German (`de`) | du | 569 strings; "Sie" 0 |
+| Spanish (`es`) | tú | 163; "usted" 0 |
+| French (`fr`) | vous | 876; "tu" 0 |
+| Italian (`it`) | tu | 80; "Lei" 0 |
+| Portuguese (`pt-BR`) | você | 518; "tu" 0 |
+| Korean (`ko`) | the formal 하십시오 style | 358; 세요 0 |
+| Simplified Chinese (`zh-Hans`) | 你 | 498; 您 0 |
+
+Where a sentence can say it as well without either form, it does ("Erneut versuchen"). The check is
+`test/address.test.mjs`: it knows only the words that nothing else can be, so it does not see a verb
+alone that is in the wrong form. The drafts stay drafts until a person who speaks the language has
+read them.
+
 ## The part of MessageFormat 2 that is supported
 
 The Rust side, [`crates/intl`](../../crates/intl/README.md), reads and formats the same: both run

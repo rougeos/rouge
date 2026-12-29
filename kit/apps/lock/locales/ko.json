@@ -233,7 +233,7 @@
         "src/lockPassword.tsx:107"
       ],
       "state": "draft",
-      "translation": "시도 횟수가 너무 많습니다. 나중에 다시 시도하세요."
+      "translation": "시도 횟수가 너무 많습니다. 나중에 다시 시도하십시오."
     },
     "WuBkjp8i": {
       "source": "Caps Lock is on",
@@ -251,7 +251,7 @@
         "src/lockPassword.tsx:109"
       ],
       "state": "draft",
-      "translation": "암호가 틀렸습니다. 다시 시도하세요."
+      "translation": "암호가 틀렸습니다. 다시 시도하십시오."
     },
     "Fk8kqqt0": {
       "source": "Another check is going on. Try again in a moment.",
@@ -260,7 +260,7 @@
         "src/lockPassword.tsx:112"
       ],
       "state": "draft",
-      "translation": "다른 확인이 진행 중입니다. 잠시 후 다시 시도하세요."
+      "translation": "다른 확인이 진행 중입니다. 잠시 후 다시 시도하십시오."
     },
     "FaptqtOC": {
       "source": "Administrator",
@@ -689,7 +689,7 @@
         "src/lockPassword.tsx:104"
       ],
       "state": "draft",
-      "translation": "잠시만요…"
+      "translation": "잠시 기다려 주십시오…"
     },
     "yaKYxzT9": {
       "source": "Still signing out. Try again in a moment.",
@@ -697,7 +697,7 @@
         "src/lockPassword.tsx:110"
       ],
       "state": "draft",
-      "translation": "아직 로그아웃 중입니다. 잠시 후 다시 시도하세요."
+      "translation": "아직 로그아웃 중입니다. 잠시 후 다시 시도하십시오."
     },
     "u62wQ4gZ": {
       "source": "Try again in a moment.",
@@ -705,7 +705,7 @@
         "src/lockPassword.tsx:112"
       ],
       "state": "draft",
-      "translation": "잠시 후 다시 시도하세요."
+      "translation": "잠시 후 다시 시도하십시오."
     },
     "8rslA8Ol": {
       "source": "Click or press Escape to enter your password.",
@@ -713,7 +713,7 @@
         "src/lockPassword.tsx:113"
       ],
       "state": "draft",
-      "translation": "클릭하거나 Esc를 눌러 암호를 입력하세요."
+      "translation": "클릭하거나 Esc를 눌러 암호를 입력하십시오."
     },
     "bvvLORw0": {
       "source": "Continue as {$name}",
@@ -985,7 +985,7 @@
         "match": [
           "seconds"
         ],
-        "other": "시도 횟수가 너무 많습니다. {$seconds}초 후 다시 시도하세요."
+        "other": "시도 횟수가 너무 많습니다. {$seconds}초 후 다시 시도하십시오."
       }
     },
     "9QNotOW2": {
@@ -1004,7 +1004,7 @@
         "match": [
           "minutes"
         ],
-        "other": "시도 횟수가 너무 많습니다. {$minutes}분 후 다시 시도하세요."
+        "other": "시도 횟수가 너무 많습니다. {$minutes}분 후 다시 시도하십시오."
       }
     },
     "ErvOwUyd": {
@@ -1023,7 +1023,7 @@
         "match": [
           "hours"
         ],
-        "other": "시도 횟수가 너무 많습니다. {$hours}시간 후 다시 시도하세요."
+        "other": "시도 횟수가 너무 많습니다. {$hours}시간 후 다시 시도하십시오."
       }
     },
     "vSLm1qpQ": {
@@ -1046,7 +1046,7 @@
           "hours",
           "minutes"
         ],
-        "other other": "시도 횟수가 너무 많습니다. {$hours}시간 {$minutes}분 후 다시 시도하세요."
+        "other other": "시도 횟수가 너무 많습니다. {$hours}시간 {$minutes}분 후 다시 시도하십시오."
       }
     }
   }
