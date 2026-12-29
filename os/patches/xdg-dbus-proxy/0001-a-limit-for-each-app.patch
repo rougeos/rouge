@@ -1,0 +1,1009 @@
+Subject: A limit for each app
+
+All connections through one run of the proxy are one sandboxed app's (Flatpak
+starts a proxy for each start of an app). What they may have on the bus at the
+same time, all of them together:
+
+  connections                               64
+  match rules                               2048
+  bus names owned or waited for             64
+  calls waiting for a reply                 1024
+
+A connection beyond the first limit is closed. A call, an AddMatch or a
+RequestName beyond the others is answered with
+org.freedesktop.DBus.Error.LimitsExceeded, in its place among the replies; one
+that wants no reply is dropped. One line on stderr and in the journal at the
+first refusal, with the app's name from /.flatpak-info. Under the limits the
+messages that pass are the same, in the same order. Only the proxy that
+filters counts, but for connections.
+
+What is counted comes back down: a RemoveMatch, a ReleaseName, a NameLost of a
+name asked for with DO_NOT_QUEUE, a reply (the bus sends one too when the
+callee goes), an error of the bus for an AddMatch or a RequestName, a
+connection that closes. Where the proxy cannot tell, it keeps counting: a rule
+removed with other text than it was added with, a rule or name that the bus
+refused without being asked for a reply.
+
+---
+diff --git a/flatpak-proxy.c b/flatpak-proxy.c
+index e32c7d3..5caefa8 100644
+--- a/flatpak-proxy.c
++++ b/flatpak-proxy.c
+@@ -190,6 +190,47 @@ typedef struct FlatpakProxyClient FlatpakProxyClient;
+ #define FIND_AUTH_END_CONTINUE -1
+ #define FIND_AUTH_END_ABORT -2
+ 
++/* A limit for each app: what all connections through this process may have
++ * at the same time. */
++#define MAX_CONNECTIONS 64
++#define MAX_MATCH_RULES 2048
++#define MAX_NAMES 64
++#define MAX_PENDING_CALLS 1024
++
++#define DBUS_NAME_FLAG_DO_NOT_QUEUE 4
++#define DBUS_REQUEST_NAME_REPLY_EXISTS 3
++
++static struct
++{
++  guint connections;
++  guint match_rules;
++  guint names;
++  guint pending_calls;
++  gboolean reported;
++} in_use;
++
++/* A name that a connection owns or waits for */
++typedef struct
++{
++  guint    unanswered; /* RequestName calls for it */
++  gboolean gone_when_lost;
++} NameUse;
++
++/* An AddMatch or a RequestName that the bus may still refuse */
++typedef struct
++{
++  gboolean is_name;
++  gboolean is_new;
++  char    *key;
++} Request;
++
++static void
++request_free (Request *request)
++{
++  g_free (request->key);
++  g_free (request);
++}
++
+ #define AUTH_LINE_SENTINEL "\r\n"
+ #define AUTH_BEGIN "BEGIN"
+ 
+@@ -398,6 +439,14 @@ struct FlatpakProxyClient
+ 
+   GHashTable *unique_id_policy;
+   GHashTable *unique_id_owned_names;
++
++  /* What this connection adds to in_use */
++  GHashTable *match_rules;    /* digest of the rule -> how many times */
++  GHashTable *names;          /* name -> NameUse */
++  GHashTable *unanswered;     /* serial -> how many calls */
++  GHashTable *requests;       /* serial -> Request */
++  guint       n_match_rules;
++  guint       n_pending_calls;
+ };
+ 
+ typedef struct
+@@ -501,6 +550,15 @@ flatpak_proxy_client_finalize (GObject *object)
+   client->proxy->clients = g_list_remove (client->proxy->clients, client);
+   g_clear_object (&client->proxy);
+ 
++  in_use.connections--;
++  in_use.match_rules -= client->n_match_rules;
++  in_use.names -= g_hash_table_size (client->names);
++  in_use.pending_calls -= client->n_pending_calls;
++  g_hash_table_destroy (client->match_rules);
++  g_hash_table_destroy (client->names);
++  g_hash_table_destroy (client->unanswered);
++  g_hash_table_destroy (client->requests);
++
+   g_byte_array_free (client->auth_buffer, TRUE);
+   g_hash_table_destroy (client->rewrite_reply);
+   g_hash_table_destroy (client->get_owner_reply);
+@@ -550,6 +608,12 @@ flatpak_proxy_client_init (FlatpakProxyClient *client)
+                                                                 expected_reply_from_client_free,
+                                                                 NULL);
+   client->expected_replies_from_bus = g_hash_table_new (g_direct_hash, g_direct_equal);
++  client->match_rules = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
++  client->names = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
++  client->unanswered = g_hash_table_new (g_direct_hash, g_direct_equal);
++  client->requests = g_hash_table_new_full (g_direct_hash, g_direct_equal, NULL,
++                                            (GDestroyNotify) request_free);
++  in_use.connections++;
+ }
+ 
+ static FlatpakProxyClient *
+@@ -2659,6 +2723,291 @@ queue_wildcard_initial_name_ops (FlatpakProxyClient *client, Header *header, Buf
+     }
+ }
+ 
++/* One more call that the bus will answer. An app may use a serial again while
++ * a call with it still waits, so each is counted. */
++static void
++count_call (FlatpakProxyClient *client,
++            guint32             serial)
++{
++  gpointer key = GUINT_TO_POINTER (serial);
++  guint n = GPOINTER_TO_UINT (g_hash_table_lookup (client->unanswered, key));
++
++  g_hash_table_insert (client->unanswered, key, GUINT_TO_POINTER (n + 1));
++  client->n_pending_calls++;
++  in_use.pending_calls++;
++}
++
++/* Say once which app reached a limit: on stderr, and in the journal */
++static void
++report_refusal (const char *what,
++                guint       limit)
++{
++  g_autoptr(GKeyFile) info = g_key_file_new ();
++  g_autofree char *app = NULL;
++  g_autofree char *message = NULL;
++
++  if (in_use.reported)
++    return;
++  in_use.reported = TRUE;
++
++  /* Flatpak runs the proxy with the app's information here */
++  if (g_key_file_load_from_file (info, "/.flatpak-info", G_KEY_FILE_NONE, NULL))
++    {
++      app = g_key_file_get_string (info, "Application", "name", NULL);
++      if (app == NULL)
++        app = g_key_file_get_string (info, "Runtime", "name", NULL);
++    }
++
++  message = g_strdup_printf ("xdg-dbus-proxy: %s reached its limit of %u %s; refused",
++                             app ? app : "a sandboxed app", limit, what);
++  g_printerr ("%s\n", message);
++
++  if (!g_log_writer_is_journald (STDERR_FILENO))
++    {
++      const GLogField fields[] = {
++        { "MESSAGE", message, -1 },
++        { "PRIORITY", "4", -1 },
++        { "SYSLOG_IDENTIFIER", "xdg-dbus-proxy", -1 },
++      };
++
++      g_log_writer_journald (G_LOG_LEVEL_WARNING, fields, G_N_ELEMENTS (fields), NULL);
++    }
++}
++
++/* The first argument, if the arguments are what the bus takes for this method.
++ * It refuses any others, and then nothing changes there. */
++static char *
++get_bus_argument (GDBusMessage *message,
++                  const char   *signature)
++{
++  GVariant *body = message ? g_dbus_message_get_body (message) : NULL;
++  g_autoptr(GVariant) arg0 = NULL;
++
++  if (body == NULL ||
++      g_strcmp0 (g_dbus_message_get_signature (message), signature) != 0)
++    return NULL;
++
++  arg0 = g_variant_get_child_value (body, 0);
++  return g_variant_dup_string (arg0, NULL);
++}
++
++static void
++forget_match_rule (FlatpakProxyClient *client,
++                   const char         *key)
++{
++  guint n = GPOINTER_TO_UINT (g_hash_table_lookup (client->match_rules, key));
++
++  if (n == 0)
++    return;
++
++  if (n == 1)
++    g_hash_table_remove (client->match_rules, key);
++  else
++    g_hash_table_insert (client->match_rules, g_strdup (key), GUINT_TO_POINTER (n - 1));
++
++  client->n_match_rules--;
++  in_use.match_rules--;
++}
++
++static void
++forget_name (FlatpakProxyClient *client,
++             const char         *name)
++{
++  if (g_hash_table_remove (client->names, name))
++    in_use.names--;
++}
++
++static void
++add_request (FlatpakProxyClient *client,
++             guint32             serial,
++             gboolean            is_name,
++             gboolean            is_new,
++             const char         *key)
++{
++  Request *request = g_new0 (Request, 1);
++
++  request->is_name = is_name;
++  request->is_new = is_new;
++  request->key = g_strdup (key);
++  g_hash_table_replace (client->requests, GUINT_TO_POINTER (serial), request);
++}
++
++/*
++ * Count what a message that is about to be passed on to the bus takes there.
++ * Returns FALSE, counting nothing, if it would go over a limit.
++ */
++static gboolean
++count_client_message (FlatpakProxyClient *client,
++                      Header             *header,
++                      Buffer             *buffer)
++{
++  gboolean wants_reply = client_message_generates_reply (header);
++  /* A reply is known by its serial alone: what the bus refuses is followed
++   * only for a call whose serial no other waiting call has */
++  gboolean followed = wants_reply &&
++    !g_hash_table_contains (client->unanswered, GUINT_TO_POINTER (header->serial));
++
++  if (wants_reply && in_use.pending_calls >= MAX_PENDING_CALLS)
++    {
++      report_refusal ("calls waiting for a reply", MAX_PENDING_CALLS);
++      return FALSE;
++    }
++
++  if (header->type == G_DBUS_MESSAGE_TYPE_METHOD_CALL && is_dbus_method_call (header))
++    {
++      gboolean add_match = g_strcmp0 (header->member, "AddMatch") == 0;
++      gboolean remove_match = g_strcmp0 (header->member, "RemoveMatch") == 0;
++      gboolean request_name = g_strcmp0 (header->member, "RequestName") == 0;
++      gboolean release_name = g_strcmp0 (header->member, "ReleaseName") == 0;
++
++      if (add_match || remove_match || request_name || release_name)
++        {
++          g_autoptr(GDBusMessage) message =
++            g_dbus_message_new_from_blob (buffer->data, buffer->size, 0, NULL);
++          g_autofree char *arg = get_bus_argument (message, request_name ? "su" : "s");
++          g_autofree char *digest = NULL;
++
++          if (arg != NULL && (add_match || remove_match))
++            digest = g_compute_checksum_for_string (G_CHECKSUM_SHA256, arg, -1);
++
++          if (add_match && digest != NULL)
++            {
++              guint n = GPOINTER_TO_UINT (g_hash_table_lookup (client->match_rules, digest));
++
++              if (in_use.match_rules >= MAX_MATCH_RULES)
++                {
++                  report_refusal ("match rules", MAX_MATCH_RULES);
++                  return FALSE;
++                }
++
++              g_hash_table_insert (client->match_rules, g_strdup (digest), GUINT_TO_POINTER (n + 1));
++              client->n_match_rules++;
++              in_use.match_rules++;
++              if (followed)
++                add_request (client, header->serial, FALSE, TRUE, digest);
++            }
++          else if (remove_match && digest != NULL)
++            {
++              forget_match_rule (client, digest);
++            }
++          else if (request_name && arg != NULL &&
++                   g_dbus_is_name (arg) && !g_dbus_is_unique_name (arg))
++            {
++              NameUse *use = g_hash_table_lookup (client->names, arg);
++              gboolean is_new = use == NULL;
++              guint32 flags = 0;
++
++              g_variant_get_child (g_dbus_message_get_body (message), 1, "u", &flags);
++
++              if (is_new)
++                {
++                  if (in_use.names >= MAX_NAMES)
++                    {
++                      report_refusal ("bus names", MAX_NAMES);
++                      return FALSE;
++                    }
++
++                  use = g_new0 (NameUse, 1);
++                  g_hash_table_insert (client->names, g_strdup (arg), use);
++                  in_use.names++;
++                }
++
++              /* Without a reply, a later NameLost cannot be told from an
++               * earlier one: the name stays counted until it is released */
++              use->gone_when_lost = followed && (flags & DBUS_NAME_FLAG_DO_NOT_QUEUE) != 0;
++              if (followed)
++                {
++                  use->unanswered++;
++                  add_request (client, header->serial, TRUE, is_new, arg);
++                }
++            }
++          else if (release_name && arg != NULL)
++            {
++              forget_name (client, arg);
++            }
++        }
++    }
++
++  if (wants_reply)
++    count_call (client, header->serial);
++
++  return TRUE;
++}
++
++/* A reply from the bus: a call is no longer waiting, and what it asked for
++ * may have been refused */
++static void
++count_bus_reply (FlatpakProxyClient *client,
++                 Header             *header,
++                 Buffer             *buffer)
++{
++  gpointer serial = GUINT_TO_POINTER (header->reply_serial);
++  guint n = GPOINTER_TO_UINT (g_hash_table_lookup (client->unanswered, serial));
++  gboolean is_error = header->type == G_DBUS_MESSAGE_TYPE_ERROR;
++  Request *request;
++
++  if (n == 0)
++    return;
++
++  if (n == 1)
++    g_hash_table_remove (client->unanswered, serial);
++  else
++    g_hash_table_insert (client->unanswered, serial, GUINT_TO_POINTER (n - 1));
++  client->n_pending_calls--;
++  in_use.pending_calls--;
++
++  request = g_hash_table_lookup (client->requests, serial);
++  if (request == NULL)
++    return;
++
++  if (!request->is_name)
++    {
++      if (is_error)
++        forget_match_rule (client, request->key);
++    }
++  else
++    {
++      NameUse *use = g_hash_table_lookup (client->names, request->key);
++      guint32 result = 0;
++
++      if (!is_error)
++        {
++          g_autoptr(GDBusMessage) message =
++            g_dbus_message_new_from_blob (buffer->data, buffer->size, 0, NULL);
++
++          if (message != NULL &&
++              g_strcmp0 (g_dbus_message_get_signature (message), "u") == 0)
++            g_variant_get (g_dbus_message_get_body (message), "(u)", &result);
++        }
++
++      if (use != NULL && use->unanswered > 0)
++        use->unanswered--;
++
++      if ((is_error && request->is_new) || result == DBUS_REQUEST_NAME_REPLY_EXISTS)
++        forget_name (client, request->key);
++    }
++
++  g_hash_table_remove (client->requests, serial);
++}
++
++static void
++count_name_lost (FlatpakProxyClient *client,
++                 Buffer             *buffer)
++{
++  g_autoptr(GDBusMessage) message =
++    g_dbus_message_new_from_blob (buffer->data, buffer->size, 0, NULL);
++  g_autofree char *name = get_bus_argument (message, "s");
++  NameUse *use;
++
++  if (name == NULL)
++    return;
++
++  use = g_hash_table_lookup (client->names, name);
++  /* While a RequestName is unanswered, this is about an earlier ownership */
++  if (use != NULL && use->gone_when_lost && use->unanswered == 0)
++    forget_name (client, name);
++}
++
+ /*
+  * Called when we received @buffer from the client side of @client:
+  * it's an outgoing message from the sandboxed client to the bus.
+@@ -2823,6 +3172,21 @@ handle_deny:
+           break;
+         }
+ 
++      if (buffer != NULL && !count_client_message (client, header, buffer))
++        {
++          g_clear_pointer (&buffer, buffer_unref);
++          expecting_reply = EXPECTED_REPLY_NONE;
++
++          if (client_message_generates_reply (header))
++            {
++              buffer = get_error_for_roundtrip (client, header,
++                                                "org.freedesktop.DBus.Error.LimitsExceeded");
++              /* The bus answers the ping that stands in for the call */
++              count_call (client, header->serial);
++              expecting_reply = EXPECTED_REPLY_REWRITE;
++            }
++        }
++
+       if (buffer != NULL && expecting_reply != EXPECTED_REPLY_NONE)
+         queue_expected_reply_from_bus (client, header->serial, expecting_reply);
+     }
+@@ -2871,6 +3235,8 @@ got_buffer_from_bus (FlatpakProxyClient *client, ProxySide *side, Buffer *buffer
+ 
+       if (is_reply (header))
+         {
++          count_bus_reply (client, header, buffer);
++
+           /* If the client previously made a method call out to the bus
+            * with serial number n, we allow one reply to come from
+            * the bus "in reply to: n" back to the client.
+@@ -2988,6 +3354,13 @@ got_buffer_from_bus (FlatpakProxyClient *client, ProxySide *side, Buffer *buffer
+           g_assert (header->type != G_DBUS_MESSAGE_TYPE_METHOD_RETURN);
+           g_assert (header->type != G_DBUS_MESSAGE_TYPE_ERROR);
+ 
++          if (header->type == G_DBUS_MESSAGE_TYPE_SIGNAL &&
++              header->destination != NULL &&
++              g_strcmp0 (header->sender, "org.freedesktop.DBus") == 0 &&
++              g_strcmp0 (header->interface, "org.freedesktop.DBus") == 0 &&
++              g_strcmp0 (header->member, "NameLost") == 0)
++            count_name_lost (client, buffer);
++
+           /* We filter all NameOwnerChanged signal according to the policy */
+           if (message_is_name_owner_changed (client, header))
+             {
+@@ -3377,6 +3750,13 @@ flatpak_proxy_incoming (GSocketService    *service,
+   FlatpakProxy *proxy = FLATPAK_PROXY (service);
+   FlatpakProxyClient *client;
+ 
++  if (in_use.connections >= MAX_CONNECTIONS)
++    {
++      /* The connection is closed when the service drops it */
++      report_refusal ("connections", MAX_CONNECTIONS);
++      return TRUE;
++    }
++
+   client = flatpak_proxy_client_new (proxy, connection);
+ 
+   g_dbus_address_get_stream (proxy->dbus_address,
+diff --git a/tests/test-proxy.c b/tests/test-proxy.c
+index 062e678..42f466e 100644
+--- a/tests/test-proxy.c
++++ b/tests/test-proxy.c
+@@ -50,6 +50,15 @@
+ #define CAN_RECEIVE_ANYTHING_NAME "com.example.CanReceiveAny"
+ #define CAN_RECEIVE_SOME_NAME "com.example.CanReceiveSome"
+ 
++#define MANY_NAMES "com.example.Many"
++#define SILENT_NAME MANY_NAMES ".Silent"
++
++#define LIMIT_CONNECTIONS 64
++#define LIMIT_MATCH_RULES 2048
++#define LIMIT_NAMES 64
++#define LIMIT_PENDING_CALLS 1024
++#define LIMITS_EXCEEDED "org.freedesktop.DBus.Error.LimitsExceeded"
++
+ #define EXAMPLE_IFACE "net.example.AnyInterface"
+ #define EXAMPLE_METHOD "Echo"
+ #define EXAMPLE_SIGNAL "Shouted"
+@@ -136,6 +145,7 @@ typedef struct
+   gchar *proxy_address;
+   const gchar *proxy_path;
+   int sync_pipe;
++  gboolean many_names;
+ } Fixture;
+ 
+ typedef struct
+@@ -476,6 +486,7 @@ fixture_start_proxy (Fixture *f)
+                                           "--call=" CAN_CALL_SOME_NAME "=" CAN_CALL_SOME_IFACE "." CAN_CALL_SOME_METHOD "@" CAN_CALL_SOME_PATH,
+                                           "--broadcast=" CAN_RECEIVE_ANYTHING_NAME "=*",
+                                           "--broadcast=" CAN_RECEIVE_SOME_NAME "=" CAN_RECEIVE_SOME_IFACE "." CAN_RECEIVE_SOME_SIGNAL "@" CAN_RECEIVE_SOME_PATH,
++                                          f->many_names ? "--own=" MANY_NAMES ".*" : NULL,
+                                           NULL);
+   g_assert_no_error (error);
+   g_assert_nonnull (f->proxy);
+@@ -1094,6 +1105,487 @@ test_reply (Fixture *f,
+     }
+ }
+ 
++/* Another connection through the proxy, or NULL if it is closed at once */
++static GDBusConnection *
++open_proxied (Fixture *f)
++{
++  g_autoptr(GError) error = NULL;
++  GDBusConnection *conn;
++
++  conn = g_dbus_connection_new_for_address_sync (f->proxy_address,
++                                                 (G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT
++                                                  | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION),
++                                                 NULL, NULL, &error);
++  if (conn != NULL)
++    g_dbus_connection_set_exit_on_close (conn, FALSE);
++
++  return conn;
++}
++
++static void
++close_proxied (GDBusConnection *conn)
++{
++  g_dbus_connection_close_sync (conn, NULL, NULL);
++  g_object_unref (conn);
++}
++
++/* The name of the error that a call gets, NULL for a normal reply */
++static char *
++call_error (GDBusConnection *conn,
++            const char *destination,
++            const char *interface,
++            const char *member,
++            GVariant *parameters)
++{
++  g_autoptr(GError) error = NULL;
++  g_autoptr(GVariant) reply = NULL;
++
++  reply = g_dbus_connection_call_sync (conn, destination, DBUS_PATH_DBUS, interface, member,
++                                       parameters, NULL, G_DBUS_CALL_FLAGS_NONE, 5000,
++                                       NULL, &error);
++  if (error == NULL)
++    return NULL;
++
++  if (g_dbus_error_is_remote_error (error))
++    return g_dbus_error_get_remote_error (error);
++
++  return g_strdup (error->message);
++}
++
++static char *
++bus_error (GDBusConnection *conn,
++           const char *member,
++           GVariant *parameters)
++{
++  return call_error (conn, DBUS_SERVICE_DBUS, DBUS_INTERFACE_DBUS, member, parameters);
++}
++
++static void
++assert_bus (GDBusConnection *conn,
++            const char *member,
++            GVariant *parameters,
++            const char *expected)
++{
++  g_autofree char *error = bus_error (conn, member, parameters);
++
++  g_assert_cmpstr (error, ==, expected);
++}
++
++/* Send a call and do not wait for what comes back */
++static void
++send_call (GDBusConnection *conn,
++           const char *destination,
++           const char *interface,
++           const char *member,
++           GVariant *parameters,
++           GDBusMessageFlags flags)
++{
++  g_autoptr(GDBusMessage) message = NULL;
++  g_autoptr(GError) error = NULL;
++
++  message = g_dbus_message_new_method_call (destination, "/", interface, member);
++  g_dbus_message_set_flags (message, flags);
++  if (parameters != NULL)
++    g_dbus_message_set_body (message, parameters);
++
++  g_dbus_connection_send_message (conn, message, G_DBUS_SEND_MESSAGE_FLAGS_NONE, NULL, &error);
++  g_assert_no_error (error);
++}
++
++static void
++send_bus (GDBusConnection *conn,
++          const char *member,
++          GVariant *parameters,
++          GDBusMessageFlags flags)
++{
++  send_call (conn, DBUS_SERVICE_DBUS, DBUS_INTERFACE_DBUS, member, parameters, flags);
++}
++
++static GVariant *
++rule (guint i)
++{
++  return g_variant_new_take_string (g_strdup_printf ("type='signal',member='M%u'", i));
++}
++
++static GVariant *
++one_rule (guint i)
++{
++  GVariant *child = rule (i);
++
++  return g_variant_new_tuple (&child, 1);
++}
++
++static void
++test_limit_connections (Fixture *f,
++                        gconstpointer context G_GNUC_UNUSED)
++{
++  GDBusConnection *conns[LIMIT_CONNECTIONS];
++  GDBusConnection *more = NULL;
++  int i;
++
++  fixture_start_proxy (f);
++
++  /* The fixture's own is the first */
++  for (i = 1; i < LIMIT_CONNECTIONS; i++)
++    {
++      conns[i] = open_proxied (f);
++      g_assert_nonnull (conns[i]);
++    }
++
++  g_assert_null (open_proxied (f));
++  g_assert_null (open_proxied (f));
++
++  /* Those that are open go on */
++  assert_bus (conns[1], "GetId", NULL, NULL);
++  assert_bus (f->proxied.conn, "GetId", NULL, NULL);
++
++  close_proxied (conns[1]);
++  for (i = 0; i < 100 && more == NULL; i++)
++    {
++      g_usleep (10000);
++      more = open_proxied (f);
++    }
++  g_assert_nonnull (more);
++  g_assert_null (open_proxied (f));
++
++  close_proxied (more);
++  /* Connections that came and went are no longer counted */
++  for (i = 0; i < 4 * LIMIT_CONNECTIONS; i++)
++    {
++      int j;
++
++      for (j = 0, more = NULL; j < 100 && more == NULL; j++)
++        {
++          more = open_proxied (f);
++          if (more == NULL)
++            g_usleep (10000);
++        }
++      g_assert_nonnull (more);
++      close_proxied (more);
++    }
++  for (i = 2; i < LIMIT_CONNECTIONS; i++)
++    close_proxied (conns[i]);
++}
++
++static void
++send_serial (GDBusConnection *conn,
++             const char *destination,
++             const char *interface,
++             const char *member,
++             GVariant *parameters,
++             guint32 serial)
++{
++  g_autoptr(GDBusMessage) message = NULL;
++  g_autoptr(GError) error = NULL;
++
++  message = g_dbus_message_new_method_call (destination, "/", interface, member);
++  g_dbus_message_set_serial (message, serial);
++  if (parameters != NULL)
++    g_dbus_message_set_body (message, parameters);
++
++  g_dbus_connection_send_message (conn, message, G_DBUS_SEND_MESSAGE_FLAGS_PRESERVE_SERIAL,
++                                  NULL, &error);
++  g_assert_no_error (error);
++}
++
++static void
++test_limit_match_rules (Fixture *f,
++                        gconstpointer context G_GNUC_UNUSED)
++{
++  GDBusConnection *second, *third;
++  guint i;
++
++  fixture_start_proxy (f);
++  second = open_proxied (f);
++  g_assert_nonnull (second);
++
++  /* The fixture added one rule. Half with a reply, half without */
++  for (i = 1; i < 1000; i++)
++    send_bus (f->proxied.conn, "AddMatch", one_rule (i), G_DBUS_MESSAGE_FLAGS_NONE);
++  /* Two connections are read in no order: wait for the first */
++  assert_bus (f->proxied.conn, "GetId", NULL, NULL);
++  for (i = 1000; i < LIMIT_MATCH_RULES; i++)
++    send_bus (second, "AddMatch", one_rule (i), G_DBUS_MESSAGE_FLAGS_NO_REPLY_EXPECTED);
++
++  assert_bus (second, "AddMatch", one_rule (5000), LIMITS_EXCEEDED);
++  assert_bus (f->proxied.conn, "AddMatch", one_rule (5000), LIMITS_EXCEEDED);
++  send_bus (second, "AddMatch", one_rule (5001), G_DBUS_MESSAGE_FLAGS_NO_REPLY_EXPECTED);
++  assert_bus (second, "AddMatch", one_rule (5000), LIMITS_EXCEEDED);
++
++  /* A rule that is not there, or removed by a call the bus refuses, frees nothing */
++  assert_bus (second, "RemoveMatch", one_rule (5001), "org.freedesktop.DBus.Error.MatchRuleNotFound");
++  assert_bus (second, "RemoveMatch",
++              g_variant_new ("(ss)", "type='signal',member='M1000'", "more"),
++              "org.freedesktop.DBus.Error.InvalidArgs");
++  assert_bus (second, "AddMatch", one_rule (5000), LIMITS_EXCEEDED);
++
++  /* One removed, one added */
++  assert_bus (second, "RemoveMatch", one_rule (1000), NULL);
++  assert_bus (second, "AddMatch", one_rule (5000), NULL);
++  assert_bus (second, "AddMatch", one_rule (5002), LIMITS_EXCEEDED);
++  send_bus (second, "RemoveMatch", one_rule (1001), G_DBUS_MESSAGE_FLAGS_NO_REPLY_EXPECTED);
++  assert_bus (second, "AddMatch", one_rule (5002), NULL);
++
++  /* One that the bus refuses is not counted */
++  assert_bus (second, "RemoveMatch", one_rule (5002), NULL);
++  for (i = 0; i < 3; i++)
++    assert_bus (second, "AddMatch", g_variant_new ("(s)", "nonsense"),
++                "org.freedesktop.DBus.Error.MatchRuleInvalid");
++  assert_bus (second, "AddMatch", one_rule (5002), NULL);
++
++  /* Two calls with one serial: the refusal of the first is not of the second */
++  assert_bus (second, "RemoveMatch", one_rule (5002), NULL);
++  assert_bus (second, "RemoveMatch", one_rule (1002), NULL);
++  send_serial (second, DBUS_SERVICE_DBUS, DBUS_INTERFACE_DBUS, "AddMatch",
++               g_variant_new ("(s)", "nonsense"), 100000);
++  send_serial (second, DBUS_SERVICE_DBUS, DBUS_INTERFACE_DBUS, "AddMatch", one_rule (5002), 100000);
++  /* Read the replies before the next rule */
++  assert_bus (second, "GetId", NULL, NULL);
++  assert_bus (second, "AddMatch", one_rule (5003), NULL);
++  /* What is counted is the rule that the bus has */
++  assert_bus (second, "RemoveMatch", g_variant_new ("(s)", "nonsense"),
++              "org.freedesktop.DBus.Error.MatchRuleInvalid");
++  assert_bus (second, "AddMatch", one_rule (5004), LIMITS_EXCEEDED);
++  assert_bus (second, "RemoveMatch", one_rule (5002), NULL);
++  assert_bus (second, "AddMatch", one_rule (5004), NULL);
++
++  /* A connection that closes takes its rules with it */
++  close_proxied (second);
++  third = open_proxied (f);
++  g_assert_nonnull (third);
++  g_usleep (100000);
++  for (i = 0; i < LIMIT_MATCH_RULES - 1000; i++)
++    send_bus (third, "AddMatch", one_rule (i), G_DBUS_MESSAGE_FLAGS_NONE);
++  assert_bus (third, "AddMatch", one_rule (5000), LIMITS_EXCEEDED);
++  close_proxied (third);
++}
++
++#define QUEUE_NOT 4
++#define REPLACEABLE 1
++
++static GVariant *
++request (const char *name,
++         guint32 flags)
++{
++  return g_variant_new ("(su)", name, flags);
++}
++
++static GVariant *
++numbered_name (guint i,
++               guint32 flags)
++{
++  g_autofree char *name = g_strdup_printf (MANY_NAMES ".N%u", i);
++
++  return request (name, flags);
++}
++
++static void
++test_limit_names (Fixture *f,
++                  gconstpointer context G_GNUC_UNUSED)
++{
++  Connection other = { NULL };
++  GDBusConnection *second, *third;
++  g_autofree char *error = NULL;
++  guint i;
++
++  f->many_names = TRUE;
++  fixture_start_proxy (f);
++  second = open_proxied (f);
++  g_assert_nonnull (second);
++
++  /* Held by a program outside the sandbox, which lets nobody take it */
++  fixture_connect (f, &other, MANY_NAMES ".Taken");
++  assert_bus (other.conn, "ReleaseName", g_variant_new ("(s)", MANY_NAMES ".Taken"), NULL);
++  assert_bus (other.conn, "RequestName", request (MANY_NAMES ".Taken", QUEUE_NOT), NULL);
++
++  /* N0 can be taken over and then is gone, N1 can be taken over and then waits */
++  assert_bus (f->proxied.conn, "RequestName", numbered_name (0, REPLACEABLE | QUEUE_NOT), NULL);
++  assert_bus (f->proxied.conn, "RequestName", numbered_name (1, REPLACEABLE), NULL);
++  for (i = 2; i < LIMIT_NAMES - 1; i++)
++    assert_bus (second, "RequestName", numbered_name (i, QUEUE_NOT), NULL);
++
++  /* Refused by the bus, or not given: not counted */
++  assert_bus (second, "RequestName", request (MANY_NAMES ".Taken", QUEUE_NOT), NULL);
++  send_bus (second, "RequestName", request (MANY_NAMES "..bad", QUEUE_NOT),
++            G_DBUS_MESSAGE_FLAGS_NO_REPLY_EXPECTED);
++  g_clear_pointer (&error, g_free);
++  error = bus_error (second, "RequestName", request (MANY_NAMES "..bad", QUEUE_NOT));
++  g_assert_cmpstr (error, ==, "org.freedesktop.DBus.Error.InvalidArgs");
++
++  assert_bus (second, "RequestName", numbered_name (100, QUEUE_NOT), NULL);
++  assert_bus (second, "RequestName", numbered_name (101, QUEUE_NOT), LIMITS_EXCEEDED);
++  assert_bus (f->proxied.conn, "RequestName", numbered_name (101, QUEUE_NOT), LIMITS_EXCEEDED);
++  /* One that the connection holds can be asked for again */
++  assert_bus (second, "RequestName", numbered_name (100, QUEUE_NOT), NULL);
++
++  /* Released */
++  assert_bus (second, "ReleaseName", g_variant_new ("(s)", MANY_NAMES ".N100"), NULL);
++  assert_bus (second, "RequestName", numbered_name (101, QUEUE_NOT), NULL);
++  assert_bus (second, "RequestName", numbered_name (102, QUEUE_NOT), LIMITS_EXCEEDED);
++
++  /* Lost */
++  assert_bus (other.conn, "RequestName", numbered_name (0, 2 | QUEUE_NOT), NULL);
++  assert_bus (f->proxied.conn, "GetId", NULL, NULL);
++  assert_bus (second, "RequestName", numbered_name (102, QUEUE_NOT), NULL);
++  assert_bus (second, "RequestName", numbered_name (103, QUEUE_NOT), LIMITS_EXCEEDED);
++
++  /* Taken over, but still waiting for it */
++  assert_bus (other.conn, "RequestName", numbered_name (1, 2 | QUEUE_NOT), NULL);
++  assert_bus (f->proxied.conn, "GetId", NULL, NULL);
++  assert_bus (second, "RequestName", numbered_name (103, QUEUE_NOT), LIMITS_EXCEEDED);
++
++  /* A release and a new request in one go: the news of the loss is old */
++  send_bus (second, "ReleaseName", g_variant_new ("(s)", MANY_NAMES ".N102"), G_DBUS_MESSAGE_FLAGS_NONE);
++  assert_bus (second, "RequestName", numbered_name (102, QUEUE_NOT), NULL);
++  assert_bus (second, "RequestName", numbered_name (103, QUEUE_NOT), LIMITS_EXCEEDED);
++
++  /* A connection that closes */
++  close_proxied (second);
++  third = open_proxied (f);
++  g_assert_nonnull (third);
++  g_usleep (100000);
++  for (i = 200; i < 200 + LIMIT_NAMES - 1; i++)
++    assert_bus (third, "RequestName", numbered_name (i, QUEUE_NOT), NULL);
++  assert_bus (third, "RequestName", numbered_name (300, QUEUE_NOT), LIMITS_EXCEEDED);
++
++  close_proxied (third);
++  connection_clear (&other);
++}
++
++static GDBusMessage *
++keep_calls_cb (GDBusConnection *conn,
++               GDBusMessage *message,
++               gboolean incoming,
++               void *user_data)
++{
++  if (incoming && g_dbus_message_get_message_type (message) == G_DBUS_MESSAGE_TYPE_METHOD_CALL)
++    {
++      g_async_queue_push (user_data, message);
++      return NULL;
++    }
++
++  return message;
++}
++
++/* A service that keeps every call and answers when the test says so */
++static void
++open_silent (Fixture *f,
++             Connection *silent,
++             GAsyncQueue *calls)
++{
++  fixture_connect (f, silent, SILENT_NAME);
++  g_dbus_connection_remove_filter (silent->conn, silent->filter);
++  silent->filter = g_dbus_connection_add_filter (silent->conn, keep_calls_cb, calls, NULL);
++}
++
++static void
++send_silent (GDBusConnection *conn,
++             guint n)
++{
++  guint i;
++
++  for (i = 0; i < n; i++)
++    send_call (conn, SILENT_NAME, EXAMPLE_IFACE, EXAMPLE_METHOD, NULL, G_DBUS_MESSAGE_FLAGS_NONE);
++}
++
++/* The error of one more call, which nobody refuses but a limit */
++static char *
++one_more_error (GDBusConnection *conn)
++{
++  return bus_error (conn, "GetId", NULL);
++}
++
++#define assert_calls(conn, expected)                      \
++  G_STMT_START {                                           \
++    g_autofree char *calls_error = one_more_error (conn);  \
++    g_assert_cmpstr (calls_error, ==, expected);           \
++  } G_STMT_END
++
++static void
++test_limit_pending_calls (Fixture *f,
++                          gconstpointer context G_GNUC_UNUSED)
++{
++  g_autoptr(GAsyncQueue) calls = g_async_queue_new_full (g_object_unref);
++  Connection silent = { NULL };
++  GDBusConnection *second, *third;
++  g_autoptr(GDBusMessage) call = NULL;
++  g_autoptr(GDBusMessage) reply = NULL;
++  g_autoptr(GError) error = NULL;
++  guint i;
++
++  f->many_names = TRUE;
++  fixture_start_proxy (f);
++  open_silent (f, &silent, calls);
++  second = open_proxied (f);
++  g_assert_nonnull (second);
++
++  /* One that the bus refuses, and those that want no reply, are not counted */
++  for (i = 0; i < 3; i++)
++    {
++      g_autofree char *refused = call_error (second, MANY_NAMES ".Nobody", EXAMPLE_IFACE, EXAMPLE_METHOD, NULL);
++
++      g_assert_cmpstr (refused, ==, "org.freedesktop.DBus.Error.ServiceUnknown");
++    }
++  for (i = 0; i < 3; i++)
++    send_call (second, SILENT_NAME, EXAMPLE_IFACE, EXAMPLE_METHOD, NULL,
++               G_DBUS_MESSAGE_FLAGS_NO_REPLY_EXPECTED);
++
++  send_silent (f->proxied.conn, 1000);
++  /* Two connections are read in no order: wait for the first */
++  assert_calls (f->proxied.conn, NULL);
++  send_serial (second, SILENT_NAME, EXAMPLE_IFACE, EXAMPLE_METHOD, NULL, 100000);
++  send_silent (second, LIMIT_PENDING_CALLS - 1000 - 2);
++  assert_calls (second, NULL);
++  send_silent (second, 1);
++
++  assert_calls (second, LIMITS_EXCEEDED);
++  assert_calls (f->proxied.conn, LIMITS_EXCEEDED);
++
++  /* A refusal is no reply to a call that waits under the same serial */
++  send_serial (second, SILENT_NAME, EXAMPLE_IFACE, EXAMPLE_METHOD, NULL, 100000);
++  assert_calls (second, LIMITS_EXCEEDED);
++  assert_calls (second, LIMITS_EXCEEDED);
++
++  /* A reply comes */
++  do
++    {
++      g_clear_object (&call);
++      call = g_async_queue_timeout_pop (calls, 5 * G_USEC_PER_SEC);
++      g_assert_nonnull (call);
++    }
++  while (g_dbus_message_get_flags (call) & G_DBUS_MESSAGE_FLAGS_NO_REPLY_EXPECTED);
++  reply = g_dbus_message_new_method_reply (call);
++  g_dbus_connection_send_message (silent.conn, reply, G_DBUS_SEND_MESSAGE_FLAGS_NONE, NULL, &error);
++  g_assert_no_error (error);
++  g_dbus_connection_flush_sync (silent.conn, NULL, &error);
++  g_assert_no_error (error);
++  g_usleep (100000);
++  assert_calls (second, NULL);
++  send_silent (second, 1);
++  assert_calls (second, LIMITS_EXCEEDED);
++
++  /* The service goes: the bus answers all of them */
++  connection_clear (&silent);
++  g_usleep (200000);
++  assert_calls (second, NULL);
++
++  /* The caller goes */
++  open_silent (f, &silent, calls);
++  send_silent (second, LIMIT_PENDING_CALLS);
++  assert_calls (second, LIMITS_EXCEEDED);
++  assert_calls (f->proxied.conn, LIMITS_EXCEEDED);
++  close_proxied (second);
++  third = open_proxied (f);
++  g_assert_nonnull (third);
++  g_usleep (100000);
++  assert_calls (third, NULL);
++  send_silent (third, LIMIT_PENDING_CALLS);
++  assert_calls (third, LIMITS_EXCEEDED);
++
++  close_proxied (third);
++  connection_clear (&silent);
++}
++
+ static void
+ teardown (Fixture *f,
+           gconstpointer context G_GNUC_UNUSED)
+@@ -1167,5 +1659,10 @@ main (int argc,
+   g_test_add ("/receive", Fixture, NULL, setup, test_receive, teardown);
+   g_test_add ("/reply", Fixture, NULL, setup, test_reply, teardown);
+ 
++  g_test_add ("/limit/connections", Fixture, NULL, setup, test_limit_connections, teardown);
++  g_test_add ("/limit/match-rules", Fixture, NULL, setup, test_limit_match_rules, teardown);
++  g_test_add ("/limit/names", Fixture, NULL, setup, test_limit_names, teardown);
++  g_test_add ("/limit/pending-calls", Fixture, NULL, setup, test_limit_pending_calls, teardown);
++
+   return g_test_run ();
+ }

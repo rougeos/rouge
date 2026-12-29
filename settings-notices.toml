@@ -343,6 +343,15 @@ elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
 decision = "D423"
 
 [[notice]]
+name = "xdg-dbus-proxy, with our patch"
+license = "LGPL-2.1-or-later"
+used = "what stands between a sandboxed app and the message buses"
+keeper = "os"
+text = ["os/patches/xdg-dbus-proxy/NOTICE", "os/patches/xdg-dbus-proxy/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/xdg-dbus-proxy on the image"
+decision = "D423"
+
+[[notice]]
 name = "xdg-desktop-portal, with our patch"
 license = "LGPL-2.1-or-later"
 used = "what apps in a sandbox may ask of the desktop"

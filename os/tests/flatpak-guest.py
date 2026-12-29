@@ -3198,6 +3198,23 @@ def message_size(user):
     return res
 
 
+def app_limits(user):
+    """F34: what bus-app-limits-guest.py got through two apps' proxies, and
+    the journal's lines about it."""
+    for name in ("bus-limits-guest.py", "bus-app-limits-guest.py"):
+        shutil.copyfile(f"/run/ag/{name}", f"{WORK}/{name}")
+        os.chmod(f"{WORK}/{name}", 0o644)
+    second = "org.rouge.Test.Ask.None"
+    res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {second}", timeout=900)}
+    since = sh("date '+%Y-%m-%d %H:%M:%S'")[1]
+    res["said"] = as_user(user, f"python3 -I {WORK}/bus-app-limits-guest.py", timeout=240)
+    sh("journalctl --sync")
+    res["journal"] = [l for l in sh(f"journalctl -q -o cat --since '{since}'")[1].splitlines()
+                      if "reached its limit" in l]
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive {second}")
+    return res
+
+
 def run(user):
     res = {}
     home = f"/home/{user}"
@@ -3442,6 +3459,7 @@ def main():
     shutil.copyfile("/run/ag/bus-limits-guest.py", f"{WORK}/bus-limits-guest.py")
     os.chmod(f"{WORK}/bus-limits-guest.py", 0o644)
     step("bus_limits", lambda: as_user(user, f"python3 -I {WORK}/bus-limits-guest.py", timeout=240))
+    step("app_limits", lambda: app_limits(user))
     step("aside", lambda: aside(user))
     # Signs the user out and in again.
     step("environments", lambda: environments(user, pw))
