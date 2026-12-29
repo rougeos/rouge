@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T07:15Z
+updated: 2026-12-29T07:22Z
 blocked: T662: the common way in which the desktop asks an app to quit. T1148 is settled: D541 has both scopes.
 parent: T506
 ---
@@ -49,3 +49,4 @@ Example. Two copies are running. The person picks a target, then one copy exits 
   - Not tried on a real system: the service manager's ids on control groups. For the coordinator to review and land.
 - 2026-12-29T07:15Z assigned: kit-coordinator
 - 2026-12-29T07:15Z Joined into the 70th build, with the Task Manager's own buttons (T2544). The code was read; its quick checks are green on the joined tree. The whole runs follow.
+- 2026-12-29T07:22Z The joined tree of the 70th build compiles with it, and the unit tests of the compositor (716) and the portal (105) pass. The interface's written list has to be written again after the merge; that job runs.

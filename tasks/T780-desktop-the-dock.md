@@ -1,12 +1,11 @@
 ---
 id: T780
 title: Desktop: the dock
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T01:06Z
-blocked: On main. What is left is a look at the dock on an installed image; the coordinator does it with the next image on the test computer.
+updated: 2026-12-29T07:37Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -180,7 +179,7 @@ Lean: 1
 ## Done when
 
 - [x] A design round with the owner from the prototype: size, material, what a press and a second press do, the mark of a running app, whether it hides, where a minimized window goes
-- [ ] Built as a piece of the shell on our own compositor, with the space it reserves declared, seen in the image
+- [x] Built as a piece of the shell on our own compositor, with the space it reserves declared, seen in the image
 - [x] A window can be minimized to it and brought back; the frame's minimize button is live
 - [x] Which app has which windows comes from the compositor's list, given to the shell only
 
@@ -537,3 +536,9 @@ Lean: 1
 - 2026-12-29T01:03Z "Remove from Dock" is on a branch of its own from today's main: kit/t780-remove-line, 16556885f4, green on aarch64 (gh-52418865969).
   - It lands with Files' line for putting a folder back (T2417), after the owner has seen the words.
 - 2026-12-29T01:06Z The two faults put back for "Remove from Dock" were both seen red, in the folders' part and in the kept folders' (gh-52420538691).
+- 2026-12-29T07:36Z checked: Built as a piece of the shell on our own compositor, with the space it reserves declared, seen in the image
+- 2026-12-29T07:37Z done
+
+## Result
+
+The dock is in the desktop and was looked at on the test computer: running apps are marked, a minimized window becomes a small picture with its app's icon and comes back at a press, and a window that fills the screen stops above the dock.

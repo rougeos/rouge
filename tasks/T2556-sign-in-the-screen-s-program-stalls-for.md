@@ -2,10 +2,10 @@
 id: T2556
 title: Sign-in: the screen's program can stall after fast typing
 status: in-progress
-owner: kit-coordinator
+owner: t2556-state-drawn
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:15Z
+updated: 2026-12-29T07:35Z
 ---
 
 ## Goal
@@ -33,3 +33,16 @@ What is not known: whether the typing or the moving wallpaper is the cause, and 
 - 2026-12-29T07:15Z A watcher is ready for the test computer: it reads what each thread of the program waits in around the moment the desktop says that it does not answer.
   - It is to be run in three cases: fast typing after a while, fast typing at once, and typing at a person's pace after a while.
 - 2026-12-29T07:15Z started
+- 2026-12-29T07:19Z The first reading says that it is not the typing: it came again with nobody at the computer, as the screen was about to go dark.
+  - The program goes on drawing the moving wallpaper all the while. Only the new state that it was told never counts as drawn.
+  - Next: a log of what the program and the desktop say to each other around a stall, and a reading of the way from a state to its picture.
+- 2026-12-29T07:19Z assigned: t2556-reader
+- 2026-12-29T07:21Z assigned: t2556-state-drawn
+- 2026-12-29T07:21Z Read in the code: a new state counts as drawn only when its picture was handed over. While the wallpaper moves the program is often waiting for the desktop's word to draw again; a state that comes just then is answered "not handed over", and the program never asks a second time.
+  - This holds only where the card's driver shows pictures strictly one after another, which hosted machines do not do by themselves. It is tried there next, with that way forced.
+  - The repair is in the renderer: such a state waits for the desktop's word, and is given up only when the word is overdue.
+- 2026-12-29T07:22Z started
+- 2026-12-29T07:25Z Wrote a check (lock-drawn) that types at uneven moments while the background moves, and the repair in our renderer fork (branch t2556-late-callback). The check's first run, without the repair, is under way on a hosted machine.
+- 2026-12-29T07:35Z The cause is seen on the test computer itself. The program drew the new state and asked whether its picture had been handed over; the answer was no, because an earlier picture was still under way, and it never asked again. The picture was on its way in the same moment.
+  - Tried there: with the program asking again a moment later, every state counted as drawn and it did not stall any more.
+  - So the repair is not in the renderer but in the one function that asks, which the app switcher and the list of words use too. They could miss a picture in the same way.

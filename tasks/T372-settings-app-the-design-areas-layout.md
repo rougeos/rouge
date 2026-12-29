@@ -5,7 +5,8 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-29T07:16Z
+updated: 2026-12-29T07:19Z
+waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Appearance; Settings: Wallpaper; Settings: Agents; Settings: Agents, Access and Work; Settings: Screen A, one page; Settings: Screen B, a tab for each screen; Settings: Screen C, a list of screens; Settings: Screen B and C, one of three screens; Settings: names for System & Updates (compare); Settings: the languages you type in (compare); Settings: no shortcuts, or a marked link (compare)
 priority: high
 ---
@@ -164,6 +165,7 @@ Lean: 1
   - Rows: a pressed one hides the lines beside it, and digits are of equal width only where numbers stand under each other. Both are changes to the library, so every app gets them once this lands.
   - Not tried by me: dragging in a real window. I only have pictures of it. If a screen does not follow the pointer or lands oddly, tell me.
 - 2026-12-29T07:15Z owner: Can you put the variants in a radio control or in multiple lines of tabs or something. Using the dropdown is annoying to quickly go back and forth.
+- 2026-12-29T07:19Z agent, iteration 10: The pages are now tabs above the design, on several lines and always seen, so one press goes to any of them. The three questions above still wait for your answer.
 
 ## Done when
 

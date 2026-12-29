@@ -2,10 +2,10 @@
 id: T2485
 title: Keyboard: more than one layout, and the way from one to the next
 status: in-progress
-owner: t2485-shortcuts
+owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T07:12Z
+updated: 2026-12-29T07:42Z
 parent: T1797
 ---
 
@@ -20,7 +20,7 @@ The key that goes to the next one, the menu bar's item and the list in the accou
 - [x] A person with two or more layouts in the list goes from one to the next with the key and with the bar's item that typing methods have, and every app follows
 - [x] Layouts and typing methods stand in one list, in the person's order
 - [x] A password at the locked screen is typed in the account's own layout until the person changes it there, and the screen says which one is on
-- [ ] Shortcuts stay where they are, by the letter or by the key's place, whichever layout is on
+- [x] Shortcuts stay where they are, by the letter or by the key's place, whichever layout is on
 - [x] What it costs an app of another maker, seen in one of each toolkit
 
 ## Log
@@ -92,3 +92,12 @@ The key that goes to the next one, the menu bar's item and the list in the accou
 - 2026-12-29T07:08Z assigned: t2485-shortcuts
 - 2026-12-29T07:08Z The open line is in work: shortcuts pressed after a switch between two layouts of one list.
 - 2026-12-29T07:12Z Shortcuts after a switch: a new step layout_shortcuts (US, French, Russian), and translate_sync after a new keymap, so that another maker's app with Command held stays told Control (kit/t2485-shortcuts f99878feb4). Runs under way: gh-52470682517 (arm64, with faults), gh-52470695837 (x86_64).
+- 2026-12-29T07:40Z Shortcuts after a switch hold, with one repair (kit/t2485-shortcuts d90198048c): another maker's app with Command held was told Command after a switch by the bar, until its next key.
+  - Green on arm64 and x86_64: step layout_shortcuts 22/0, layouts, switching, lock_layouts, command_for_others and switcher 200/0 (gh-52472373294, gh-52472413901).
+  - Faults seen red: the layout of before used for shortcuts (8 lines), the repair taken out (1 line). Clippy clean.
+  - Unit tests 710 pass, 1 fails: way::tests::sent_elsewhere_it_goes_on_as_it_was, which fails the same on kit/joint-70 (gh-52474398846).
+- 2026-12-29T07:42Z Shortcuts after a switch of the layout are checked with US, French and Russian, on both processors (222 checks each): they stay by the letter, and by the key's place where the layout has no such letter.
+  - One case was wrong and is repaired: a switch made with the pointer while Command was held told an app of another maker Command instead of Control until its next key.
+  - Not tried with real apps of other makers: the test program shows what is sent to them.
+- 2026-12-29T07:42Z checked: Shortcuts stay where they are, by the letter or by the key's place, whichever layout is on
+- 2026-12-29T07:42Z assigned: kit-coordinator

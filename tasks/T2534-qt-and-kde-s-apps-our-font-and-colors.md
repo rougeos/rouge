@@ -2,10 +2,10 @@
 id: T2534
 title: Qt and KDE's apps: our font and colors, from a file of ours
 status: in-progress
-owner: kit-coordinator
+owner: t2534-kde-names
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:53Z
+updated: 2026-12-29T07:40Z
 parent: T482
 ---
 
@@ -49,3 +49,10 @@ Known limit: Dolphin turns only in part until it is opened again. The cause is n
   - No difference seen: KClock, Telegram, calibre, Viber, gedit. Zoom and Obsidian opened no window either way, so no Electron result.
 - 2026-12-29T06:53Z Measured what an app of KDE's sees when our file is missing: its calculator is unreadable in dark. With the file it is right, and apps with a Qt of their own start as before.
   - So the three settings for apps are held back from the base's next image. A second file in the image, for when the person's is missing, is being measured.
+- 2026-12-29T07:26Z Fallback kdeglobals in the image: none of the three tried makes a missing file readable in dark (KCalc buttons 2.2:1 with our light file whole, menu 1.2:1 without it). The portal's KDE answers give dark grounds while the words come from the file or KDE's light default.
+  - An experiment with a portal that never answers KDE names: missing file readable in light and dark with no fallback (runs gh-52468379892, gh-52470873841).
+  - Repair on kit/t2534-fallback d2f3031579: GTK's off no longer removes Qt's file (unit tests 13 passed, clippy, style.py all passed).
+- 2026-12-29T07:40Z No fixed file in the image can stand in for a missing one: it cannot follow light and dark, so an app's words and its background came from different looks.
+  - What does work, tried on hosted machines: when the desktop does not answer KDE's own names, a missing file is readable in light and in dark.
+  - Next: the desktop answers those names only while the account has our file of colors. Turning the text size for GTK apps off no longer removes that file; this is joined into the 70th build.
+- 2026-12-29T07:40Z assigned: t2534-kde-names

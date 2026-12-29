@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:36Z
+updated: 2026-12-29T07:42Z
 ---
 
 ## Goal
@@ -39,3 +39,6 @@ Two deliverables:
 - 2026-12-29T06:32Z Menu deliverable handed in at d03b621ee0. All checks green on x86_64 and arm64; pictures from gh-52464547059. The Flatpak format deliverable is another agent's.
 - 2026-12-29T06:36Z The menu under every app's name is joined into kit/joint-70 with its checks green on both processors: Hide, Hide Others, Show All and Quit. Hiding takes the windows off the screen and the dock keeps the app's icon alone.
 - 2026-12-29T06:36Z assigned: kit-coordinator
+- 2026-12-29T07:38Z The early framework run of the 70th build shows a fault of this piece: walking along the bar with the arrow keys, the app's own menu does not open, because it finds nothing to stand at. It is repaired before the build lands.
+- 2026-12-29T07:39Z t2537-walk: started on the three reds of framework run 52468829774, branch kit/t2537-walk from be59a1056f.
+- 2026-12-29T07:42Z t2537-walk: cause of the walk's red: with a window in front the app's own menu is now the stop after the system menu, and bar-walk and wifi-question-stays did not know it. Checks, the menus crate's tests and the canvas entry's height repaired on kit/t2537-walk (065b3f0818). Hosted jobs gh-52474959304 (arm64), gh-52474980955 (x86_64), gh-52475000312 (fault, cargo test, tsc, pictures) started.

@@ -1,11 +1,11 @@
 ---
 id: T1046
 title: Shell and apps: the first opening after an update or in a new account does not wait for drawing programs
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T06:30Z
+updated: 2026-12-29T07:42Z
 ---
 
 ## Goal
@@ -30,7 +30,7 @@ This waits for T808's step 5. A real graphics card compiles its own programs, an
 
 ## Done when
 
-- [ ] The first and a later opening of the launcher and of the lock screen are read on the test PC's graphics card, with the kept programs removed first; if the difference is not noticed there, the task ends here
+- [x] The first and a later opening of the launcher and of the lock screen are read on the test PC's graphics card, with the kept programs removed first; if the difference is not noticed there, the task ends here
 - [ ] The two folders are seen on the image, with what an update of the driver and one of the renderer do to them
 - [ ] What is compiled ahead, when and at what cost is written down and accepted: at the sign-in, after an update, or with the image
 - [ ] After it, the first opening in a new account and after an update takes no longer than a later one, by a check that removes the kept programs first
@@ -101,3 +101,9 @@ This waits for T808's step 5. A real graphics card compiles its own programs, an
 - 2026-12-29T05:30Z The command for the test PC reads every row now, or says why not: green on both processors (gh-52454466924, gh-52455653555). It is in the desktop's 70th build and waits for the test PC.
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-29T07:42Z checked: The first and a later opening of the launcher and of the lock screen are read on the test PC's graphics card, with the kept programs removed first; if the difference is not noticed there, the task ends here
+- 2026-12-29T07:42Z done
+
+## Result
+
+It ends at its first item. On the test computer's graphics card the launcher, the system menu, the Control Center and a first window open as fast with nothing kept as with everything kept, so nothing is compiled ahead. Only the desktop's own start is longer the very first time, which a person sees once. The slow first openings are those of machines that draw in software.
