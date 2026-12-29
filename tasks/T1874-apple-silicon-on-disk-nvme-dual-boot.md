@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-28T21:12Z
+updated: 2026-12-29T08:30Z
 ---
 
 ## Goal
@@ -64,3 +64,4 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
 - 2026-12-28T05:43Z Owner answered T2074 (D449 on main): dedicated image names per hardware kind, with ghcr.io/rougeos/rouge-apple-dev first (tags latest and plain version). os-coordinator (#14939) is wiring it into the seventeenth joint branch (including lines 202/249 of hardware/apple/docs/dual-boot-nvme.md) and will publish the first signed rouge-apple-dev image (T1877) right after.
 - 2026-12-28T16:09Z First signed public Apple Silicon development image published (os-coordinator #16376, run 52310679686, T1877): ghcr.io/rougeos/rouge-apple-dev:latest = 1.20261228.7974 (digest sha256:d665a73d0087..., firmware check passed across 2004 files, self-boot verified, follows its own name). Requested second publication after the twentieth joint branch (carrying rev8) so morning M1 NVMe install can immediately verify live rouge-update and rouge-update back (T1877 item 3).
 - 2026-12-28T21:12Z Second signed Apple Silicon development image published (os-coordinator #17227, run 52366575987, main c679471ad): ghcr.io/rougeos/rouge-apple-dev:1.20261228.8253 (rouge-apple-7.4.0-rev8, desktop 64 with sign-in screen, dock, launcher, Settings, Bluetooth menu, T1796 Mac Command key, T2252 Bluetooth service, rouge-audio-dsp idle fix). Both 1.20261228.7974 and 1.20261228.8253 are live for NVMe install + live rouge-update/rollback verification.
+- 2026-12-29T08:30Z Completed macOS preparation on the M1 laptop: shrank the macOS APFS container cleanly to free 185.0 GB of contiguous space for Rouge and captured the light sensor's factory data locally (T601/T474). Awaiting reboot into the boot stub proxy to create the three Rouge GPT partitions, seed the 1.20261228.7974 Stage-2 bundle, run rouge-install, and prepare the configured Stage-1 boot object.
