@@ -60,6 +60,14 @@ type Note (code: string, names: [string]string, sentence: string)
 #     emptied: no keys are written (protection not_offered). The factory keys
 #     are restored in the firmware's settings, then the platform key alone is
 #     deleted.
+# Why the keys were not written (Watch.protection_note). Said at the end of an
+# installation, so with no advice: nothing in the installed system writes them
+# later.
+#   windows_would_not_start (): Windows would not start with Secure Boot under
+#     the keys this computer holds, so none were changed.
+#   windows_keys_missing (): this computer lacks a key that Windows needs for
+#     later security updates, so no keys were changed.
+#   not_written (): the keys were not written, for a reason that is in the log.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where
@@ -218,7 +226,16 @@ method Watch() -> (
   start_windows: bool,
   # installed, where the plan had protect: whether the keys are in. A failure
   # leaves the installation good. Else null.
-  protection: ?(protected, failed)
+  protection: ?(protected, failed),
+  # Why protection is failed; null in every other case. Nothing was written
+  # that keeps a system from starting, and the installation is good. Codes,
+  # and more may come: treat one that is not known as not_written.
+  #   windows_would_not_start (): Windows would not start with Secure Boot
+  #     under the keys this computer holds, so none were changed.
+  #   windows_keys_missing (): this computer lacks a key that Windows needs for
+  #     later security updates, so no keys were changed.
+  #   not_written (): the keys were not written, for a reason that is in the log.
+  protection_note: ?Note
 )
 
 # Refused while an installation runs.

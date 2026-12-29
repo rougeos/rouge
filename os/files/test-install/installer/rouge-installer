@@ -244,6 +244,20 @@ def ending(asked, found):
                                            or found["state"] in ("protected", "older_on", "after_restart"))
     return "protected" if done else "failed"
 
+
+def ending_note(asked, found):
+    """Why the keys are not in, where ending says failed; else None."""
+    if ending(asked, found) != "failed":
+        return None
+    why = found and found["why"]
+    if why == "other_would_not_start":
+        return note("windows_would_not_start", "Windows would not start with Secure Boot under the keys this computer "
+                    "holds, so none were changed.")
+    if why == "kek_gone":
+        return note("windows_keys_missing", "This computer lacks a key that Windows needs for later security updates, "
+                    "so no keys were changed.")
+    return note("not_written", "The start-up keys were not written.")
+
 def computer(windows=()):
     """windows: the states of the drives here that Windows encrypted."""
     uefi = os.path.isdir(EFI_DIR)
@@ -415,7 +429,7 @@ def whole(diskseq):
 # -- the service's state ------------------------------------------------------
 
 IDLE = {"state": "idle", "plan": None, "step": None, "percent": None, "note": None, "disk_untouched": True,
-        "start_windows": False, "protection": None}
+        "start_windows": False, "protection": None, "protection_note": None}
 
 
 class Service:
@@ -615,7 +629,7 @@ class Service:
                 self.following, self.began, self.start_windows = following, False, start_windows
                 self.runs += 1
                 self.set(state="running", plan=sent, step="checking", percent=self.percent, note=None, disk_untouched=True,
-                         protection=None)
+                         protection=None, protection_note=None)
         return {}
 
     def stop(self):
@@ -696,7 +710,8 @@ class Service:
         elif not result["failed"]:
             pick = note("start_menu", ri.PICK_IT) if result.get("start_entry") == "not_added" else None
             self.set(state="installed", step=None, note=pick, disk_untouched=False,
-                     protection=ending(job["protect"], result.get("protection")))
+                     protection=ending(job["protect"], result.get("protection")),
+                     protection_note=ending_note(job["protect"], result.get("protection")))
         elif result.get("code") in ri.TOLD:
             if result["code"] == "source":
                 # No other disk is erased for it.

@@ -424,14 +424,14 @@ Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) sta
 
 **The installer keeps what the firmware holds** (`--keep-held`, task T2625), also on a computer with no other system: ours are appended to db and KEK, no list is written anew, and everything held before is read back before the platform key goes in. So Windows and option ROMs go on starting where the person deleted the platform key alone. Only the platform key is replaced.
 
-The installer's service asks for this by itself where it can (`Computer.protection`; `InstallPlan.protection` and `protect` once a disk is chosen; `Watch.protection` at the end). The screens do not yet have words for all of it.
+The installer's service asks for this by itself where it can (`Computer.protection`; `InstallPlan.protection` and `protect` once a disk is chosen; `Watch.protection` at the end). Where it failed, `Watch.protection_note` says why in a code the screens can word: `windows_would_not_start` (`other_would_not_start` below), `windows_keys_missing`, or `not_written` for every other reason. These are said at the end of an installation and give no advice: nothing in the installed system writes our keys later, and with the factory keys restored and Secure Boot on our system would not start. The screens do not yet have words for all of it.
 
 | What stays on the computer | Keys |
 | --- | --- |
 | nothing, or files | written |
 | Windows, on another disk that stays | written beside its own |
 | Windows, by `rouge-install --into-boot --protect` with Windows' boot manager on the start-up partition | written beside its own |
-| Windows, with db emptied of all but ours | nothing written (`keys_gone`): the person restores the factory keys and deletes the platform key alone |
+| Windows, with db emptied of all but ours | nothing written (`keys_gone`). The plan says so before the installation: a person who then restores the factory keys and deletes the platform key alone gets ours written by it |
 | Windows whose boot manager db and dbx would not let start, or that cannot be read | nothing written (below) |
 | Linux, LVM, encrypted or unreadable disks; other given partitions | not offered |
 

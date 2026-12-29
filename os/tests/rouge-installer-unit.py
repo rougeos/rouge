@@ -500,7 +500,9 @@ check("keys: a system that came since the plan: the run writes none, and Watch's
       r == {"parameters": {}} and job["protect"] is False and (said["protection"], said["protect"]) == ("not_offered", False),
       (r, job["protect"], said))
 go("ok")
-to_end(w)
+last = to_end(w)[-1]
+check("keys, at the end of a run that wrote none by its plan: nothing is said, and no reason",
+      (last["protection"], last["protection_note"]) == (None, None), last)
 del disks["sdc"]
 for f in ("go", "job"):
     if os.path.exists(f"{tmp}/{f}"):
@@ -517,7 +519,9 @@ reply(w)
 check("keys: Windows that came since the plan: written, beside its keys",
       r == {"parameters": {}} and job["protect"] is True and job["beside"] is True, (r, job))
 go("ok")
-to_end(w)
+last = to_end(w)[-1]
+check("keys, at the end of a run that was to write them and says nothing of them: failed, not_written",
+      (last["protection"], (last["protection_note"] or {}).get("code")) == ("failed", "not_written"), last)
 del disks["sdc"]
 kept_here, s.system_for_here = s.system_for_here, lambda: ("nvidia", "ghcr.io/x/n:z")
 got = keys_of(call(address, "Plan", {"disk": 7}))
@@ -545,6 +549,22 @@ for what, asked, told, want in (
         ("a write that failed", True, found(why="read_back", wrote=["db"]), "failed"),
         ("a run that said nothing of them", True, None, "failed")):
     check(f"keys, at the end: {what}", s.ending(asked, told) == want, s.ending(asked, told))
+
+# Why, where it failed: the two that a person can do something about, and one
+# for every other reason, known or not.
+for what, asked, told, want in (
+        ("not asked for", False, found("setup", "other_would_not_start"), None),
+        ("protected", True, found("ours_off", wrote=["db", "KEK", "PK"]), None),
+        ("Windows would not start", True, found(why="other_would_not_start"), "windows_would_not_start"),
+        ("the keys for Windows's updates were emptied", True, found(why="kek_gone"), "windows_keys_missing"),
+        *((why, True, found(why=why), "not_written") for why in (
+            "other_unreadable", "other_not_read", "no_start_entry", "nothing_to_keep", "not_known", "read_back",
+            "not_saved", "one that comes later")),
+        ("Secure Boot off and nothing written", True, found("ours_off"), "not_written"),
+        ("a run that said nothing of them", True, None, "not_written")):
+    got = s.ending_note(asked, told)
+    check(f"keys, why not: {what}", (got and got["code"]) == want and (got is None) == (s.ending(asked, told) != "failed")
+          and (got is None or (got["names"] == {} and got["sentence"].endswith("."))), got)
 
 # The plan's swap: from the computer's memory and the disk's size, and the run
 # is told the same.
@@ -1399,7 +1419,8 @@ for ending, state, untouched, code, *more in (
         check(f"stand-in {ending}: the run", all(fits(r, replies["Watch"]) for r in seen)
               and seen[-1]["state"] == state and seen[-1]["start_windows"] is (windows_is == "paused") and seen[-1]["disk_untouched"] is untouched
               and (seen[-1]["note"] or {}).get("code") == code
-              and seen[-1]["protection"] == ("protected" if state == "installed" else None), seen[-1:])
+              and seen[-1]["protection"] == ("protected" if state == "installed" else None)
+              and seen[-1]["protection_note"] is None, seen[-1:])
         # Watch sends the newest state: a watcher that wakes late misses the
         # percentages in between, the last one too.
         percents, last = [x["percent"] for x in seen if x["percent"] is not None], 70 if waits and code else 100
