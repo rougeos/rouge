@@ -6,6 +6,8 @@ Documentation=file:/usr/libexec/rouge/flatpak-remotes
 ConditionEnvironment=FLATPAK_USER_DIR
 
 [Service]
+# A helper of the desktop, not an app: never paused or offered to end (spec 32).
+Slice=session.slice
 # exec, not oneshot: the start job ends once the script is running, so the
 # session's target (default.target) does not wait for the network.
 Type=exec
