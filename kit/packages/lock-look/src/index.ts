@@ -17,3 +17,4 @@ export { LockPrompt } from "./lockPrompt.tsx";
 export { LockSubmit } from "./lockSubmit.tsx";
 export { personColor } from "./personColor.ts";
 export { barInset, clockTop, PROMPT, promptTop } from "./places.ts";
+export { SecretField } from "./secretField.tsx";

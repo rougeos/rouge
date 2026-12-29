@@ -807,11 +807,26 @@ shares no build with the renderer.
     connection ends with it, so nothing that comes late has a way in.
 - **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
   another person's network or device forgotten, one's own app data shown. The account service puts it to the
-  compositor in front, on the connection of the check, and will have the password for it from there. So far there are
-  only the words, and what follows from each: nothing can show a question, so the service is told that the words are not
-  known (`people`, version 1), and one that comes all the same is declined.
+  compositor in front, on the connection of the check, and has the password for it from there. The service is still
+  told that the words are not known (`people`, version 1), so that it puts none.
   - Each has a number. An answer that has one is never taken for the lock's.
   - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
+  - **It is over all of the desktop**, on the screen with the pointer, and everything behind it is dimmed, on each
+    screen. The program that draws the locked screen draws it, on a surface of its own (`src/lock_program.rs`).
+  - **It has the person's input as the lock has it** (`Comp::input_is_taken`), though the screen stays open: no app, no
+    typing method and no piece of the shell has a key, a press or a scroll meanwhile. The keys for the volume and the
+    light work, and so do the one that locks and those for another terminal.
+  - **What is typed is in the lock's one block** (`src/password.rs`), for that question and that administrator alone. The
+    program that draws is told how many characters there are, and no other. It is typed with the account's own layout,
+    as at the lock, whatever the person was writing in.
+  - **Keys and presses count half a second after it is on the screen.** No picture of it within 1.5 s, and it is declined.
+  - **It goes at once** at a lock, a sleep, another session in front, or as its picture, its screen or its connection
+    goes. Nothing is left of what was typed. A password that is being checked is given up with its connection.
+  - **The apps have their input again** as it goes. After an end that is not the person's own yes or no, keys are
+    nobody's until none was pressed for 0.7 s, or until a press of the pointer.
+  - One that comes while the answer to a password for the one before it is still to come is declined, and so is each
+    where there is no memory for a password.
+  - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
