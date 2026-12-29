@@ -1,6 +1,8 @@
 """Which licenses pass with no decision of their own, read from an SPDX expression. The one rule of
 both checks: the system helper's (licences.py) and the list of notices (kit/tests/ci/notices.py).
-Another license is the owner's word each time (D122): it is not added here."""
+Another license is the owner's word each time (D477): it is not added here. The set is for what others
+wrote; our own code is GPL-3.0-only outside kit/ (kit/tests/ci/license_border.py), and no package of
+others under it passes by this rule."""
 import re
 
 ALLOWED = re.compile(r"^(MIT|MIT-0|Apache-2\.0|ISC|BSD-[0-9]-Clause|0BSD|Unicode-3\.0|Unicode-DFS-2016)$")
