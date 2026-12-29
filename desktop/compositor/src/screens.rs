@@ -108,7 +108,7 @@ pub struct ScreenState {
     /// The usable area last written to the log (T351: a session's start is
     /// read from these lines).
     pub usable_logged: Option<Rectangle<i32, Logical>>,
-    /// The desktop's rounded corners (corners.rs): off until set. The pictures are this
+    /// The desktop's rounded corners (corners.rs): on until set otherwise. The pictures are this
     /// screen's; the setting in it is the desktop's, so one set is owed to every screen.
     pub desktop_corners: crate::corners::DesktopCorners,
     /// The arrow drawn where the theme gives none, at this screen's whole scale (cursor.rs).
@@ -253,10 +253,7 @@ impl Comp {
             return self.main_screen();
         }
         if let Some(loc) = self.space.element_location(window) {
-            let at = Rectangle::new(loc, crate::shape::geometry(window).size);
-            let shown = |s: &ScreenId| self.output_rect(*s).intersection(at).map_or(0, |r| i64::from(r.size.w) * i64::from(r.size.h));
-            // (`rev`: of two that show as much, the first one.)
-            return self.screens.ids().collect::<Vec<_>>().into_iter().rev().max_by_key(shown).unwrap_or(ScreenId::FIRST);
+            return self.screen_of(Rectangle::new(loc, crate::shape::geometry(window).size));
         }
         if let Some(parent) = crate::dialogs::parent_of(window) {
             return self.window_screen(&parent);
@@ -264,6 +261,13 @@ impl Comp {
         let client = window.toplevel().and_then(|t| t.wl_surface().client());
         let of_app = self.windows().rev().find(|w| w.toplevel().and_then(|t| t.wl_surface().client()) == client);
         of_app.map_or_else(|| self.main_screen(), |w| self.window_screen(w))
+    }
+
+    /// The screen that shows most of `at`.
+    pub fn screen_of(&self, at: Rectangle<i32, Logical>) -> ScreenId {
+        let shown = |s: &ScreenId| self.output_rect(*s).intersection(at).map_or(0, |r| i64::from(r.size.w) * i64::from(r.size.h));
+        // (`rev`: of two that show as much, the first one.)
+        self.screens.ids().collect::<Vec<_>>().into_iter().rev().max_by_key(shown).unwrap_or(ScreenId::FIRST)
     }
 
     /// The screen any surface is on: a window's, a layer surface's, a popup's of either.

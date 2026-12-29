@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 
-use crate::app_folders::{AppFolders, app_folders};
+use crate::app_folders::{AppFolders, IMAGE_APPS, app_folders};
 use crate::entry::{Entry, Languages, MAX_NAME, Said, is_id};
 use crate::folders::{AGAIN, Folders, Found, GAP, MAX_FILE, Place, Share, names_in, read_file};
 use crate::icons::{Icon, Sources};
@@ -47,6 +47,8 @@ const IS_APP: u8 = 1;
 const IS_OF_THE_IMAGE: u8 = 2;
 /// one that a list of apps to start leaves out.
 const IS_UNLISTED: u8 = 4;
+/// How many of the folders, the first, are the image's: `/usr/share` and the image's installation.
+const FOLDERS_OF_THE_IMAGE: usize = 2;
 /// How many folders of data are read.
 const MAX_FOLDERS: usize = 32;
 
@@ -64,7 +66,7 @@ pub fn run() -> ! {
     let mut sent = None;
     let mut tell = || {
         let (found, late) = folders.next();
-        let names = names_of(&declared, &found);
+        let names = names_of(&declared, &found, FOLDERS_OF_THE_IMAGE);
         let is_full = names.is_full;
         if sent.as_ref() != Some(&names) {
             lines::send(&names.line());
@@ -122,7 +124,10 @@ impl Places {
         // made may use the image's icons, and an icon of theirs anywhere.
         let theme = |data: &Path| data.join("icons/hicolor");
         let images = usr.join("share");
-        let mut others: Vec<PathBuf> = all.into_iter().filter(|d| *d != images).collect();
+        // The image's installation is a part of `/usr`, and moves with it for the checks.
+        let installation = usr.join(Path::new(IMAGE_APPS).strip_prefix("/usr").unwrap_or(Path::new("")));
+        let moved = |d: PathBuf| if d == Path::new(IMAGE_APPS) { installation.clone() } else { d };
+        let mut others: Vec<PathBuf> = all.into_iter().filter(|d| *d != images).map(moved).collect();
         // The person's own is the last, and stays however many come before it.
         if others.len() > MAX_FOLDERS {
             let persons = others.pop_if(|d| own.as_ref() == Some(d));
@@ -132,7 +137,7 @@ impl Places {
         let others = others.into_iter().map(|folder| {
             let is_own = own.as_ref() == Some(&folder);
             let themes = [&folder].into_iter().chain(is_own.then_some(&images)).map(|d| theme(d)).collect();
-            let are_by_id = folder.ends_with("flatpak/exports/share") || flatpaks.contains(&folder);
+            let are_by_id = folder.ends_with("flatpak/exports/share") || flatpaks.contains(&folder) || folder == installation;
             Place { entries: folder.join("applications"), icons: Sources { themes, takes_a_path: is_own, are_by_id } }
         }).collect();
         let image = Place { entries: images.join("applications"), icons: Sources { themes: vec![theme(&images)], takes_a_path: true, are_by_id: false } };
@@ -140,11 +145,12 @@ impl Places {
     }
 }
 
-/// What every folder says together, the image's first.
-fn names_of(declared: &[(String, String)], found: &[Option<Arc<Found>>]) -> Names {
+/// What every folder says together. The first `of_image` are the image's.
+fn names_of(declared: &[(String, String)], found: &[Option<Arc<Found>>], of_image: usize) -> Names {
     let mut names = Names { is_whole: found.iter().all(Option::is_some), ..Names::default() };
     let mut found = found.iter().map(|f| f.as_deref());
     names.put_image(declared, found.next().flatten().unwrap_or(&Found::default()));
+    found.by_ref().take(of_image - 1).flatten().for_each(|installed| names.put_image(&[], installed));
     names.put_others(found.flatten());
     names
 }
@@ -291,6 +297,8 @@ mod tests {
 
     use crate::entry;
 
+    const IMAGE: &str = "/usr/share/rouge/flatpak/core/exports/share";
+
     fn places(variables: &[(&str, &str)]) -> Places {
         Places::of(|name| variables.iter().find(|(n, _)| *n == name).map(|(_, v)| v.into()))
     }
@@ -304,37 +312,39 @@ mod tests {
         // As the bar has it on our image: the person's data folder said, XDG_DATA_DIRS not.
         assert_eq!(
             others(&[("HOME", "/home/u"), ("XDG_DATA_HOME", "/home/u/config/xdg/data")]),
-            ["/usr/local/share", "/home/u/config/flatpak/exports/share", "/home/u/config/xdg/data/flatpak/exports/share",
+            [IMAGE, "/usr/local/share", "/home/u/config/flatpak/exports/share", "/home/u/config/xdg/data/flatpak/exports/share",
              "/var/lib/flatpak/exports/share", "/home/u/config/xdg/data"]
         );
         // As a program of the session has it: the same folders but the one it need not guess.
         assert_eq!(
             others(&[("HOME", "/home/u"), ("XDG_DATA_HOME", "/home/u/config/xdg/data"), ("FLATPAK_USER_DIR", "/home/u/config/flatpak"),
                      ("XDG_DATA_DIRS", "/home/u/config/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share")]),
-            ["/home/u/config/flatpak/exports/share", "/var/lib/flatpak/exports/share", "/usr/local/share", "/home/u/config/xdg/data"]
+            [IMAGE, "/home/u/config/flatpak/exports/share", "/var/lib/flatpak/exports/share", "/usr/local/share", "/home/u/config/xdg/data"]
         );
         // Another system's session, and one that says nothing.
         assert_eq!(
             others(&[("HOME", "/home/u")]),
-            ["/usr/local/share", "/home/u/config/flatpak/exports/share", "/home/u/.local/share/flatpak/exports/share", "/var/lib/flatpak/exports/share",
+            [IMAGE, "/usr/local/share", "/home/u/config/flatpak/exports/share", "/home/u/.local/share/flatpak/exports/share", "/var/lib/flatpak/exports/share",
              "/home/u/.local/share"]
         );
-        assert_eq!(others(&[]), ["/usr/local/share", "/var/lib/flatpak/exports/share"]);
-        assert_eq!(others(&[("FLATPAK_SYSTEM_DIR", "/srv/flatpak")]), ["/usr/local/share", "/srv/flatpak/exports/share"]);
+        assert_eq!(others(&[]), [IMAGE, "/usr/local/share", "/var/lib/flatpak/exports/share"]);
+        assert_eq!(others(&[("FLATPAK_SYSTEM_DIR", "/srv/flatpak")]), [IMAGE, "/usr/local/share", "/srv/flatpak/exports/share"]);
         // An app with base folders of its own: the session's count, and none said is the usual one.
         let own = |host: &str| others(&[("HOME", "/home/u"), ("XDG_DATA_HOME", "/ours"), ("HOST_XDG_DATA_HOME", host)]).pop().unwrap();
         assert_eq!([own("/persons"), own("")], ["/persons", "/home/u/.local/share"]);
         // A path that is not absolute is passed over.
-        assert_eq!(others(&[("XDG_DATA_HOME", "x"), ("XDG_DATA_DIRS", "a::/b")]), ["/b", "/var/lib/flatpak/exports/share"]);
+        assert_eq!(others(&[("XDG_DATA_HOME", "x"), ("XDG_DATA_DIRS", "a::/b")]), [IMAGE, "/b", "/var/lib/flatpak/exports/share"]);
         let p = places(&[("KIT_SYSTEM_IMAGE", "/tmp/i")]);
         assert_eq!((p.declarations, p.image.entries), ("/tmp/i/lib/rouge/apps".into(), "/tmp/i/share/applications".into()));
-        assert_eq!(p.others[1].entries, Path::new("/usr/share/applications"), "no more the image's");
+        assert_eq!(p.others[2].entries, Path::new("/usr/share/applications"), "no more the image's");
+        assert_eq!(p.others[0].entries, Path::new("/tmp/i/share/rouge/flatpak/core/exports/share/applications"));
+        assert!(p.others[0].icons.are_by_id);
         let many: Vec<String> = (0..1000).map(|i| format!("/{i}")).collect();
         assert_eq!(others(&[("XDG_DATA_DIRS", &many.join(":"))]).len(), MAX_FOLDERS);
         let kept = others(&[("XDG_DATA_HOME", "/own"), ("XDG_DATA_DIRS", &many.join(":"))]);
         assert_eq!((kept.len(), kept.last().unwrap().as_str()), (MAX_FOLDERS, "/own"));
         // The person's own in the session's list too is still the last.
-        assert_eq!(others(&[("XDG_DATA_HOME", "/own"), ("XDG_DATA_DIRS", "/own:/site")])[..], ["/site", "/var/lib/flatpak/exports/share", "/own"]);
+        assert_eq!(others(&[("XDG_DATA_HOME", "/own"), ("XDG_DATA_DIRS", "/own:/site")])[..], [IMAGE, "/site", "/var/lib/flatpak/exports/share", "/own"]);
     }
 
     #[test]
@@ -345,11 +355,12 @@ mod tests {
         let persons = Sources { themes: themes(&["/home/u/.local/share", "/usr/share"]), takes_a_path: true, are_by_id: false };
         let (last, installed) = p.others.split_last().unwrap();
         assert_eq!(last.icons, persons);
-        assert_eq!(installed[0].icons, Sources { themes: themes(&["/site"]), takes_a_path: false, are_by_id: false });
-        assert!(installed[1..].iter().all(|p| p.icons.are_by_id && p.icons.themes.len() == 1 && !p.icons.takes_a_path));
+        assert!(installed[0].icons.are_by_id && !installed[0].icons.takes_a_path, "the image's installation");
+        assert_eq!(installed[1].icons, Sources { themes: themes(&["/site"]), takes_a_path: false, are_by_id: false });
+        assert!(installed[2..].iter().all(|p| p.icons.are_by_id && p.icons.themes.len() == 1 && !p.icons.takes_a_path));
         // Said in the session's list too, or where only a variable says it is Flatpak's.
         let p = places(&[("XDG_DATA_DIRS", "/a/flatpak/exports/share:/f/exports/share"), ("FLATPAK_USER_DIR", "/f")]);
-        assert!(p.others[..2].iter().all(|p| p.icons.are_by_id));
+        assert!(p.others[..3].iter().all(|p| p.icons.are_by_id));
     }
 
     fn icon(folder: &str, file: &str) -> Icon {
@@ -370,7 +381,7 @@ mod tests {
         let declared = [("ours".to_string(), "Declared".to_string())];
         let names = names_of(&declared, &[
             with_icons(image, &["ours", "tool"], "/image"), with_icons(other, &["ours", "plain", "mine", "evil"], "/person"), with_icons(last, &["mine", "late"], "/last"),
-        ]);
+        ], 1);
         let got: Vec<(&str, usize, &str)> = names.all.iter().filter_map(|(id, row)| row.icon.as_ref().map(|(folder, file, _)| (&id[..], *folder, &file[..]))).collect();
         assert_eq!(names.icon_folders, ["/image", "/person", "/last"]);
         assert_eq!(got, [
@@ -389,7 +400,7 @@ mod tests {
         };
         let image = folder(&[("ours", "Entry", Some("window")), ("tool", "Tool", None)]);
         let declared = [("ours".to_string(), "Ours".to_string()), ("bare".to_string(), "Bare".to_string())];
-        let names = names_of(&declared, &[image, hidden(folder(&[("ours", "Bank", None), ("mine", "Mine", None)])), folder(&[("mine", "Second", None)])]);
+        let names = names_of(&declared, &[image, hidden(folder(&[("ours", "Bank", None), ("mine", "Mine", None)])), folder(&[("mine", "Second", None)])], 1);
         let got: Vec<(&str, u8)> = names.all.iter().map(|(id, row)| (&id[..], row.kind)).collect();
         let of_the_image = IS_APP | IS_OF_THE_IMAGE;
         assert_eq!(got, [("bare", 0), ("mine", IS_APP | IS_UNLISTED), ("ours", of_the_image), ("tool", of_the_image), ("window", 0)]);
@@ -402,11 +413,27 @@ mod tests {
 
     fn told(declared: &[(&str, &str)], folders: &[Option<Arc<Found>>]) -> Vec<(String, String)> {
         let declared: Vec<_> = declared.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect();
-        names_of(&declared, folders).all.into_iter().map(|(id, row)| (id, row.name)).collect()
+        names_of(&declared, folders, 1).all.into_iter().map(|(id, row)| (id, row.name)).collect()
     }
 
     fn pairs(want: &[(&str, &str)]) -> Vec<(String, String)> {
         want.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect()
+    }
+
+    #[test]
+    fn the_images_installation_is_the_images() {
+        let found = [
+            folder(&[("tool", "Tool", None)]),
+            folder(&[("com.rougeos.Software", "Software", Some("software-window"))]),
+            folder(&[("com.rougeos.Software", "An Old Copy", None), ("theirs", "Theirs", None)]),
+        ];
+        let names = names_of(&[], &found, FOLDERS_OF_THE_IMAGE);
+        let got: Vec<(&str, &str, u8)> = names.all.iter().map(|(id, row)| (&id[..], &row.name[..], row.kind)).collect();
+        let of_the_image = IS_APP | IS_OF_THE_IMAGE;
+        assert_eq!(got, [("com.rougeos.Software", "Software", of_the_image), ("software-window", "Software", 0), ("theirs", "Theirs", IS_APP), ("tool", "Tool", of_the_image)]);
+        // Not read yet, it is not taken for the folder after it.
+        let names = names_of(&[], &[found[0].clone(), None, found[2].clone()], FOLDERS_OF_THE_IMAGE);
+        assert_eq!(names.all["com.rougeos.Software"].kind, IS_APP);
     }
 
     #[test]
@@ -426,7 +453,7 @@ mod tests {
         assert_eq!(told(&[], &[None, None, second]), pairs(&[("both", "Second folder"), ("gone", "Not here"), ("late", "By its file")]));
         assert_eq!(told(&[], &[image.clone(), None]).len(), 4);
         // And the names say so, or its apps would be taken for removed.
-        let is_whole = |folders: &[_]| names_of(&[], folders).line()["value"]["isWhole"] == json!(true);
+        let is_whole = |folders: &[_]| names_of(&[], folders, 1).line()["value"]["isWhole"] == json!(true);
         assert_eq!([is_whole(&[image.clone(), None]), is_whole(&[image, folder(&[])])], [false, true]);
     }
 
@@ -450,7 +477,7 @@ mod tests {
         let entries = (0..2 * MAX_APPS).map(|i| (id(i), Said::App(Entry { name: "\"".repeat(MAX_NAME), window_class: None, icon: None, is_unlisted: false }))).collect();
         // And every icon in a folder of its own, each as long as a path can be.
         let icons = (0..2 * MAX_APPS).map(|i| (id(i), icon(&format!("/{i}{}", "\\".repeat(4000)), "x.svg"))).collect();
-        let names = names_of(&[], &[None, Some(Arc::new(Found { entries, icons, is_cut: false }))]);
+        let names = names_of(&[], &[None, Some(Arc::new(Found { entries, icons, is_cut: false }))], 1);
         let drawn = names.all.values().filter(|row| row.icon.is_some()).count();
         assert!(names.is_full && names.all.len() == MAX_APPS && 0 < drawn && drawn < MAX_APPS);
         let line = names.line().to_string();

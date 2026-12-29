@@ -33,10 +33,8 @@ NETWORK = "--share=network"
 
 # What each view may show of the other person's programs and of the system's
 # services. Anything else is red.
-LISTED = {"app without the network right": set(), "dev environment": set()}
-# What comes with the right to use the network is counted here and decided in
-# T2143: how many things, about the other person and about the system.
-COUNTED = {"other:": 2, "system:": 2}
+LISTED = {"app without the network right": set(), "app with the network right": set(),
+          "dev environment": set()}
 # What the same look must find where nothing hides it, or it proves nothing.
 FOUND_WHEN_OPEN = {f"other: {x}" for x in ("processes", "control groups", "login list", "system bus", "units",
                                            "unit processes", "sockets", "network")}
@@ -86,14 +84,6 @@ def view():
               f"not listed, about the other person: {sum(x.startswith('other:') for x in new)}, "
               f"about the system: {sum(x.startswith('system:') for x in new)}")
 
-    def count(name, seen):
-        check(f"{name}: the look ran", seen is not None)
-        if seen is None:
-            return
-        said = {kind: sum(x.startswith(kind) for x in seen) for kind in COUNTED}
-        check(f"{name}: sees no more than is counted", all(said[k] <= COUNTED[k] for k in COUNTED),
-              f"about the other person: {said['other:']}, about the system: {said['system:']}")
-
     rc, o = sh(f"systemd-run -M {A}@ --user --quiet --collect --unit=app-g28-{MARK.split('-')[1]}@1.service "
                f"--slice=app.slice -- /usr/bin/python3 -I {ME} sentinel {MARK} 2>&1")
     check("the other person's program to be found runs",
@@ -111,7 +101,7 @@ def view():
         return f"/usr/bin/flatpak run {ORDINARY} {rights} --command=bash {APP}"
 
     judge("app without the network right", looked(app("--unshare=network")))
-    count("app with the network right", looked(app(NETWORK)))
+    judge("app with the network right", looked(app(NETWORK)))
 
     # A container of g27b's: the image's own programs, no network.
     root = f"{RUN}/root"

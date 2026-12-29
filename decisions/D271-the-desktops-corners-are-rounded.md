@@ -16,7 +16,7 @@ specs:
 
 The wallpaper and the windows sit in an area under the menu bar whose corners are rounded, black outside them. This is on by default, with the radius that windows have: 18 points, with continuous curvature.
 
-**Status:** decided by the owner on 2026-12-28, in task T431. The corners are built into our compositor, switched off; turning them on by default is being done.
+**Status:** decided by the owner on 2026-12-28, in task T431. They are on by default since the same day; a configuration file can still set another radius, or 0 for none.
 
 ## Context
 

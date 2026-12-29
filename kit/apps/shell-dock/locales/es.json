@@ -1,0 +1,277 @@
+{
+  "language": "es",
+  "messages": {
+    "1iAfs_8J": {
+      "source": "Dock",
+      "where": [
+        "src/dockBar.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "Dock"
+    },
+    "VDvaN2bU": {
+      "source": "Apps",
+      "where": [
+        "src/dockBar.tsx:120"
+      ],
+      "state": "draft",
+      "translation": "Aplicaciones"
+    },
+    "GPcEIckz": {
+      "source": "Moving a window of {$movingApp}. The arrow keys move it, Return puts it down, and Escape puts it back.",
+      "where": [
+        "src/dockBar.tsx:168"
+      ],
+      "state": "draft",
+      "translation": "Moviendo una ventana de {$movingApp}. Las teclas de flecha la mueven, Retorno la suelta y Escape la devuelve a su sitio."
+    },
+    "N4OXxEV3": {
+      "source": "Open Folder",
+      "where": [
+        "src/dockFolderCard.tsx:138",
+        "src/dockMenus.ts:66",
+        "src/dockMenus.ts:81"
+      ],
+      "state": "draft",
+      "translation": "Abrir carpeta"
+    },
+    "xNaxC4to": {
+      "source": "Newest items",
+      "where": [
+        "src/dockFolderCard.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "Elementos más recientes"
+    },
+    "E_muDO-t": {
+      "source": "Documents",
+      "where": [
+        "src/dockFolderItem.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "Documentos"
+    },
+    "fK7YOwEi": {
+      "source": "Downloads",
+      "where": [
+        "src/dockFolderItem.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "Descargas"
+    },
+    "-0B-ueUD": {
+      "source": "Projects",
+      "where": [
+        "src/dockFolderItem.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "Proyectos"
+    },
+    "NSqvPvTA": {
+      "source": "Keep in Dock",
+      "where": [
+        "src/dockMenus.ts:35"
+      ],
+      "state": "draft",
+      "translation": "Mantener en el Dock"
+    },
+    "xAqSyvSW": {
+      "source": "Move Window",
+      "where": [
+        "src/dockMenus.ts:36"
+      ],
+      "state": "draft",
+      "translation": "Mover ventana"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/dockMenus.ts:42",
+        "src/dockMenus.ts:46"
+      ],
+      "state": "draft",
+      "translation": "Abrir"
+    },
+    "1QfxQTOc": {
+      "source": "Dismiss",
+      "where": [
+        "src/dockMenus.ts:46"
+      ],
+      "state": "draft",
+      "translation": "Descartar"
+    },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/dockMenus.ts:48"
+      ],
+      "state": "draft",
+      "translation": "Forzar salida"
+    },
+    "Q2hV5BCK": {
+      "source": "Hide the Dock Automatically",
+      "where": [
+        "src/dockMenus.ts:52"
+      ],
+      "state": "draft",
+      "translation": "Ocultar el Dock automáticamente"
+    },
+    "_EQ7lQHm": {
+      "source": "Bring Back",
+      "where": [
+        "src/dockMenus.ts:55"
+      ],
+      "state": "draft",
+      "translation": "Restaurar"
+    },
+    "xU9tEIPL": {
+      "source": "{$label} (minimized)",
+      "where": [
+        "src/dockMenus.ts:59"
+      ],
+      "state": "draft",
+      "translation": "{$label} (minimizada)"
+    },
+    "gWWY24NX": {
+      "source": "Show as Grid",
+      "where": [
+        "src/dockMenus.ts:68"
+      ],
+      "state": "draft",
+      "translation": "Mostrar como cuadrícula"
+    },
+    "koUQ4fFg": {
+      "source": "Show as List",
+      "where": [
+        "src/dockMenus.ts:69"
+      ],
+      "state": "draft",
+      "translation": "Mostrar como lista"
+    },
+    "TQ-bAXky": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} item",
+        "other": "{$count} items"
+      },
+      "where": [
+        "src/dockMenus.ts:85"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} elemento",
+        "many": "{$count} de elementos",
+        "other": "{$count} elementos"
+      }
+    },
+    "DSaSG94T": {
+      "source": "This folder is missing",
+      "where": [
+        "src/dockMenus.ts:91"
+      ],
+      "state": "draft",
+      "translation": "Falta esta carpeta"
+    },
+    "28dV1lOj": {
+      "source": "This folder cannot be read",
+      "where": [
+        "src/dockMenus.ts:93"
+      ],
+      "state": "draft",
+      "translation": "No se puede leer esta carpeta"
+    },
+    "TIDZXOLg": {
+      "source": "This folder is empty",
+      "where": [
+        "src/dockMenus.ts:95"
+      ],
+      "state": "draft",
+      "translation": "Esta carpeta está vacía"
+    },
+    "RiQMUh3p": {
+      "source": "Running",
+      "where": [
+        "src/dockMenus.ts:116"
+      ],
+      "state": "draft",
+      "translation": "En ejecución"
+    },
+    "fPIHTiXh": {
+      "source": "{$name} is opening",
+      "where": [
+        "src/dockMenus.ts:122"
+      ],
+      "state": "draft",
+      "translation": "{$name} se está abriendo"
+    },
+    "_EaP0BXn": {
+      "source": "{$name} is taking long to open",
+      "where": [
+        "src/dockMenus.ts:124"
+      ],
+      "state": "draft",
+      "translation": "{$name} está tardando en abrirse"
+    },
+    "wX_R2MIS": {
+      "source": "{$name} is not answering",
+      "where": [
+        "src/dockMenus.ts:126"
+      ],
+      "state": "draft",
+      "translation": "{$name} no responde"
+    },
+    "TBhnmq5Z": {
+      "source": "{$name} quit unexpectedly",
+      "where": [
+        "src/dockMenus.ts:128"
+      ],
+      "state": "draft",
+      "translation": "{$name} se cerró de forma inesperada"
+    },
+    "C2y5hEFC": {
+      "source": "{$name} could not open",
+      "where": [
+        "src/dockMenus.ts:130"
+      ],
+      "state": "draft",
+      "translation": "No se pudo abrir {$name}"
+    },
+    "eYxSSCA6": {
+      "source": "{$name} could not ask what it may do",
+      "where": [
+        "src/dockMenus.ts:132"
+      ],
+      "state": "draft",
+      "translation": "{$name} no pudo preguntar qué puede hacer"
+    },
+    "gDo2rqVZ": {
+      "source": "{$name} changed while you were asked about it",
+      "where": [
+        "src/dockMenus.ts:134"
+      ],
+      "state": "draft",
+      "translation": "{$name} cambió mientras se te preguntaba por la app"
+    },
+    "T3Mld1qj": {
+      "source": "Window",
+      "where": [
+        "src/dockRow.ts:99"
+      ],
+      "state": "draft",
+      "translation": "Ventana"
+    },
+    "l9n1ekPe": {
+      "source": "Minimized window",
+      "where": [
+        "src/dockWindowItem.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "Ventana minimizada"
+    }
+  }
+}

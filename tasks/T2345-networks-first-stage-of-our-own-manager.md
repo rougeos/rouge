@@ -2,10 +2,10 @@
 id: T2345
 title: Networks, first stage of our own manager: the cable
 status: in-progress
-owner: t2345-cable
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:34Z
+updated: 2026-12-29T09:02Z
 parent: T1901
 ---
 
@@ -23,10 +23,11 @@ Whoever builds it has not read NetworkManager's code (D411).
 
 ## Done when
 
-- [ ] The design stands in specs/ as its own page, with the stages, the tests and what networkd cannot do
+- [x] The design stands in specs/ as its own page, with the stages, the tests and what networkd cannot do
 - [ ] The tests that the design asks for before this stage pass on an image, on both architectures
+  - Still open among them: that the state file says the cables, seen on an image. It waits for the switch that lets both managers run
 - [ ] The way back works after a start without a network, shown by a test
-- [ ] Both outside readers have read what runs with a right over the network, and their points are repaired
+- [x] Both outside readers have read what runs with a right over the network, and their points are repaired
 - [ ] The test PC has run on it, and came back by itself when the change was not confirmed
 
 ## Log
@@ -65,3 +66,47 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-28T13:10Z Piece 6's four questions are written for the coordinator. The unrun checks (late port, a router that hides its card's address, silence after a kill) and the name a computer says wait for the shared locks.
 - 2026-12-28T13:27Z The cable on an image (run 52298120124): one check is false, a page within the limits on a network with both IPv4 and IPv6. The cause is being looked for.
 - 2026-12-28T13:34Z Run 52298120124 is red in one check (both families): the pages were asked for about 1.4 s after the plug-in, before the IPv6 address was there; the test's far host closes such a connection at once. The check now waits for that address within the same 15 s. A measurement of the two addresses waits for the shared lock.
+- 2026-12-28T14:10Z Measured in a container: IPv4 is there 1.0 to 1.5 s after the plug-in, IPv6 1.7 to 3.0 s. The repaired check passes; the commit is local.
+- 2026-12-28T15:00Z A page asked for between the two addresses opens over IPv4 in about 0.2 s, with the far host behind the router. The computer's name is told to an address server as before: a chosen name, and nothing for an unnamed computer. The next run of the image checks this.
+- 2026-12-28T15:10Z The next part, our network service's half, is written out on paper for the outside readers. A router that is swapped behind a switch for one with the same address: pages come back by themselves after 9 to 57 s.
+- 2026-12-28T15:44Z Piece 6, first half, as a local commit: rouge-cable-write with its own user, bus and polkit rules, the folders it writes, the cable files and 12 tests of what it writes and refuses. check-sources passes. Not built in an image yet; the bench trials are running.
+- 2026-12-28T16:16Z Run 52327263611 green; its four jobs read. A switch port that opens after 30 s: joined 20 of 20 times, each on four machines of their own: IPv4 2.5 to 3 s after the port opened, IPv6 3 to 4.5 s.
+  - Bench, in a container of the image (aarch64): with the second rule a neighbour and a container are reached directly; without it IPv6 and containers went through the router. networkd reads files owned by the writer's user and answers it the four calls and no fifth. A Reload while another card waits for its address did not slow it.
+  - The kernel's list of neighbours, read as the sign-in check would read it, goes on saying the router is complete for 50 to 60 s after it has gone silent.
+- 2026-12-28T16:18Z rouge-cable-write takes user number 862, not 861: 861 is taken by another branch that lands first, which this one does not show.
+- 2026-12-28T16:44Z A router replaced by one with another range, the cable left in (in a container): neither NetworkManager nor networkd takes a new IPv4 address within 100 s. When networkd reads the card's file again it asks, gets the new address within 12 s, and keeps the old one while nobody answers. An earlier trial with no page after 90 s was not seen again: in three more tries pages were back after 14 to 51 s.
+- 2026-12-28T17:00Z Run 52339909571, on the image of run 52335608666 (x86_64): NC1, NC4 to NC9, NC10 and NC11 pass. NC10b is recorded and not judged: IPv6 does not go back to the first cable where the router does not say its card's address. No Done-when box is ticked: the one on tests asks for both architectures, and these ran on x86_64 only.
+- 2026-12-28T17:04Z The service's branch begins on the twentieth: its first step is read and approved. The writer of the cable's settings loses a command that nothing needs any more.
+- 2026-12-28T17:50Z The service's half, first part, as a local commit: where the cables are networkd's, rouge-network gives each wired card a place, asks for an address again while there is none, and frees the place of a card that is gone. Tried in a container with the service and the writer built from the branch: two cables got their places and rules. Not built in an image; the watch on a router that stopped answering is not written yet.
+- 2026-12-28T17:51Z The first part of the service's half is read: which card has which place, and when an address is asked for again. Five points go back, the first: a slow answer must never count as a card that is gone. The watch on the router comes next; it only reads what the computer knows already and sends nothing of its own.
+- 2026-12-28T18:16Z Service half: the first range repaired after its reading, and the second written: the watch on the routers (local commits, not pushed).
+  - A TCP connection goes on through a new writing of the card's file, IPv4 and IPv6, with the lease kept (container).
+  - A silent router was said so after 9 s of traffic, the card asked again once after 87 s, and kept its address.
+  - The two empty rounds of the earlier 90 s trial stay unexplained.
+- 2026-12-28T19:56Z Service half: review points repaired. First part committed locally (9 files, its tests pass: 112).
+  - Second part written, tests pass (114), a last timing trial in a container under way; not committed yet, nothing pushed.
+- 2026-12-28T20:12Z Pushed base/networkd-service (run 52376380312) with the image and the cable and network-service tests, not yet judged. C15 has no test code yet. The service's watch has so far run only in containers.
+  - Local after it: the state file says the cables (117 tests pass).
+- 2026-12-28T20:34Z New test NC12 (router away 3 min beside a second computer, the service's real units, the word coming and going): all 7 checks pass in a container, not yet on an image. Local commits with it and state.cable; not pushed.
+- 2026-12-28T20:34Z reworded item 2 of 'Done when'; it was: The tests that the design asks for before this stage pass on an image, on both architectures
+- 2026-12-28T21:03Z Run 52376380312 (x86_64) green. Rows read: NC1, NC2, NC4-NC11 (NC10b recorded), NW4-NW7, NW19-NW23, NW25, NW26, G7-G19, G21, G22 pass. C1A-D and NC12 were not in it. No item ticked: aarch64 is not run.
+- 2026-12-28T21:37Z Pushed base/networkd-service at 2ec86312dc, run 52390783920 with the lint and NC12, for the twenty-third. Not judged yet; the next session reads it.
+- 2026-12-28T22:15Z The decisions check of the last push was red for D472's missing row in the index; repaired in a local commit, not pushed. accounts-root was red only in the one test that is red on every branch.
+- 2026-12-28T23:18Z Run 52390783920: the image and both lints pass. NC12 is red in one of 7 checks, a fault of the test: it looked for the cable's place in the first of eight, which the test machine's own card holds there. The place was written within 0.4 s of the service's start; the other six pass. NC1 to NC11 were not in this run.
+  - The repair is a local commit, to be run on this run's image; nothing ticked.
+- 2026-12-28T23:19Z NC12's one red check was the test's own: it looked for the cable's file in the first place, and on an image the machine's own card has that one.
+  - Repaired (dcf65daaa0) and running by hand on the same image: 52407055428.
+- 2026-12-28T23:36Z NC12 is green on the image with the repaired test (52407055428, by hand): all seven checks.
+- 2026-12-28T23:36Z aarch64: the stage does depend on the processor in one place, the kernel: its general aarch64 kernel still lacks the option for a route table per link (and the one for router preference), which comes with T1917's change.
+  - After that, NC1, NC2 and NC4 to NC12 run by hand on a Mac on an aarch64 image would show it (specs/42-networks.md, section 6). Nothing ticked.
+- 2026-12-28T23:37Z checked: The design stands in specs/ as its own page, with the stages, the tests and what networkd cannot do
+- 2026-12-28T23:37Z The first item is ticked: the design page is specs/42-networks.md on main, with the stages (5), the tests (6) and what networkd cannot do (7).
+- 2026-12-29T00:18Z checked: Both outside readers have read what runs with a right over the network, and their points are repaired
+- 2026-12-29T01:58Z The first stage is in the twenty-third joint branch. Its first full run had one red row of this task, NC12, whose repair was already green by hand (52407055428) and is in the second full run (52427324947). The next stage waits for that branch to land.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.
+- 2026-12-29T06:59Z The cable's stage is on main. The kernel's options that its next checks need, a table of routes for each link, are in a full run now (52464569007, T1917). The test PC gets this version once main's own run is over.
+- 2026-12-29T08:39Z The new kernel's image is built, and its tests run now, those of the cable among them (run 52464569007).
+- 2026-12-29T09:02Z The kernel that this stage needs is on main (95a99f198c). All tests of the cable pass with it on x86_64 (run 52464569007), those of a router that is away, of a slow switch and of odd answers among them. It stays off in every image.
+  - Left: the same tests on the other processor, the way back after a start without a network, and a day on the test computer.

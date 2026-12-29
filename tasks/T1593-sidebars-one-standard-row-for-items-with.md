@@ -5,7 +5,7 @@ status: in-progress
 owner: t1593-build
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T12:46Z
+updated: 2026-12-28T14:40Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t1593-sidebar-rows: Sidebar items (compare); Sidebar items, narrow (compare)
@@ -83,3 +83,4 @@ Lean: 1
 - 2026-12-28T11:31Z checked: A canvas entry shows one sidebar row for things with a title and a preview (a conversation, a note, a mail, an account), side by side in Messages, Notes and one more app, in light and dark, against what each draws today
 - 2026-12-28T11:31Z checked: The sizes are one set, written down: row height, space around the texts, space between the lines, the place of the time, the count and the picture, with and without a picture
 - 2026-12-28T12:46Z Handoff: kit/t1593-build 551bf97a3, built, whole run 52279738312 green. Nothing open but the owner's answer to iteration 3; then landing, and telling Apps and t454-build.
+- 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (0f7e16cdd). A list in a sidebar takes the row by itself as soon as an item has a subtitle. The look waits for the owner; the older forms in Messages and Notes are the apps coordinator's to change.

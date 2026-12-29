@@ -3,7 +3,7 @@
 //
 // They are read while nobody sees the panel, the shown page's first. At the key it has what was read by
 // then, and what is still missing is read as it is shown. The grid and the results draw one picture of
-// each app, so it is decoded once.
+// each app, so it is decoded once (app-icons.ts, `decodedSide`).
 import { useEffect } from "react";
 import { readAppIconsAhead } from "@rouge-kit/components";
 import { controller, useDisplayScale } from "@rouge-kit/react";
@@ -24,7 +24,7 @@ const FIRST_AFTER = 1000;
 //
 
 export const useIconsAhead = controller(function useIconsAhead(apps: readonly LauncherApp[] | undefined): void {
-  const side = Math.ceil(ICON_SIZE * useDisplayScale());
+  const scale = useDisplayScale();
 
   useEffect(() => {
     if (!apps) {
@@ -32,7 +32,7 @@ export const useIconsAhead = controller(function useIconsAhead(apps: readonly La
     }
     let stopReading = () => {};
     const read = () => {
-      stopReading = readAppIconsAhead(apps.flatMap(({ icon }) => icon ?? []), side);
+      stopReading = readAppIconsAhead("launcher", apps.flatMap(({ icon }) => icon ?? []), ICON_SIZE, scale);
     };
     const { now, stop } = watchLauncher(event => {
       clearTimeout(first);
@@ -47,5 +47,5 @@ export const useIconsAhead = controller(function useIconsAhead(apps: readonly La
       stopReading();
       stop();
     };
-  }, [apps, side]);
+  }, [apps, scale]);
 });

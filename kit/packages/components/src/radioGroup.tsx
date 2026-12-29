@@ -34,6 +34,9 @@ export interface RadioGroupProps<V extends string> {
   readonly isDisabled?: boolean;
   /** The control scale (scale.ts): the rows' height and the labels' text. */
   readonly size?: ControlSize;
+  /** The options' labels can be selected and copied, for options that are content (a question
+   *  someone asked). A press on a label still picks its option. */
+  readonly hasSelectableLabels?: boolean;
   /** Previews only: per option value, states to force (each as a control's `forceState`). */
   readonly forceOptionState?: Partial<Record<V, ("press" | "focus")[]>>;
   readonly testID?: string;
@@ -46,6 +49,7 @@ interface RadioRowProps<V extends string> {
   readonly isDisabled?: boolean;
   readonly size: ControlSize;
   readonly force?: ("press" | "focus")[];
+  readonly isSelectable?: boolean;
   readonly testID?: string;
   readonly onPick: () => void;
 }
@@ -112,6 +116,10 @@ const Label = tiwi.text`
   shrink
   min-w-0
   whitespace-normal
+
+  ${{
+    selectable: "select-text",
+  }}
 `;
 
 //
@@ -119,7 +127,7 @@ const Label = tiwi.text`
 //
 
 export function RadioGroup<V extends string>(props: RadioGroupProps<V>) {
-  const { label, options, value, defaultValue, isDisabled, size: sizeGiven, forceOptionState, testID, onChange } = props;
+  const { label, options, value, defaultValue, isDisabled, size: sizeGiven, forceOptionState, hasSelectableLabels, testID, onChange } = props;
   const size = useControlSize(sizeGiven);
   const [selected, setSelected] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
 
@@ -128,7 +136,7 @@ export function RadioGroup<V extends string>(props: RadioGroupProps<V>) {
     <Layout role="radiogroup" aria-label={label} focusGroup focusFollows testID={testID}>
       <PressableContext.Provider value={undefined}>
         {options.map((o) => (
-          <RadioRow key={o.value} option={o} isChecked={selected === o.value} isDisabled={isDisabled || o.isDisabled} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
+          <RadioRow key={o.value} option={o} isChecked={selected === o.value} isDisabled={isDisabled || o.isDisabled} size={size} isSelectable={hasSelectableLabels} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
         ))}
       </PressableContext.Provider>
     </Layout>
@@ -136,7 +144,7 @@ export function RadioGroup<V extends string>(props: RadioGroupProps<V>) {
 }
 
 function RadioRow<V extends string>(props: RadioRowProps<V>) {
-  const { option, isChecked, isDisabled, size, force, testID, onPick } = props;
+  const { option, isChecked, isDisabled, size, force, isSelectable, testID, onPick } = props;
   const forced = useForced(force);
   const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
@@ -149,7 +157,7 @@ function RadioRow<V extends string>(props: RadioRowProps<V>) {
           {isChecked ? <RadioDot style={{ w: dot, h: dot }} /> : undefined}
         </RadioCircle>
       </CircleLine>
-      <Label style={wrappingLabelStyle(m)}>{option.label}</Label>
+      <Label $selectable={isSelectable} style={wrappingLabelStyle(m)}>{option.label}</Label>
     </OptionRow>
   );
 }

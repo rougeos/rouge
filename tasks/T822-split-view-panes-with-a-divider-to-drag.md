@@ -1,11 +1,11 @@
 ---
 id: T822
 title: Split view: panes with a divider to drag
-status: in-progress
+status: done
 owner: t822-split-view
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:25Z
+updated: 2026-12-28T19:22Z
 preview: canvas kit/t822-split-view: Panels: Files with a preview; Panels: Messages with a thread; Panels: Mail; Panels: a narrow window
 ---
 
@@ -54,10 +54,10 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
 
 ## Done when
 
-- [ ] A design in a few lines, with what an author writes for two and for three panes, read by the coordinator and the apps coordinator
-- [ ] Two and three panes, a least and a preferred width for each, a sidebar that collapses and comes back, the pointer's shape on the divider, the keyboard
-- [ ] The app is told the widths at the end of a drag, and gives them back at the next start
-- [ ] A design round with the owner before the checks; then green on both architectures
+- [x] A design in a few lines, with what an author writes for two and for three panes, read by the coordinator and the apps coordinator
+- [x] Two and three panes, a least and a preferred width for each, a sidebar that collapses and comes back, the pointer's shape on the divider, the keyboard
+- [x] The app is told the widths at the end of a drag, and gives them back at the next start
+- [x] A design round with the owner before the checks; then green on both architectures
 
 ## Log
 
@@ -169,3 +169,37 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
   - Files, in ten window widths: the list grows and the preview does not change its width by a point.
   - From Apps: at Files' least window (680), the preview hidden and brought back, then the window made wider; a window's own narrowing is never told as a drag.
   - The canvas entries take the three rules (Files, Messages, Mail); no new question is posted to the owner.
+- 2026-12-28T13:37Z The component is in its final form: `width`, `share` or neither, one takes the rest. Types and the plain tests pass (220).
+  - The behavior part `split-view` is written; its first hosted trial is started, nothing of it has been seen yet.
+- 2026-12-28T13:45Z The part is green on Linux arm64 (gh-52306868924): the three ways in ten widths each, both dividers, the same pixels after a restart, keys, the pointer's shape.
+  - Started: the faults put back one by one, and six rounds of the part.
+- 2026-12-28T14:05Z Six rounds of the part, 366 lines, all green (gh-52307767133). 21 of 22 faults put back turn their named line red (gh-52307747503).
+  - The one that did not showed a wrong reason in a comment, not a hole in the part: a share's factor matters while its pane is hidden or dragged. Corrected, and tried again now.
+  - The part took 127 s, so it is two: `split-view` in shard 1 and `split-view-keys` in shard 2, the shortest two by the last runs' logs.
+  - Also running: the parts of the lists, the sidebar and the windows, which this change touches.
+- 2026-12-28T14:25Z checked: A design in a few lines, with what an author writes for two and for three panes, read by the coordinator and the apps coordinator
+- 2026-12-28T14:25Z checked: Two and three panes, a least and a preferred width for each, a sidebar that collapses and comes back, the pointer's shape on the divider, the keyboard
+- 2026-12-28T14:25Z checked: The app is told the widths at the end of a drag, and gives them back at the next start
+- 2026-12-28T14:25Z Head 27a57072b. All 23 faults turn their named line red (gh-52307747503, gh-52311131673); both parts green twice (gh-52311153704); 19 neighboring parts, 965 lines, no FAIL (gh-52311175093).
+  - As a patch the piece applies cleanly on kit/joint-62; types and plain tests pass there.
+  - The whole kit run with x86_64 and macOS is started; both are still unseen.
+- 2026-12-28T14:27Z The coordinator takes head 27a57072b into the 63rd joint build and stopped this branch's own whole run (52314592744) before it judged anything.
+  - x86_64 and macOS are therefore unseen until the 63rd's run. Nothing more is running here.
+- 2026-12-28T14:55Z The 63rd's early run is red in the pictures: the slider under the split view's entries reads as off its track (run 52318696670). Looking at the pictures first.
+- 2026-12-28T14:57Z The slider is drawn right and nothing covers it. It stood in the window's shadow: the check takes the color 2 pt above the knob as the ground, and the shadow gets lighter by about 36 levels over the knob's height.
+  - The entry is repaired, not the check: the slider and its line stand over the window, where the shadow is faint. Branch `kit/t822-entry-controls`, on kit/joint-63; types and 253 plain tests pass. The picture checks run now.
+- 2026-12-28T15:00Z Repaired: commit 73c411334 on `kit/t822-entry-controls`. The picture check passes on the five entries at both scales, 20 readings at 0 pt off (gh-52320435562).
+  - That job is still red for another piece's entry, Drawn icons (T2386), which this entry's red had hidden. Told to the coordinator.
+  - A run that does not stop at a red check looks for anything else (gh-52321050970).
+- 2026-12-28T15:12Z The picture checks with no stop at a red one: 1355 pass, 8 fail, all of them the drawn icons' line at both scales (gh-52321050970). The repair of these entries is in kit/joint-63.
+- 2026-12-28T15:28Z The repaired entries are in kit/joint-63. x86_64 and macOS are still unseen, until the 63rd's whole run.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-28T17:41Z Nothing of mine stands open here. The split view is on main with the 63rd, and the focus of a pane that hides (T2426) with the 64th.
+  - The owner said of the design on 2026-12-28 'That works! Good job.', and the three ways of sharing the room that they asked for are built. Nothing waits for the owner.
+  - Left is the last line of Done when: green on x86_64 and macOS, which I have not seen myself. The runs on main say it.
+- 2026-12-28T19:22Z checked: A design round with the owner before the checks; then green on both architectures
+- 2026-12-28T19:22Z done
+
+## Result
+
+The split view is in the library: two or three panes, each with a least and a preferred width, a sidebar that goes away and comes back, and three ways of sharing the room. The owner on 2026-12-28: "That works! Good job." On main with the 63rd build, the focus of a pane that hides (T2426) with the 64th, whose whole runs are green on both processors and on macOS.

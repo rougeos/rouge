@@ -1,7 +1,7 @@
 //! The connection to the session's bus. Two things are done where a message is read, and not after:
 //!
 //! - **It is measured before it is kept.** The bus library holds up to 128 MB for one message. Here the
-//!   body of one past `LONGEST` is read past, and the library gets the message without it. So its sender
+//!   body of one past `LONGEST` (`LONGEST_ANSWER` for what the program asked for) is read past, and the library gets the message without it. So its sender
 //!   is refused like any other whose arguments do not fit.
 //! - **The program may take it** (`Takes`), in the order the bus has it. What it does not take is the
 //!   library's.
@@ -23,8 +23,13 @@ use zbus::fdo::ConnectionCredentials;
 /// The longest message that is kept, its header and its arguments together. Files takes 512 KB, and
 /// asking it adds some words to an app's own: less than this leaves for them.
 const LONGEST: usize = 511 * 1024;
+/// The longest answer to a question of the program's own: the bus brings no other. The document portal
+/// names every document it has, some 100 bytes each.
+const LONGEST_ANSWER: usize = 8 * 1024 * 1024;
 /// How much of a message that is not kept is read at a time.
 const PASSED: usize = 64 * 1024;
+/// The kind of a message that answers one (`METHOD_RETURN`), its second byte.
+const ANSWER: u8 = 2;
 /// The part of a message that says how long the rest is.
 const START: usize = 16;
 /// How long the bus may take nothing from here. What sends waits for it, so past it the program ends
@@ -168,7 +173,7 @@ impl Measured {
                 self.passed = size.header.saturating_add(size.body);
                 continue;
             }
-            if size.header.saturating_add(size.body) > LONGEST {
+            if size.header.saturating_add(size.body) > size.most {
                 if let Some(body) = buffer.get_mut(4..8) {
                     body.fill(0);
                 }
@@ -187,15 +192,17 @@ struct Size {
     /// The rest of the header, filled up to a multiple of 8.
     header: usize,
     body: usize,
+    /// The most that both may be.
+    most: usize,
 }
 
 impl Size {
     fn of(start: &[u8; START]) -> Self {
-        let [order, _, _, _, a, b, c, d, _, _, _, _, e, f, g, h] = *start;
+        let [order, kind, _, _, a, b, c, d, _, _, _, _, e, f, g, h] = *start;
         let number = if order == b'B' { u32::from_be_bytes } else { u32::from_le_bytes };
         let [body, fields] = [[a, b, c, d], [e, f, g, h]].map(|bytes| usize::try_from(number(bytes)).unwrap_or(usize::MAX));
         // The first bytes are a multiple of 8 themselves.
-        Self { header: fields.checked_next_multiple_of(8).unwrap_or(usize::MAX), body }
+        Self { header: fields.checked_next_multiple_of(8).unwrap_or(usize::MAX), body, most: if kind == ANSWER { LONGEST_ANSWER } else { LONGEST } }
     }
 }
 
@@ -224,9 +231,11 @@ mod tests {
     #[test]
     fn a_message_says_its_size() {
         let mut start = *b"l\x01\x00\x01\x05\x00\x00\x00\x01\x00\x00\x00\x09\x00\x00\x00";
-        assert_eq!(Size::of(&start), Size { header: 16, body: 5 });
+        assert_eq!(Size::of(&start), Size { header: 16, body: 5, most: LONGEST });
         start = *b"B\x01\x00\x01\x00\x00\x00\x05\x00\x00\x00\x01\x00\x00\x00\x08";
-        assert_eq!(Size::of(&start), Size { header: 8, body: 5 });
+        assert_eq!(Size::of(&start), Size { header: 8, body: 5, most: LONGEST });
+        start = *b"l\x02\x00\x01\x05\x00\x00\x00\x01\x00\x00\x00\x08\x00\x00\x00";
+        assert_eq!(Size::of(&start), Size { header: 8, body: 5, most: LONGEST_ANSWER });
     }
 
     fn call(member: &str, text: &str) -> Vec<u8> {
@@ -268,6 +277,19 @@ mod tests {
             let bodies: Vec<_> = got.iter().map(|(_, body)| body.as_ref().map(String::len)).collect();
             assert_eq!(bodies, [Some(1), Some(longest), None, None, Some(1)], "{early} bytes early");
         }
+    }
+
+    #[test]
+    fn an_answer_may_be_longer() {
+        let asked = Message::method_call("/a", "List").expect("a call").build(&()).expect("a message");
+        let answer = |length| {
+            let text = "a".repeat(length);
+            // (With a name, by which `received` tells them apart.)
+            Message::method_return(&asked.header()).expect("an answer").member("Answer").expect("a name").build(&text).expect("a message").data().bytes().to_vec()
+        };
+        let got = received(&[answer(3_000_000), answer(LONGEST_ANSWER), call("After", "e")].concat(), 0);
+        let bodies: Vec<_> = got.iter().map(|(_, body)| body.as_ref().map(String::len)).collect();
+        assert_eq!(bodies, [Some(3_000_000), None, Some(1)]);
     }
 
     #[test]

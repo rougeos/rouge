@@ -31,8 +31,10 @@ use zbus::message::{Sequence, Type as MessageType};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, Message, MessageStream};
 
+/// Which app a unit is named after: one rule with the look at who holds a disk (os/who).
+pub(crate) use rouge_who::app_of;
+
 use crate::bus::{self, Failure, Tries};
-use crate::entry::is_id;
 use crate::{input, lines};
 
 const SOURCE: &str = "apps.runs";
@@ -359,8 +361,23 @@ async fn read_list(conn: &Connection, manager: &str, tx: &Sender<Event>, subscri
             }
         };
         match bus::step("read the units", read).await? {
-            Ok(reply) => match reply.body().deserialize() {
-                Ok(unit) => tx.send(Event::Read { list, path, at: reply.recv_position(), unit }).await.map_err(|_| bus::ended())?,
+            Ok(reply) => match reply.body().deserialize::<Properties>() {
+                Ok(mut unit) => {
+                    // A service's main process is of its own interface.
+                    if path.ends_with("_2eservice") {
+                        let service = async {
+                            match conn.call_method(Some(manager), path.as_str(), Some(PROPERTIES), "GetAll", &(SERVICE,)).await {
+                                Err(zbus::Error::MethodError(..)) => Ok(None),
+                                reply => reply.map(Some),
+                            }
+                        };
+                        let service = bus::step("read the units", service).await?;
+                        if let Some(Ok(mut more)) = service.map(|reply| reply.body().deserialize::<Properties>()) {
+                            unit.extend(more.drain().filter(|(key, _)| key == "MainPID"));
+                        }
+                    }
+                    tx.send(Event::Read { list, path, at: reply.recv_position(), unit }).await.map_err(|_| bus::ended())?;
+                }
                 Err(_) => there.push(path),
             },
             // It has gone since, and is on no list either.
@@ -496,6 +513,10 @@ struct Run {
     state: &'static str,
     /// Somebody asked the manager to stop it.
     is_asked: bool,
+    /// When the manager began to start it, in microseconds since 1970; 0 where it did not say.
+    since: u64,
+    /// The main process of a service; 0 for a scope, or where there is none.
+    pid: u32,
 }
 
 struct End {
@@ -514,6 +535,8 @@ struct Unit {
     result: String,
     code: i32,
     status: i32,
+    /// The main process, as its last signal or reading had it.
+    pid: u32,
     /// The last start whose end was seen.
     ended: Option<String>,
 }
@@ -635,7 +658,7 @@ impl Model {
             let idle = self.units.keys().find(|path| !runs.contains(path.as_str()))?.clone();
             self.units.remove(&idle);
         }
-        let new = || Unit { at, result: String::new(), code: 0, status: 0, ended: None };
+        let new = || Unit { at, result: String::new(), code: 0, status: 0, pid: 0, ended: None };
         Some(self.units.entry(path.to_string()).or_insert_with(new))
     }
 
@@ -653,6 +676,12 @@ impl Model {
             unit.result = text(properties, "Result").unwrap_or_default();
             unit.code = number(properties, "ExecMainCode").unwrap_or_default();
             unit.status = number(properties, "ExecMainStatus").unwrap_or_default();
+            if let Some(pid) = process(properties) {
+                unit.pid = pid;
+                if let Some(run) = self.runs.iter_mut().find(|run| run.path == path) {
+                    run.pid = pid;
+                }
+            }
         } else if interface == UNIT {
             self.judge(path, app, properties);
         }
@@ -670,6 +699,7 @@ impl Model {
         }
         let Some(unit) = self.unit(path, at) else { return };
         unit.at = at;
+        unit.pid = process(properties).unwrap_or(unit.pid);
         if state(properties).is_some() {
             self.judge(path, app, properties);
         } else {
@@ -684,16 +714,21 @@ impl Model {
         // Another start under the same name: the one before is over, and how was not said.
         self.runs.retain(|run| run.path != path || run.start == start);
         let at = self.runs.iter().position(|run| run.path == path);
+        let since = time(properties, "InactiveExitTimestamp").unwrap_or_default();
+        let pid = self.units.get(path).map_or(0, |unit| unit.pid);
         if let Some(state) = state(properties) {
             let is_asked = state == "ending" && has_job;
             match at {
                 Some(at) => {
                     self.runs[at].state = state;
                     self.runs[at].is_asked |= is_asked;
+                    if since != 0 {
+                        self.runs[at].since = since;
+                    }
                 }
                 None => {
                     self.ends.retain(|end| end.app != app);
-                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked });
+                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid });
                 }
             }
             return;
@@ -724,7 +759,20 @@ impl Model {
     }
 
     fn value(&self) -> Json {
-        let runs = self.runs.iter().map(|run| json!({ "id": run.app, "start": run.start, "state": run.state }));
+        // `unit`, `since` and `pid` are for `apps.copies` (packages/system/src/appCopies.ts).
+        let runs = self.runs.iter().map(|run| {
+            let mut row = json!({ "id": run.app, "start": run.start, "state": run.state });
+            if let Some(unit) = unit_of_path(&run.path) {
+                row["unit"] = unit.into();
+            }
+            if run.since != 0 {
+                row["since"] = (run.since / 1000).into();
+            }
+            if run.pid != 0 {
+                row["pid"] = run.pid.into();
+            }
+            row
+        });
         let ends = self.ends.iter().map(|end| {
             json!({ "id": end.app, "start": end.start, "how": if end.is_fault { "fault" } else { "exited" }, "status": end.status })
         });
@@ -795,6 +843,20 @@ fn text(properties: &Properties, key: &str) -> Option<String> {
     }
 }
 
+fn time(properties: &Properties, key: &str) -> Option<u64> {
+    match properties.get(key).map(|v| &**v) {
+        Some(Value::U64(time)) => Some(*time),
+        _ => None,
+    }
+}
+
+fn process(properties: &Properties) -> Option<u32> {
+    match properties.get("MainPID").map(|v| &**v) {
+        Some(Value::U32(pid)) => Some(*pid),
+        _ => None,
+    }
+}
+
 fn number(properties: &Properties, key: &str) -> Option<i32> {
     match properties.get(key).map(|v| &**v) {
         Some(Value::I32(number)) => Some(*number),
@@ -805,20 +867,12 @@ fn number(properties: &Properties, key: &str) -> Option<i32> {
 /// The app of the unit at `path`: in a path every byte but a letter or a digit is `_` and its two
 /// digits.
 fn app_of_path(path: &str) -> Option<String> {
-    app_of(&unescaped(path.strip_prefix(UNITS)?, "_")?)
+    app_of(&unit_of_path(path)?)
 }
 
-/// The app that a unit is named after: `app-ID.service`, `app-ID@ANY.service` or `app-ID-ANY.scope`,
-/// each with or without a launcher's name before the id, as the compositor reads it. A `-` in a name
-/// is written `\x2d`, so that one more is always between two names.
-pub(crate) fn app_of(unit: &str) -> Option<String> {
-    let (names, kind) = unit.strip_prefix("app-")?.rsplit_once('.')?;
-    let names = match kind {
-        "service" => names.split_once('@').map_or(names, |(names, _)| names),
-        "scope" => names.rsplit_once('-')?.0,
-        _ => return None,
-    };
-    unescaped(names.rsplit_once('-').map_or(names, |(_, id)| id), "\\x").filter(|id| is_id(id))
+/// The name of the unit at `path`.
+fn unit_of_path(path: &str) -> Option<String> {
+    unescaped(path.strip_prefix(UNITS)?, "_")
 }
 
 /// `text` with each byte that is written as `mark` and two digits put back.

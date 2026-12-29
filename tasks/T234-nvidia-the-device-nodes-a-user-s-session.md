@@ -5,7 +5,7 @@ status: done
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T07:52Z
+updated: 2026-12-29T03:30Z
 ---
 
 ## Goal
@@ -54,3 +54,4 @@ A signed-in user's compositor starts on Nvidia hardware with nothing done by han
 - 2026-12-19T07:52Z checked: The Nvidia image creates /dev/nvidiactl, /dev/nvidia0, /dev/nvidia-modeset and the uvm nodes when the driver loads (a udev rule or a unit of ours, the way distributions do it, with the access a session's user needs and no more), from our own files and with Nvidia's files unmodified
 - 2026-12-19T07:52Z checked: Checked by the coordinator on the lab desktop from main: after a fresh start, rouge-session start dev brings anvil up on the Nvidia card as the user, and clients draw
 - 2026-12-19T07:52Z done
+- 2026-12-29T03:30Z From the old OS plan (T2527): the device nodes are open to every local user, Nvidia's default. Narrowing that is a later piece of the security foundations.

@@ -76,7 +76,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D77](D077-a-task-board.md) | A task board, one Markdown file per task that agents keep current, and an app built with our framework to watch them | decided | 2026-12-16 |
 | [D78](D078-the-task-board-routes-work.md) | The task board routes work, by area to a coordinator, and to the owner's inbox when a task waits on them | decided | 2026-12-16 |
 | [D79](D079-kit-checks-on-github-actions-asynchronously.md) | The framework's full checks run on GitHub Actions, on standard runners, and nobody waits for them | decided | 2026-12-16 |
-| [D122](D122-mit-license.md) | The license is MIT, for now | decided | 2026-12-11 |
+| [D122](D122-mit-license.md) | The license is MIT, for now | superseded | 2026-12-11 |
 | [D139](D139-open-source-product-standard.md) | Open source, held to the standard of a commercial product; cloud services may be closed | decided | 2026-12-14 |
 | [D162](D162-github-team-plan-and-50-gb-cache.md) | The GitHub organization is on the Team plan, with a 50 GB build cache | decided | 2026-12-17 |
 | [D163](D163-continuous-improvement-agents.md) | Continuous improvement agents that stress-test the desktop and report bugs | decided | 2026-12-17 |
@@ -84,6 +84,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D194](D194-versions-follow-the-reference-apps-scheme.md) | Versions follow the reference app's scheme, 1.<UTC date>.<N>, with the date and N taken from the commit | decided | 2026-12-21 |
 | [D221](D221-attribution-licensed-data-with-notices.md) | Three sets of data under Creative Commons Attribution licences go in the repository, each with a notice; the product will show the notices | decided | 2026-12-22 |
 | [D401](D401-github-enterprise-plan.md) | The GitHub organization is on the Enterprise plan, for 500 jobs at once | decided | 2026-12-22 |
+| [D477](D477-gpl3-with-permissive-kit-and-cla.md) | The repository is GPL-3.0-only, with kit under MIT OR Apache-2.0, external GPL kept separate, and a CLA for relicensing | decided | 2026-12-29 |
 
 ### Base and build
 
@@ -211,6 +212,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D560](D560-files-rename-visible-name.md) | Start a rename with the name shown in Files | decided | 2026-12-28 |
 | [D561](D561-files-temporary-window.md) | Offer a temporary Files window or Retry when window storage fails | decided | 2026-12-28 |
 | [D562](D562-usb-writer-hosts.md) | Prepare a PC installer on Windows, Linux and macOS | decided | 2026-12-28 |
+| [D563](D563-files-drag-between-disks.md) | Copy by default when dragging between disks | decided | 2026-12-28 |
 
 ### Apps
 
@@ -300,7 +302,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D456](D456-two-people-use-an-external-disk-together.md) | Two people use an external disk together, each after opening it at the computer | decided | 2026-12-28 |
 | [D457](D457-a-linked-app-opens-in-its-environment.md) | A linked app opens in its environment and shares it, and its first command brings the question | decided | 2026-12-28 |
 | [D458](D458-organizations-what-comes-first.md) | For organizations, Rouge aims at four things first, on computers that the organization owns and manages whole | decided | 2026-12-28 |
-| [D459](D459-three-sources-of-apps-in-one-order.md) | A new computer knows three sources of apps, Rouge's own, FlatPort and Flathub, and prefers them in that order | decided | 2026-12-28 |
+| [D459](D459-three-sources-of-apps-in-one-order.md) | A new computer knows three sources of apps, Rouge's own, Flatport and Flathub, and prefers them in that order | decided | 2026-12-28 |
 | [D460](D460-families-what-comes-first.md) | For families, Rouge aims at four things first, asks for an age group and never watches in secret | decided | 2026-12-28 |
 | [D461](D461-networkd-for-the-plumbing-our-own-choosing.md) | Our own network manager chooses, and systemd-networkd does the plumbing under it | decided | 2026-12-28 |
 | [D462](D462-who-forgets-a-network-and-whose-wifi-switch.md) | Only an administrator forgets a saved network, and each account keeps its own Wi-Fi switch | decided | 2026-12-28 |
@@ -310,6 +312,13 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D466](D466-choosing-and-losing-a-vpn.md) | Any app may offer a VPN, one is on at a time, and Settings has a page for it | decided | 2026-12-28 |
 | [D467](D467-finding-where-the-computer-is.md) | Finding where the computer is goes through a service of ours, offered at the first start | decided | 2026-12-28 |
 | [D468](D468-zigs-one-compiled-file.md) | Our build may start from the one compiled file in Zig's own source package | decided | 2026-12-28 |
+| [D469](D469-programs-may-take-text-from-a-typing-method.md) | A program may take text from the typing method a person has added | decided | 2026-12-28 |
+| [D470](D470-folders-on-a-server-first-version.md) | Using folders on a server comes first; serving folders and company accounts come later | decided | 2026-12-28 |
+| [D472](D472-first-network-only-adds-routes-and-name-endings.md) | Only the first network adds further routes and name endings | decided | 2026-12-28 |
+| [D473](D473-a-browser-may-lead-back-into-an-app.md) | A browser may lead back into an app by the app's own link | decided | 2026-12-28 |
+| [D474](D474-temporary-files-in-one-folder-for-ten-days.md) | An app's temporary files are in one folder, until a restart or for ten days | decided | 2026-12-29 |
+| [D475](D475-apps-may-ask-whether-it-is-you.md) | Every app may ask the computer whether it is really you, as one of its permissions | decided | 2026-12-29 |
+| [D476](D476-the-development-images-roots-are-kept-in-a-password-manager.md) | The development image's root keys are kept in a password manager, and one command makes them | decided | 2026-12-29 |
 
 ### App state and integrations
 
@@ -345,6 +354,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D525](D525-show-app-data.md) | Confirm before showing app data in Files | refined | 2026-12-23 |
 | [D526](D526-storage-by-account.md) | Who can see storage totals by account | decided | 2026-12-24 |
 | [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | refined | 2026-12-24 |
+| [D564](D564-adapter-process-lifetime.md) | Reuse an adapter process for one app and source until idle | decided | 2026-12-28 |
 
 ### Agents and safety
 
@@ -515,3 +525,6 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D276](D276-apps-menus-go-one-common-way.md) | Our apps give their menus to the desktop the way Qt apps do, and no app reads another's | decided | 2026-12-28 |
 | [D277](D277-command-works-in-other-makers-apps.md) | With Command chosen, apps of other makers get it too, and a new computer starts by its keyboard | decided | 2026-12-28 |
 | [D278](D278-one-set-of-spaces.md) | One set of spaces for the framework and the apps, with a recipe for each kind of place | decided | 2026-12-28 |
+| [D279](D279-accent-by-one-rule.md) | Our apps and the desktop follow the accent a person chose, by one rule | decided | 2026-12-29 |
+| [D281](D281-the-computers-services-keep-small-files.md) | Each of the computer's own services keeps small files, and no database | decided | 2026-12-29 |
+| [D282](D282-an-app-keeps-its-last-database-before-a-change.md) | An app keeps its last database before it changes its shape | decided | 2026-12-29 |

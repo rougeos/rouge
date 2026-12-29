@@ -83,6 +83,11 @@ impl Hub {
         screen::may(who, (self.at_screen)().as_ref())
     }
 
+    /// Whose session is at the screen; None: nobody's, or it cannot be told.
+    pub fn person(&self) -> Option<u32> {
+        screen::person(&(self.at_screen)()?)
+    }
+
     fn inner(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }

@@ -58,6 +58,9 @@ GROUPS = {
         # The places a sign-in starts things from, against the list (T2150): one
         # start and one account.
         "G33",
+        # What the image holds of fcitx5, and Korean typed with it in the
+        # desktop's limits (T2308): one start and one account.
+        "G37",
     ],
     # Split from boot (T1491): 393 s of tests in base run 51564142537.
     "sleep": [
@@ -99,6 +102,11 @@ GROUPS = {
         # BT4 (T2246): a person's session and BlueZ: one start, with a
         # session, 84 s in run 52201283471.
         "BT4",
+        # BS5 (T2252): the questions of a pairing between two virtual controllers:
+        # one start, ten pairings.
+        "BS5",
+        # BS1 to BS4, BS6 to BS13 (T2252): the service rouge-bluetooth.
+        "BS1",
         # NW1 to NW3 (T897): a cable works by itself from the first start, a Wi-Fi
         # network joined once is joined again after a restart with nobody signed
         # in, and the cable works without the machine area. Three starts, 75 s in
@@ -166,9 +174,11 @@ GROUPS = {
     "graphics": [
         # Anvil and the test clients on a virtual screen; records G1 and G2.
         "G1",
-        # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24 and G31.
+        # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24, G31 and G39.
         # And G32: what the portal's front end set for an app's connection stands
         # (T2057), beside G24's sound servers; about 5 s.
+        # And G36: only the desktop reaches an app's menu (T2367).
+        # And G39: the microphone and the person's answers (T2299); about two minutes.
         "G3",
         # Anvil in a user's session, by option.
         "G6",
@@ -184,7 +194,7 @@ GROUPS = {
         # changes the networks (G16, T897), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
-        # repository (G21, T611), and our services' locks against their unit files (G22, T1692).
+        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps (G34, T515).
         "G7",
         # The sign-in screen and its helper (T1306): two boots.
         "G20",
@@ -196,6 +206,9 @@ GROUPS = {
         # The same with the setup's own operation in the stand-in's place, and
         # the account service killed under it (T1817): four starts.
         "G30",
+        # The sign-in screen's look over its plain cover, and that all works without
+        # the program that draws it (T2398): one start, three sign-ins.
+        "G44",
     ],
     # External disks, plugged in and pulled out (T2034): a trial, one boot.
     "disks": [
@@ -208,6 +221,22 @@ GROUPS = {
         "IW1",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
+        # The network of a person's apps and containers (T2143): one boot.
+        "G35",
+        # What an app finds on the home network (T2333): one boot.
+        "G41",
+        # A desktop that hangs is ended by its unit's watch and starts again, locked
+        # (T2442): one start, about three minutes, most of them waiting for the watch.
+        # Here and not in graphics, which took 14.1 minutes against this group's 9.2 in
+        # run 52310576446.
+        "G42",
+        # The system menu by the keys and by the pointer, and Restart in it (T2200): two starts.
+        "G43",
+    ],
+    # The question that an app's first start waits for (T1733): two starts and
+    # three sessions.
+    "questions": [
+        "G38",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
@@ -247,10 +276,48 @@ GROUPS = {
         # account: two starts, 97 s in run 52134773152.
         "NW18",
     ],
+    "network-cable": [
+        # A cable under systemd-networkd, which the image does not start yet
+        # (T2345): one start.
+        "NC1",
+    ],
+    "network-cable-slow": [
+        # The same with a switch and a server that are slow: mostly waiting,
+        # one start.
+        "NC2",
+    ],
+    "network-cable-odd": [
+        # The same with odd and damaged answers, and with networkd killed under
+        # load (records NC4, NC10b and NC11): one start.
+        "NC4",
+    ],
+    "network-cable-away": [
+        # A router away for 3 minutes, with the service's own units: one start.
+        "NC12",
+    ],
+    # C1 asks for 20 late ports before the cable is the default: four starts of
+    # five, side by side (T2345). By name only, as [integrity:C1A,C1B,C1C,C1D].
+    "network-cable-late-a": [
+        "C1A",
+    ],
+    "network-cable-late-b": [
+        "C1B",
+    ],
+    "network-cable-late-c": [
+        "C1C",
+    ],
+    "network-cable-late-d": [
+        "C1D",
+    ],
     "network-online": [
         # Whether a network wants a sign-in page (T751), against a network of
-        # the test's own (records NW19 to NW23): one start.
+        # the test's own (records NW19 to NW23, NW25): one start.
         "NW19",
+    ],
+    "network-rules": [
+        # Whose the saved networks and the switch are, over a restart (T2344):
+        # two starts, 208 s in run 52288867122.
+        "NW26",
     ],
     "network-life": [
         # The same through restarts, a sleep and a sign-out, and with special
@@ -281,8 +348,9 @@ GROUPS = {
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo", "DL6": "apprepo webrepo"}
 
 # Tests that run only when they are asked for by their name or their group's:
-# they measure and judge nothing, so a full run has no use for them.
-BY_NAME = {"NW0"}
+# NW0 measures and judges nothing, and C1A to C1D are made once, not at every
+# build.
+BY_NAME = {"NW0", "C1A", "C1B", "C1C", "C1D"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).

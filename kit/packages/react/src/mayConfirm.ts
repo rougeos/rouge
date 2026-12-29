@@ -43,7 +43,7 @@ export function handling(input: Input | undefined, run: () => void) {
 
 /** When the press or the key being handled went down: for a piece of the desktop that takes it only
  *  if it went down after something was on the screen. Undefined outside of a press or a key on a shell
- *  surface, and after an await. Ask on the first line of the handler. */
+ *  surface, for a press that no device made, and after an await. Ask on the first line of the handler. */
 export const inputBegan = (): InputBegan | undefined => handled.input?.began;
 
 const REASONS = {

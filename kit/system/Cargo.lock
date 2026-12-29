@@ -244,6 +244,7 @@ version = "0.0.1"
 dependencies = [
  "futures-lite",
  "kit-artwork",
+ "rouge-who",
  "rustix",
  "serde_json",
  "tokio",
@@ -275,6 +276,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-system-fake-menus"
+version = "0.0.1"
+dependencies = [
+ "futures-lite",
+ "kit-system",
+ "kit-system-fake-artwork",
+ "rouge-menus",
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "kit-system-fake-player"
 version = "0.0.1"
 dependencies = [
@@ -288,6 +302,17 @@ dependencies = [
 name = "kit-system-fake-power"
 version = "0.0.1"
 dependencies = [
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
+name = "kit-system-fake-status-app"
+version = "0.0.1"
+dependencies = [
+ "futures-lite",
+ "kit-system-fake-menus",
  "serde_json",
  "tokio",
  "zbus",
@@ -401,6 +426,28 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "rouge-menus"
+version = "0.0.1"
+dependencies = [
+ "futures-lite",
+ "kit-artwork",
+ "kit-system",
+ "rustix",
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
+name = "rouge-who"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tokio",
+ "zbus",
+]
 
 [[package]]
 name = "rustix"

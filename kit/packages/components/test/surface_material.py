@@ -119,7 +119,7 @@ def run(scale, work):
         while time.monotonic() < end and (len(middles) < 3 or apart(middles[-1], bare[2]) <= 1 or middles[-1] != middles[-3]):
             middles.append(seen([MIDDLE])[0])
         t = comes([PLACE], TINT)
-        check(f"{tag}.told", {**t, "surface": 0} == {"rects": [PLACE], "fill": TINT, "drawn": True, "late": 0, "surface": 0}, {"told": t})
+        check(f"{tag}.told", {**t, "surface": 0} == {"rects": [PLACE], "fill": TINT, "tint": None, "drawn": True, "late": 0, "surface": 0}, {"told": t})
         check(f"{tag}.never-opaque-first", not any(near(c, CHROME, 1) for c in middles), {"pictures": len(middles), "middles": sorted(set(middles))})
 
         plain = rests()

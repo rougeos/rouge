@@ -1,11 +1,11 @@
 ---
 id: T2377
 title: Software — Read catalog text and icons through the Apps service
-status: in-progress
+status: done
 owner: Kit coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T13:06Z
+updated: 2026-12-28T14:14Z
 parent: T516
 ---
 
@@ -35,3 +35,8 @@ For Art, keep the requested size and identity for each catalog or installed icon
 - 2026-12-28T13:05Z checked: Test a complete catalog, a mid-read replacement and cancellation against the OS examples. No folder access from Software.
 - 2026-12-28T13:05Z checked: Verify a missing icon among valid ones and a changed catalog. Give Apps the Kit types and method names for the installed test.
 - 2026-12-28T13:06Z The client is read by the coordinator and accepted at a620c3b2e (kit/t2377-store-reads). It lands with a build of Kit once the base says that the interface's words are final.
+- 2026-12-28T14:14Z done
+
+## Result
+
+On main in the 60th build (5737735bd): an app reads a catalogue's text and pictures through the apps service. The apps coordinator has the hash.

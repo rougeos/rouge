@@ -13,9 +13,12 @@ Conflicts=getty@tty1.service rouge-greeter.service
 Requires=rouge-machine-area.service
 After=rouge-machine-area.service
 AssertPathIsMountPoint=/var/lib/rouge/area
-# The sign-in screen's limits, and its way out to the text login.
-StartLimitIntervalSec=300
-StartLimitBurst=8
+# The setup ends itself after 60 s without a frame: 5 such ends and the pauses
+# between them (10 s at most each) fit in 600 s. Then the way out below.
+# It says READY before its first frame, so one that never drew counts as a
+# screen shown (accepted: a new computer has no version to go back to).
+StartLimitIntervalSec=600
+StartLimitBurst=5
 OnFailure=rouge-screen@-failed.service
 
 [Service]

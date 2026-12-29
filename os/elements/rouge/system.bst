@@ -102,6 +102,8 @@ depends:
 - rouge/upower-config.bst
 # NetworkManager, with its saved networks in that area (T897).
 - rouge/network.bst
+# systemd-networkd's settings for cables; not started yet (D461).
+- rouge/networkd.bst
 # What may wake the computer, and a record of each sleep (D166).
 - rouge/sleep.bst
 - rouge/idle-guard.bst
@@ -109,6 +111,8 @@ depends:
 - rouge/memory.bst
 # The memory guard (T1308): watches, and pauses nothing as shipped.
 - rouge/memory-guard.bst
+# The network and names of each person's apps and containers (T2143).
+- rouge/person-net.bst
 # Kernel settings that keep running programs apart.
 - rouge/hardening.bst
 # The sound server's settings of ours (T1740).

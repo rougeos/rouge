@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D282]
 refines: [D41]
 specs:
   - specs/10-reactive-data.md
@@ -42,9 +42,9 @@ Its reason did not hold. The computer returns to an earlier version by itself on
 - **An older version can meet a newer database** when a person goes back by choice, when a newer copy of the app is removed again, or when a backup is restored. It then opens nothing and changes nothing, and says so, as [spec 10](../specs/10-reactive-data.md) asks.
 - **What one app needs from another needs an interface.** That is more work than reading a table.
 
-## Open
+## Settled since
 
-- Whether an app keeps a copy of its database from before such a change, so that a person who goes back still finds their notes.
+- An app keeps its last database before such a change, so that a person who goes back still finds their notes ([D282](D282-an-app-keeps-its-last-database-before-a-change.md), 2026-12-29).
 
 ## Links
 

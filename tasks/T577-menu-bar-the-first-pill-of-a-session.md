@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T06:12Z
+updated: 2026-12-29T04:31Z
 blocked: the first pill's time on the laptop's real GPU, from the Mac side once the bar is on it
 ---
 
@@ -102,3 +102,5 @@ The cause is not known. The agent's guess, not checked: the session's first shap
 - 2026-12-26T06:12Z The first pill can also be missed altogether. In main's run 51902852378 on x86_64 (5b92600d6) `menubar.caps-lock-pill` itself was red, for the first time in the 342 logs kept: its words came 2.02 s after the change, and it was never seen on the screen.
   - Likely cause, read from the code and not shown by a trial: the pill stays 2 s, counted from the change (`useBarCenter.ts`, `show`). When its first frame takes that long, it leaves as it comes. The next slowest run had its words at 2.01 s and was seen at 2.02.
   - What would cure it: count the stay from the first frame that is drawn. The framework has nothing yet that tells an app of that frame.
+- 2026-12-29T02:41Z Seen once more on x86_64 (run 52430226518): the pill's words came 2.07 s after the change and it was never seen black, as on 2026-12-26 (2.02 s). Both times on a hosted runner that draws in software, and green on arm64 in the same run.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

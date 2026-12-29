@@ -258,6 +258,10 @@ def run(root):
     home = root / "user"
     home.mkdir()
     names = [f"File-{i:04d}" for i in range(999)]
+    # A drawing inside a row shares the row's ID prefix. Count only the
+    # generated rows, including every old revision so stale frames still fail.
+    row_ids = {"files-table-" + name for name in names}
+    row_ids.update(f"files-table-.revision-{i}" for i in range(2 * ROUNDS + 1))
     for name in names:
         (home / name).touch()
     saved = shipping_entry(root, home)
@@ -316,7 +320,7 @@ def run(root):
             def visible(frame):
                 found = []
                 for key, n in frame["nodes"].items():
-                    if not key.startswith(("files-table-File-", "files-table-.revision-")):
+                    if key not in row_ids:
                         continue
                     _, y, _, h = n["rect"]
                     if y < top + height and y + h > top and n["opacity"] >= .99 and not n["exiting"]:

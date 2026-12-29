@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-28T05:43Z
+updated: 2026-12-29T08:58Z
 ---
 
 ## Goal
@@ -62,3 +62,7 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
   - Standalone UEFI boot from the installed 4096-byte NVMe disk with fresh efivars (zero NVRAM BootOrder) and fresh swtpm reached multi-user with 0 failed units, composefs verity active, /boot mounted on the ESP, rouge-machine-area active, zram0-only swap (D426 placeholder untouched), and 100% of non-Rouge disk bytes + seeded ESP files still bit-for-bit identical.
   - Ready to send the owner Tasks inbox confirmation once T1877 lands and publishes the first signed ghcr.io/rougeos/rouge-dev:apple image from main.
 - 2026-12-28T05:43Z Owner answered T2074 (D449 on main): dedicated image names per hardware kind, with ghcr.io/rougeos/rouge-apple-dev first (tags latest and plain version). os-coordinator (#14939) is wiring it into the seventeenth joint branch (including lines 202/249 of hardware/apple/docs/dual-boot-nvme.md) and will publish the first signed rouge-apple-dev image (T1877) right after.
+- 2026-12-28T16:09Z First signed public Apple Silicon development image published (os-coordinator #16376, run 52310679686, T1877): ghcr.io/rougeos/rouge-apple-dev:latest = 1.20261228.7974 (digest sha256:d665a73d0087..., firmware check passed across 2004 files, self-boot verified, follows its own name). Requested second publication after the twentieth joint branch (carrying rev8) so morning M1 NVMe install can immediately verify live rouge-update and rouge-update back (T1877 item 3).
+- 2026-12-28T21:12Z Second signed Apple Silicon development image published (os-coordinator #17227, run 52366575987, main c679471ad): ghcr.io/rougeos/rouge-apple-dev:1.20261228.8253 (rouge-apple-7.4.0-rev8, desktop 64 with sign-in screen, dock, launcher, Settings, Bluetooth menu, T1796 Mac Command key, T2252 Bluetooth service, rouge-audio-dsp idle fix). Both 1.20261228.7974 and 1.20261228.8253 are live for NVMe install + live rouge-update/rollback verification.
+- 2026-12-29T08:30Z Completed macOS preparation on the M1 laptop: shrank the macOS APFS container cleanly to free 185.0 GB of contiguous space for Rouge and captured the light sensor's factory data locally (T601/T474). Awaiting reboot into the boot stub proxy to create the three Rouge GPT partitions, seed the 1.20261228.7974 Stage-2 bundle, run rouge-install, and prepare the configured Stage-1 boot object.
+- 2026-12-29T08:58Z Installed ghcr.io/rougeos/rouge-apple-dev:1.20261228.7974 onto the M1 laptop internal NVMe (nvme0n1p5 1 GiB FAT32 ESP with seeded Stage-2 bundle + raw ESP backup, nvme0n1p6 155.3 GiB btrfs root, nvme0n1p7 16 GiB D426 swap placeholder; all four Apple partitions untouched; SEP check passed; installed in 62 s with 2048 MiB metadata room). Staged configured Stage-1 boot object (--window-ms 3000) on the ESP and powered off cleanly for the one-time 1TR kmutil configure-boot step.

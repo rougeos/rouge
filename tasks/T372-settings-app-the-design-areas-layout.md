@@ -5,8 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T13:18Z
-blocked: waiting for the owner's answer
+updated: 2026-12-29T07:19Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Appearance; Settings: Wallpaper; Settings: Agents; Settings: Agents, Access and Work; Settings: Screen A, one page; Settings: Screen B, a tab for each screen; Settings: Screen C, a list of screens; Settings: Screen B and C, one of three screens; Settings: names for System & Updates (compare); Settings: the languages you type in (compare); Settings: no shortcuts, or a marked link (compare)
 priority: high
@@ -42,6 +41,10 @@ Settings, iteration 9: three things to choose. Open Preview shows each side by s
 2. Not all three: I say which in the thread
 
 Lean: 1
+
+## Answer
+
+- 2026-12-29T07:15Z wrote: I gave feedback.
 
 ## Thread
 
@@ -161,6 +164,8 @@ Lean: 1
   - Sound: device then volume in both, and Output has its title. Sync says Coming Soon. Command or Control follows the keyboard. Start Over has its icons again.
   - Rows: a pressed one hides the lines beside it, and digits are of equal width only where numbers stand under each other. Both are changes to the library, so every app gets them once this lands.
   - Not tried by me: dragging in a real window. I only have pictures of it. If a screen does not follow the pointer or lands oddly, tell me.
+- 2026-12-29T07:15Z owner: Can you put the variants in a radio control or in multiple lines of tabs or something. Using the dropdown is annoying to quickly go back and forth.
+- 2026-12-29T07:19Z agent, iteration 10: The pages are now tabs above the design, on several lines and always seen, so one press goes to any of them. The three questions above still wait for your answer.
 
 ## Done when
 
@@ -402,3 +407,8 @@ Lean: 1
   - The design itself waits for the owner's answer to iteration 9.
 - 2026-12-28T10:04Z priority: high
 - 2026-12-28T13:18Z In the 59th build (kit/joint-59a); both whole runs started.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-29T07:15Z answered: I gave feedback.
+- 2026-12-29T07:16Z The owner, 2026-12-29, in the thread: "Can you put the variants in a radio control or in multiple lines of tabs or something. Using the dropdown is annoying to quickly go back and forth."
+  - This is about the preview window itself, so it is its own task, T2557, and comes to this preview first.
+  - The three questions (which Screen page, the name for System & Updates, where the typing languages are) have no answer yet.

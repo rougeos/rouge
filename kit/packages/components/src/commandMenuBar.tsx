@@ -3,7 +3,7 @@
 // scope, as a key's, and each item run as the menu bar runs it. The desktop's global bar (D80)
 // draws an app's this way in the prototype; on our desktop the shell will read the same
 // publication from the core.
-import { useRegistryVersion, type CommandRegistry, type MenuBarMenu as CommandsMenu } from "@rouge-kit/commands";
+import { useRegistryVersion, type CommandRegistry } from "@rouge-kit/commands";
 import type { FC, ReactNode } from "react";
 import { commandEntries } from "./command-menu.ts";
 import { MenuBar, type MenuBarMenu } from "./menuBar.tsx";
@@ -29,15 +29,14 @@ export interface CommandMenuBarProps {
 export const CommandMenuBar: FC<CommandMenuBarProps> = props => {
   const { registry, defaultOpen, testID, title } = props;
   useRegistryVersion(registry);
-  const menus: readonly CommandsMenu[] = registry.menus;
 
   return (
     <MenuBar
-      menus={menus.map((m) => ({ title: m.title, entries: commandEntries(registry.resolveMenu(m.items)) }))}
+      menus={registry.resolveMenuBar().map((m) => ({ title: m.title, entries: commandEntries(m.items) }))}
       defaultOpen={defaultOpen}
       testID={testID}
       title={title}
-      onAction={(value) => registry.invokeMenuItem(menus.flatMap((m) => m.items), value)}
+      onAction={(value) => registry.invokeMenuItem(registry.menus.flatMap((m) => m.items), value)}
     />
   );
 };

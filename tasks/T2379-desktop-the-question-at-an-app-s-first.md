@@ -1,11 +1,11 @@
 ---
 id: T2379
 title: Desktop: the question at an app's first start can be answered through assistive technology
-status: queued
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:55Z
+updated: 2026-12-28T15:42Z
 parent: T1734
 ---
 
@@ -24,3 +24,11 @@ First a short page: which way such a press takes, how the compositor can know th
 - [ ] A person who uses a screen reader or a switch hears the question and answers it, with no pointer and no keyboard of their own
 - [ ] The compositor can tell that press from one an app made, and a check shows that an app's own cannot answer
 - [ ] Tried with a real screen reader on an image
+
+## Log
+
+- 2026-12-28T15:42Z done
+
+## Result
+
+The same work as T2414, which has an agent since today; its three conditions are taken over there.

@@ -16,6 +16,8 @@
 {"name":"state-not-kept","state":{"version":1,"kept":false,"saved":3,"internet":"unknown","cable":"unplugged","wifi":{"on":true,"joined":{"name":{"text":"Home","bytes":"SG9tZQ=="},"security":"password","bars":3,"network":"7f3a90c2"}}}}
 {"name":"state-name-not-text","state":{"version":1,"kept":true,"saved":41,"internet":"unknown","cable":"unplugged","wifi":{"on":true,"joined":{"name":{"text":"Caf�","bytes":"Q2Fm6Q=="},"security":"open","bars":1,"network":"90ab12cd"}}}}
 {"name":"state-sign-in","state":{"version":1,"kept":true,"saved":41,"internet":"sign_in","internet_checked":5025,"cable":"unplugged","wifi":{"on":true,"joined":{"name":{"text":"Cafe","bytes":"Q2FmZQ=="},"security":"open","bars":2}}}}
+{"name":"state-sign-in-open","state":{"version":1,"kept":true,"saved":41,"internet":"sign_in","internet_checked":5025,"sign_in_open":"http://203.0.113.7/","cable":"unplugged","wifi":{"on":true,"joined":{"name":{"text":"Cafe","bytes":"Q2FmZQ=="},"security":"open","bars":2}}}}
+{"name":"state-sign-in-open-ipv6","state":{"version":1,"kept":true,"saved":41,"internet":"sign_in","internet_checked":5025,"sign_in_open":"http://[2001:db8::7]/","cable":"unplugged","wifi":{"on":true,"joined":{"name":{"text":"Cafe","bytes":"Q2FmZQ=="},"security":"open","bars":2}}}}
 {"name":"state-checked-unknown","state":{"version":1,"kept":true,"saved":41,"internet":"unknown","internet_checked":5025,"cable":"unplugged","wifi":{"on":true,"joined":{"name":{"text":"Home","bytes":"SG9tZQ=="},"security":"password","bars":3,"network":"7f3a90c2"}}}}
 {"name":"state-no-internet","state":{"version":1,"kept":true,"saved":41,"internet":"no_internet","internet_checked":5025,"cable":"unplugged","wifi":{"on":true,"joined":{"name":{"text":"Home","bytes":"SG9tZQ=="},"security":"password","bars":3,"network":"7f3a90c2"}}}}
 {"name":"state-online","state":{"version":1,"kept":true,"saved":41,"internet":"online","internet_checked":5025,"cable":"unplugged","wifi":{"on":true,"joined":{"name":{"text":"Home","bytes":"SG9tZQ=="},"security":"password","bars":3,"network":"7f3a90c2"}}}}
@@ -41,7 +43,8 @@
 {"name":"set-wifi-off","request":{"method":"com.rougeos.Network.SetWifi","parameters":{"on":false}}}
 {"name":"set-wifi-done","answer":{"parameters":{}}}
 {"name":"list-saved","request":{"method":"com.rougeos.Network.ListSaved","parameters":{}}}
-{"name":"list-saved-done","answer":{"parameters":{"networks":[{"network":"7f3a90c2","revision":12,"name":{"text":"Home","bytes":"SG9tZQ=="},"security":"password","join_by_itself":true,"wrong_password":false,"may":["change","forget","password"]},{"network":"c41d07be","revision":41,"name":{"text":"Work","bytes":"V29yaw=="},"security":"password","join_by_itself":false,"wrong_password":true,"may":["change","forget","password"]},{"network":"5e0c9a17","revision":9,"name":{"text":"School","bytes":"U2Nob29s"},"security":"enterprise","join_by_itself":true,"wrong_password":false,"may":[]}],"revision":41}}}
+{"name":"list-saved-done","answer":{"parameters":{"networks":[{"network":"7f3a90c2","revision":12,"name":{"text":"Home","bytes":"SG9tZQ=="},"security":"password","join_by_itself":true,"wrong_password":false,"address":"5e:1b:20:c4:9a:07","saved_by":"me","may":["change","forget","password"]},{"network":"c41d07be","revision":41,"name":{"text":"Work","bytes":"V29yaw=="},"security":"password","join_by_itself":false,"wrong_password":true,"address":"d2:70:0f:3e:81:b5","saved_by":"another","may":["change","forget","password"]},{"network":"5e0c9a17","revision":9,"name":{"text":"School","bytes":"U2Nob29s"},"security":"enterprise","join_by_itself":true,"wrong_password":false,"saved_by":"unknown","may":[]}],"revision":41}}}
+{"name":"list-saved-not-administrator","answer":{"parameters":{"networks":[{"network":"7f3a90c2","revision":12,"name":{"text":"Home","bytes":"SG9tZQ=="},"security":"password","join_by_itself":true,"wrong_password":false,"address":"5e:1b:20:c4:9a:07","saved_by":"me","may":["change","forget","password"]},{"network":"c41d07be","revision":41,"name":{"text":"Work","bytes":"V29yaw=="},"security":"password","join_by_itself":false,"wrong_password":true,"address":"d2:70:0f:3e:81:b5","saved_by":"another","may":["change","password"]}],"revision":41}}}
 {"name":"list-saved-none","answer":{"parameters":{"networks":[],"revision":41}}}
 {"name":"change","request":{"method":"com.rougeos.Network.Change","parameters":{"network":"7f3a90c2","revision":12,"join_by_itself":false}}}
 {"name":"change-done","answer":{"parameters":{"revision":42}}}
@@ -53,6 +56,7 @@
 {"name":"check-internet-unknown","answer":{"parameters":{"internet":"unknown"}}}
 {"name":"check-internet-offline","answer":{"parameters":{"internet":"offline"}}}
 {"name":"refused-not-allowed","answer":{"error":"com.rougeos.Network.Refused","parameters":{"reason":"not_allowed"}}}
+{"name":"refused-not-administrator","answer":{"error":"com.rougeos.Network.Refused","parameters":{"reason":"not_administrator"}}}
 {"name":"refused-changed","answer":{"error":"com.rougeos.Network.Refused","parameters":{"reason":"changed"}}}
 {"name":"refused-unsupported","answer":{"error":"com.rougeos.Network.Refused","parameters":{"reason":"unsupported"}}}
 {"name":"refused-full","answer":{"error":"com.rougeos.Network.Refused","parameters":{"reason":"full"}}}

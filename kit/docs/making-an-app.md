@@ -248,6 +248,21 @@ camera[de]=Um eine Seite als Notiz zu erfassen
   `files`, `notifications` and `location`: their reason is written although the package asks Flatpak for none of them.
 - **An app in the image** may declare them; nothing is written from it.
 
+### An app that installs apps
+
+Software asks the service that installs apps. An app of ours that does so says it in its `kit` section:
+
+```json
+"usesAppsService": true
+```
+
+- **The package then asks its sandbox for one thing more:** that service's socket, to read
+  (`filesystems=xdg-run/rouge-apps/apps:ro`). Nothing else, and no other folder: the field takes no path.
+- **The field asks, and the image decides.** It gives nothing by itself: the image says which app the service
+  answers. An app that declares it and has no grant starts as it would without it.
+- **Only our own apps** (an id under `com.rougeos`) with a window may declare it. A trial build (below) drops it.
+- **An app in the image** may declare it; `service-files` writes nothing from it.
+
 **A trial build needs another id.** On Rouge, an app under `com.rougeos` starts only from the image itself
 (T527). So a package of one of our apps that you install in an account, to try it, is made with `--id` and an
 id outside our namespace:
@@ -279,6 +294,7 @@ npx kit-react package --framework framework.json --arch x86_64 --out ../../build
   characters, holds a line break, another control character or one that overrides the direction of text, and a
   shipped language that the package cannot name (above);
 - a piece of the desktop (`hasWindow` false): it ships in the image;
+- `usesAppsService` for an app without a window, or with an id outside `com.rougeos`;
 - a broken translation in `locales/`, or one missing or out of date in a language the app declares
   ("Languages", above).
 

@@ -9,7 +9,11 @@ each and 300 more output nodes (`flood-N`), as any local program could make a se
 `default-flood` makes the default one of the last of those. `volume V` and `mute 0|1` (the menu
 bar's checks, and wpctl's with $FAKE_SOUND/follow) write the default output, node 29, as the
 recorded volume change does, with that volume (its channels the cube, as the server keeps them) or
-that mute, the other kept. With $FAKE_SOUND/no-server present it fails to connect as the real one
+that mute, the other kept. The devices (written here, not recorded: the recording has two outputs and
+no input): `mics` adds two inputs, one the default; `gone ID` takes a node away and `plug ID` brings it
+(back); `default ID` makes a node the default of its kind (wpctl's `set-default`). `kinds` brings the
+names the base system gives (os/docs/sound.md): a device of each of its ten kinds (70 to 79), a second
+pair of headphones, and what has a name of its own, one of them "Speakers" (T2492). With $FAKE_SOUND/no-server present it fails to connect as the real one
 does (status 255, nothing on its output)."""
 import copy
 import json, os, sys
@@ -48,6 +52,45 @@ def node(volume, mute):
     return arrays
 
 
+# The nodes a test can take away, bring and choose: name, description, class.
+DEVICES = {
+    29: ("t570-speakers", "Speakers", "Audio/Sink"),
+    30: ("t570-headphones", "Headphones", "Audio/Sink"),
+    60: ("t2222-microphone", "Internal Microphone", "Audio/Source"),
+    61: ("t2222-headset", "Headset Microphone", "Audio/Source"),
+    62: ("t2222-display", "Studio\nDisplay\u202e " + "x" * 300, "Audio/Sink"),
+}
+# With the base system's word for a kind and its number, where it gives them. (pw-dump writes the
+# number, a text on the server, as a number; the last has it as the text.)
+NAMED = {
+    70: ("Headphones", "headphones", None), 71: ("Line Out", "line-out", None), 72: ("Speakers", "speakers", None),
+    73: ("Digital Output", "digital-output", None), 74: ("Digital Input", "digital-input", None),
+    75: ("Microphone", "microphone", None), 76: ("Headset Microphone", "headset-microphone", None),
+    77: ("Line In", "line-in", None), 78: ("Screen", "screen", None), 79: ("Built-in Audio", "built-in", None),
+    80: ("Headphones 2", "headphones", 2), 81: ("Speakers", None, None),
+    82: ("DELL U2720Q", None, None), 83: ("DELL U2720Q 2", None, 2),
+    84: ("Rear Panel", "a-kind-of-later", None), 85: ("Microphone 3", "microphone", "3"),
+}
+INPUTS = (74, 75, 76, 77, 85)
+DEVICES |= {n: (f"t2492-{n}", name, "Audio/Source" if n in INPUTS else "Audio/Sink") for n, (name, _, _) in NAMED.items()}
+
+
+def device(number):
+    name, description, kind = DEVICES[number]
+    _, socket, count = NAMED.get(number, (None, None, None))
+    base = {key: value for key, value in (("rouge.sound.kind", socket), ("rouge.sound.number", count)) if value is not None}
+    return {"id": number, "type": "PipeWire:Interface:Node", "info": {
+        "props": {"node.name": name, "node.description": description, "media.class": kind, **base},
+        "params": {"Props": [{"channelVolumes": [1.0, 1.0], "mute": False}]}}}
+
+
+def default(number):
+    name, _, kind = DEVICES[number]
+    key = "default.audio.sink" if kind == "Audio/Sink" else "default.audio.source"
+    return {"id": 38, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
+            "metadata": [{"subject": 0, "key": key, "type": "Spa:String:JSON", "value": {"name": name}}]}
+
+
 while True:
     # A pipe: each writer's lines, then its end; it is opened again for the next writer.
     with open(os.path.join(state, "control")) as control:
@@ -72,6 +115,16 @@ while True:
             elif name == "default-flood":
                 write([[{"id": 38, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
                          "metadata": [{"subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON", "value": {"name": "flood-299"}}]}]])
+            elif name == "mics":
+                write([[device(60), device(61), default(60)]])
+            elif name == "kinds":
+                write([[device(number) for number in NAMED]])
+            elif name.startswith("plug "):
+                write([[device(int(name.split()[1]))]])
+            elif name.startswith("gone "):
+                write([[{"id": int(name.split()[1]), "info": None}]])
+            elif name.startswith("default "):
+                write([[default(int(name.split()[1]))]])
             elif name.startswith("volume "):
                 volume = float(name.split()[1])
                 write(node(volume, mute))

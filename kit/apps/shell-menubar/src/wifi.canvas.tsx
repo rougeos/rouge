@@ -118,7 +118,7 @@ const Case: FC<CaseProps> = props => {
 const Asked: FC<AskedProps> = props => {
   const { isJoining, refusal } = props;
   const password = usePassword();
-  const question = { name: "Neighbors", password, isJoining, refusal, join: () => undefined, cancel: () => undefined };
+  const question = { opening: 1, name: "Neighbors", password, isJoining, refusal, join: () => undefined, cancel: () => undefined };
   return (
     <Preview>
       <Fakes fakes={[fake(useWifi, () => ({ ...NOT_JOINED, question }))]}>

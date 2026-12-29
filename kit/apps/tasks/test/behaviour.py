@@ -15,9 +15,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, centre, find, pointer  # noqa: E402
+from kitapp import App, centre, find, pointer, screenshot, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
-from driving import key, typed, click  # noqa: E402
+from driving import key, typed, click, wait_for  # noqa: E402
 from reading import node, walk, focused  # noqa: E402
 
 APP = os.path.join(HERE, "..")
@@ -34,8 +34,8 @@ def tool(folder, *args):
     return r.stdout
 
 
-def open_app(folder, n, env=None, cwd=None):
-    a = App(bundle=BUNDLE, size="1100x640", n=n, cwd=cwd, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), **(env or {})})
+def open_app(folder, n, env=None, cwd=None, size="1100x640"):
+    a = App(bundle=BUNDLE, size=size, n=n, cwd=cwd, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), **(env or {})})
     a.wait_first_frame()
     for _ in range(200):
         if os.path.exists(a.insp_path):
@@ -232,7 +232,7 @@ def title_bar_checks(folder):
     compositor without our window shape protocol (the session's) that changes nothing
     (docs/protocol.md, "The window's title bar"; on ours, packages/components/test/shape.py). Every element is where it is
     in a window that did not ask; the window reports no controls over the content; the toolbar
-    starts 12 in, as a bar with no controls at its start does."""
+    starts 8 in, as a bar with no controls at its start does."""
     a = open_app(folder, 0)
     try:
         shown, shown_window = boxes(a), a.inspect.call("window")
@@ -262,7 +262,7 @@ def title_bar_checks(folder):
     check("tasks.title-bar-window-reported", changed == {"titleBar": ["shown", "hidden"]} and not wrong,
           {"changed by the request": changed, "not as here": wrong, "window": hidden_window})
     bar = hidden.get("tasks-toolbar")
-    check("tasks.title-bar-toolbar-start", bar is not None and abs(bar[0] - 12) < 0.5 and "tasks-controls" not in hidden, {"toolbar": bar})
+    check("tasks.title-bar-toolbar-start", bar is not None and abs(bar[0] - 8) < 0.5 and "tasks-controls" not in hidden, {"toolbar": bar})
 
 
 def fixture_checks(folder):
@@ -1081,6 +1081,269 @@ def pseudo_checks(folder):
         a.stop()
 
 
+# The task whose text is selected and copied (T2561): a paragraph with inline code, a second one,
+# a command alone in a block, a block of several lines, a log entry with inline code, and a choice,
+# whose answer field is where what was copied is pasted and read.
+COPY_TASK = """---
+id: T100
+title: Make the signing key
+status: queued
+owner: kit agent
+area: kit
+created: 2026-12-16
+updated: 2026-12-16T08:10Z
+blocked: waiting for the owner's answer
+waiting: the owner
+---
+
+## Goal
+
+Run `ssh-keygen -t ed25519 -f dev-key` on the   laptop and keep the file safe.
+
+Then say so here.
+
+```
+ssh-keygen -t ed25519 -C "dev  key" -f dev-key
+```
+
+```
+openssl genpkey -algorithm ed25519 \\
+  -out dev-root.key
+
+openssl pkey -in dev-root.key -pubout
+```
+
+## Choice
+
+Where does the key go?
+
+1. In the password manager
+2. On a stick in a drawer
+
+## Log
+
+- 2026-12-16T15:41Z ran `git log --oneline` twice
+"""
+COPY_THREAD = """---
+id: T101
+title: Look at the new key page
+status: queued
+owner: kit agent
+area: kit
+created: 2026-12-15
+updated: 2026-12-15T08:10Z
+---
+
+## Goal
+
+A round.
+
+## Thread
+
+- 2026-12-16T09:00Z agent, iteration 1: Run `make look` and say what you see.
+"""
+
+
+def select_checks(root):
+    """A task's text is selected with the pointer and copied with the Copy key, and comes out as
+    the file has it; a press on a choice's label still picks it, and a link in the text still
+    opens; chrome is not selected (T2561)."""
+    folder, reports = os.path.join(root, "tasks"), os.path.join(root, "reports")
+    os.makedirs(folder)
+    shutil.copy(os.path.join(FIXTURE, "areas.md"), folder)
+    for name, text in (("T100-make-the-signing-key.md", COPY_TASK), ("T101-look-at-the-new-key-page.md", COPY_THREAD)):
+        with open(os.path.join(folder, name), "w") as fh:
+            fh.write(text)
+    write_report(reports, "2026-12-21", "kit", "## Done\n\n- The key of T101 is made with `ssh-keygen` now.\n")
+    a = open_app(folder, 9, size="1200x1000")
+    C = "tasks-details-choice"
+    try:
+        window = window_rect(a.p.pid)
+        shots = os.path.join(KIT, "..", "build", "ci-logs", "tasks-select")
+        os.makedirs(shots, exist_ok=True)
+
+        def labelled(label):
+            found = [n for n in walk(a.tree()) if n.get("label") == label and n.get("bounds")]
+            return found[-1]["bounds"] if found else None
+
+        def at(x, y):
+            pointer("move", round(window["x"] + x), round(window["y"] + y))
+
+        def apart():
+            time.sleep(0.6)  # longer than the time of a double click
+
+        def drag(start, end):
+            apart()
+            at(*start)
+            time.sleep(0.1)
+            pointer("down")
+            for k in range(1, 11):
+                at(*(start[i] + (end[i] - start[i]) * k / 10 for i in (0, 1)))
+                time.sleep(0.03)
+            pointer("up")
+            time.sleep(0.2)
+
+        def whole(label):
+            """A drag from the start of the text drawn with this label to its end."""
+            b = labelled(label)
+            if not b:
+                return False
+            x, y, w, h = b
+            drag((x + 0.5, y + 3), (x + w - 1, y + h - 3))
+            return True
+
+        def pasted():
+            """What the clipboard holds, read in the choice's answer field."""
+            apart()
+            click(a, f"{C}-text")
+            key("ctrl+a", "BackSpace")
+            wait_for(lambda: not node(a, f"{C}-text").get("value"))
+            key("ctrl+v")
+            return wait_for(lambda: node(a, f"{C}-text").get("value"), tries=6) or ""
+
+        def copy():
+            key("ctrl+c")
+            return pasted()
+
+        def same(name, label, want=None):
+            want = label if want is None else want
+            got = copy() if whole(label) else None
+            check(f"select.{name}", got == want, {"copied": got, "wanted": want})
+
+        show(a, "all")
+        click(a, "tasks-list-T100-make-the-signing-key.md")
+        goal = "Run ssh-keygen -t ed25519 -f dev-key on the   laptop and keep the file safe."
+        command = 'ssh-keygen -t ed25519 -C "dev  key" -f dev-key'
+        block = "openssl genpkey -algorithm ed25519 \\\n  -out dev-root.key\n\nopenssl pkey -in dev-root.key -pubout"
+        tree = [n.get("label") for n in walk(a.tree()) if n.get("label")]
+        check("select.drawn", goal in tree and command in tree and block in tree, [t for t in tree if "ssh" in t or "openssl" in t])
+        same("title", "Make the signing key")
+        same("goal-with-inline-code", goal)
+        same("command-block", command)
+        same("block-of-lines", block)
+        same("log-entry", next((t for t in tree if t.endswith("ran git log --oneline twice")), "no log entry"))
+        # By its own place: the group of options is named by the question too.
+        x, y, w, h = node(a, f"{C}-question")["bounds"]
+        drag((x + 0.5, y + 3), (x + w - 1, y + h - 3))
+        got = copy()
+        check("select.question", got == "Where does the key go?", {"copied": got})
+
+        # Three presses take a command that is a block of one line, whole.
+        x, y, w, h = labelled(command)
+        apart()
+        at(x + 30, y + h / 2)
+        time.sleep(0.1)
+        for i, step in enumerate(("down", "up") * 3):
+            time.sleep(0.03 if i else 0)
+            pointer(step)
+        time.sleep(0.2)
+        got = copy()
+        check("select.triple-press-command", got == command, {"copied": got})
+
+        # One text at a time: a drag from a paragraph into the next.
+        first, second = labelled(goal), labelled("Then say so here.")
+        drag((first[0] + 0.5, first[1] + 3), (second[0] + second[2] - 1, second[1] + second[3] - 3))
+        got = copy()
+        check("select.over-two-paragraphs-takes-the-first", got == goal, {"copied": got})
+
+        # The block's Copy button.
+        ids = [n.get("id") or "" for n in walk(a.tree())]
+        buttons = [i for i in ids if i.startswith("tasks-details-body-") and i.endswith("-copy")]
+        check("select.copy-buttons", len(buttons) == 2, buttons)
+        if len(buttons) == 2:
+            apart()
+            click(a, buttons[1])
+            said = wait_for(lambda: node(a, buttons[1]).get("label") == "Copied")
+            got = pasted()
+            back = wait_for(lambda: node(a, buttons[1]).get("label") == "Copy", tries=20)
+            check("select.copy-button", said and back and got == block, {"said": said, "back": back, "copied": got})
+
+        # Chrome: what was copied last stays on the clipboard.
+        same("before-chrome", "Then say so here.")
+        for name, label in (("field-name", "Owner"), ("toolbar", "2 tasks"), ("section-heading", "Your Choice")):
+            got = copy() if whole(label) else None
+            check(f"select.chrome-{name}", got == "Then say so here.", {"copied": got})
+
+        # The keys after a press on text do as after a press on a field's name, which selects nothing.
+        def after_press(label):
+            click(a, "tasks-list-T100-make-the-signing-key.md")
+            x, y, w, h = labelled(label)
+            apart()
+            at(x + 4, y + h / 2)
+            pointer("click")
+            time.sleep(0.2)
+            seen = [sorted(focused(a))]
+            for k in ("Down", "Tab", "Tab"):
+                key(k)
+                seen.append([details_title(a), sorted(focused(a))])
+            return seen
+
+        plain, text = after_press("Owner"), after_press("Then say so here.")
+        check("select.keys-as-before", plain == text, {"after a field's name": plain, "after text": text})
+        click(a, "tasks-list-T100-make-the-signing-key.md")
+
+        # A choice's label: selected and copied, and a press on it picks it.
+        option = "On a stick in a drawer"
+        def checked():
+            return [n.get("label") for n in walk(node(a, f"{C}-options")) if n.get("role") == "radio" and "checked" in (n.get("states") or [])]
+        x, y, w, h = [n["bounds"] for n in walk(node(a, f"{C}-options")) if n.get("role") == "radio" and n.get("label") == option][0]
+        apart()
+        at(x + 60, y + h / 2)
+        pointer("click")
+        picked = wait_for(lambda: checked() == [option])
+        check("select.press-on-a-label-picks", picked, checked())
+        drag((x + 21, y + h / 2), (x + w - 1, y + h / 2))
+        got = copy()
+        check("select.radio-label", got == option, {"copied": got, "wanted": option, "checked after": checked()})
+
+        for dark in (False, True):
+            a.inspect.call("appearance", dark=dark)
+            a.inspect.idle(5)
+            whole(block)
+            time.sleep(0.3)
+            screenshot(a, os.path.join(shots, f"{'dark' if dark else 'light'}.png"))
+
+        # A thread's message.
+        click(a, "tasks-list-T101-look-at-the-new-key-page.md")
+        message = "Run `make look` and say what you see."
+        got = None
+        if whole(message):
+            key("ctrl+c")
+            click(a, "tasks-list-T100-make-the-signing-key.md")
+            got = pasted()
+        check("select.thread-message", got == message, {"copied": got})
+
+        # A report: its text, and the task's id in it, which is a link.
+        show(a, "reports")
+        line = "The key of T101 is made with ssh-keygen now."
+        got = None
+        if whole(line):
+            key("ctrl+c")
+            show(a, "all")
+            click(a, "tasks-list-T100-make-the-signing-key.md")
+            got = pasted()
+        check("select.report", got == line, {"copied": got})
+        show(a, "reports")
+        link = next((n for n in walk(a.tree()) if (n.get("id") or "").endswith("-T101") and n.get("bounds")), None)
+        check("select.link-drawn", link is not None, [n.get("id") for n in walk(a.tree()) if "body" in (n.get("id") or "")])
+        if link:
+            x, y, w, h = link["bounds"]
+            drag((x + 2, y + h / 2), (x + w + 60, y + h / 2))
+            stayed = not any(n.get("id") == "tasks-details-title" for n in walk(a.tree()))
+            key("ctrl+c")
+            apart()
+            at(x + w / 2, y + h / 2)
+            pointer("click")
+            opened = wait_for(lambda: any(n.get("label") == "Look at the new key page" for n in walk(a.tree()) if n.get("id") == "tasks-details-title"))
+            show(a, "all")
+            click(a, "tasks-list-T100-make-the-signing-key.md")
+            got = pasted()
+            check("select.drag-on-a-link-selects", stayed and got.startswith("T101"), {"stayed": stayed, "copied": got})
+            check("select.press-on-a-link-opens", opened, opened)
+    finally:
+        a.stop()
+
+
 def main():
     work = tempfile.mkdtemp(prefix="tasks-behaviour-")
     try:
@@ -1112,6 +1375,7 @@ def main():
         r = os.path.join(work, "alone")
         shutil.copytree(FIXTURE, os.path.join(r, "tasks"))
         no_reports_checks(os.path.join(r, "tasks"))
+        select_checks(os.path.join(work, "select"))
         p = os.path.join(work, "pseudo")
         shutil.copytree(FIXTURE, p)
         pseudo_checks(p)

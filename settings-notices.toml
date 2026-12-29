@@ -3,7 +3,7 @@
 # prints the packages: kit/docs/notices.md. Checked by kit/tests/ci/notices.py.
 #
 # [[notice]] fields
-#   name, license, used (where), keeper (the area that keeps the line: kit, os, mac, apps)
+#   name, license, used (where), keeper (the area that keeps the line: kit, os, mac, apps, branding)
 #   text       files of this repository that hold the license or notice text
 #   elsewhere  where the text lies, when it is not in this repository
 #   files      what the notice is for, when it is files of this repository
@@ -25,11 +25,16 @@ text = [
     "os/accounts/LICENSE",
     "os/picture-helper/LICENSE",
     "os/memory-guard/LICENSE",
+    "os/disk-views/LICENSE",
     "os/metadata-room/LICENSE",
+    "os/person-net/LICENSE",
     "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
+    "os/services/cable-write/LICENSE",
     "os/services/disks/LICENSE",
+    "os/services/bluetooth/LICENSE",
+    "os/services/environments/LICENSE",
     "os/services/example/LICENSE",
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
@@ -176,6 +181,14 @@ keeper = "kit"
 text = ["desktop/compositor/protocols/xdg-session-management-v1.xml"]
 
 [[notice]]
+name = "wayland-backend, as changed"
+license = "MIT"
+used = "inside the compositor"
+keeper = "kit"
+text = ["desktop/compositor/crates/wayland-backend/LICENSE.txt", "desktop/compositor/crates/wayland-backend/NOTICE"]
+image = "not yet: the compositor's element installs the texts of the crates it fetches, and this one is in the tree (T109)"
+
+[[notice]]
 name = "Code taken from Smithay's examples"
 license = "MIT"
 used = "inside the compositor"
@@ -290,6 +303,14 @@ text = ["os/files/bootc/patches/NOTICE"]
 elsewhere = "/usr/share/licenses/rouge/bootc on the image"
 
 [[notice]]
+name = "WirePlumber, with our patch"
+license = "MIT"
+used = "sound"
+keeper = "os"
+text = ["os/files/sound/patches/NOTICE"]
+elsewhere = "/usr/share/licenses/freedesktop-sdk/wireplumber on the image"
+
+[[notice]]
 name = "Flatpak, with our patches"
 license = "LGPL-2.1-or-later"
 used = "apps"
@@ -402,6 +423,15 @@ text = ["os/video-translator/NOTICE"]
 files = ["os/video-translator/src/border/kernel_abi.rs"]
 ships = false
 
+[[notice]]
+name = "Website and web preview tool"
+license = "GPL-3.0-only"
+used = "the public website and its local preview window"
+keeper = "branding"
+text = ["web/LICENSE"]
+decision = "D477"
+ships = false
+
 # Apps: the folders under apps/ ask for no npm package of their own. What their bundles hold is
 # the framework's: the lines above and the root lock below.
 
@@ -454,6 +484,11 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/disk-views/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/layerkeep/Cargo.lock"
 ships = true
 keeper = "os"
@@ -465,6 +500,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/metadata-room/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/person-net/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -494,12 +534,22 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/services/environments/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/services/idle-guard/Cargo.lock"
 ships = true
 keeper = "os"
 
 [[packages]]
 lock = "os/services/leave/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/bluetooth/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -622,3 +672,8 @@ keeper = "kit"
 lock = "web/dev/preview-app/package-lock.json"
 ships = false
 keeper = "kit"
+
+[[packages]]
+lock = "os/who/Cargo.lock"
+ships = true
+keeper = "os"

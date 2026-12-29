@@ -5,14 +5,15 @@
 hand: the package [`@rouge-kit/system`](../packages/system) starts one per family at the first
 watch of one of its values, and ends it after the last, by closing its input.
 
-It is a child of the app, on a pipe. It listens on no socket and takes no name on a bus, and
-holds no privilege of its own: it reads the system bus and the session bus, and starts the sound
-server's tools, as the app's user. (So it is not a service for the outside-review rule of
-`agents/outside-reviews.md`; that changes if it ever gains a socket or a bus name.)
+It is a child of the app, on a pipe. It listens on no socket, and holds no privilege of its own: it
+reads the system bus and the session bus, and starts the sound server's tools, as the app's user.
+One family has a name on the session bus, which every app may call: `statusIcons`. So a change to that
+one goes to both outside readers (`agents/outside-reviews.md`); the others take calls from nobody.
 
 Beside it is `kit-artwork`, which finds the picture of the song playing ("The artwork program",
 below). That one is behind a socket of the account's and reads what a player names, so a change to
-it goes to both outside readers.
+it goes to both outside readers. So does one to `rouge-menus`, which reads the apps' menus for the
+desktop and takes a name on the session bus ("The menus program").
 
 ## The protocol
 
@@ -58,10 +59,22 @@ input's; for storage the one on its watch and timer, which the service's renewal
 
 ### `keyboard`
 
-One source, `keyboard.settings`: which key is for shortcuts, `~/config/desktop/keyboard.json`,
-`{"shortcutKey": "command"}` or `"control"`. Not set is Command. The portal service tells apps and the
-compositor reads the file. The value, the writes and what becomes of a file that cannot be taken are as
-in `appearance` below.
+One source, `keyboard.settings`, of `~/config/desktop/keyboard.json`:
+
+- **`shortcutKey`**, which key is for shortcuts: `"command"` or `"control"`. Not set is Command. The portal
+  service tells apps.
+- **`methods`**, the ways to type that the person has added (T1922), in their order:
+  `[{"typing": "korean"}, {"layout": "ch", "variant": "fr"}]`, 16 at most, each once. Not set is none.
+  The account's own layout is always there, before them, and is not named here: nobody can take away the
+  way that their password is typed. One that the compositor does not know is kept, and passed over there.
+- **`isForgettingWords`**, only ever `true`: what the typing methods learned from the person is to be
+  forgotten (Settings, "Forget Learned Words"). The compositor ends the methods' program, removes the
+  program's own folder of words, starts it again and takes this out of the file, so that it is absent once
+  it is done. No path is in it. Where the folder can't be removed it stays `true`, with a line in the
+  session's log: who shows it stops waiting after some seconds and says that it did not work.
+
+The compositor reads all three. The value, the writes and what becomes of a file that cannot be taken are as in
+`appearance` below.
 
 ### `screen`
 
@@ -92,7 +105,7 @@ the accent, contrast, motion). The file, its keys and what each says are in the
 and tells every app; this family is how it is written (the desktop's program and Settings).
 
 - **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
-  `contrast`, `isMotionReduced`. An absent one is the default. With no file it is `{}`. A file that
+  `contrast`, `isMotionReduced`, `isColoringOtherApps`. An absent one is the default. With no file it is `{}`. A file that
   cannot be taken changes nothing: what was last understood stays, and at the start that is `{}`.
 - **A write** changes one key: `{"colorScheme":"dark"}`, or `{"colorScheme":null}` for the default.
   Anything else is `invalid`. One that changes nothing writes nothing, so no app is told.
@@ -111,6 +124,38 @@ and tells every app; this family is how it is written (the desktop's program and
 - **An app in a sandbox has no helper.** The Framework that Flatpak apps use leaves `kit-system` out
   (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
   source is `noService`. It learns the appearance from the settings portal, as every app does.
+
+### `wallpaper`
+
+One source, `wallpaper.settings`: the picture behind everything, `~/config/desktop/wallpaper.json`,
+`{"picture":"18a5b0c2d3e4f501"}`. The name is that of the desktop's own copy, in
+`~/config/desktop/wallpapers/`. With no name it is the desktop's gradient. The compositor reads both
+([its README](../../desktop/compositor/README.md)).
+
+- **The value** has `picture`, the copy's path, to show it. With no picture it is `{}`.
+- **A write** is the path of a picture anywhere, from the root: `{"picture":"/home/ann/Lake.jpg"}`, as
+  an array of its bytes where they are not UTF-8, or `null` for the gradient.
+- **The copy** is made first: the picture can be moved, or its disk taken out, and no sign-in waits
+  for it. It is the file as it is, readable by the person alone, and costs its size on the disk, once.
+  Where the file system can share the blocks of two files, it costs nothing. The copy before it is
+  removed once the new one is the choice.
+- **What is in the copy** is all that is in the file, also what a camera wrote there: the place, an
+  older small picture. The person's own programs can read it, as they can the picture, and an app in a
+  sandbox cannot. It goes when another is chosen.
+- **It is tried** before it is the choice: the base's picture helper draws it once for nobody to see, as
+  large as a 4K screen. That took 0.2 to 0.6 s for photos of 12 to 48 megapixels on a hosted machine. A
+  helper with no end is ended after 15 seconds. A picture that cannot be drawn is refused, and the
+  wallpaper there was stays. The detail of the refusal says why:
+  `notFound`, `notAFile`, `notReadable` (the picture), `noSpace` (the disk, for the copy), `tooLarge`
+  (over 512 MiB, or over the helper's limits), `unsupported`, `damaged`, `outOfTime`.
+- `unavailable` is a fault of ours: no picture helper, or a settings file that cannot be read.
+- **A newer write** ends the one before it, which is `superseded`; a line that is not a write of this
+  source ends nothing. A write takes as long as its file takes to be read, on a thread of its own.
+- **Copies that are left**, by a helper that was ended, go at the next write, done or refused. Only files
+  with a name of ours (16 of `0-9a-f`) are looked at, and one is removed only once it is locked.
+- Pictures: JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP and GIF (its first). Not HEIC, SVG or PDF.
+- The rest is as in `appearance` above: writers take turns, a file that cannot be taken is put
+  aside, and an app in a sandbox has no helper, so it can neither read nor set it.
 
 ### `notices`
 
@@ -169,9 +214,19 @@ some machines 0) for the cycles, and with 0 for the health. A null is never sent
 
 ### `sound`
 
-One source, `sound.output`: the default output's `name`, `volume` (on the cubic scale volume
-controls show, as the session manager's tool does: 1 is full, above 1 amplified) and `isMuted`,
-with `isPresent` false when the server has no default output. The sound server (PipeWire) has no
+`sound.output`: the default output's `name`, `kind` and `number` (below), `volume` (on the cubic
+scale volume controls show, as the session manager's tool does: 1 is full, above 1 amplified) and
+`isMuted`, with `isPresent` false when the server has no default output.
+
+`sound.devices`, served only while watched: `outputs` and `inputs`, each a list of `id` (the
+server's number for the node), `name` (no control character, nothing that turns the text's
+direction, 200 characters at most), `kind`, `number` and `isDefault`. `kind` and `number` are what the
+base system says beside the name (`os/docs/sound.md`): the word for a socket
+of the computer (`headphones`), 40 characters at most and passed on whatever it is, and 2 for the second
+that would read the same; each `null` where it says none. A write names one, `{"output":N}` or
+`{"input":N}`: the number must be one of that list's, and it is given to `wpctl set-default`. The
+session manager saves the choice in its state folder (`XDG_STATE_HOME/wireplumber`) and follows it
+again after a restart, and when a device that had gone comes back. The sound server (PipeWire) has no
 bus interface, so the helper starts its own tools, by their path (`/usr/bin`), with an argument
 vector and never through a shell, and links no library of theirs:
 
@@ -291,6 +346,9 @@ nothing has to be put together from what a player said and what it answered.
   - An answer or a signal of more than 8 MB is not opened, and its memory goes back to the system. A player that answers so is as if it were not
     there, and is not read again until it goes. The bound is far above the largest picture taken inside
     a message (1 MB), so that a player that sends a larger one loses its picture and not its place.
+  - Of an answer or a signal, only the properties asked for are read, each by the types the interface
+    has for one (`kit-artwork`'s `says.rs`), and the first 256 texts of a list. One of another type is as
+    if it were not said, and the rest is read.
   - A read is of a player by its number: one that leaves and comes back on its connection is another
     player, and the answer of a read begun before is not taken for it.
   - What waits is bounded: a mark a connection, the 64 messages zbus holds for the helper, 64 reads
@@ -329,6 +387,14 @@ nothing has to be put together from what a player said and what it answered.
   - Of the places waiting, the last one goes.
   - The position shown is read back: the player is read again once it has taken the call, whether it says
     `Seeked` or not. "Done" means that it took the call, not that it moved.
+- **A pause of all.** `{"action":"pauseAll"}` names no player (T2489): the desktop says it as somebody
+  else's desktop comes to the front.
+  - Each player that plays and says that it can pause is asked once, whichever is shown, and so is one
+    that has not answered yet. One known to be paused or stopped is told nothing.
+  - They are asked side by side, apart from the one call at a time above: one that does not answer in
+    2 seconds holds up no other, and the answer is `unknown` with how many did not say that they paused.
+  - The presses that wait are `superseded`, so that no play starts one after it. Said before the players
+    are known, it waits until they are; with no bus to ask, or one that goes first, it is `unavailable`.
 - **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
   `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
   connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is
@@ -487,7 +553,10 @@ person's session has it (T662). The design is [docs/proposals/app-states.md](../
 Its value is `{"runs":[…],"ends":[…]}`:
 
 - a run, `{"id":"org.example.Photos","start":"<32 digits>","state":"running"}`, for each unit of an app that is not
-  over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id);
+  over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id).
+  Each also has, where known, `unit` (its name), `since` (when it began, milliseconds since 1970) and `pid` (a
+  service's main process), for `apps.copies`, which is made in the app's own process
+  (packages/system/src/appCopies.ts);
 - an end, `{"id":…,"start":…,"how":"fault","status":11}`, for each start that ended by itself, until the app's
   next start. 64 at most, and 512 runs.
 
@@ -562,6 +631,103 @@ What the desktop asks before and at the end of a session (T2200), of the login s
 - The write `session.sleep` calls `Suspend`, with no question for a password. Where that is refused,
   the value of `session.sleep` comes first: what holds a sleep, in the form above, another account's
   lines counted in `hasOthers`.
+
+### `statusIcons`
+
+Two sources (T2301): `statusIcons.items`, the icons that apps ask to have in the bar, so that one which runs
+without a window can be seen and ended, and `statusIcons.menu`, the app's own menu of the one that is open. The family is `org.kde.StatusNotifierWatcher` on the session bus, the
+name that apps look for; `helper/src/status_icons.rs` has the name and the limits, and `status_icon.rs` reads
+one icon.
+
+- **The value:** `{"icons":[{"id":4,"app":"org.example.Chat","title":TEXT|null,"state":"active"|"attention"|"passive",
+  "picture":{"side":48,"pixels":BASE64}|null}],"isWhole":true|false}`, the oldest first. `id` is never given again. The pixels are red,
+  green, blue and alpha, not multiplied, of a square of at most 48. `unknown` while another program has
+  the name, which is tried for again, up to a minute apart; `noService` with no session bus.
+- **Whose an icon is** comes from the control group of the process behind the connection that has it, and
+  the facts Flatpak keeps of that sandbox (`kit-artwork`'s `process.rs`), never from what is said. A program
+  outside a sandbox has none for now. An app may register an icon that is on another connection only where both are
+  of the same running instance, as KDE's library does. The scope's number has to be the instance's, as our Flatpak
+  names it: under one that puts a process's number there (1.14 does) no app is known, and none has an icon.
+- **An app learns of its own icons only.** The list it can read has no other, no signal is sent, and nobody
+  is taken as a host. A name that nobody has gets the same answer as another's, after the same steps, so that the
+  answers do not say who runs.
+- **The app's own menu** (`status_menu.rs`) is read by the reader of the windows' menus ("The menus program"), at the
+  path in the icon's `Menu` and only on the connection that the icon is on, whatever the app says. One is open at
+  a time, and an app is asked for its menu as a person opens it, never before.
+  - The writes have the shell's number for the opening: `{"opening":7,"open":ICON}`, `{"opening":7,"press":ROW}`,
+    `{"opening":7,"close":true}`. A press goes to the app once an opening, and is `refused` for a row that was
+    not told last, or cannot be chosen.
+    With a `"token":TEXT` beside the row the app is given that first (`ProvideXdgActivationToken`, at its icon), so
+    that a window it opens for the press comes forward.
+  - The value: `{"opening":7,"state":"ready"|"none"|"silent","items":[…]}`, or null once it is closed or another
+    is opened. Of a menu 60 rows are told and 300 in all, 64 KB at most, those of the outer menus first; ten lines a
+    second at most.
+  - It is read by a task of its own: an app that hangs with its menu open holds up neither the icons nor another's
+    menu. Each opening has a connection of its own, with no name, that answers nobody and ends with the menu: what
+    an app sends there is in no other menu's way, and no app can tell by it that another's was opened.
+  - It ends with its icon, and as the app registers that anew: a press is only for the icon that the menu was opened
+    at. The app is told that its menu closed, before its next one opens.
+- **What is read of an icon:** `Status`, `Title`, `IconPixmap`, and `AttentionIconPixmap` when it asks for
+  attention, each by its type, once it registers and when it says that something changed. An icon named by a file or
+  by a theme's name has no picture yet. What does not fit its type, its size or its limit is as if it were not said.
+- **A change is known by the interface's own signals** (`NewIcon`, `NewTitle`, `NewStatus`, `NewAttentionIcon`).
+  `PropertiesChanged` is not listened for: KDE's library, Ayatana's, Chromium's (so Electron's) and ksni send
+  the own signals for all four that are read (looked up in their sources on 2026-12-28).
+- **No file and no compressed picture is opened:** the pictures come as pixels, which are only measured and made
+  smaller. One of which next to nothing can be seen counts as none, so that no icon is there unseen.
+- **One that does not answer** in 2 seconds is told with what it said last, or with nothing said, and asked
+  again after 2 seconds, then 4, up to 64. After that it is asked once each time it says something, so that an app
+  that hangs for good wakes nothing. Each read is a task of its own, one at a time for an app: the
+  loop that takes the messages waits for no app and not for the bus.
+- **It goes** with its connection, with the name it was given by, or when its app answers twice, 2 seconds apart,
+  that it is not there. No answer, or an app that was not reached, never takes it away: most apps register an icon
+  once, so one that is lost is lost until the app starts again.
+- **Registered again,** it stays the same icon, and the last registration is the one that counts, with its name:
+  an answer to a read from before it is dropped.
+- **They are kept over a restart of the desktop,** as most apps register once: a line for each in
+  `$XDG_RUNTIME_DIR/rouge-status-icons` (`kept_icons.rs`), which is the account's alone (0600), is put in the place
+  of the last as a whole, and goes with the session. A line has the connection the icon is on and its address,
+  and nothing the app said. It is only a hint: it is looked up and read as a registration is, so that
+  whoever writes one gets no more by it than by asking. One that is over 600 bytes is dropped, not cut.
+  - They are looked up before all that apps ask for, and are not counted with it. Each keeps its place, whether
+    the app has registered it anew by then or not.
+  - One whose lookup the bus does not answer in 5 seconds is looked up once more, 2 seconds later; one that is
+    answered with no is gone at once. A write that fails is tried again at the next change.
+  - How often the file is written has no limit of its own: that of the registrations holds, and the folder is in
+    memory. A program of the person's outside a sandbox can write any line into it, as it can ask for anything
+    in the person's name, and an icon is still only shown as its sandbox's.
+  - An app that registered an icon on another of its connections has it in its list there alone until it registers
+    it anew: a line does not say who registered it.
+- **`isWhole`** is true once 10 seconds have gone since the last of those was looked up, and each was read or
+  registered anew. Before that, an app that is not told may still have an icon, and nothing may be decided
+  by its absence. It comes whatever an app does, at most half a minute after the last lookup:
+  - An icon is read twice at most, 2 seconds each and 2 between, and the four of an app one after the other:
+    4 × 2 × 2 + 2 = 18 s. 32 icons, 16 at once, share the places: 32 × 2 × 2 / 16 = 8 s. They go before
+    all other reads, one of which may be under way as they begin and as they are read again: 2 × 2 = 4 s.
+  - The lookups take as long as the bus does: some milliseconds. With a bus that answers as late as it may, 32
+    lines, 16 at once, each twice with 6 answers of 5 s and 2 s between, are 2 × (2 × 6 × 5 + 2) = 124 s.
+- **The lines go out in turn with the rest.** A reader that stops reading them stops the family. It is the bar's
+  program, and without that there is no bar.
+
+| What is bounded | At |
+| --- | --- |
+| Icons | 4 an app, 32 in all |
+| Registrations | 8 at once and one more every 5 s an app, whatever comes of them, then none for a minute; 4 not answered yet for a connection; 16 looked up at once, 8 of these places only for a connection's first; 1,024 first ones and 1,024 others wait for their turn |
+| What a connection sends | 200 messages at once and 50 a second, then nothing heard for 10 s and its icons read once |
+| A call | 1 KB, its address 255 bytes |
+| A title | 128 characters, cleaned as a song's |
+| A picture | 4 MB and 32 sizes an answer, 512 a side, and a size that is that of its pixels |
+| Reads | four a second for an icon, 16 at once |
+| Lines to the bar | ten a second |
+| What is kept | 32 lines, of 600 bytes each |
+| Calls before the name is had | 32 wait, of 2 KB each |
+
+What one app sends holds up another's registration, and does not have it refused: for that more than 1,024
+connections have to wait at once, each with its first. An icon that is there stays. What each connection has sent is
+kept for 4,096 of them; past that those that are soonest paid for are forgotten, and nobody goes unheard for it.
+
+Its memory is not bounded by the length of a message: the bus library reads each whole before it is
+looked at, up to the bus's own limit, and it is let go at once.
 
 ### `computer`
 
@@ -667,6 +833,72 @@ the helper's asking of it.
 **Not checked there:** a real sandboxed player, the real decoder, and the unit's limits. They need
 the image.
 
+## The menus program
+
+`rouge-menus` (`menus/`) is the one program of the desktop that talks to the apps' menus (T741). The design is
+[docs/proposals/app-commands-on-the-desktop.md](../docs/proposals/app-commands-on-the-desktop.md). The shell starts it
+as a child on a pipe, tells it of the window in front as the compositor's feed has it, and draws what it answers. Its
+lines, in and out, are at the top of `menus/src/lib.rs`.
+
+- **Whose menu it is** (`menus/src/whose.rs`). An app names a bus address for its menus, and any program can name another's.
+  So nothing is read or called at an address before the bus has said which process holds that connection, and that it is
+  the window's: the same process or, for an app in a sandbox, the same running instance of it. Only that connection's own
+  name is used, which the bus never gives again; when another connection takes the name that the app gave, it is looked up
+  anew. In doubt there is no menu, and the log says which app and why.
+- **A binding** is one window brought together with one menu, and has a number in every line, both ways. Another
+  address, another owner of the name or another window in front is another binding. What the shell says of an older
+  one is not done, and a press is answered `refused`: the same item's number may mean another command there.
+- **Two connections, two names.** Menus are read and pressed on the connection that has `com.rougeos.Menus`, from the start of the
+  program. Our own apps answer its owner alone. It refuses every call, from whomever: only Flatpak's proxy keeps a sandboxed app from
+  calling it, by the rights in that app's manifest. The registrar has the other connection, so that
+  a program which calls it without end holds up no menu.
+- **The registrar** (`menus/src/registrar.rs`), `com.canonical.AppMenu.Registrar`, by which Qt 5 and Electron say that
+  they have a menu. It is taken only when the shell asks, since those apps then take the menu out of their windows.
+  A caller touches only its own entries, and nobody can read any. It is one task that takes one message at a time, in the
+  bus's order: it finds out whose connection it is, does what is asked, and answers, before it reads the next. Nothing of a message is
+  kept, and no call is refused for another program's.
+  If the bus does not say in time whose a connection is, what it registered is kept all the same, and so is what the shell kept
+  of it: told to the shell, taken back and forgotten like any other, and shown for no window. The bus is asked again after 1, 2, 4 and 8 s.
+- **What is trusted:** the bus itself, and the person's own programs. A program outside a sandbox can take either name before this one does,
+  as with every name on this bus. Then the log says so: without the first there are no menus of our own apps, and without the
+  second none of Qt 5's and Electron's. Once taken, nobody can take one over.
+- **What a program may register:** 32 menus on each of 8 connections, however many it has. One that finds no room gets an
+  error, keeps nobody else out, and can come again when its program gives up a place.
+- **Which window a registered menu is for** nobody says: the number an app gives is its own count. So it is used only while
+  the window in front is its program's only main window, and that program registered one menu.
+- **What an app sends** is held to limits (`helper/src/menus/menu.rs`): 2,000 items a reading, 5 levels, 255 characters a title,
+  1 MB an answer, and 1 MB as it is told. A menu below the fifth level is shown as a gray item. Of a menu that nobody has open
+  its title alone is passed on, however much the app says, and each is read four times a second at the most. Control and direction characters are taken out,
+  and none of it goes in a log.
+- **Its own memory** is limited to 64 MB, five times what it needs for the largest menus that it reads. Past that it ends, and the shell starts it again after a pause.
+- **An app that does not answer** in a second is `silent`, and holds up nothing: the menu of the window in front is a task
+  of its own, which ends as another window comes to the front. Whatever opening a menu takes, it takes a second in all, and the whole
+  menu for the launcher three, with what there is by then. Of an app that says more than 20 changes in a second, the rest
+  is read once, a second later.
+- **What did not work is tried again** after 1, 2, 4 and 8 seconds, and then no more: the reading of a menu, since an app may be on
+  the bus before its menu is, the subscription to its changes, and a question that the bus did not answer in time. A change that the app
+  tells of does not go round those pauses, and after the last one it has the menu read again 8 seconds after the last time at the earliest.
+- **A menu that the person opens** is read with the menus in it, and again as the app changes it, four times a second at the
+  most. The app is told that it opened, and not of a menu in it. It is closed in the app whatever happens: also if the app was slow, if it could not
+  be read, or if another window came to the front.
+- **A press** is sent once, to the window in front only, and never again. One that surely was not sent is answered `refused`.
+- **It ends** with its input, and with the bus. A menu that is open as its input ends is closed in its app first, if that
+  takes no longer than 200 ms. What a connection has registered is told to the shell within a second of a
+  change, a line for each connection, and the shell gives those lines to the program it starts next, since Qt 5 registers only once.
+  They are in before the first call is read. Only the bus's word that a connection has gone deletes one: while the bus says nothing it is asked
+  again, and in the end the line stays with the shell.
+
+**The reader is in the helper's library** (`helper/src/menus/`), since the menu of an app's icon is read by it too. That one is
+itself a menu that the person has opened: the app is told so, it is read with all that is in it, and it is closed in the app as it closes here.
+What an app is told of a menu, `opened` and `closed`, is sent to its end once it is begun, whatever the person does meanwhile.
+
+`fake-menus/` is the same program with stand-in control groups, a stand-in app with menus, whose menu is a library for other
+stand-ins, and a reader of one menu as an icon's. None is ever shipped.
+`tests/menus.py` checks each point above, with a window that names another program's menu first.
+
+**It is not in the image yet.** It comes with the shell's part, the menus in the bar and the launcher. Not checked here:
+an app in a real sandbox (T2367), and Qt and Electron themselves, whose menus were read in a trial before this was written.
+
 ## How it is built and checked
 
 A Cargo workspace of its own, with its own `Cargo.lock`: none of its crates enters kit's
@@ -683,8 +915,10 @@ python3 tests/sound.py target/release       # the sound family against stand-ins
 python3 tests/levels.py target/release      # its levels, with sounds made in the check
 python3 tests/units.py target/release       # the units family against a stand-in manager
 python3 tests/apps.py target/release        # the apps family, on folders made for it
+python3 tests/status_icons.py target/release # the status icons, against stand-in apps on a private bus
 python3 tests/storage.py target/release     # the storage family, on files written as the service writes them
 python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
+python3 tests/menus.py target/release       # the menus program, against stand-in apps
 python3 tests/licences.py --metadata        # the crates against the list below
 ```
 
@@ -718,6 +952,14 @@ share no bus, path or process name with another.
   start that is over, asked for before the list, of a manager that is slow, that does not answer and that goes, and
   seen through once the app has gone or nobody reads any more; the manager going and coming back; forty starts in a burst told in few lines; the bus going; and at
   rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
+- `fake-status-app/` is a stand-in app with status icons, for the checks only; it is never shipped.
+  `tests/status_icons.py` starts a private bus and gives each stand-in a sandbox's control group and facts. It
+  checks: the name taken by another, given back and not taken over; whose an icon is, by its path, by a name
+  and on another connection, and never another app's, another instance's, a program's outside a sandbox or one's whose
+  facts say another; what an app is told; each change; what is no picture and no text; the memory at its peak with
+  large answers; an app that never answers, one that falls silent, an icon that is not there; the limits; an app that
+  changes, floods, or comes and goes without end, with another beside it; no word of an app's in the log; and at rest
+  no line and no wakeup in 10 seconds.
 - `fake-helper/` is the helper with stand-in control groups and units, for the player family's checks
   only; it is never shipped, and `kit-system` itself reads no setting that changes them.
 - `tests/storage.py` runs the helper's storage family on files written as the account service writes

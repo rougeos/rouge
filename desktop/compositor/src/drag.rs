@@ -43,7 +43,7 @@ impl Comp {
         let Some(drag) = self.drag.as_mut().filter(|d| d.icon.as_ref() == Some(surface)) else { return };
         let delta = with_states(surface, |s| s.cached_state.get::<SurfaceAttributes>().current().buffer_delta.take());
         if let Some(d) = delta {
-            drag.offset = (drag.offset.x.saturating_add(d.x), drag.offset.y.saturating_add(d.y)).into();
+            drag.offset = crate::numbers::moved(drag.offset, d);
         }
     }
 

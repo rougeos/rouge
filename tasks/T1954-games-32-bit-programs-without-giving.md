@@ -5,7 +5,9 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T13:48Z
+updated: 2026-12-28T19:24Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1668
 ---
 
@@ -21,41 +23,59 @@ It also asks how real the risk is, and whether Wine's newer way (32-bit Windows 
 
 ## Choice
 
-Steam does not run on our system today. May we try whether games run well enough in a virtual machine?
+Steam and many older games do not run on our system. Which way do we take: carry on with the translator we have tried, something else, or leave it so?
 
-You asked: "it's not the game itself that's 32b, just the launcher?" For games made in the last ten years or so, yes. The game is 64-bit, and so is Steam's own window. Only the small program with which Steam starts each game is 32-bit. That one program is enough to stop every Steam game on our system.
+**The problem.** Steam starts every game with a small program of an old kind, called 32-bit. Many games from before about 2015 are 32-bit as well. Our system blocks all of them, because the old part of Linux that serves them had at least 20 security holes in about ten years. On 27 December you said about allowing them: "I don't want to ask for now, let's do more research first."
 
-Older games are different: many made before about 2015 are 32-bit themselves.
+**What we built.** The translator takes each request of a 32-bit program and asks Linux for the same thing in today's way. The block stays. On 28 December you said "Ok for the trial." to a trial with free programs. That trial is done:
 
-So there are two ways out for the newer games:
-- Valve, who make Steam, turn that small program into a 64-bit one. The newer games would then probably run here at full speed, without a virtual machine. But Valve say that the program is meant to be 32-bit today, and name no date.
-- We run Steam in a virtual machine. That does not depend on Valve, and it covers old games too.
+| 32-bit program | With the translator | Time until its window shows something, without and with it | Memory, without and with it |
+|---|---|---|---|
+| itch, a game launcher | opens its login page | 2.1 and 2.2 seconds | 194 and 196 MB |
+| OpenTTD, a free game for Linux | opens its main menu | 0.28 and 0.30 seconds | 83 and 84 MB |
+| The same game for Windows, through Wine (it runs Windows programs on Linux) | opens its main menu | 0.51 and 0.62 seconds | 136 and 137 MB |
 
-This question is only about a trial of the second way. You see the results before anything is built for people.
+"Without" means on a rented server where the old part of Linux is not blocked. The processor works a quarter to a third more in the game's menu than without the translator; what that does to a laptop's battery we have not measured. The itch window sometimes stays empty, about as often without the translator, so that is not its fault. The servers had no graphics card, and nobody has played a game yet.
 
-Why we stop 32-bit programs at all: for them, Linux keeps a second, old set of about 450 system functions. At least 20 security holes were found in it over ten years, so we switch that old set off for all apps. On 27 December you said about this rule: "No, we won't change the rule." A virtual machine keeps the rule. Steam and its games would run in a second, small Linux inside a window. There the old functions are on. On your real system they stay off.
+**What we do not know.** Whether Steam runs. Least certain are sound and Nvidia cards; the test PC has one. Controllers cannot be tried there, because nobody sits in front of it.
 
-What the virtual machine would cost if we build it later:
-- Months of work.
-- Slower games than on the same computer without it. On Apple laptops about 20 %. For PCs nobody has published a figure, so the trial measures it.
-- Computers with an Nvidia card lose the most: speed, and probably features such as DLSS.
-- With 8 GB of memory, big new games will hardly fit.
-- Some online games will probably refuse to start.
+**If we carry on, in this order:**
 
-The trial runs free games on the test PC, which has an Nvidia card: each game once with the virtual machine and once without. No Steam, no account and no terms to accept. So it shows how fast games are in there, not yet that Steam works. Good enough would be, in my view, a game that loses no more than a fifth of its speed.
+(1) Two outside reviews of the code. With repairs, that has taken us less than a day before.
 
-A second, smaller thing that you can decide apart: old Windows games that come from somewhere else than Steam. Wine, the program that runs Windows games on Linux, needs only two of the 450 old functions. We could switch on those two, only for Wine and apps built on it, and leave the rest off. This would be a small exception to your rule. We tried it with a small Windows program, and it ran. The risk is small but not zero: three holes were found around these two over the years.
+(2) We switch the translator on, on the test PC alone, and start free programs in our app sandbox.
 
-1. Both: try the virtual machine, and allow the two functions for old Windows games
-2. Only the trial of the virtual machine. The rule stays without an exception
-3. Only the two functions for old Windows games. Steam waits until Valve changes its program
-4. Leave both until after the first release
+(3) Steam uses an older kind of window (X11) that no sandboxed app gets from us yet. That is on our list for other apps too. The part that draws such windows, one for each app so that no app sees another's, is built and tested. What is missing is handing it to a sandboxed app; we do that on the test PC first.
+
+(4) Then we call you. You make a new account, accept Valve's terms and sign in yourself, on the test PC's remote screen in your browser. That takes about ten minutes. We never ask for the password.
+
+(5) For two days we try free games, old and new, without online cheat protection. Nothing is bought.
+
+(6) You sign out, and we remove Steam from the test PC. The new account stays with you. You get the result, and we ask you again before anybody else gets the translator.
+
+**When we would stop.** If a review shows that a hostile app could do more with the translator than without it, and we cannot close that. Or if Steam runs for two days and no game has started. The virtual machine and allowing the old part are then still open to you.
+
+**The risks.**
+- A fault in the translator can harm the app that uses it, but the app stays in its sandbox and behind the block. A hole in the old part of Linux can give a hostile app the whole computer.
+- That a fault stays inside the sandbox is what the two reviews test. It matters because later, if people get the translator, every app could use it.
+- While Steam is signed in, whoever works on the test PC could use the account, our agents included. Valve could also block it, even without online games; we cannot rule that out. That is why the account should be a new one, not the one you play with.
+
+**What each choice means**
+- **Carry on, and try Steam:** the six steps above. We look after about 10,000 lines of our own code for as long as we offer this, and read what is new in each Linux version.
+- **Carry on, without Steam for now:** the first two steps, with free games on the test PC. You do nothing. We come back to you with the result and ask about Steam then, so we learn later whether it works.
+- **Stop:** nothing to look after. Steam and old games do not run.
+- **A small virtual machine:** the translator is dropped, and we begin with a trial that you see first. It is a second Linux, closed off, in which Steam runs. Nearly everything should work there. We expect months of work, less speed, more memory, and fewer features on Nvidia cards. We have not tried it.
+- **Allow the old part for chosen apps:** the translator is dropped. Whoever uses the computer is asked once for each such app. Little work, and games run as on other Linux systems. Most of the known holes were out of an ordinary app's reach, but at least two could have given control of the computer.
+
+We lean to the first: the block stays, and it shows soonest whether Steam works.
+
+1. Carry on, and try Steam on the test PC with a new, free account made only for this
+2. Carry on, without Steam for now
+3. Stop: 32-bit programs stay blocked
+4. A small virtual machine instead
+5. Allow the old part of Linux for chosen apps; whoever uses the computer is asked once for each app
 
 Lean: 1
-
-## Answer
-
-- 2026-12-28T13:06Z wrote: Could we build a sort of rosetta-like translation layer for 32 bit apps?
 
 ## Thread
 
@@ -109,3 +129,28 @@ Lean: 1
   - It is for the trial of the translation layer, small programs and without Steam. The virtual machine is not decided.
 - 2026-12-28T13:48Z First result, on a real x86_64 processor: 32-bit programs, static and dynamic, start and run under the filter that refuses every 32-bit request, with nothing new allowed.
   - Threads, signals, a starter that starts a 64-bit program and waits for it and its children, Debian's 32-bit bash and Python all work. Next: speed of one request, more tests, Wine.
+- 2026-12-28T14:20Z The kernel's own 32-bit side switched off for the whole machine: the small 32-bit programs still run through the translator, and the system starts them by itself.
+  - Of Python's own 32-bit tests, two of 344 for starting programs still fail, because a 64-bit shell cannot find a 32-bit program where nothing is registered. Next: Wine, and Mesa's 32-bit libraries.
+- 2026-12-28T14:51Z The translator trial is finished: a first version works, under the filter as it is, with nothing new allowed.
+  - 32-bit Wine with a Windows program, Direct3D 9 in a window (drawn by the processor) and most of Python's own tests run translated, close to normal speed.
+  - Not tried: Steam, a real game, a real graphics card, a real Flatpak sandbox. The recommendation is with the coordinator.
+- 2026-12-28T14:51Z Going on with the trial: the translator inside a real Flatpak sandbox on our own test image, and a draft of the question for the owner.
+- 2026-12-28T14:52Z Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator: the first part of the translator is built now, on the work branch base/translate-32, for Intel and AMD computers only, and switched off in every image.
+  - Not part of it, because they are the owner's to decide: Steam, any account or terms, switching off the kernel's 32-bit side for the whole system, and anything proposed to Wine.
+  - Order: first the trial in a real Flatpak sandbox and the draft of the owner's question, then half a page on how it is built, then the work.
+  - New item for Done when (the tool cannot add one, so it stands here): The translator is on main, off in every image, with one switch for a trial; its tests run in seconds; the four known gaps are closed; a request it does not know gives the program a clear error and one line in the journal.
+- 2026-12-28T14:58Z The trial in a real Flatpak sandbox runs now: our own test image, a small app with a 32-bit program, installed and started by a person (run 52320492960). The coordinator has read the change first.
+  - The first real version has a task of its own, T2408. A draft of the owner's question is with the coordinator.
+- 2026-12-28T15:00Z asked: May we try Steam itself on the test PC? Only you can make this possible: it needs a Steam account, and somebody who accepts Valve's terms. **Why Steam does not run today.** Steam starts every game with a small helper program of an old kind, called 32-bit. Our system blocks all 32-bit programs, because the part of the Linux kernel that serves them has had at least 20 security holes. You said on 27 December: "No, we won't change the rule." This question does not change it either. **What is new.** You asked for something like Apple's Rosetta for such programs, and said "Ok for the trial." A first version works. This translator is an ordinary program that runs inside Steam's sandbox, as every app here has one. It turns each request of a 32-bit program into one that our system allows. So the block stays, and Steam could do no more than any other app. We have tried it with free programs only, Steam's helper not among them. **What we do not know.** - Whether Steam runs with it. - How well old games run. Many from before about 2015 are 32-bit themselves, so the whole game goes through the translator. Of a newer game only the start does. **What would happen.** - We install Steam on the test PC, which has an Nvidia card. - You sign in yourself, on the test PC's remote screen in your browser. We never ask for the password. That takes about ten minutes of your time, a new account included. We tell you when it is your turn. - We start a few games, new and old, and tell you which ones run, and how fast. We leave out online games with protection against cheating, because those can block an account when something unusual runs. - Afterwards you sign out, and we remove Steam and its files from the test PC. Nothing changes for anybody else. The translator is in no version that people get until you say so. **The risk.** While Steam is signed in, whoever works on the test PC could use that account, our agents included. That is why we recommend an account made only for this. **If you say no,** we go on with free programs. It costs nothing now, but we learn late whether Steam works. We recommend 1: it shows whether Steam works, and nothing of yours is at risk. (1: Yes, with a new Steam account made only for this. It is free. We can try free games only, and look for some old 32-bit ones among them; 2: Yes, with your own Steam account. We could also try games you have bought, among them old ones, but your account is then open on the test PC until you sign out; 3: Not now. We go on without Steam)
+- 2026-12-28T15:08Z The first run on our own image answered nothing yet: no app started, because the trial forgot to sign the person in.
+  - Two more faults were the trial's own: a memory disk too small for Wine, and a library path that was not set.
+  - All three are repaired and the second run is on its way: 52322438013.
+  - Seen already: the image's kernel accepts the registration for 32-bit programs.
+- 2026-12-28T15:25Z On our own image, inside the sandbox of its own Flatpak, 32-bit programs are stopped without the translator and run with it (run 52322438013).
+  - It works both ways: when the computer has the translator registered for all 32-bit programs, and when an app brings the translator and its own launcher names it.
+  - A small 32-bit Windows program ran in Wine both ways too; no game, no Steam, no graphics card and no sound were tried there.
+- 2026-12-28T19:20Z reworded: May we try Steam itself on the test PC? Only you can make this possible: it needs a Steam account, and somebody who accepts Valve's terms. **Why Steam does not run today.** Steam starts every game with a small helper program of an old kind, called 32-bit. Our system blocks all 32-bit programs, because the part of the Linux kernel that serves them has had at least 20 security holes. On 27 December we asked whether a person may allow it for one app. You said: "I don't want to ask for now, let's do more research first." This question asks nobody that, and the block stays. (Until today this text gave another sentence of yours here, "No, we won't change the rule." You had said that about something else, a game maker's own program outside the sandbox. The mistake was ours.) **What is new.** You asked for something like Apple's Rosetta for such programs, and said "Ok for the trial." A first version works. This translator is an ordinary program that runs inside Steam's sandbox, as every app here has one. It turns each request of a 32-bit program into one that our system allows. So the block stays, and Steam could do no more than any other app. We have tried it with free programs only, Steam's helper not among them. **What we do not know.** - Whether Steam runs with it. - How well old games run. Many from before about 2015 are 32-bit themselves, so the whole game goes through the translator. Of a newer game only the start does. **What would happen.** - We install Steam on the test PC, which has an Nvidia card. - You sign in yourself, on the test PC's remote screen in your browser. We never ask for the password. That takes about ten minutes of your time, a new account included. We tell you when it is your turn. - We start a few games, new and old, and tell you which ones run, and how fast. We leave out online games with protection against cheating, because those can block an account when something unusual runs. - Afterwards you sign out, and we remove Steam and its files from the test PC. Nothing changes for anybody else. The translator is in no version that people get until you say so. **The risk.** While Steam is signed in, whoever works on the test PC could use that account, our agents included. That is why we recommend an account made only for this. **If you say no,** we go on with free programs. It costs nothing now, but we learn late whether Steam works. We recommend 1: it shows whether Steam works, and nothing of yours is at risk. (1: Yes, with a new Steam account made only for this. It is free. We can try free games only, and look for some old 32-bit ones among them; 2: Yes, with your own Steam account. We could also try games you have bought, among them old ones, but your account is then open on the test PC until you sign out; 3: Not now. We go on without Steam)
+- 2026-12-28T19:23Z One question in place of two is written, for a second fresh reader: whether we carry on with the translator, and whether Steam is tried with it.
+  - Found while writing: on main no app gets the older kind of window that Steam uses (T919, third item), nor a game controller. Both have to be allowed on the test PC before Steam can be tried there; the open question did not say so.
+- 2026-12-28T19:24Z reworded: Steam and many older games do not run on our system. Which way do we take: carry on with the translator we have tried, something else, or leave it so? **The problem.** Steam starts every game with a small program of an old kind, called 32-bit. Many games from before about 2015 are 32-bit as well. Our system blocks all of them, because the old part of Linux that serves them had at least 20 security holes in about ten years. On 27 December you said about allowing them: "I don't want to ask for now, let's do more research first." **What we built.** The translator takes each request of a 32-bit program and asks Linux for the same thing in today's way. The block stays. On 28 December you said "Ok for the trial." to a trial with free programs. That trial is done: | 32-bit program | With the translator | Time until its window shows something, without and with it | Memory, without and with it | |---|---|---|---| | itch, a game launcher | opens its login page | 2.1 and 2.2 seconds | 194 and 196 MB | | OpenTTD, a free game for Linux | opens its main menu | 0.28 and 0.30 seconds | 83 and 84 MB | | The same game for Windows, through Wine (it runs Windows programs on Linux) | opens its main menu | 0.51 and 0.62 seconds | 136 and 137 MB | "Without" means on a rented server where the old part of Linux is not blocked. The processor works a quarter to a third more in the game's menu than without the translator; what that does to a laptop's battery we have not measured. The itch window sometimes stays empty, about as often without the translator, so that is not its fault. The servers had no graphics card, and nobody has played a game yet. **What we do not know.** Whether Steam runs. Least certain are sound and Nvidia cards; the test PC has one. Controllers cannot be tried there, because nobody sits in front of it. **If we carry on, in this order:** (1) Two outside reviews of the code. With repairs, that has taken us less than a day before. (2) We switch the translator on, on the test PC alone, and start free programs in our app sandbox. (3) Steam uses an older kind of window (X11) that no sandboxed app gets from us yet. That is on our list for other apps too. The part that draws such windows, one for each app so that no app sees another's, is built and tested. What is missing is handing it to a sandboxed app; we do that on the test PC first. (4) Then we call you. You make a new account, accept Valve's terms and sign in yourself, on the test PC's remote screen in your browser. That takes about ten minutes. We never ask for the password. (5) For two days we try free games, old and new, without online cheat protection. Nothing is bought. (6) You sign out, and we remove Steam from the test PC. The new account stays with you. You get the result, and we ask you again before anybody else gets the translator. **When we would stop.** If a review shows that a hostile app could do more with the translator than without it, and we cannot close that. Or if Steam runs for two days and no game has started. The virtual machine and allowing the old part are then still open to you. **The risks.** - A fault in the translator can harm the app that uses it, but the app stays in its sandbox and behind the block. A hole in the old part of Linux can give a hostile app the whole computer. - That a fault stays inside the sandbox is what the two reviews test. It matters because later, if people get the translator, every app could use it. - While Steam is signed in, whoever works on the test PC could use the account, our agents included. Valve could also block it, even without online games; we cannot rule that out. That is why the account should be a new one, not the one you play with. **What each choice means** - **Carry on, and try Steam:** the six steps above. We look after about 10,000 lines of our own code for as long as we offer this, and read what is new in each Linux version. - **Carry on, without Steam for now:** the first two steps, with free games on the test PC. You do nothing. We come back to you with the result and ask about Steam then, so we learn later whether it works. - **Stop:** nothing to look after. Steam and old games do not run. - **A small virtual machine:** the translator is dropped, and we begin with a trial that you see first. It is a second Linux, closed off, in which Steam runs. Nearly everything should work there. We expect months of work, less speed, more memory, and fewer features on Nvidia cards. We have not tried it. - **Allow the old part for chosen apps:** the translator is dropped. Whoever uses the computer is asked once for each such app. Little work, and games run as on other Linux systems. Most of the known holes were out of an ordinary app's reach, but at least two could have given control of the computer. We lean to the first: the block stays, and it shows soonest whether Steam works. (1: Carry on, and try Steam on the test PC with a new, free account made only for this; 2: Carry on, without Steam for now; 3: Stop: 32-bit programs stay blocked; 4: A small virtual machine instead; 5: Allow the old part of Linux for chosen apps; whoever uses the computer is asked once for each app)
+- 2026-12-28T19:24Z One question in place of two (T1954, T2408). The one before it quoted the owner's "No, we won't change the rule" for 32-bit programs; that was said of a game maker's program outside the sandbox (T1668, B). On 32-bit programs the owner's words are those of C, which the question has now.

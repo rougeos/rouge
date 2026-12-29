@@ -2,10 +2,10 @@
 id: T515
 title: Core apps in the image: the read-only installation and the step at sign-in that removes an older copy
 status: in-progress
-owner: our-apps agent
+owner: t515-signin
 area: os
 created: 2026-12-22
-updated: 2026-12-28T13:56Z
+updated: 2026-12-29T09:35Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - [ ] A real update between two images whose app versions differ: the newer runs after sign-in, and the app's data is there
 - [ ] Going back to the older image: the older copy runs, nothing fails
 - [ ] The sign-in step's time measured with ten apps in the account; a test that it never removes data
-- [ ] The apps and desktop coordinators told what the store must keep to
+- [x] The apps and desktop coordinators told what the store must keep to
 
 ## Log
 
@@ -56,3 +56,48 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-28T11:19Z blocked: Waits for the seventeenth joint branch, which has its first stage (T527). Then the second stage starts.
 - 2026-12-28T13:56Z unblocked
 - 2026-12-28T13:56Z Its first stage (T527) is on main with the seventeenth joint branch. The second stage, the image's own installation, can start.
+- 2026-12-28T14:18Z started
+- 2026-12-28T14:41Z assigned: t-settings-image
+- 2026-12-28T14:41Z Second stage, first measurements.
+  - The public cache has none of the Platform's three image elements at our pin, for either architecture. Their inputs are all in the image already, so building them is assembly only; not timed.
+  - Flathub's Platform 26.08 is built from our very pin. Against the published arm64 image, 93% of its bytes are files the image has, and all of its translations. With hard links the extra download would be about 80 MiB at most, not 380.
+  - The launcher and the other shell programs would not list apps from an installation of the image: they get no XDG_DATA_DIRS, and the framework's list of app folders does not name it. It needs a small change in Kit.
+- 2026-12-28T14:53Z Built the element and checks on base/core-apps (not pushed): delivery/core.bst, hard links into the image, G34, U1. Not run: nothing was built yet, it needs a CI run.
+- 2026-12-28T14:58Z Pushed base/core-apps (11b47e07f) for its first run: the image with the app installation, both architectures, G7 and U1, DL1 to DL5.
+- 2026-12-28T15:23Z The first run stopped where the element called grep, which its sandbox lacks (find too). Both replaced by the shell, the commands run in a root holding only the build dependencies' tools, and pushed again.
+- 2026-12-28T16:15Z The second run stopped because the element lacked the list of kept ids; with it, the installation must be made at its own path. The element is now a script element, built here in BuildStream with stand-ins for the Platform and the app repository, and pushed again.
+- 2026-12-28T17:14Z The image run 52339330723 stopped before its tests: the image's own seal does not match after import on x86_64, and a check of what the image must not have trips over a file of the apps' runtime on aarch64. Both are being repaired.
+- 2026-12-28T18:54Z Its image is being built since 18:42Z (run 52360606186), on the state that lands tonight.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:27Z On the first image with the core apps in it, all rows of G34 are right but one, and that one is the test's own fault: it ran the app with a home folder that nobody can write to. The repair is on the branch and runs again on the same image.
+- 2026-12-28T20:52Z Stage 2 green on the image: base/core-apps 7c211ffd0a. Images of run 52366986088 green; G7 by hand (52378960584) 20 results, none failed, G34 whole; DL1 to DL5 by hand (52377302880) green. Not yet: merged to main (it goes through the twenty-second), x86_64 lint, the launcher check with the sample's icon and its picture.
+- 2026-12-28T22:20Z Written, not run: G34 also opens the sample app by its name typed in the launcher, with a picture to look at its icon. Local, for the twenty-third. Not yet seen red.
+- 2026-12-28T22:20Z Growth of the TEST image's download against an earlier main build: 68 MiB on x86_64, 63 MiB on arm64. No 'Done when' item is fully shown yet.
+- 2026-12-28T22:26Z What the Done when items still miss, all shown on x86_64 only so far:
+  - 1: installer size; an app start on arm64; a start with the network cut
+  - 2: an update between two app versions, the whole test
+  - 3: going back to the older image, the whole test
+  - 4: the sign-in step is not built (stage 3); no time and no never-removes-data test
+  - 5: Apps and desktop not yet told what the store keeps to
+- 2026-12-28T22:51Z Stage 2 green in the full run 52393649404: G34, and DL1 to DL5, on x86_64. The TEST image's download is 104 MiB over an earlier main build on x86_64 and 99 MiB on arm64, with all else the twenty-second holds. By hand (52398988542) the launcher lists the sample app with an icon and opens it by name. Items 1 to 5 stay open.
+- 2026-12-29T00:02Z checked: The apps and desktop coordinators told what the store must keep to
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). The image has a read-only installation of apps of its own, with one sample app, in the development image. Kit and Apps know what it asks of them.
+- 2026-12-29T01:42Z Nobody works on this now. Next, once image 22 is on the test PC: the step at sign-in (stage 3), and its test that it never removes anything of a person's.
+- 2026-12-29T03:25Z started
+- 2026-12-29T03:25Z Stage 3 (the step at sign-in): a short design page is written for the coordinator; no code yet. Tried on two builds: Flatpak records each piece's commit and date, and the image's apps all carry the build's fixed date, so they need a real one to be told apart.
+- 2026-12-29T03:26Z Stage 3 is designed and approved. At sign-in an account's copy of one of our apps is removed when it is not newer than the image's, and its data stays.
+  - Not newer is decided by the date of the build, which every image's apps get for real with this.
+  - What cannot be judged stays. The platform that other apps use is never touched.
+  - Where an account has no such copy, nothing runs at sign-in.
+- 2026-12-29T03:26Z Coordinator read the stage 3 page: build it. Worktree and local branch made from the twenty-third joint branch.
+- 2026-12-29T04:34Z Stage 3 is built on a local branch: the step at sign-in, its unit tests (red with the rule taken out) and G34's rows, green in a booted container with stand-ins and red without the step. Left: the outside reading, a run on a real image, and the two-image update rows.
+- 2026-12-29T04:35Z Stage 3 is written: base/core-apps-signin 76ada2c726 (local). At sign-in an app's older copy in the account goes, so that the image's newer one runs; a newer copy stays. 169 unit tests pass, and 12 rows in a booted container, each red without the step.
+  - An outside reader has it now. After that: the whole source check, an image, and an update with two images.
+- 2026-12-29T04:40Z The outside reading is in. The rule that decides which copy is newer was found right. The cleaning-up after a removal does more than it needs, so the first question for the next agent is what can be left out of it. Review points are sorted for them.
+- 2026-12-29T04:44Z assigned: t515-signin
+- 2026-12-29T06:08Z Stage 3: the step at sign-in now leaves the clearing up to Flatpak's own removal; review points repaired. It also gives back the removed copy's room, which the earlier form did not.
+  - Checked here: unit tests (170 passed), 12 rows in a booted container, both elements' builds (the image repository with stand-in pieces), check-sources. Local; the image run is next.
+- 2026-12-29T06:15Z The step at sign-in is smaller now, read whole by the coordinator and in the branch of the twenty-fifth image. An older copy of one of our apps in an account goes before the session starts, and the image's runs; the person's data stays.
+  - Tried in a virtual machine: ten copies gone in 0.15 seconds. A sign-in waits 5 seconds for it at most. Still to see: the same on a real image.
+- 2026-12-29T07:55Z Its work is in image 25, which waits for image 24 to land and then for its own full run. No agent is at work on it until then.
+- 2026-12-29T09:35Z In the twenty-fifth image; its rows run in that image's full run (52484854570), which is building.

@@ -1,0 +1,33 @@
+{
+  "name": "@rouge-kit/shell-dock",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The dock (T780): the launcher's button, the apps a person keeps and the others that run, along the bottom of the screen, a part of the desktop's one program (kit/apps/shell)",
+  "exports": {
+    ".": "./src/dock.tsx"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/fs": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/live-query": "*",
+    "@rouge-kit/pictures": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/shell-app-states": "*",
+    "@rouge-kit/shell-db": "*",
+    "@rouge-kit/shell-feed": "*",
+    "@rouge-kit/shell-launcher": "*",
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "*"
+  }
+}

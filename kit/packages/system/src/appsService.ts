@@ -207,6 +207,17 @@ export interface AppAbout {
   readonly publisher: string | undefined;
   /** False also when the service cannot tell. */
   readonly isRunning: boolean;
+  /** Empty when its package gives none. A permission that is missing here may still be asked for. */
+  readonly reasons: readonly AppReason[];
+}
+
+/** Why an app wants a permission, in its own words and in the person's language. Nobody has checked
+ *  the text, so never show it as the system's. */
+export interface AppReason {
+  /** The permission, such as `microphone`. */
+  readonly word: string;
+  /** One line. */
+  readonly text: string;
 }
 
 export interface OfferedApp {
@@ -231,6 +242,12 @@ export interface OfferedApp {
    *  computer's own rules cannot be read, and an app started now gets nothing; it was not refused
    *  anything. `too-many`: more than the service passes on, which is never a part of the list. */
   readonly permissions: Given<AppPermissions, "not-given" | "not-readable" | "rules-not-readable" | "too-many">;
+  /** What the person will be asked at the first start here, in order. What belongs to such a word is
+   *  in `refused` too, as nobody has said yes yet, and is not refused for good. An empty list means
+   *  every refusal stands, also for an app that declares words on a system that asks no such
+   *  question (unlike `InstalledAccess.asks`): no permission is asked about. Whether the publisher is
+   *  confirmed is a question of its own and may still come. */
+  readonly asks: Given<readonly string[], "not-given" | "not-readable">;
 }
 
 export type CatalogueRefresh =
@@ -503,6 +520,7 @@ function readOffered(answer: unknown): OfferedApp {
     brings: listOf(o.brings, readExtra),
     can: can.kind === "value" ? can.value : can.reason,
     permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "rules-not-readable", "too-many"]),
+    asks: given(o, "asks", readWords, ["not-given", "not-readable"]),
   };
 }
 
@@ -516,12 +534,14 @@ function readAccess(answer: unknown): InstalledAccess {
     commit: textOf(o.commit),
     access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "answers-not-readable", "too-many"]),
     isFirstStart: given(o, "first_start", truthOf, ["answers-not-readable"]),
-    asks: given(o, "asks", (v) => {
-      const names = listOf(v, textOf);
-      if (names.some((name) => !name.trim())) throw new Error("empty permission name");
-      return names;
-    }, ["not-readable"]),
+    asks: given(o, "asks", readWords, ["not-readable"]),
   };
+}
+
+function readWords(v: unknown): readonly string[] {
+  const words = listOf(v, textOf);
+  if (words.some((word) => !word.trim())) throw new Error("empty permission name");
+  return words;
 }
 
 function readAbout(answer: unknown): AppAbout {
@@ -539,7 +559,13 @@ function readAbout(answer: unknown): AppAbout {
     maker: maker === "ours" || maker === "confirmed" ? maker : "not_confirmed",
     publisher: maker === "confirmed" && o.publisher !== undefined ? textOf(o.publisher) : undefined,
     isRunning: truthOf(o.running),
+    reasons: o.reasons === undefined ? [] : listOf(o.reasons, readReason),
   };
+}
+
+function readReason(item: unknown): AppReason {
+  const o = fieldsOf(item);
+  return { word: textOf(o.word), text: textOf(o.text) };
 }
 
 function readPermissions(v: unknown): AppPermissions {

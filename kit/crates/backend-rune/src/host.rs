@@ -70,6 +70,8 @@ pub(crate) struct Share {
     pub root: Option<NodeId>,
     /// In order.
     pub effects: Vec<Effect>,
+    /// The keys of what the batches deleted, wherever it was ([`Tree::take_lost_keys`]).
+    pub lost: Vec<Rc<HashSet<String>>>,
     /// What it draws may have changed.
     pub is_changed: bool,
     /// The change moves as each element's motion asks (`Batch::animate`).
@@ -92,6 +94,7 @@ impl Share {
     pub(crate) fn add(&mut self, later: Share) {
         self.root = later.root.or(self.root);
         self.effects.extend(later.effects);
+        self.lost.extend(later.lost);
         self.is_changed |= later.is_changed;
         self.is_animated |= later.is_animated;
         self.landing.extend(later.landing);
@@ -118,6 +121,7 @@ impl Drop for Landing {
             crate::drags::applied(n);
             // What is dragged is drawn from the app's new placement on, in this frame.
             crate::draggable::answered(n);
+            crate::reorder::answered(n);
         }
     }
 }
@@ -181,6 +185,7 @@ pub(crate) struct Left {
     pub effects: Vec<(Place, Effect)>,
     /// The roots whose content changed.
     pub touched: Vec<NodeId>,
+    pub lost: Rc<HashSet<String>>,
     pub is_animated: bool,
     pub landing: Rc<Landing>,
     pub presenting: Option<Rc<Presenting>>,
@@ -208,7 +213,6 @@ impl Program {
         let mut tree = self.tree.borrow_mut();
         let mut problems = Vec::new();
         let mut created = Vec::new();
-        tree.start_batch();
         for op in ops {
             if let Op::Create { id, .. } = &op {
                 created.push(*id);
@@ -289,8 +293,12 @@ pub struct Host {
     /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
     pub(crate) field_edits: FieldEdits,
     pub(crate) built: Cell<u64>,
+    /// The accent its last view was built in ([`kit_core::accent::key`]).
+    pub(crate) accent: Cell<u32>,
     /// What it keeps for Reduce Motion (motion_reduced.rs).
     pub(crate) motion: crate::motion_reduced::State,
+    /// What lands in a frame that moves (at_once.rs).
+    pub(crate) at_once: crate::at_once::State,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
     /// The display server's own word on whether the window is the active one, once it has given
@@ -443,12 +451,14 @@ impl Host {
         }
         // Drawn even if nothing in it changed: it is waited for.
         let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
-        self.carry_out(share.effects, tx);
+        self.carry_out(share.effects, &share.lost, tx);
         match share.closes {
             Some(Drawer::Surface(o)) => {
                 #[cfg(feature = "overlay-surfaces")]
                 crate::popups::surface_closing(self);
                 crate::material::forget(self.slot);
+                #[cfg(target_os = "linux")]
+                crate::window_pictures::forget(self.slot);
                 o.close();
                 return false;
             }
@@ -464,7 +474,8 @@ impl Host {
         }
         // Rune animates a commit only when input in the window caused it, or when asked; a batch from
         // the interface is neither, so it says. What then moves is each element's own choice
-        // (motion.rs). Unmarked batches stay instant, as Rune treats them.
+        // (motion.rs). Unmarked batches stay instant, as Rune treats them; what they changed in a frame
+        // that another one marks is told so by itself (at_once.rs).
         if share.is_animated {
             tx.animated();
             self.motion.was_asked.set(true);
@@ -559,6 +570,8 @@ impl Host {
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
+        crate::reorder::forget_deleted(gone);
+        crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
         crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
@@ -591,6 +604,8 @@ impl Host {
         let n = b.ops.len() as u64;
         self.program.hear(&b);
         let had_nodes = !self.tree().nodes.is_empty();
+        let is_animated = b.is_moving();
+        self.program.tree.borrow_mut().animate(b.animate);
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
         // are deleted from the tree by it.
@@ -607,10 +622,15 @@ impl Host {
                 effect => self.effect(effect, tx),
             }
         }
-        let touched = self.program.tree.borrow_mut().take_touched();
-        let left = Left { effects, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
+        let (touched, lost) = {
+            let mut tree = self.program.tree.borrow_mut();
+            (tree.take_touched(), Rc::new(tree.take_lost_keys()))
+        };
+        let left = Left { effects, touched, lost, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
         let is_drawn_again = if let Some(moves) = moves {
             crate::windows::after_batch(self, left, moves);
+            #[cfg(target_os = "linux")]
+            crate::menu_address::after_batch(self);
             self.take_share(tx)
         } else {
             crate::shell::after_batch(&self.program, left);
@@ -633,12 +653,12 @@ impl Host {
         tree.nodes.iter().any(|(id, n)| n.props.follows_size && tree.root_of(*id).is_some_and(|root| self.draws(root)))
     }
 
-    /// Does what a batch asked of the backend, in the root that holds the elements: the focus, the
-    /// scrolling and the editors are each root's own.
-    fn carry_out(&mut self, effects: Vec<Effect>, tx: &mut Tx) {
+    /// Does what the batches asked of the backend, in the root that holds the elements: the focus, the
+    /// scrolling and the editors are each root's own. `lost`: the keys of what they deleted.
+    fn carry_out(&mut self, effects: Vec<Effect>, lost: &[Rc<HashSet<String>>], tx: &mut Tx) {
         // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
-        // does, when nothing in the window has the focus and the app moves none in this batch
-        // (the first such field the batch creates), unless it is inside an element that ignores
+        // does, when nothing in the window has the focus and the app moves none in these batches
+        // (the first such field that is still there), unless it is inside an element that ignores
         // focus at start (a preview, `ignoresAutoFocus`). The renderer's own `autofocus` acts
         // only when a modal opens; a window's first field would otherwise wait for a click (T353).
         // A focusable element that asks (a list, the panel a window starts in) follows the same
@@ -664,8 +684,8 @@ impl Host {
             }
             self.effect(fx, tx);
         }
-        // The focus on an element this batch removed is on nothing: what takes its place may ask.
-        let is_free = tx.focused().is_none_or(|key| self.tree().has_lost(key));
+        // The focus on an element that these batches removed is on nothing: what takes its place may ask.
+        let is_free = tx.focused().is_none_or(|key| lost.iter().any(|keys| keys.contains(key)) && self.tree().find_key(key).is_none());
         if !moves_focus && is_free && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
             // Once the field is shown: a window that is not drawing yet, or a field that comes
             // in with its motion, takes it when it does.
@@ -734,6 +754,7 @@ impl Host {
             let mut edit = TextEdit::new(&i.value);
             edit.set_single_line(!i.multiline);
             edit.set_secure(i.secure);
+            edit.set_revealed(i.revealed);
             self.editors.insert(id, edit);
         }
         if self.editors.contains_key(&id) {
@@ -779,6 +800,7 @@ impl Host {
                 tx.focus(key, ring)
             }
             Effect::Blur => tx.blur(),
+            Effect::ZoomTo(id, zoom, about) => crate::zoom_view::command(id, zoom, about, tx),
             Effect::InsertText(id, text) => {
                 self.waiting_inserts.push((id, text));
                 self.insert_waiting();
@@ -811,14 +833,14 @@ impl Host {
                 // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
                 // `scroll_to_y` move the nearest area around it that does.
                 kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
-                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
+                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::record_key(self, id, &k)),
                 // The smallest move, at once (the renderer's reveal is not animated).
-                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
+                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::record_key(self, id, &k)),
                 // The row's top at the list's, wherever the list was: from the rows as laid out in
                 // this commit, one not built yet included (the renderer builds it and places it again).
                 kit_core::props::ScrollPlace::Top { key: k, inset } => {
                     let below = inset.unwrap_or_else(|| self.start_fade(id));
-                    tx.scroll_key_to(crate::template::row_key(id, &k), below)
+                    tx.scroll_key_to(crate::template::record_key(self, id, &k), below)
                 }
             },
             // Any element, in the nearest scroll areas around it, both ways.
@@ -856,6 +878,7 @@ impl Host {
             Effect::InputConfigured(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.set_secure(i.secure);
+                    e.set_revealed(i.revealed);
                     e.set_single_line(!i.multiline);
                 }
             }

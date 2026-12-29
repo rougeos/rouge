@@ -3,8 +3,8 @@
 compositor from a piece file as `kit-react shell-piece` writes it. What the compositor does by itself
 is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here is the panel:
 
-- it is ready with nobody asking, and off the screen, and made only once the bar's first frame is on
-  it, as one thread draws both; at the key it is in the middle, whole in its
+- it is ready with nobody asking, and off the screen, and made only once the compositor has the
+  bar's first picture, as one thread draws both; at the key it is in the middle, whole in its
   first picture and with the material as it stays, and the letters typed right after are in its field;
 - Escape takes the text, then the panel, and the window that had the keyboard has it again; the next
   opening starts afresh; nothing is drawn while it is away and nothing changes;
@@ -15,6 +15,10 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   comes before it, and the app gets a token that brings its window in front; an app installed or
   removed while the panel is away is right at the next opening;
 - an app that is in the person's Flatpak folder alone, or in the system's, is listed and Return runs it;
+- a name that does not fit one line has two, so that apps whose names begin alike are told apart (T2475);
+- a sum typed shows its answer as it is typed; Return copies it, and the panel stays and says so for a
+  moment; another app pastes it, and what an app's window copies with `native.copy` a third one pastes;
+  an app that the text also finds stays first and selected (T143);
 - an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
   stays away, and says so at the next opening;
 - at another scale, where the screen is lower than it, the panel is right in its first picture;
@@ -23,6 +27,9 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   every icon, also of apps that no page has shown. A first letter and a Backspace then cost two frames on
   the screen: the field's and the list's (T1506). The base's picture helper cannot run in a container,
   so a program that takes 100 ms for a picture is in its place in the bundle (tests/bench/launcher_lab.py measures with the real one);
+- a screen reader is told of the field as the panel opens, of each result that is selected, and of
+  nothing in it once it is away (T2430);
+- a paste puts into the panel's field what an app copied, and what was copied in the field (T2429);
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
@@ -38,7 +45,7 @@ Each check prints PASS or FAIL with what it saw; the exit status is the number o
 import glob, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 # In the picture helper's place (os/docs/picture-helper.md, protocol 1): the file says of which color its
-# picture is. Each reading is noted: the file's name, the side, when it began and when it ended.
+# picture is. Its first pixel is clear, so that it is not taken for a full square: it is cut to our tile. Each reading is noted: the file's name, the side, when it began and when it ended.
 STAND_IN = """#!{python}
 import json, os, sys, time
 began = time.time()
@@ -46,7 +53,7 @@ icon = json.loads(os.pread(0, 4096, 0))
 side = int(sys.argv[sys.argv.index("--fit") + 1].split("x")[0])
 time.sleep(0.1)
 head = {{"protocol": 1, "kind": "png", "original": {{"width": 128, "height": 128, "unit": "pixels"}}, "pages": 1, "page": 1, "width": side, "height": side, "color": "srgb"}}
-sys.stdout.buffer.write(json.dumps(head, separators=(",", ":")).encode() + b"\\n" + bytes([*icon["color"], 255]) * side * side)
+sys.stdout.buffer.write(json.dumps(head, separators=(",", ":")).encode() + b"\\n" + bytes(4) + bytes([*icon["color"], 255]) * (side * side - 1))
 sys.stdout.buffer.flush()
 os.write(os.open({noted!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), (json.dumps([icon["name"], side, began, time.time()]) + "\\n").encode())
 """
@@ -56,6 +63,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 SHELL = os.path.join(KIT, "apps", "shell")
 for folder in (os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", "components", "test")):
     sys.path.insert(0, folder)
+from atspi import Client  # noqa: E402
 from kitapp import CLI, NODE, Inspect, InspectError, find  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
@@ -67,17 +75,26 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
+# The material's opaque form, in light.
+OPAQUE = (0xE5, 0xE5, 0xE5)
+# The side, in pixels, that the row of apps has its icons read ahead at (shell-switcher's useIconsAhead.ts).
+ROW_SIDE = 96
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
+SHIFT, CTRL, TAB, RIGHT, A, C, V = 42, 29, 15, 106, 30, 46, 47
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 # The menu bar's black, between its mark and its middle.
 BAR = (200, 14)
 
 
 class Desktop:
-    """Our compositor with the desktop's program as its one piece, and a folder of apps."""
+    """Our compositor with the desktop's program as its one piece, and a folder of apps. `through`: a
+    command that starts the program, given its words. `without`: keys of the piece's file to leave out.
+    `made_in` is where its folder is made."""
 
-    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None):
-        self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir="/tmp")
+    made_in = "/tmp"
+
+    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None, through=(), without=()):
+        self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir=self.made_in)
         self.at = lambda *p: os.path.join(self.work, *p)
         self.apps = self.at("data", "applications")
         os.makedirs(self.apps)
@@ -101,8 +118,8 @@ class Desktop:
         given = {"KIT_INSPECT": self.at("inspect"), "KIT_ADDON": os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"),
                  "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_IMAGE": self.at("image"),
                  "KIT_TEST_IMAGE_SHARE": self.at("image", "share"), "FLATPAK_SYSTEM_DIR": self.flatpaks["systems"], **(env or {})}
-        command = " ".join(["/usr/bin/env", *(f"{k}={v}" for k, v in given.items()), os.path.realpath(NODE), CLI, "start", "--app", SHELL, "--bundle", bundle])
-        self.piece = [l for l in written.splitlines() if l and not l.startswith("#")]
+        command = " ".join(["/usr/bin/env", *(f"{k}={v}" for k, v in given.items()), *through, os.path.realpath(NODE), CLI, "start", "--app", SHELL, "--bundle", bundle])
+        self.piece = [l for l in written.splitlines() if l and not l.startswith("#") and l.split(" = ")[0] not in without]
         with open(self.at("shell.d", "desktop.shell"), "w") as f:
             f.write("\n".join(f"command = {command}" if l.startswith("command") else l for l in self.piece) + "\n")
         self.log_path = self.at("compositor.log")
@@ -154,10 +171,20 @@ class Desktop:
     def key(self, code, state=None):
         ask(self.ctl, {"cmd": "test_key", "code": code, **({"state": state} if state else {})})
 
+    def hold(self, held, code):
+        self.key(held, "press")
+        self.key(code)
+        self.key(held, "release")
+
     def chord(self):
         self.key(LOGO, "press")
         self.key(SPACE)
         self.key(LOGO, "release")
+
+    def to_what_waits(self):
+        """Control-Command-N, the key that goes to a question or a notification that waits."""
+        for code, state in ((29, "press"), (LOGO, "press"), (49, None), (LOGO, "release"), (29, "release")):
+            self.key(code, state)
 
     def type(self, text):
         for letter in text:
@@ -174,6 +201,15 @@ class Desktop:
 
     def picture(self):
         return png_rows(ask(self.ctl, {"cmd": "picture"})["png"])
+
+    def first_picture(self):
+        """The key, and the first frame with the panel in it: its picture, and which of the panel's frames
+        it is (1, unless this script was held up). A picture right after the key may be the frame before
+        the panel, where one was under way as the key came (T2396)."""
+        self.chord()
+        answer = {}
+        wait_for(lambda: answer.update(ask(self.ctl, {"cmd": "picture"})) or answer["launcher_frames"], 5, 0)
+        return png_rows(answer["png"]), answer["launcher_frames"]
 
     def tree(self):
         try:
@@ -254,18 +290,37 @@ def blurred(d, on):
     return heard
 
 
+def blur_behind(d, surface, place, corner, y):
+    """Whether what is behind the plate of the program's `surface` is blurred, with the test client's blocks
+    of color (`02000000`) behind it. `place`: the plate in that surface, with its corners' radius; `corner`:
+    where it begins on the screen; `y`: a row of it with nothing of its own in it, from its top. With the blur
+    on, the compositor is told that place, paints the plate's background, and no step from block to block is
+    seen along the row; with it off, all of the row is the opaque color; on again, as before."""
+    told, seen = lambda: (d.app.call("window").get("material") or {}).get(surface) or {}, []
+    for on in (True, False, True):
+        ask(d.ctl, {"cmd": "set_material", "on": on})
+        heard = bool(wait_for(lambda: told().get("drawn") is on, 5, 0.02))
+        time.sleep(0.4)
+        rows, now = d.picture(), told()
+        row = [pixel(rows, round(corner[0]) + x, round(corner[1]) + y) for x in range(place[4], int(place[2]) - place[4])]
+        step = max(abs(p - q) for a, b in zip(row, row[1:]) for p, q in zip(a, b))
+        seen.append({"heard": heard, "rects": now.get("rects"), "fill": now.get("fill"), "step": step, "colors": sorted(set(row))[::max(1, len(set(row)) // 4)]})
+    on, off, again = seen
+    is_blurred = [s["heard"] and s["rects"] == [place] and bool(s["fill"]) and s["step"] <= 4 and OPAQUE not in s["colors"] for s in (on, again)]
+    return all(is_blurred) and off["heard"] and off["colors"] == [OPAQUE], {"place": place, "corner": corner, "on": on, "off": off, "on again": again}
+
+
 def first_pictures(d, scale=1.0):
     """The first picture after the key. With the blur off: whether the plate is whole, and its color. With
     it on: whether the plate has the material, so neither that color nor the desktop's, and how far that
     picture is, at the most, from the one a moment later, under the field, whose caret blinks."""
     blurred(d, False)
-    d.chord()
-    opaque, whole = plate_edges(d.picture(), scale)
+    picture, opaque_frame = d.first_picture()
+    opaque, whole = plate_edges(picture, scale)
     d.chord()
     blurred(d, True)
     bare = plate_edges(d.picture(), scale)[0]
-    d.chord()
-    first = d.picture()
+    first, frame = d.first_picture()
     time.sleep(0.4)
     later = d.picture()
     d.chord()
@@ -274,7 +329,7 @@ def first_pictures(d, scale=1.0):
     left, top = SCREEN[0] / 2 - PLATE[0] * scale / 2, SCREEN[1] / 2 - PLATE[1] * scale / 2
     points = [(round(left + x * scale), round(top + y * scale)) for x in range(8, PLATE[0] - 4, 16) for y in range(70, PLATE[1] - 4, 16)]
     off = max(abs(a - b) for p in points for a, b in zip(pixel(first, *p), pixel(later, *p)))
-    return whole, not near(color, opaque) and not near(color, bare), {"opaque": opaque, "color": color, "desktop": bare, "from_the_later_one": off}
+    return whole, not near(color, opaque) and not near(color, bare), {"opaque": opaque, "color": color, "desktop": bare, "from_the_later_one": off, "frames": [opaque_frame, frame]}
 
 
 def as_it_ships():
@@ -306,8 +361,8 @@ def as_it_ships():
             if "kit: shell trace " in l:
                 ms, what = l.split("kit: shell trace ", 1)[1].split(" ", 1)
                 at.setdefault(what.split(": Presented")[0].strip(), int(ms))
-        bar, panel = (next((at[w] for w in at if w.startswith(start)), None) for start in ("menu-bar: first frame presented", "launcher: show requested"))
-        check("launcher.made-after-the-bars-first-frame", bar is not None and panel is not None and bar <= panel, {"bar_ms": bar, "panel_ms": panel, "lines": sorted(at.items(), key=lambda i: i[1])[:12]})
+        bar, panel = (next((at[w] for w in at if w.startswith(start)), None) for start in ("every surface has given its picture", "launcher: show requested"))
+        check("launcher.made-after-the-bars-first-picture", bar is not None and panel is not None and bar <= panel, {"bar_ms": bar, "panel_ms": panel, "lines": sorted(at.items(), key=lambda i: i[1])[:12]})
         if not ready:
             print(d.text()[-3000:], flush=True)
             return
@@ -582,7 +637,8 @@ def pointer_and_closing():
 
 
 def icons_are_there():
-    """With every app's icon read while the panel is away."""
+    """With every app's icon read while the panel is away: the launcher's own, and those of the row of apps
+    (shell-switcher), which the same program reads ahead at another size, from the same store (T1641)."""
     work = tempfile.mkdtemp(prefix="kit-launcher-icons-", dir="/tmp")
     program, noted = os.path.join(work, "picture-helper"), os.path.join(work, "noted")
     with open(program, "w") as f:
@@ -615,8 +671,9 @@ def icons_are_there():
         ready_at = time.time()
         page = [id for id in d.listed()[0] if id in colors] if wait_for(lambda: len(d.listed()[0]) == 20, 8, 0.02) else []
         all_read = wait_for(lambda: len(reads()) >= 60, 30)
+        row_read = wait_for(lambda: len(reads(ROW_SIDE)) >= 60, 10)
         time.sleep(1)
-        done, from_ = reads(), time.time()
+        done, row, from_ = reads(), reads(ROW_SIDE), time.time()
         frames = lambda: [ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"], d.app.frames()]
         before = frames()
         time.sleep(2)
@@ -628,7 +685,8 @@ def icons_are_there():
               and min(n[2] for n in ahead) >= max(ready_at, *(n[3] for n in shown)) - 0.05 and at_once <= 2,
               {"apps": len(colors), "read": len(done), "on_the_page": len(page), "at_once": at_once,
                "first_ahead_after_ready_ms": round((min((n[2] for n in ahead), default=0) - ready_at) * 1000), "last_shown_after_ready_ms": round((max((n[3] for n in shown), default=0) - ready_at) * 1000)})
-        check("launcher.icons.then-nothing-runs", reads() == done and all(0 <= a - b <= ticks for a, b in zip(after, before)),
+        check("launcher.icons.the-row-of-apps-has-its-own-too", bool(row_read) and sorted(n[0] for n in row) == sorted(colors), {"apps": len(colors), "read": len(row), "the_launcher_s": len(done)})
+        check("launcher.icons.then-nothing-runs", reads() == done and reads(ROW_SIDE) == row and all(0 <= a - b <= ticks for a, b in zip(after, before)),
               {"read_meanwhile": len(reads()) - len(done), "screen_and_app_frames": [before, after], "minutes_begun": ticks})
 
         # The first picture that has a letter's results. Under the field: a small part of the names, which is
@@ -652,20 +710,28 @@ def icons_are_there():
         check("launcher.icons.in-the-first-picture-of-the-results", all(s["never_shown_before"] == s["found"] == s["with_its_icon"] > 2 for s in saw.values()) and reads() == done, {**saw, "read_meanwhile": len(reads()) - len(done)})
 
         # What a letter and Backspace cost, with rows that have icons: a frame for the field and one for the
-        # list, or one for both. The bar's clock may add one, as a minute begins.
-        drawn = lambda: ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"]
+        # list, or one for both. The bar's clock draws one of its own a little after each minute begins
+        # (minute.ts: 50 ms and more), so nothing is counted around that. `at_ms`: each frame's time after
+        # the count began, to tell whose a third one is.
+        frame_log = lambda: ask(d.ctl, {"cmd": "frames"})
 
         def cost(code):
-            from_, before = time.time(), drawn()
+            before, into = frame_log(), time.time() % 60
             d.key(code)
             time.sleep(0.3)  # under the caret's next blink
-            return {"frames": drawn() - before, "minutes_begun": int(time.time() // 60) - int(from_ // 60), "rows": len(d.listed()[0])}
+            log = frame_log()["frames"]
+            count = log["drawn"] - before["frames"]["drawn"]
+            return {"frames": count, "at_ms": [round(at - before["uptime_ms"]) for at, _ in log["recent"][max(0, len(log["recent"]) - count):]],
+                    "s_into_the_minute": round(into, 2), "rows": len(d.listed()[0])}
 
         costs = {}
         for first, second in ("mu", "ph", "cl"):
             d.is_ready()
+            into = time.time() % 60
+            if not 1 <= into <= 57:  # what follows takes 1.3 s
+                time.sleep((61 - into) % 60)
             d.chord()
-            time.sleep(0.6)
+            time.sleep(0.3)  # the panel is there, and its caret first blinks after 0.65 s
             costs[first] = cost(CODES[first])
             d.key(CODES[second])
             time.sleep(0.3)
@@ -673,12 +739,13 @@ def icons_are_there():
             costs[first + second + " back"] = {**cost(BACKSPACE), "rows_before": fewer}
             d.chord()
             d.is_closed()
-        check("launcher.icons.two-frames-a-letter", all(1 <= c["frames"] <= 2 + c["minutes_begun"] and c["rows"] > c.get("rows_before", 0) for c in costs.values()), costs)
+        check("launcher.icons.two-frames-a-letter", all(1 <= c["frames"] <= 2 and c["rows"] > c.get("rows_before", 0) for c in costs.values()), costs)
 
         add(d, 60)
-        one_more = wait_for(lambda: len(reads()) > 60, 10)
+        one_more = wait_for(lambda: len(reads()) > 60 and len(reads(ROW_SIDE)) > 60, 10)
         time.sleep(1)
-        check("launcher.icons.only-the-new-app-s", bool(one_more) and [n[0] for n in reads()[60:]] == ["org.example.App60"], {"read": [n[0] for n in reads()[60:]]})
+        news = [[n[0] for n in reads(side)[60:]] for side in (48, ROW_SIDE)]
+        check("launcher.icons.only-the-new-app-s", bool(one_more) and news == [["org.example.App60"]] * 2, {"read": news})
 
         # Another scale, so all of them anew. Twice the panel is opened before they are: once the program is at
         # that scale and waits with those ahead, and once the first of these is read. Both times only what it
@@ -703,6 +770,234 @@ def icons_are_there():
     finally:
         d.stop("icons")
         shutil.rmtree(work, ignore_errors=True)
+
+
+def long_names():
+    """Apps whose names begin alike, in German (T2475). A name that does not fit one line has a second, so
+    that they can be told apart, and a name that fits keeps one. Every cell has the same size."""
+    offices = [f"LibreOffice {n}" for n in ("Base", "Calc", "Draw", "Impress", "Math", "Writer")]
+    # The first line of the grid, then the apps of the image among the long ones.
+    shorts = [f"App {n}" for n in "ABCDE"]
+
+    def prepare(d):
+        for i, name in enumerate(shorts + offices + ["Remote Desktop Connection Manager"]):
+            d.install(f"org.example.N{i:02}", name)
+        d.install("org.example.Said", "Text Editor\nName[de]=Editor")
+
+    d = Desktop(BUNDLE, {"LC_ALL": "de_DE.UTF-8"}, prepare=prepare)
+    try:
+        ready = wait_for(lambda: d.now()["ready"], 40, 0.01) and wait_for(lambda: len(d.listed()[0]) == 16, 8, 0.02)
+        check("launcher.names.ready", bool(ready), {"listed": d.listed()[0]})
+        if not ready:
+            return
+        d.is_ready()
+        blurred(d, False)
+        # The pointer out of the panel: over a cell it would be taken for a name's ink.
+        ask_ok(d.ctl, {"cmd": "test_motion", "x": 60, "y": 400})
+        d.chord()
+        time.sleep(0.6)
+        rows, surface = d.picture(), d.node("launcher")["bounds"]
+        tiles = {}
+        for id in d.listed()[0]:
+            node = d.node(f"launcher-{id}")
+            x, y, w, h = node["bounds"]
+            tiles[node["label"]] = (round((SCREEN[0] - surface[2]) / 2 + x), round((SCREEN[1] - surface[3]) / 2 + y), round(w), round(h))
+
+        def line(name, n):
+            """The pixels of a tile where its name's line `n` (0 or 1) stands, under the icon."""
+            x, y, w, _ = tiles[name]
+            return [pixel(rows, px, py) for py in range(y + 54 + 16 * n, y + 70 + 16 * n) for px in range(x + 2, x + w - 2)]
+
+        def has_ink(name, n):
+            x, y, _, _ = tiles[name]
+            bare = pixel(rows, x + 1, y + 54 + 16 * n)
+            return sum(not near(p, bare, 40) for p in line(name, n)) > 20
+
+        check("launcher.names.said-in-german", "Editor" in tiles and "Text Editor" not in tiles, {"names": sorted(tiles)})
+        check("launcher.names.cells-are-one-size", {t[2:] for t in tiles.values()} == {(96, 88)}, {"sizes": sorted({t[2:] for t in tiles.values()})})
+        long = offices + ["Remote Desktop Connection Manager"]
+        check("launcher.names.a-long-one-has-two-lines", all(has_ink(n, 0) and has_ink(n, 1) for n in long), {n: [has_ink(n, 0), has_ink(n, 1)] for n in long})
+        short = shorts + ["Editor"]
+        check("launcher.names.a-short-one-has-one", all(has_ink(n, 0) and not has_ink(n, 1) for n in short), {n: [has_ink(n, 0), has_ink(n, 1)] for n in short})
+        alike = [(a, b) for i, a in enumerate(offices) for b in offices[i + 1:] if line(a, 0) + line(a, 1) == line(b, 0) + line(b, 1)]
+        check("launcher.names.libreoffice-apps-are-told-apart", not alike, {"alike": alike})
+
+        saved = os.environ.get("KIT_JOB_FILES")
+        if saved:
+            # With the selection on a name of two lines, the first of the third line.
+            for _ in range(3):
+                d.key(DOWN)
+                time.sleep(0.1)
+            for look in ("light", "dark"):
+                d.app.call("appearance", dark=look == "dark")
+                time.sleep(1.5)
+                with open(os.path.join(saved, f"launcher-names-{look}.png"), "wb") as f:
+                    f.write(ask(d.ctl, {"cmd": "picture"})["png"])
+    finally:
+        d.stop("names")
+
+
+def sums():
+    """A sum typed in the panel (T143), its answer pasted in a window, and `native.copy` from a window
+    pasted in a second one."""
+    told = []
+
+    def prepare(d):
+        command, file = d.marks("orange")
+        d.install("org.example.Orange", "100% Orange Juice", command)
+        told.append(file)
+
+    d = Desktop(BUNDLE, prepare=prepare)
+    other, third = None, None
+    digits = dict(zip("123456789", range(2, 11))) | {"0": 11}
+    # On the compositor's keys: "*" and "%" are Shift with 8 and 5.
+    shifted = {"*": 9, "%": 6}
+
+    def enter_text(text):
+        for c in text:
+            if c in shifted:
+                d.key(SHIFT, "press")
+                d.key(shifted[c])
+                d.key(SHIFT, "release")
+            else:
+                d.key(digits[c])
+
+    def paste():
+        d.key(CTRL, "press")
+        d.key(V)
+        d.key(CTRL, "release")
+
+    def states(id):
+        return (d.node(id) or {}).get("states") or []
+
+    def label(id):
+        return (d.node(id) or {}).get("label")
+
+    def its(node):
+        return None if other is None else (find(other.tree(), node) or {})
+
+    try:
+        d.is_ready()
+        d.chord()
+        enter_text("12*7")
+        shown = wait_for(lambda: label("launcher-answer") == "12*7 equals 84", 5, 0.02)
+        check("launcher.sum.shown-while-typing", bool(shown) and "selected" in states("launcher-answer") and label("launcher-none") is None,
+              {"field": d.field(), "row": d.node("launcher-answer")})
+        d.key(ENTER)
+        said = wait_for(lambda: label("launcher-copied"), 3, 0.02)
+        check("launcher.sum.return-copies-and-the-panel-stays", said == "Copied" and d.now()["open"] and d.field() == "12*7",
+              {"said": said, "open": d.now()["open"], "field": d.field()})
+        check("launcher.sum.copied-is-said-for-a-moment", bool(said) and bool(wait_for(lambda: label("launcher-copied") is None, 4, 0.05)) and d.now()["open"],
+              {"still": label("launcher-copied"), "open": d.now()["open"]})
+        d.key(ESC)
+        d.key(ESC)
+        d.is_closed()
+
+        other = window(d.ours)
+        wait_for(d.focused, 10)
+        d.key(TAB)
+        time.sleep(0.3)
+        paste()
+        got = wait_for(lambda: its("sh-field").get("value") == "84", 5, 0.05)
+        check("launcher.sum.another-app-pastes-it", bool(got), {"its_field": its("sh-field").get("value"), "focused": d.focused()})
+        d.key(ENTER)
+        taken = wait_for(lambda: its("sh-copied").get("label") == "true", 5, 0.05)
+        # A second instance, in front and with the keyboard, as one the person opens.
+        before = d.focused()
+        token = ask(d.ctl, {"cmd": "test_token"})["token"]
+        third = window({**d.ours, "KIT_NEW_INSTANCE": "1", "XDG_ACTIVATION_TOKEN": token}, n=1)
+        wait_for(lambda: d.focused() and d.focused() != before, 10)
+        d.key(TAB)
+        time.sleep(0.3)
+        paste()
+        of_third = lambda: (find(third.tree(), "sh-field") or {}).get("value")
+        pasted = wait_for(lambda: of_third() == "from a window", 5, 0.05)
+        check("launcher.copy.from-an-apps-window", bool(taken and pasted), {"its_answer": its("sh-copied").get("label"), "pasted": of_third()})
+
+        d.is_ready()
+        d.chord()
+        wait_for(lambda: d.now()["open"], 5, 0.02)
+        enter_text("100%")
+        wait_for(lambda: d.node("launcher-answer"), 5, 0.02)
+        order = []
+
+        def walk(node):
+            if node.get("id") in ("launcher-org.example.Orange", "launcher-answer"):
+                order.append(node["id"])
+            for child in node.get("children") or []:
+                walk(child)
+        walk(d.tree())
+        is_first = order == ["launcher-org.example.Orange", "launcher-answer"] and "selected" in states(order[0]) and "selected" not in states("launcher-answer")
+        seen = {"order": order, "answer": d.node("launcher-answer")}
+        # What Return does, not only what is drawn selected: it starts the app.
+        d.key(ENTER)
+        ran = bool(wait_for(lambda: os.path.exists(told[0]), 10))
+        check("launcher.sum.an-app-the-text-finds-stays-first", is_first and ran and d.is_closed(), {**seen, "started": ran})
+
+        if d.now()["open"]:  # by a fault above: what follows has it away
+            d.chord()
+            d.is_closed()
+        d.is_ready()
+        d.chord()
+        wait_for(lambda: d.field() == "", 3, 0.02)
+        enter_text("100%")
+        wait_for(lambda: d.node("launcher-answer"), 5, 0.02)
+        d.key(DOWN)
+        chosen = wait_for(lambda: "selected" in states("launcher-answer"), 3, 0.02)
+        d.key(ENTER)
+        said = wait_for(lambda: label("launcher-copied"), 3, 0.02)
+        check("launcher.sum.the-arrows-reach-it", bool(chosen) and said == "Copied" and d.now()["open"], {"chosen": bool(chosen), "said": said})
+    finally:
+        for app in (third, other):
+            if app is not None:
+                app.stop()
+        d.stop("sums")
+
+
+def pasting():
+    """A paste into the panel's field (T2429): what an app copied, and what was copied in the field
+    itself; with Control, and with the logo key on our desktop. The app beside it pastes as before."""
+    for desktop, held, name in (("GNOME", CTRL, "control"), ("Rouge", LOGO, "command")):
+        d = Desktop(BUNDLE, compositor_env={"XDG_CURRENT_DESKTOP": desktop})
+        other = None
+        try:
+            d.is_ready()
+            other = window({**d.ours, "XDG_CURRENT_DESKTOP": desktop})
+            its = lambda: (find(other.tree(), "sh-field") or {}).get("value") or ""
+            wait_for(d.focused, 10)
+            d.key(TAB)
+            time.sleep(0.3)
+            d.type("from")
+            typed = wait_for(lambda: its() == "from", 5, 0.05)
+            d.hold(held, A)
+            d.hold(held, C)
+            # The app pastes it itself: it has copied, which it must before the keyboard leaves it.
+            d.key(RIGHT)
+            d.hold(held, V)
+            typed = typed and wait_for(lambda: its() == "fromfrom", 5, 0.05)
+            d.chord()
+            opened = wait_for(lambda: d.now()["open"] and d.field() == "", 5, 0.05)
+            d.hold(held, V)
+            got = wait_for(lambda: d.field() == "from", 5, 0.05)
+            check(f"launcher.paste.{name}.what-an-app-copied", bool(typed and opened and got), {"typed": its(), "field": d.field()})
+            d.type("x")
+            d.hold(held, A)
+            d.hold(held, C)
+            d.key(BACKSPACE)
+            emptied = wait_for(lambda: d.field() == "", 3, 0.05)
+            d.hold(held, V)
+            got = wait_for(lambda: d.field() == "fromx", 5, 0.05)
+            check(f"launcher.paste.{name}.what-was-copied-in-the-field", bool(emptied and got), {"emptied": bool(emptied), "field": d.field()})
+            d.chord()
+            d.is_closed()
+            d.key(RIGHT)
+            d.hold(held, V)
+            got = wait_for(lambda: its() == "fromfromfromx", 5, 0.05)
+            check(f"launcher.paste.{name}.an-apps-window-pastes-it", bool(got), {"its_field": its()})
+        finally:
+            if other is not None:
+                other.stop()
+            d.stop(f"pasting-{name}")
 
 
 def broken_for_good():
@@ -743,6 +1038,48 @@ def broken_for_good():
         shutil.rmtree(os.path.dirname(state), ignore_errors=True)
 
 
+def assistive(is_on):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
+
+
+def heard():
+    """What an assistive client is told has the focus: as the panel opens, as another result is selected, and once it is away."""
+    assistive(True)
+    names = {"org.example.Files": "Files", "org.example.Settings": "Settings", "org.example.Songs": "Songs", "org.example.TaskManager": "Task Manager"}
+    d = Desktop(BUNDLE, prepare=lambda desktop: desktop.install("org.example.Songs", "Songs"))
+    try:
+        ready = bool(wait_for(lambda: d.now()["ready"], 40, 0.05)) and bool(wait_for(lambda: sorted(d.listed()[0]) == sorted(names), 8, 0.05))
+        client = Client(d.pid())
+
+        def told(does, awaited):
+            """The names of what the client was told has the focus since `does`, once `awaited()` is the last of them."""
+            now = lambda: [client.node(l.split(":")[0].strip())["name"] for l in e.lines if "StateChanged ('focused', 1" in l]
+            with client.events() as e:
+                does()
+                wait_for(lambda: now()[-1:] == [awaited()], 5)
+            return now(), awaited()
+
+        field = lambda: (d.node("launcher-field") or {}).get("label")
+        chosen = lambda: next((names[id] for id in d.listed()[1]), None)
+        opens, its = told(d.chord, field)
+        check("launcher.heard.the-field-as-it-opens", ready and its and opens[-1:] == [its], {"ready": ready, "told": opens, "field": its})
+        first, one = told(lambda: d.type("s"), chosen)
+        then, other = told(lambda: (d.key(DOWN), wait_for(lambda: chosen() != one, 5)), chosen)
+        check("launcher.heard.each-result-selected", one and other and one != other and first[-1:] == [one] and then == [other],
+              {"typed": first, "selected": one, "down": then, "selected_then": other})
+        d.key(ESC)
+        d.key(ESC)
+        closed = d.is_closed()
+        focused = lambda: [n["name"] for n in client.walk() if 12 in n["states"]]
+        silent = bool(wait_for(lambda: not focused(), 5))
+        check("launcher.heard.nothing-once-it-is-away", ready and closed and silent, {"closed": closed, "focused": focused()})
+    except (LookupError, RuntimeError) as e:
+        check("launcher.heard.run", False, {"error": str(e)})
+    finally:
+        d.stop("heard")
+        assistive(False)
+
+
 def main():
     for bundle in (BUNDLE, FAULTS):
         if not os.path.exists(bundle):
@@ -760,6 +1097,10 @@ def main():
     as_it_ships()
     pointer_and_closing()
     icons_are_there()
+    long_names()
+    sums()
+    heard()
+    pasting()
     broken_for_good()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)

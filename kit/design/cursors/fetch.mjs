@@ -99,7 +99,7 @@ async function download(set) {
 // The accent of the design tokens (kit/design/theme.css): the light value of --color-accent.
 function themeAccent() {
   const css = fs.readFileSync(path.join(here, "..", "theme.css"), "utf8");
-  const m = css.match(/--color-accent:\s*light-dark\(\s*(#[0-9a-fA-F]{3,8})/) ?? css.match(/--color-accent:\s*(#[0-9a-fA-F]{3,8})/);
+  const m = css.match(/--color-accent:[^;#]*(#[0-9a-fA-F]{3,8})/);
   if (!m) throw new Error("no --color-accent in theme.css");
   return m[1].toLowerCase();
 }
@@ -445,6 +445,7 @@ async function main() {
     console.log(`${set.name} ${set.version}`);
     const kinds = await readSet(set, set.local ? path.join(here, set.local) : await download(set));
     if (set.drawnDir) await readDrawn(set, kinds);
+    for (const [kind, to] of Object.entries(set.near ?? {})) if (kinds[to]) kinds[kind] = { ...kinds[to], name: kind, older: false, same: to };
     sources.push(set);
     data.sets.push({ set, kinds });
     // The busy cursors again in other accents, to show the accent is a setting.
@@ -472,7 +473,7 @@ async function main() {
   const page = { kinds: data.kinds, scales: data.scales, sets: [] };
   for (const { set, kinds } of data.sets) {
     const entry = { ...set, sprites: {}, kinds: {} };
-    for (const k of ["sha256", "members", "cursors", "url", "format", "svgDir", "configDir", "local", "recolor", "accent", "accentDemos", "drawn", "drawnDir"]) delete entry[k];
+    for (const k of ["sha256", "members", "cursors", "url", "format", "svgDir", "configDir", "local", "recolor", "accent", "accentDemos", "drawn", "drawnDir", "near"]) delete entry[k];
     for (const [label, , s] of SCALES) {
       const file = `img/${set.id}@${label}.png`;
       const at = sprite(kinds, label, path.join(out, file));

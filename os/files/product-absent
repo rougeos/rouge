@@ -6,6 +6,10 @@
 # crosses folders): `os/tools/product-absent image`, in the lint job (T1915),
 # which also looks for test options in units, environment files and scripts.
 rouge/nodejs.bst      # Node (T231): whether the product carries it is the desktop's question
+test/sound-card.bst   # a made-up sound card for G24 (T2477): TEST image only, for good
+rouge/typing.bst      # fcitx5 and its typing methods (T2308): TEST/dev image only, with the compositor that starts them
+# Taking it out of this list adds about 52 MB to /usr and 38,000,000 bytes packed to every product image
+# (Korean and pinyin): the same change raises the four pairs of lines in files/image-size-limits.
 rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
 test/compositor-hooks.bst  # its build with the checks' hooks (T1915, T1995): TEST/dev image only, for good
 kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
@@ -20,14 +24,18 @@ rouge/leave-rights.bst    # what the base lets rouge-leave do (T878): only with 
 services/answers/answers.bst  # what an app may do, each person's answers (T1733): TEST/dev image only until both outside readings are done and the desktop asks
 rouge/answers-rights.bst  # what the base gives rouge-answers (T1733): only with the service
 services/permissions/permissions.bst  # the questions about what an app may do (T1733): TEST/dev image only until both outside readings are done and the desktop asks
+rouge/microphone.bst  # the microphone shut until the person says yes (T2299): TEST/dev image only until the sound server's next version, with the two above
 services/network/network.bst  # the computer's networks (T898): TEST/dev image only until both outside readings are done
+services/bluetooth/bluetooth.bst  # the computer's Bluetooth (T2252): TEST/dev image only until both outside readings are done
 services/online/online.bst  # asks a network whether it wants a sign-in page (T751): only with that service, and both outside readings of its own
 rouge/network-rights.bst  # what the base gives rouge-network (T898): only with the service
+rouge/bluetooth-rights.bst  # what the base gives rouge-bluetooth (T2252): only with the service
 services/disks/disks.bst  # external disks (T2034): TEST/dev image only until both outside readings are done
 rouge/disks-rights.bst  # what the base gives rouge-disks and takes from everybody else (T2034): only with the service
+rouge/disk-views.bst  # makes a second person's folder on an external volume for rouge-disks, as root (T2305): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
-kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework
+kit/system.bst        # the framework's helper for system values, kit-system (T571), and the reader of the apps' menus (T2454): TEST/dev image only, with the framework
 services/now-playing/now-playing.bst  # the socket and unit of the song's picture (T882): TEST/dev image only, with the framework
 services/x11/x11.bst  # the units of an app's own X server (T919): TEST/dev image only until both outside readings
 rouge/picture-helper.bst  # the picture helper (T675): TEST/dev image only for now, with the framework and Files, which use it
@@ -36,21 +44,28 @@ kit/painter.bst       # the desktop's painter (T258, T299): TEST/dev image only 
 kit/lock.bst          # the program that draws the locked screen (T2218, T2296): TEST/dev image only for now
 kit/play.bst          # the play set and the development strip (T299): dev/TEST image only, never shipped
 apps/files.bst        # Files (T519): on the framework, so TEST/dev image only for now, as kit/launcher.bst
+apps/settings.bst     # Settings (T2387): on the framework, as Files
+apps/task-manager.bst # Task Manager (T853): on the framework, as Files
 delivery/framework.bst  # the framework as a Flatpak extension (T245): in no image, it is what an app installs
 delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
 delivery/files-trial.bst  # Files under a trial's id (T1240): in no image, never published, for one test
 delivery/app-store-catalog-reader.bst  # Software's catalog reader (T2068): in no image, its app's package carries it
 delivery/repo.bst       # these in repositories, not signed (T245): in no image
+delivery/core.bst       # the image's own app installation (T515): TEST/dev image only, as long as the framework is
+delivery/core-files.bst # what that element runs and reads: in no image
+/usr/share/rouge/flatpak/core*               # its files
+/etc/flatpak/installations.d/rouge.conf      # and what names it
 delivery/cef-ready-made.bst  # a ready-made Chromium (T1662): not our build; for tests only, never in a product
 delivery/web-engine.bst      # the web engine's extension over it (T1662): in no image, and Chromium's sandbox is off
 delivery/web-test-app.bst    # a TEST app with a web view (T1662): in no image, never published
 delivery/web-test-repo.bst   # those two in a repository of their own (T1662): in no image
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
-test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #yes block is TEST only; and its list of the tests' apps that count as confirmed (T1733)
+test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): a product has a list of its own; and its list of the tests' apps that count as confirmed (T1733)
 test/btvirt.bst       # virtual Bluetooth controllers (T896): BlueZ's own test program, TEST/dev image only
 rouge/image-policy.bst  # the policy and public TEST keys for the published TEST/dev image (T1546): no product may trust them
 rouge/setup-rights.bst    # what the base lets the setup screens do, and does around them (T1757): only with them
 test/setup-standin.bst    # a stand-in for the first start's setup program (T1757): TEST image only, never shipped
+test/installer-screen-standin.bst  # a stand-in for the installer's screens (T2512): TEST image only, never shipped
 test/dev.bst          # the TEST image's way in (T216) and 05-rouge-dev-front.rules, which lets dev change the screen in front (T1980)
 test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only
 test/session.bst      # the TEST session (T208, T1915): rouge-session, anvil, a compositor that starts open; its person's parts move out of it first
@@ -77,8 +92,9 @@ test/accounts-test-hook.bst  # the account service built with its test hook (T19
 /usr/share/rouge/shell.d/dev-strip.shell
 /usr/share/rouge/flatpak/confirmed
 /usr/lib/bootc/kargs.d/*rouge-test*
+/usr/lib/modules/*mac80211_hwsim.ko*
 /usr/lib/rouge/keys/TEST-*
 /usr/lib/rouge/machine-secret/backends-test
 /usr/libexec/rouge/session/keeps-text-login
-/usr/libexec/rouge/session/greeter-only-when-asked
+/usr/libexec/rouge/session/text-login-when-asked
 /usr/lib/systemd/*-rouge-test-*

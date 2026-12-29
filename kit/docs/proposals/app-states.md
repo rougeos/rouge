@@ -1,7 +1,7 @@
 # An app that is opening, does not answer, or quit by a fault (T662)
 
-**Status: a design, accepted by the kit coordinator on 2026-12-23. Its first two steps are built** ("How it is
-built", below), and nothing else. Three questions at the end are the owner's. The owner, that day: "You're right that we need a mechanism to show an app that hangs in the dock."
+**Status: a design, accepted by the kit coordinator on 2026-12-23. Its first three steps are built, the hook of
+the fourth, and in the dock what is said of an app that runs** ("How it is built", below). Three questions at the end are the owner's. The owner, that day: "You're right that we need a mechanism to show an app that hangs in the dock."
 
 How claims are marked: **(R)** read in our code or the renderer's; **(S)** read in a public
 specification or manual; **(A)** assumed, not tried.
@@ -128,6 +128,8 @@ the same table later.
   runs in, as "Keeping the screen on" does it, and never the one the window claims. What is in no app's unit
   is in a list of its own. The lines are in the
   [compositor's README](../../../desktop/compositor/README.md) ("How each app is").
+- **The hook** is `useAppStates` of `@rouge-kit/shell-app-states`
+  ([shell-surfaces.md](../shell-surfaces.md#how-each-app-is)).
 - **A launch that starts nothing** is not the compositor's to know: it does not see units. The hook leaves out an
   open launch whose app has no unit 2 s after it began.
 - **Both the list and the word that ends a process are for the shell's own pieces only.** No app is offered
@@ -181,8 +183,18 @@ other, and nothing is ended for it.
 
 - **A start that ends before a window.** "Could not open" at once, whatever it ended with. If another copy of
   the app runs, "opening" just goes: a second start that hands over to the open app ends so.
+- **A start that the question of an app's first start kept closed** (T2422). `flatpak run` says why by its
+  status ([flatpak-ceiling.md](../../../os/docs/flatpak-ceiling.md)), told in the same place and with the same menu:
+  - 194, no question came on the screen: "Photos could not ask what it may do";
+  - 195, the app was removed, updated or installed anew meanwhile: "Photos changed while you were asked about it";
+  - 193, the person closed the question: nothing.
+  - Where the desktop's program ends while the question stands, the start goes on waiting and the question is
+    drawn again.
 - **A launch that starts nothing.** The caller is told already (`startFailed`). If no unit has appeared
-  2 s after the token, the open launch is dropped.
+  2 s after the token, the open launch is dropped. A piece of the desktop that starts an app for a press gives
+  the answer to `noteStart` (`@rouge-kit/shell-launcher/starts`): one that says the app was not started is
+  "could not open" too, until the app runs, is started again, or the mark is dismissed. With no answer in time
+  nothing is said, since it may still open.
 - **Two windows, one process.** One state: both windows are marked, since they share the code. The icon
   shows it once.
 - **An app with several processes.** It is marked if one of them that has a window does not answer. Only that
@@ -264,11 +276,12 @@ Each step has its checks, and each check is seen to fail once.
 2. **The compositor, built:** the app a token names, the three more moments to ask, its own lateness, the
    list on the feed, and the end of a single process on a piece's word. Read by both outside readers before
    it lands.
-3. **`@rouge-kit/system`:** how units start and end, and `forceQuit(start)`, one function by the id of a start,
+3. **`@rouge-kit/system`, built:** how units start and end, and `forceQuit(start)`, one function by the id of a start,
    for the Task Manager too. And the app's id in the token of a launch, which needs a line in the renderer.
-4. **The desktop's program:** the hook that joins them, and the bar's two places. From here an app of ours
+4. **The desktop's program:** the hook that joins them, built (`@rouge-kit/shell-app-states`), and the bar's two places. From here an app of ours
    that hangs before its window can be seen and ended, which is what the task asks for.
-5. **The dock** reads the same hook (T780).
+5. **The dock** reads the same hook (T780), built: all five states. An app that ended has a red mark at its
+   icon's corner; a press on the icon opens it again.
 
 T858's open point (an app that does not take up the question before a quit) waits for steps 1 and 4 only.
 

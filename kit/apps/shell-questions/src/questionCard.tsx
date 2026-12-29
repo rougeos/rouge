@@ -2,16 +2,16 @@
 // warn of, the switches and the two buttons. It is the library's Dialog with what Dialog lacks: an
 // icon, no default button, and not taking the keyboard by itself.
 import { useEffect, useRef, type FC } from "react";
-import { AppIcon, Button, Column, Icon, Row } from "@rouge-kit/components";
-import { appWindow } from "@rouge-kit/icons";
+import { AppIcon, Button, Column, Row } from "@rouge-kit/components";
 import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { apps, useSystemValue } from "@rouge-kit/system";
 import { AskedList } from "./askedList.tsx";
 import { plain } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
+import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
+import { useQuestionIcon } from "./useQuestionIcon.ts";
 
 //
 // Props.
@@ -64,15 +64,6 @@ const Identity = tiwi(Row)`
   gap-3
   shrink-0
   mx-5
-`;
-
-const Picture = tiwi.view`
-  flex
-  items-center
-  justify-center
-  shrink-0
-  size-12
-  text-secondary
 `;
 
 const Names = tiwi(Column)`
@@ -167,46 +158,65 @@ const Stop = tiwi.view`
 
 export const QuestionCard: FC<QuestionCardProps> = props => {
   const { view, onChange, onAnswer, onRefuse, onClose } = props;
-  const { question, isAsked, isDefault, allowed, isFailed } = view;
+  const { question, isAsked, reached, isDefault, allowed, isFailed } = view;
   const { id, name: givenName, nameFrom, source: givenSource, maker, publisher: givenPublisher, risks, kind, isRunning, permissions } = question;
-  const installed = useSystemValue(apps.names);
+  const { icon } = useQuestionIcon(id);
   const inside = useRef<HostNode>(null);
   const last = useRef<HostNode>(null);
+  const isTakingFocus = isAsked || reached > 0;
   useEffect(() => {
-    if (isAsked && inside.current) {
+    if (isTakingFocus && inside.current) {
       void native.focusFirst(inside.current);
     }
-  }, [isAsked]);
+  }, [isAsked, reached]);
   const isUpdate = kind === "update";
   const [name, source] = [plain(givenName), plain(givenSource)];
   const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
+  const hasNote = isRunning && allowed.has("files");
+  const appId = plain(id);
+  const isIdShown = nameFrom === "app" && givenName !== id;
+  const failure = t`Not saved. Try again.`;
+  // For who hears the card: with a description a screen reader says that and none of the card's texts, and
+  // without one it leaves out the short ones, the app's name too. So all of them are in it, a sentence each.
+  // The name is the app's own text: it is last, after words that say so, and nothing of ours comes after it.
+  // A screen reader says it all again when it changes: so the note, which comes and goes, has no role.
+  const heard = [
+    ...(isFailed ? [String(failure)] : []),
+    ...riskLines(risks, false).map(({ text }) => String(text)),
+    ...(givenSource !== "" ? [t.string`From ${source}.`] : []),
+    ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed.`] : []),
+    ...(publisher === undefined && maker === "confirmed" ? [t.string`Publisher confirmed.`] : []),
+    ...(permissions.length ? [] : [t.string`Asks for no permissions.`]),
+    ...(isIdShown ? [t.string`Its ID is ${appId}.`] : []),
+    ...(hasNote ? [t.string`This app can use your files the next time you open it.`] : []),
+    t.string`The app calls itself ${name}.`,
+  ].join(" ").replace(/[\u2068\u2069]/g, "");
   const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
   return (
-    <Panel role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
-      {isAsked ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
+    <Panel role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+      {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>
         <Identity role="none">
-          <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={48}
-            standIn={<Picture role="none"><Icon icon={appWindow} size={32} stroke={1.5} /></Picture>} />
+          <AppIcon icon={icon} size={48} />
           <Names role="group">
             <Name>{name}</Name>
             {givenSource !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}
             {publisher !== undefined ? <Fact><Tr>Published by {publisher}, confirmed</Tr></Fact> : undefined}
             {publisher === undefined && maker === "confirmed" ? <Fact><Tr>Publisher confirmed</Tr></Fact> : undefined}
-            {nameFrom === "app" && givenName !== id ? <Fact>{plain(id)}</Fact> : undefined}
+            {isIdShown ? <Fact>{appId}</Fact> : undefined}
           </Names>
         </Identity>
         <RiskWarning risks={risks} isAlone={false} isInset />
         {permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
-            {isRunning && allowed.has("files") ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
+            {hasNote ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
           </Middle>
         ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
         <Actions role="none" $failed={isFailed}>
-          {isFailed ? <Failed role="alert" testID="question-failed"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
+          {isFailed ? <Failed role="alert" testID="question-failed">{failure}</Failed> : undefined}
           <Pair role="none">
             <Button size="large" testID="question-close" onPress={onRefuse}>{isUpdate ? t`Not Now` : t`Don’t Open`}</Button>
             {/* With something to warn of neither button is the default, and neither is louder. */}
@@ -218,7 +228,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
           </Pair>
         </Actions>
       </Inside>
-      {isAsked ? <Stop role="none" focusable onFocus={() => void (inside.current && native.focusFirst(inside.current))} /> : undefined}
+      {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (inside.current && native.focusFirst(inside.current))} /> : undefined}
     </Panel>
   );
 };

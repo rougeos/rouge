@@ -248,7 +248,7 @@ pub struct TakenPress(Mutex<Option<PressAsk>>);
 /// JavaScript thread: takes the press that the app is answering.
 #[napi]
 pub fn take_press() -> TakenPress {
-    TakenPress(Mutex::new(Some(crate::backend().press_token(None))))
+    TakenPress(Mutex::new(Some(crate::backend().press_token(None, true))))
 }
 
 /// Has the app that `request` opens come forward for the press that this one is answering, unless the
@@ -256,7 +256,8 @@ pub fn take_press() -> TakenPress {
 /// `app`: which one, if the caller says so.
 pub(crate) fn for_press(request: &Request, app: Option<&str>) {
     if !request.has_press() {
-        request.for_press(crate::backend().press_token(app));
+        // One that runs may have nothing that brings it forward: only its command line reaches it.
+        request.for_press(crate::backend().press_token(app, !request.is_of_running()));
     }
 }
 

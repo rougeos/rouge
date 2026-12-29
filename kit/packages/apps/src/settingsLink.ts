@@ -1,14 +1,14 @@
 /** A page of Settings that an app may open, and what on it. */
 export interface SettingsPage {
-  /** `apps.defaults`: Default Apps. */
-  readonly page: "apps.defaults";
+  /** `apps.defaults`: Default Apps. `battery`: Battery. `sound`: Sound. */
+  readonly page: "apps.defaults" | "battery" | "sound";
   /** The kind whose default app it is about, a MIME type: `application/pdf`; `x-scheme-handler/https`
    *  for the browser, `x-scheme-handler/mailto` for mail. None: the page as a whole. */
   readonly kind?: string;
 }
 
 /** The pages an app may name (crates/core/src/apps.rs, SETTINGS_PAGES, has the same). */
-export const PAGES: readonly string[] = ["apps.defaults"] satisfies readonly SettingsPage["page"][];
+export const PAGES: readonly string[] = ["apps.defaults", "battery", "sound"] satisfies readonly SettingsPage["page"][];
 
 /** A kind as RFC 6838 names them: two parts, each a letter or a digit, then at most 126 of these. */
 const KIND = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}\/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}$/;

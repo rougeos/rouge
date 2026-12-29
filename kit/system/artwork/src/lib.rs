@@ -18,10 +18,11 @@
 //! here, so a caller cannot have one of its choosing followed.
 mod address;
 mod bytes;
-mod decode;
+pub mod decode;
 mod folder;
 mod player;
 pub mod process;
+pub mod says;
 pub mod song;
 
 use std::ffi::c_int;
@@ -40,6 +41,8 @@ pub use player::{MAX_BODY, is_too_large};
 use process::Process;
 use song::Wanted;
 
+/// The side of the square answered, in pixels: the panel's 40 points at three pixels a point.
+const SIDE: usize = 128;
 /// The whole of a run, the decoder's time in it. The unit ends what is left a second later.
 const LIMIT: Duration = Duration::from_secs(5);
 /// How long the request may take to come whole.
@@ -169,7 +172,10 @@ fn picture(process: &Process, address: Address, outside: &Outside) -> Option<Vec
             bytes::sealed(folder::open(&app, &path)?)?
         }
     };
-    decode::decode(&outside.decoder, file)
+    let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
+    // (The run's own limit ends this program, and the decoder with it.)
+    decode::decode(&outside.decoder, file, (SIDE, SIDE), &["--max-source", "4096", "--max-seconds", "3"], &|| false, &mut pixels).ok()?;
+    Some(pixels)
 }
 
 #[cfg(test)]

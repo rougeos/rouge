@@ -322,7 +322,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
         clock: showsClock ? (
           <>
             <Across role="none" style={{ abs: [0, timeTop, 0, null] }}>
-              <LockClock label={`${strings.time(minutes)}, ${strings.date}`} timeID={timeID} fadeLength={fadeLength} minutes={minutes} isLarge={isLarge} />
+              <LockClock label={`${strings.time(minutes)}, ${strings.date}`} timeID={timeID} fadeLength={fadeLength} minutes={minutes} hasMoves isLarge={isLarge} />
             </Across>
             {scene.isAtHome ? day : null}
           </>

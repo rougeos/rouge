@@ -39,5 +39,5 @@ public:
     - |
       cd "%{datadir}/dbus-1/system.d"
       rm bluetooth.conf
-      others="$(grep -rlF '"org.bluez"' . %{sysconfdir}/dbus-1 | grep -vx './rouge-bluetooth.conf' || true)"
+      others="$(grep -rlF '"org.bluez"' . %{sysconfdir}/dbus-1 | grep -vxE '\./rouge-bluetooth(-service)?\.conf' || true)"
       if [ -n "${others}" ]; then echo "another bus file for Bluetooth: ${others}" >&2; exit 1; fi

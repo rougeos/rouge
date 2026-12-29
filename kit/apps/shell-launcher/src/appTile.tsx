@@ -1,8 +1,9 @@
-// One app in the launcher's grid: its icon over its name, on one line, cut where it is too long. The
-// selection is a fill behind both. It never takes the focus, which is the field's.
+// One app in the launcher's grid: its icon over its name, which has two lines and is cut in the middle
+// where it needs more, as in the library's icon grid (T2475). Every cell has room for both, so that
+// icons stand in a line whatever their names need. The selection is a fill behind both. It never takes
+// the focus, which is the field's.
 import type { FC } from "react";
-import { AppIcon, Icon, Pressable } from "@rouge-kit/components";
-import { appWindow } from "@rouge-kit/icons";
+import { AppIcon, Pressable } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { ICON_SIZE } from "./iconSize.ts";
 import type { LauncherApp } from "./useLauncherApps.ts";
@@ -27,11 +28,11 @@ const Cell = tiwi(Pressable)`
   flex-col
   min-w-0
   items-center
-  justify-center
   shrink-0
   w-24
   h-[88px]
-  gap-1.5
+  pt-1
+  gap-0.5
   px-0.5
   rounded-2xl
   corner-continuous
@@ -48,7 +49,9 @@ const Name = tiwi.text`
   text-xs
   text-primary
   text-center
-  truncate
+  whitespace-normal
+  line-clamp-2
+  truncate-middle
 `;
 
 //
@@ -60,7 +63,7 @@ export const AppTile: FC<AppTileProps> = props => {
 
   return (
     <Cell label={app.name} isSelected={isSelected} isFocusable={false} testID={testID} $selected={isSelected} onPress={() => onOpen(app)}>
-      <AppIcon icon={app.icon} size={ICON_SIZE} standIn={<Icon icon={appWindow} size={ICON_SIZE} stroke={1} />} />
+      <AppIcon icon={app.icon} size={ICON_SIZE} />
       <Name role="none">{app.name}</Name>
     </Cell>
   );

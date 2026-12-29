@@ -70,8 +70,9 @@ class Manager(Process):
             assert line is not None, "the stand-in ended"
             self.called.append(json.loads(line))
 
-    def is_now(self, unit, active, start, sub="", job=0, result="success", code=0, status=0):
-        self.step(dict(unit=unit, active=active, sub=sub or active, start=start, job=job, result=result, code=code, status=status))
+    def is_now(self, unit, active, start, sub="", job=0, result="success", code=0, status=0, since=0, pid=0):
+        self.step(dict(unit=unit, active=active, sub=sub or active, start=start, job=job, result=result, code=code, status=status,
+                       since=since, pid=pid))
 
     def runs(self, unit, start):
         self.is_now(unit, "activating", start, "start", job=7)
@@ -169,10 +170,19 @@ try:
     manager.is_now(PHOTOS, "inactive", start(1), "dead", job=7)
     manager.is_now(PHOTOS, "activating", start(1), "start", job=7)
     report(helper.has([("Photos", "1", "starting")], [("Notes", "8", "fault", 11)]), "starting", str(helper.now()))
-    manager.is_now(PHOTOS, "active", start(1), "running")
+    manager.is_now(PHOTOS, "active", start(1), "running", since=1_700_000_000_123_456, pid=4321)
     report(helper.has([("Photos", "1", "running")], [("Notes", "8", "fault", 11)]), "running", str(helper.now()))
+
+    # What `apps.copies` is made of, of a unit that was heard of and of one that was read.
+    def of_the_run(h):
+        run = h.state["value"]["runs"][0]
+        return run.get("unit"), run.get("since"), run.get("pid")
+
+    wanted = (PHOTOS, 1_700_000_000_123, 4321)
+    report(helper.until(lambda: of_the_run(helper) == wanted), "a-run-has-its-unit-time-and-process", str(of_the_run(helper)))
     third = Helper()
     report(third.has([("Photos", "1", "running")], []), "what-runs-already-is-told", str(third.state))
+    report(of_the_run(third) == wanted, "what-runs-already-has-its-unit-time-and-process", str(of_the_run(third)))
     third.proc.stdin.close()
     manager.is_now(PHOTOS, "failed", start(1), result="core-dump", code=3, status=11)
     report(helper.has([], [("Notes", "8", "fault", 11), ("Photos", "1", "fault", 11)]), "a-fault", str(helper.now()))

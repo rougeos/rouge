@@ -22,7 +22,7 @@ the backend, whatever the app.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_ADDON` | `packages/react/node/addon.mjs` | The native module's path. Default: `target/addon/kit_node_host.node` of the workspace (`crates/node-host/build-addon.sh` writes it). The launcher sets it for the app's worker. |
-| `KIT_SYSTEM_HELPER` | `packages/system/src/family.ts` | The system values' helper, `kit-system` (`system/README.md`). Default: `kit-system` beside the native module (`KIT_ADDON`), else, in a checkout, `system/target/release/kit-system`. |
+| `KIT_SYSTEM_HELPER` | `packages/system/src/family.ts` | The system values' helper, `kit-system` (`system/README.md`). Default: `kit-system` beside the native module (`KIT_ADDON`), else, in a checkout, `system/target/release/kit-system`. The reader of the apps' menus, `rouge-menus`, is looked for beside each of them (`packages/system/src/menusReader.ts`). |
 | `KIT_SYSTEM_TOOLS` | `system/helper/src/sound.rs` | The folder the helper's sound family takes the sound server's tools from (`pw-dump`, `wpctl`). Default `/usr/bin`. Its checks point it at stand-ins. |
 | `KIT_SYSTEM_MENUS` | `crates/backend-rune/src/system_menus.rs` | `0`: on macOS an app draws its menus, context menus and selects itself, as on Linux, instead of showing the system's own (docs/proposals/system-menus.md). The canvas sets it. Elsewhere it does nothing. |
 | `KIT_OVERLAY_SURFACES` | `crates/backend-rune/src/popups.rs` | `1`: menus, selects and context menus open in a surface of their own and may leave their window (docs/overlays.md). Default: drawn in the window. |
@@ -156,6 +156,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_HOME` | `tests/lib/sync.sh` | The build machine's own copy of `kit/` (default `~/rouge/kit`); the workspace's root files and `apps/` go in the folder above it. |
 | `KIT_RUN_NOTED` | `tests/lib/kitapp.py` | Set once a run's fonts and machine have been printed, so they are printed once. |
 | `KIT_ONLY` | `packages/components/test/behaviour.py` | The behaviour parts to run (`behaviour.sh --only` sets it). |
+| `ZOOM_SEQUENCES`, `ZOOM_SEED`, `ZOOM_ONLY` | `packages/components/test/zoom_jump.py` | How many random sequences the zoom view's check runs (40), from which seed, or the numbers of those to run alone ([zoom.md](zoom.md)). |
 | `KIT_TEST_SHOW_BEFORE_CONTENT` | `crates/node-host` (the window's settings), `backend-rune` (`first_content.rs`) | `1`: no window's first present is held until its content (T590), so that the checks of a window shown before it (T569's early close, `lifetime`'s `.unheld` cases) still run, as on a platform that cannot hold one. For our checks only, never an app's choice: the launcher takes it from the app's environment once the native module has read it, so neither the app's code nor a program it starts has it. |
 | `KIT_KEEP_INSETS` | `tests/lib/scroll_bar.py` | Keep the picture strips the scroll bar inset check measures. |
 | `KIT_TEST_*`, `KIT_QUIET_FOR_MS`, `KIT_HOLD_BEFORE_RELEASE_MS` | `crates/core`, `crates/backend-rune` | The behaviour checks' hooks, in a module built with the `test-hooks` feature only, never in the image's: a fault or a delay put in on purpose. Each is described where it is read; `packages/cli/test/test-hooks.test.mjs` lists them and keeps them out of the image. |

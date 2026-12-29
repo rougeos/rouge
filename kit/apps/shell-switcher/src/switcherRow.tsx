@@ -45,8 +45,8 @@ const Plate = tiwi(Column)`
   gap-1
   rounded-[18px]
   corner-continuous
-  bg-material
-  backdrop-material
+  bg-chrome
+  translucent:bg-material
   border-hairline
   border-line-1
   shadow-floating
@@ -82,7 +82,7 @@ export const SwitcherRow: FC<SwitcherRowProps> = props => {
   };
 
   return (
-    <Plate takesPointer role="listbox" aria-label={t`Switch Apps`} testID={testID} style={{ w: panelWidth }}>
+    <Plate isWindowMaterial takesPointer role="listbox" aria-label={t`Switch Apps`} testID={testID} style={{ w: panelWidth }}>
       {Array.from({ length: lines }, (_, line) => (
         <Line key={line} role="none">
           {items.slice(line * perLine, (line + 1) * perLine).map((item, column) => (

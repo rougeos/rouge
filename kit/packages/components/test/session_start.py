@@ -20,6 +20,10 @@ the session's first windows are. On each renderer (pixman, gles):
   workflow, else in tests/results). Once the first window is closed, the other has the
   keyboard and its first frame on the screen, and the strip names nobody.
 
+And the desktop's program (apps/shell) as the one piece, on pixman: READY=1 waits for the space of
+every surface that its declaration names (`reservingSurfaces`), each known to the compositor by the
+name in the piece's file (T780).
+
 The window asks for a frame taller than what the strip leaves (as the image's first two windows
 did): placed against the whole screen it would reach behind the strip.
 
@@ -79,7 +83,7 @@ def usable(line):
     return tuple(int(v) for v in m.groups()) if m else None
 
 
-def pieces(work, strip, name):
+def pieces(work, strip, name, wanted=PIECES):
     """The pieces' folder, written by kit-react shell-piece, and the launcher they name. The strip
     serves its tree at `strip`, and has an image where the app that nobody asked for has that name."""
     image = os.path.join(work, "image")
@@ -102,7 +106,7 @@ def pieces(work, strip, name):
     os.chmod(launcher, 0o755)
     folder = os.path.join(work, "shell.d")
     os.mkdir(folder)
-    for name, app, order, extra in PIECES:
+    for name, app, order, extra in wanted:
         out = os.path.join(folder, name + ".shell")
         r = subprocess.run([node, CLI, "shell-piece", "--name", name, "--installed", os.path.join(KIT, "apps", app),
                             "--launcher", launcher, "--order", str(order), "--out", out, *extra],
@@ -112,22 +116,27 @@ def pieces(work, strip, name):
     return folder
 
 
+def path_with_systemctl(rt):
+    """PATH with a `systemctl` that says yes: with none, the compositor ends before READY=1."""
+    bindir = os.path.join(rt, "bin")
+    os.mkdir(bindir)
+    with open(os.path.join(bindir, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(bindir, "systemctl"), 0o755)
+    return bindir + ":" + os.environ.get("PATH", "")
+
+
 def run(renderer, work):
     tag = f"session-start.{renderer}"
     rt = os.path.join(work, renderer)
     os.mkdir(rt, 0o700)
     strip = inspect_path(os.path.join(rt, "strip"))
     folder = pieces(os.path.join(rt, "p"), strip, UNASKED_NAME.get(renderer))
-    bindir = os.path.join(rt, "bin")
-    os.mkdir(bindir)
-    with open(os.path.join(bindir, "systemctl"), "w") as f:
-        f.write("#!/bin/sh\nexit 0\n")
-    os.chmod(os.path.join(bindir, "systemctl"), 0o755)
     ns = os.path.join(rt, "notify")
     note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     note.bind(ns)
     name = "kit-session"
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=path_with_systemctl(rt),
                XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_LOG="info", ROUGE_COMPOSITOR_TEST_INPUT="1")
     for k in ("WAYLAND_DISPLAY", "SWAYSOCK"):
         env.pop(k, None)
@@ -248,6 +257,35 @@ def run(renderer, work):
             shutil.copy(os.path.join(rt, "asking.png"), os.path.join(saved, f"asking-{renderer}.png"))
 
 
+def desktop(work):
+    rt = os.path.join(work, "desktop")
+    os.mkdir(rt, 0o700)
+    folder = pieces(os.path.join(rt, "p"), inspect_path(os.path.join(rt, "strip")), None, [("shell", "shell", 20, [])])
+    zones = next((l.split("=")[1].split() for l in open(os.path.join(folder, "shell.shell")) if l.startswith("zones = ")), [])
+    log_path = os.path.join(rt, "compositor.log")
+    # Nobody reads what is said of the session: the log says when READY=1 was sent, and why.
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as note, open(log_path, "w") as log:
+        note.bind(os.path.join(rt, "notify"))
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=os.path.join(rt, "notify"), PATH=path_with_systemctl(rt), XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_LOG="info")
+        env.pop("WAYLAND_DISPLAY", None)
+        comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}", "--scale", "1", "--renderer", "pixman", "--socket", "kit-desktop", "--shell-folders", folder],
+                                cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            text = lambda: open(log_path, errors="replace").read().splitlines()  # noqa: E731
+            sent = wait_for(lambda: [l for l in text() if "READY=1 sent" in l], 10)
+        finally:
+            comp.terminate()
+            try:
+                comp.wait(10)
+            except subprocess.TimeoutExpired:
+                comp.kill()
+    before = text()[:text().index(sent[0])] if sent else []
+    held = [z for z in zones if any(re.search(r"exclusive zone Some\(Exclusive\([1-9]\d*\)\).*`" + re.escape(z) + "`", l) for l in before)]
+    check("session-start.desktop", zones and held == zones and "every shell process is in" in sent[0],
+          {"zones": zones, "held before READY=1": held, "READY=1": sent and sent[0][sent[0].find("READY"):], "not waited for": [l[l.find("not waited"):] for l in text() if "not waited for" in l],
+           "the log's end": [] if sent else text()[-5:]})
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
@@ -261,6 +299,7 @@ def main():
     try:
         for renderer in ("pixman", "gles"):
             run(renderer, work)
+        desktop(work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return len(failures)

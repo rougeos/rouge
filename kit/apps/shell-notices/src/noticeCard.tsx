@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, type FC, type ReactNode, type RefObject } 
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { Button, Column, IconButton, Pressable, Row } from "@rouge-kit/components";
 import { x } from "@rouge-kit/icons";
-import { t, type Text } from "@rouge-kit/intl";
+import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -55,6 +55,9 @@ const LAST_LINES = 36;
 /** The actions' width before they are measured: about 7 pt a letter and a button's padding. */
 const guessWidth = (actions: readonly NoticeCardAction[]) => actions.reduce((w, a) => w + String(a.label).length * 7 + 18, 0) + (actions.length - 1) * 6;
 
+/** A paragraph that reads from right to left: its first letter is of a script that does. */
+const RIGHT_TO_LEFT = /^\P{L}*(?=\p{L})[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+
 //
 // Props.
 //
@@ -73,6 +76,10 @@ interface NoticeCardProps {
   /** A field under the text, in place of the actions (a reply being written). */
   readonly footer?: ReactNode;
   readonly place: NoticeCardPlace;
+  /** A banner in a surface of its own: what is behind it is the desktop, which the compositor blurs,
+   *  as far as the card is painted (kit/docs/shell-surfaces.md, "The material"). Default: it is in a
+   *  window, over the window's own picture (the prototypes). */
+  readonly isOverDesktop?: boolean;
   readonly controls: NoticeCardControls;
   /** Default: at once. */
   readonly motion?: NoticeCardMotion;
@@ -81,6 +88,8 @@ interface NoticeCardProps {
   readonly isCritical: boolean;
   /** Not seen yet: a dot before the time, in the column. */
   readonly isUnread: boolean;
+  /** The keyboard is not on the card's surface, whatever has the focus in it. Default: not known. */
+  readonly isKeyboardAway?: boolean;
   /** The text area, for the focus to be moved to. */
   readonly focusRef?: RefObject<HostNode | null>;
   readonly testID: string;
@@ -109,8 +118,6 @@ const Card = tiwi(Column)`
     place: {
       banner: `
         w-[360px]
-        bg-material
-        backdrop-material
         border-hairline
         border-line-1
         shadow-menu
@@ -124,6 +131,16 @@ const Card = tiwi(Column)`
       column: `
         w-[360px]
         bg-surface-2
+      `,
+    },
+    behind: {
+      desktop: `
+        bg-chrome
+        translucent:bg-material
+      `,
+      window: `
+        bg-material
+        backdrop-material
       `,
     },
     critical: `
@@ -255,9 +272,11 @@ const Body = tiwi.text`
   leading-[17px]
   text-primary
   whitespace-normal
-  truncate-fade
 
   ${{
+    faded: `
+      truncate-fade
+    `,
     place: {
       banner: `
         line-clamp-2
@@ -337,16 +356,25 @@ const Bare = tiwi(Row)`
 
 export const NoticeCard: FC<NoticeCardProps> = props => {
   const {
-    appName, title, body, time, tile, actions, picture, footer, place, controls, motion, isAnnounced, isCritical, isUnread, focusRef, testID,
+    appName, title, body, time, tile, actions, picture, footer, place, isOverDesktop, controls, motion, isAnnounced, isCritical, isUnread, isKeyboardAway,
+    focusRef, testID,
     onOpen, onClose, onAction, onPointerOver,
   } = props;
   const [isOver, setIsOver] = useState(false);
   // The focus anywhere in the card: its body, an action, the close control.
   const [hasKeyboard, setHasKeyboard] = useState(false);
+  // An app's words stand at the interface's start, as one line of them does in a list: a wrapped
+  // line would stand by its own letters, so the title and the body could part. Such a paragraph is
+  // embedded right to left behind a left-to-right mark: its letters and punctuation run as before.
+  // (An isolate left the space at each wrap before the line.) A body placed so is cut with an
+  // ellipsis: the renderer would fade the start of its last line.
+  const isLeftToRight = useLocale().direction === "ltr";
+  const isPlaced = (paragraph: string) => isLeftToRight && RIGHT_TO_LEFT.test(paragraph);
+  const placed = (words: Text) => String(words).split("\n").map(line => (isPlaced(line) ? `\u200E\u202B${line}\u202C` : line)).join("\n");
   const role = !isAnnounced ? "listitem" : isCritical ? "alert" : "status";
   const isOverlaid = controls !== "always";
   const hasFooter = footer !== undefined;
-  const isShown = controls !== "hover" || isOver || hasKeyboard || hasFooter;
+  const isShown = controls !== "hover" || isOver || (hasKeyboard && !isKeyboardAway) || hasFooter;
   const hasActions = isShown && isOverlaid && !hasFooter && actions.length > 0;
   const isCovered = isShown && isOverlaid;
   // The actions' width, for the body's last line to fade clear of them: guessed, then measured.
@@ -373,8 +401,8 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
           <Time $material={place === "banner"} $covered={isCovered}>{time}</Time>
         </Header>
         <Lines role="none" style={bodyFade}>
-          <Title $critical={isCritical}>{title}</Title>
-          {body === "" ? null : <Body $place={place}>{body}</Body>}
+          <Title $critical={isCritical}>{placed(title)}</Title>
+          {body === "" ? null : <Body $place={place} $faded={!String(body).split("\n").some(isPlaced)}>{placed(body)}</Body>}
         </Lines>
       </Texts>
       {picture}
@@ -386,6 +414,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
 
   return (
     <Card
+      isWindowMaterial={isOverDesktop}
       role={role}
       aria-label={t`${appName}: ${title}`}
       focusable={false}
@@ -402,6 +431,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
       onKeyDown={hasFooter ? undefined : onKey}
       style={place === "banner" ? { transformOrigin: "top right" } : undefined}
       $place={place}
+      $behind={place !== "banner" ? undefined : isOverDesktop ? "desktop" : "window"}
       $critical={isCritical}
       $motion={motion}
     >

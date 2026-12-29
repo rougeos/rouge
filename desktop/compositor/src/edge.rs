@@ -50,11 +50,8 @@ use smithay::{
     },
 };
 
-use crate::{corners::reserves_top, launcher::takes_the_keyboard, screens::ScreenId, spring::Spring, state::Comp};
+use crate::{corners::reserves_top, launcher::takes_the_keyboard, screens::ScreenId, spring::{BACK, IN, Spring}, state::Comp};
 
-/// How long the movement takes, as the standard set counts it: at rest after half as long again.
-const IN: f64 = 0.4;
-const BACK: f64 = 0.3;
 /// How many places of the edge the black remembers, to say what changed since: a buffer's age and
 /// a pass or two that drew nothing.
 const WERE: usize = 8;
@@ -533,7 +530,7 @@ impl Comp {
             Why::Screen
         } else if self.mode_front_fullscreen(main) {
             Why::FullScreen
-        } else if self.exclusive_over_edge().is_some() {
+        } else if self.exclusive_over_edge().is_some() || self.asking.has_input() {
             Why::Keyboard
         } else if self.edge.end > 0 && !is_ready {
             Why::Surface

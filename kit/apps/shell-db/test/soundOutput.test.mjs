@@ -51,7 +51,7 @@ after(() => {
 
 test("a reader sees what the helper says, not known before it has and after it ended, and no old volume", async () => {
   // It says a volume and ends.
-  say("exit", output("value", { isPresent: true, name: "Speakers", volume: 0.4, isMuted: false }));
+  say("exit", output("value", { isPresent: true, name: "Speakers 2", kind: "speakers", number: 2, volume: 0.4, isMuted: false }));
   const seen = [];
   const Reader = () => {
     const read = m.useSoundOutput();
@@ -64,7 +64,8 @@ test("a reader sees what the helper says, not known before it has and after it e
     drawn = create(h(Reader));
   });
   const until = async is => {
-    for (let i = 0; i < 100 && !is(); i += 1) {
+    // For a hang alone: each helper is a process that starts, which takes seconds on a busy computer.
+    for (const end = Date.now() + 20_000; Date.now() < end && !is();) {
       await act(() => sleep(50));
     }
   };
@@ -74,7 +75,7 @@ test("a reader sees what the helper says, not known before it has and after it e
   await until(() => seen.at(-1).kind === "noService");
   assert.deepEqual(seen, [
     { kind: "unknown" },
-    { kind: "value", value: { isPresent: true, name: "Speakers", volume: 0.4, isMuted: false } },
+    { kind: "value", value: { isPresent: true, name: "Speakers 2", kind: "speakers", number: 2, volume: 0.4, isMuted: false } },
     { kind: "unknown" },
     { kind: "noService" },
   ]);

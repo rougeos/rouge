@@ -170,8 +170,8 @@ export const NOW_PLAYING_GROW: NowPlayingGrow = {
 };
 
 /** Around the notch, kept as the owner saw it (2026-12-21: "Notch version is pretty good for
- *  now"): eased in and out strongly in 0.3 s, a fade to black between the two. */
-export const NOW_PLAYING_GROW_DURATIONS = [200, 300, 400] as const;
+ *  now"): eased in and out strongly, a fade to black between the two. The shape moves in 0.15 s
+ *  (nowPlayingMover.tsx); the fades are timed within the 0.3 s below. */
 export const NOW_PLAYING_GROW_CURVES = ["medium", "strong", "strongest"] as const;
 export const NOW_PLAYING_NOTCH_GROW: NowPlayingGrow = {
   duration: 300,

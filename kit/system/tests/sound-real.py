@@ -216,6 +216,46 @@ try:
     while out.next(0.5) is not None:
         pass
 
+    # A choice of output and of input: the devices listed, one of each chosen through the helper,
+    # and both still chosen once the server and the session manager have started again.
+    def chosen(l):
+        v = l.get("source") == "sound.devices" and value(l)
+        return v and [[d["name"] for d in v[k] if d["isDefault"]] for k in ("outputs", "inputs")]
+
+    def device(l, kind, name):
+        return next((d["id"] for d in l["value"][kind] if d["name"] == name), None)
+
+    # A watch replaces the one before: what the output plays stays watched, for the checks below.
+    send({"watch": ["sound.levels.5", "sound.devices"]})
+    line = out.until(lambda l: l.get("source") == "sound.devices" and bool(value(l)))
+    names = line and [sorted(d["name"] for d in line["value"][k]) for k in ("outputs", "inputs")]
+    report(names == [sorted(["Speakers"] + [f"Spare {i}" for i in range(1, 9)]), sorted(f"Spare input {i}" for i in range(1, 9))],
+           "devices", json.dumps(names))
+    want = [["Spare 3"], ["Spare input 5"]]
+    send({"write": "sound.devices", "id": 4, "value": {"output": device(line, "outputs", "Spare 3")}})
+    send({"write": "sound.devices", "id": 5, "value": {"input": device(line, "inputs", "Spare input 5")}})
+    line = out.until(lambda l: chosen(l) == want)
+    report(line is not None, "choose-output-and-input", json.dumps(chosen(line) if line else None))
+    # Saved a little after it is set.
+    time.sleep(3.0)
+    saved = os.path.join(os.environ["XDG_STATE_HOME"], "wireplumber", "default-nodes")
+    kept = open(saved).read() if os.path.exists(saved) else ""
+    report("spare-out-3" in kept and "spare-in-5" in kept, "choice-saved", repr(kept[:300]))
+    wireplumber.terminate(); wireplumber.wait(5)
+    pipewire.terminate(); pipewire.wait(5)
+    out.until(lambda l: l.get("source") == "sound.devices" and no_service(l))
+    pipewire = start(["pipewire"]); time.sleep(1)
+    wireplumber = start(["wireplumber"])
+    line = out.until(lambda l: chosen(l) == want, 15.0)
+    report(line is not None, "choice-holds-over-a-restart", json.dumps(chosen(line) if line else None))
+    # Back to the speakers, for the checks below.
+    time.sleep(1.0)
+    wpctl("set-default", node_id("null-speakers"))
+    time.sleep(3.0)
+    send({"watch": ["sound.levels.5"]})
+    while out.next(0.5) is not None:
+        pass
+
     wireplumber.terminate(); wireplumber.wait(5)
     line = out.until(no_service)
     report(line is not None, "session-manager-gone", json.dumps(line))

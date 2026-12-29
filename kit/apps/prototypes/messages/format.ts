@@ -81,8 +81,3 @@ export function threadRecords(messages: readonly ThreadMessage[], now: Date, the
     };
   });
 }
-
-/** A person's initials. */
-export function initials(name: string): string {
-  return name.split(/\s+/).filter(Boolean).map((w) => w[0]!.toUpperCase()).slice(0, 2).join("");
-}

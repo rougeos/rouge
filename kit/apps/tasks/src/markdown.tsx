@@ -1,12 +1,14 @@
 // A task's body, or a coordinator's report, drawn from its Markdown blocks (markdown.ts):
 // headings, paragraphs, lists and checklists (drawn, not clickable), code blocks and inline code in
 // the monospace font, bold and italic, and in a report the ids of tasks as links that open them. A paragraph is one text that wraps; a paragraph that mixes styles holds its runs as
-// texts inside it (kit/docs/proposals/inline-text.md). It was a row of words, a text each, which
+// texts inside it (kit/docs/proposals/inline-text.md). All of it can be selected and copied, one
+// text at a time (the framework selects within one text); list markers are not part of it. It was a row of words, a text each, which
 // made a long log thousands of elements and every key typed in the window cost a frame (T293).
 import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";
 import { Column, Icon, Link, Row } from "@rouge-kit/components";
 import { useMemo, type FC } from "react";
+import { CodeBlock } from "./codeBlock.tsx";
 import { parseMarkdown, withLogTimes, withTaskLinks, type Block, type Run } from "./markdown.ts";
 import { t } from "@rouge-kit/intl";
 
@@ -60,6 +62,7 @@ const Blocks = tiwi(Column)`
 `;
 
 const H = tiwi.text`
+  select-text
   w-full
   whitespace-normal
   font-semibold
@@ -84,6 +87,7 @@ const H = tiwi.text`
 `;
 
 const P = tiwi.text`
+  select-text
   w-full
   whitespace-normal
   text-xs
@@ -156,23 +160,6 @@ const Box = tiwi.view`
   }}
 `;
 
-const Code = tiwi.view`
-  w-full
-  px-3
-  py-2
-  rounded-md
-  corner-continuous
-  bg-fill-1
-`;
-
-const CodeText = tiwi.text`
-  w-full
-  whitespace-normal
-  font-mono
-  text-code-xs
-  text-primary
-`;
-
 const Rule = tiwi.view`
   w-full
   h-px
@@ -223,7 +210,7 @@ const BlockView: FC<BlockViewProps> = props => {
       );
     }
     case "code":
-      return <Code testID={id} role="none"><CodeText>{b.text}</CodeText></Code>;
+      return <CodeBlock text={b.text} testID={id} />;
     case "rule":
       return <Rule testID={id} role="none" />;
   }

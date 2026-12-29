@@ -11,11 +11,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "session", "rouge-screen")
-ROOTS = ("/run/", "/var/", "/usr/libexec/", "/proc/", "/sys/")
+ROOTS = ("/run/", "/var/", "/usr/libexec/", "/proc/", "/sys/", "/dev/tty1")
 TOOLS = {
     # What each unit is, from files; a unit that is started runs at once.
     "systemctl": """echo "systemctl $*" >>$T/asked
@@ -44,6 +46,7 @@ case "$1" in
 esac""",
     "chvt": "echo \"chvt $*\" >>$T/asked; [ -e $T/switch.fails ] || echo tty$1 >$T/sys/class/tty/tty0/active",
     "timeout": "shift 3; exec \"$@\"", "udevadm": "", "modprobe": "",
+    "stty": "echo 50 160", "setfont": "echo \"setfont $*\" >>$T/asked",
     # The lock is had six times a run: a script that waits and tries again for
     # ever ends there.
     "flock": "[ \"$1\" = -u ] || { echo x >>$T/locks; [ \"$(wc -l <$T/locks)\" -le 6 ]; }",
@@ -72,11 +75,11 @@ class Rules(unittest.TestCase):
         self.put("usr/libexec/rouge/setup-state",
                  f"#!/bin/sh\necho \"setup-state $*\" >>{self.t}/asked\n"
                  f"head -n 1 {self.t}/words\n[ \"$(wc -l <{self.t}/words)\" -le 1 ] || sed -i.bak 1d {self.t}/words\n")
-        self.put("run/credentials/@system/rouge.test.greeter", "1")
+        os.makedirs(os.path.join(self.t, "run"))
         self.put("proc/uptime", "100.0 0\n")
-        # As the TEST image: the sign-in screen only where asked for, and the
-        # text login is kept.
-        self.put("usr/libexec/rouge/session/greeter-only-when-asked", "")
+        # As the TEST image: the text login comes where it is asked for, and
+        # is kept.
+        self.put("usr/libexec/rouge/session/text-login-when-asked", "")
         self.put("usr/libexec/rouge/session/keeps-text-login", "")
         self.put("proc/self/mountinfo", "20 1 0:1 / /home rw - btrfs /dev/x rw\n")
         # The session of the screen's main process.
@@ -84,6 +87,7 @@ class Rules(unittest.TestCase):
         self.put("sys/class/drm/card0/present", "")
         self.put("sys/class/tty/tty0/active", "tty1\n")
         os.makedirs(os.path.join(self.t, "var/lib/rouge/area/services/rouge-setup"))
+        os.makedirs(os.path.join(self.t, "dev"))
 
     def put(self, path, text):
         path = os.path.join(self.t, path)
@@ -102,6 +106,97 @@ class Rules(unittest.TestCase):
             asked = f.read()
         started = re.findall(r"systemctl start (?:--no-block )?(\S+)", asked)
         return r.returncode, started, asked
+
+    WORD = "This computer is still starting."
+
+    def tty1(self):
+        try:
+            with open(os.path.join(self.t, "dev/tty1")) as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+
+    def word(self):
+        status, started, asked = self.run_rules("not-new", args=("--word",))
+        self.assertEqual((status, started), (0, []))
+        self.assertNotIn("chvt", asked)
+        self.assertNotIn("activate", asked)
+        self.assertNotIn("x", self.left_locks())
+        return asked
+
+    def left_locks(self):
+        with open(os.path.join(self.t, "locks")) as f:
+            return f.read()
+
+    def test_a_start_without_a_screen_says_so_once_it_is_asked(self):
+        self.without_the_text_login()
+        # The clock and /run are new after every restart, so each start says it.
+        asked = self.word()
+        self.assertIn(self.WORD, self.tty1())
+        self.assertIn("setfont -C ", asked)
+        # In the middle of 160 columns.
+        self.assertRegex(self.tty1(), r"\x1b\[25;\d\dH" + self.WORD)
+        self.assertFalse(os.path.exists(os.path.join(self.t, "run/rouge-screen.shown")))
+        # The screen that comes takes it away.
+        self.run_rules("not-new")
+        self.assertEqual(self.tty1(), "\x1b[2J\x1b[H")
+
+    def test_no_word_where_no_screen_is_owed_or_somebody_is_there(self):
+        # The TEST image as it is: the text login is kept.
+        self.word()
+        self.assertIsNone(self.tty1())
+        self.without_the_text_login()
+        # A screen or a person was seen: a usual start, or after a sleep.
+        self.put("run/rouge-screen.shown", "")
+        self.word()
+        os.unlink(os.path.join(self.t, "run/rouge-screen.shown"))
+        # A person's session in front.
+        self.sessions(9, ben=9)
+        self.word()
+        os.unlink(os.path.join(self.t, "units"))
+        self.put("sys/class/tty/tty0/active", "tty1\n")
+        # No display.
+        os.unlink(os.path.join(self.t, "sys/class/drm/card0-eDP-1/status"))
+        self.word()
+        self.assertIsNone(self.tty1())
+
+    def test_a_screen_that_comes_while_the_word_is_written_clears_it(self):
+        self.without_the_text_login()
+        self.put("bin/setfont", f"#!/bin/sh\n: >{self.t}/run/rouge-screen.shown\n")
+        self.word()
+        self.assertEqual(self.tty1(), "\x1b[2J\x1b[H")
+
+    def test_between_two_attempts_the_word_is_drawn_and_the_next_one_starts(self):
+        self.without_the_text_login()
+        self.screen_never_runs()
+        self.put("run/rouge-screen.word", "")
+        status, started, asked = self.run_rules("not-new")
+        self.assertGreater(started.count("rouge-greeter.service"), 1)
+        self.assertNotIn("chvt", asked)
+        # A line that comes after it starts below it.
+        self.assertTrue(self.tty1().endswith(self.WORD + " It can take a few minutes.\n\n"), repr(self.tty1()))
+
+    def test_a_console_that_takes_nothing_holds_the_next_attempt_two_seconds(self):
+        self.without_the_text_login()
+        self.screen_never_runs()
+        os.mkfifo(os.path.join(self.t, "dev/tty1"))  # no reader: a write stands
+        self.put("run/rouge-screen.word", "")
+        # One that does end what it runs, as the real one.
+        self.put("bin/timeout", f"#!{sys.executable}\nimport subprocess, sys\n"
+                 "try:\n    sys.exit(subprocess.run(sys.argv[4:], timeout=float(sys.argv[3])).returncode)\n"
+                 "except subprocess.TimeoutExpired:\n    sys.exit(124)\n")
+        began = time.monotonic()
+        asked = self.word()
+        self.assertLess(time.monotonic() - began, 3.5)
+        self.assertNotIn("setfont", asked)
+        status, started, asked = self.run_rules("not-new")
+        self.assertGreater(started.count("rouge-greeter.service"), 1)
+        self.assertNotIn("setfont", asked)
+
+    def test_the_word_comes_once_a_start(self):
+        with open(os.path.join(os.path.dirname(SCRIPT), "rouge-screen-word.timer")) as f:
+            timer = [l for l in f.read().splitlines() if l.startswith("On")]
+        self.assertEqual(timer, ["OnBootSec=25"])
 
     def test_a_new_computer_gets_its_setup_and_another_the_sign_in_screen(self):
         self.assertEqual(self.run_rules("new")[1], ["rouge-setup-first.service"])
@@ -140,6 +235,17 @@ class Rules(unittest.TestCase):
         self.assertEqual((status, started), (0, ["getty@tty1.service"]))
         with open(os.path.join(self.t, "run/issue.d/50-rouge-no-account.issue")) as f:
             self.assertIn("does not know", f.read())
+
+    def test_a_test_machine_that_asks_for_the_text_login_has_it_and_no_sign_in_screen(self):
+        for where in ("@system", "@encrypted"):
+            self.put(f"run/credentials/{where}/rouge.test.text-login", "1")
+            self.assertEqual(self.run_rules("not-new")[:2], (0, ["getty@tty1.service"]))
+            # A product, which has not the mark, reads no such credential.
+            mark = os.path.join(self.t, "usr/libexec/rouge/session/text-login-when-asked")
+            os.unlink(mark)
+            self.assertIn("rouge-greeter.service", self.run_rules("not-new")[1])
+            self.put("usr/libexec/rouge/session/text-login-when-asked", "")
+            os.unlink(os.path.join(self.t, f"run/credentials/{where}/rouge.test.text-login"))
 
     def without_the_text_login(self):
         os.unlink(os.path.join(self.t, "usr/libexec/rouge/session/keeps-text-login"))

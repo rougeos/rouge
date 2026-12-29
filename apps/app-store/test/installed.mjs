@@ -90,7 +90,7 @@ function follow(method, args, options) {
 
 const stream = storeJobs(follow);
 function Probe() {
-  const store = useStoreInventory(selection, call, follow);
+  const store = useStoreInventory("manage", selection, call, follow);
   const { snapshot } = useStoreJobs(stream);
   const actions = useStoreActions(store, stream, call);
   useLayoutEffect(() => { view = { store, snapshot, actions }; });

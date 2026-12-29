@@ -18,6 +18,18 @@ pub type Res<T> = Result<T, String>;
 pub const TOKEN_TYPE: &str = "rouge-account";
 pub const KIND_PASSWORD: &str = "password";
 pub const KIND_RECOVERY: &str = "recovery";
+/// The key by which an administrator gives the person a new password (T2341). It
+/// is random, and nobody has it: it is in the record, locked for the
+/// administrators' pair (pair.rs). No sign-in tries it.
+pub const KIND_ADMINISTRATOR: &str = "administrator";
+
+/// Something in a record that is locked (seal.rs) for somebody.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Locked {
+    /// The administrators' pair that it belongs to, by its public half.
+    pub pair: String,
+    pub text: Vec<u8>,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Key {
@@ -31,7 +43,7 @@ pub struct Key {
     pub fp: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Record {
     pub user_name: String,
     pub uid: u32,
@@ -42,6 +54,25 @@ pub struct Record {
     /// alone has it: a person could write the one in their folder, and with
     /// neither of the two others it is off again.
     pub app_data_changes: bool,
+    /// Dev mode (D432), an administrator's. In the area's copy alone too.
+    pub dev_mode: bool,
+    /// The kinds of the keys that whoever added the account typed or was shown
+    /// (D464), each until it is replaced, and `KIND?` where that is not known. Not
+    /// in the header's copy, which anyone with the disk can read.
+    pub known: Vec<String>,
+    /// The public half of the pair that the folder's key makes (seal.rs), hex.
+    /// None before the first sign-in since it is kept. In the area's copy alone, as
+    /// the three below.
+    pub public: Option<String>,
+    /// An administrator's: what the administrators' pair is made from, locked for
+    /// this person's.
+    pub copy: Option<Locked>,
+    /// Anyone else's: their key of the kind `KIND_ADMINISTRATOR`, locked for the
+    /// administrators' pair. None: nobody can give them a new password.
+    pub way_in: Option<Locked>,
+    /// How many of the two there were. Each is bound to its number, so that an
+    /// earlier one does not open in the place of the last.
+    pub grant: u64,
     /// The person's own language (`fr_CH.UTF-8`), keyboard layout (`ch`) and
     /// its variant (`fr`, or empty), as the first setup asked them. None: the
     /// computer's.
@@ -131,19 +162,31 @@ pub fn system_names_and_ids() -> &'static (Vec<String>, Vec<u32>) {
     S.get_or_init(|| {
         let mut names = Vec::new();
         let mut ids = Vec::new();
-        for f in ["/etc/passwd", "/etc/group", "/usr/lib/passwd", "/usr/lib/group"] {
-            for line in std::fs::read_to_string(f).unwrap_or_default().lines() {
-                let p: Vec<&str> = line.split(':').collect();
-                if p.len() >= 3 {
-                    names.push(p[0].to_string());
-                    if let Ok(n) = p[2].parse() {
-                        ids.push(n);
-                    }
+        for line in system_users_and_groups().lines() {
+            let p: Vec<&str> = line.split(':').collect();
+            if p.len() >= 3 {
+                names.push(p[0].to_string());
+                if let Ok(n) = p[2].parse() {
+                    ids.push(n);
                 }
             }
         }
         (names, ids)
     })
+}
+
+/// The lines of the image's passwd and group files.
+#[cfg(not(test))]
+fn system_users_and_groups() -> String {
+    let files = ["/etc/passwd", "/etc/group", "/usr/lib/passwd", "/usr/lib/group"];
+    files.map(|f| std::fs::read_to_string(f).unwrap_or_default()).join("\n")
+}
+
+/// In the unit tests, made-up ones: the computer that runs them has users of its
+/// own, with the numbers the tests give their accounts.
+#[cfg(test)]
+fn system_users_and_groups() -> String {
+    "root:x:0:0::/root:/bin/sh\ndaemon:x:2:2::/:\nnobody:x:65534:65534::/:\nheld:x:4000:4000::/:\nheldgroup:x:4001:\n".into()
 }
 
 /// A record names an ordinary account, whatever wrote it (security
@@ -180,6 +223,12 @@ fn user_name(v: &Value) -> Res<String> {
 
 pub fn valid_real_name(s: &str) -> bool {
     s.chars().count() <= REAL_NAME_MAX && !s.chars().any(|c| c.is_control() || c == ':')
+}
+
+/// The same for one that a call gives. JSON writes these two with a backslash,
+/// which no call with a password may have: what one call takes, each does.
+pub fn valid_new_real_name(s: &str) -> bool {
+    valid_real_name(s) && !s.contains(['"', '\\'])
 }
 
 /// The longest of the three below.
@@ -230,6 +279,36 @@ fn more_languages(v: &Value) -> Res<Vec<String>> {
         .map(|all| if v["language"].is_null() { Vec::new() } else { all }).map_err(String::from)
 }
 
+/// Never an error, which would keep somebody from signing in. A record that does
+/// not have it, as an earlier image writes them, or has a word in it that is not
+/// ours, never says that nobody knows a key.
+fn known(v: &Value) -> Vec<String> {
+    let all = v.get("known").and_then(Value::as_array);
+    let says = |word: &str| all.is_some_and(|all| all.iter().any(|w| w == word));
+    let is_ours = |w: &Value| [KIND_PASSWORD, KIND_RECOVERY].iter().any(|k| w == k || *w == format!("{k}?"));
+    let is_whole = all.is_some_and(|all| all.iter().all(is_ours));
+    [KIND_PASSWORD, KIND_RECOVERY].iter().filter_map(|k| {
+        let not_known = format!("{k}?");
+        if says(k) {
+            Some(k.to_string())
+        } else {
+            (!is_whole || says(&not_known)).then_some(not_known)
+        }
+    }).collect()
+}
+
+/// Never an error either. What cannot be read opens nothing, as one that is not
+/// there.
+fn locked(v: &Value, k: &str) -> Option<Locked> {
+    let v = v.get(k)?;
+    let pair = v.get("pair")?.as_str().filter(|p| is_digest(p))?;
+    Some(Locked { pair: pair.into(), text: v.get("locked")?.as_str().and_then(|t| unhex(t).ok())? })
+}
+
+fn locked_json(l: &Option<Locked>) -> Value {
+    l.as_ref().map_or(Value::Null, |l| json!({"pair": l.pair, "locked": hex(&l.text)}))
+}
+
 fn real_name(v: &Value) -> Res<String> {
     let n = text(v, "realName")?;
     if !valid_real_name(&n) {
@@ -245,7 +324,8 @@ fn text(v: &Value, k: &str) -> Res<String> {
 impl Record {
     pub fn to_json(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
-               "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "luksUuid": self.luks_uuid,
+               "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "devMode": self.dev_mode, "known": self.known, "luksUuid": self.luks_uuid,
+               "public": self.public, "copy": locked_json(&self.copy), "wayIn": locked_json(&self.way_in), "grant": self.grant,
                "language": self.language, "moreLanguages": self.more_languages, "formats": self.formats, "layout": self.layout, "variant": self.variant,
                "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
     }
@@ -254,7 +334,9 @@ impl Record {
     pub fn folder_json(&self) -> Value {
         let mut v = self.to_json();
         if let Some(fields) = v.as_object_mut() {
-            fields.remove("appDataChanges");
+            for k in ["appDataChanges", "devMode", "public", "copy", "wayIn", "grant"] {
+                fields.remove(k);
+            }
         }
         v
     }
@@ -264,13 +346,21 @@ impl Record {
             return Err("record: unknown version".into());
         }
         check_identity(&user_name(v)?, id32(v, "uid")?, id32(v, "gid")?)?;
+        let admin = v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?;
         Ok(Record {
             user_name: user_name(v)?,
             uid: id32(v, "uid")?,
             gid: id32(v, "gid")?,
             real_name: real_name(v)?,
-            admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
+            admin,
             app_data_changes: v.get("appDataChanges").and_then(Value::as_bool).unwrap_or(false),
+            // An earlier image changes the right and leaves these three as they are.
+            dev_mode: admin && v.get("devMode").and_then(Value::as_bool).unwrap_or(false),
+            known: known(v),
+            public: v.get("public").and_then(Value::as_str).filter(|p| is_digest(p)).map(String::from),
+            copy: locked(v, "copy").filter(|_| admin),
+            way_in: locked(v, "wayIn").filter(|_| !admin),
+            grant: v.get("grant").and_then(Value::as_u64).unwrap_or(0),
             language: locale_name(v, "language", valid_language)?,
             more_languages: more_languages(v)?,
             formats: locale_name(v, "formats", valid_language)?,
@@ -290,19 +380,25 @@ impl Record {
     }
 
     pub fn password_slot(&self) -> Res<u32> {
-        self.slot(KIND_PASSWORD).ok_or_else(|| format!("{}: the record has no password slot", self.user_name))
+        self.slot_of(KIND_PASSWORD)
     }
 
-    /// The same record with the password in slot `new` (fingerprint `fp`)
-    /// instead of `old`, one generation on.
-    pub fn with_password_slot(&self, old: u32, new: u32, fp: &str) -> Record {
+    /// `slot`, which every account has of either kind.
+    pub fn slot_of(&self, kind: &str) -> Res<u32> {
+        self.slot(kind).ok_or_else(|| format!("{}: the record has no {kind} slot", self.user_name))
+    }
+
+    /// The same record with the key of this kind in slot `new` (fingerprint
+    /// `fp`) instead of `old`, one generation on. Nobody but its person knows it.
+    pub fn with_slot(&self, kind: &str, old: u32, new: u32, fp: &str) -> Record {
         let mut r = self.clone();
         for k in r.keys.iter_mut() {
-            if k.kind == KIND_PASSWORD && k.slot == old {
+            if k.kind == kind && k.slot == old {
                 k.slot = new;
                 k.fp = fp.to_string();
             }
         }
+        r.known.retain(|k| k.trim_end_matches('?') != kind);
         r.generation += 1;
         r
     }
@@ -318,7 +414,7 @@ impl Record {
     /// The LUKS2 token: the identity and its HMAC.
     pub fn token_json(&self, key: &[u8]) -> Res<String> {
         let id = self.identity();
-        let tag = mac(key, &self.luks_uuid, &id)?;
+        let tag = mac(key, &mac_input(&self.luks_uuid, &id))?;
         Ok(json!({"type": TOKEN_TYPE, "keyslots": [], "record": id, "mac": hex(&tag)}).to_string())
     }
 
@@ -335,7 +431,7 @@ impl Record {
         }
         let id = v.get("record").ok_or("token: no record")?;
         let tag = unhex(v.get("mac").and_then(Value::as_str).ok_or("token: no mac")?)?;
-        verify(key, luks_uuid, id, &tag)?;
+        verify(key, &mac_input(luks_uuid, id), &tag).map_err(|e| format!("token: {e}"))?;
         // A missing flag is an error, not "no administrator": the service
         // always writes it (final review, L6).
         let admin = id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?;
@@ -352,7 +448,7 @@ impl Record {
         }
         let id = v.get("record").ok_or("token: no record")?;
         let tag = unhex(v.get("mac").and_then(Value::as_str).ok_or("token: no mac")?)?;
-        verify(key, luks_uuid, id, &tag)?;
+        verify(key, &mac_input(luks_uuid, id), &tag).map_err(|e| format!("token: {e}"))?;
         if num(id, "version")? != 1 {
             return Err("token: unknown version".into());
         }
@@ -368,6 +464,12 @@ impl Record {
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
             app_data_changes: false,
+            dev_mode: false,
+            known: known(&Value::Null),
+            public: None,
+            copy: None,
+            way_in: None,
+            grant: 0,
             language: None,
             more_languages: Vec::new(),
             formats: None,
@@ -407,16 +509,17 @@ fn mac_input(luks_uuid: &str, id: &Value) -> Vec<u8> {
     m
 }
 
-fn mac(key: &[u8], luks_uuid: &str, id: &Value) -> Res<Vec<u8>> {
+/// `text` signed with the area's key.
+pub fn mac(key: &[u8], text: &[u8]) -> Res<Vec<u8>> {
     let mut m = <HmacSha256 as KeyInit>::new_from_slice(key).map_err(|e| format!("hmac: {e}"))?;
-    m.update(&mac_input(luks_uuid, id));
+    m.update(text);
     Ok(m.finalize().into_bytes().to_vec())
 }
 
-fn verify(key: &[u8], luks_uuid: &str, id: &Value, tag: &[u8]) -> Res<()> {
+pub fn verify(key: &[u8], text: &[u8], tag: &[u8]) -> Res<()> {
     let mut m = <HmacSha256 as KeyInit>::new_from_slice(key).map_err(|e| format!("hmac: {e}"))?;
-    m.update(&mac_input(luks_uuid, id));
-    m.verify_slice(tag).map_err(|_| "token: the signature does not verify with this machine's key".to_string())
+    m.update(text);
+    m.verify_slice(tag).map_err(|_| "the signature does not verify with this machine's key".to_string())
 }
 
 pub fn hex(b: &[u8]) -> String {
@@ -425,10 +528,10 @@ pub fn hex(b: &[u8]) -> String {
 
 /// Hex to bytes, on bytes (never slicing the string, which panics at a
 /// character boundary).
-fn unhex(s: &str) -> Res<Vec<u8>> {
+pub fn unhex(s: &str) -> Res<Vec<u8>> {
     let d = |c: u8| (c as char).to_digit(16).map(|x| x as u8);
     let b = s.as_bytes();
-    if b.len() % 2 != 0 || b.len() > 128 {
+    if b.len() % 2 != 0 || b.len() > 256 {
         return Err("bad hex".into());
     }
     b.chunks(2).map(|p| Ok(d(p[0]).ok_or("bad hex")? << 4 | d(p[1]).ok_or("bad hex")?)).collect()
@@ -443,6 +546,12 @@ pub fn sample(name: &str) -> Record {
         real_name: format!("{name} Example"),
         admin: true,
         app_data_changes: false,
+        dev_mode: false,
+        known: Vec::new(),
+        public: None,
+        copy: None,
+        way_in: None,
+        grant: 0,
         language: Some("fr_CH.UTF-8".into()),
         more_languages: Vec::new(),
         formats: None,
@@ -460,6 +569,14 @@ pub fn sample(name: &str) -> Record {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_or_a_number_the_system_holds_is_no_accounts() {
+        assert_eq!(check_identity("ann", 1000, 1000), Ok(()));
+        for (name, uid, gid) in [("held", 1000, 1000), ("heldgroup", 1000, 1000), ("ann", 4000, 1000), ("ann", 1000, 4001)] {
+            assert!(check_identity(name, uid, gid).is_err(), "{name} {uid} {gid}");
+        }
+    }
 
     #[test]
     fn record_round_trip() {
@@ -481,6 +598,71 @@ mod tests {
             j["appDataChanges"] = v;
             assert_eq!(Record::from_json(&j), Ok(off.clone()), "{j}");
         }
+    }
+
+    /// As the app data switch, and an administrator's alone, whatever an image that
+    /// does not know it did with the right.
+    #[test]
+    fn dev_mode_is_in_an_administrators_record_in_the_area_alone() {
+        let (off, key) = (sample("u1"), [7u8; 32]);
+        let on = Record { dev_mode: true, ..off.clone() };
+        assert_eq!(Record::from_json(&on.to_json()), Ok(on.clone()));
+        assert_eq!((on.folder_json(), on.token_json(&key)), (off.folder_json(), off.token_json(&key)));
+        let mut j = on.to_json();
+        j["admin"] = json!(false);
+        assert_eq!(Record::from_json(&j), Ok(Record { admin: false, ..off.clone() }));
+        for v in [Value::Null, json!("true"), json!(1)] {
+            let mut j = on.to_json();
+            j["devMode"] = v;
+            assert_eq!(Record::from_json(&j), Ok(off.clone()), "{j}");
+        }
+    }
+
+    /// Anyone with the disk can read the header's copy.
+    #[test]
+    fn what_another_knows_is_in_every_copy_but_the_headers() {
+        let (own, key) = (sample("u1"), [7u8; 32]);
+        let added = Record { known: vec![KIND_PASSWORD.into(), KIND_RECOVERY.into()], ..own.clone() };
+        assert_eq!((Record::from_json(&added.to_json()), Record::from_json(&added.folder_json())), (Ok(added.clone()), Ok(added.clone())));
+        assert_eq!(added.token_json(&key), own.token_json(&key));
+        assert_eq!(added.with_slot(KIND_PASSWORD, 0, 5, "f").known, [KIND_RECOVERY]);
+        assert_eq!(added.with_slot(KIND_RECOVERY, 1, 5, "f").known, [KIND_PASSWORD]);
+        // Nobody: said, not left out.
+        assert_eq!(own.to_json()["known"], json!([]));
+    }
+
+    #[test]
+    fn where_a_record_does_not_say_what_another_knows_it_is_not_nothing() {
+        let (own, key) = (sample("u1"), [7u8; 32]);
+        let of = |v: Option<Value>| {
+            let mut j = own.to_json();
+            j.as_object_mut().unwrap().remove("known");
+            v.into_iter().for_each(|v| j["known"] = v);
+            Record::from_json(&j).unwrap()
+        };
+        let neither = ["password?", "recovery?"];
+        for v in [None, Some(Value::Null), Some(json!("password")), Some(json!({"password": true})), Some(json!([7])), Some(json!(["another"]))] {
+            assert_eq!(of(v.clone()).known, neither, "{v:?}");
+        }
+        assert_eq!(Record::from_token(&own.token_json(&key).unwrap(), &key, &own.luks_uuid, "u1").unwrap().known, neither);
+        // What is said stands beside it.
+        assert_eq!(of(Some(json!(["another", "recovery"]))).known, ["password?", "recovery"]);
+        // It stays so when the record is written, until each is replaced.
+        let r = of(None);
+        assert_eq!(Record::from_json(&r.to_json()), Ok(r.clone()));
+        let r = r.with_slot(KIND_PASSWORD, 0, 5, &"f".repeat(64));
+        assert_eq!(r.known, ["recovery?"]);
+        assert_eq!(Record::from_json(&r.to_json()).unwrap().with_slot(KIND_RECOVERY, 1, 6, "f").known, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_name_with_what_json_writes_with_a_backslash_is_kept_and_not_taken_anew() {
+        for (name, is_new) in [("Ann \u{201c}M\u{201d} O'Neill", true), ("Ann \"M\"", false), ("Ann\\M", false)] {
+            assert_eq!((valid_real_name(name), valid_new_real_name(name)), (true, is_new), "{name}");
+            let r = Record { real_name: name.into(), ..sample("u1") };
+            assert_eq!(Record::from_json(&r.to_json()), Ok(r));
+        }
+        assert!(!valid_new_real_name("a:b"));
     }
 
     #[test]

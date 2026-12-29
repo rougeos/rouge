@@ -21,6 +21,8 @@ export type WifiRefusal = "wrong" | "empty";
 
 /** A network's password, asked for. */
 export interface WifiQuestion {
+  /** Which opening this is: another press that asks, also for the same network, is another. */
+  readonly opening: number;
   /** The network's, as it is shown. */
   readonly name: string;
   readonly password: Password;
@@ -49,6 +51,7 @@ export interface WifiController {
 }
 
 interface Asked {
+  readonly opening: number;
   readonly row: WifiRow;
   readonly isJoining: boolean;
   readonly refusal: WifiRefusal | undefined;
@@ -110,7 +113,7 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     const press = ++latest.current;
     setFailure(undefined);
     setAsked(undefined);
-    setQuestion(needsPassword(row) ? { row, isJoining: false, refusal: undefined } : undefined);
+    setQuestion(needsPassword(row) ? { opening: press, row, isJoining: false, refusal: undefined } : undefined);
     if (needsPassword(row)) {
       // What was typed for another network is not this one's.
       password.clear();
@@ -126,15 +129,15 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
 
   const joinAsked = () => {
     if (!question || question.isJoining) return;
-    const { row } = question;
+    const { opening, row } = question;
     const ask = (refusal: WifiRefusal) => {
-      setQuestion({ row, isJoining: false, refusal });
+      setQuestion({ opening, row, isJoining: false, refusal });
       password.focus();
     };
     if (password.isEmpty) return ask("empty");
     const press = ++latest.current;
     setFailure(undefined);
-    setQuestion({ row, isJoining: true, refusal: undefined });
+    setQuestion({ opening, row, isJoining: true, refusal: undefined });
     void network.joinWithPassword(row, password).then((result) => {
       if (press !== latest.current) return;
       if (result.kind === "notJoined" && result.reason === "wrongPassword") {
@@ -162,6 +165,7 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     isBusy: asked !== undefined || wifi?.joining !== undefined,
     failure,
     question: question && {
+      opening: question.opening,
       name: question.row.name.text,
       password,
       isJoining: question.isJoining,

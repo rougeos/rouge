@@ -27,9 +27,10 @@
 //   A button is not a menu: a press on it takes the focus, so the field has it no more.
 // - Quit and Close Window have the platform's own action where the app has no handler at all: from a
 //   control, and from outside where the window's menu bar has the role.
+import type { Text } from "@rouge-kit/intl";
 import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
-import { itemAt, ROLE_COMMANDS, valueOf, type MenuBarMenu, type MenuItem, type ResolvedMenuItem } from "./menu.ts";
+import { inOrder, itemAt, itemNamer, ROLE_COMMANDS, submenu, type MenuBarMenu, type MenuItem, type PublishedMenuItem, type ResolvedMenuItem } from "./menu.ts";
 import type { Keymap } from "./shortcuts.ts";
 import { Back, CloseWindow, Copy, Cut, Forward, Paste, Quit, Redo, SelectAll, Undo } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform } from "./notation.ts";
@@ -106,6 +107,10 @@ interface Resolution {
 /** How many recent errors the registry keeps for the inspect interface. */
 const KEPT_ERRORS = 20;
 
+/** The last number given to something in a menu bar, whichever window's: none is given twice while the
+ *  app runs, so that a press on a menu read long ago never runs another item. 0 is the bar itself. */
+let lastNumber = 0;
+
 /** What a text field does itself, by the command. */
 const FIELD_EDITS: ReadonlyMap<string, FieldEdit> = new Map([
   [Undo.id, "undo"], [Redo.id, "redo"], [Cut.id, "cut"], [Copy.id, "copy"], [Paste.id, "paste"], [SelectAll.id, "selectAll"],
@@ -179,6 +184,10 @@ export class CommandRegistry {
   private field: FocusedField | undefined;
   /** Bumped on every change, for subscribers that compare snapshots (useSyncExternalStore). */
   version = 0;
+  /** The menu bar's menus and everything in them, each before what is in it. The first has the
+   *  number `firstNumber`, and each after it the next. */
+  private readonly numbered: readonly MenuItem[];
+  private readonly firstNumber: number;
   private readonly fixedPlatform: Platform | undefined;
   /** The platform that the listeners were last told of. */
   private shown: Platform;
@@ -186,6 +195,9 @@ export class CommandRegistry {
   constructor(options: RegistryOptions) {
     this.keymap = options.keymap;
     this.menus = options.menus ?? [];
+    this.numbered = inOrder(this.menus.map((m) => submenu(m.title, m.items)));
+    this.firstNumber = lastNumber + 1;
+    lastNumber += this.numbered.length;
     this.fixedPlatform = options.platform;
     this.shown = this.platform;
     this.root = new CommandScopeNode(undefined, "window");
@@ -628,14 +640,14 @@ export class CommandRegistry {
 
   /** A menu's items as drawn now: from a control's scope (a context menu, a menu button), or
    *  from outside (the menu bar). */
-  resolveMenu(items: readonly MenuItem[], from?: CommandScopeNode): ResolvedMenuItem[] {
+  resolveMenu(items: readonly MenuItem[], from?: CommandScopeNode, nameOf = itemNamer()): ResolvedMenuItem[] {
     return items.map((it): ResolvedMenuItem => {
-      const value = valueOf(it);
       if (it.kind === "separator") {
         return it;
       }
+      const value = nameOf(it);
       if (it.kind === "submenu") {
-        return { kind: "submenu", value, title: it.title, items: this.resolveMenu(it.items, from) };
+        return { kind: "submenu", value, title: it.title, items: this.resolveMenu(it.items, from, nameOf) };
       }
       const c = it.kind === "role" ? ROLE_COMMANDS[it.role] : it.command;
       const st = this.stateOf(c, from, true);
@@ -653,10 +665,25 @@ export class CommandRegistry {
     });
   }
 
+  /** The menu bar's menus as drawn now, their items told apart over all of them. */
+  resolveMenuBar(): { readonly title: Text; readonly items: readonly ResolvedMenuItem[] }[] {
+    const nameOf = itemNamer();
+    return this.menus.map((m) => ({ title: m.title, items: this.resolveMenu(m.items, undefined, nameOf) }));
+  }
+
   /** Runs the item at `value` (from `resolveMenu`). An edit is done in the text field with the focus.
    *  Quit and Close Window that nothing in the app handles run the platform's own action. */
   invokeMenuItem(items: readonly MenuItem[], value: string, from?: CommandScopeNode): boolean {
-    const it = itemAt(items, value);
+    return this.runItem(itemAt(items, value), from);
+  }
+
+  /** Runs the item of the menu bar with this number (`snapshot`), as its key would: from outside any
+   *  scope, and nothing where it cannot run now. */
+  runMenuItem(number: number): boolean {
+    return this.runItem(this.numbered[number - this.firstNumber], undefined);
+  }
+
+  private runItem(it: MenuItem | undefined, from: CommandScopeNode | undefined): boolean {
     if (!it || it.kind === "separator" || it.kind === "submenu") {
       return false;
     }
@@ -698,11 +725,13 @@ export class CommandRegistry {
         hasConflict: !!r.conflict,
       };
     });
+    let number = this.firstNumber;
+    const next = () => number++;
     return {
       platform: this.platform,
       focus: this.focusPath(),
       commands,
-      menus: this.menus.map((m) => ({ title: String(m.title), items: written(this.resolveMenu(m.items)) })),
+      menus: this.resolveMenuBar().map((m) => ({ number: next(), title: String(m.title), items: written(m.items, next) })),
       errors: [...this.errors],
     };
   }
@@ -725,7 +754,8 @@ export interface CommandsDocument {
     readonly handlers: number;
     readonly hasConflict: boolean;
   }[];
-  readonly menus: readonly { readonly title: string; readonly items: readonly ResolvedMenuItem[] }[];
+  /** Each menu, submenu, separator and item with its number, which it keeps while its window is there. */
+  readonly menus: readonly { readonly number: number; readonly title: string; readonly items: readonly PublishedMenuItem[] }[];
   readonly errors: readonly CommandErrorRecord[];
 }
 
@@ -738,9 +768,10 @@ function describeKey(e: KeyPress): string {
   return [e.cmd ? "Mod" : "", e.ctrl && !e.cmd ? "Ctrl" : "", e.alt ? "Alt" : "", e.shift ? "Shift" : "", e.key].filter(Boolean).join("+");
 }
 
-/** A drawn menu's items with their titles written as text, for the document. */
-function written(items: readonly ResolvedMenuItem[]): ResolvedMenuItem[] {
-  return items.map((it) => (it.kind === "separator" ? it : it.kind === "submenu"
-    ? { ...it, title: String(it.title), items: written(it.items) }
-    : { ...it, title: String(it.title) }));
+/** The menu bar's items with their titles written as text, for the document, each with its number: the
+ *  `next` one, taken before those of what is in it (`inOrder`). */
+function written(items: readonly ResolvedMenuItem[], next: () => number): PublishedMenuItem[] {
+  return items.map((it) => (it.kind === "separator" ? { number: next(), ...it } : it.kind === "submenu"
+    ? { number: next(), ...it, title: String(it.title), items: written(it.items, next) }
+    : { number: next(), ...it, title: String(it.title) }));
 }

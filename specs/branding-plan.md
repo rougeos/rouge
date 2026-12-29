@@ -1,6 +1,6 @@
 # The Branding part's plan, in order
 
-**Working plan, updated 2026-12-28.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
+**Working plan, updated 2026-12-29.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
 
 ## First review
 
@@ -26,6 +26,10 @@ The owner, 2026-12-28: "And yeah I think these classic Apple pages do a better j
 - The archived [Ventura](https://web.archive.org/web/20220609203829/https://www.apple.com/macos/macos-ventura-preview/) and [Sonoma](https://web.archive.org/web/20230609231804/https://www.apple.com/macos/sonoma-preview/) previews show the desktop before the headline. Look at the change of scale from the whole screen to Widgets in Sonoma.
 - Compare the feature sections in [iOS 16](https://web.archive.org/web/20220611221812/https://www.apple.com/ios/ios-16-preview/), [iOS 17](https://web.archive.org/web/20230610000210/https://www.apple.com/ios/ios-17-preview/) and [iPadOS 17](https://web.archive.org/web/20230609173130/https://www.apple.com/ipados/ipados-17-preview/) with the [current macOS page](https://www.apple.com/os/macos/). Archived media can be incomplete.
 
+The owner also suggested [Ardia](https://ardia.dev/) for the website and Cosmos (2026-12-28, T1645 and T1663). Scroll from its opening landscape into the browser demo. The landscape stays in the selected tab as the sidebar comes into view. A hand-drawn circle points to the next tab to try.
+
+For Cosmos, try keeping the same page in view as the visitor moves tabs from the side to the top. For the OS, show the desktop from the start and keep the same document recognizable through each action. These are ideas for the next round.
+
 ## Cross-area seams (recorded 2026-12-26)
 
 - **OS (`os-coordinator`):**
@@ -39,9 +43,10 @@ The owner, 2026-12-28: "And yeah I think these classic Apple pages do a better j
 
 ## What is on main
 
+- T2567 applies [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md) to the website and its preview tool. The footer names the repository default and the Kit app framework license, and links to the full decision.
 - T2122 keeps page copy with its route, avoids extra font downloads on the home, guide and decision pages and generates decision modules once per build.
 - T1643 and T1644 provide the isolated `web/` workspace, its own lockfile and workflow, and the Cloudflare Workers build. The site uses TanStack Start, Vite, React, Tailwind, Tiwi and Base UI. The brand config and localized strings keep the working name replaceable while Q79 is open.
-- T1650, T1651 and T2350 connect the Tasks app to the local web preview and design thread. T2375 and T2388 cover page previews and slow website starts. T1653 supplies reproducible light and dark captures of Files and Preview.
+- T1650, T1651 and T2350 connect the Tasks app to the local web preview and design thread. T2375 and T2388 cover page previews and slow website starts. Hovering a link shows its destination in the lower left (T2547). T1653 supplies reproducible light and dark captures of Files and Preview.
 - T1646 reads the decision records from git. The raw archive still needs editorial review before publication. T1712 serves phone recovery instructions without JavaScript.
 
 ## After the first review

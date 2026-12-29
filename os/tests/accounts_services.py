@@ -37,7 +37,7 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
-             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB and the skeleton's folder 1 MiB, each filled until "
+             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB, shared/networkmanager-state/ 256 KiB and the skeleton's folder 1 MiB, each filled until "
              "a write fails with 'Disk quota exceeded'; with all of them full an account is made, renamed and given a "
              "new password; a folder with room again is written and the service answers"),
     "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "
@@ -347,8 +347,9 @@ def part_sp():
         b.boot()
         b.run("mkdir -p /run/sp && chmod 755 /run/sp", check=True)
         b.push(SPG, "/run/sp/spg.py")
+        b.push(FG, "/run/sp/fg.py")
         b.push(FG_REPO, "/run/sp/flatpak-repo.sh")
-        b.run("chmod 644 /run/sp/spg.py /run/sp/flatpak-repo.sh", check=True)
+        b.run("chmod 644 /run/sp/spg.py /run/sp/fg.py /run/sp/flatpak-repo.sh", check=True)
         made = b.ag("setup", "u1").get("result", {})
         if not (isinstance(made.get("u1"), dict) and made["u1"].get("uid")):
             raise RuntimeError(f"setup: {made}")

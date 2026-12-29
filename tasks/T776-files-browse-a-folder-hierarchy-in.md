@@ -5,7 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T13:00Z
+updated: 2026-12-29T08:16Z
+blocked: Waiting for an installed image with desktop 70. Verify Return in Favorites and on the divider, folder replacement and an interrupted read in Columns. Check the focus mark separately when T2560 ships.
 parent: T775
 ---
 
@@ -19,7 +20,7 @@ Keep every column tied to the same directory and navigation model as list and ic
 
 - [x] Give the shared design sample a columns view with parent folders, child contents, file selection, long names and a narrow window. Preserve the original full names and keys.
 - [ ] Connect to the real directory cache. Check movement between columns, Back and Forward, disappeared or replaced folders, partial reads, focus and keyboard navigation after design approval.
-- [ ] Review with the other views and land on verified Linux results. No separate saved copy of the file hierarchy.
+- [x] Review with the other views and land on verified Linux results. No separate saved copy of the file hierarchy.
 
 ## Log
 
@@ -56,3 +57,49 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-28T12:58Z started: Integrating approved Columns with the live active listing, neighboring folder cache and keyboard navigation in the shared T775 worktree.
 - 2026-12-28T13:00Z The approved panes use Kit List, which has selection and keyboard controls but no inline editor. Coordinated the temporary List view for Rename with the browser integration.
   - The active pane will take the browser’s rows and exact byte title. Only neighboring panes use useFolderColumn. File details use the same thumbnail queue as List and Large Icons.
+- 2026-12-28T13:05Z Wired the approved pane layout and keyboard movement to the browser’s selection and navigation. The active pane reuses its search and sort order. Selecting a file requests its preview through the shared thumbnail queue.
+  - A child pane now also checks the listing it came from. An ancestor stays available when the current folder disappears.
+- 2026-12-28T13:08Z Three targeted Columns tests passed in the combined worktree through the Apps lock. They exercise real Kit List controls, Files navigation, SQLite state and a directory cache. Additional checks cover slow reads, stale visits and exact byte names.
+  - Long paths would otherwise subscribe to every ancestor, beyond the cache’s 16 directory watches. Checking how to keep the visible strip and adjacent navigation responsive.
+- 2026-12-28T13:10Z Five focused tests passed, including a 32-level path scrolled back to an early ancestor, one visit for a multiple selection and a late thumbnail arriving after a new choice. Only the end and the area around scrolled panes subscribe to listings.
+  - Strict TypeScript and the Kit component and controller structure checks passed. Three related navigation tests passed. One Linux-only desktop byte-name case skipped on macOS. The headless tests assert focus and reveal targets. Native and Linux verification stays with T775.
+- 2026-12-28T13:10Z The combined Files suite found a timing issue when the child pane first opens. Its heading is present but the two expected entries have not arrived yet. Checking the real folder reader and the test’s wait for its results.
+- 2026-12-28T13:11Z The combined Files suite caught a timing assumption in the first test. The fixture had preloaded Work, but a watch can invalidate that preload before the pane appears.
+  - The test now starts cold and waits for current cache entries and the corresponding mounted lists before sending each gesture. Repeating the focused run under the Apps lock.
+- 2026-12-28T13:12Z All ten repeats passed under the shared Apps lock, five tests each, including the previously failing directory read. The tests send each navigation gesture once.
+- 2026-12-28T13:15Z The combined Files suite passed with 902938700, including the cold folder read. Native focus and selection testing on Linux remains open.
+- 2026-12-28T13:17Z blocked: The local integration is in 902938700. Check native focus, live columns and the view switch with T775 after Kit’s grid and editor reach main.
+- 2026-12-28T15:15Z Verified the Files tree in Kit 62 on main at 00733f960 matches 902938700. The active folder uses the browser rows. Neighboring columns subscribe to the same directory cache and reject selection from an old listing.
+  - In 52317358443 on both architectures, switching to Columns showed the Documents contents. Adding and deleting Plan.md updated the child column. Switching back to List kept Documents selected. The five column tests include keyboard movement and returning to an ancestor when a folder disappears.
+- 2026-12-28T15:15Z checked: Review with the other views and land on verified Linux results. No separate saved copy of the file hierarchy.
+- 2026-12-28T15:15Z blocked: Check native keyboard focus and interrupted folder reads with T775 on the installed image. T2382 covers editing within columns.
+- 2026-12-28T20:14Z The T775 Linux trials 52375985861 and 52375988004 selected Lake in Lake.txt in the current column. A rejected draft stayed in place on a click. Escape and successful Rename both returned focus to the column. The next Up selected Guide.md. Repeat on an installed image with Kit 66.
+- 2026-12-28T21:01Z In the installed test PC pictures on 1.20261228.8253, Documents stayed selected in the first column. Its empty folder stayed visible in the next column after signing back in. The other window stayed in Large Icons. Keyboard movement, interrupted reads and inline Rename need separate checks.
+- 2026-12-28T21:06Z On the installed desktop with Kit 64, OS confirmed Up and Down changed the selection in Columns. Right on a file left it in place. I checked the selected Trip Plan.md row, the selection count and the matching detail pane before and after toggling the sidebar.
+  - The next installed check should press Down immediately after hiding the sidebar from the keyboard. T875 records that sequence in the Linux trial.
+- 2026-12-28T21:06Z blocked: Verify interrupted reads and focus in a nested folder on the installed desktop with T775. Include keyboard movement after hiding the sidebar and after inline Rename.
+- 2026-12-29T07:24Z On image 23 OS confirmed Return and Escape in Columns. After hiding the sidebar with the toolbar button, focus remained on the button and Down did not select another file.
+  - The T2426 check hides the sidebar with Return on its focused divider. That control disappears, so the current column should take focus. Sent the precise steps to OS.
+- 2026-12-29T07:24Z blocked: Check Down after Return on the divider and after inline Rename in a nested folder. Check an interrupted folder read on the installed desktop.
+- 2026-12-29T07:36Z OS clarified that the pointer pressed the toolbar button in List with nothing selected. This is expected focus behavior. OS will check the focused divider in Columns when the test PC is available again.
+- 2026-12-29T07:41Z unblocked: OS reproduced a failure with Return in nested Columns twice on image 23.
+- 2026-12-29T07:41Z started: Identify why Return opened Rename while the divider appeared focused. Compare the keyboard event and focus ring with the earlier Linux trial.
+- 2026-12-29T07:41Z OS saw Return start Rename twice after Shift-Tab twice from a folder selected in Projects. The focus mark appeared by Favorites. Down moved the sidebar to Home. Check the actual target and command scopes against the combined desktop 70 code.
+- 2026-12-29T07:42Z In SplitView the focus order is divider, sidebar, then the columns. From the second column Shift-Tab twice reaches the sidebar. With Projects open it has no selected favorite, so the ring shows at its edge. Down selects Home, matching the test PC pictures.
+  - The Files toolbar registers Return for the whole window. That lets the sidebar start Rename on the selected folder. Checking the command scope and one more Shift-Tab to reach the divider.
+- 2026-12-29T07:45Z Reproduced with real Kit command scopes and a selected item on desktop 70 sources. Before the change, all three test cases ran Rename with focus in the sidebar, in List, Large Icons and Columns.
+  - Desktop 67 and 70 use the same window-wide handler. The older T2426 trial focused the divider directly, skipping both the sidebar and keyboard traversal.
+- 2026-12-29T07:45Z The installed check now passes. From column two in Projects, Shift-Tab three times draws a narrow ring around the divider. Return hides the sidebar and returns focus to Read Me.md. Down selects Second.txt in the same folder. I checked all three pictures.
+  - Shift-Tab twice reaches Favorites. Return should not start Rename there. The different focus indicators are hard to tell apart.
+- 2026-12-29T07:47Z Moved Rename into the existing file listing’s focus scope, leaving the item menu free to rename its own row. All three new regressions now pass. The Linux check walks backward by keyboard to the first column, Favorites and the divider, then checks Return and Down.
+  - All 58 focused Files tests, TypeScript and six Kit structure checks passed under the shared Apps lock. Python syntax and git diff checks passed. The Linux keyboard sequence and installed check of the fix remain for integration.
+- 2026-12-29T07:49Z I checked the command change and moved the seven Files changes onto the Settings branch for the next pair of Linux trials. T2560 covers the shared Sidebar focus cue when no favorite matches.
+- 2026-12-29T07:53Z Signed c36bb889b2 on kit/t2559-permissions. The Linux checks exercise Return in Favorites, hiding the divider and Down in the same folder, followed by Rename in all three views. Running alongside Settings on arm64 (52476494841) and x86_64 (52476507233).
+  - Kit expects T2560 in desktop 71. Where nothing matches, Return will choose the first available favorite. This test has Documents selected.
+- 2026-12-29T08:03Z The arm64 run passed the Files keyboard sequence and all three context menu checks. It had 847 Files tests pass and one conditional skip. The combined run failed on a separate Settings status assertion.
+- 2026-12-29T08:06Z Both Linux trials passed 159 Files behavior checks and 847 Files unit tests each. The one skipped test is specific to macOS. I ran it on the Mac alongside the editing and columns checks, with 56 passes and no skips.
+  - Sent c36bb889b2 to Kit for desktop 71 alongside T2560. Both combined trials failed on the same Settings test. No Files sources changed after the two trials.
+- 2026-12-29T08:06Z blocked: Waiting for desktop 71 with T2560. On the installed image, verify Return in Favorites, Return on the divider, folder replacement and an interrupted read in Columns.
+- 2026-12-29T08:16Z Kit included the Files change in desktop 70 at 25384f9e63. I compared the Files tree at a19c4d6dc9 with the tested Apps branch at 0ef87a333e. They match.
+  - The installed check for unintended Rename can proceed on the image with desktop 70. The focus indicator when no favorite matches is separate in T2560.
+- 2026-12-29T08:16Z blocked: Waiting for an installed image with desktop 70. Verify Return in Favorites and on the divider, folder replacement and an interrupted read in Columns. Check the focus mark separately when T2560 ships.

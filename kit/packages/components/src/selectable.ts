@@ -22,6 +22,9 @@ export interface SelectableOptions {
    *  keyboard's move to the first or the last row shows the list's start or end, the inset with
    *  it, and End scrolls past the last row by it. 0 by default. */
   inset?: number;
+  /** Items side by side, in a grid: how many stand in a line now, which only a key asks, and whether
+   *  a line reads from the right. `rowHeight` is then a line's. */
+  grid?: { readonly columns: RefObject<number>; readonly isRtl: boolean };
   mode: SelectionMode;
   selected?: readonly string[];
   defaultSelected?: readonly string[];
@@ -33,6 +36,8 @@ export interface SelectableOptions {
  *  not take: while a name is being typed it is a part of the name, else it is handed on to the
  *  window's commands (Quick Look). */
 export const SELECTABLE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown", "Mod+a", "*", " "];
+/** The keys a grid takes. */
+export const GRID_KEYS = [...SELECTABLE_KEYS, "ArrowLeft", "ArrowRight"];
 
 /**
  * Keeps a row in view after the keyboard moved to it, in the frame that draws the move: `keep(k)`
@@ -79,8 +84,12 @@ export function useSelectable(o: SelectableOptions) {
   const wrapRef = useRef<HostNode>(null);
   const keepRow = useKeepInView(listRef);
   // With an inset, the first and last rows are kept in view with it: the list's start or end.
-  const keep = (k: string | null) =>
-    keepRow(k, !o.inset ? undefined : k === o.order[0] ? "start" : k === o.order[o.order.length - 1] ? "end" : undefined);
+  const columns = () => o.grid?.columns.current ?? 1;
+  const lines = () => Math.ceil(o.order.length / columns());
+  const keep = (k: string | null) => {
+    const line = k == null ? -1 : Math.floor(o.order.indexOf(k) / columns());
+    keepRow(k, o.inset && line === 0 ? "start" : o.inset && line === lines() - 1 ? "end" : undefined);
+  };
 
   const commit = (next: SelectionState) => {
     const keys = o.order.filter((k) => next.selected.has(k));
@@ -106,7 +115,7 @@ export function useSelectable(o: SelectableOptions) {
   const scroll = async (to: "top" | "end" | "up" | "down") => {
     const v = await viewport();
     if (!v) return;
-    const max = Math.max(0, o.order.length * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
+    const max = Math.max(0, lines() * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
     const y = to === "top" ? 0 : to === "end" ? max : Math.min(max, Math.max(0, v.y + (to === "down" ? 1 : -1) * (v.h - o.rowHeight)));
     native.scrollTo(v.list, 0, y);
   };
@@ -119,10 +128,13 @@ export function useSelectable(o: SelectableOptions) {
       case "End": return void scroll("end");
       case "PageUp": return void scroll("up");
       case "PageDown": return void scroll("down");
+      case "ArrowLeft":
+      case "ArrowRight":
       case "ArrowDown":
       case "ArrowUp": {
         typed.current = NOTHING_TYPED;
-        const next = key(st, rows, e.key, mods, o.mode);
+        const name = !o.grid?.isRtl ? e.key : e.key === "ArrowLeft" ? "ArrowRight" : e.key === "ArrowRight" ? "ArrowLeft" : e.key;
+        const next = key(st, rows, name, mods, o.mode, columns());
         if (next) { commit(next); keep(next.cursor); }
         return;
       }
@@ -145,19 +157,34 @@ export function useSelectable(o: SelectableOptions) {
     if (k != null) { commit({ selected: new Set([k]), anchor: k, cursor: k }); keep(k); }
   };
 
+  // A pressed row of which a part is out of view is brought in, with the room the keys keep (T1953).
+  // One wholly in view leaves the list where it is, also close to an edge. In a grid it is the item.
+  const showPressed = async (k: string) => {
+    const v = await viewport();
+    if (!v) return;
+    const top = (o.inset ?? 0) + Math.floor(o.order.indexOf(k) / columns()) * o.rowHeight - v.y;
+    if (top < -0.5 || top + o.rowHeight > v.h + 0.5) native.show(v.list, { visible: k });
+  };
+
   // A press on a row (pointer: with its modifiers); the list takes the focus, as AppKit's does.
   const pressRow = (k: string, mods: Mods) => {
     typed.current = NOTHING_TYPED;
     commit(press(st, rows, k, mods, o.mode));
     if (wrapRef.current) native.focus(wrapRef.current);
+    void showPressed(k);
+  };
+  // A press on a grid's empty ground: nothing stays selected, as in the Finder, unless Shift or
+  // Command is held. The grid has the focus all the same: the core gives it on the press.
+  const pressEmpty = (mods: Mods) => {
+    typed.current = NOTHING_TYPED;
+    if (!mods.shift && !mods.cmd) commit(EMPTY);
   };
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef(pressRow);
   live.current = pressRow;
 
   return {
-    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, commit, keep,
-    clear: () => commit(EMPTY),
+    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, commit, keep, pressEmpty,
   };
 }
 

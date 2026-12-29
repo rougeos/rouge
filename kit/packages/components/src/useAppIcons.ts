@@ -4,14 +4,14 @@
 import { controller, useDisplayScale, type DecodedImage } from "@rouge-kit/react";
 import type { AppIconFile } from "@rouge-kit/system";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { appIcons, iconKey } from "./app-icons.ts";
+import { appIcons, decodedSide, iconKey } from "./app-icons.ts";
 
 //
 // Types.
 //
 
 export interface AppIconsController {
-  /** The icons that are decoded, by their apps' ids. The same map until one comes, goes or is drawn
+  /** The icons that are decoded, at another size than asked for while that one is read, by their apps' ids. The same map until one comes, goes or is drawn
    *  anew, and the same picture for the same icon. An app with no icon, a broken one or one still to
    *  be decoded is not in it: its row shows a stand-in. */
   readonly pictures: ReadonlyMap<string, DecodedImage>;
@@ -28,7 +28,7 @@ export const useAppIcons = controller(function useAppIcons(
   icons: ReadonlyMap<string, AppIconFile>,
   size: number,
 ): AppIconsController {
-  const side = Math.ceil(size * useDisplayScale());
+  const side = decodedSide(size, useDisplayScale());
   const wanted = ids.flatMap(id => {
     const icon = icons.get(id);
     return icon ? [{ id, icon }] : [];
@@ -46,7 +46,8 @@ export const useAppIcons = controller(function useAppIcons(
   const last = useRef<ReadonlyMap<string, DecodedImage>>(new Map());
   const pictures = useSyncExternalStore(show, () => {
     const now = new Map(wanted.flatMap(({ id, icon }) => {
-      const image = appIcons.image(icon, side);
+      // One kept at another size is drawn while this one is read, as `<AppIcon>` does (T2462).
+      const image = appIcons.image(icon, side) ?? appIcons.anyImage(icon);
       return image ? [[id, image] as const] : [];
     }));
     const isSame = now.size === last.current.size && [...now].every(([id, image]) => last.current.get(id) === image);

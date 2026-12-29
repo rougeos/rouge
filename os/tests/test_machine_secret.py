@@ -720,7 +720,7 @@ CALLERS = {
     "os/files/machine-area/rouge-machine-area": "os/files/machine-area/rouge-machine-area.service",
 }
 NAMES_ONLY = {
-    ".github/workflows/base.yml",              # lint: the program is in the image
+    "os/tools/lint-images",                    # lint: the program is in the image
     "os/elements/rouge/machine-area.bst",      # installs it
     "os/files/machine-area/machine-secret-tpm2",  # keepers: name their contract
     "os/files/machine-area/machine-secret-none",

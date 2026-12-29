@@ -1,11 +1,11 @@
 ---
 id: T2055
 title: Apps: open a web link in the browser, right after a press
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t2055-links
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:51Z
+updated: 2026-12-29T08:52Z
 parent: T1733
 ---
 
@@ -26,3 +26,31 @@ The system's part is the request an app makes for this. It is refused today.
 
 - [ ] A sandboxed app opens a web link in the browser after a press, shown on an image; without a press, with another kind of link or with a file, nothing opens
 - [ ] Kit and Apps know how an app asks
+
+## Log
+
+- 2026-12-29T04:53Z started
+- 2026-12-29T04:53Z assigned: t2055-links
+- 2026-12-29T04:53Z A person meets: a sandboxed app cannot open a web link, so a sign-in in the browser cannot finish.
+  - A design page with a container trial is being written; nothing is built into the image.
+- 2026-12-29T04:53Z Moved to the front of the permission work.
+  - Seen with a real app on the test PC: a link to its sign-in page opens nothing, so nobody can sign in through the browser. It is so in every sandboxed app.
+  - The rule is decided (D255): web links only, and only right after a press. The design comes first, since switching the request on by itself would not keep that rule.
+- 2026-12-29T04:55Z The work is shared out with Kit.
+  - The base: the program that takes such requests refuses everything but web links, and always asks the desktop first.
+  - The desktop: says yes only when the app had a press a moment ago, and names the person's browser.
+  - It is switched on in the image only when both halves are there and have been read.
+  - The way back from the browser into the app is the second step.
+- 2026-12-29T05:00Z Settled with Kit: which press counts for a web link.
+  - The app had the last press, it is less than 10 seconds old, and it counts for one link.
+  - So an app that asks its own server first can still open its sign-in page.
+  - Tried with the real program: it needs a change of ours, which is being written. Everything but web links is refused before the desktop is asked.
+- 2026-12-29T05:21Z Patch for the portal's front end written and checked in a trial: web links go to the desktop to judge, everything else is refused.
+  - The element's build waits for a free slot.
+- 2026-12-29T05:31Z Patch is committed on a local branch and read. The element is not built yet; GitHub builds it.
+  - Design page written: the cut, the way back, how a browser could be known, rows for the image test.
+- 2026-12-29T05:32Z The base's half is written and read by the coordinator: a change to the portal's front end by which an app may open web links alone, and the desktop judges each one.
+  - It passed a trial on a build in a container. It has not been built into an image yet.
+  - Decided by the lead coordinator: a browser is the system's own, or an app that the person has chosen for web links (added to D473).
+- 2026-12-29T07:12Z The build for links opened right after a press waits for image 25; nothing is asked of its agent. Image 25's first run is green, its full run follows once image 24 is on main.
+- 2026-12-29T08:52Z The system's half is in the twenty-fifth image, whose full run is under way (run 52484854570). The question which app opens a link comes with the desktop's seventieth build, in the twenty-sixth.

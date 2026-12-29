@@ -5,7 +5,7 @@ status: in-progress
 owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-26T08:09Z
+updated: 2026-12-28T19:17Z
 blocked: The new design of T826: how a dev environment is given the display. The owner's answer is in (D420), and the design is in work.
 ---
 
@@ -53,3 +53,4 @@ Starts when the protocol is on main and in a pin of the desktop's elements.
   - Left: a development environment that is given the display. How apps and environments are linked is with the owner (T826).
 - 2026-12-25T14:06Z blocked: The owner's answer in T826: how apps and development environments are linked.
 - 2026-12-26T08:09Z blocked: The new design of T826: how a dev environment is given the display. The owner's answer is in (D420), and the design is in work.
+- 2026-12-28T19:17Z The design of dev environments (T826) is done and on main (specs/43). What is left here is built with its first piece.

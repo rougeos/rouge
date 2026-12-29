@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 58f22078dd1231a7b1a09d5e2829769154d85441
+  ref: fbf812412dc6102f30b4af10d1ec495321ed8091
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -111,11 +111,24 @@ config:
   # Command-Space; without the line the key opens nothing), its `area = `
   # (T1731: the surface of the Control Center, without which the clock opens
   # nothing), its `menu = ` (T2200: kit.menuSurface menu-bar, the bar's own
-  # surface, which the compositor gives the keyboard at Control-Escape), its `restores = yes` (T1806: the compositor tells it which apps
+  # surface, which the compositor gives the keyboard at Control-Escape), its `switcher = ` (T2208:
+  # kit.switcherSurface switcher, the row of the open apps while Command-Tab is held; without the
+  # line the key switches unseen), its `dock = ` (T2390: kit.dockSurface dock, the surface that shows
+  # the person's windows; without the line the dock knows none), its `words = ` (T1922: kit.wordsSurface words, the
+  # surface of the words that a typing method offers; without the line a typing method shows none), its `questions = ` (T1734: kit.questionSurface question, what an app
+  # may do, asked at its first start; without the line a question cannot be answered), its `memory = ` (T2487: kit.memorySurface memory, what to end when memory runs out;
+  # without the line nobody is asked), its `banners = ` (T2431: kit.bannerSurface banners, where
+  # Control-Command-N goes when no question stands; without the line that key does nothing), its `restores = yes` (T1806: the compositor tells it which apps
   # of the last session to start again); `--reserves` its `reserves = yes`, the
-  # bar keeping its band from windows; and `awake = yes` (T868:
+  # bar and the dock keeping their bands from windows, and `zones = ` (T780:
+  # kit.reservingSurfaces menu-bar and dock, both of which the session's start
+  # waits for); `awake = yes` (T868:
   # kit.showsAwakeApps, what keeps the screen on, for the Control Center;
-  # without it no app can). The lines are checked.
+  # without it no app can); `apps = yes` (T662: kit.readsAppStates, how each app
+  # is, for the dock); `app_menus = yes` (T741: kit.showsAppMenus, where the menus of the app in front
+  # are, for the launcher; without it the launcher finds apps alone); `may_lock = yes` (kit.locksScreen, Lock Screen in the
+  # system menu); and `ends = yes` (T2200: kit.ordersSessionEnd, windows are
+  # asked to close before Restart, Shut Down and Sign Out). The lines are checked.
   - |
     cd kit/apps/shell
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
@@ -127,7 +140,10 @@ config:
     cat ../../../shell.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
-                "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "awake = yes"; do
+                "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "switcher = com.rougeos.Shell.switcher" \
+                "dock = com.rougeos.Shell.dock" "words = com.rougeos.Shell.words" \
+                "questions = com.rougeos.Shell.question" "memory = com.rougeos.Shell.memory" "banners = com.rougeos.Shell.banners" "awake = yes" "apps = yes" "app_menus = yes" "may_lock = yes" "ends = yes" \
+                "zones = com.rougeos.Shell.menu-bar com.rougeos.Shell.dock"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }

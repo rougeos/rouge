@@ -21,7 +21,10 @@
 //!   {"cmd":"close","id":N}  the window's polite close (xdg_toplevel.close;
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
-//!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
+//!                       {"ok":true,"width":W,"height":H,"bytes":N,
+//!                       "launcher_frames":F}, then N bytes. F: how many frames
+//!                       had the open launcher so far. Headless, the picture is
+//!                       the last frame drawn: with F 1 the launcher's first
 //!   {"cmd":"frame_cost","mode":"pixels"}  what a frame is made of (cost.rs):
 //!                       "times" or "pixels" from now on, "off"; without
 //!                       `mode`, what was counted, and the screen's formats
@@ -69,6 +72,16 @@
 //!   {"cmd":"hold_entering","ms":53}  each of them held as it is that long
 //!                       after its first frame; null: let run from its start.
 //!                       Only with test input on
+//!   {"cmd":"shares"}    what each app has now of what is limited, and the most it
+//!                       was seen with (shares.rs)
+//!   {"cmd":"ways"}      the windows on their way to the dock or back
+//!                       (to_dock.rs): where each is, its place and its slot in the
+//!                       dock, in points; how many set off, turned round and faded
+//!   {"cmd":"hold_ways","ms":120}  each of them held as it is that long
+//!                       after it set off; null: let run. Only with test input on
+//!   {"cmd":"window_pictures"}  the small pictures of the minimized windows
+//!                       (pictures.rs): their sizes in pixels, the bytes of them all,
+//!                       and how long the last one took to make
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
 //!                       after it went; null: let run. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
@@ -98,12 +111,16 @@
 //!                       whether they are `drawn` now, `square_px`, and how
 //!                       many times their pictures were `made`
 //!   {"cmd":"set_desktop_corners","radius":16,"corners":"top"}  either or
-//!                       both set now: a radius in points (0 or "default":
-//!                       off), "all" or "top"
+//!                       both set now: a radius in points (0: off;
+//!                       "default": the windows' radius), "all" or "top"
 //!   {"cmd":"wallpaper"} what is behind everything (wallpaper.rs): `shows`
-//!                       ("gradient" or "none"), its mean `color`, the kept
-//!                       picture's `size` in pixels, how many were made
-//!                       (`makes`) and what the last took (`made_ms`)
+//!                       ("picture", "gradient" or "none"), its mean `color`
+//!                       and the `size` in pixels on the first screen; how many
+//!                       gradients its frames made (`makes`, the last in
+//!                       `made_ms`); of a chosen picture (chosen.rs) the sizes
+//!                       held (`pictures`), how many came (`loads`, the last in
+//!                       `load_ms`) or did not (`failures`), and the `parts`
+//!                       the renderer was given, the longest in `part_ms`
 //!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
 //!                       state lines built so far, and the `pieces` that
 //!                       have one
@@ -138,11 +155,14 @@
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
 //! client asked whether it answers, mapped or not), `test_keys_held`
-//! (the keyboard held by something that is no menu, T890), `test_lock` (what
+//! (the keyboard held by something that is no menu, T890), `test_text` (the
+//! field of the app with the keyboard, and text put in it: text_input.rs),
+//! `test_lock` (what
 //! else happens to the lock: a sleep, another session in front, ours again;
 //! T1360), `test_lookup`
 //! (what is under the pointer found the quick way and the long one, over the
-//! whole output, T1039) and `bench`
+//! whole output, T1039), `test_top_held` (the card never has a window's first
+//! rows: top_edge.rs) and `bench`
 //! (frames of the whole scene drawn in full, timed).
 //!
 //! What a client of it cannot do to the desktop:
@@ -215,18 +235,27 @@ enum Request {
     SetTint { color: Option<String> },
     /// The popups and windows that have gone and are still seen (leaving.rs), and what they cost.
     Leaving,
+    /// The small pictures of the minimized windows (pictures.rs): their sizes, and what they cost.
+    WindowPictures,
+    /// What each app has here, and the most it had (shares.rs).
+    Shares,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
     /// The windows on their way in (entering.rs).
     Entering,
     /// `HoldLeaving` for those.
     HoldEntering { ms: Option<u64> },
+    /// The windows on their way to the dock or back (to_dock.rs).
+    Ways,
+    /// `HoldLeaving` for those.
+    HoldWays { ms: Option<u64> },
     Windows,
     /// Each screen's desktops, and the one it shows (desktops.rs).
     Desktops,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
-    /// of it, cut to the output (a check sampling frames quickly).
-    Picture { rect: Option<[i32; 4]>, output: Option<String> },
+    /// of it, cut to the output (a check sampling frames quickly). `captured`: as something that
+    /// takes pictures of the screen may have it, drawn again.
+    Picture { rect: Option<[i32; 4]>, output: Option<String>, #[serde(default)] captured: bool },
     Frames { output: Option<String> },
     /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
     /// looking; without it, what was counted. Nothing drawn changes.
@@ -283,7 +312,8 @@ enum Request {
     /// whether they are drawn now, a square's side in pixels.
     DesktopCorners,
     /// Either or both set now: `radius` in points (a whole number from 0,
-    /// off, to `RADIUS_MAX`, or "default": off), `corners` "all" or "top".
+    /// off, to `RADIUS_MAX`, or "default": the windows'), `corners` "all" or
+    /// "top".
     SetDesktopCorners { radius: Option<Value>, corners: Option<String> },
     /// The wallpaper (wallpaper.rs): what it shows, its color, its kept picture.
     Wallpaper,
@@ -295,12 +325,25 @@ enum Request {
     Launcher,
     /// The row of apps while one is chosen (switcher_row.rs): how it stands. No app in it.
     Switcher,
+    /// The list of the words that a typing method offers (word_list.rs): how it stands. No word in it.
+    WordList,
     /// The screen locked, opened, and how the lock stands (lock.rs).
     Lock,
     Unlock,
     LockState,
-    /// For the check: `event` sleep, away or front.
+    /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
+    /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
+    TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
+    /// A typing method added for the person (`Typing::is_added`); one turned on or off, the small one
+    /// (small_method.rs) where none is named, and what that does with the next questions; `without_sequences`: from now on as on a
+    /// system that has none of dead keys. Answers whether it types already, how many were started and
+    /// asked, what waits, and what it still owes.
+    TestTyping { added: Option<bool>, list: Option<Vec<crate::typing::Method>>, #[serde(default)] without_sequences: bool, on: Option<bool>, method: Option<crate::typing::Method>, how: Option<crate::small_method::How>, saves_ms: Option<u64> },
+    /// For the check: `event` sleep, away, front or unused.
     TestLock { event: String },
+    /// For the check: a move of the lock stands with so much of the lock there (`at`, 0 to 1), or goes on
+    /// from its start (null). `refused`: there is no memory for its picture.
+    TestLockMove { at: Option<f64>, #[serde(default)] refused: bool },
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -331,6 +374,8 @@ enum Request {
     /// The compositor's loop held for `ms` (at most 5000), as a slow frame
     /// holds it (T357): what arrives meanwhile is read after.
     TestStall { ms: u64 },
+    /// The card never has a window's first rows (top_edge.rs), or has them again.
+    TestTopHeld { on: bool },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     /// A scroll where the pointer stands, as a device reports it
@@ -846,6 +891,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 "shortcut_key": format!("{:?}", state.shortcut_key).to_lowercase(),
                 // The core's speed asked for the thread that draws (speed.rs).
                 "speed": {"full": state.speed.is_full, "calls": state.speed.calls, "wakes": state.speed.wakes},
+                // Another session is in front, and how often who asked for a frame was answered then (unseen.rs).
+                "behind": {"is": state.is_behind(), "wakes": state.unseen.wakes},
+                // The signs of life that the service manager had (alive.rs).
+                "alive": state.alive.report(),
                 "grabs": {
                     "pointer": state.seat.get_pointer().is_some_and(|p| p.is_grabbed()),
                     "keyboard": state.seat.get_keyboard().is_some_and(|k| k.is_grabbed()),
@@ -1025,13 +1074,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Wallpaper => {
             let (w, s) = (&state.wallpaper, state.backend.wallpaper_stats());
             json!({"ok": true, "wallpaper": {
-                "shows": w.source.name(), "color": w.color.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
+                "shows": w.shows(), "color": w.color.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
                 "size": [s.size.0, s.size.1], "makes": s.makes, "made_ms": s.made_ms,
+                "pictures": w.pictures.iter().map(|p| [p.size.0, p.size.1]).collect::<Vec<_>>(),
+                "loads": w.chosen.loads, "load_ms": w.chosen.load_ms, "failures": w.chosen.failures,
+                "parts": w.parts, "part_ms": w.part_ms,
             }})
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
         Request::Switcher => json!({"ok": true, "switcher": state.switcher_row_report()}),
+        Request::WordList => json!({"ok": true, "word_list": state.word_list_report()}),
         // Where the tool may open it, it needs no other way to be opened.
         Request::Lock if state.test_input || state.lock.opens_by_tool() => {
             state.lock_on(crate::lock::Event::Order, "the test tool asks for it");
@@ -1046,7 +1099,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report()}),
+        Request::LockState => json!({
+            "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),
+            "layout": state.layouts.has().name, "move_pictures": state.backend.move_pictures(),
+        }),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1069,10 +1125,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::Shares => json!({"ok": true, "shares": state.shares_report()}),
+        Request::WindowPictures => json!({"ok": true, "window_pictures": state.window_pictures.report()}),
         Request::Entering => json!({"ok": true, "entering": state.entering.report()}),
         Request::HoldEntering { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::HoldEntering { ms } => {
             state.hold_entering(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
+        }
+        Request::Ways => json!({"ok": true, "ways": state.ways.report()}),
+        Request::HoldWays { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldWays { ms } => {
+            state.hold_ways(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
         Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
@@ -1138,7 +1202,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {
                 None => Ok(state.screens[state.main_screen()].desktop_corners.radius),
-                Some(Value::String(d)) if d == "default" => Ok(0),
+                Some(Value::String(d)) if d == "default" => Ok(crate::decorations::FRAME_RADIUS),
                 Some(v) => v
                     .as_u64()
                     .filter(|r| *r <= max as u64)
@@ -1197,8 +1261,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
+            | Request::TestText { .. }
+            | Request::TestTyping { .. }
             | Request::TestLock { .. }
+            | Request::TestLockMove { .. }
             | Request::TestStall { .. }
+            | Request::TestTopHeld { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
             | Request::TestPing { .. }
@@ -1276,14 +1344,56 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let c = state.lookup_check(step.max(1));
             json!({"ok": true, "points": c.points, "hits": c.hits, "passed": c.passed, "misplaced": c.misplaced, "differ": c.wrong.len(), "wrong": c.wrong.iter().take(5).collect::<Vec<_>>()})
         }
+        Request::TestText { ask, field, finished, unfinished, marked } => {
+            if let Some(ask) = ask {
+                state.text_ask(ask);
+            }
+            let put = crate::text_input::Put { finished: &finished, unfinished: &unfinished, marked: marked.map(|[from, to]| from..to), is_typed: false };
+            let is_put = field.map(|f| state.text_put(f, &put));
+            let field = state.text_field().map(|f| {
+                json!({"number": f.number, "secret": f.kind.is_secret, "sensitive": f.kind.is_sensitive, "refuses_emoji": f.kind.refuses_emoji,
+                       "caret": f.caret.map(|c| [c.loc.x, c.loc.y, c.size.w, c.size.h])})
+            });
+            json!({"ok": true, "put": is_put, "field": field, "inputs": state.text.count()})
+        }
+        Request::TestTyping { added, list, without_sequences, on, method, how, saves_ms } => {
+            state.typing.is_added = added.unwrap_or(state.typing.is_added);
+            state.typing.saves_within = saves_ms.map(std::time::Duration::from_millis).or(state.typing.saves_within);
+            if let Some(list) = list {
+                state.typing_lists(list.into_iter().map(crate::typing::Way::Typing).collect());
+            }
+            if without_sequences {
+                state.typing.accents = Default::default();
+            }
+            if let Some(on) = on {
+                state.typing_turns(on.then_some(method.unwrap_or(crate::typing::Method::Small)));
+            }
+            if let (Some(how), Some(crate::typing::AskedOf::Small(small))) = (how, state.typing.asked_of.as_mut()) {
+                small.how = how;
+            }
+            let t = &state.typing;
+            let is_ready = !t.is_starting();
+            let words = json!({"rows": t.words().rows, "marked": t.words().marked, "before": t.words().has_before, "after": t.words().has_after});
+            json!({"ok": true, "added": t.is_added, "on": t.is_on(), "method": t.on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading(), "runs": t.asked_of.is_some(), "words": words})
+        }
+        Request::TestLockMove { at, refused } => {
+            state.hold_lock(at, refused);
+            json!({"ok": true, "lock": state.lock.report()})
+        }
         Request::TestLock { event } => {
             let event = match event.as_str() {
                 "sleep" => crate::lock::Event::Sleep,
                 "away" => crate::lock::Event::Away,
                 "front" => crate::lock::Event::Front,
-                _ => return (json!({"ok": false, "error": "event is sleep, away or front"}), None),
+                "unused" => crate::lock::Event::Unused,
+                _ => return (json!({"ok": false, "error": "event is sleep, away, front or unused"}), None),
             };
             state.lock_on(event, "the check");
+            // As where a screen is taken back: its next frame is a whole one.
+            if event == crate::lock::Event::Front {
+                state.backend.redraw_all();
+                state.schedule_redraw();
+            }
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::TestQuietOver => {
@@ -1292,6 +1402,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestStall { ms } => {
             std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
+            json!({"ok": true})
+        }
+        Request::TestTopHeld { on } => {
+            state.tops.held = on;
             json!({"ok": true})
         }
         Request::TestDrag { x, y, to_x, to_y } => {
@@ -1611,14 +1725,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             match w {
                 Some(w) => {
                     state.ping_window(&w);
-                    w.toplevel().unwrap().send_close();
+                    state.send_close(&w);
                     json!({"ok": true})
                 }
                 None => json!({"ok": false, "error": "no such window"}),
             }
         }
         Request::Picture { .. } if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
-        Request::Picture { rect, output } => {
+        Request::Picture { rect, output, captured } => {
             let screen = match shown_screen(state, output.as_deref()) {
                 Ok(screen) => screen,
                 Err(e) => return (json!({"ok": false, "error": e}), None),
@@ -1635,10 +1749,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 (cw as u32, ch as u32, out)
             };
-            match state.picture(screen).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            match state.picture(screen, captured).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
-                    return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));
+                    return (json!({"ok": true, "width": w, "height": h, "bytes": png.len(), "launcher_frames": state.launcher.frames()}), Some(png));
                 }
             }
         }
@@ -1771,13 +1885,15 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "app_id": app_id,
                 // Who its sandbox says it is (sandbox.rs); null: not in one.
                 "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
-                    .map(|a| json!({"engine": a.engine, "app": a.id, "instance": a.instance})),
+                    .map(crate::sandbox::App::told),
                 "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,
                 // Its number (desktops.rs); null: it is not shown on any.
                 "desktop": loc.map(|_| state.desktop_of(w).number()),
                 "in_sight": state.space.is_in_sight(w),
+                // It is in the dock, and `desktop` is where it goes back to (minimize.rs).
+                "minimized": state.is_minimized(w),
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "factor": factor, "own": [own.w, own.h],
@@ -1790,9 +1906,12 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // A person has seen it (restore.rs): what a check waits for.
                 "seen": crate::sessions::with(w, |s| s.is_seen) == Some(true),
                 "answering": state.answering(w),
+                "paused": crate::paused::is_paused(tl.wl_surface()),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
                 "shape": state.shape_report(w),
+                // Light or dark by its picture (top_edge.rs).
+                "top": state.top_report(w),
                 "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),
                 "maximized": crate::mode::mode_of(w) == crate::mode::Mode::Maximized,
                 "mode": crate::mode::report(w),

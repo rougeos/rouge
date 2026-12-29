@@ -74,6 +74,14 @@ test("the declaration is read and checked", () => {
   const ends = { hasWindow: false, readsShellFeed: true, ordersSessionEnd: true };
   assert.equal(withApp(ends, readDeclaration).ordersSessionEnd, true);
   assert.throws(() => withApp({ ...ends, readsShellFeed: false }, readDeclaration), /ordersSessionEnd is said/);
+  assert.equal(withApp({ id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, readsAppStates: true }, readDeclaration).readsAppStates, true);
+  assert.throws(() => withApp({ hasWindow: false, readsAppStates: true }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, readsAppStates: 1 }, readDeclaration), /readsAppStates must/);
+  // Who shows the menus of the app in front, told on that feed (T741).
+  const menus = { hasWindow: false, readsShellFeed: true, showsAppMenus: true };
+  assert.equal(withApp(menus, readDeclaration).showsAppMenus, true);
+  assert.throws(() => withApp({ ...menus, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...menus, showsAppMenus: "yes" }, readDeclaration), /showsAppMenus must/);
   // The launcher's panel, told on that feed what became of it (T972).
   const launcher = { id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, launcherSurface: "launcher" };
   assert.equal(withApp(launcher, readDeclaration).launcherSurface, "launcher");
@@ -91,6 +99,37 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...area, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...area, id: undefined }, readDeclaration), /needs kit.id/);
   assert.throws(() => withApp({ ...area, areaSurface: "the column" }, readDeclaration), /areaSurface must/);
+  // The dock's surface, for the piece that is told of the person's windows (T2390).
+  const dock = { ...launcher, launcherSurface: undefined, dockSurface: "dock" };
+  assert.equal(withApp(dock, readDeclaration).dockSurface, "dock");
+  assert.throws(() => withApp({ ...dock, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...dock, id: undefined }, readDeclaration), /needs kit.id/);
+  for (const name of ["", "the dock", true]) assert.throws(() => withApp({ ...dock, dockSurface: name }, readDeclaration), /dockSurface must/);
+  // The surface of the question when memory runs out (T2487).
+  const memory = { ...launcher, launcherSurface: undefined, memorySurface: "memory" };
+  assert.equal(withApp(memory, readDeclaration).memorySurface, "memory");
+  assert.throws(() => withApp({ ...memory, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...memory, id: undefined }, readDeclaration), /needs kit.id/);
+  for (const name of ["", "the memory", true]) assert.throws(() => withApp({ ...memory, memorySurface: name }, readDeclaration), /memorySurface must/);
+  // The notifications' surface, for the key that goes to what waits (T2431).
+  const banners = { ...launcher, launcherSurface: undefined, bannerSurface: "banners" };
+  assert.equal(withApp(banners, readDeclaration).bannerSurface, "banners");
+  assert.throws(() => withApp({ ...banners, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...banners, id: undefined }, readDeclaration), /needs kit.id/);
+  for (const name of ["", "the banners", true]) assert.throws(() => withApp({ ...banners, bannerSurface: name }, readDeclaration), /bannerSurface must/);
+  // The list of words, for the piece that is told what a typing method offers (T1922).
+  const words = { ...launcher, launcherSurface: undefined, wordsSurface: "words" };
+  assert.equal(withApp(words, readDeclaration).wordsSurface, "words");
+  assert.throws(() => withApp({ ...words, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...words, id: undefined }, readDeclaration), /needs kit.id/);
+  for (const name of ["", "the words", true]) assert.throws(() => withApp({ ...words, wordsSurface: name }, readDeclaration), /wordsSurface must/);
+  // The surfaces that keep space from windows, which the session's start waits for (T780).
+  const reserving = { id: "com.rougeos.Shell", hasWindow: false, reservingSurfaces: ["menu-bar", "dock"] };
+  assert.deepEqual(withApp(reserving, readDeclaration).reservingSurfaces, ["menu-bar", "dock"]);
+  assert.throws(() => withApp({ ...reserving, hasWindow: undefined }, readDeclaration), /only for a piece of the desktop/);
+  assert.throws(() => withApp({ ...reserving, id: undefined }, readDeclaration), /need kit.id/);
+  assert.throws(() => withApp({ ...reserving, drawsLock: true }, readDeclaration), /keeps no space/);
+  for (const names of [[], "dock", ["the dock"], [""], [1]]) assert.throws(() => withApp({ ...reserving, reservingSurfaces: names }, readDeclaration), /reservingSurfaces must/);
   assert.equal(withApp({ name: "Tasks" }, readDeclaration).hasWindow, true);
   assert.throws(() => withApp({ id: "Dock" }, readDeclaration), /not an application id/);
   assert.throws(() => withApp({ hasWindow: "no" }, readDeclaration), /hasWindow/);
@@ -287,4 +326,15 @@ test("the launcher's environment follows the declaration", () => {
 test("an id whose unit name would be over systemd's 255 bytes is refused when the app is built or started", () => {
   assert.throws(() => withApp({ id: `com.rougeos.a${"-b".repeat(60)}` }, readDeclaration), /255/);
   assert.equal(withApp({ id: `com.rougeos.${"a".repeat(230)}` }, readDeclaration).id.length, 242);
+});
+
+test("kit.usesAppsService: a boolean, for an app of ours with a window", () => {
+  const read = (kit) => withApp(kit, readDeclaration);
+  assert.equal(read({ id: "com.rougeos.Software", usesAppsService: true }).usesAppsService, true);
+  assert.equal(read({ id: "com.rougeos.Software", usesAppsService: false }).usesAppsService, undefined);
+  assert.throws(() => read({ id: "com.rougeos.Software", usesAppsService: "xdg-run/x" }), /usesAppsService must be true or false/);
+  assert.throws(() => read({ id: "com.rougeos.Software", hasWindow: false, usesAppsService: true }), /usesAppsService is for an app with a window/);
+  for (const id of ["org.example.Software", "com.rougeosx.Software", undefined]) {
+    assert.throws(() => read({ id, usesAppsService: true }), /usesAppsService is for our own apps/, String(id));
+  }
 });

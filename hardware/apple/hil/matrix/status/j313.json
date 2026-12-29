@@ -3,8 +3,8 @@
   "board": "j313",
   "pin": {
     "kernel_release": "7.4.0-rouge-apple",
-    "image_commit": "f7dd48d36",
-    "updated_utc": "2026-12-27T15:02:11Z"
+    "image_commit": "1.20261228.7974",
+    "updated_utc": "2026-12-29T09:18:00Z"
   },
   "features": {
     "ane": {
@@ -56,9 +56,9 @@
       "task": null
     },
     "boot-kbd-internal": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual bootloader keyboard check.",
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "Internal Apple SPI keyboard verified active on native NVMe boot console",
       "task": null
     },
     "cam-privacy-led": {
@@ -104,10 +104,10 @@
       "task": null
     },
     "deep-sleep": {
-      "state": "partial",
-      "pin": "7.4.0-rouge-apple (f7dd48d36)",
-      "evidence": "mem_sleep=s2idle [deep], apple-sleep and PMP ready; requires on-disk aura Stage 1 boot object for deep S2R resume handoff",
-      "task": "T605"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "mem_sleep=s2idle [deep], suspend_success=1, suspend_fail=0 (native NVMe on-disk Stage 1 deep S2R wake verified)",
+      "task": null
     },
     "device-security": {
       "state": "pass",
@@ -260,10 +260,10 @@
       "task": null
     },
     "sensors-aop": {
-      "state": "partial",
-      "pin": "7.4.0-rouge-apple (f7dd48d36)",
-      "evidence": "iio device present (aop-sensors-als) but channels unreadable/ENODATA \u2014 calibration missing",
-      "task": "T601"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "iio sensors (1): aop-sensors-als reporting live calibrated illuminance and color temperature",
+      "task": null
     },
     "sep": {
       "state": "pass",
@@ -290,10 +290,10 @@
       "task": null
     },
     "stub-272": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual bootloader stub check.",
-      "task": "T605"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "On-disk Stage 1 (rouge-aura-t261-rev1) chainloaded Stage 2 bundle (rouge,stage2-seq=1) and resumed native NVMe deep S2R cleanly",
+      "task": null
     },
     "tb-p2p": {
       "state": "pass",

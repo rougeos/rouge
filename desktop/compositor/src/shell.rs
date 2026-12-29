@@ -48,13 +48,14 @@ use smithay::reexports::{
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::{Client, backend::ClientId},
+    wayland_server::{Client, Resource, backend::ClientId},
 };
 
-use smithay::wayland::shell::wlr_layer::ExclusiveZone;
+use smithay::{desktop::Window, wayland::shell::wlr_layer::ExclusiveZone};
 
 use crate::{
     backend::Backend,
+    screens::ScreenId,
     state::{ClientState, Comp},
 };
 
@@ -209,6 +210,10 @@ pub struct ShellProc {
     /// which needs `feed = yes`; a `--shell` command never is): apps.rs, T662.
     pub apps: bool,
     pub restores: bool,
+    /// It is told on its feed where the front window's menus are (`app_menus = yes` in
+    /// its piece file, which needs `feed = yes`; a `--shell` command never is):
+    /// app_menus.rs, T741.
+    pub app_menus: bool,
     /// It may ask on its feed for the screen to be locked (`may_lock = yes` in
     /// its piece file, which needs `feed = yes`; a `--shell` command never may):
     /// feed.rs, T1516.
@@ -218,6 +223,9 @@ pub struct ShellProc {
     /// holds a non-zero exclusive zone in the layout, not for its first
     /// commit, which carries no zone yet (T351).
     pub reserves: bool,
+    /// The namespaces of those that do, where its piece file names them
+    /// (`zones`): READY=1 waits for the zone of each (T780).
+    pub zones: Vec<String>,
     /// It makes a surface, so READY=1 waits for it (all but a piece whose
     /// file says `shows = no`, T1505, or the locked screen's, which the cover
     /// stands in for).
@@ -228,12 +236,20 @@ pub struct ShellProc {
     pub launcher: Option<String>,
     /// The namespace of the one that shows the apps while one is chosen (switcher_row.rs).
     pub switcher: Option<String>,
+    /// The namespace of the one that shows the words of a typing method (word_list.rs).
+    pub words: Option<String>,
+    /// The namespace of the one that shows the person's windows (dock.rs).
+    pub dock: Option<String>,
     /// The namespace of the layer surface of its that lies beside the desktop's
     /// area (`area` in its piece file, by the same rules): edge.rs, T1731.
     pub area: Option<String>,
     /// The namespace of the layer surface of its that shows the system's
     /// questions (questions.rs).
     pub questions: Option<String>,
+    /// The namespace of the one that shows notifications as they come (waiting_key.rs).
+    pub banners: Option<String>,
+    /// The namespace of the layer surface of its that asks about the paused apps (paused.rs).
+    pub memory: Option<String>,
     /// The namespace of the layer surface of its that has the system menu
     /// (`menu` in its piece file): menu_key.rs, T2200.
     pub menu: Option<String>,
@@ -255,7 +271,12 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, switcher: d.switcher, area: d.area, questions: d.questions, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, words: d.words, dock: d.dock, area: d.area, questions: d.questions, banners: d.banners, memory: d.memory, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+    }
+
+    /// For how long it has run; none while it does not.
+    pub fn ran(&self) -> Option<Duration> {
+        self.started.map(|t| t.elapsed())
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -273,12 +294,14 @@ impl ShellProc {
             name,
             launch,
             reserves,
+            zones: Vec::new(),
             shows: true,
             feed,
             keys,
             awake,
             apps: false,
             restores: false,
+            app_menus: false,
             may_lock: false,
             child: None,
             client: None,
@@ -295,8 +318,12 @@ impl ShellProc {
             stopped: false,
             launcher: None,
             switcher: None,
+            words: None,
+            dock: None,
             area: None,
             questions: None,
+            banners: None,
+            memory: None,
             menu: None,
             may_end: false,
             lock: false,
@@ -331,7 +358,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.area.is_some() || p.questions.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.keys || p.awake || p.apps || p.restores || p.app_menus || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.words.is_some() || p.dock.is_some() || p.area.is_some() || p.questions.is_some() || p.memory.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -436,7 +463,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
     };
     let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
-    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, ..ClientState::default() })) {
+    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, takes_text: state.typing.is_offered_to_pieces(), ..ClientState::default() })) {
         Ok(client) => state.shell[i].client = Some(client.id()),
         Err(e) => {
             state.handle.remove(watch);
@@ -599,7 +626,7 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     p.stderr = None;
     p.drew = None;
     state.launcher_died(i);
-    state.switcher_row_died(i);
+    state.kept_died(i);
     if state.shell[i].lock {
         state.lock_program_gone();
     }
@@ -735,19 +762,35 @@ pub struct ReadyWait {
     status: String,
     /// By shell process: still waited for.
     waiting: Vec<bool>,
+    /// By shell process: the surfaces its file names (`ShellProc::zones`)
+    /// whose zone is not in yet.
+    zones: Vec<Vec<String>>,
+    /// Those with a window in the frame that a screen was handed last, by screen: they are in as it
+    /// is seen (T2522).
+    windows: Vec<(ScreenId, usize)>,
     timer: Option<RegistrationToken>,
+    /// The sign-in screen's first finished frame is still to come (T1631): a start that ends in the
+    /// early start's picture is none.
+    frame: bool,
 }
 
 /// Under systemd: send READY=1 once every shell process that shows something is in (its first
-/// layer surface's first state committed, or the painter's global bound),
-/// or is left stopped, or at `READY_BOUND` from `start`, whichever comes
-/// first. Called before the shell's processes are started.
+/// layer surface's first state committed, its first window on the screen, or
+/// the painter's global bound), or is left stopped, or at `READY_BOUND` from
+/// `start`, whichever comes first. Called before the shell's processes are
+/// started.
+///
+/// The sign-in screen waits for its first finished frame too, with no bound of its own: without one
+/// the unit's limit ends us. Where no frame can come, since another session is in front or no screen
+/// is lit, it does not.
 pub fn wait_ready(state: &mut Comp, status: String, start: Instant) {
     let waiting: Vec<bool> = state.shell.iter().map(|p| p.shows).collect();
     let none = !waiting.contains(&true);
-    state.ready_wait = Some(ReadyWait { status, waiting, timer: None });
+    let zones = state.shell.iter().map(|p| p.zones.clone()).collect();
+    let frame = state.lock.is_greeter && matches!(&state.backend, Backend::Udev(u) if u.is_lit());
+    state.ready_wait = Some(ReadyWait { status, waiting, zones, windows: Vec::new(), timer: None, frame });
     if none {
-        return send_ready(state, "no shell process to wait for");
+        return ready_look(state, "no shell process to wait for");
     }
     let timer = state.handle.insert_source(Timer::from_deadline(start + READY_BOUND), |_, _, state| {
         if let Some(w) = state.ready_wait.as_mut() {
@@ -772,20 +815,66 @@ pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
         return;
     }
     w.waiting[i] = false;
-    let all = w.waiting.iter().all(|x| !x);
     tracing::info!("session: shell process `{}` is in: {how}", state.shell[i].name);
-    if all {
-        send_ready(state, "every shell process is in");
+    ready_look(state, "every shell process is in");
+}
+
+/// READY=1, if nothing holds it any more.
+fn ready_look(state: &mut Comp, why: &str) {
+    if state.ready_wait.as_ref().is_some_and(|w| !w.frame && !w.waiting.contains(&true)) {
+        send_ready(state, why);
     }
 }
 
-/// A layer surface of shell process `i` committed (and the layer map was
-/// arranged): its first picture is noted (launcher.rs). While READY=1 waits, it
-/// is written to the log with the usable area
+impl Comp {
+    /// The last frame made is on a screen. One that shows the early start's picture is not yet ours.
+    pub fn ready_shown(&mut self, how: &str) {
+        if self.early.is_none() {
+            self.ready_unseen(how);
+        }
+    }
+
+    /// No frame holds READY=1 any more.
+    pub fn ready_unseen(&mut self, why: &str) {
+        if let Some(w) = self.ready_wait.as_mut().filter(|w| w.frame) {
+            w.frame = false;
+            ready_look(self, why);
+        }
+    }
+
+    /// A frame is handed to `screen`: which shell processes have a window in it, as the setup's program
+    /// does, which makes no layer surface. (One that keeps space is waited for until it does.)
+    pub fn ready_queued(&mut self, screen: ScreenId) {
+        if self.ready_wait.is_none() {
+            return;
+        }
+        let of = |w: &Window| running(self, &w.toplevel()?.wl_surface().client()?).filter(|&i| !self.shell[i].reserves);
+        let shown = (!self.lock.is_shut()).then(|| self.windows_shown(screen)).into_iter().flatten();
+        let seen: Vec<_> = shown.filter_map(of).map(|i| (screen, i)).collect();
+        if let Some(w) = self.ready_wait.as_mut() {
+            w.windows.retain(|(s, _)| *s != screen);
+            w.windows.extend(seen);
+        }
+    }
+
+    /// The frame handed over last to `screen` is on it.
+    pub fn ready_on_screen(&mut self, screen: ScreenId) {
+        let Some(w) = self.ready_wait.as_ref() else { return };
+        let seen: Vec<usize> = w.windows.iter().filter(|(s, _)| *s == screen).map(|(_, i)| *i).collect();
+        for i in seen {
+            ready_in(self, i, "its first window is on the screen");
+        }
+    }
+}
+
+/// A layer surface of shell process `i`, `namespace`, committed (and the layer
+/// map was arranged): its first picture is noted (launcher.rs). While READY=1
+/// waits, it is written to the log with the usable area
 /// after it (T351). Its process is let go at its first commit, or, one
-/// that reserves space, once a surface of it holds a non-zero exclusive
-/// zone (the usable area has then changed for it).
-pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
+/// that reserves space, once a surface of it, or each one that its file names,
+/// holds a non-zero exclusive zone (the usable area has then changed for it). A
+/// dock that hides has none.
+pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
     if buffer && state.shell[i].drew.is_none() {
         state.shell[i].drew = Some(Instant::now());
         state.launcher_drew(i);
@@ -795,7 +884,7 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
     }
     let u = state.usable_rect(state.main_screen());
     tracing::info!(
-        "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}",
+        "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}; `{namespace}`",
         state.shell[i].name,
         u.loc.x,
         u.loc.y,
@@ -803,10 +892,17 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
         u.size.h
     );
     if state.shell[i].reserves {
-        if let Some(ExclusiveZone::Exclusive(n)) = zone
-            && n > 0
-        {
-            ready_in(state, i, &format!("a layer surface of it holds its exclusive zone ({n})"));
+        // (A dock that keeps no room is one that hides, hiding.rs: it is in with its first commit.)
+        let how = match zone {
+            Some(ExclusiveZone::Exclusive(n)) if n > 0 => format!("holds its exclusive zone ({n}, `{namespace}`)"),
+            Some(_) if first && state.shell[i].dock.as_deref() == Some(namespace) => format!("is a dock that hides (`{namespace}`)"),
+            _ => return,
+        };
+        if let Some(left) = state.ready_wait.as_mut().and_then(|w| w.zones.get_mut(i)) {
+            left.retain(|name| name != namespace);
+            if left.is_empty() {
+                ready_in(state, i, &format!("a layer surface of it {how}, and none is missing"));
+            }
         }
     } else if first {
         ready_in(state, i, "its first layer surface is in");
@@ -814,18 +910,23 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
 }
 
 /// The bound: READY=1 now, with a warning naming each process still waited
-/// for (one that makes no layer surface and does not bind the painter's
-/// global holds every session start to the bound).
+/// for (one that shows nothing and does not bind the painter's global holds
+/// every session start to the bound).
 fn ready_bound(state: &mut Comp) {
-    let Some(w) = state.ready_wait.as_ref() else { return };
-    let late: Vec<String> = w
-        .waiting
+    let Some(w) = state.ready_wait.as_mut() else { return };
+    let given_up = vec![false; w.waiting.len()];
+    let waiting = std::mem::replace(&mut w.waiting, given_up);
+    let late: Vec<String> = waiting
         .iter()
         .enumerate()
         .filter(|(_, x)| **x)
         .map(|(i, _)| {
             let p = &state.shell[i];
-            let why = if p.reserves { "it reserves space, and no exclusive zone yet" } else { "no layer surface and no painter's global yet" };
+            let why = match (p.reserves, w.zones[i].as_slice()) {
+                (false, _) => "no layer surface, no window on the screen and no painter's global yet".to_string(),
+                (true, []) => "it reserves space, and no exclusive zone yet".to_string(),
+                (true, left) => format!("it reserves space, and no exclusive zone yet of `{}`", left.join("`, `")),
+            };
             format!("`{}` ({why})", p.name)
         })
         .collect();
@@ -834,7 +935,7 @@ fn ready_bound(state: &mut Comp) {
         READY_BOUND.as_millis(),
         late.join(", ")
     );
-    send_ready(state, "the bound");
+    ready_look(state, "the bound");
 }
 
 fn send_ready(state: &mut Comp, why: &str) {
@@ -858,6 +959,7 @@ fn send_ready(state: &mut Comp, why: &str) {
             u.size.h
         );
     }
+    state.alive_start();
 }
 
 #[cfg(test)]

@@ -11,6 +11,8 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::style::Color;
+
 /// One node of the accessibility tree as an assistive technology or an agent sees it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct InspectNode {
@@ -105,6 +107,11 @@ pub trait Inspector: Send + Sync {
     fn tree(&self, surface: Option<&str>) -> Result<InspectNode, String>;
     /// Performs an action on the node with this id.
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String>;
+    /// Runs the item of the window's menu bar with this number, as the desktop's bar does: sends the app
+    /// [`crate::protocol::Event::MenuItem`].
+    fn menu_item(&self, _number: u32, _surface: Option<&str>) -> Result<(), String> {
+        Err("this backend cannot run a menu's item".into())
+    }
     /// Writes an image of the window's content to `path` (PNG): the whole window, or only the
     /// area `[x, y, width, height]` in window points.
     fn snapshot(&self, path: &str, area: Option<[f32; 4]>, surface: Option<&str>) -> Result<(), String>;
@@ -133,6 +140,12 @@ pub trait Inspector: Send + Sync {
     /// accessibility setting, which a test cannot change.
     fn reduced_motion(&self, _on: Option<bool>) -> Result<(), String> {
         Err("this backend cannot override reduced motion".into())
+    }
+    /// Tests only: `set` stands in for the desktop's word on the accent (`Some(None)` follows the
+    /// desktop again). Answers the accent in light as it is, and as it was in the program's first
+    /// frame.
+    fn accent(&self, _set: Option<Option<Color>>) -> Result<[Color; 2], String> {
+        Err("this backend follows no accent".into())
     }
     /// What is drawn now for each of these ids, all from the same frame, in order; `None` for
     /// an id with nothing drawn. Tests sample motion with it (docs/backend.md).
@@ -251,6 +264,11 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 ins.act(&id, Action::parse(&action).ok_or_else(|| format!("unknown action {action}"))?, surface)?;
                 Ok(json!(true))
             }
+            "menuitem" => {
+                let number = v.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or("menuitem needs a number")?;
+                ins.menu_item(number, surface)?;
+                Ok(json!(true))
+            }
             "snapshot" => {
                 // The area: a node's bounds (`id`), a rectangle (`rect`), or the whole window.
                 let area = if let Some(id) = s("id") {
@@ -288,6 +306,15 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 };
                 ins.reduced_motion(on)?;
                 Ok(json!(true))
+            }
+            "accent" => {
+                let set = match v.get("color") {
+                    None => None,
+                    Some(Value::Null) => Some(None),
+                    Some(c) => Some(Some(c.as_str().and_then(Color::parse_hex).ok_or("accent: color is #rrggbb or null")?)),
+                };
+                let [now, first] = ins.accent(set)?.map(|c| format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b));
+                Ok(json!({ "now": now, "first": first }))
             }
             "idle" => {
                 ins.wait_idle(v.get("timeout").and_then(Value::as_f64).unwrap_or(5.0), surface)?;

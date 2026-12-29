@@ -1,8 +1,9 @@
 """What the bar the compositor draws is behind its buttons: our own windows' material, by
 the code that draws theirs (blur.rs, fill.rs). Over plain colors, so that each picture is known:
 the fill of our windows over the blur, light and dark, tinted; the blur of what is behind the
-window, with nothing of the window itself (its content, its shadow); the opaque tone in every
-frame with no blur there (off, failing, past the caps, where an app's own material goes first);
+window, with nothing of the window itself (its content, its shadow); in every frame with no blur
+there (failing, past the caps, where an app's own material goes first) the same over the wallpaper's
+even color (T1608), and with the blur off the opaque tone;
 the rounded corners, and square ones maximized; and one kept picture at rest (T828)."""
 import math
 import os
@@ -79,6 +80,8 @@ def step(hc, renderer, target, work):
 
         framed = "decoration server"
         light, dark = hc.bar_ground(BG), hc.bar_ground(BG, dark=True)
+        # (No wallpaper here: the plain color there is then.)
+        even = hc.bar_ground()
         try:
             bg = hc.ShellProbe(listener)
             bg("layer wall background 0 0 %02x%02x%02x anchor=tblr" % BG)
@@ -147,14 +150,15 @@ def step(hc, renderer, target, work):
             gone(q)
             becomes(*mid, light)
 
-            # Failing: never the material's color over a sharp desktop, in any frame.
+            # Failing: never the material's color over a sharp desktop, in any frame. It is over the even
+            # color until the blur is off, which clients are told.
             seen = set()
             material(fail=True, retry_ms=300)
             hc.ask(ctl, {"cmd": "bench", "frames": 1, "reblur": True}, timeout=60)
             for _ in range(4):
                 seen.add(at(rows(), *mid))
                 time.sleep(0.05)
-            bad = [c for c in seen if not (hc.close(c, hc.BAR_OPAQUE) or hc.close(c, light, 3))]
+            bad = [c for c in seen if not (hc.close(c, hc.BAR_OPAQUE) or hc.close(c, even) or hc.close(c, light, 3))]
             ok, got = becomes(*mid, hc.BAR_OPAQUE)
             hc.check(ok and not bad, f"{name}: every blur failing, the opaque tone: {got}, seen {sorted(seen)} (failing)")
             material(fail=False)
@@ -162,7 +166,7 @@ def step(hc, renderer, target, work):
             hc.check(ok, f"{name}: and the material's when it comes back: {got} (failing)")
 
             # Past the caps: 32 apps' own materials, with this window in front of them all and with
-            # the keyboard. They have their blur, and the bar the opaque tone, frame after frame.
+            # the keyboard. They have their blur, and the bar the even tone, frame after frame.
             # (It is moved to the top left first: they open from the middle on, out from under it.)
             for code in (29, 125):
                 hc.ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
@@ -185,7 +189,7 @@ def step(hc, renderer, target, work):
                           f"{name}: 31 apps' materials and a bar: {st['admitted']} blurs of {st['materials']}, the bar's too: {got} (caps)")
             hc.ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
             hc.wait_for(lambda: stats()["materials"] == 33, 5)
-            ok, got = becomes(*mid, hc.BAR_OPAQUE)
+            ok, got = becomes(*mid, even)
             s0, f0 = stats(), hc.frames(ctl)
             for i in range(4):
                 hc.ask(ctl, {"cmd": "test_motion", "x": 1 + 3 * i, "y": 1})
@@ -194,17 +198,17 @@ def step(hc, renderer, target, work):
             hc.check(ok and byid(wid)["focused"] and s1["materials"] == 33 and s1["admitted"] == 32 and s1["kept"] == 32,
                   f"{name}: 32 apps' materials and a bar in front of them: {s1['admitted']} blurs of {s1['materials']}, the bar without: {got} (caps)")
             hc.check(hc.frames(ctl) - f0 >= 3 and s1["blurs"] == s0["blurs"], f"{name}: and nothing is blurred again for it at rest: {s1['blurs'] - s0['blurs']} (caps)")
-            # One that goes while its bar has no blur: as it fades, the bar is still the opaque tone.
+            # One that goes while its bar has no blur: as it fades, the bar is still the even tone.
             q, qid = new(f"toplevel 160 80 {CONTENT} server")
             v = byid(qid)
             its = (v["x"] + 110, v["y"] - BAR // 2)
-            ok, got = becomes(*its, hc.BAR_OPAQUE)
+            ok, got = becomes(*its, even)
             hc.ask(ctl, {"cmd": "hold_leaving", "ms": 0})
             q("close")
             # (What is read first may be the frame before it went.)
             time.sleep(0.3)
             left, after = len(hc.ask(ctl, {"cmd": "leaving"})["leaving"]["windows"]), at(rows(), *its)
-            hc.check(ok and left == 1 and hc.close(after, hc.BAR_OPAQUE), f"{name}: one that goes with no blur behind its bar: {got}, then as it leaves {after} ({left} leaving) (caps)")
+            hc.check(ok and left == 1 and hc.close(after, even), f"{name}: one that goes with no blur behind its bar: {got}, then as it leaves {after} ({left} leaving) (caps)")
             hc.ask(ctl, {"cmd": "hold_leaving", "ms": None})
             gone(q)
             for pr in [v for v in probes if v is not p]:
@@ -212,7 +216,8 @@ def step(hc, renderer, target, work):
             ok, got = becomes(*mid, light)
             hc.check(ok, f"{name}: the others gone, the material's again: {got} (caps)")
 
-            # Maximized: to the output's corners.
+            # Maximized: to the output's corners, which are the window's own here and not the desktop's.
+            hc.no_corners(ctl)
             p("maximize")
             p("frame 500")
             hc.wait_for(lambda: byid(wid)["maximized"], 3)

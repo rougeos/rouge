@@ -14,6 +14,7 @@ macro_rules! eprintln {
     ($($part:tt)*) => { crate::lines::say(::std::format_args!($($part)*)) };
 }
 
+pub mod accent;
 pub mod app_data;
 pub mod app_folders;
 pub mod apps;
@@ -36,6 +37,7 @@ pub mod inspect;
 pub mod launch;
 pub mod lines;
 pub mod liquid;
+pub mod menu_export;
 pub mod motion;
 pub mod opens;
 pub mod overlay;
@@ -46,7 +48,9 @@ pub mod password_calls;
 pub mod picture;
 pub mod props;
 pub mod protocol;
+pub mod recovery_keys;
 pub mod record;
+pub mod reorder;
 pub mod review;
 pub mod role;
 pub mod row_keys;
@@ -65,6 +69,7 @@ pub mod tree;
 #[cfg(target_os = "linux")]
 pub mod turns;
 pub mod unread;
+pub mod zoom_view;
 
 /// A node's id, chosen by the client that creates it and never reused. `0` is the root.
 pub type NodeId = u32;

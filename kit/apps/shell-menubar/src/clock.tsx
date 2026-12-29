@@ -9,13 +9,22 @@
 // into the bar's own spacing, so the time stands where it does as text. It is named to assistive
 // technology by what it opens, with the time after. With nothing to open (a compositor that cannot
 // make room for the column) it is text, not a button that does nothing.
+// It keeps the room of the widest time with as many figures, its words at the start of that room: the
+// items before it, the date and the hour stand still as the minute turns (T2505). The room is the
+// width of such times, laid out with no height under the words, so it goes with the font, the size
+// of the text and the language. It changes when the hour gains or loses a figure, and with the date.
 // The Do Not Disturb glyph has its place before the time, 12 pt from it as every status icon.
-import type { FC } from "react";
+//
+// In the bar's row of menus it is a stop of its own (T1790): the arrows bring what it opens, and go on.
+import { useMemo, useRef, type FC } from "react";
 import { bellOff } from "@rouge-kit/icons";
-import { Icon, Pressable } from "@rouge-kit/components";
+import { Column, Icon, Pressable, Row, useMenuRowStop } from "@rouge-kit/components";
 import { formatDate, formatTime, t } from "@rouge-kit/intl";
+import type { HostNode } from "@rouge-kit/react";
+import type { BarRow } from "@rouge-kit/shell-controls/edge";
 import { tiwi } from "@rouge-kit/style";
 import { useClock } from "./useClock.ts";
+import { widestTimes } from "./widestTimes.ts";
 
 //
 // Props.
@@ -30,6 +39,10 @@ interface ClockProps {
   readonly isOpen?: boolean;
   /** Opens or closes it. Without it the clock is text. */
   readonly onPress?: () => void;
+  /** The arrows along the bar came to it: opens it. */
+  readonly onArrive?: (row: BarRow) => void;
+  /** They went on from it. */
+  readonly onLeave?: () => void;
 }
 
 //
@@ -42,12 +55,20 @@ const TimeBox = tiwi(Pressable)`
   items-center
   h-6
   px-2
-  -ms-2
-  -me-2
   rounded-md
   corner-continuous
   active:bg-white/12
   open:bg-white/12
+`;
+
+// The clock's place in the row, without the room its press takes beside the words.
+const Stop = tiwi(Row)`
+  -ms-2
+  -me-2
+`;
+
+const Words = tiwi(Column)`
+  items-start
 `;
 
 const Time = tiwi.text`
@@ -55,12 +76,18 @@ const Time = tiwi.text`
   text-white/90
 `;
 
+// Not drawn and not said: only as wide as the widest of its times.
+const Room = tiwi(Column)`
+  h-0
+  overflow-hidden
+`;
+
 //
 // Component.
 //
 
 export const Clock: FC<ClockProps> = props => {
-  const { isDoNotDisturb, hasNewNotices, isOpen, onPress } = props;
+  const { isDoNotDisturb, hasNewNotices, isOpen, onPress, onArrive, onLeave } = props;
   const { now, offset } = useClock();
   // A date whose UTC fields read as the wall clock in the session's zone.
   const wall = new Date(now + offset * 60_000);
@@ -68,15 +95,33 @@ export const Clock: FC<ClockProps> = props => {
   const time = formatTime(wall, "UTC");
 
   const words = t`${date}  ${time}`;
+  const widest = useMemo(() => widestTimes(time), [time]);
+  const room = <Room aria-hidden>{widest.map((time) => <Time key={time}>{t`${date}  ${time}`}</Time>)}</Room>;
+
+  const box = useRef<HostNode>(null);
+  const row = useMenuRowStop(box, {
+    open: () => { if (row) onArrive?.({ step: row.step, place: row.place() }); },
+    close: () => onLeave?.(),
+  });
 
   return (
     <>
       {isDoNotDisturb ? <Icon icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" /> : null}
       {onPress ? (
-        <TimeBox label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
-          <Time>{words}</Time>
-        </TimeBox>
-      ) : <Time testID="menu-bar-clock">{words}</Time>}
+        <Stop ref={box} measure role="none">
+          <TimeBox label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
+            <Words role="none">
+              <Time>{words}</Time>
+              {room}
+            </Words>
+          </TimeBox>
+        </Stop>
+      ) : (
+        <Words role="none">
+          <Time testID="menu-bar-clock">{words}</Time>
+          {room}
+        </Words>
+      )}
     </>
   );
 };

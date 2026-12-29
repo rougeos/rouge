@@ -9,7 +9,8 @@
 #
 # Prints PASS/FAIL lines: the default output read, a change made elsewhere followed, a volume and
 # a mute set through the helper and read back, the session manager going and coming back, the
-# server going and coming back, and the helper and the server's monitor at rest for 10 s.
+# server going and coming back, the devices listed, one of each chosen and still chosen after a
+# restart, and the helper and the server's monitor at rest for 10 s.
 set -uo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
 W=${1:?usage: sound-real.sh SCRATCH}; R=$W/root; mkdir -p "$W"
@@ -20,6 +21,7 @@ if [ ! -x "$R/usr/bin/pw-dump" ]; then
   (cd "$R" && for r in "$W"/rpms/*.rpm; do rpm2archive - < "$r" | tar xzf - 2>/dev/null; done)
 fi
 export PATH=$R/usr/bin:$PATH LD_LIBRARY_PATH=$R/usr/lib64
+export XDG_STATE_HOME=$(mktemp -d)
 export XDG_RUNTIME_DIR=$(mktemp -d) PIPEWIRE_CONFIG_DIR=$W/pwconf WIREPLUMBER_DATA_DIR=$R/usr/share/wireplumber WIREPLUMBER_CONFIG_DIR=$R/usr/share/wireplumber
 export SPA_PLUGIN_DIR=$R/usr/lib64/spa-0.2 PIPEWIRE_MODULE_DIR=$R/usr/lib64/pipewire-0.3
 export WIREPLUMBER_MODULE_DIR=$(ls -d "$R"/usr/lib64/wireplumber-0.* | head -1)
@@ -42,5 +44,5 @@ rm -rf "$W/pwconf"; cp -r "$R/usr/share/pipewire" "$W/pwconf"; mkdir -p "$W/pwco
 echo "INFO sound-real: $(pw-dump --version 2>&1 | grep -m1 Linked), $(uname -m)"
 python3 "$kit/system/tests/sound-real.py" "$kit/system/target/release/kit-system"
 code=$?
-rm -rf "$XDG_RUNTIME_DIR" "$W/pwconf"
+rm -rf "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME" "$W/pwconf"
 exit $code

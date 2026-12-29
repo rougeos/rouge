@@ -5,11 +5,14 @@
         ROOT (default /) is an image's root, so this runs inside the image.
         Fails when a removed file is back, when a file that must stay is
         gone, or when a description is left that names a removed library.
+        A runtime of the image's app installation is judged by its own files:
+        its descriptions are read by what runs on that runtime.
     image-absent self-test
         the check against made-up roots: a good one, and each fault.
 
 The removals are integration commands of os/elements/oci/stack.bst, the
-dependency lines of rouge/system.bst, two of rouge/network.bst, the install commands of
+dependency lines of rouge/system.bst, two of rouge/network.bst, one of
+rouge/networkd.bst, the install commands of
 rouge/bootc.bst and SUPERSEDED in os/files/oci/firmware.py. A removal added
 there gets its line here.
 """
@@ -39,6 +42,7 @@ ABSENT = [
     ("NetworkManager's translations", ["usr/share/locale/*/NetworkManager.mo"]),
     ("a bus file for the network beside ours (T897)", [
         f"{d}/dbus-1/system.d/{f}.conf" for d in ("usr/share", "etc") for f in ("org.freedesktop.NetworkManager", "wpa_supplicant")]),
+    ("networkd's own bus file beside ours (T2345)", [f"{d}/dbus-1/system.d/org.freedesktop.network1.conf" for d in ("usr/share", "etc")]),
     ("BlueZ's own bus file beside ours (T2246)", [f"{d}/dbus-1/system.d/bluetooth.conf" for d in ("usr/share", "etc")]),
     ("Python's -O and -OO bytecode", ["usr/*.opt-1.pyc", "usr/*.opt-2.pyc"]),
 ]
@@ -51,10 +55,13 @@ PRESENT = [
     "usr/lib/python3*/__pycache__/os.cpython-*.pyc",
     "usr/share/dbus-1/system.d/rouge-network.conf", "usr/share/polkit-1/rules.d/60-rouge-network.rules",
     "usr/share/dbus-1/system.d/rouge-bluetooth.conf",
+    "usr/share/dbus-1/system.d/rouge-networkd.conf", "usr/share/polkit-1/rules.d/60-rouge-networkd.rules",
 ]
 
 # Files that describe a library or a program to whoever loads it.
 DESCRIPTIONS = re.compile(r"\.(icd|pc|cmake)$|^usr/share/fwupd/remotes\.d/")
+# A runtime of the app installation (T515): its files are all its apps see.
+RUNTIME = re.compile(r"^usr/share/rouge/flatpak/[^/]+/runtime/[^/]+/[^/]+/[^/]+/[^/]+/files/")
 GONE = re.compile(rb"RusticlOpenCL|clang-cpp|LLVMSPIRV|libclc|/installed-tests/|share/foomatic")
 
 
@@ -108,7 +115,8 @@ def check(root):
                 and not os.path.islink(full):
             with open(full, "rb") as f:
                 m = GONE.search(f.read())
-            if m:
+            own = RUNTIME.match(p)
+            if m and not (own and any(q.startswith(own.group()) and m.group().decode() in q for q in paths)):
                 bad.append(f"{p} names what is not in the image ({m.group().decode()})")
     return bad + firmware_problems(root, paths)
 
@@ -122,6 +130,7 @@ def self_test():
         "usr/bin/msgfmt": "", "usr/lib/python3.14/__pycache__/os.cpython-314.pyc": "",
         "usr/share/dbus-1/system.d/rouge-network.conf": "", "usr/share/polkit-1/rules.d/60-rouge-network.rules": "",
         "usr/share/dbus-1/system.d/rouge-bluetooth.conf": "",
+        "usr/share/dbus-1/system.d/rouge-networkd.conf": "", "usr/share/polkit-1/rules.d/60-rouge-networkd.rules": "",
         f"{NVIDIA}/tu102/gsp/gsp-570.144.bin.zst": "",
         f"{NVIDIA}/tu102/gsp/bootloader-535.113.01.bin.zst": "",
         f"{NVIDIA}/tu102/gsp/bootloader-570.144.bin.zst": "->bootloader-535.113.01.bin.zst",
@@ -141,6 +150,7 @@ def self_test():
                         f.write(text)
             return check(t)
 
+    runtime = "usr/share/rouge/flatpak/core/runtime"
     cases = [("a good root", run(good), None)]
     for what, patterns in ABSENT:
         for x in patterns:
@@ -156,6 +166,12 @@ def self_test():
          run(good, drop=(f"{NVIDIA}/tu102/gsp/gsp-570.144.bin.zst",)), "no 570.144"),
         ("an .icd naming a removed library",
          run({**good, "etc/OpenCL/vendors/x.icd": "libRusticlOpenCL.so.1\n"}), "names what is not"),
+        ("a runtime's .icd, its library in another runtime",
+         run({**good, f"{runtime}/a/x86_64/1/c/files/lib/OpenCL/vendors/x.icd": "libRusticlOpenCL.so.1\n",
+              f"{runtime}/b/x86_64/1/c/files/lib/libRusticlOpenCL.so.1": ""}), "names what is not"),
+        ("a runtime's .icd with its library in the runtime",
+         run({**good, f"{runtime}/a/x86_64/1/c/files/lib/OpenCL/vendors/x.icd": "libRusticlOpenCL.so.1\n",
+              f"{runtime}/a/x86_64/1/c/files/lib/libRusticlOpenCL.so.1": ""}), None),
     ]
     failed = 0
     for name, bad, expect in cases:

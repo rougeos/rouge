@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T21:23Z
-blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
+updated: 2026-12-29T00:05Z
+blocked: Waiting for the Settings design (T372) and an installed image with T1733. Check that changing the saved answer updates an open app’s notification access.
 parent: T498
 ---
 
@@ -79,3 +79,6 @@ Start with a private controller trial against generated replies. Keep the Settin
   - Two fresh reads can still precede a late commit. Keep checking the revision on every new press. The generated service refused a separate stale edit, and no press ran twice. Check service ordering once the installed pieces are available.
 - 2026-12-27T21:23Z Kit T1744 landed in 6c6e27247. Use answers.list and request answers.refresh() on activation or Try Again. Check both isCurrent and the reading.
   - The Kit trial used a stand-in. The Settings design and the installed service with change notifications remain outstanding.
+- 2026-12-28T20:26Z The service that stores permission answers is in the image 22 build (T1733, run 52378108775). Its installed checks are pending. The Settings trial still needs the design in T372 and a check that an open app follows the changed notification choice.
+- 2026-12-29T00:05Z The answers service and first-launch questions are on main at 463cddb27f and enabled in the development image. OS still has the three-app trial in T1733. Check a first launch through the bus as well as from the launcher.
+- 2026-12-29T00:05Z blocked: Waiting for the Settings design (T372) and an installed image with T1733. Check that changing the saved answer updates an open app’s notification access.

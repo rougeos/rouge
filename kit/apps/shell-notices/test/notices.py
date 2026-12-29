@@ -6,6 +6,8 @@
   starts it), changes that may be lost, little space and almost none, a battery about to run out;
 - a banner is at the top end under the bar, as wide as the design's; a press beside it reaches the
   window under it, and the keyboard stays where it was; it leaves after its time, but a critical one;
+- the desktop shows blurred behind a banner as far as it is painted, and where the compositor's blur is off the
+  banner is opaque;
 - what a banner showed is in the column under the tiles, reached and cleared with the keyboard;
 - nothing is shown while the screen is locked, and what came meanwhile is in the column after;
 - Do Not Disturb holds back all but the critical, and is still on after the program ended.
@@ -16,7 +18,8 @@ And the apps' (T1832), given by a stand-in for the portal's receiver on its sock
   app; one of an app that is not installed is not shown; none is while the screen is locked;
 - one that is to be kept nowhere is in no file; the others are there after the program ended, also of an app
   that is not the image's, whose name comes later than the image's;
-- they come again after the receiver was away, and go as their app is removed.
+- they come again after the receiver was away, and go as their app is removed;
+- a screen reader is told of the first, whose surface comes with it, and of the next.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py). The services are the
 system helper's own stand-ins, on buses of this check's: kit-system-fake-helper, -fake-units and
@@ -32,10 +35,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
+from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
+from launcher import BUNDLE, OPAQUE, Desktop, ask_ok  # noqa: E402
 
 # Where the workflow's build job puts the stand-ins, beside the native module; else a checkout's own build.
 FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "system", "target", "release"))
@@ -131,12 +135,17 @@ class Receiver:
 class Notices:
     """The desktop with its services' stand-ins, and what makes each thing happen."""
 
-    def __init__(self):
+    def __init__(self, is_read=False):
+        """`is_read`: a screen reader is there before the desktop is."""
         self.stand = tempfile.mkdtemp(prefix="t1781-", dir="/tmp")
         for name in ("units", "space", "notices"):
             os.mkdir(os.path.join(self.stand, name))
         self.buses = []
         session, system = self.bus("session"), self.bus("system")
+        self.session = session
+        if is_read:
+            subprocess.run(["gdbus", "call", "--address", session, "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method",
+                            "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>"], capture_output=True, text=True, check=True, timeout=10)
         self.fakes = {
             "units": self.fake("kit-system-fake-units", session, "fake-units: ready"),
             "power": self.fake("kit-system-fake-power", system, "fake-power: ready"),
@@ -167,8 +176,10 @@ class Notices:
 
     def bus(self, name):
         address = f"unix:path={os.path.join(self.stand, name)}"
+        # What a bus starts has its files and its settings here: an accessibility bus of its own would else take
+        # the place of the test session's, and take the file with it as it ends.
         daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={address}"],
-                                capture_output=True, text=True, check=True)
+                                env=dict(os.environ, XDG_RUNTIME_DIR=self.stand, GSETTINGS_BACKEND="memory"), capture_output=True, text=True, check=True)
         self.buses.append(int(daemon.stdout.split()[0]))
         return address
 
@@ -366,10 +377,55 @@ def checks(n):
     time.sleep(8)
     check("notices.a-critical-banner-stays", bool(n.banners("spaceOut") and n.banners("battery")), {"banners": [b["id"] for b in n.banners()]})
     n.keep("banners-critical")
+    # Behind them the desktop is blurred, as far as they are painted (T2491).
+    told, seen = lambda: (d.app.call("window").get("material") or {}).get("banners") or {}, []
+    x, y, w, h = n.card_on_screen(n.banners("spaceOut")[0])
+    for on in (True, False, True):
+        ask(d.ctl, {"cmd": "set_material", "on": on})
+        wait_for(lambda: told().get("drawn") is on, 5, 0.02)
+        time.sleep(0.4)
+        seen.append((told(), pixel(d.picture(), x + 6, y + round(h / 2))))
+    (at, tint), (_, opaque), (_, again) = seen
+    check("notices.the-desktop-is-blurred-behind-a-banner", at.get("rects") == [[0, 0, 65536, 65536, 0]] and at.get("tint") == 0xD6 and tint != opaque
+          and near(opaque, OPAQUE) and again == tint, {"told": at, "tint": tint, "opaque": opaque, "again": again})
     n.power(State=1, WarningLevel=1)
     check("notices.power-takes-the-battery-notice-down", bool(wait_for(lambda: not n.banners("battery"), 5)), {"banners": [b["id"] for b in n.banners()]})
+    # The other has moved up, and the surface is as high as the two were until then.
+    tall = lambda: next(iter(n.nodes("banners")), {}).get("bounds", [0] * 4)[3]
+    d.app.idle(10, "banners")
+    x, y, w, h = n.card_on_screen(n.banners("spaceOut")[0])
+    is_shorter = wait_for(lambda: tall() == h + 24, 3)
+    check("notices.the-surface-gets-shorter-once-one-has-left", bool(is_shorter), {"surface": tall(), "card": h})
+    card = lambda: ask(d.ctl, {"cmd": "picture", "rect": [x, y, w, h]})["png"]
     n.space(free=50_000_000_000)
-    check("notices.room-takes-the-space-notice-down", bool(wait_for(lambda: not n.banners() and not n.has_surface(), 5)), {"banners": [b["id"] for b in n.banners()]})
+    is_down, leaving = bool(wait_for(lambda: not n.banners(), 5, 0.002)), []
+    while n.has_surface() and len(leaving) < 1000:
+        leaving.append(card())
+    check("notices.room-takes-the-space-notice-down", is_down and not n.has_surface(), {"banners": [b["id"] for b in n.banners()]})
+
+    # The last one leaves whole: where its first line is still seen, so is its last (T2495).
+    time.sleep(0.3)
+    bare = png_rows(card(), h)
+    seen = lambda rows, row: max(abs(a - b) for a, b in zip(pixel(rows, w // 2, row), pixel(bare, w // 2, row)))
+    ends = []
+    for png in dict.fromkeys(leaving):
+        rows = png_rows(png, h)
+        ends.append((seen(rows, 6), seen(rows, h - 7)))
+    check("notices.the-last-one-leaves-whole", any(top > 24 for top, _ in ends) and all(foot > top / 2 for top, foot in ends if top > 24), {"head, foot": ends, "pictures": len(leaving)})
+
+    # From the moment it leaves, a press where it was reaches what is under it: a window's title bar.
+    n.title_bar_twice(n.windows()[0]["x"] + n.windows()[0]["width"] // 2)
+    under = n.windows()[0]
+    n.space(free=310_000_000)
+    came = n.comes("spaceOut")
+    n.space(free=50_000_000_000)
+    is_down = wait_for(lambda: not n.banners(), 5, 0.002)
+    for _ in range(2):
+        n.click(x + w // 2, under["y"] - 10)
+    is_leaving = n.has_surface()
+    is_reached = wait_for(lambda: n.windows()[0]["maximized"] != under["maximized"], 1.5)
+    check("notices.a-press-where-one-leaves-reaches-the-window-under", bool(came and is_down) and is_leaving and under["maximized"] and bool(is_reached), {"leaving": is_leaving, "was": under, "windows": n.windows()})
+    wait_for(lambda: not n.has_surface(), 5)
 
     said = json.dumps(d.node("menu-bar-clock"))
     check("notices.the-clock-says-there-is-something-new", "new notifications" in said, {"clock": said})
@@ -533,6 +589,22 @@ def checks_of_apps(n):
     check("notices.one-with-the-same-id-changes-in-its-place", bool(changed) and len(n.banners()) == 3 and n.kept().get(f"{MAIL} 1") == "Four new messages", {"banners": n.banners()})
     r.put(CHAT, "3")
     check("notices.one-taken-back-goes", bool(wait_for(lambda: len(n.banners()) == 2 and f"{CHAT} 3" not in n.kept(), 5)), {"banners": n.banners()})
+    # The key that goes to what waits (T2431): to the newest, and none leaves while they have the keyboard.
+    cards = [b["id"] for b in n.banners()]
+    at = lambda: next((c["id"] for c in n.nodes(r"banner-app-\d+-open") if "focused" in (c.get("states") or [])), None)
+    d.to_what_waits()
+    reached = wait_for(at, 3)
+    time.sleep(8)
+    check("notices.the-key-goes-to-the-newest-and-none-leaves", len(cards) == 2 and reached == f"{cards[0]}-open" and [b["id"] for b in n.banners()] == cards,
+          {"cards": cards, "reached": reached, "after 8 s": n.banners()})
+    d.key(DELETE)
+    on = wait_for(lambda: [b["id"] for b in n.banners()] == cards[1:] and at() == f"{cards[-1]}-open", 3)
+    controls = bool(n.nodes(r"banner-app-\d+-close"))
+    d.to_what_waits()
+    back = wait_for(lambda: d.focused() == had, 3)
+    bare = wait_for(lambda: not n.nodes(r"banner-app-\d+-close"), 3)
+    check("notices.closed-with-a-key-the-next-has-the-focus", bool(on), {"banners": n.banners(), "focused": at()})
+    check("notices.the-key-again-gives-the-keyboard-back", bool(back and bare) and controls and len(n.banners()) == 1, {"focused": d.focused(), "was": had, "controls": [controls, not bare], "banners": n.banners()})
     left = wait_for(lambda: not n.banners() and not n.has_surface(), 12, 0.2)
     check("notices.an-apps-banner-leaves-after-its-time", bool(left) and len(n.kept()) == 3, {"banners": n.banners(), "kept": n.kept()})
 
@@ -609,6 +681,27 @@ def checks_of_apps(n):
     check("notices.no-words-of-an-apps-in-the-log", not any(word in d.text() for word in words), {"log": len(d.text())})
 
 
+def heard():
+    """What a screen reader is told of an app's notices."""
+    n = Notices(is_read=True)
+    try:
+        up = bool(wait_for(lambda: n.d.node("menu-bar-clock"), 30))
+        reader, told = Client(n.d.pid(), session=n.session), []
+        for id, title, body in (("1", "Mia", "Lunch?"), ("2", "Ben", "Are you there?")):
+            with reader.events() as e:
+                n.receiver.send(CHAT, id, title, body)
+                came = bool(n.says(body))
+                wait_for(lambda: said(e.lines), 5)
+                time.sleep(0.5)
+            told.append((came, said(e.lines)))
+        check("notices.heard.the-first", up and told[0] == (True, ["Chat: Mia"]), {"told": told[0]})
+        check("notices.heard.the-next", told[1][0] and told[1][1][:1] == ["Chat: Ben"], {"told": told[1]})
+    except (LookupError, RuntimeError) as e:
+        check("notices.heard.run", False, {"error": repr(e)})
+    finally:
+        n.stop()
+
+
 def main():
     needed = [os.path.join(FAKES, f"kit-system-fake-{name}") for name in ("helper", "units", "power")]
     if not os.path.exists(BUNDLE):
@@ -630,6 +723,7 @@ def main():
                 print(n.d.text()[-3000:], flush=True)
                 n.keep("at-the-end")
             n.stop()
+        heard()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
 

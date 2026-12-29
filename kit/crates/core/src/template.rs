@@ -531,6 +531,14 @@ fn fit_box(style: &mut Option<Arc<Style>>, id: u64) {
     }
 }
 
+/// [`ListData::reorder_fields`].
+#[derive(Clone, Debug, Deserialize)]
+pub struct ReorderFields {
+    pub block: String,
+    pub group: String,
+    pub movable: String,
+}
+
 /// A template list's state in the core: its template and its records.
 #[derive(Clone, Debug, Default)]
 pub struct ListData {
@@ -541,6 +549,9 @@ pub struct ListData {
     /// The record field that says whether a row is one of those a reader counts. Without it, every
     /// row is.
     pub counted_field: Option<String>,
+    /// The record fields that say how rows are put in another order by dragging ([`crate::reorder`]):
+    /// the block a row moves with, its group, and whether it moves. None for a list that is not.
+    pub reorder_fields: Option<ReorderFields>,
     pub records: Vec<Record>,
     /// Moves on every change to the records or the template.
     pub version: u64,
@@ -586,6 +597,17 @@ impl ListData {
             (Some(k), Some(r)) => r.get(k).map(|v| text_of(v).into_owned()).unwrap_or_default(),
             _ => i.to_string(),
         }
+    }
+
+    /// The list's rows as [`crate::reorder`] reads them; none for a list that is not put in order.
+    pub fn reorder_rows(&self) -> Option<Vec<crate::reorder::Row>> {
+        let fields = self.reorder_fields.as_ref()?;
+        let text = |r: &Record, field: &str| r.get(field).map(|v| text_of(v).into_owned()).filter(|t| !t.is_empty());
+        Some(self.records.iter().enumerate().map(|(i, r)| crate::reorder::Row {
+            block: text(r, &fields.block).unwrap_or_else(|| self.key(i)),
+            group: text(r, &fields.group),
+            is_movable: matches!(r.get(&fields.movable), Some(Record::Bool(true))),
+        }).collect())
     }
 
     /// The rows that a reader does not count (a sidebar's headings), in order. `None` for a list

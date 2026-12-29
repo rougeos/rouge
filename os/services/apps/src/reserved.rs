@@ -16,24 +16,33 @@ const BEFORE: &str = "com.rougeos.";
 /// Whether an id is kept. `is_ours`: the source is one of ours. Not known when
 /// the list is there and has a fault: Flatpak then refuses every install.
 pub fn is_kept(list: &Path, id: &str, is_ours: bool) -> Or<bool> {
-    let names = match std::fs::read_to_string(list) {
-        Ok(text) => names(&text),
-        // It goes when T527 is in the image.
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(id.starts_with(BEFORE) && !is_ours),
-        Err(_) => None,
-    };
-    let names = names.ok_or_else(|| {
+    // It goes when T527 is in the image.
+    if matches!(std::fs::symlink_metadata(list), Err(e) if e.kind() == ErrorKind::NotFound) {
+        return Ok(id.starts_with(BEFORE) && !is_ours);
+    }
+    let names = names(list).ok_or_else(|| {
         rouge_peer::log!("rouge-apps: the list of the ids kept for the system cannot be read");
         "not-known"
     })?;
-    // A name stands for itself and for every name under it.
-    Ok(names.iter().any(|n| id.strip_prefix(n.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))))
+    Ok(is_under(id, &names))
 }
 
-/// The names of the list, one a line. None for a list with a fault.
-fn names(text: &str) -> Option<Vec<String>> {
+/// A name stands for itself and for every name under it.
+pub fn is_under(id: &str, names: &[String]) -> bool {
+    names.iter().any(|n| id.strip_prefix(n.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')))
+}
+
+/// The names of the list. None: it cannot be read.
+pub fn names(list: &Path) -> Option<Vec<String>> {
+    read(list, HEADER)
+}
+
+/// The names of a list of the image's, one a line after its header. None for one
+/// that is not there or has a fault.
+pub fn read(list: &Path, header: &str) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(list).ok()?;
     let mut lines = text.lines();
-    if lines.next() != Some(HEADER) {
+    if lines.next() != Some(header) {
         return None;
     }
     let names: Vec<String> = lines.filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect();

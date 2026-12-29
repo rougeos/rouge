@@ -35,6 +35,15 @@ pub struct InitialSelection {
     pub unit: TextUnit,
 }
 
+/// What is said where assistive technology is refused (`assistive_refusal`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct AssistiveRefusal {
+    /// While the window or the shell surface has the keyboard.
+    pub with_keyboard: String,
+    /// While it has not: its keys go elsewhere.
+    pub without: String,
+}
+
 /// What an [`InitialSelection`]'s offsets count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextUnit {
@@ -507,6 +516,9 @@ pub struct Props {
     pub text: Option<String>,
     /// A password field.
     pub secure: bool,
+    /// The password field draws its letters in the place of dots, and keeps all else that a secure
+    /// field has. Only of an input that asks for a `password`.
+    pub revealed: bool,
     pub multiline: bool,
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
@@ -593,6 +605,11 @@ pub struct Props {
 pub struct Rare {
     /// The accessible description: a longer text that assistive technology offers after the name.
     pub description: Option<String>,
+    /// Nothing inside is pressed or given the focus by assistive technology: what it asks leaves all
+    /// as it is, and this is said. For what only a key or a pointer may answer. The `actions` inside
+    /// are not offered. A link in a text is not covered. Given as the node is made: what is in it
+    /// already does not hear of it.
+    pub assistive_refusal: Option<AssistiveRefusal>,
     /// What assistive technology can do with the node beside pressing it, by name, in the order of
     /// the interface's list ([`crate::protocol::Event::Action`] carries the place in it). Neither
     /// the pointer nor a key reaches them. None while the node is disabled. An action that is not to
@@ -611,6 +628,9 @@ pub struct Rare {
     pub initial_selection: Option<InitialSelection>,
     /// The input asks for a password, whose text the interface is never told ([`Password`]).
     pub password: Option<Password>,
+    /// A text that draws the recovery key of this number, which the interface does not have
+    /// ([`crate::recovery_keys`]).
+    pub recovery_key: Option<u32>,
     /// The spring for this node's layout and paint changes: duration, bounce.
     pub spring: Option<[f32; 2]>,
     /// Shared-element transition id: an element leaving and one arriving with the same id
@@ -620,8 +640,16 @@ pub struct Rare {
     pub count: Option<usize>,
     /// Row height in points.
     pub estimate: Option<f32>,
+    /// A template list's items lie side by side, each this wide, as many to a line as fit
+    /// ([`crate::bindings::columns`]); `estimate` is then a line's height.
+    pub item_width: Option<f32>,
+    /// The item, by its record's key, that stays where it is when the lines come to hold another
+    /// number of items, while it is in view.
+    pub kept_key: Option<String>,
     /// A row's index, on a child of a virtual list.
     pub index: Option<usize>,
+    /// A scroll area that zooms and pans what is in it ([`crate::zoom_view`]).
+    pub zoomable: Option<crate::zoom_view::Zoomable>,
     /// Publish this scroll area's vertical offset as a shared value of this name.
     pub scroll_value: Option<String>,
     pub bind: Option<Vec<Bind>>,
@@ -681,6 +709,9 @@ pub struct Rare {
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
     pub window_radius: Option<f32>,
+    /// In the shell surface that is the desktop's dock: the compositor draws a minimized window's
+    /// small picture over this element ([`WindowPicture`]). Elsewhere it does nothing (T2393).
+    pub window_picture: Option<WindowPicture>,
 }
 }
 
@@ -704,6 +735,20 @@ impl std::ops::Deref for Props {
 pub struct WindowControls {
     pub start: f32,
     pub center: f32,
+}
+
+/// Whose small picture the compositor draws over the element, cut to its corners.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct WindowPicture {
+    /// The compositor's number for the window.
+    pub window: u64,
+    /// Where what the surface draws stays in front of the picture, from the element's corner: x, y,
+    /// width, height and the radius of its corners, in points.
+    #[serde(default)]
+    pub front: Option<[f32; 5]>,
+    /// How strong the black over the picture is, 0 to 1.
+    #[serde(default)]
+    pub shade: f32,
 }
 
 /// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time.

@@ -137,7 +137,7 @@ pub(crate) fn window_left(h: &crate::Host) {
 }
 
 /// The open overlays that a press outside closes, in no order, each with the root that draws it.
-fn closed_outside(h: &crate::Host) -> Vec<(NodeId, NodeId)> {
+pub(crate) fn closed_outside(h: &crate::Host) -> Vec<(NodeId, NodeId)> {
     let tree = h.tree();
     let overlays = tree.nodes.iter().filter(|(_, n)| n.props.overlay.as_ref().is_some_and(|o| o.modal && o.outside && !o.passive));
     overlays.filter_map(|(id, _)| Some((*id, tree.root_of(*id)?))).collect()

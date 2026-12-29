@@ -26,16 +26,22 @@ const installed = { id, source: "previous", branch: "stable", commit: "old", pla
 const selected = { id, offer, installed };
 const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", can: "OtherSource", disk: 400, download: 120, brings: [] };
 
+function useActionsAndUpdates(store, source, call) {
+  return { ...useStoreActions(store, source, call), updates: useStoreUpdates(store, source, call) };
+}
+
 // Kit decodes every generated reply. This stand-in only schedules delivery,
 // including answers already on their way when a request is retired.
 async function session(t, useController = useAppAccess, readerCount = 0) {
   const calls = [];
-  const isOwner = useController === useStoreActions || useController === useStoreUpdates;
+  const isOwner = useController === useStoreActions || useController === useStoreUpdates || useController === useActionsAndUpdates;
   function call(method, parameters, { signal, onProgress }) {
     if (method === appsService.watch || method === appsService.install || method === appsService.update ||
         method === appsService.remove || method === appsService.cancel || method === appsService.updateAll) {
       if (method === appsService.watch || method === appsService.cancel) assert(isOwner);
-      else assert.equal(useController, method === appsService.updateAll ? useStoreUpdates : useStoreActions);
+      else if (useController !== useActionsAndUpdates) {
+        assert.equal(useController, method === appsService.updateAll ? useStoreUpdates : useStoreActions);
+      }
       if (method !== appsService.watch) assert.equal(onProgress, undefined);
       else assert.deepEqual(parameters, {});
     } else if (onProgress) assert.equal(method, appsService.refresh);
@@ -66,7 +72,7 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
   }
   function Probe({ selection, log = views }) {
     if (isOwner) {
-      const store = useStoreInventory(useController === useStoreUpdates ? undefined : selection, call, call);
+      const store = useStoreInventory("manage", useController === useStoreUpdates ? undefined : selection, call, call);
       const owner = useController(store, jobs, call);
       // An ignored late reply can cause a discarded render. Only committed
       // actions reach a view.
@@ -79,6 +85,8 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
       return selection && readers.map((log, key) => createElement(Reader, {
         key, log, cancel: owner.cancel, updateAll: owner.updateAll, updateNow: owner.updateNow,
       }));
+    } else if (useController === useStoreInventory) {
+      views.push(useStoreInventory("manage", selection, call, call));
     } else views.push(useController(selection, call, call));
     return null;
   }
@@ -304,8 +312,8 @@ const selectedJob = { id, source: "store", kind: "install", job: "ours", by: "pe
 const completed = { ...selectedJob, step: "done", changed: true, restart: false };
 const snapshot = (...jobs) => ({ jobs, updates: "on", open_mark: "one" });
 
-async function installing(t, readerCount) {
-  const s = await session(t, useStoreActions, readerCount);
+async function installing(t, readerCount, useController = useStoreActions) {
+  const s = await session(t, useController, readerCount);
   await s.select(page);
   await s.calls[0].answer(available);
   await s.calls[2].answer(offered);
@@ -343,6 +351,37 @@ test("Install requires known absence, a matching offer, and no work on this app 
   assert.equal(s.current.store.page.offered.kind, "changed");
   assert.equal(s.current.install, undefined);
   assert.ok(!s.calls.some(c => c.method === "Install"));
+});
+
+test("a system app identified by Look cannot be installed separately", async t => {
+  const preview = await session(t, useStoreActions);
+  await preview.select(page);
+  await preview.calls[0].answer(available);
+  await preview.calls[2].answer({ ...offered, can: "Reserved" });
+  await preview.calls[1].progress(snapshot());
+  assert.equal(preview.current.reservation, "app");
+  assert.equal(preview.current.install, undefined);
+});
+
+test("a Reserved refusal at Install retires the previous action", async t => {
+  const direct = await installing(t);
+  const press = direct.current.install;
+  await act(press);
+  await direct.calls.at(-1).finish({ kind: "failed", error: "com.rougeos.Apps.Reserved", parameters: {} });
+  assert.equal(direct.current.reservation, "app");
+  assert.equal(direct.current.install, undefined);
+  await act(press);
+  assert.equal(direct.calls.filter(c => c.method === "Install").length, 1);
+});
+
+test("a Reserved job can refer to a required component of the offered build", async t => {
+  const queued = await installing(t);
+  await act(queued.current.install);
+  await queued.calls.at(-1).answer({ job: "ours" });
+  await queued.calls[1].progress(snapshot({ ...selectedJob, step: "failed", error: "Reserved" }));
+  await queued.calls.at(-1).answer(available);
+  assert.equal(queued.current.reservation, "package");
+  assert.equal(queued.current.install, undefined);
 });
 
 test("Install belongs to one visit and one build, including a press during Refresh", async t => {
@@ -2266,6 +2305,42 @@ test("a current Reload can replace a pending List and retry a failure", async t 
   assert.deepEqual(s.calls.map(c => c.method), ["List", "List", "List", "Look", "Access"]);
 });
 
+test("T508 simultaneous inventory readers leave room for Watch, Text and Art and drop closed pages", async t => {
+  const calls = [];
+  const views = new Map();
+  function call(method, parameters, { signal }) {
+    assert.equal(method, appsService.list);
+    const { promise, resolve } = Promise.withResolvers();
+    calls.push({ signal, answer: () => act(async () => resolve({ kind: "done", value: method.read(available) })) });
+    return promise;
+  }
+  function Page({ index }) {
+    const store = useStoreInventory("manage", undefined, call);
+    useLayoutEffect(() => { views.set(index, store); });
+    return null;
+  }
+  const pages = Array.from({ length: 10 }, (_, index) => createElement(Page, { key: index, index }));
+  let root;
+  await act(() => { root = create(pages); });
+  t.after(() => act(() => root.unmount()));
+  assert.equal(calls.length, 2);
+  // The third page leaves before its read starts. The fourth takes the first free slot.
+  await act(() => root.update(pages.filter((_, index) => index !== 2)));
+  await calls[1].answer();
+  assert.equal(calls.length, 3);
+  await calls[2].answer();
+  assert.equal(views.get(3).isCurrent(), true);
+  assert.ok(views.get(3).listOrder > views.get(1).listOrder);
+  await calls[0].answer();
+  assert.ok(views.get(0).listOrder < views.get(1).listOrder);
+  await act(() => root.update([]));
+  assert.equal(calls.length, 5);
+  assert.ok(calls[3].signal.aborted && calls[4].signal.aborted);
+  await calls[3].answer();
+  await calls[4].answer();
+  assert.equal(calls.length, 5);
+});
+
 test("a saved action cannot replace a live watch after the old source is disabled", async t => {
   const s = await session(t, useStoreInventory);
   await s.calls[0].answer(inventory);
@@ -3189,6 +3264,93 @@ async function updates(t) {
   await s.calls[1].progress(snapshot());
   return s;
 }
+
+async function lostReceipts(t, first = "Install") {
+  const s = await installing(t, 0, useActionsAndUpdates);
+  const calls = method => s.calls.filter(c => c.method === method);
+  const { install, updates } = s.current;
+  const press = () => { install(); updates.updateAll(); };
+  await act(press);
+  const other = first === "Install" ? "UpdateAll" : "Install";
+  for (const method of [first, other]) {
+    await calls(method)[0].finish({ kind: "unknown", reason: "closed" });
+  }
+  assert.equal(calls("Watch").length, 2);
+  return { s, calls, press };
+}
+
+test("T508 lost Install and Update All receipts take turns beside the live Watch and survive Busy", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { s, calls, press } = await lostReceipts(t);
+  const busy = { kind: "failed", error: "com.rougeos.Apps.Busy", parameters: {} };
+  await calls("Watch")[1].finish(busy);
+  assert.equal(calls("Watch").length, 3);
+  await calls("Watch")[2].finish(busy);
+  await act(() => t.mock.timers.tick(60_000));
+  assert.equal(calls("Watch").length, 3);
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.updates.request.isPending, true);
+  assert.equal(s.current.install, undefined);
+  assert.equal(s.current.updates.updateAll, undefined);
+  await act(s.current.store.reload);
+  await calls("List").at(-1).finish(busy);
+  assert.deepEqual(s.current.store.failure, busy);
+  assert.equal(s.current.store.isStale, true);
+  assert.equal(calls("Watch").length, 3);
+  await act(s.current.store.reload);
+  await calls("List").at(-1).answer(available);
+  assert.equal(calls("Watch").length, 4);
+  await calls("Watch")[3].answer(snapshot());
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.updates.request.isPending, true);
+  assert.equal(calls("Watch").length, 5);
+  await calls("Watch")[4].answer(snapshot());
+  await calls("List").at(-1).answer(available);
+  assert.equal(s.current.updates.request.isPending, false);
+  assert.equal(s.current.store.isStale, false);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(calls("Watch")[0].signal.aborted, false);
+  await act(press);
+  assert.equal(calls("Install").length, 1);
+  assert.equal(calls("UpdateAll").length, 1);
+});
+
+test("T508 an active group retires its queued receipt check without stopping an app's check", async t => {
+  const { s, calls } = await lostReceipts(t);
+  const [live, app] = calls("Watch");
+  await live.progress(snapshot(group));
+  assert.equal(app.signal.aborted, false);
+  await app.answer(snapshot(group));
+  assert.equal(calls("Watch").length, 2);
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.updates.request.isPending, true);
+  await live.progress(snapshot(groupDone));
+  await calls("List").at(-1).answer(available);
+  await calls("Watch")[2].answer(snapshot(groupDone));
+  assert.equal(s.current.updates.request.isPending, false);
+  assert.equal(s.current.updates.job, undefined);
+  assert.equal(calls("UpdateAll").length, 1);
+});
+
+test("T508 aborting the first check frees one turn even when its answer arrives late", async t => {
+  const { s, calls } = await lostReceipts(t, "UpdateAll");
+  const [live, first] = calls("Watch");
+  await live.progress(snapshot(group));
+  assert.ok(first.signal.aborted);
+  const app = calls("Watch")[2];
+  await live.progress(snapshot());
+  await first.answer(snapshot());
+  assert.equal(calls("Watch").length, 3);
+  assert.equal(s.current.updates.request.isPending, true);
+  assert.equal(s.current.request.isPending, true);
+  await app.answer(snapshot());
+  assert.equal(calls("Watch").length, 4);
+  assert.equal(s.current.request.isPending, false);
+  await calls("Watch")[3].answer(snapshot());
+  assert.equal(s.current.updates.request.isPending, false);
+  assert.equal(calls("Install").length, 1);
+  assert.equal(calls("UpdateAll").length, 1);
+});
 
 for (const target of ["Install", "UpdateAll"]) {
   for (const order of ["busy first", "end first", "active and end together"]) {

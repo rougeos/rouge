@@ -27,6 +27,7 @@ The tests and what they share are in integrity_*.py beside this file, which keep
   integrity_session.py: a person's session: graphics, the setup, two people,
     external disks.
   integrity_play.py: the play set and the sign-in screen.
+  integrity_questions.py: the question at an app's first start.
   integrity_dev.py: the development door.
   integrity_memory.py: the memory guarantees, Node, fonts and the app
     repository.
@@ -34,6 +35,7 @@ The tests and what they share are in integrity_*.py beside this file, which keep
     signed UKI.
 """
 import argparse
+import functools
 import os
 import shutil
 import sys
@@ -53,6 +55,7 @@ import integrity_machine  # noqa: E402
 import integrity_network  # noqa: E402
 import integrity_session  # noqa: E402
 import integrity_play  # noqa: E402
+import integrity_questions  # noqa: E402
 import integrity_dev  # noqa: E402
 import integrity_memory  # noqa: E402
 import integrity_credentials  # noqa: E402
@@ -63,6 +66,7 @@ from integrity_machine import *  # noqa: E402,F401,F403
 from integrity_network import *  # noqa: E402,F401,F403
 from integrity_session import *  # noqa: E402,F401,F403
 from integrity_play import *  # noqa: E402,F401,F403
+from integrity_questions import *  # noqa: E402,F401,F403
 from integrity_dev import *  # noqa: E402,F401,F403
 from integrity_memory import *  # noqa: E402,F401,F403
 from integrity_credentials import *  # noqa: E402,F401,F403
@@ -71,7 +75,7 @@ from integrity_lib import _login_and_check  # noqa: E402
 # The files that share() reaches.
 MODULES = (
     integrity_lib, integrity_boot, integrity_sleep, integrity_machine, integrity_network,
-    integrity_session, integrity_play, integrity_dev, integrity_memory, integrity_credentials)
+    integrity_session, integrity_play, integrity_questions, integrity_dev, integrity_memory, integrity_credentials)
 
 
 def share(name, value):
@@ -94,6 +98,8 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "M1": t_memory, "MG1": t_memory_guard}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
+TESTS["G42"] = t_desktop_watch  # a desktop that hangs is ended by its unit's watch and starts again locked (task T2442)
+TESTS["G44"] = t_sign_in_look  # the sign-in screen's look over its plain cover (task T2398)
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G29"] = t_external_disks  # external disks through the service rouge-disks (task T2034)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
@@ -101,9 +107,14 @@ TESTS["G26"] = t_setup  # the first start's setup (task T1757)
 TESTS["G30"] = t_first_account  # the setup's own operation against the account service (task T1817)
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)
+TESTS["G35"] = t_person_net  # the network of a person's apps and containers (task T2143)
+TESTS["G41"] = t_home_devices  # what an app finds on the home network (task T2333)
 TESTS["G33"] = t_start_places  # the places a sign-in starts things from (task T2150)
+TESTS["G38"] = t_first_question  # the question at an app's first start, on the desktop (task T1733)
+TESTS["G37"] = t_typing  # what the image holds of fcitx5, and Korean typed with it (task T2308)
+TESTS["G43"] = t_system_menu  # the system menu, by the keys and by the pointer (task T2200)
 TESTS["IW1"] = t_idle_wakes  # services that look for a missing folder every 4 s (task T2279)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) G22 (our services' locks, T1692) and G34 (the image's own apps, T515)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["CK1"] = t_clock_stop  # the clock service does not hold a shutdown (task T1193)
@@ -122,17 +133,26 @@ TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a sign
 TESTS["DL6"] = t_web_delivery  # the web engine as an extension of its own (task T1662); records DL6, DL7 and DL8
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["BT4"] = t_bluetooth_sound  # what a person's programs may ask of BlueZ (task T2246)
+TESTS["BS5"] = t_bluetooth_questions  # which pairing questions the virtual controllers ask (task T2252)
+TESTS["BS1"] = t_bluetooth_service  # the service rouge-bluetooth (task T2252); records BS1 to BS4 and BS6 to BS13
 TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1 to CA4
 TESTS["NW1"] = t_network  # the network (task T897): the cable, Wi-Fi over a restart, and no machine area; records NW1, NW2 and NW3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
 TESTS["NW0"] = t_network_answers  # what is said when a network cannot be joined (task T898)
 TESTS["NW4"] = t_network_service  # the service rouge-network (task T898): its file, the ends of a join, who may call, passwords; records NW4 to NW7
-TESTS["NW19"] = t_network_online  # whether a network wants a sign-in page (task T751); records NW19 to NW23
+TESTS["NW19"] = t_network_online  # whether a network wants a sign-in page (task T751); records NW19 to NW23, NW25
 TESTS["NW8"] = t_network_life  # the same through restarts, and with special names; records NW8 and NW9
 TESTS["NW24"] = t_network_helper  # the Wi-Fi helper under its own user (task T2201), through restarts, the switch and a sleep
+TESTS["NW26"] = t_network_rules  # whose the saved networks and the switch are, and the address a network sees (task T2344)
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account
+TESTS["NC1"] = t_cable  # a cable under systemd-networkd, which the image does not start yet (task T2345); records NC1, NC5 to NC10
+TESTS["NC2"] = t_cable_slow  # the same with a switch and an address server that are slow
+TESTS["NC4"] = t_cable_odd  # the same with odd and damaged answers, and networkd killed under load; records NC4, NC10b and NC11
+TESTS["NC12"] = t_cable_away  # the service's half on a cable whose router is away for 3 minutes, beside a second computer
+for _t in ("C1A", "C1B", "C1C", "C1D"):  # five each of the 20 late ports of C1, by name only (task T2345)
+    TESTS[_t] = functools.partial(t_cable_late, _t)
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
 
 

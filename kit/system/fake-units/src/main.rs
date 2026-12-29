@@ -6,10 +6,12 @@
 //! properties, `GetUnitByInvocationID`, and a unit's `Stop` and `Kill`, by the path of a start. As
 //! the real one, it says a change only to those who subscribed: what is of a service first, and then
 //! what is of any unit. It refuses who subscribes twice, and lists the units that are over first.
+//! A start asked of it (`StartTransientUnit`) is answered as begun, and it runs nothing: how the unit
+//! then is, is a step.
 //!
 //! Its standard input takes one line of JSON a step:
 //! - `{"unit":"app-org.example.A@1.service","active":"active","sub":"running","start":"<32 digits>","job":0,
-//!   "result":"success","code":0,"status":0}`: a unit is so now, and it says so; with `"caller":true` it
+//!   "result":"success","code":0,"status":0}` (also `since`, microseconds, and `pid`): a unit is so now, and it says so; with `"caller":true` it
 //!   is the unit of who asks, which the id of all zeros means;
 //! - `{"removed":"app-…"}`: the unit has gone, and it says so;
 //! - `{"forged":{…}}`: another connection than the manager's says a change, in the same words;
@@ -23,7 +25,8 @@
 //! - `{"leaves":true}`: it gives up its name; `{"leaves":false}` takes it again.
 //!
 //! It prints `fake-units: ready` once it holds the name, `fake-units: set` after each step, and each
-//! word it is told about a start: `{"called":"Stop","start":"…","with":["replace"]}`.
+//! word it is told about a start: `{"called":"Stop","start":"…","with":["replace"]}`. Of a start asked of
+//! it, the unit: `{"called":"StartTransientUnit","unit":"app-…"}`.
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 
@@ -42,6 +45,8 @@ const SERVICE: &str = "org.freedesktop.systemd1.Service";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 type Failure = Box<dyn std::error::Error>;
+/// Of a unit that is asked for.
+type Properties<'v> = Vec<(String, Value<'v>)>;
 type Row<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, &'a str, OwnedObjectPath, u32, &'a str, OwnedObjectPath);
 
 #[derive(Default)]
@@ -83,6 +88,7 @@ fn of_a_unit(step: &Json) -> HashMap<&'static str, Value<'_>> {
         ("SubState", Value::from(text(step, "sub"))),
         ("InvocationID", Value::from(id)),
         ("Job", Value::from((job, ObjectPath::try_from("/").expect("a path")))),
+        ("InactiveExitTimestamp", Value::from(step["since"].as_u64().unwrap_or_default())),
     ])
 }
 
@@ -91,6 +97,7 @@ fn of_a_service(step: &Json) -> HashMap<&'static str, Value<'_>> {
         ("Result", Value::from(step["result"].as_str().unwrap_or("success"))),
         ("ExecMainCode", Value::from(number(step, "code"))),
         ("ExecMainStatus", Value::from(number(step, "status"))),
+        ("MainPID", Value::from(number(step, "pid") as u32)),
     ])
 }
 
@@ -196,7 +203,10 @@ impl Units {
                 conn.reply(&header, &rows).await?;
             }
             "GetAll" => match self.all.iter().find(|(unit, _)| path_of(unit).as_str() == path) {
-                Some((_, step)) => conn.reply(&header, &of_a_unit(step)).await?,
+                Some((_, step)) => match call.body().deserialize::<String>()?.as_str() {
+                    SERVICE => conn.reply(&header, &of_a_service(step)).await?,
+                    _ => conn.reply(&header, &of_a_unit(step)).await?,
+                },
                 None => {
                     let (name, words) = refusal("DBus.Error.UnknownObject", "no such unit");
                     conn.reply_error(&header, name, &words).await?;
@@ -222,6 +232,17 @@ impl Units {
                     let (name, words) = refusal("systemd1.NoUnitForInvocationID", "no unit with that invocation id known");
                     conn.reply_error(&header, name, &words).await?;
                 }
+            }
+            "StartTransientUnit" => {
+                let unit = {
+                    let body = call.body();
+                    let (unit, _, _, _): (String, String, Properties<'_>, Vec<(String, Properties<'_>)>) = body.deserialize()?;
+                    unit
+                };
+                say(&json!({ "called": member, "unit": unit }).to_string());
+                let job = OwnedObjectPath::try_from(format!("{ROOT}/job/8"))?;
+                conn.reply(&header, &job).await?;
+                conn.emit_signal(None::<BusName>, ROOT, MANAGER, "JobRemoved", &(8u32, job, "", "done")).await?;
             }
             "Stop" | "Kill" => {
                 let start = self.all.values().map(|step| text(step, "start")).find(|start| !start.is_empty() && path_of_start(start).as_str() == path);

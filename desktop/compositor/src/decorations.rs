@@ -26,9 +26,10 @@
 //!   points) resize it (grips.rs), a double press on the bar zooms it, a
 //!   button shows its pressed piece while held and acts on a release
 //!   inside it. Close asks the app to close (on an app marked not
-//!   answering it is only logged: Force Quit is stage 5). Minimize waits
-//!   for the dock (D202): it is drawn disabled (its inactive piece, on an
-//!   active window too) and takes no press.
+//!   answering it is only logged: Force Quit is stage 5). Minimize sends
+//!   the window to the dock (minimize.rs); with none there it is drawn
+//!   disabled (its inactive piece, on an active window too) and takes no
+//!   press.
 
 use std::{cell::RefCell, time::Duration};
 
@@ -395,23 +396,27 @@ impl Comp {
     /// comes before them. Its drag region stays the compositor's, as a bar is.
     ///
     /// No window is hit beside the desktop's area (edge.rs), nor while the
-    /// screen's desktops move (row.rs).
+    /// screen's desktops move (row.rs), nor while the question about the paused
+    /// apps is over them all (paused.rs).
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
-        if self.edge_strip().is_some_and(|s| s.contains(pos)) || self.screens[self.screen_at(pos)].row.is_moving() {
+        if self.paused.question().is_some() || self.edge_strip().is_some_and(|s| s.contains(pos)) || self.screens[self.screen_at(pos)].row.is_moving() {
             return WinHit::Nothing;
         }
-        self.window_hit_among(pos, |w, loc, g| self.is_near(w, loc, g, pos))
+        self.window_hit_among(pos, |w, loc, g, pos| self.is_near(w, loc, g, pos))
     }
 
     /// The same, asking only the windows `is_asked` lets through (given its
-    /// place and its geometry's origin).
-    fn window_hit_among(&self, pos: Point<f64, Logical>, is_asked: impl Fn(&Window, Point<i32, Logical>, Point<i32, Logical>) -> bool) -> WinHit {
+    /// place, its geometry's origin and the point).
+    fn window_hit_among(&self, pos: Point<f64, Logical>, is_asked: impl Fn(&Window, Point<i32, Logical>, Point<i32, Logical>, Point<f64, Logical>) -> bool) -> WinHit {
         for w in self.windows_in_sight().rev() {
             let Some(loc) = self.space.element_location(w) else { continue };
             // Where the client's surface is: the true geometry origin, in
             // f64 (the clamp in shape::geometry is for our own sums only).
             let g = w.geometry().loc;
-            if !is_asked(w, loc, g) {
+            // The point as if it were drawn from its place alone (meet.rs).
+            let rest = self.space.rest_points(w);
+            let pos = pos - rest;
+            if !is_asked(w, loc, g, pos) {
                 continue;
             }
             // (A fullscreen window's smaller buffer is centered: mode.rs.)
@@ -425,13 +430,15 @@ impl Comp {
             // are no client's (D202), and its frame (bar, buttons, edges) is
             // hit before any of them (S6: a popup it left over the bar does
             // not take the close button's press).
-            let kept = || if !self.answering(w) { Some(Part::Stuck) } else { self.holder(w).map(|_| Part::Held) };
+            // One whose app is paused takes none either (paused.rs), as one that a dialog holds.
+            let is_paused = || w.toplevel().is_some_and(|t| crate::paused::is_paused(t.wl_surface()));
+            let kept = || if !self.answering(w) { Some(Part::Stuck) } else { (is_paused() || self.holder(w).is_some()).then_some(Part::Held) };
             let part = self.frame_part(w, pos);
             // A popup of the window is above everything of it.
             if let Some((s, p)) = w.surface_under(local, WindowSurfaceType::POPUP) {
                 return match kept() {
                     Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
-                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc),
+                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc + rest),
                 };
             }
             // The compositor's buttons are hit before the client's surface
@@ -453,7 +460,7 @@ impl Comp {
                 return match kept() {
                     Some(Part::Held) if self.in_drag_region(w, pos) => WinHit::Frame(w.clone(), Part::Bar),
                     Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
-                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc),
+                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc + rest),
                 };
             }
             if let Some(part) = part {
@@ -509,12 +516,12 @@ impl Comp {
         for y in (0..size.h).step_by(step) {
             for x in (0..size.w).step_by(step) {
                 let pos = Point::from((x as f64 + 0.5, y as f64 + 0.5));
-                let found = self.window_hit_among(pos, |w, loc, g| {
+                let found = self.window_hit_among(pos, |w, loc, g, pos| {
                     let near = self.is_near(w, loc, g, pos);
                     passed.set(passed.get() + usize::from(!near));
                     near
                 });
-                let all = self.window_hit_among(pos, |_, _, _| true);
+                let all = self.window_hit_among(pos, |_, _, _, _| true);
                 check.points += 1;
                 check.hits += usize::from(all != WinHit::Nothing);
                 if found != all {
@@ -562,8 +569,8 @@ impl Comp {
                     self.window_grab(w, button, time, 0);
                 }
             }
-            // Minimize is disabled (D202): its press does nothing.
-            Part::Button(MINIMIZE) => {}
+            // Switched off, as with no dock to go to (minimize.rs): its press does nothing.
+            Part::Button(MINIMIZE) if !self.can_minimize(w) => {}
             // The dialog that holds the window has come forward. Its app could
             // not ask about unsaved work under that dialog, and the dialog would
             // lose its window. The person can close the dialog. Nor does the
@@ -582,9 +589,7 @@ impl Comp {
     pub fn close_asked(&mut self, w: &Window) {
         self.ping_window(w);
         self.closed_by_person(w);
-        if let Some(tl) = w.toplevel() {
-            tl.send_close();
-        }
+        self.send_close(w);
     }
 
     /// A release while a frame's button is held: it acts if the pointer is
@@ -594,7 +599,7 @@ impl Comp {
         self.bar_held = None;
         self.schedule_redraw();
         let Some(w) = self.windows_in_sight().find(|w| win_id(w) == held.window).cloned() else { return true };
-        if self.frame_part(&w, pos) != Some(Part::Button(held.part)) {
+        if self.frame_part(&w, pos - self.space.rest_points(&w)) != Some(Part::Button(held.part)) {
             return true;
         }
         match held.part {
@@ -608,6 +613,7 @@ impl Comp {
                 tracing::info!("close: window {} is held by a dialog by now: not closed", held.window);
             }
             CLOSE => self.close_asked(&w),
+            MINIMIZE => self.minimize(&w),
             ZOOM => self.mode_zoom(&w),
             _ => {}
         }
@@ -677,20 +683,21 @@ impl Comp {
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         let bar = bar_rect(content);
         let id = win_id(w);
-        let pointer = self.seat.get_pointer().map(|p| p.current_location());
+        let pointer = self.seat.get_pointer().map(|p| p.current_location() - self.space.rest_points(w));
 
-        // In the window's own appearance (T812).
-        let appearance = crate::shape::appearance(w);
+        // In the window's own appearance (T812), read from its picture where its app does not say it (T1534).
+        self.top_shown(w);
+        let appearance = self.appearance(w);
         let mut pieces: Vec<BarPiece> = Vec::new();
         let state = u32::from(!active);
         // (Its outline is the frame's: frames.rs, `shadow_and_corners`.)
         frame.ground = (deco && bar.size.w > 0).then_some(Ground { bar, outline: None, is_dark: appearance == Appearance::Dark });
         for (i, light) in (0u32..).zip(lights).filter_map(|(i, r)| Some((i, r?))) {
             let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(around_light(light, PRESS_SIDE), p));
-            // Minimize waits for the dock (D202): drawn disabled, as an
+            // Minimize that cannot be now (minimize.rs) is drawn disabled, as an
             // inactive window's is, and it takes no press. Close is drawn
             // so when the client asked (T858); its press goes on as ever.
-            let look = if i == MINIMIZE || (i == CLOSE && self.is_close_disabled(w)) {
+            let look = if (i == MINIMIZE && !self.can_minimize(w)) || (i == CLOSE && self.is_close_disabled(w)) {
                 INACTIVE
             } else if held {
                 PRESSED

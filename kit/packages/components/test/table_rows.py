@@ -6,7 +6,8 @@ keyboard in test/app/tableRows.tsx.
   double press there is `onOpen`;
 - the arrow toward the end opens the selected row, toward the start closes it or goes to the parent;
   in an app written from right to left they turn round;
-- a row that closes over the selection takes it, at either level;
+- a row that closes over the selection takes it, at either level; closed by its chevron with the
+  pointer, the table keeps the keyboard and the arrows go on from that row;
 - a range goes over the rows of both levels, and typing finds no hidden row;
 - a row with nothing under it yet has a chevron; a disabled row's chevron does nothing;
 - a row is named by its cells, and says whether it is open, and an assistive client on Linux opens
@@ -29,7 +30,7 @@ from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed, modclick, wait_for  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from reading import bounds, node, out, walk  # noqa: E402
+from reading import bounds, focused, node, out, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "tableRows.mjs")
 
@@ -93,6 +94,14 @@ def keys(a):
     is_(a, "left-goes-up-and-closes", expanded="", selected="a")
 
 
+def goes_on(a, name, below):
+    """The table still has the keyboard, and the arrows start at the row that was closed."""
+    has = focused(a)
+    check(f"table-rows.{name}-keeps-the-keyboard", has == ["t"], has)
+    key("Down")
+    is_(a, f"the-arrows-go-on-from-{name}", selected=below)
+
+
 def closing(a):
     reset(a)
     press(a, "t-a-disclosure")
@@ -100,10 +109,12 @@ def closing(a):
     press(a, "t-a11")
     press(a, "t-a1-disclosure")
     is_(a, "a-closing-row-takes-the-selection", expanded="a", selected="a1")
+    goes_on(a, "a-closed-row", "a2")
     press(a, "t-a1-disclosure")
     press(a, "t-a11")
     press(a, "t-a-disclosure")
     is_(a, "the-outermost-takes-it", selected="a")
+    goes_on(a, "the-closed-outermost", "b")
 
 
 def across(a):

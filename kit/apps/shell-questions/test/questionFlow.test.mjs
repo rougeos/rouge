@@ -16,7 +16,7 @@ const question = (partial = {}) => ({
 function desktop() {
   // As the compositor starts: none is up.
   const d = { calls: [], said: [], logged: [], timers: new Set(), clock: 1000, feed: { mayShow: true, hidden: 0, up: undefined, isAsked: true }, isDeaf: false, judges: true };
-  let watched, heard;
+  let watched, heard, led;
   const ends = [];
   const call = (...what) => {
     d.calls.push(what);
@@ -30,6 +30,7 @@ function desktop() {
       close: (number) => call("close", number),
     },
     watchFeed: (on) => ((heard = on), { now: d.feed }),
+    watchKey: (on) => (led = on),
     say: (line) => {
       if (d.isDeaf) return false;
       d.said.push(line.question === "up" ? `up ${line.number} ${line.app} ${line.token}` : `${line.question} ${line.number}${line.saved ? " saved" : ""}`);
@@ -61,6 +62,7 @@ function desktop() {
     close: (input = pressed()) => d.raw.close(input),
   };
   d.asks = (next) => watched(next);
+  d.leads = (place) => led(place);
   d.hears = (part) => {
     d.feed = part === undefined ? undefined : { ...d.feed, ...part };
     heard(d.feed);
@@ -274,6 +276,42 @@ test("behind the lock there is no card, and after it the half second runs again"
   d.later();
   d.flow.answer();
   assert.equal(of(d, "answer").length, 1);
+});
+
+test("one that came by itself is said, one that loses the keyboard is not, and each is again as it comes back", () => {
+  const d = desktop();
+  const is = () => [d.flow.view().isAsked, d.flow.view().isSaid];
+  d.asks(question());
+  assert.deepEqual(is(), [true, false]);
+  d.hears({ isAsked: false });
+  assert.deepEqual(is(), [false, false]);
+  d.hears({ mayShow: false });
+  d.hears({ mayShow: true });
+  assert.deepEqual(is(), [false, true]);
+  // The next, at the person's own press, right after it.
+  d.hears({ isAsked: true });
+  assert.deepEqual(is(), [true, true]);
+  d.asks(question({ number: "2" }));
+  assert.deepEqual(is(), [true, false]);
+});
+
+test("the key that goes to what waits is counted while its question is seen, and anew for each showing", () => {
+  const d = desktop();
+  const reached = () => d.flow.view()?.reached;
+  d.leads("question");
+  d.asks(question());
+  assert.equal(reached(), 0);
+  d.leads("question");
+  d.leads("banner");
+  d.leads("nothing");
+  d.leads("question");
+  assert.equal(reached(), 2);
+  d.hears({ mayShow: false });
+  d.hears({ mayShow: true });
+  assert.equal(reached(), 0);
+  d.leads("question");
+  d.asks(question({ number: "2" }));
+  assert.deepEqual([d.flow.view().question.number, reached()], ["2", 0]);
 });
 
 test("a question that may not be seen is not told Shown, also when a card of before is said to be drawn", () => {

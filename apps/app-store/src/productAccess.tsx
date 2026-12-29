@@ -1,0 +1,259 @@
+import { useState, type FC } from "react";
+import { Button, Column, Icon, Row } from "@rouge-kit/components";
+import { chevronDown, chevronRight, shieldCheck } from "@rouge-kit/icons";
+import { languageTag, select, t, Tr, useLocale } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { appsServiceError, type AppPermission } from "@rouge-kit/system";
+import type { AppAccessController } from "./useAppAccess.ts";
+import type { StoreInventoryController } from "./useStoreInventory.ts";
+
+//
+// Props.
+//
+
+interface ProductAccessProps {
+  readonly page: StoreInventoryController["page"];
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  bg-fill-1
+  p-4
+  rounded-xl
+  corner-continuous
+  gap-4
+  items-start
+`;
+
+const Report = tiwi(Column)`
+  w-full
+  gap-2
+`;
+
+const Label = tiwi(Row)`
+  items-center
+  gap-2
+`;
+
+const Heading = tiwi.text`
+  text-[19px]
+  leading-6
+  text-primary
+  font-bold
+  whitespace-normal
+`;
+
+const Body = tiwi.text`
+  text-[14px]
+  leading-5
+  text-primary
+  whitespace-normal
+`;
+
+const Meta = tiwi.text`
+  text-[13px]
+  leading-[18px]
+  text-secondary
+  whitespace-normal
+`;
+
+//
+// Component.
+//
+
+// Names in a report come from the package. Keep each one on a single logical line.
+function field(value: string) {
+  return value.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, "\uFFFD");
+}
+
+function unavailable(report: AppAccessController["offered"] | AppAccessController["installed"], reason: string | undefined) {
+  switch (report?.kind) {
+    case "loading": return t`Checking permissions…`;
+    case "changed": return t`The app changed. Reload this page to check permissions.`;
+    case "unknown": return t`The system didn’t return a complete permission report.`;
+    case "failed": {
+      switch (appsServiceError(report.error)) {
+        case "Offline": return t`Connect to the internet to check permissions.`;
+        case "SourceDown": return t`A source didn’t respond. Try again later.`;
+        case "BadSignature": return t`The system couldn’t verify a source’s signature.`;
+      }
+      break;
+    }
+  }
+  switch (reason) {
+    case "not-given": return t`The source didn’t supply permission information.`;
+    case "not-readable": return t`The package’s permissions couldn’t be read.`;
+    case "too-many": return t`The package’s permission report is too large to show.`;
+    case "rules-not-readable": return t`The system’s permission rules couldn’t be read.`;
+    case "answers-not-readable": return t`Your permission choices couldn’t be read.`;
+    default: return t`Permission information is unavailable.`;
+  }
+}
+
+function permissionName({ kind, name }: AppPermission) {
+  if (kind === "share" && name === "network") {
+    return t`Network — Connect to the internet and local devices.`;
+  }
+  if (kind === "socket") {
+    switch (name) {
+      case "wayland": return t`Display — Show windows on your desktop.`;
+      case "pulseaudio": return t`Audio — Connect to the sound server.`;
+      case "session-bus": return t`Access the entire session bus`;
+      case "system-bus": return t`Access the entire system bus`;
+    }
+  }
+  if (kind === "device") {
+    switch (name) {
+      case "dri": return t`Graphics — Use graphics hardware to draw on screen.`;
+      case "all": return t`All devices`;
+    }
+  }
+  if (kind === "folder") {
+    switch (name) {
+      case "home": return t`Home folder`;
+      case "host": return t`Host files`;
+      case "xdg-pictures": return t`Pictures folder`;
+    }
+  }
+  const identifier = field(name);
+  return t`${select(kind, {
+    share: "Shared resource", socket: "Socket", device: "Device", feature: "Feature", folder: "Files",
+    session_name: "Session bus", system_name: "System bus", accessibility_name: "Accessibility bus",
+    policy: "Policy", usb: "USB device", other: "Unrecognized permission",
+  })} — ${identifier}`;
+}
+
+export const ProductAccess: FC<ProductAccessProps> = props => {
+  const { page } = props;
+  const { language } = useLocale();
+  const [isExpanded, setExpanded] = useState(false);
+  const alternatives = new Intl.ListFormat(languageTag(language), { type: "disjunction" });
+
+  function permission(what: AppPermission) {
+    const { kind } = what;
+    const name = field(what.name);
+    const level = what.level === undefined ? undefined : field(what.level);
+    const isBusName = kind === "session_name" || kind === "system_name" || kind === "accessibility_name";
+    const conditions = alternatives.format(what.onlyIf.map(condition => {
+      if (isExpanded) {
+        return field(condition);
+      }
+      switch (condition) {
+        case "has-wayland": return t.string`Wayland is available`;
+        case "!has-wayland": return t.string`Wayland is unavailable`;
+        default: return field(condition);
+      }
+    }));
+    return (
+      <>
+        <Body>{permissionName(what)}</Body>
+        {level !== undefined && (
+          <Meta>{kind === "folder" && level === "read" ? t`Read only`
+            : kind === "folder" && level === "write" ? t`Read and write`
+            : kind === "folder" && level === "create" ? t`Read, write and create`
+            : isBusName && level === "see" ? t`See the service`
+            : isBusName && level === "talk" ? t`Communicate with the service`
+            : isBusName && level === "own" ? t`Use the service’s name`
+            : t`Access level — ${level}`}</Meta>
+        )}
+        {what.onlyIf.length > 0 && <Meta><Tr>Only when {conditions}</Tr></Meta>}
+        {isExpanded && <Meta>{level === undefined ? t`${kind} · ${name}` : t`${kind} · ${name} · ${level}`}</Meta>}
+      </>
+    );
+  }
+
+  const reports = [
+    { isInstalled: false, report: page?.offered, isVisible: !!page?.offered || !page?.installed },
+    { isInstalled: true, report: page?.access, isVisible: !!page?.installed },
+  ];
+
+  return (
+    <Layout>
+      {reports.filter(copy => copy.isVisible).map(({ isInstalled, report }) => {
+        const app = report?.kind === "done" ? report.value : undefined;
+        const rights = app && ("access" in app ? app.access : app.permissions);
+        const grants = rights?.kind === "value" ? rights.value.gets : undefined;
+        const visible = isExpanded ? grants : app?.summaryGrants;
+        const installed = app && "access" in app ? app : undefined;
+        const pending = installed?.isFirstStart.kind === "value" && installed.isFirstStart.value &&
+          installed.asks.kind === "value" ? installed.asks.value : [];
+        const questions = pending.length > 0 && new Intl.ListFormat(languageTag(language)).format(pending.map(word => {
+          switch (word) {
+            case "notifications": return t.string`notifications`;
+            case "files": return t.string`files`;
+            case "camera": return t.string`camera`;
+            case "microphone": return t.string`microphone`;
+            case "location": return t.string`location`;
+            default: return field(word);
+          }
+        }));
+        const source = app && field(app.source);
+        const branch = app && field(app.branch);
+        const commit = app && field(app.commit);
+
+        return (
+          <Report key={isInstalled ? "installed" : "offered"}>
+            <Label>
+              <Icon icon={shieldCheck} size={19} className="text-primary" />
+              <Heading role="heading">{isInstalled ? t`Current Access` : t`Permission Requests`}</Heading>
+            </Label>
+            {app && (
+              <Meta>{isInstalled ? t`Installed from ${source} · ${branch}` : t`Package from ${source} · ${branch}`}</Meta>
+            )}
+            {isExpanded && app && <Meta><Tr>Build {commit}</Tr></Meta>}
+            {rights?.kind !== "value" ? (
+              <Body role="status">
+                {!page ? t`Checking permissions…`
+                  : !isInstalled && page.isLookDeferred ? t`Reload this page to check the package’s permissions online.`
+                  : !isInstalled && page.source?.isOn === false ? t`This source is turned off.`
+                  : unavailable(report, rights?.reason)}
+              </Body>
+            ) : (
+              <>
+                <Meta>{!rights.value.gets.length ? t`No access without asking. The app may request access as you use it.`
+                  : isInstalled ? t`This version has the following access without asking. It may ask for more as you use it.`
+                  : t`This version would have the following access without asking. It may ask for more as you use it.`}</Meta>
+                {app?.hasRequests === false && <Body><Tr>This package lists no permission requests for automatic access.</Tr></Body>}
+                {visible?.map(({ what, from, isAsked }, index) => (
+                  <Column key={index}>
+                    {permission(what)}
+                    {(!isAsked || from !== "app" || isExpanded) && (
+                      <Meta>{isAsked ? t`${select(from, {
+                        app: "Requested by the app", image: "System default · Includes requested access",
+                        account: "Account setting · Includes requested access", other: "Origin unknown · Includes requested access",
+                      })}` : t`Included without a request · ${select(from, {
+                        image: "System default", account: "Account setting", other: "Origin unknown",
+                      })}`}</Meta>
+                    )}
+                  </Column>
+                ))}
+                {grants && visible && grants.length > visible.length && <Meta><Tr>Shared appearance files · Read only</Tr></Meta>}
+                {rights.value.refused.map(({ what, part }, index) => (
+                  <Column key={index}>
+                    <Meta>{part.length ? t`Partially Allowed` : t`Request Refused`}</Meta>
+                    {permission(what)}
+                    {part.length > 0 && (
+                      <>
+                        <Meta><Tr>Only the following access is allowed</Tr></Meta>
+                        {part.map((item, key) => <Column key={key}>{permission(item)}</Column>)}
+                      </>
+                    )}
+                  </Column>
+                ))}
+              </>
+            )}
+            {questions && <Body><Tr>When you open the app, you’ll be asked about {questions}.</Tr></Body>}
+          </Report>
+        );
+      })}
+      {reports.some(copy => copy.isVisible && copy.report?.kind === "done") && (
+        <Button isBare icon={isExpanded ? chevronDown : chevronRight} onPress={() => setExpanded(!isExpanded)}>
+          {isExpanded ? t`Hide Permission Details` : t`Show Permission Details`}
+        </Button>
+      )}
+    </Layout>
+  );
+};

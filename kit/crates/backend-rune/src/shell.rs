@@ -37,7 +37,7 @@ static APP_ID: OnceLock<Option<String>> = OnceLock::new();
 
 /// The program's surfaces. Changed on the drawing thread only; the inspect interface and the
 /// thread that submits batches read it. Never held while the app is told something.
-static TABLE: Mutex<Table> = Mutex::new(Table { surfaces: Vec::new(), declared: Vec::new(), last_slot: OWN_WINDOW, shows: 0, is_ever_shown: false, used: Used { slot: None, node: None } });
+static TABLE: Mutex<Table> = Mutex::new(Table { surfaces: Vec::new(), declared: Vec::new(), last_slot: OWN_WINDOW, shows: 0, is_ever_shown: false });
 
 struct Table {
     /// In the order they were made.
@@ -49,7 +49,6 @@ struct Table {
     shows: u32,
     /// One of them has been shown: losing one later is no reason to end the program.
     is_ever_shown: bool,
-    used: Used,
 }
 
 struct Surface {
@@ -68,6 +67,9 @@ struct Surface {
     is_said_taller: bool,
     /// The display it names is not there: it is on the main one, or waits for it (`needs_display`).
     is_elsewhere: bool,
+    /// The Wayland surface that the display server was told is opaque, by its number.
+    #[cfg(target_os = "linux")]
+    told_opaque: Option<u64>,
 }
 
 struct Declared {
@@ -76,13 +78,6 @@ struct Declared {
     level: Level,
     /// Another before it has its name: it is not shown.
     is_second: bool,
-}
-
-/// What the person last used: the surface, by a press or by the keyboard it was given, or an
-/// element, which says its surface.
-struct Used {
-    slot: Option<Slot>,
-    node: Option<NodeId>,
 }
 
 impl Table {
@@ -213,31 +208,6 @@ pub(crate) fn is_at_bottom(slot: Slot) -> bool {
 /// Those of all the surfaces, as [`all`].
 pub(crate) fn slots() -> Vec<Slot> {
     table().surfaces.iter().map(|s| s.slot).collect()
-}
-
-/// Notes the element the person used, when an event says so: a press, a key or text it took.
-pub(crate) fn note_used(e: &Event) {
-    if let Event::Press { id, .. } | Event::DoublePress { id, .. } | Event::Row { id, .. } | Event::KeyDown { id, .. } | Event::Input { id, .. } | Event::Submit { id, .. } = e {
-        note_used_node(*id);
-    }
-}
-
-/// The person used an element.
-pub(crate) fn note_used_node(id: NodeId) {
-    table().used.node = Some(id);
-}
-
-/// The person used a surface: a press in it, or the keyboard it was given.
-pub(crate) fn note_used_surface(slot: Slot) {
-    table().used = Used { slot: Some(slot), node: None };
-}
-
-/// The overlay of the surface the person last used.
-pub(crate) fn last_used(h: &Host) -> Option<OverlayHandle<Host>> {
-    let table = table();
-    let by_node = table.used.node.and_then(|id| h.tree().root_of(id)).and_then(|root| table.of_node(root));
-    let by_slot = || table.surfaces.iter().find(|s| Some(s.slot) == table.used.slot);
-    by_node.or_else(by_slot).or_else(|| table.surfaces.iter().find(|s| s.is_requested())).map(|s| s.handle.clone())
 }
 
 /// Says why no shell surface can be had, on one line, and exits with status 69.
@@ -398,16 +368,17 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
         .on_frame_encoded(move |f: &rune::FrameEncoded| {
             crate::rows::frame_encoded(slot, f);
             crate::present::frame_ended(f);
+            crate::closing::frame_drawn();
         })
         .on_frame_drawn(move |rt: &rune::Runtime<Host>| {
             crate::caret::drawn(rt);
+            crate::view::keys_drawn(rt);
             crate::rows::frame_drawn(rt);
             crate::material::frame_drawn(slot);
-        })
-        .on_window_pointer(move |e: &rune::WindowPointerEvent| {
-            if e.kind() == rune::WindowPointerKind::Down {
-                note_used_surface(slot);
-            }
+            #[cfg(target_os = "linux")]
+            tell_opaque(slot);
+            #[cfg(target_os = "linux")]
+            crate::window_pictures::frame_drawn(slot);
         })
         .options(options)
         .keyboard_dispatch(crate::platform::INPUT_AT_ONCE.0)
@@ -422,6 +393,27 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
     // renderer has no call for it on an overlay, whose elements would fade in and out.
     spec.runtime.presence_opt_in = true;
     spec
+}
+
+/// After a drawn frame, when its Wayland surface is there: the display server is told whether the surface
+/// `slot` is opaque (`ShellSurface::opaque`), once for each Wayland surface that it has.
+#[cfg(target_os = "linux")]
+fn tell_opaque(slot: Slot) {
+    // (The renderer is asked with the table let go.)
+    let Some(overlay) = table().of_slot(slot).filter(|s| s.asked.opaque || s.told_opaque.is_some()).map(|s| s.handle.clone()) else { return };
+    let Some((display, surface, number)) = overlay.wayland_surface() else { return };
+    let is_opaque = {
+        let mut table = table();
+        let Some(s) = table.of_slot(slot) else { return };
+        let now = s.asked.opaque.then_some(number);
+        if std::mem::replace(&mut s.told_opaque, now) == now {
+            return;
+        }
+        now.is_some()
+    };
+    crate::opaque::tell(display, surface, is_opaque);
+    // (It goes with a commit.)
+    drawers::draw_anyway(slot);
 }
 
 /// Whether it takes the keyboard when it is pressed, which its overlay is made with.
@@ -514,6 +506,8 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
     let slot = h.slot;
     match a {
         Availability::Available => {
+            // As a window of the app is called: else a screen reader says the display server's name for it.
+            tx.set_title(crate::window::app_name());
             let (handle, wants_keys, is_first) = {
                 let mut table = table();
                 table.is_ever_shown = true;
@@ -636,6 +630,7 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
             let Some(s) = s else { continue };
             share.is_animated = batch.is_animated && share.is_changed;
             share.landing.push(batch.landing.clone());
+            share.lost.push(batch.lost.clone());
             if share.is_changed && share.closes.is_none() && s.is_requested() && let Some(p) = &batch.presenting {
                 share.presenting.push(p.clone());
                 is_shown_by_one = true;
@@ -663,7 +658,9 @@ struct Handed {
 
 impl Drop for Handed {
     fn drop(&mut self) {
-        emit(Event::Handed { ask: self.ask, handed: *self.left.get_mut() == 0 });
+        let handed = *self.left.get_mut() == 0;
+        trace_at(if handed { "every surface has given its picture" } else { "a surface went before it gave its picture" });
+        emit(Event::Handed { ask: self.ask, handed });
     }
 }
 
@@ -704,7 +701,7 @@ impl Table {
                 true
             });
         }
-        self.surfaces.push(Surface { slot, overlay, handle, node, asked, phase: Phase::Made, is_ever_shown: false, is_said_taller: false, is_elsewhere: false });
+        self.surfaces.push(Surface { slot, overlay, handle, node, asked, phase: Phase::Made, is_ever_shown: false, is_said_taller: false, is_elsewhere: false, #[cfg(target_os = "linux")] told_opaque: None });
         slot
     }
 

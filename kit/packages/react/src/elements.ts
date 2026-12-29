@@ -8,6 +8,7 @@ import type { Key, ReactNode, Ref } from "react";
 import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { Password } from "./password.ts";
+import type { RecoveryKey } from "./recoveryKey.ts";
 import type { HostNode } from "./reconciler.ts";
 import type { WindowProps } from "./window.tsx";
 
@@ -57,6 +58,11 @@ export interface BaseProps {
   "aria-label"?: HostText;
   /** The accessible description: a longer text that assistive technology offers after the name. */
   "aria-description"?: HostText;
+  /** Assistive technology presses nothing inside and moves the focus to nothing inside: what it asks
+   *  leaves all as it is, and this is said. For what only a key or a pointer may answer, as the
+   *  system's question. The `accessibleActions` inside are not offered; a link in a text is not
+   *  covered. Given from the element's first commit on. */
+  assistiveRefusal?: AssistiveRefusal;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
@@ -324,6 +330,14 @@ export interface ZoomEvent {
   wheel: boolean;
 }
 
+/** What is said where assistive technology is refused (`assistiveRefusal`). */
+export interface AssistiveRefusal {
+  /** While the window or the shell surface has the keyboard: which key does it. */
+  readonly withKeyboard: HostText;
+  /** While it has not, and its keys go elsewhere. */
+  readonly without: HostText;
+}
+
 /** An action of an element for assistive technology (`accessibleActions`). */
 export interface AccessibleAction {
   /** What it does, as it is read out: "Open". */
@@ -407,6 +421,9 @@ export interface InputProps extends BaseProps {
   defaultValue?: string;
   placeholder?: HostText;
   secure?: boolean;
+  /** A field with a `password` draws its letters in the place of dots, and keeps all else that keeps
+   *  them to itself: nothing is copied, told or spelled. On any other field it is refused. */
+  revealed?: boolean;
   /** The field asks for this password (`usePassword`), which the app never has: no `onChangeText`,
    *  and an `onSubmit` with an empty text. It is secure and of one line, whatever else it is given,
    *  and takes no `value`. One field for one password, and for good: it keeps the first one it is given, so
@@ -461,6 +478,37 @@ export interface FocusPlace {
   readonly visible: readonly [number, number, number, number];
 }
 
+/** What a zoomable area is zoomed to: all of its content in view, or points of the area for one of
+ *  the content's. */
+export type Zoom = "fit" | number;
+
+/** The `zoomable` prop of a scroll area (docs/protocol.md). Its content is laid out once, at `size`. */
+export interface Zoomable {
+  readonly size: readonly [width: number, height: number];
+  readonly zoom: Zoom;
+  readonly min: number;
+  readonly max: number;
+  readonly inset: number;
+  readonly starts: "center" | "top";
+  readonly place?: { readonly zoom: Zoom; readonly center: readonly [x: number, y: number] };
+}
+
+/** What a zoomable area shows, at rest. Places are the content's own points. */
+export interface ZoomShown {
+  readonly zoom: Zoom;
+  readonly scale: number;
+  readonly visible: readonly [x: number, y: number, width: number, height: number];
+  readonly center: readonly [x: number, y: number];
+}
+
+/** Where a zoomable area is going, or stands (`native.zoom`). */
+export interface ZoomTarget {
+  readonly zoom: Zoom;
+  readonly scale: number;
+  readonly fit: number;
+  readonly commands: number;
+}
+
 export interface ScrollProps extends BaseProps {
   /** Scrolls horizontally; with `vertical` too, both ways (alone, a scroll area scrolls vertically). */
   horizontal?: boolean;
@@ -471,6 +519,10 @@ export interface ScrollProps extends BaseProps {
    *  the fingers in any direction (`"free"`: a canvas, a map, a large image). A mouse wheel and
    *  the keyboard are the same either way. */
   panning?: "locked" | "free";
+  /** It zooms and pans what is in it: the library's `ZoomView`. */
+  zoomable?: Zoomable;
+  /** A `zoomable` area came to rest and shows something else than last told. */
+  onZoomSettled?: (shown: ZoomShown) => void;
   /** Where it shows from when it is built, before its first frame is drawn. Without it, one built
    *  under the `testID` another just had starts where that one was left (docs/lists.md). */
   initialScroll?: ScrollPlace;
@@ -501,8 +553,13 @@ export interface TListProps extends BaseProps {
   template: object;
   keyField?: string;
   countedField?: string;
+  /** The record fields by which rows are dragged into another order (TemplateList's `reorder`). */
+  reorder?: { readonly block: string; readonly group: string; readonly movable: string };
+  onReorder?: (key: string, before: string | null) => void;
   items: readonly unknown[];
   estimate: number;
+  itemWidth?: number;
+  keptKey?: string;
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
    *  or a row by key (centred). */
   initialScroll?: ScrollPlace;
@@ -511,7 +568,7 @@ export interface TListProps extends BaseProps {
   followEnd?: boolean;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
-  onRange?: (first: number, last: number) => void;
+  onRange?: (first: number, last: number, columns: number) => void;
   onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number; isActivating: boolean }, at?: { x: number; y: number }) => void;
 }
 
@@ -572,6 +629,9 @@ export interface ImageElementProps extends BaseProps {
 /** A text element. A text element inside another is a run of the same paragraph, not a box
  *  (docs/proposals/inline-text.md): it may carry text styles and handlers, and `slot`. */
 export interface TextProps extends BaseProps {
+  /** Draws this recovery key, which the app does not have, in the place of children (T1984). Use
+   *  `RecoveryKeyText`. */
+  recoveryKey?: RecoveryKey;
   /** The run's name for its place in a message: a translated arrangement of the paragraph gives
    *  this run its words by this name. */
   slot?: string;
@@ -583,7 +643,8 @@ export interface Intrinsics {
   shell_surface: ShellSurfaceElementProps;
   window: WindowElementProps;
   image: ImageElementProps;
-  view: BaseProps;
+  /** `slot`: which part of its list a child of a <tlist> is (TemplateList's lift). */
+  view: BaseProps & { slot?: string };
   text: TextProps;
   input: InputProps;
   scroll: ScrollProps;

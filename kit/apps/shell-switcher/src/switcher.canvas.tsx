@@ -1,12 +1,10 @@
-// The row of apps on the canvas (T2208), over the made-up apps of the approved round. The row as it
-// ships; the compositor's part is not here. Nothing on the canvas reads an icon's file, so each app's
-// icon is drawn in code: a tile of its own color with a disc.
-import { useMemo, type FC } from "react";
+// The row of apps on the canvas (T2208), over the apps of the approved round with our approved icons.
+// The row as it ships; the compositor's part is not here.
+import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { useAppIcon } from "@rouge-kit/components";
-import { decodedImage, fake, Fakes, type DecodedImage } from "@rouge-kit/react";
+import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
+import { Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { AppIconFile } from "@rouge-kit/system";
 import { WallpaperField } from "../../prototypes/materials/wallpaperField.tsx";
 import { WALLPAPERS } from "../../prototypes/materials/wallpaper-tint.ts";
 import { SwitcherRow } from "./switcherRow.tsx";
@@ -18,37 +16,16 @@ import type { SwitchItem } from "./switchItems.ts";
 
 const GROUP = "Desktop/Switching apps";
 const WIDTH = 1280, HEIGHT = 340, DESKTOP_HEIGHT = 800;
-const SIDE = 174;
+/** The apps of the round. */
+const APPS = ["Messages", "Files", "Notes", "Mail", "Calendar", "Browser", "Photos", "Music", "Videos", "Terminal", "Settings", "Software", "Passwords", "Agents"];
 
-/** The apps of the round that have an icon, each with its color. */
-const COLORS: Record<string, readonly [number, number, number]> = {
-  Messages: [47, 160, 90], Files: [47, 111, 224], Notes: [224, 170, 40], Mail: [30, 140, 230], Calendar: [200, 69, 60], Browser: [20, 128, 143], Photos: [190, 90, 170],
-  Music: [220, 60, 110], Videos: [122, 82, 199], Terminal: [50, 55, 65], Settings: [110, 118, 130], Software: [60, 90, 200], Passwords: [90, 100, 115], Agents: [230, 110, 50],
-};
+/** The approved icon of an app where it has another name. */
+const ICONS: Readonly<Record<string, ApprovedApp>> = { Software: "Store" };
 
-/** A disc on a tile of the drawn icons' shape and margin. */
-function picture(name: string): DecodedImage {
-  const rgba = new Uint8Array(SIDE * SIDE * 4);
-  for (let at = 0; at < SIDE * SIDE; at++) {
-    const [x, y] = [(at % SIDE + 0.5) / SIDE - 0.5, (Math.floor(at / SIDE) + 0.5) / SIDE - 0.5];
-    // How far out of the tile, as a part of the side: the edge fades over one pixel.
-    const corner = Math.hypot(Math.max(Math.abs(x) - 0.215, 0), Math.max(Math.abs(y) - 0.215, 0)) - 0.19;
-    rgba.set(Math.hypot(x, y) < 0.18 ? [255, 250, 240] : COLORS[name]!, at * 4);
-    rgba[at * 4 + 3] = 255 * Math.min(Math.max(0.5 - corner * SIDE, 0), 1);
-  }
-  const made = decodedImage({ width: SIDE, height: SIDE, rgba });
-  if (made.kind !== "decoded") {
-    throw new Error(`the icon's pixels are refused: ${made.kind}`);
-  }
-  return made.image;
-}
+/** A name that is not of the round is an app with no icon. */
+const app = (name: string): SwitchItem => ({ key: name, name, icon: APPS.includes(name) ? approvedIconFile(ICONS[name] ?? name as ApprovedApp) : undefined, isStuck: false, isAsking: false });
 
-/** Never opened: the entries stand in for the reading of it. */
-const file = (name: string): AppIconFile => ({ folder: "/usr/share/icons", file: name, stamp: "1" });
-
-const app = (name: string): SwitchItem => ({ key: name, name, icon: name in COLORS ? file(name) : undefined, isStuck: false, isAsking: false });
-
-const ALL: readonly SwitchItem[] = Object.keys(COLORS).map(app);
+const ALL: readonly SwitchItem[] = APPS.map(app);
 const FIVE = ALL.slice(0, 5);
 
 /** An app with no icon beside ones with: one of each does not answer, one of each asks. */
@@ -125,11 +102,10 @@ const Middle = tiwi.view`
 
 const Shown: FC<ShownProps> = props => {
   const { items, selected, hasDesktop } = props;
-  const pictures = useMemo(() => new Map(Object.keys(COLORS).map(name => [name, picture(name)])), []);
   const height = hasDesktop ? DESKTOP_HEIGHT : HEIGHT;
 
   return (
-    <Fakes fakes={[fake(useAppIcon, icon => ({ image: icon && pictures.get(icon.file) }))]}>
+    <Fakes fakes={approvedIconFakes()}>
       <Screen role="none" style={{ w: WIDTH, h: height }}>
         {hasDesktop ? (
           <>

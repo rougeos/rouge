@@ -164,6 +164,16 @@ done
 flatpak build-update-repo "${sign[@]}" "$repo" > /dev/null
 chmod -R a+rX "$repo"
 """
+# A source of its own with nothing but a runtime, served beside the test's.
+ELSEWHERE = r"""
+key=$1/gnupg runtime=$2 repo=$1/repo/elsewhere dir=$3
+sign=(--gpg-sign="$(gpg --homedir "$key" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$key")
+mkdir -p "$dir/files/share"; echo here > "$dir/files/share/here"
+printf '[Runtime]\nname=%s\n' "$runtime" > "$dir/metadata"
+flatpak build-export --runtime --files=files "${sign[@]}" "$repo" "$dir" 1 > /dev/null
+flatpak build-update-repo "${sign[@]}" "$repo" > /dev/null
+chmod -R a+rX "$repo"
+"""
 
 
 def settings_of_a_first_install(s, note, publish, do, install, apps, guard, starts, work):
@@ -217,7 +227,7 @@ def settings_of_a_first_install(s, note, publish, do, install, apps, guard, star
 def changes(s, note, evidence, source, repo, work, port):
     user, home = s.user, f"/home/{s.user}"
     flat, run = f"{home}/config/flatpak", f"/run/user/{s.uid}"
-    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS), ("marks", MARKS), ("layout", LAYOUT)):
+    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS), ("marks", MARKS), ("layout", LAYOUT), ("elsewhere", ELSEWHERE)):
         with open(f"{work}/{name}", "w") as f:
             f.write(text)
 
@@ -489,10 +499,32 @@ def changes(s, note, evidence, source, repo, work, port):
     end, took = follow(job), round(time.time() - begun, 1)
     note("a job says which other source it waits for, and can be cancelled", made[0] == 0 and [(r["job"], r["step"], r.get("waits_for")) for r in rows] == [(job, "preparing", "flathub")]
          and end["row"].get("step") == "cancelled" and "waits_for" not in end["row"] and took < 10, (made, job, rows, end, took))
-    flathub("127.0.0.1 dl.flathub.org")
+
+    # Flathub still says nothing, and a source that comes after it in the
+    # order has the runtime: that one is asked after a few seconds (T1987).
+    later = f"{source}-later"
+
+    def elsewhere(runtime):
+        return fg.sh(["bash", "-euo", "pipefail", f"{work}/elsewhere", repo, runtime, f"{work}/jobs/{runtime}"])
+
+    # It is added before it has the runtime: a source that the account saw to
+    # have it is asked first, and flathub would not be waited for at all.
+    made_before = elsewhere("org.rouge.Test.Other")
+    fg.sh(f"cp {work}/remotes/{source}.flatpakrepo {work}/remotes/{later}.flatpakrepo")
+    added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={repo}/key.gpg {later} http://127.0.0.1:{port}/elsewhere")
+    there = elsewhere("org.rouge.Test.Nowhere")
+    begun = time.time()
+    end = do("Install", lost)
+    took, here = round(time.time() - begun, 1), fg.as_user(user, "flatpak list --user --columns=application,origin")[1].split("\n")
+    note("a silent source is passed over for a later one that has the runtime", made_before[0] == 0 and added[0] == 0 and there[0] == 0 and is_done(end) and 4 < took < 30
+         and f"org.rouge.Test.Nowhere\t{later}" in here and f"{LOST}\t{source}" in here, (made_before, added, there, took, end, here))
+    do("Remove", {"id": LOST, "installations": guard(apps().get(LOST, {}))})
+    fg.as_user(user, f"flatpak remote-delete --user --force {later}")
+    fg.sh(f"rm {work}/remotes/{later}.flatpakrepo")
+    flathub("127.0.0.1 dl.flathub.org dl.flatport.org")
     fg.sh("ip link delete as-nowhere")
     begun, end = time.time(), do("Install", lost)
-    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end)
+    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end, needs_route=True)
 
     # A language is added: no new build, and yet something to fetch.
     def spoken():

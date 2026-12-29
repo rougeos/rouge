@@ -2,14 +2,18 @@
 integrity.py, which lists its files."""
 import contextlib
 import json
+import lzma
 import os
 import re
+import shlex
 import shutil
 import tempfile
+import threading
 import time
 import traceback
 
 from integrity_lib import *  # noqa: E402,F401,F403
+from integrity_play import cover_parts, press_key  # noqa: E402
 import vmtest  # noqa: E402
 import person_times  # noqa: E402
 
@@ -145,8 +149,8 @@ def t_setup():
                "print('answered', s.recv(100))")
         for who in ("rouge-setup", "rouge-greeter"):
             out = says(v, f'setpriv --reuid=$(id -u {who}) --regid=$(id -g {who}) --clear-groups python3 -I -c "{ask}" 2>&1 | tail -1')
-            checks[f"the lock screen's check closes on {who} with no word"] = \
-                out == "answered b''" and v.run("test -S /run/rouge/accounts-check")[0] == 0
+            checks[f"the lock screen's check is not open to {who}"] = \
+                out == "PermissionError: [Errno 13] Permission denied" and v.run("test -S /run/rouge/accounts-check")[0] == 0
             ev.append(f"--- the check asked by {who}: {out}")
         limits = says(v, f"grep 'Max core file size' /proc/{program}/limits")
         env = says(v, f"tr '\\0' '\\n' < /proc/{program}/environ | cut -d= -f1")
@@ -661,7 +665,7 @@ def t_own_language():
             "has four Han characters draws its list the same as with that one language alone, and not the same for the two")
     here = os.path.dirname(os.path.abspath(__file__))
     got, ev = {}, []
-    # The TEST image has a sign-in screen where this credential asks for it.
+    # With the sign-in screen (os/tools/vmtest.py).
     v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-smbios",
                                               "type=11,value=io.systemd.credential:rouge.test.greeter=1"])
     try:
@@ -703,6 +707,23 @@ def comp_log(uid):
     return f"journalctl -b -t rouge-compositor _UID={uid}"
 
 
+# The one line at the bound that G3 writes down and does not judge (T2434).
+DOCK_LATE = re.compile(r"session: READY=1 at the bound \(\d+ ms\); not waited for: shell process `shell` "
+                       r"\(it reserves space, and no exclusive zone yet of `com\.rougeos\.Shell\.dock`\)\s*$")
+
+
+def ready_said(said):
+    """What the compositor's lines on READY=1 say: "in" (the shell was in),
+    "dock late" (at the bound, and all that was missing is the dock's space)
+    or "late" (anything else, and where nothing is said)."""
+    bound = [line for line in said.splitlines() if "at the bound" in line]
+    if "READY=1 sent" not in said:
+        return "late"
+    if not bound and "(the bound)" not in said:
+        return "in"
+    return "dock late" if len(bound) == said.count("(the bound)") and all(DOCK_LATE.search(b) for b in bound) else "late"
+
+
 def game_mode_step(v, step, user, checks, ev):
     """One step of game-mode-guest.py (G31), in t_session's machine."""
     _, o = v.run(f"python3 -I /run/g3/game-mode-guest.py {step} {user} 2>&1 | tail -1", timeout=600)
@@ -713,6 +734,23 @@ def game_mode_step(v, step, user, checks, ev):
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
         checks[f"{step}: a result from the guest"] = False
         ev.append(f"--- {step}: no result from the guest:\n{o[-3000:]}")
+
+
+def g24_output_choice(v, mgr, checks, ev):
+    """G24's last two rows: os/tests/sound-choice-guest.py, as the person, with the made-up sound card."""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-choice-guest.py"),
+              "/run/g3/sound-choice-guest.py")
+    _, o = v.run(f"{mgr} python3 -I /run/g3/sound-choice-guest.py /usr/libexec/rouge-test/sound/card 2>&1 | tail -1",
+                 timeout=120)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        named = r["checks"].pop("the sound card's output has a name people know") is True
+        ok = len(r["checks"]) == 5 and all(x is True for x in r["checks"].values())
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        named, ok, r = False, False, o[-3000:]
+    checks["the sound card's output has a name people know"] = named
+    checks["a connected screen is taken before a digital output, and the person's choice wins"] = ok
+    ev.append(f"--- which output is taken\n{json.dumps(r)[:3000]}")
 
 
 def g32_portal_connections(v, user, checks, ev):
@@ -727,6 +765,45 @@ def g32_portal_connections(v, user, checks, ev):
         ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:6000])
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g36_menu_reach(v, user, checks, ev):
+    """G36: os/tests/menu-reach-guest.py, in G3's machine after G32."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "menu-reach-guest.py"),
+              "/run/g3/menu-reach-guest.py")
+    _, o = v.run(f"python3 -I /run/g3/menu-reach-guest.py {user} 2>&1 | tail -1", timeout=900)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:8000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g39_microphone(v, user, checks, ev):
+    """G39: os/tests/microphone-guest.py, in G3's machine after G36."""
+    for name in ("microphone-guest.py", "microphone-orders.lua"):
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), name), f"/run/g3/{name}")
+    _, o = v.run(f"python3 -I /run/g3/microphone-guest.py {user} 2>&1 | tail -1", timeout=400)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(json.dumps(r["seen"])[:12000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+# G24's recording. The app has only what its small test runtime brings
+# (flatpak-repo.sh): the recording comes out of the sandbox through the pipe,
+# and the machine's python3 counts it. pacat says "write() failed: Broken pipe"
+# once head has its bytes and closes the pipe: that is how it ends.
+# The app records for some seconds, and while it does: what it is linked to is
+# written down (sound-graph.py), and a program outside the sandbox records the
+# same source. Where that one hears nothing, the test's own source is silent.
+G24_RECORD = "pacat --record --raw --device=g24-null | head -c 960000"
+G24_OUTSIDE = "pacat --record --raw --device=g24-null | head -c 192000"
+G24_COUNT = r'import sys; d = sys.stdin.buffer.read(); print("recorded=%d\nsound=%d" % (len(d), len(d) - d.count(0)))'
 
 
 def t_session():
@@ -761,7 +838,9 @@ def t_session():
             "XDG_SESSION_ID naming that session (the manager's too), holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. Ours says that READY=1 was sent, and not at the bound of 2 s: the shell's pieces "
-            "that show something were in (rouge-power says `shows = no`, T1505). The menu bar's piece (/usr/share/rouge/shell.d/"
+            "that show something were in (rouge-power says `shows = no`, T1505). Until T2434 is done, a start at the bound where the "
+            "dock's space alone was missing is written down as RECORDED in the evidence and in the check's name: that is no pass of it, "
+            "and with the menu bar or anything else missing too it fails. The menu bar's piece (/usr/share/rouge/shell.d/"
             "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
@@ -807,7 +886,7 @@ def t_session():
              "to clients across a restart. (h) The menu bar, a piece of the shell and ours' child, is one process "
              "before the kill and one again after it, a new one, the new compositor's child. In a new session, the "
              "third death within "
-             "120 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
+             "180 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
              "display session for the user, the screen on virtual terminal 1, no Wayland socket, no menu bar process "
              "and nothing in any session's cgroup of the user, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
@@ -841,7 +920,9 @@ except (ValueError, KeyError, TypeError):
     bar_cmd = f"kit-react.mjs start --app {bar_app} "
     qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
     d = overlay("G3")
+    # And a sound card with a line out, which plays to nowhere: its output's name is G24's (T2477).
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+                                "-audiodev", "none,id=g24", "-device", "intel-hda", "-device", "hda-output,audiodev=g24",
                                 "-qmp", f"unix:{qsock},server=on,wait=off"])
     title32 = "What the portal's front end set for a connection that it made for an app stands"
     crit32 = ("os/tests/portal-connection-guest.py, as root beside the person's sound servers (task T2057). WirePlumber runs "
@@ -852,11 +933,55 @@ except (ValueError, KeyError, TypeError):
               "person's yes to the cameras for this app gives the camera to the second connection and nothing to the first; "
               "their no takes it back. Then the sound servers run as the image has them")
     ev32, checks32 = [], {}
+    title36 = "Only the desktop reaches an app's menu"
+    crit36 = ("os/tests/menu-reach-guest.py, as root beside the person's session (task T2367). A sandboxed app answers "
+              "on a connection under its own name and on one with no name, and sends the menu's change signal. The "
+              "desktop, played by the person's own program, reads and presses the menu on both, hears the signal, gets "
+              "from the bus a handle of the peer's process (ProcessFD), and reads through that process the app's id and "
+              "instance id. Another sandboxed app reads and presses nothing: not by the name, not by the connection's "
+              "number, not by trying every number; neither connection is listed to it and no signal reaches it, also "
+              "when it is started asking for the whole bus. With a ceiling of the test's own, which opens the boundary, "
+              "the same calls are answered, so the refusals are the boundary's. No app takes the name under which menus "
+              "are registered, one whose id that name begins with included; an app that asks to own it registers "
+              "with the desktop that holds it and cannot take its place")
+    ev36, checks36 = [], {}
+    title39 = "An app gets nothing from the microphone until the person said yes to that app"
+    crit39 = ("os/tests/microphone-guest.py, as root beside the person's sound servers (task T2299, os/files/microphone). The "
+              "microphone is made up and plays a tone, and what is judged is what was recorded. The image's ceiling has an ask "
+              "line: without one the desktop's dialog does not listen, and nobody would be asked. Two Flatpak apps with the "
+              "sound permission; the person's answers are given to rouge-permissions as the desktop gives them, and to "
+              "rouge-answers as Settings does. Without an answer an app sees one microphone and hears silence, and the question "
+              "about the microphone alone comes with the app's own reason; three looks of a tenth of a second are told each and "
+              "ask nothing. With the yes the same recording has the tone, also one that asks not to be moved, the app sees the "
+              "real microphone alone, and the other app still has none. After a no an app gets no sound and sees no source, is not asked "
+              "about again, and plays. What the computer plays is silence for an app after a yes, after a no and without an "
+              "answer, and asking for it asks the person nothing. Where the computer has no microphone the question comes too. "
+              "When the session manager starts again, a program outside and an app with a yes have the tone again, and one with "
+              "a no does not. While rouge-answers does not come up, an app with a yes, pacat outside a sandbox and playing go "
+              "on. Then a change is announced that it does not say: the rule calls it, the last tone comes within 3 s, and "
+              "playing and pacat outside go on; once it is said the tone is back. A no in Settings ends the sound within 1 s "
+              "(what it was is written down), also of a recording that asks not to be moved, is told as refused for ten seconds, "
+              "and a yes there gives the tone. A connection that was shown the silent microphone keeps it with the yes, loses it "
+              "with a no, and a new one does not see it. pacat and pw-record (which the desktop uses) outside a sandbox hear the "
+              "tone. With one device that both plays and records, apps play with every answer and record with a yes, and a link "
+              "made by hand from it to an app without one is taken down. The rule itself and its plugin hold with made-up events "
+              "too (microphone-orders.lua). With both services masked and the folder of the changes away the sound servers "
+              "start, an app plays and hears nothing, and pacat outside hears the tone; when they are back the yes counts. The "
+              "rule and its plugin wrote no fault, and warned of what was away. Then the rule is covered in the same machine, "
+              "and both apps, one without an answer and one with a no, must hear the tone: else this test shows nothing. The "
+              "sound servers run as the image has them again.")
+    ev39, checks39 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
-              "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
+              "a silent stream plays; a yes to the microphone given before the app's first start is gone after it; with "
+              "the person's yes given then, and still kept, a recording gets the sound that the test feeds into a "
+              "source of its own (without the yes it would be silence, T2299); there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
-              "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it.")
+              "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it. "
+              "The output of the machine's sound card (QEMU's, a line out) reads as its kind, not as its chip (T2477). "
+              "Then, with a made-up card that has a digital output and one that has a screen (T2477): alone the digital "
+              "one is taken, a connected screen comes before it, also after it was unplugged and plugged in again, and "
+              "the person's choice of the digital one wins")
     ev, checks = [], {}
     ev5, rchecks = [], {}
     ev24, checks24 = [], {}
@@ -959,6 +1084,8 @@ except (ValueError, KeyError, TypeError):
         rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {user}", lines=3)
         rc3, _ = v.run(f"mountpoint -q /home/{user}")
         checks["created and signed in"] = rc1 == 0 and rc2 == 0 and rc3 == 0
+        # A group of the person's beside their own, for the session to keep.
+        v.run(f"echo 'g3-other:x:4242:{user}' >> /etc/group", check=True)
         ev.append(f"--- create (rc {rc1})\n{out1}\n--- sign-in (rc {rc2})\n{out2}")
         _, ids = v.run(f"id -u {user}; id -g {user}")
         uid, gid = ids.split()[:2]
@@ -1060,6 +1187,34 @@ except (ValueError, KeyError, TypeError):
             and f.get("manager_session") == sid)
         checks["ours on the session's seat"] = (f.get("comp_session") == sid and int(f.get("comp_drm") or 0) >= 1
                                                 and int(f.get("comp_input") or 0) >= 1 and f.get("seatd") != "active")
+        # The password check's socket is opened to our own sessions alone: the
+        # compositor holds its group and is answered; a program of the person's
+        # in their service manager cannot connect.
+        sock = "/run/rouge/accounts-check"
+        connect = f"import socket; socket.socket(socket.AF_UNIX).connect('{sock}'); print('connected')"
+        _, _, c = facts(
+            f"g=$(getent group rouge-lock | cut -d: -f3); pid={f.get('comp_pid') or 0}; echo socket=$(stat -c %a:%U:%G {sock}); "
+            f"echo held=$([ -n \"$g\" ] && grep '^Groups:' /proc/$pid/status | grep -cw \"$g\"); "
+            # The person's own groups, one of them the test's: kept beside it.
+            f"echo own=$(id -G {user}); "
+            f"echo missing=$(for i in $(id -G {user}); do grep -E '^(Gid|Groups):' /proc/$pid/status | grep -qw $i || echo $i; done); "
+            f"echo answered=$(journalctl -b _PID=$pid -o cat --no-pager | grep -c 'the password can be checked'); "
+            f"echo theirs=$({mgr} systemd-run --user --pipe --wait --collect -q python3 -I -c \"{connect}\" 2>&1 | tail -n 1)")
+        checks["the password check's socket is opened to our own sessions alone"] = (
+            c.get("socket") == "660:root:rouge-lock" and c.get("held") == "1" and int(c.get("answered") or 0) >= 1
+            and c.get("theirs") == "PermissionError: [Errno 13] Permission denied")
+        checks["the compositor keeps the person's own groups"] = "4242" in c.get("own", "").split() and c.get("missing") == ""
+        ev.append(f"--- the password check's socket\n{c.out}")
+        # A service that was killed and came back answers the same compositor,
+        # on a new connection.
+        _, _, c = facts(
+            f"pid={f.get('comp_pid') or 0}; n() {{ journalctl -b _PID=$pid -o cat --no-pager | grep -c 'the password can be checked'; }}; "
+            f"echo before=$(n); systemctl kill --signal=KILL rouge-accounts.service; echo killed=$?; "
+            f"for i in $(seq 90); do [ $(n) -gt 1 ] && break; sleep 1; done; echo after=$(n); "
+            f"echo service=$(systemctl is-active rouge-accounts.service)", timeout=180)
+        checks["the compositor is answered again after the account service was killed"] = (
+            c.get("killed") == "0" and c.get("service") == "active" and int(c.get("after") or 0) > int(c.get("before") or 0) >= 1)
+        ev.append(f"--- after the account service was killed\n{c.out}")
         checks["session target and socket"] = (f.get("target") == "active" and f.get("compositor") == "active"
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
@@ -1138,6 +1293,44 @@ except (ValueError, KeyError, TypeError):
                       f"sleep 1 && {mgr} pactl list short sources", timeout=60)
         checks24["the null source is there"] = rc == 0 and "g24-null" in o
         ev24.append(f"--- the sources (rc {rc})\n{o}")
+        # Something to hear in one of that source's two channels (no byte of
+        # it is zero, so about half of what is recorded is not), and the
+        # person's yes to the app, as Settings gives it: without the yes the app
+        # would get as many bytes, all of them silence (T2299, os/files/microphone).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "microphone-guest.py"), "/run/g3/microphone-guest.py")
+        v.run("yes | head -c 6000000 > /run/g3/g24.raw; chmod 644 /run/g3/g24.raw", timeout=60)
+        rc, o = rcrun(f"{mgr} systemd-run --user --collect -q -u g24-sound pw-play --raw --format=s16 --rate=48000 "
+                      "--channels=1 --target=0 -P '{ node.name=g24-sound }' /run/g3/g24.raw && sleep 1 && "
+                      f"{mgr} pw-link g24-sound:output_MONO g24-null:input_FL", timeout=60)
+        ev24.append(f"--- the sound into the source (rc {rc})\n{o}")
+
+        def answers24(method, **parameters):
+            _, out = v.run(f"{U} python3 -I /run/g3/microphone-guest.py call /run/rouge-answers/answers "
+                           f"com.rougeos.Answers.{method} {shlex.quote(json.dumps(parameters))} 2>&1 | tail -1", timeout=60)
+            ev24.append(f"--- {method}: {out.strip()[-600:]}")
+            try:
+                reply = json.loads(out.strip().splitlines()[-1])[1]
+                return None if "error" in reply else reply["parameters"]
+            except (ValueError, IndexError, KeyError, TypeError):
+                return None
+
+        def yes24():
+            revision = (answers24("Read") or {}).get("revision")
+            return answers24("Save", app="org.rouge.Test.Sound", origin="settings",
+                             answers=[{"word": "microphone", "yes": True}], revision=revision) is not None
+
+        def kept24():
+            """What Read says is kept for the app and the microphone."""
+            apps = (answers24("Read", app="org.rouge.Test.Sound") or {}).get("apps") or [{}]
+            return next((w.get("state") for w in apps[0].get("words", []) if w.get("word") == "microphone"), None)
+
+        # An app's first start drops what was said about it before
+        # (os/services/answers/README.md, "The dialog at a start": "Another
+        # install than the one kept is another app, and so is the first one:
+        # what was said before is dropped in the same save."). A yes given
+        # before it is tried here; the test's own is given after it, when a
+        # person can give one in Settings. The next step is that first start.
+        is_early = yes24()
         # The machine has a beeper and the kernel a driver that makes a sound
         # card of it (T1828).
         _, o = v.run("ls -d /sys/devices/platform/pcspkr; grep -c '/snd-pcsp' /usr/lib/modules/$(uname -r)/modules.dep; "
@@ -1150,9 +1343,31 @@ except (ValueError, KeyError, TypeError):
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
         got = dict(l.split("=", 1) for l in o.splitlines() if "=" in l and not l.startswith("rc="))
         ev24.append(f"--- inside the app (rc {rc})\n{o}")
+        checks24["a yes given before the app's first start does not count"] = is_early and kept24() == "unanswered"
+        is_yes = yes24()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-graph.py"), "/run/g3/sound-graph.py")
+        checks24["the person's yes is kept right before the recording"] = is_yes and kept24() == "yes"
+        rc, o = rcrun(f"timeout 60 {U} flatpak run --command=bash org.rouge.Test.Sound -c '{G24_RECORD}' "
+                      f"| python3 -I -c '{G24_COUNT}' > /run/g3/g24.app & sleep 3; "
+                      f"{mgr} pw-dump -r /run/user/{uid}/pipewire-0-manager | python3 -I /run/g3/sound-graph.py; "
+                      f"timeout 20 {U} sh -c '{G24_OUTSIDE}' | python3 -I -c '{G24_COUNT}' | sed s/^/outside-/; "
+                      "wait; cat /run/g3/g24.app", timeout=120, lines=30)
+        got |= dict(l.split("=", 1) for l in o.splitlines() if l.startswith(("recorded=", "sound=", "outside-sound=")))
+        ev24.append(f"--- the app's recording, what hears what, and the same source outside (rc {rc})\n{o}")
+        _, o = v.run(f"journalctl _UID={uid} -b -o short-monotonic --no-pager -t wireplumber "
+                     "| grep -aE 'rouge-microphone|rouge-local-call|CRITICAL|traceback' | tail -12 | cut -c1-300", timeout=60)
+        ev24.append(f"--- what the microphone's rule said\n{o}")
         checks24["the server answers the app"] = got.get("info") == "0"
         checks24["the app plays"] = got.get("play") == "0"
-        checks24["the app records"] = got.get("recorded", "").strip() == "19200"
+        heard, outside = (got.get(k, "").strip() for k in ("sound", "outside-sound"))
+        if outside.isdigit() and int(outside) > 48000:
+            checks24["with the person's yes the app records the source's sound"] = (
+                is_yes and got.get("recorded", "").strip() == "960000" and heard.isdigit() and int(heard) > 240000)
+        else:
+            checks24["the test's source is silent: nothing is said of the app's recording"] = False
+        # The tests after this one begin without the yes.
+        answers24("Forget", app="org.rouge.Test.Sound")
+        v.run(f"{mgr} systemctl --user stop g24-sound", timeout=60)
         checks24["the app has no device folder"] = got.get("devices") == "no"
         checks24["the app is refused a module"] = got.get("load", "0") != "0" and "denied" in got.get("answer", "").lower()
         rc, o = rcrun(f"{mgr} pactl load-module module-null-sink sink_name=g24-host; echo load=$?; "
@@ -1160,14 +1375,22 @@ except (ValueError, KeyError, TypeError):
         checks24["a program outside the app is refused one too"] = (
             "load=1" in o and "denied" in o.lower() and "g24-host" not in o and "g24-asked" not in o)
         ev24.append(f"--- outside the app\n{o}")
+        g24_output_choice(v, mgr, checks24, ev24)
         # G32, beside the same sound servers.
         g32_portal_connections(v, user, checks32, ev32)
+        g36_menu_reach(v, user, checks36, ev36)
+        # G39, the same: the microphone and the person's answers.
+        g39_microphone(v, user, checks39, ev39)
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
                          timeout=60)
-        checks["the session is ready once its shell is in, not at the bound"] = (
-            "READY=1 sent" in ready and "at the bound" not in ready and "(the bound)" not in ready)
+        said = ready_said(ready)
+        if said == "dock late":
+            checks["RECORDED, no pass: the session was ready at the bound, without the dock's space alone (T2434)"] = True
+            ev.append("--- RECORDED: the dock's space came after 2 s (T2434); the menu bar and every other piece were in")
+        else:
+            checks["the session is ready once its shell is in, not at the bound"] = said == "in"
         ev.append(f"--- what the compositor says of its READY=1\n{ready}")
         _, stage = v.run(f"{lock_stage} /run/user/{uid}; tr '\\0' ' ' < /proc/$(pgrep -u {uid} -f '^{ours}')/cmdline", timeout=60)
         checks["the test image's session starts open, by its option"] = (
@@ -1389,8 +1612,10 @@ except (ValueError, KeyError, TypeError):
         while time.time() < end:
             time.sleep(2)
             r2 = snap()
+            # `unit` is the same unit's state, read a moment before in the same
+            # look: with it "activating" the look is taken once more.
             if (r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("compositor") == "active running"
-                    and r2.get("target") == "active" and r2.get("helper") == "active"):
+                    and r2.get("target") == "active" and r2.get("helper") == "active" and r2.get("unit") == "active"):
                 break
         # The menu bar (T257 stage 4) dies with ours (its unit's cgroup) and
         # the new compositor starts it again: one process, a new one, the new
@@ -1567,7 +1792,7 @@ except (ValueError, KeyError, TypeError):
                 time.sleep(2)
                 last = snap()
                 if last.get("compositor", "").startswith(("failed", "inactive")) or (
-                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running"):
+                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running" and last.get("unit") == "active"):
                     break
         took = round(time.time() - t0)
         time.sleep(3)  # the front unit and the scope's end
@@ -1643,6 +1868,9 @@ except (ValueError, KeyError, TypeError):
               f"mount --bind /run/g3/fail {ours}", check=True)
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=6)
         _, stage = v.run(f"{lock_stage} /run/user/{uid}", timeout=60)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lock-group-guest.py"), "/run/g3/lock-group.py")
+        _, o = v.run(f"python3 -I /run/g3/lock-group.py {user}", timeout=120)
+        ev.append(f"--- the session's group\n{o}")
         rcrun(f"rouge-session stop {user}", timeout=120, lines=3)
         v.run(f"umount {ours}")
         rc2, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
@@ -1702,10 +1930,227 @@ except (ValueError, KeyError, TypeError):
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
     ok32 = verdict(checks32, lost and len(checks32) < 9) if lost else all(checks32.values()) and len(checks32) == 9
     record("G32", title32, crit32, ok32, f"checks: {checks32}\n" + "\n".join(ev32))
-    ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
+    ok36 = verdict(checks36, lost and len(checks36) < 11) if lost else all(checks36.values()) and len(checks36) == 11
+    record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
+    ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
+    record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
+    ok24 = verdict(checks24, lost and len(checks24) < 14) if lost else all(checks24.values()) and len(checks24) == 14
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
+
+
+def t_desktop_watch():
+    """G42 (tasks T2442, T2425; spec 34): a desktop that hangs in front of a
+    person, stood in for by SIGSTOP to its compositor, in a VM with the sign-in
+    screen (os/tests/desktop-watch-guest.py). The password is typed on the
+    machine's keyboard. After a hang that nothing ends, the test ends too."""
+    title = "A desktop that hangs is ended by its unit's watch and starts again locked; three in a row end at the sign-in screen"
+    crit = ("The session runs the product's own command line with the control socket added, so it starts locked. Unlocked, its "
+            "compositor is stopped by SIGSTOP and nothing is pressed or moved: the process is gone 19.5 to 32 s later (30 s after its "
+            "last sign of life, which may be 10 s old) and the unit's Result is `watchdog`; systemd says killed by ABRT, not dumped, "
+            "and coredumpctl and /var/lib/systemd/coredump have nothing of it. The unit starts again (NRestarts one higher, a new "
+            "process, a new login session), `lock_state` says locked, the account service says that it checks the password, and "
+            "the password opens it. Two more, each stopped 10 s after its start, are ended the same way; the fourth start is "
+            "refused (StartLimitBurst=3 within 180 s) and the sign-in screen is in front. Written down: the seconds from the "
+            "stop to the end, to READY=1 and to the password's check, from the signal to the end of the process, the whole "
+            "course, and each other picture on the screen meanwhile (G42-*.png)")
+    here = os.path.dirname(os.path.abspath(__file__))
+    folder = tempfile.mkdtemp(prefix="g42-")
+    qsock = os.path.join(folder, "qmp.sock")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off",
+            *smbios_cred("rouge.test.greeter", "1")]
+    # No account and no developer's key: it would show the first start's setup.
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service", "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g42", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G42"), "G42", extra_args=args)
+
+    def look(name, over):
+        """What a person sees meanwhile: the seconds at which the screen shows another picture, each kept."""
+        begin, last = time.time(), None
+        while not over.wait(0.5):
+            now = person_times.screen(qsock, folder)
+            if last is None or person_times.changed(last, now):
+                ev.append(f"--- {name}: a new picture on the screen after {time.time() - begin:.1f} s")
+                person_times.keep(now, A.out, f"G42-{name}")
+            last = now
+
+    def phase(name):
+        """Whether all was well."""
+        over = threading.Event()
+        looks = threading.Thread(target=look, args=(name, over), daemon=True)
+        looks.start()
+        rc, out = v.run(f"python3 -I /run/g42/desktop-watch-guest.py {name} 2>&1", timeout=300)
+        over.set()
+        looks.join(30)
+        out = out.replace("\r", "")
+        got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
+        checks.update(got)
+        if rc != 0 or not got or not re.search(rf"^end {name}$", out, re.M):
+            checks[f"the guest ran to its end: {name}"] = False
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+        return all(checks.values())
+
+    def typed():
+        for key in (*"g42trial12345", "ret"):
+            press_key(qsock, key)
+        return True
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g42 && chmod 755 /run/g42", check=True)
+        for name in ("desktop-watch-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g42/{name}")
+        # Each only if all was well before it.
+        _ = phase("setup") and typed() and phase("opened") and phase("first") and typed() and phase("again") and phase("row")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G42 took {time.time() - t0:.0f} s")
+    record("G42", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
+def t_sign_in_look():
+    """G44 (task T2398; spec 34 section 2.1): the look of the sign-in screen, drawn
+    by a program over the compositor's plain cover, in a VM with a virtio display
+    (os/tests/sign-in-look-guest.py), on the image's own units.
+    Typed on the machine's keyboard. The plain cover alone is G20's."""
+    title = "The sign-in screen has its look: over the plain cover, and without the program everything still works"
+    crit = ("From the start of the machine the plain cover is on the screen first and the look after it. With one person and with "
+            "two the program draws what it is told, and Right chooses the other. It is the only piece of the shell that runs, as "
+            "the screen's user, with no capability and the unit's filter of system calls. The first half of a password typed on the "
+            "cover, before a program that comes 12 s late, counts with the second half typed on the look. After a sign-in nothing "
+            "of the screen runs or is kept. With the program killed, stopped by SIGSTOP, or ending at each start the plain cover "
+            "is on the screen, and in the last two the password typed there signs in. Written down: the seconds to the "
+            "cover, to the look and to READY=1, a sign-out's, memory and processor time. Pictures: G44-*.png")
+    here = os.path.dirname(os.path.abspath(__file__))
+    folder = tempfile.mkdtemp(prefix="g44-")
+    qsock = os.path.join(folder, "qmp.sock")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off",
+            *smbios_cred("rouge.test.greeter", "1")]
+    # No account and no developer's key: it would show the first start's setup.
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service", "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g44", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G44"), "G44", extra_args=args)
+
+    def on_screen(picture):
+        w, h, px = picture
+        parts = cover_parts([(i % w, i // w) for i in range(w * h) if px[3 * i + 1] > 0x80], w, h)
+        # The look has the time in large figures over the middle (kit/packages/lock-look/src/places.ts): strokes far wider
+        # than those of a console's letters.
+        wide = b"\1" * 10
+        parts["time"] = sum(bytes(px[3 * i + 1] > 0x80 for i in range(y * w + w // 4, y * w + w * 3 // 4)).count(wide)
+                            for y in range(h // 10, h // 4))
+        return "cover" if parts["middle"] > 100 and not parts["rest"] else "look" if parts["time"] > 50 else "neither", parts
+
+    def seen(name, what, limit=10):
+        end = time.time() + limit
+        while True:
+            picture = person_times.screen(qsock, folder)
+            now, parts = on_screen(picture)
+            if now == what or time.time() > end:
+                person_times.keep(picture, A.out, f"G44-{name}")
+                checks[f"{name}: the screen shows the {what}"] = now == what
+                ev.append(f"--- {name}: the {what} wanted, {now} seen, lit pixels {parts}")
+                return picture
+            time.sleep(0.3)
+
+    def from_the_start(over):
+        """What the screen shows from the machine's start until the look."""
+        order = []
+        while not over.wait(0.1) and "look" not in [what for _, what in order]:
+            try:
+                picture = person_times.screen(qsock, folder)
+            except (OSError, RuntimeError, ValueError, AttributeError):
+                continue
+            what, _ = on_screen(picture)
+            if what != "neither" and what not in [x for _, x in order]:
+                order.append((round(time.time() - t0, 1), what))
+                person_times.keep(picture, A.out, f"G44-start-{what}")
+        ev.append(f"--- from the start of the machine, seconds and what came on the screen: {order}")
+        checks["from the start: the plain cover first, then the look"] = [what for _, what in order] == ["cover", "look"]
+
+    def phase(name, *more):
+        _, out = v.run(f"python3 -I /run/g44/sign-in-look-guest.py {name} {' '.join(more)} 2>&1", timeout=300)
+        out = out.replace("\r", "")
+        got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
+        checks.update({f"{name}: {n}": ok for n, ok in got.items()})
+        checks[f"{name}: it ran to its end"] = bool(re.search(rf"^end {name}$", out, re.M))
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+
+    def typed(keys):
+        for key in keys:
+            press_key(qsock, key)
+
+    password = [*"g44trial12345", "ret"]
+    over = threading.Event()
+    looks = threading.Thread(target=from_the_start, args=(over,), daemon=True)
+    try:
+        v.start()
+        looks.start()
+        v.login(300)
+        looks.join(30)
+        over.set()
+        looks.join(30)
+        v.run("mkdir -p /run/g44 && chmod 755 /run/g44", check=True)
+        for name in ("sign-in-look-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g44/{name}")
+        phase("boot")
+        phase("setup")
+        seen("one-person", "look")
+        phase("alone")
+        phase("two")
+        first = seen("two-people", "look")
+        press_key(qsock, "right")
+        phase("drawn")
+        time.sleep(1)
+        other = seen("two-people-right", "look")
+        w, h, _ = first
+        checks["Right: another person is drawn"] = sum(
+            a != b for a, b in zip(first[2][3 * w * (h // 2):], other[2][3 * w * (h // 2):])) > 1000
+        # A password begun on the cover.
+        phase("late")
+        typed(password[:6])
+        phase("begun")
+        seen("begun-on-the-cover", "look")
+        typed(password[6:])
+        phase("came", "g44a")
+        phase("back", "g44a")
+        # A program that dies, one that hangs, and one that ends at each start.
+        phase("looks")
+        phase("killed")
+        phase("stopped")
+        typed(password[:1])
+        phase("covered")
+        seen("stopped", "cover")
+        typed(password[1:])
+        phase("came", "g44a")
+        phase("back", "g44a")
+        phase("dead")
+        seen("dead", "cover")
+        typed(password)
+        phase("came", "g44a")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, OSError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        over.set()
+        v.stop()
+    ev.insert(0, f"--- G44 took {time.time() - t0:.0f} s")
+    record("G44", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
     session, chosen for one session with `rouge-session start USER
@@ -1936,15 +2381,23 @@ def t_external_disks():
     crit = ("rouge-disks runs as its own user without a capability. The person at the screen finds each external disk in a file of "
             "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
-            "written out whole before `done`, and is whole with the disk pulled out at once; a disk that fails to write is never `done`, nor is one "
-            "that counts an error for another reason, and after a sleep the file says that this may be why; "
+            "written out whole before `done`, and is whole with the disk pulled out at once; a copy to it lasts until it is there, but for 16 MiB; whether the whole disk can be taken out is said "
+            "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
+            "never while something holds it, and the disk is whole when it is pulled out then; a disk that fails to write is never `done`, nor is one "
+            "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
+            "a question that a disk does not know, asked while nothing is written, changes nothing where the disk has no memory of its own; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
-            "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
+            "After a sign-out the disk is closed and the next person can open it. Two people can have one volume open, each in a folder "
+            "that the other does not get into, with every file their own; what one of them holds keeps the disk from being ejected, and the answer names who; the eject of one is told to both; "
+            "one can sign out and come back while the other goes on; and when the disk is pulled out, both folders go. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
             "While an app runs that was given such a file (a scope with Flatpak's name stands in for it), the portal's "
             "holds.json names the volume and the app, the person's alone to read, and names nothing once it has ended. "
             "A card in the computer's own reader is opened also when it is put in after the service's start, and at no moment does the file say "
             "that it cannot be read, unless that stays so. "
+            "On an NTFS stick, a name with accents, Chinese letters and a picture is the same here and on another computer, and what one "
+            "person has saved the next one can change. "
+            "A disk on which a Windows sleeps is opened only to be read, and not a byte of it changes; a used-up file of such a sleep does not count. "
             "Each of the base's text files is tried with and without it")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "external-disks-guest.py")
     slow = 10_000_000
@@ -1953,15 +2406,22 @@ def t_external_disks():
     for name, table in {"two": f"label: gpt\nsize=512MiB, type={data}\ntype={data}\n",
                         "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
                         "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n",
-                        "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": ""}.items():
+                        "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": "",
+                        "ntfs": "label: dos\nstart=2048, type=7\n", "asleep": "label: dos\nstart=2048, type=7\n"}.items():
         img[name] = os.path.join(A.work, f"g29-{name}.img")
         with open(img[name], "wb") as f:
             f.truncate((3 << 30) if name == "two" else (128 << 20))
         if table:
             sh("sfdisk", "-q", img[name], input=table)
+    ntfs = lzma.open(os.path.join(os.path.dirname(guest), "fixtures/ntfs-names/volume.img.xz")).read()
+    # The first has a hibernation file that is used up, as most disks of Windows computers do.
+    for name, volume in (("ntfs", ntfs), ("asleep", ntfs.replace(b"wake\0", b"hibr\0"))):
+        with open(img[name], "r+b") as f:
+            f.seek(2048 * 512)
+            f.write(volume)
     img["disc"] = os.path.join(A.work, "g29-disc.img")
     disc_image(img["disc"], "FILM", "who.txt", "DSC01-1\n")
-    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01"}
+    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01", "ntfs": "NTF01", "asleep": "WIN01"}
     said, order, t0 = {}, [], time.time()
     v = vm(overlay("G29"), "G29", usb=True, extra_args=[
         "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01",
@@ -2022,6 +2482,7 @@ def t_external_disks():
         g("with-files")
         g("card")
         g("unit")
+        g("unit-views")
         plug("two")
         for case in ("two", "busy", "let-go"):
             g(case)
@@ -2047,12 +2508,52 @@ def t_external_disks():
         plug("b")
         g("stale")
         v.unplug("b")
-        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
+        # Whether the whole disk can be taken out. (After those with the same label twice:
+        # a disk that was ejected keeps its number in the file, and the next one gets another.)
+        for case in ("said-first", "used", "inside", "open-fails"):
+            plug("a")
+            g(case)
+            v.unplug("a")
+        # Pulled out while it rests, without an eject.
+        for case in ("rest", "rested"):
+            plug("a")
+            g(case)
+            v.unplug("a")
+        plug("a")
+        g("named")
+        v.unplug("a")
+        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}), ("plain", "case", {"case": True}),
                                ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
             plug(name, **kw)
             g(case)
             v.unplug(name)
-        # A slow disk: written out whole, and pulled out right after `done`.
+        # NTFS from another computer, and what is on the disk itself after a file was saved here.
+        plug("ntfs")
+        g("ntfs")
+        v.unplug("ntfs")
+        with open(img["ntfs"], "rb") as f:
+            raw = f.read()
+        said["ntfs-raw"] = "; ".join(("the name in UTF-16" if "Übung 写字 😀.txt".encode("utf-16-le") in raw else "another name",
+                                      "with a number of its owner" if b"$LXUID" in raw else "no number of its owner"))
+        plug("ntfs")
+        g("ntfs-next")
+        v.unplug("ntfs")
+        # A Windows sleeps on it: nothing may be written to that disk, not by the opening either.
+        plug("asleep")
+        g("asleep")
+        v.unplug("asleep")
+        with open(img["asleep"], "rb") as f:
+            f.seek(2048 * 512)
+            said["asleep-raw"] = "as it was" if f.read(len(ntfs)) == ntfs.replace(b"wake\0", b"hibr\0") else "changed"
+        # A slow disk: a copy lasts as long as the disk needs, and the eject is short.
+        plug("two", write_rate=slow)
+        g("limit")
+        v.unplug("two", write_rate=slow)
+        plug("two")
+        g("whole limit")
+        v.unplug("two")
+        # The same with as much waiting in memory as fits: written out whole, and pulled
+        # out right after `done`.
         plug("two", write_rate=slow)
         g("slow")
         v.unplug("two", write_rate=slow)
@@ -2064,6 +2565,11 @@ def t_external_disks():
         g("handed-back")
         g("behind")
         v.unplug("two")
+        # Pulled out while two people have it open.
+        plug("two")
+        g("shared")
+        v.unplug("two")
+        g("shared-pulled")
         # Pulled out during the eject; the service ended during it.
         plug("two", write_rate=slow)
         g("cut")
@@ -2077,12 +2583,27 @@ def t_external_disks():
         g("signout")
         v.unplug("two", write_rate=slow)
         g("setup-again")
+        # One of two signs out, the other one goes on, and the first one is back.
+        plug("two")
+        g("shared-left")
+        v.unplug("two")
         # Each text file, and what the service's user may do at all.
         plug("a")
         g("rights")
         g("form")
         v.unplug("a")
-        # An error with nothing written, after a sleep and without one.
+        # Questions that a disk does not know, with nothing written, and after a write
+        # that was lost.
+        plug("a", memory=False)
+        g("asked")
+        v.unplug("a")
+        plug("a")
+        g("asked asked-memory")
+        v.unplug("a")
+        plug("bad", bad_sector=(64 << 20) // 512)
+        g("asked-bad")
+        v.unplug("bad")
+        # One right after a writing, after a sleep and without one.
         for case in ("word", "no-word"):
             plug("a")
             g(f"error {case}")
@@ -2106,7 +2627,7 @@ def t_external_disks():
     finally:
         v.stop()
     refused = r"NotAuthorized(CanObtain)?: .*"
-    stick = r"stick, \S.* \d+; "
+    safe, used, unsure = (rf"stick, \S.* \d+, {word}; " for word in ("safe", "not_safe", "not_known"))
     off = r"ok off .*"
     done = r"done, asked by person, power off; not listed"
     want = {
@@ -2120,34 +2641,61 @@ def t_external_disks():
         "file-inside": "0; filesystem", "unit-stranger": "kept from it by the bus",
         "call-root": r"Refused not_allowed .*", "call-word": r"BadRequest .*", "call-extra": r"BadRequest .*",
         "call-nothing": r"Refused gone .*", "call-nothing-behind": r"Refused behind .*",
-        "two-file": stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat closed", "two-file-behind": "0 disks",
+        "two-file": safe + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat closed", "two-file-behind": "0 disks",
         "two-behind-open": r"Refused behind .*", "two-behind-eject": r"Refused behind .*",
         "two-open-1": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p1-\d+ .*", "two-again": "True",
-        "two-file-open": stick + r"p1 DATA 1 vfat open; p2 MORE 1 exfat open", "two-writes": r"0: TWO01-1 / wrote",
+        "two-file-open": used + r"p1 DATA 1 vfat open; p2 MORE 1 exfat open", "two-writes": r"0: TWO01-1 / wrote",
         "two-behind-reads": r"[12]: .*Permission denied.*",
-        "busy-eject": r"NotEjected busy p2 .*", "busy-eject-file": r"busy p2, asked by person, power -; " + stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat open",
+        "busy-eject": r"NotEjected busy p2 .*", "busy-eject-file": r"busy p2, asked by person, power -; " + used + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat open",
         "busy-left": "the same opening, reads TWO01-2", "busy-reopen": r"ok .*",
         "let-go-eject": off, "let-go-eject-file": done, "let-go-eject-gone": "gone", "let-go-holder": "holds, let go",
+        # Whether the whole disk can be taken out: taken back before anything is opened, and
+        # not said only because every volume is closed.
+        "first-said": "safe, not mounted; not_safe, not mounted; not_safe, mounted", "first-open": r"ok /run/media/ann/\S+", "first-eject": off, "first-eject-file": done,
+        "used-eject": r"NotEjected failed .*", "used-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "used-killed": unsure + r"p1 SAME \d+ vfat closed", "used-again": off, "used-again-file": done,
+        "inside-eject": r"NotEjected failed .*", "inside-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "inside-writes": "goes on; not_known", "inside-over": "not_known", "inside-again": off, "inside-again-file": done,
+        "fails-open": r"NotOpened .*", "fails-file": "safe; " + unsure + r"p1 SAME \d+ vfat failed", "fails-killed": unsure + r"p1 SAME \d+ vfat closed",
+        "fails-since": "a higher one",
+        # A volume that nobody uses: closed only at the desktop's word and while nothing holds it.
+        "rest-open": r"ok /run/media/ann/\S+.*", "rest-silent": "as before, not_safe",
+        "rest-held-word": r'\["ok", \{"is_soon": true\}\]', "rest-held": "as before, not_safe",
+        "rest-free-word": r'\["ok", \{"is_soon": true\}\]', "rest-closed": "closed closed, not mounted, safe, no entry",
+        "rested-file": "was open False, was writing no, during a sleep False", "rested-check": "0",
+        "rested-open": r"ok .*", "rested-whole": r"(\d+) of \1 MB whole.*", "rested-eject": off,
+        # A disk that is pulled out keeps the name of its volume.
+        "named-file": "gone: as before", "named-gone": r"SAME \d+",
         # Pulled out, put back, and taken for another one.
         "pull-file": "not listed; was open True, was writing not_known, during a sleep False", "pull-folders": "gone",
         "pull-writer": r"stopped at (write|writing out): .*", "pull-late": r"Refused gone .*",
         "back-attachment": "a new attachment", "back-data": r"(\d+) of \1 MB whole.*", "back-eject": off,
-        "same-file": stick + r"p1 SAME 1 vfat open \| " + stick + r"p1 SAME 2 vfat open", "same-reads": "AAA01-1, BBB01-1",
-        "same-eject-a": off, "same-other": stick + r"p1 SAME 2 vfat open, reads BBB01-1", "same-eject-b": off,
+        "same-file": used + r"p1 SAME 1 vfat open \| " + used + r"p1 SAME 2 vfat open", "same-reads": "AAA01-1, BBB01-1",
+        "same-eject-a": off, "same-other": used + r"p1 SAME 2 vfat open, reads BBB01-1", "same-eject-b": off,
         "stale-names": r".*: the same name", "stale-open": r"Refused gone .*", "stale-eject": r"Refused gone .*",
-        "stale-file": stick + r"p1 SAME \d+ vfat closed", "stale-eject-b": off,
+        "stale-file": safe + r"p1 SAME \d+ vfat closed", "stale-eject-b": off,
         # Kinds of disks.
         "readonly-open": r"ok /run/media/\S+ switch .*", "readonly-write": r"1: .*Read-only file system", "readonly-eject": off,
-        "odd-file": stick + r"p1 \S+ \d+ \S+ not_readable; p2 \S+ \d+ crypto_LUKS encrypted",
+        "odd-file": safe + r"p1 \S+ \d+ \S+ not_readable; p2 \S+ \d+ crypto_LUKS encrypted",
         "odd-open-1": r"Refused not_readable .*", "odd-open-2": r"Refused encrypted .*", "odd-eject": off,
         "plain-open": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p0-\d+ .*", "plain-reads": "0: PLN01-1", "plain-eject": off,
-        "disc-file": r"optical, \S.* \d+; p0 FILM \d+ iso9660 closed", "disc-open": r"ok /run/media/\S+ (file_system|switch) .*",
+        "case-open": r"ok .*", "case-errors": "0", "case-reads": "0: PLN01-1", "case-eject": off, "case-eject-file": done,
+        "disc-file": r"optical, \S.* \d+, safe; p0 FILM \d+ iso9660 closed", "disc-open": r"ok /run/media/\S+ (file_system|switch) .*",
         "disc-reads": "0: DSC01-1", "disc-eject": r"ok on .*", "disc-after": "not listed",
         "two-number": "its own, its own, its own", "disc-number": "its own", "card-number": "its own, its own",
-        "disc-first": r" \| ".join([r"optical, [^;|]* \d+; p0 FILM \d+ iso9660 closed"] * 8),
+        "disc-first": r" \| ".join([r"optical, [^;|]* \d+, safe; p0 FILM \d+ iso9660 closed"] * 8),
+        # Names and files between computers, and between people.
+        "ntfs-open": r"ok /run/media/ann/\S+ \(.*", "ntfs-theirs": "0: from another computer", "ntfs-ours": "0: saved", "ntfs-eject": off,
+        "ntfs-raw": "the name in UTF-16; no number of its owner",
+        "ntfs-next-open": r"ok /run/media/bob/\S+ \(.*", "ntfs-next-changes": "0: of ann / of bob / of bob", "ntfs-next-eject": off,
+        "asleep-open": r"ok /run/media/ann/\S+ hibernated \(.*", "asleep-file": "hibernated", "asleep-reads": "0: NTF01-1",
+        "asleep-saves": "refused", "asleep-eject": off, "asleep-raw": "as it was",
         # `done` is said when it is true.
-        "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + stick + r"p1 BAD \d+ exfat closed",
+        "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
+        "bad-later": "no entry; " + unsure + r"p1 BAD \d+ exfat closed", "bad-killed-before": "no entry; " + unsure + r"p1 BAD \d+ exfat closed",
         "bad-again": r"NotEjected failed .*", "bad-killed": r"NotEjected failed .*", "bad-disk": "still on",
+        "limit-set": r"1 \d\d? MiB; 0", "limit-copy": "as long as the disk needs .*", "limit-eject": "ok off.*", "limit-wait": "short .*",
+        "limit-whole": r"60 of 60 MB whole.*",
         "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
         # Pulled out in the middle of an eject, there are two orders. The disk is seen
         # to be gone first; or the last of it cannot be written first, and it leaves the
@@ -2155,15 +2703,32 @@ def t_external_disks():
         "cut-eject": "NotEjected (gone|failed)",
         "cut-file": r"NotEjected gone: gone, asked by person, power -; was open True, was writing yes, during a sleep False"
                     r"|NotEjected failed: failed, asked by person, power -; was open False, was writing not_known, during a sleep False",
-        "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
+        "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": r"NotEjected failed .*", "killed-anew-eject": off, "killed-whole": r"60 of 60 MB whole.*",
         # Files handed to an app.
         "handed-read": r"reads: .*", "handed-without": r"NotEjected busy p2 .*", "handed-portal": "active", "handed-read-again": r"reads: .*",
         "holds-file": "ann:600 the volume, for the app", "holds-ended": "nothing held",
         "handed-with": off, "handed-back-old": r"ended: .*", "handed-back-new": r"reads: .*", "handed-back-old-still": r"ended: .*",
         # Who is at the screen.
-        "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+; used by ann", "behind-file": stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
-        "behind-front-open": r"Refused in_use .*", "behind-front-eject": r"Refused in_use .*", "behind-open": r"Refused behind .*", "behind-eject": off,
-        "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
+        "locked-open": r"Refused locked .*", "behind-file-front": used + r"also open for ann; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "behind-file": used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "behind-open": r"Refused behind .*",
+        # Two people at one disk: each has a folder of their own, and one eject is for both.
+        "views-socket": "root 711 / rouge-disks 600", "views-person": "no answer: Permission denied", "views-root": "no answer.*", "views-other-unit": "no answer.*",
+        "views-refused": "2", "views-rights": "cap_setgid cap_setuid cap_sys_admin; user", "views-exposure": r".* \d\.\d \S+.*",
+        "shared-open": r"ok /run/media/bob/[0-9a-f]{8}-\d+-p2-v\d+ \(.*", "shared-again": "True",
+        "shared-file-front": used + r"also open for ann; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "shared-file": used + r"also open for bob; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open", "shared-folder": "as udisks makes ann's",
+        "shared-bob": "0: TWO01-2 / bob:bob / bob:bob", "shared-ann": "0: of bob / ann:ann / ann:ann", "shared-both": "0: of bob / of ann",
+        "shared-apart-ann": r"[12]: .*Permission denied.*", "shared-apart-bob": r"[12]: .*Permission denied.*", "shared-run": r"126: .*Permission denied",
+        "shared-busy": r"NotEjected busy p2 held by ann .*", "shared-busy-file": r"busy p2, asked by person, power -; " + used + r"also open for ann; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
+        "shared-busy-ann": r"busy p2, asked by person \(bob\), power -; " + used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open", "shared-other": "True",
+        "shared-eject": off, "shared-eject-file": done, "shared-eject-gone": "gone", "shared-eject-ann": r"done, asked by person \(bob\), power off; not listed",
+        "both-open-ann": r"ok /run/media/ann/\S+ \(.*", "both-open-bob": r"ok /run/media/bob/\S+-v\d+ \(.*", "both-open": "1",
+        **{f"both-pulled-{x}": "not listed; was open True, was writing not_known, during a sleep False" for x in ("ann", "bob")},
+        "both-pulled-views": "gone", "both-pulled-holder": "still there",
+        "left-open-ann": r"ok /run/media/ann/\S+-p2-\d+ \(.*", "left-open-bob": r"ok /run/media/bob/\S+-v\d+ \(.*", "left-write": "0: saved", "left-signout": "0",
+        "left-closed": "gone; " + used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open", "left-goes-on": "0: of bob / saved",
+        "left-back": r"ok /run/media/ann/\S+-v\d+ \(.*", "left-reads": "0: of bob / more / ann", "left-eject": off, "left-eject-file": done, "left-eject-gone": "gone",
+        "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + safe + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
         "signout-file": "gone", "signout-data": r"60 of 60 MB whole.*", "signout-bob-eject": off,
         # Each text file, with it and without it.
         "right-bus-with": "0 objects", "right-bus-without": r"[1-9]\d* objects",
@@ -2177,24 +2742,33 @@ def t_external_disks():
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
             "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
             "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
+        "asked-disk": "write through", "asked-errors": r"3, [1-9]\d*", "asked-eject": off, "asked-eject-file": done,
+        "asked-memory-disk": "write back", "asked-memory-errors": r"3, [1-9]\d*", "asked-memory-eject": r"NotEjected failed .*",
+        "asked-memory-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "asked-bad-write": "errors", "asked-bad-eject": r"NotEjected failed .*",
+        "asked-bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
         "word-slept": "over",
         **{f"{x}-{k}": w for x, slept in (("word", ", after a sleep"), ("no-word", "")) for k, w in {
-            "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + stick + r"p1 SAME \d+ vfat closed",
+            "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
             "again-eject": off, "again-eject-file": done}.items()},
         # A card in the computer's own reader, which was empty when the service started.
         "card-made": "0", "card-without-driver": "not loaded, not loaded", "card-without": r"(NotOpened|Refused gone) .*",
-        "card-with-driver": "not loaded, loaded", "card-again": "done", "card-blank-file": r"card, [^;]* \d+; p0 - \d+ - not_readable",
+        "card-with-driver": "not loaded, loaded", "card-again": "done", "card-blank-file": r"card, [^;]* \d+, safe; p0 - \d+ - not_readable",
         # One reading each: at no moment something else.
-        **{f"card-{x}file": r"card, [^;]* \d+; p1 EOS \d+ vfat closed" for x in ("without-", "", "again-")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
-        "card-reads": "0: EOS01-1 / wrote", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .* vfat closed",
+        **{f"card-{x}file": r"card, [^;]* \d+, safe; p1 EOS \d+ vfat closed" for x in ("without-", "", "again-")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
+        "card-reads": "0: EOS01-1 / wrote", "card-limit": r"1 \d\d? MiB", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .*, safe; p1 EOS \d+ vfat closed",
+        "card-together": "no end and not_safe, then done and safe",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
-                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
-        "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
-        "end-unit": "active, started again 2 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+                                                   ("plain", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
+        "killed-again-file": r"failed, asked by person, power -; " + unsure + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "killed-anew-eject-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
+        "end-unit": "active, started again 4 times", "end-views": "0 running, 0 failed", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
+    # Then the lines of that disk say nothing about the service.
+    wrong += [f"THE TEST'S OWN DISK is another one than it should be: the machine reads {said.get(k)!r} from it, not {want[k]!r}. So the lines {k[:-5]}-* say nothing about the service"
+              for k in ("asked-disk", "asked-memory-disk") if said.get(k) != want[k]]
     record("G29", title, crit, not wrong and not ended,
            "\n".join(["not as wanted: " + w for w in wrong] or ["every answer as wanted"])
            + f"\n--- G29 took {time.time() - t0:.0f} s\n{ended}\n" + "\n".join(order))
@@ -2207,7 +2781,9 @@ def t_two_people():
     image's own. Checked: a terminal for each session, held by root's
     rouge-terminal@N, the sign-in screen at the end of the session in front,
     nothing at the end of one behind, and no way for a person to change what
-    is in front (os/tests/two-people-guest.py)."""
+    is in front (os/tests/two-people-guest.py). Last, the account service's
+    change from one to the other, with a stand-in for both desktops
+    (os/tests/change-guest.py, T1940): it says what that does not show."""
     title = "Two people signed in at once: a terminal for each, and the account service alone changes who is in front"
     crit = ("Two people who sign in at the sign-in screen have their sessions on terminals 8 and 9, each told so, and "
             "each terminal is root's once the desktop is up and held by rouge-terminal@N from before the compositor's start, "
@@ -2217,10 +2793,15 @@ def t_two_people():
             "with the session of a compositor that is killed; one that dies in front starts again in front, and past its limit the sign-in screen comes; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
             "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
             "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
-            "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
+            "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward. "
+            "The account service's change between the two (T1940; switched on for this test alone): the other comes "
+            "forward and `done` is heard, there and back; one behind is refused; the other drawing nothing, showing "
+            "nothing, or its session ending leaves or brings back the one who asked. PLAYED BY THE TEST there: BOTH "
+            "desktops, so it is no proof that the locked screen is what is seen, of the time to a real first frame, or "
+            "of where the keys go")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
-            # The image shows the sign-in screen only where it is asked for.
+            # With the sign-in screen (os/tools/vmtest.py).
             *smbios_cred("rouge.test.greeter", "1")]
     # No account and no developer's key: it would show the first start's setup.
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
@@ -2230,8 +2811,8 @@ def t_two_people():
     t0 = time.time()
     v = vm(overlay("G27"), "G27", memory=6144, extra_args=args)
 
-    def phase(name):
-        rc, out = v.run(f"python3 -I /run/g27/two-people-guest.py {name} 2>&1", timeout=600)
+    def phase(name, script="two-people-guest.py"):
+        rc, out = v.run(f"python3 -I /run/g27/{script} {name} 2>&1", timeout=600)
         out = out.replace("\r", "")
         for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
             checks[n] = ok == "True" and checks.get(n, True)
@@ -2248,12 +2829,13 @@ def t_two_people():
             record("G27", title, crit, "recorded", "this image has no sign-in screen")
             return
         v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
-        for name in ("two-people-guest.py", "greeter-guest.py"):
+        for name in ("two-people-guest.py", "greeter-guest.py", "change-guest.py"):
             push_file(v, os.path.join(here, name), f"/run/g27/{name}")
         v.run("chmod 644 /run/g27/*.py", check=True)
         for name in ("setup", "both", "refusals", "restart-behind", "locked-mark", "crash-front", "end-behind", "end-front",
-                     "text-login", "another"):
+                     "text-login", "another", "hang-front"):
             phase(name)
+        phase("change", "change-guest.py")
         checks["ran to its end"] = True
         v.poweroff()
     except (vmtest.Timeout, RuntimeError, IndexError) as e:
@@ -2265,6 +2847,176 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def person_net_parts(v, parts, checks, ev):
+    """Runs parts of person-net-guest.py in the guest (G35, G41)."""
+    t0 = time.time()
+    for part in parts:
+        rc, out = v.run(f"python3 -I /run/g35/person-net-guest.py {part} 2>&1", timeout=1800)
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        if rc != 0 or not re.search(rf"^end {part}$", out, re.M):
+            checks[f"the guest ran to its end: {part}"] = False
+        ev.append(f"--- {part}  [{time.time() - t0:.0f} s]\n{out[-12000:]}")
+        print(ev[-1], flush=True)
+
+
+def t_person_net():
+    """G35 (task T2143): the network of a signed-in person's apps and
+    containers (os/tests/person-net-guest.py)."""
+    title = "A person's apps and containers have a network of their own"
+    crit = ("Two signed-in people each have one. From a sandboxed app with the right to use the network: outside is "
+            "reached over IPv4 and IPv6, TCP and UDP, by a datagram larger than a packet too; no address of this computer is, nor the other person's "
+            "listeners, over TCP, UDP (alone or to many) or by an echo, and nothing sent to many leaves by the line; two apps of one person reach each other; names "
+            "the computer knows are answered, and by the forwarder over UDP and TCP one that only a resolver outside "
+            "knows; one app runs across the network's coming, going and changing, with a long transfer unchanged; neither the "
+            "app nor a child it has made by the portal's Spawn can change an address, a route or a rule. A container "
+            "of Podman's service is in the same network and reaches nothing of the computer either. The holder ended, "
+            "an app and a container that run keep their network; stopped by hand, it makes a new one, which the helper "
+            "takes up. The computer starting with no network, the helper or pasta alone ended, the computer's rules "
+            "flushed, a helper without either of its restrictions (tried again once a second), no holder or one that does not answer, and every "
+            "fault of the launcher's file end in no network or no start, never in the computer's network, and no "
+            "start waits longer than its bound. A person without subordinate numbers has a network. With IPv6 alone an IPv4 "
+            "connection fails at once")
+    here = os.path.dirname(os.path.abspath(__file__))
+    ev, checks = [], {}
+    v = vm(overlay("G35"), "G35", memory=4096)
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g35 && chmod 755 /run/g35", check=True)
+        for name, there in (("person-net-guest.py",) * 2, ("person-net-probe.py",) * 2, ("flatpak-repo.sh",) * 2,
+                            ("flatpak-guest.py", "fg.py")):  # its allow(), for the first start's question
+            push_file(v, os.path.join(here, name), f"/run/g35/{there}")
+        v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
+        person_net_parts(v, ("setup", "look", "broken", "containers", "ipv6"), checks, ev)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    record("G35", title, crit, bool(checks) and all(checks.values()),
+           f"checks: {checks}\n" + "\n".join(ev))
+
+
+def t_home_devices():
+    """G41 (task T2333): what an app finds on the home network
+    (os/tests/person-net-guest.py home, os/tests/home-device.py)."""
+    title = "An app finds the devices of the home network, and only through the relay"
+    crit = ("The computer has a cable to a network with a device on it: two cards of the machine on one wire. A sandboxed "
+            "app with the right to use the network finds the device by mDNS, SSDP and WS-Discovery, over IPv4 and IPv6, "
+            "by the device's own address, and reaches it at the first of the two it gives. Each question leaves once, "
+            "from this computer's address, with nothing of the app's own in it. An mDNS answer from another port than 5353 "
+            "is dropped. Two apps on one port both hear an answer that is for all, and what the device says to all; so "
+            "does the other person's app, which hears no question. A "
+            "program on this computer that listens and speaks on the same groups and to the relay's ports hears no "
+            "question and reaches no app. A question that is open when the network goes gets no answer, and the next "
+            "one does. A question from an address that the app's network got later is asked too. Of 60 questions at once "
+            "40 leave, and the journal says how many were dropped and nothing of who asked. The helper started anew, "
+            "or ended by itself, starts another relay, which finds the device; a relay that ends is back by itself")
+    here = os.path.dirname(os.path.abspath(__file__))
+    wire = [x for end in "ab" for x in ("-netdev", f"hubport,id=g41{end},hubid=41",
+                                        "-device", f"virtio-net-pci,netdev=g41{end},mac=52:54:00:41:00:0{end}")]
+    ev, checks = [], {}
+    v = vm(overlay("G41"), "G41", memory=4096, extra_args=wire)
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g35 && chmod 755 /run/g35", check=True)
+        for name, there in (("person-net-guest.py",) * 2, ("person-net-probe.py",) * 2, ("home-device.py",) * 2,
+                            ("flatpak-repo.sh",) * 2, ("flatpak-guest.py", "fg.py")):  # as in G35
+            push_file(v, os.path.join(here, name), f"/run/g35/{there}")
+        v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
+        person_net_parts(v, ("setup", "home"), checks, ev)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    record("G41", title, crit, bool(checks) and all(checks.values()),
+           f"checks: {checks}\n" + "\n".join(ev))
+
+
+def t_system_menu():
+    """G43 (task T2200): the desktop's system menu with nobody at the computer
+    (os/tests/system-menu-guest.py, which the lab's computer runs too), then
+    Restart, Sleep and Shut Down, each chosen in it."""
+    title = "The system menu: its rows do what they say, by the keys and by the pointer, and a screen reader is told of each"
+    crit = ("In one session by the keys and in one by the pointer: a screen reader finds the menu's rows by their names and "
+            "is told of each in turn; Settings opens with the keyboard; Lock Screen locks and the password opens it; with work "
+            "under way Sign Out asks, and Cancel leaves the session, its windows and the work; with none it signs out with no "
+            "question and the person's folder is closed. Escape gives the keyboard back. The mark says that it opens something and "
+            "whether it is open, and the question tells that Cancel has the focus. Then by the keys: Restart, and the computer "
+            "starts again; Sleep, and after it the screen is locked and the password opens it; Shut Down, and the computer is off. "
+            "For the desktop's 65th build and later")
+    here = os.path.dirname(os.path.abspath(__file__))
+    # A place that a restart leaves: /var is in memory (E1).
+    user, password, folder = "g43", f"g43-{os.urandom(6).hex()}", "/var/lib/rouge/machine/g43"
+    ended, boot = r"G43-ended", "cat /proc/sys/kernel/random/boot_id"
+    ev, checks, up = [], {}, False
+    t0 = time.time()
+    v = vm(overlay("G43"), "G43", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"])
+
+    def trial(flags, to=f">> {folder}/said 2>&1"):
+        mark = v.mark()
+        v.send(f"\nprintf '%s\\n%s\\n' {user} {password} | python3 -I {folder}/system-menu-guest.py {flags} {to}; echo G43-\"ended\"\n")
+        return mark
+
+    def heard(out):
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        ev.append(out[-12000:])
+        return out
+
+    try:
+        v.start()
+        v.login(300)
+        v.run(f"mkdir -m 700 {folder}", check=True)
+        push_file(v, os.path.join(here, "system-menu-guest.py"), f"{folder}/system-menu-guest.py")
+        v.run(f"NEWPASSWORD={password} rouge-accounts create {user} --size 1G", check=True)
+        _, was = v.run(boot)
+        mark = trial("--restart")
+        # The computer goes, or the program ends without having chosen Restart.
+        p, _ = v.wait([LOGIN, ended], 600, since=mark)
+        up = p == LOGIN and relogin(v, mark)
+        _, now = v.run(boot)
+        checks["Restart, chosen in the menu, starts the computer again"] = up and now.strip() != was.strip()
+        # A key on the serial port ends a sleep here (SR1). Where it comes too early it is an empty line.
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
+        mark = trial("--alone --sleep")
+        for _ in range(8):
+            if v.wait([ended], 20, since=mark)[0]:
+                break
+            v.send("\n")
+        out = heard(v.run(f"cat {folder}/said")[1])
+        checks["Restart was chosen"] = "restart: chosen" in out
+        checks["Sleep was tried"] = "keys: Sleep puts the computer to sleep, and it wakes" in checks
+        _, said = v.run(f"journalctl -b {'-1' if up else '0'} -o short-monotonic --no-pager -u 'rouge-session@*' -u rouge-leave | tail -40 | cut -c1-240")
+        ev.append(f"--- the journal of the two sessions\n{said}")
+        # Its words come on the console: nobody reads the disk after it.
+        mark = trial("--alone --shut-down", to="2>&1")
+        end = time.time() + 180
+        while v.alive() and time.time() < end and not v.wait([ended], 5, since=mark)[0]:
+            pass
+        checks["Shut Down, chosen in the menu, turns the computer off"] = not v.alive()
+        with v.lock:
+            out = v.buf[mark:].decode("utf-8", "replace")
+        heard(out.replace(password, "(the password)")[-3000:])
+        checks["ran to its end"] = True
+        if v.alive():
+            v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError, OSError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}".replace(password, "(the password)"))
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G43 took {time.time() - t0:.0f} s")
+    record("G43", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_app_view():
     """G28 (task T1983): with two people signed in as in G27, what an app of one
     can learn about the other's programs, and a dev environment's container too
@@ -2272,8 +3024,8 @@ def t_app_view():
     title = "Two people signed in at once: an app of one learns nothing about the other's programs"
     crit = ("A sandboxed app with the permissions of an ordinary app but the right to use the network, and a container "
             "without a network, of one of two signed-in people: neither sees anything of the other person's programs or "
-            "of the system's services that is not in its list. What comes with the right to use the network is counted "
-            "here and decided in T2143. The same look finds the other's program where nothing hides it and for root, and "
+            "of the system's services that is not in its list, and nor does an app with the right to use the network, "
+            "which is in its person's own network (T2143). The same look finds the other's program where nothing hides it and for root, and "
             "is red for an app once the image's permission ceiling gives it the system bus")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]

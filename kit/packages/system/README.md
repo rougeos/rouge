@@ -49,10 +49,37 @@ Within a value, a field the service does not know is `undefined`, never 0.
 
 ### `keyboard.settings`
 
-Which key the person has chosen for shortcuts, read and written
-([the file and its rules](../../system/README.md#keyboard)): `shortcutKey`, `command` or `control`;
-`undefined` is not set, which is Command. `set({ shortcutKey: "control" })`, and `undefined` puts it
-back. An app needs none of this to follow the choice. `noService` where there is no helper.
+What the person has chosen for their keyboard, read and written
+([the file and its rules](../../system/README.md#keyboard)). An app needs none of this to follow the
+choice. `noService` where there is no helper.
+
+- `shortcutKey`, the key for shortcuts: `command` or `control`; `undefined` is not set, which is Command.
+  `set({ shortcutKey: "control" })`, and `undefined` puts it back.
+- `methods`, the ways to type that they have added, in their order: `{ typing: "korean" }`,
+  `{ typing: "pinyin" }`, `{ layout: "ch", variant: "fr" }`. The account's own layout is always there, before
+  them, and is not in the list. `set({ methods })` writes the whole list. The desktop passes over a layout
+  for now (T1797).
+- `isForgettingWords`: `set({ isForgettingWords: true })` has the methods forget the words that they
+  learned from the person, and it is `true` until that is done. For Settings alone.
+
+### `keyboardLayouts`
+
+The keyboard layouts that the system has, each with its variants and its name: `layout` (`ch`), `variant`
+(`fr`, or `""`), `name` in the app's language ("Französisch (Schweiz)"), and `englishName`. Where the list
+has no translation, `name` is the English one. It starts no process: the list and one language's
+translations are files of the system's, read once, at the first use.
+
+`layoutName(layouts, keyboard)` is the name of a saved layout, as `accounts.list` has an account's own or
+`computer.keyboard` the computer's. It is `undefined` for a layout that the system does not have, so say
+something else there, such as "Your account's layout".
+
+```tsx
+const layouts = useSystemValue(keyboardLayouts);
+const name = layouts.kind === "value" && saved !== undefined ? layoutName(layouts.value, saved) : undefined;
+```
+
+These are the names that the menu bar shows for someone with several ways to type. `noService` on a Mac.
+In a sandbox it is the list of the app's runtime, if that has one: not meant for an app there.
 
 ### `screen.settings`
 
@@ -89,10 +116,24 @@ What the person has set for how the system looks and moves, read and written
 | `accentColor` | `#rrggbb` |
 | `contrast` | `high` or `normal` |
 | `isMotionReduced` | |
+| `isColoringOtherApps` | our colors in the apps built on libadwaita, for those opened from then on |
 
 A write changes one of them (`set({ contrast: "high" })`), and `undefined` puts it back to the default.
 An app needs none of this to look right: the settings portal tells it. It is `noService` where there
 is no helper: in a sandbox, and on a Mac.
+
+### `wallpaper.settings`
+
+The picture behind everything, read and written
+([the file and its rules](../../system/README.md#wallpaper)). `picture` is the path of the desktop's own
+copy, to show it with `Image`; `undefined` is the desktop's gradient.
+
+`set({ picture: "/home/ann/Lake.jpg" })` takes a picture, by its path or by the path's bytes
+(`Uint8Array`), and `undefined` goes back to the gradient. It is `done` once the desktop has its copy
+and has drawn it once. `refused` leaves the wallpaper as it was, and its `detail` is a
+`WallpaperRefusal`: `notFound`, `notAFile`, `notReadable`, `noSpace`, `tooLarge`, `unsupported`,
+`damaged` or `outOfTime`. A page has a sentence for each. `noService` where there is no helper: in a
+sandbox, and on a Mac.
 
 ### `power.battery`
 
@@ -118,12 +159,28 @@ The default sound output (`SoundOutput`), which `useSystemWrite` also sets:
 | Field | |
 | --- | --- |
 | `isPresent` | false when the sound server has no default output. Not `noService` |
-| `name` | as the server gives it ("Speakers") |
+| `name`, `kind`, `number` | what names it, as for a device of the list below; show `soundDeviceName(output)` |
 | `volume` | on the scale volume controls show: 1 is full, above 1 amplified |
 | `isMuted` | |
 
 `noService` when no sound server or session manager answers. `unknown` too when the server holds
 more outputs than the helper keeps (256) and the default is one it did not keep.
+
+### `sound.devices`
+
+The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
+`name`, `kind`, `number` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
+session manager keeps the choice, over a restart too, and returns to a device that comes back. A
+device that comes or goes shows at once. Served only while watched.
+
+**The name to show is `soundDeviceName(device)`**, the same in every app and in the person's
+language; undefined where a device has no name. The base system gives a socket of the computer its
+`kind` (`headphones`, `line-out`, `speakers`, `digital-output`, `digital-input`, `microphone`,
+`headset-microphone`, `line-in`, `screen`, `built-in`), and `number` to the second and later ones that
+would read the same: "Headphones", "Headphones 2". A display (but one that tells no name), and what is
+connected by USB or Bluetooth, has a name of its own and no kind: its `name` is shown as it came, any
+number in it. So is that of a kind that this version does not know. The shown name changes with the
+language: it is for a person to read, and nothing is sorted, kept or found by it.
 
 ### `sound.levels`
 
@@ -323,6 +380,26 @@ export const useBusyApps = controller(function useBusyApps(): BusyAppsController
 });
 ```
 
+### `statusIcons.items`
+
+For the desktop's bar alone (T2301): the icons that apps ask to have there, `icons`, the oldest first. While
+it is watched, the session's apps are told that there is a place for them.
+
+`isWhole` is false for the first ten seconds or so after the desktop has come back: an app that is not here
+then may still have an icon. Nothing may be decided by an icon's absence before it is true. Each `StatusIcon`:
+
+| Field | |
+| --- | --- |
+| `id` | a number, never given again |
+| `appId` | the app's id, found from its sandbox. Name the icon by it |
+| `title` | what the app says of it: any words, another app's name included. Shown beside the app's name, never in its place |
+| `state` | `active`, `attention`, or `passive`: nothing to show now |
+| `picture` | its pixels, a square of at most 48, or `undefined` |
+
+`unknown` while another program has the name that apps look for: what runs is then not known, and nothing may be
+decided by it. `noService` on a Mac. What is read and what is bounded is in the
+[helper's README](../../system/README.md#statusicons).
+
 ### `apps.runs`, and `forceQuit`
 
 How each start of an app goes, and how it ended (T662), as the service manager says it: `runs`, those that
@@ -334,6 +411,7 @@ says of an app that it quit unexpectedly or could not open.
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of this start, which no other ever has |
 | `state` (in `runs`) | `starting`, `running` or `ending` |
+| `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
 | `status` (in `ends`) | what it exited with, or the number of the fault's signal |
 
@@ -356,6 +434,40 @@ const quit = () => {
   for (const run of runs.value.runs.filter((run) => run.id === id)) void forceQuit(run.start);
 };
 ```
+
+### `apps.copies`
+
+The running copies of each app, for the system's Task Manager (T506, T2412): `copies`, one for each
+launch. To read only: nothing is written to it.
+
+| Field | |
+| --- | --- |
+| `id` | the app's id, as in `apps.names` |
+| `start` | the manager's own id of the launch, which no other ever has; it stays for the copy's life |
+| `starts` | the ids of the units' starts that are this launch and are not over; `start` is one of them until the desktop's unit ends |
+| `isLaunchUnsure` | set where it cannot be told whether this is a launch of its own or part of another |
+| `startedAt` | when the manager began it, milliseconds since 1970 |
+| `name` | the app's name as the desktop saw it when this copy started |
+| `isInstalled` | whether it runs the version that is installed now |
+| `cpu` | cores kept busy over about the last second; 1 is one |
+| `memory` | bytes, as `apps.running` counts them |
+
+- **One launch is one copy.** A sandboxed app's launch has two units, the desktop's and the scope Flatpak
+  makes. They are one only where the first one's process is in the second or started what is in it, never
+  by their names or times. Flatpak's portal starts sandboxes for running apps and for themselves, and
+  whose those are cannot be told.
+- **Where any copy of an app has `isLaunchUnsure`, show the app's total** (`apps.running`) and count no
+  copies.
+- **What is not known is `undefined`,** never 0 and never a share of the total. A new copy has no
+  `memory` for one reading and no `cpu` for two. The sum of the copies need not equal the app's total.
+- **`name` is `undefined` where nobody saw the start:** it began before the desktop did, or while the
+  desktop's program was starting again. The names are kept in the person's own runtime folder, which
+  other programs of theirs can write: show it as text, and never choose what is acted on by it.
+- **`isInstalled`** is, for a Flatpak, whether its commit is still the installed one; for another app,
+  whether its desktop entry is the file it was when the desktop saw the start (an entry of the image
+  cannot change while the computer runs). `undefined` where neither can be told.
+- **No sandboxed app can read it:** it has neither the service manager nor the control groups, and gets
+  `noService`. A program outside a sandbox could ask the manager itself.
 
 ### `brightness.automatic`
 
@@ -412,13 +524,17 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen` |
-| `others` | everybody else, by sign-in name, with the fields through `may` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor` |
+| `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
-`remove`, `setAdministrator`, `setAppDataChanges`. Offer what is in it and nothing else.
+`remove`, `setAdministrator`, `setAppDataChanges`, `setAdvancedProtection`, `setDevMode`, `resetPassword`. Offer what is in
+it and nothing else. A missing `resetPassword` says nothing about that person's advanced protection.
+
+`events`, `eventCounts` and `hasAdvancedProtection` are the reader's own: shown nowhere but on that person's
+page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`.
 
 The saved languages and formats take effect at the next sign-in. `own.language` is the first
 language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
@@ -511,6 +627,36 @@ if (report.kind === "value" && report.value.used.kind === "whole") {
 }
 ```
 
+## Folders in the dock (`@rouge-kit/system/dock-folders`)
+
+Which folders a person keeps in the dock, and one kept there or let go (T780, T2417):
+
+```tsx
+const kept = useSystemValue(dockFolders);
+const standard = useSystemValue(folders.standard);
+const isShown = kept.kind === "value";
+const isKept = isShown && isInDock(kept.value, standard.kind === "value" ? standard.value : undefined, path);
+// Chosen in the folder's menu:
+const result = await keepInDock(path, !isKept);
+```
+
+- `path` is a `FolderPath` as `folders.standard` has it: from Home, the real path with every link followed,
+  and its bytes where it is no text. A standard folder is given by its path too. The dock keeps it by its
+  word, so that it follows the account's setting.
+- `dockFolders` holds the list, in the dock's order, and tells each change. `noService` and `unknown` are no
+  list: draw no line then. The check mark comes from it, not from the press.
+- `isInDock` is right for two standard folders at one path, and for a folder that was kept before it became
+  Downloads. Letting it go takes away both.
+- `keepInDock` ends as `kept`, `letGo`, `full` (the dock holds 32), `notAllowed` (Home itself, outside it, on
+  something mounted in it, or a path of more than 2,900 bytes), `notThere`, `noDock`, or `unknown`: it did not
+  say, and the list has what is so. The dock tells the new list first and answers then, each over a connection
+  of its own.
+- What is told is what the person keeps. A folder that is moved or renamed stays in it, and is out of the dock
+  until there is one at its path again. Two changes close together may be told as one.
+- The desktop's own program serves it, over a socket of its own in the person's runtime folder
+  (`com.rougeos.Dock`, `kit/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a
+  sandbox has no service there.
+
 ## External disks (`@rouge-kit/system/disks`)
 
 **"It can be taken out" comes from `canBeTakenOut`, read when the sentence is drawn, never from how an
@@ -577,21 +723,92 @@ const ended = await disks.eject(disk.attachment);
   takes no such signal. Do not use `releaseHeld` for a disk: it lets go in every window, of what was
   chosen since too. After `busy`, `disks.open` gives the same opening again.
 - `disks.eject` takes a whole disk and has no limit in time. It ends as `done`, `busy` (with the
-  volumes still held; who holds them is not said), `gone`, `failed` (`isAfterSleep`), `refused`,
+  volumes still held, and in `heldBy` the other accounts that hold one), `gone`, `failed` (`isAfterSleep`), `refused`,
   `unavailable` or `notKnown`. An eject that was in the list before the call is never its end.
   Aborting `signal` ends the wait, not the eject. There is no "force".
   The end is the newest one for that disk, which may be a later eject's than the one the call
   began: it does not say whose request succeeded.
 - A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
-  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `setRest`,
-  `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is the service without rests.
+  `unplug`, `setOthers`, `otherEjects`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`,
+  `holdState`, `loseReply`, `setRest`, `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is
+  the service without rests, which gives a disk to one person at a time.
 - On a built system: `test/disksTrial.mjs`.
+
+### Several people at one disk
+
+Where the service allows it, several signed-in accounts have one disk open together, each after an
+`open` of their own. The state is one person's view: a volume that only somebody else has open is
+`closed`.
+
+- `alsoOpenFor`: everybody else who has the disk open. While it is not empty, `canBeTakenOut` is
+  undefined: say neither "free" nor "in use".
+- `isUsedByAnother`: only of a service where people cannot share. The disk is theirs alone, lists no
+  volumes and everything asked of it is refused (`inUse`). `alsoOpenFor` names them there too.
+- `askedByOther`, on `closing`, on an entry of `ejected` and on each end of `disks.eject`: somebody
+  else asked for the eject.
+- `heldBy`, on an entry that ended `busy` and on the `busy` end of `disks.eject`: the others who hold
+  a volume. After such an end the volumes that nobody holds are closed for everybody, so `disks.open`
+  gives a new opening.
+
+Each of these is an `AccountName`: `name.text` is the account's `signInName` in `accounts.list`, where
+the name to show is. Where it is not found there, show `isolated(name.text)`. Log neither.
+
+```ts
+const others = disk.alsoOpenFor.map(({ text }) => list.others.find((a) => a.signInName === text)?.displayName ?? isolated(text));
+```
+
+In a test, `setOthers(attachment, [{ name: "bob", holds: [volume] }])` says who else has the disk, and
+`otherEjects(attachment, "bob")` is their eject.
 
 ### Can it be taken out, and volumes that rest
 
 Each disk has `takingOut: { now, since, why }`. `now` is `safe`, `notSafe` or `notKnown`, and only
 `safe` is a yes. An older service, a newer word and a file older than one already read are
 `notKnown`. What was said for an earlier `since` is over.
+
+**Before a sentence such as "Safe to unplug" is drawn, ask `disks.isSafeNow(attachment, since)`**, with
+the `since` of the state that it is made from. `disks.state` is a watch, which can be late, and
+somebody else at the computer may have opened the disk a moment before.
+
+```ts
+import { useEffect, useMemo, useState } from "react";
+import { controller } from "@rouge-kit/react";
+import { disks, type Disk } from "@rouge-kit/system/disks";
+
+/** Whether the disk's file still says `safe`, asked once for the showing that calls it. */
+export const useIsSafeToUnplug = controller(function useIsSafeToUnplug({ attachment, takingOut: { since } }: Disk) {
+  /** A new question for each disk and number: the answer to an earlier one is never taken for it. */
+  const question = useMemo(() => ({ attachment, since }), [attachment, since]);
+  const [confirmed, setConfirmed] = useState<typeof question>();
+  useEffect(() => {
+    let isOver = false;
+    void disks.isSafeNow(question.attachment, question.since).then((isSafe) => {
+      if (isSafe && !isOver) setConfirmed(question);
+    });
+    return () => {
+      isOver = true;
+    };
+  }, [question]);
+  return confirmed === question;
+});
+```
+
+The sentence is a component of its own, which draws nothing until the hook says yes. It is mounted
+anew for each showing:
+
+```tsx
+{disk.takingOut.now === "safe" && <SafeToUnplug key={`${disk.attachment}:${disk.takingOut.since}`} disk={disk} />}
+```
+
+- An answer is for one showing. Take the component away when the state is no longer `safe`, when the
+  place that shows it is hidden, and when the disk is opened again; the next showing asks for itself.
+  One that stays while it is hidden is not asked again when it is shown. A hook of your own must not
+  keep the answer by its number alone: a disk that comes back under a late watch has the same one.
+- It reads the file once more. The answer is yes only for `safe` with the same `since`. No disk
+  service, an older one and a file older than one already read are each no yes.
+- It says nothing of the next moment: go on following `disks.state`, which takes the sentence away.
+- In a test, `holdState()` keeps what follows `disks.state` from being told anything until `release()`,
+  while the file and the calls go on. `setOthers` meanwhile is somebody else who opens the disk.
 
 The service closes a volume that nobody has used for a few seconds, so that the drive can be pulled
 out without an eject. It does so only where **every** `open` of the opening said `canRest: true`. A
@@ -915,6 +1132,27 @@ catalogue. An app can give itself any name. The source's own title is in `title`
 - Reading the local catalogue can take 20 seconds. The call allows 25 seconds. Cancel it with
   `signal` when leaving the page.
 
+**The catalogue's text and the pictures** (Software, which cannot open a catalogue's folder).
+`catalogueOf(source)` is what the other two take: a source and the two marks of one `list`, or
+`undefined` while there is nothing to ask for (`refresh` it first).
+
+```ts
+const of = catalogueOf(source);
+const end = await readCatalogueText(of, { signal, onPart: (part, size) => … });
+const icons = await readCatalogueArt(64, of, ["org.gnome.Maps.png"], { signal });
+const own = await readInstalledArt(64, [{ id, place, commit }], { signal });
+```
+
+- **Only `done` counts.** The parts of a text (`appstream.xml.gz`, at most 16 MiB) are provisional
+  until then, and then they add up to `size`. Pictures are handed over only with `done`.
+- The other ends: `changed` (call `list` again), `busy`, `interrupted` (no end came; `stopped` is
+  your `signal`, which closes the connection), `notSent` and `failed`.
+- A picture whose `art` is `undefined` is unavailable: show that row without one.
+- `size` is the side the catalogue declares. The file is not measured.
+- At once: one text, three calls for pictures and one more for a single picture. Software may have
+  eight calls open, two of them `watch`. `list` and `watch` then answer `failed` with `Busy`
+  (`appsServiceError`). Nothing is asked again by itself.
+
 **Changing an app is a job** (the service's page is [os/docs/apps-service.md](../../../os/docs/apps-service.md)).
 
 - The call answers at once with `job`, and the job goes on when the app leaves. Follow `watch` for how far it is:
@@ -1007,8 +1245,23 @@ language or keyboard. When returning to the computer's language, clear any addit
 the same call or the service refuses the edit with `reason: "value"` and `field: "language"`.
 
 `setPassword` and `removeOwn` are of one's own
-account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
-here: its calls come with the native part that shows the key (stage 4 of the service).
+account too; `remove`, `setAdministrator`, `add` and `resetPassword` are an administrator's.
+`unprotect` turns advanced protection off, and `setPassword` also takes the recovery key where the password was
+forgotten.
+
+`newRecoveryKey`, `add` and `protect` answer with a `RecoveryKeyOffer`, which counts from `confirm`. Its
+`recoveryKey` is not a text: the app never has the key. Once it is wiped the offer is over, and `confirm` ends
+as `lapsed`. `<RecoveryKeyText of={offer.recoveryKey} />` of
+`@rouge-kit/components` draws it. Until it has been on screen, `confirm` ends as `notShown`. It is wiped by
+`confirm`, by `leave`, when the offer lapses, when the part that draws it leaves the tree (a window that closes
+takes it along) and when the app's code is loaded anew. A screen reader is told it, a picture of the screen has
+it, and copies may stay in the renderer's memory until it is used again.
+
+`turnOnDevMode` and `turnOffDevMode` are of one's own account, an administrator's. On takes the password or the
+recovery key; off takes none, and any revision. Offer the switch where `may` has `setDevMode`, and show what
+`hasDevMode` says. Undefined: the account has no dev mode (an older system, or no administrator), so there is no
+switch, and it is not on. **A list that is `unknown` is not "off"**: then begin nothing that needs dev mode and
+end nothing that has it.
 
 For the app data switch, send the account and revision the person saw and the desired value.
 
@@ -1151,6 +1404,20 @@ screen; then `answer(number, [{ word, isYes }])` (a word left out is a no) or `c
 `gone` (it does not stand any more), `notDone` (nothing was kept; `reason`) or `notKnown` (the connection ended
 without a reply; nothing is sent again). A test takes `startFakePermissions()` of `@rouge-kit/system/testing`.
 
+## Who records
+
+`deviceUses` is for the desktop's own sign (D87): who records from the microphone now, who waits to, and who was
+refused (`com.rougeos.Permissions`, method `Uses`). A source as any other, read with `useSystemValue`:
+
+- A `value` that is an empty list says that nobody records.
+- `unknown` says that it is not known who does: before the first answer, and once the connection ends. `noService`
+  says that this system cannot tell. **Neither is ever to be shown as nobody.**
+
+Each entry has `word` (`microphone`; others to come), `state` (`open`, `waiting`, `refused`), `since` (seconds of
+`CLOCK_BOOTTIME`), and `app`, the app's id, or for a program without one `name`, what it calls itself, which nobody
+checked: say "a program that calls itself …". The service takes three followers at a time.
+`startFakePermissions` answers it too: `record(list)`, and `record(undefined)` for not known.
+
 ## Setting a value
 
 ```ts
@@ -1208,6 +1475,10 @@ A press on the player names the player it was made on, and is `superseded` if an
 then: a pause pressed as the shown player changes pauses nobody. A play replaces a waiting pause
 (or play); skips count, up to eight waiting. A press the player says it cannot do is refused at
 once, in the helper's words.
+
+`{ action: "pauseAll" }` is no press, and names no player: every player that plays is paused, whichever
+is shown, as when somebody else's desktop comes to the front (T2489). Each is asked once and side by
+side, so one that does not answer holds up no other. It is `done` once all have answered, 2 s at most.
 
 ```ts
 // src/useNowPlaying.ts
@@ -1325,7 +1596,7 @@ helper (`test/fakeHelper.mjs`), and the values read from its lines; then the sta
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
 count; then the calls to a service, against the package's fake one, the apps service's readers
-against its interface file, and the answers service, with its stand-in, against its own;
+against its interface file and its recorded examples, and the answers service, with its stand-in, against its own;
 `answers.list` is checked over that stand-in too. The trial
 of the answers service against the real program, on a built system, is `test/answersTrial.mjs`; its
 head says how it is run. The trial of the first account against the real service, on an image, is in

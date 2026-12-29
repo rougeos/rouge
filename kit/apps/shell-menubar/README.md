@@ -22,7 +22,10 @@ and the keys do nothing.
 What plays is in the middle too (step 3): the player the system shows (`player.current`; one
 player, no chooser), as an item in the bar that grows into its panel under the pointer, with
 previous, play or pause and next; the media keys press the same player. A press or a drag on the
-panel's line goes to that place in the track, where the player can. The item stays while the
+panel's line goes to that place in the track, where the player can. The
+line is then a slider for assistive technology, by its name. The keyboard does not get to it: the
+bar never takes the keyboard (Control-Escape lends it only to open the system menu), and the panel
+stands under the pointer and is no menu. The item stays while the
 pill shows; the panel and the pill are never out together: a change while the panel is out takes
 its place, in the same shape, and the panel comes back after it if the pointer has stayed
 (`src/useCenterRules.ts`). Beside the title, four small bars move with what the computer plays, low frequencies to high
@@ -44,7 +47,55 @@ superseded, and nothing of a refusal's words. The pill and the panel show only w
 Before the status there is a dot for each of the screen's desktops while there are several (T629), from
 the compositor's feed; a press on one goes there.
 
+## The menus of the app in front
+
+After the app's name stand the titles of its window's menus (D80, T2369; `src/appMenus.tsx`, `src/useAppMenus.ts`),
+those that an app of ours gives to `useCommandRegistry`. They are read by a program of their own, and what is chosen runs in
+the window it was shown for or nowhere: [the design](../../docs/proposals/app-commands-on-the-desktop.md), and
+`@rouge-kit/shell-app-menus`. An app without menus, one in a sandbox and one that is not ours have their name alone.
+
+A menu's rows are asked for as it opens. The title is lit at once and the menu comes with its rows, a few milliseconds
+later. One that takes longer than 100 ms says "Loading…", and "Not Answering" if the app does not answer in a second.
+From the system menu the arrows go on to them. The check is `test/app_menus.py`, with an app of its own and with Files; the canvas entry
+is "Menu bar: the app's menus".
+
+Where the bar is short of room the app's name is cut first, then the last titles. They have no other place yet, and go
+under what plays in the middle.
+
+## The icons of apps
+
+An app from the store that shows a status icon has it at the start of the status (T2301;
+`src/appStatusItems.tsx`), on a tile of the bar's own, so that none can be taken for one of the system's.
+The system's helper says which there are (`statusIcons.items`; `kit/system/README.md`), whose each is by
+the app's sandbox, and never by what the app says. One that is "Passive" is not drawn. Its check is
+`test/appIcons.py`; its canvas entries are in `src/appStatusItems.canvas.tsx`.
+
+A press opens a menu with the app's name, Open and Quit, which need nothing of the app. Open starts it, as
+the dock does. Quit has the service manager stop every start of the app, and kill what is left after 2 s.
+Where the app has a window on the screen the row is Force Quit, as in the dock's menu: what is not saved
+there is lost. That is read as the menu opens, and again at the press: if a window came meanwhile, Quit ends
+nothing. An app that goes on is said to be so in the place of its name.
+
+Eight are drawn, the newest first. Where there are more, an item before them says how many, and its menu has
+them by their apps' names, each with the icon's own title, cut short, at the row's end: one picked there comes into the bar, in the first place, and the oldest that
+had one goes into the menu. The helper takes 4 icons of an app, and 32 in all.
+
+## How the person types
+
+A person with a typing method (Korean; T1922) or a second layout (T2485) has an item for it before Bluetooth
+(`src/typingStatus.tsx`): two or three letters of the layout, or the method's own letter, and on a press all of
+them with a check on the one that is on. Two layouts of one code have their number behind it (US₁, US₂). The compositor says which there are and which is on (`typing` on the feed;
+[shell-surfaces.md](../../docs/shell-surfaces.md)), so the item is true whichever way it was changed. A layout's
+name comes in English, and is shown in the bar's language where the system has a translation
+(`keyboardLayouts` of `@rouge-kit/system`). It is dimmed while the keys type plain letters all the same.
+Everyone else has no such item. Its check is `test/typing_item.py`; its canvas entries are in
+`src/typing.canvas.tsx`.
+
 ## Known limits
+
+- An app's own menu rows are not in its icon's menu yet: they come with the reader of the apps' menus
+  (T741).
+- Quit does not ask the app's windows to close first, so an app has no chance to ask whether to save.
 
 - Reduced motion: the level bars are still; the overlay's pill does not read the setting, so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not

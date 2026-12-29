@@ -107,8 +107,9 @@ export function plural(n: FieldRef | number, forms: { one: string; other: string
 const WHEN = Symbol.for("kit.template.when");
 const ESCAPE = Symbol.for("kit.template.escape");
 
-/** Shows `el` only for records where `cond` is truthy. Outside a template, an ordinary condition. */
-export function when(cond: unknown, el: ReactElement): ReactElement | null {
+/** Shows `el` only for records where `cond` is truthy; one inside another, where both are. Outside a
+ *  template, an ordinary condition. */
+export function when(cond: unknown, el: ReactElement | null): ReactElement | null {
   if (isRef(cond)) return { $$typeof: Symbol.for("react.transitional.element"), type: WHEN, key: null, props: { cond, el } } as any;
   return cond ? el : null;
 }
@@ -244,7 +245,9 @@ class Walker {
     if (t === WHEN) {
       const n = this.node(e.props.el);
       if (!n) return null;
-      return { ...n, bind: { ...n.bind, shown: metaOf(e.props.cond)!.expr } };
+      const cond = metaOf(e.props.cond)!.expr;
+      const own = n.bind?.shown as Expr | undefined;
+      return { ...n, bind: { ...n.bind, shown: own === undefined ? cond : { case: { not: cond }, cases: { false: own }, else: { lit: false } } } };
     }
     if (t === ESCAPE) throw new TemplateError("escape() marks a whole row, not part of one");
     if (typeof t === "string") return this.host(t, e.props);

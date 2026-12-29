@@ -304,9 +304,10 @@ impl Comp {
     /// A scroll from the seat, sent to the client under the pointer as one
     /// axis frame.
     pub fn scroll_input(&mut self, mut s: Scroll) {
-        if self.lock.is_shut() {
+        if self.input_is_taken() {
             return;
         }
+        self.release_comes();
         // What began on a dark screen only lit it (unused.rs): of the fingers', all up to their lift.
         let fingers = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
         let is_lift = s.amount.iter().flatten().all(|v| *v == 0.0);
@@ -395,8 +396,12 @@ impl Comp {
     pub fn gesture_input(&mut self, device: &str, kind: Kind, step: Step, time: InputTime) {
         // What was in progress ended with the lock, and its end, when it comes,
         // ends nothing.
-        if self.lock.is_shut() {
+        if self.input_is_taken() {
             return;
+        }
+        // (Not as fingers rest or lift: the one that has just clicked does.)
+        if kind == Kind::Pinch {
+            self.release_comes();
         }
         // What began on a dark screen only lit it (unused.rs): all of it, up to its end.
         match step {

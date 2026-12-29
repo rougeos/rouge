@@ -263,7 +263,33 @@ All in a 4 GiB, 4-processor aarch64 VM under HVF on an Apple Silicon Mac, from t
 | Takes a USB keyboard from its driver through raw USB | Not if the USB permission never covers input-class devices (section 5; ASSUMED) |
 | Raises its own priority | gamemode (review, C5); rtkit's per-user limits (ASSUMED) |
 | Stops the desktop from answering | The watchdog ends and restarts it after a deadline (section 5); the desktop is built not to stall (T109) |
-| Wayland floods, frozen client, grabs | Compositor's part (kit, T109) |
+| Wayland floods, frozen client, grabs | The desktop's share, below |
+
+#### The desktop's share (T109)
+
+What an app can do to the compositor and the shell's programs, and what holds. Each is tried with a program that does it on purpose. The names are the steps of `desktop/compositor/test/headless-check.py`, unless another file is named.
+
+| Attack | Holds against it | Check |
+| --- | --- | --- |
+| Writes to the desktop without a pause | Each app has its turn: one read of a client, then the next one. Once 4 ms are over, the next read waits until input, drawing and the heartbeat had theirs | `turns`, with 1, 4 and 40 programs |
+| Makes windows, surfaces or objects without end, or shows very large pictures | A limit for each, for all of an app's processes and connections together. Past it that app is ended, and the log says why | `shares` |
+| Many apps, each within its limits, are too much together | Where the compositor's own memory passes 8 GiB, or half of the computer's where that is less, the app that made it grow is ended, never a program of the desktop's | `shares` |
+| Sends long lists of what to draw again or what is opaque | Bounded for a surface and for an app; the picture stays the same | `crowds`, `shares` |
+| Never reads what it is sent | Kept for a while, then disconnected | `behind`, `asked_unread` |
+| Opens connections, or holds descriptors, without end | A share for each process and app, and a reserve that no app gets | `connections`, `buffers_held` |
+| Does not answer any more | Its windows are marked, and can still be moved from anywhere in them | `stuck` |
+| Stands still because the memory guard paused it | Its windows stay, and what waits for it is bounded | `paused` |
+| Holds the keyboard or the pointer | Only an open menu can, after the person's own press, and it ends with a press elsewhere. No other way is offered | `protocol`, `popup_grabs`, `popup_keyboard` |
+| Stays in fullscreen | The person can always take it out, without the app | `modes` |
+| Comes to the front by itself | Not without a token from the person's own press | `activation` |
+| Lies over everything, or reads the screen | What does that is offered to the desktop's own programs alone | `sandboxed`, `shell` |
+| Sends numbers that make no sense, or builds trees without end | Numbers are cut as they come in; 32 parents at most | `shares`, `surface_parents`, `popup_parents` |
+| Makes a drawing fail | The next frame is drawn all the same | `faults` |
+| The journal stands still | Nobody waits for it: lines are left out, and the log says how many | `turns` |
+| Floods the portal, or puts a pipe where it reads a file | Other callers are answered; nothing waits for what is behind a name | `desktop/portal/test/check.py` (`flooded`), `cargo test` there |
+| The portal is ended while an app keeps the screen on | It is started again and goes on with that | `desktop/portal/test/awake.py` (`goes_on`) |
+
+The limits, and what real apps were counted with, are in the compositor's README, "What an app may have".
 
 ---
 
@@ -370,7 +396,10 @@ The compositor handles the reserved action first (kit, T107). The base system co
 
 1. **The watchdog: a stalled desktop is ended and restarted automatically (D173, O2).** The owner: "It is paramount that we build the desktop in a way that this doesn't happen. But yes if it DOES happen we should automatically kill it and restart it after a deadline." No key is held; this is a last resort, and the means of keeping D84 is a desktop that does not stall (T107, T109).
    - **Mechanism, proposed:** the compositor is a user service of `Type=notify` with `WatchdogSec=<deadline>`, and sends `WATCHDOG=1` only when its input thread and its frame loop have both turned over since the last ping (kit's contract, T107 and T109). When a ping is missed, systemd places the service "in a failed state", ends it with `SIGABRT` (or the signal in `WatchdogSignal=`), and `Restart=on-failure` (or `on-watchdog`) starts it again; the deadline reaches the process as `WATCHDOG_USEC`; `NotifyAccess=` is set to `main` implicitly (CHECKED `systemd.service(5)`, read 2026-12-18). The page says nothing either way about user units: that the watchdog works the same in the user manager is ASSUMED, to check first with a stand-in in a VM (step 7). The shell, a client of the compositor, is bound to it and restarts with it (proposed). A restart loop needs a limit (`StartLimitBurst=`) and a last state; proposed, the session ends to the sign-in screen (C10).
-   - **The deadline (open, D173):** how long, and how a stall is told from a slow moment. It must be longer than the longest legitimate pause of the input thread (a display mode change, a GPU reset, waking from sleep) and short enough that the user does not reach for the power button. Proposed: measure the input thread's longest pause over the desktop's test suites and real use, then set the deadline well above it. Whether the compositor may change it at run time (`WATCHDOG_USEC=` through `sd_notify`) is ASSUMED, `sd_notify(3)` not read.
+   - **The deadline (set 2026-12-28 by the desktop's coordinator, under D173, T2425):** 30 seconds without a turn of the compositor's loop while somebody is there, and 5 minutes with nobody there, so that a resting machine is not woken for it.
+     - The compositor sets it at run time (`WATCHDOG_USEC=`), tried with a stand-in under systemd 259.
+     - It was set after measuring, as proposed here before: the longest pause of the loop was 1.9 s, with the memory used up and swapping, and 0.8 s with 40 busy programs a core and the session's weights. This is from hosted machines that draw in software.
+     - Not measured yet: a real sleep, and a graphics chip that is started anew. How it works is in [spec 34](34-session.md) and in the compositor's README.
    - **Do apps survive the restart?** Assume not. A Wayland client loses its connection when the compositor exits, and most toolkits then end the app (ASSUMED as general behaviour). KDE has worked on letting Qt apps reconnect to a restarted compositor: bug reports show Qt apps logging "Attempting wayland reconnect" after kwin_wayland crashed, and some clients still failing ([KDE bug 429087](https://bugs.kde.org/show_bug.cgi?id=429087), [KDE bug 503070](https://bugs.kde.org/show_bug.cgi?id=503070), read 2026-12-18); no general guarantee is documented. Our framework's apps could be built to reconnect (kit's choice); apps on other toolkits will close. That cost is why the owner's first sentence matters most.
    - **The escape listener of the earlier proposal** (a root service reading the keyboard that restarted the compositor while the reserved action was held) is no longer needed for the restart. Whether to keep a long press that restarts before the deadline is C10.
 2. **An app that holds input devices itself (D173, O1).** What the base system can do, and what it cannot:

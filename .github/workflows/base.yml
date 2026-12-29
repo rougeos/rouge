@@ -1740,253 +1740,12 @@ jobs:
           sudo LAYERKEEP_REPORT=out/layerkeep-$v.json PACKED_MANIFEST=$packed os/tools/load-image in/$v-${{ matrix.arch }}.oci.tar.zst localhost/$v:${{ matrix.arch }}
         done
         sudo chown "$(id -u)" out/layerkeep-*.json
+    # The checks are os/tools/lint-images: a new check of a built image goes
+    # there.
     - name: Lint and measure
-      run: |
-        products="$PRODUCTS"
-        arch=${{ matrix.arch }}
-        for v in $products rouge-test; do
-          sudo podman run --rm localhost/$v:${{ matrix.arch }} bootc container lint 2>&1 | tee out/lint-$v-${{ matrix.arch }}.txt
-          # The archive's size and sha256, of the tar itself, from the image job.
-          read -r _ sum bytes _ < <(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | tr '=' ' ' | awk '{print $1, $3, $5, $7}')
-          {
-            echo "variant=$v"
-            echo "image_bytes_uncompressed=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Size}}')"
-            echo "layers=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{len .RootFS.Layers}}')"
-            echo "oci_archive_bytes=$bytes"
-            echo "image_id=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Id}}')"
-            echo "$sum  out/$v-$arch.oci.tar"
-          } | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
-        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
-        # Test-only files (spec 22) must not reach a product image.
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
-        for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf /usr/lib/systemd/system/rouge-test-journal.service /usr/lib/systemd/system-preset/05-rouge-test.preset 2>/dev/null' | grep .; then
-            echo "the product image $v carries test-only files" >&2; exit 1
-          fi
-        done
-        # The development door (task T216, os/docs/dev-image.md): in the
-        # TEST/dev image only. A product image has the SSH server off (no
-        # enable link, no drop-in of ours), none of the dev units, script or
-        # sshd settings, and no image has systemd's SSH generator unmasked
-        # (it would bind sshd on a local socket and, in a VM, on vsock).
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-test/dev/rouge-dev /usr/lib/systemd/system/rouge-dev-*.service /usr/lib/systemd/system/sshd.service.d/50-rouge-dev.conf /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/rouge-dev-*.service; grep -E "^(PRETTY_NAME|VARIANT)=" /usr/lib/os-release' | tee -a out/image-${{ matrix.arch }}.txt
-        for v in $products rouge-test; do
-          [ "$(sudo podman run --rm localhost/$v:${{ matrix.arch }} readlink /etc/systemd/system-generators/systemd-ssh-generator)" = /dev/null ] || { echo "$v: systemd's SSH generator is not masked" >&2; exit 1; }
-        done
-        for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/lib/systemd/system/rouge-dev-* /usr/lib/systemd/system/sshd.service.d /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/sshd*.socket /etc/systemd/system/*.wants/rouge-dev-* /usr/lib/bootc/kargs.d/90-rouge-test-credentials.toml 2>/dev/null; grep -rls "rouge.dev.authorized_keys" /usr/lib/systemd /etc/systemd /usr/libexec 2>/dev/null' | grep .; then
-            echo "the product image $v carries the development door (SSH on, dev units or the test account)" >&2; exit 1
-          fi
-          echo "dev_door_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        # The install command (task T214, os/docs/install.md): it erases a
-        # disk by design, so it is in the TEST/dev image only. Its absence
-        # from the product images is os/files/product-absent's (by element,
-        # checked before the build); here, that the TEST image has it.
-        out=$(sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'test -x /usr/bin/rouge-install && echo PRESENT || echo ABSENT')
-        [ "$out" = PRESENT ] || { echo "the TEST image has no executable rouge-install ($out)" >&2; exit 1; }
-        echo "install_command_in_rouge-test=yes" | tee -a out/image-${{ matrix.arch }}.txt
-        # Credentials from outside the signed image (task T218): the kernel
-        # arguments bootc puts on the command line, read from each image's
-        # kargs.d by os/tools/kargs.py the way bootc 1.17.6 joins them (TOML,
-        # file names in byte order, match-architectures, one line) and judged
-        # the way PID 1 reads systemd.import_credentials= (unit tests:
-        # os/tests/test_kargs.py, run here first). Beyond the verdict, the
-        # switch's occurrences must be exactly the expected list, so that any
-        # odd spelling fails the build whatever a later systemd makes of it:
-        # a product image [systemd.import_credentials=no]; the TEST image
-        # [=no, =yes] (its dev door). No bootc install configuration may name
-        # the switch. The sealed command line, read back from the signed UKI,
-        # is checked again in integrity.yml.
-        python3 -I os/tests/test_kargs.py
-        # When the machine ID and the machine area wait for a TPM (task T260).
-        python3 -I os/tests/test_machine_id.py
-        # machine-secret (T260): its HKDF and its refusals; it runs on Python,
-        # which every image must then carry.
-        python3 -I os/tests/test_machine_secret.py
-        # What the computer itself remembers (T863): which files are refused.
-        python3 -I os/tests/test_computer.py
-        # What the base does around the first start's setup (T1757).
-        python3 -I os/tests/test_setup_state.py
-        python3 -I os/tests/test_rouge_screen.py
-        # Where a variant's keeper may be (os/tools/variant-check, rule 4).
-        python3 -I os/tests/test_variant_check.py
-        # A variant's boot bundle on the EFI partition (T261): the manifest,
-        # the paths, the choice of the next entry, the bundles' folder.
-        python3 -I os/tests/test_esp_pieces.py
-        # What the list of wake devices takes and does not (D166).
-        python3 -I os/tests/test_wake_holders.py
-        # The node_modules the desktop's elements lay out in the build sandbox
-        # from the repository's npm workspace (os/files/kit-launcher/
-        # node-modules.mjs; T257, T244): folders, one trailing /*, refusals.
-        python3 -I os/tests/test_node_modules.py
-        # What a store reads of our apps, and what publishing refuses (T669).
-        python3 -I os/tests/test_app_catalogue.py
-        for v in $products rouge-test; do
-          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        # A product image's keepers are tpm2 alone: no stand-in keeper, no
-        # TEST list, no variant's keeper unless the product is named as
-        # having one; the TEST image adds none after tpm2 (T260;
-        # os/tools/keepers-check, run on the image's own files).
-        for v in $products rouge-test; do
-          kind=product; [ "$v" = rouge-test ] && kind=test
-          sudo podman run --rm -v "$PWD/os/tools/keepers-check:/tmp/keepers-check:ro" localhost/$v:${{ matrix.arch }} \
-            /usr/bin/python3 -I /tmp/keepers-check "$kind" / | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
-          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its keepers are not what a $kind image carries" >&2; exit 1; }
-        done
-        for v in $products rouge-test; do
-          r=$(mktemp -d)
-          cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)
-          for p in usr/lib/bootc usr/local/lib/bootc etc/bootc run/bootc; do
-            mkdir -p "$r/$(dirname $p)"
-            # A folder the image does not have is fine; any other error fails.
-            if ! err=$(sudo podman cp "$cid:/$p" "$r/$(dirname $p)/" 2>&1); then
-              echo "$err" | grep -qi "no such file or directory" || { echo "$v: podman cp /$p: $err" >&2; exit 1; }
-            fi
-          done
-          sudo podman rm -f "$cid" >/dev/null
-          j=$(sudo python3 -I os/tools/kargs.py image "$r" --arch ${{ matrix.arch }})
-          sudo rm -rf "$r"
-          got=$(echo "$j" | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print(j["import"], json.dumps(j["switch"]), "install:", json.dumps(j["install_switch"]))')
-          want='off ["systemd.import_credentials=no"] install: {}'
-          [ "$v" = rouge-test ] && want='on ["systemd.import_credentials=no", "systemd.import_credentials=yes"] install: {}'
-          echo "import_credentials_$v=$got" | tee -a out/image-${{ matrix.arch }}.txt
-          [ "$got" = "$want" ] || { echo "$v: credential switch is [$got], not [$want]" >&2; exit 1; }
-        done
-        # System and configuration extensions (task T218, spec 21 section
-        # 2.7), in every image: every unit whose name holds sysext or confext
-        # masked (so a unit a later systemd adds fails here); no unit file
-        # using ExtensionImages= or ExtensionDirectories=; our ImagePolicy=~
-        # drop-ins (no image at all) in place and no other sysext.conf* or
-        # confext.conf* file.
-        for v in $products rouge-test; do
-          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '
-            set -e
-            units=$(ls /usr/lib/systemd/system /etc/systemd/system /usr/lib/systemd/user | grep -E "sysext|confext" | sort -u)
-            [ -n "$units" ] || { echo "no sysext or confext unit found: the check would see nothing"; exit 1; }
-            for u in $units; do
-              [ "$(readlink /etc/systemd/system/$u)" = /dev/null ] || { echo "$u not masked"; exit 1; }
-            done
-            echo "masked: $(echo $units)"
-            if grep -rlIE "^[[:space:]]*(ExtensionImages|ExtensionDirectories)=" /usr/lib/systemd/system /usr/lib/systemd/user /etc/systemd/system /etc/systemd/user 2>/dev/null; then echo "a unit uses extension images"; exit 1; fi
-            confs=$(find /usr /etc -path "*/systemd/sysext.conf*" -o -path "*/systemd/confext.conf*" | sort)
-            want="/usr/lib/systemd/confext.conf.d
-          /usr/lib/systemd/confext.conf.d/50-rouge-no-images.conf
-          /usr/lib/systemd/sysext.conf.d
-          /usr/lib/systemd/sysext.conf.d/50-rouge-no-images.conf"
-            [ "$confs" = "$(echo "$want" | sed "s/^ *//")" ] || { echo "sysext/confext configuration is: $confs"; exit 1; }
-            grep -qx "ImagePolicy=~" /usr/lib/systemd/sysext.conf.d/50-rouge-no-images.conf || { echo "no sysext policy"; exit 1; }
-            grep -qx "ImagePolicy=~" /usr/lib/systemd/confext.conf.d/50-rouge-no-images.conf || { echo "no confext policy"; exit 1; }' \
-            | tee -a out/image-${{ matrix.arch }}.txt || { echo "$v: extensions not shut" >&2; exit 1; }
-          echo "extensions_shut_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        # Nvidia's files (spec 28): in rouge-nvidia and in the x86_64 TEST
-        # image with our kernel, always beside Nvidia's licence (D156); never
-        # in the product image rouge.
-        if [ -n "${NVIDIA_IMAGE:-}" ]; then
-          for v in rouge-nvidia rouge-test; do
-            echo "nvidia_files_$v:" | tee -a out/image-${{ matrix.arch }}.txt
-            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -l /usr/lib/modules/*/extra/ /usr/lib/firmware/nvidia/620.85.02/ /usr/bin/nvidia-smi /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.* /usr/lib/modprobe.d/50-rouge-nvidia.conf /usr/share/licenses/nvidia-driver/LICENSE' | tee -a out/image-${{ matrix.arch }}.txt
-            sudo podman run --rm localhost/$v:${{ matrix.arch }} test -s /usr/share/licenses/nvidia-driver/LICENSE || { echo "$v: Nvidia's files without its licence" >&2; exit 1; }
-            # Graphics (EGL, GLES, GBM, Vulkan): where the loaders look, and every
-            # library each one needs is in the image.
-            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'cd /usr/lib/x86_64-linux-gnu &&
-              ls -l GL/glvnd/egl_vendor.d/ GL/vulkan/icd.d/ GL/lib/gbm/ /usr/share/egl/egl_external_platform.d/ &&
-              for l in libEGL_nvidia.so.0 libGLESv2_nvidia.so.2 libGLESv1_CM_nvidia.so.1 libGLX_nvidia.so.0 libnvidia-allocator.so.1 \
-                       libnvidia-egl-gbm.so.1 libnvidia-egl-wayland.so.1 libnvidia-egl-wayland2.so.1 libnvidia-eglcore.so.620.85.02 \
-                       libnvidia-glcore.so.620.85.02 libnvidia-glvkspirv.so.620.85.02 libnvidia-rtcore.so.620.85.02; do
-                /lib64/ld-linux-x86-64.so.2 --list "$l" > /tmp/l 2>&1 || { echo "$l: cannot be loaded"; cat /tmp/l; exit 1; }
-                if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
-                echo "$l: all needed libraries found"
-              done' | tee -a out/image-${{ matrix.arch }}.txt
-            # The driver's device nodes for a user's session (task T234):
-            # the udev rule and its program, and the program's logic run in
-            # the image itself against a fake /proc (no Nvidia card needed).
-            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -l /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes && udevadm verify --resolve-names=never /usr/lib/udev/rules.d/60-rouge-nvidia.rules' | tee -a out/image-${{ matrix.arch }}.txt
-            sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} sh /t/nvidia-device-nodes.sh /usr/libexec/rouge/nvidia-device-nodes | tee -a out/image-${{ matrix.arch }}.txt
-          done
-        fi
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes /usr/share/rouge/gpu/nvidia.mounts 2>/dev/null' | grep .; then
-          echo "the product image carries Nvidia's files" >&2; exit 1
-        fi
-        # The graphics test tools (task T069): in the TEST image, never in the
-        # product image.
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'du -sk /usr/libexec/rouge-test/graphics/*; ls -l /usr/bin/rouge-test-graphics /usr/lib/systemd/system/rouge-test-gpu-driver.service' | tee -a out/image-${{ matrix.arch }}.txt
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/bin/rouge-test-graphics /usr/lib/systemd/system/rouge-test-gpu-driver.service /usr/lib/systemd/system/sysinit.target.wants/rouge-test-gpu-driver.service 2>/dev/null' | grep .; then
-          echo "the product image carries the graphics test tools" >&2; exit 1
-        fi
-        # Our own compositor (task T240, stage one): in the TEST/dev image,
-        # never in a product image until that is a deliberate change.
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-compositor /usr/share/licenses/rouge-compositor' | tee -a out/image-${{ matrix.arch }}.txt
-        for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-compositor 2>/dev/null' | grep .; then
-            echo "the product image $v carries rouge-compositor (T240)" >&2; exit 1
-          fi
-          echo "rouge_compositor_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        # Services (task T213, os/docs/service.md): the skeleton is in the
-        # TEST/dev image only; every image's service users have their fixed
-        # numbers (os/files/services/users) and nothing else takes the range.
-        # The checker reads the registry and the elements from /os (its own
-        # folder's repository), mounted read-only.
-        for v in $products rouge-test; do
-          # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
-          sudo podman run --rm -v "$PWD/os:/os:ro" localhost/$v:${{ matrix.arch }} python3 -I /os/tools/service-check users / | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.socket' | tee -a out/image-${{ matrix.arch }}.txt
-        # logind is the only owner of seats and devices, and gamemode's daemon
-        # is not shipped (T140): neither seatd (program, unit, preset, socket
-        # library) nor gamemoded (program, units, settings, polkit helpers) in
-        # a product image. The TEST image keeps libseat for anvil, with seatd
-        # never enabled: listed for the record.
-        for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/bin/seatd /usr/bin/seatd-launch /usr/lib/*/libseat.so* /usr/lib/systemd/system/seatd.service /usr/lib/systemd/system-preset/40-seatd.preset /usr/lib/sysusers.d/rouge-seat.conf /etc/systemd/system/*.wants/seatd.service /usr/bin/gamemoded /usr/lib/systemd/user/gamemoded.service /usr/share/dbus-1/services/com.feralinteractive.GameMode.service /etc/gamemode.ini /usr/share/polkit-1/rules.d/gamemode.rules /usr/libexec/cpugovctl /usr/libexec/procsysctl /usr/libexec/gpuclockctl /etc/systemd/user/*.wants/gamemoded.service 2>/dev/null' | grep .; then
-            echo "the product image $v carries seatd or gamemode's daemon (T140)" >&2; exit 1
-          fi
-          echo "seatd_gamemoded_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'echo "seatd in rouge-test:"; ls -d /usr/bin/seatd /usr/lib/*/libseat.so.* /usr/lib/systemd/system/seatd.service /etc/systemd/system/*.wants/seatd.service 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
-        # layerkeep's cut (spec 29): layers, components with a layer of their
-        # own, and large components that had to share a bin for lack of
-        # budget (big_but_shared), with every own layer listed for the record.
-        for v in $products rouge-test; do
-          jq -r --arg v "$v" '[.layers[] | select(.id | startswith("single:"))] as $s |
-            "layerkeep_\($v): layers=\(.layers | length) components=\(.components) own_layer=\($s | length) smallest_own_bytes=\([$s[].bytes] | min) big_but_shared=\(if (.big_but_shared | length) == 0 then "none" else (.big_but_shared | join(",")) end)"' \
-            out/layerkeep-$v.json | tee -a out/image-${{ matrix.arch }}.txt
-          jq -r '.layers[] | select(.id | startswith("single:")) | "\(.bytes) \(.id)"' out/layerkeep-$v.json | sort -n > out/layerkeep-own-$v-${{ matrix.arch }}.txt
-          rm out/layerkeep-$v.json
-        done
-        # What the product does after a kernel stop (D157) must be in it: the
-        # restart after a panic, the crash-log collector and its pstore settings.
-        for v in $products; do
-          if ! sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'grep -q "panic=10" /usr/lib/bootc/kargs.d/70-rouge-panic.toml && test -x /usr/libexec/rouge/crash-logs && test -f /usr/lib/systemd/pstore.conf.d/50-rouge.conf && test -L /etc/systemd/system/multi-user.target.wants/rouge-crash-logs.service'; then
-            echo "the product image $v lacks the restart after a panic or the crash-log collector (D157)" >&2; exit 1
-          fi
-        done
-        # What each image enables (spec 24 section 12): every enable link that
-        # preset-all left under /etc/systemd, as unit and link. Integrity test
-        # S1 checks the booted TEST image against our preset files.
-        for v in $products rouge-test; do
-          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c \
-            'find /etc/systemd/system /etc/systemd/user -type l -printf "%p -> %l\n" | sort' > out/enabled-units-$v-${{ matrix.arch }}.txt
-          echo "enable_links_$v=$(wc -l < out/enabled-units-$v-${{ matrix.arch }}.txt)" | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        # rouge-nvidia differs from rouge only by Nvidia's elements and the
-        # files generated from them (spec 28 section 8.9): listed for review.
-        if [ -n "${NVIDIA_IMAGE:-}" ]; then
-          diff out/enabled-units-rouge-${{ matrix.arch }}.txt out/enabled-units-rouge-nvidia-${{ matrix.arch }}.txt && echo "enabled units: rouge-nvidia = rouge" | tee -a out/image-${{ matrix.arch }}.txt
-        fi
-        # Sizes as before, from the image job.
-        for v in $products rouge-test; do
-          echo "oci_archive_zst_bytes_$v=$(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | sed 's/.*zst_bytes=//')" | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        grep '^seal_tools_zst_bytes=' in/report/archives-$arch.txt | tee -a out/image-${{ matrix.arch }}.txt
-    # A step of its own, as the ones after it: "Lint and measure" is at the
-    # length GitHub allows for one step's script (21,000 characters).
+      env:
+        IMAGE_ARCH: ${{ matrix.arch }}
+      run: os/tools/lint-images "$IMAGE_ARCH"
     - name: The initramfs of each image
       run: |
         arch=${{ matrix.arch }}
@@ -2037,9 +1796,7 @@ jobs:
               echo "$l: all needed libraries found"
             done' | tee -a out/image-${{ matrix.arch }}.txt
         done
-    # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md),
-    # a step of its own: "Lint and measure" is near GitHub's limit of 21,000
-    # characters for a step's script, past which the whole file is refused.
+    # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md).
     # The TEST image carries one, whose OPEN-ANY, #open and #yes lines are
     # reported; a product image carries none (no app is granted anything)
     # or one with none of them and no raw bus socket. On both, the folders
@@ -2062,8 +1819,7 @@ jobs:
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a signing key it carries ends soon, or it carries none" >&2; exit 1; }
         done
     # What was removed stays removed, and what must be beside it is there
-    # (task T322, os/tools/image-absent). A step of its own: "Lint and
-    # measure" is at GitHub's limit for one run block.
+    # (task T322, os/tools/image-absent).
     - name: Removed files stay removed, in each image
       run: |
         for v in $PRODUCTS rouge-test; do
@@ -2086,8 +1842,7 @@ jobs:
         done
     # The picture of start-up (T217, D424): every image holds it, and the
     # product images alone start quietly, so that it stays on screen. The
-    # signed start file is checked at sealing and in integrity.yml. A step of
-    # its own: "Lint and measure" is at GitHub's limit for one run block.
+    # signed start file is checked at sealing and in integrity.yml.
     - name: Quiet start and its picture, in each image
       run: |
         for v in $PRODUCTS rouge-test; do
@@ -2111,8 +1866,7 @@ jobs:
     # with nothing on stderr; and the image's font caches valid, so that a
     # first call with an empty cache folder writes no cache; and no cache under
     # another fontconfig version's name (T1169). Integration test
-    # F1 checks what they give in the booted TEST image. A step of its own:
-    # "Lint and measure" is at GitHub's limit for one run block.
+    # F1 checks what they give in the booted TEST image.
     - name: Font preferences and caches of each image
       run: |
         for v in $PRODUCTS rouge-test; do
@@ -2122,7 +1876,7 @@ jobs:
               t=$(mktemp -d); export HOME=$t XDG_CACHE_HOME=$t/cache XDG_CONFIG_HOME=$t/config
               fam=$(fc-match -f "%{family[0]}" sans-serif 2> $t.err)
               n=$(ls -A $t/cache/fontconfig 2>/dev/null | wc -l)
-              fc-conflist 2>> $t.err | grep -q "^+ /etc/fonts/conf.d/52-rouge-fonts.conf:" || { echo "fc-conflist does not read it"; exit 1; }
+              case "$(fc-conflist 2>> $t.err)" in *"+ /etc/fonts/conf.d/52-rouge-fonts.conf:"*) ;; *) echo "fc-conflist does not read it"; exit 1 ;; esac
               [ ! -s $t.err ] || { echo "fontconfig wrote: $(cat $t.err)"; exit 1; }
               [ "$n" = 0 ] || { echo "a first call wrote $n cache files"; exit 1; }
               v=$(ls /usr/lib/fontconfig/cache | sed -n "s/.*\.cache-//p" | sort -u | tr "\n" " ")
@@ -2176,7 +1930,6 @@ jobs:
             2>&1 | sed "s/^/desktop_entries_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its desktop entries' MIME cache" >&2; exit 1; }
         done
-    # A step of its own, as the one above is at GitHub's limit.
     - name: Enabled units, mDNS announcements and content dates, in each image
       run: |
         # Every enabled unit is on our preset files' list, in every image, and

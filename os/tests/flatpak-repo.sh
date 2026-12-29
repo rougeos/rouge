@@ -6,10 +6,13 @@
 # file access (both of which the system's global override must take
 # away). Signed with a throwaway key made here.
 #
-#   flatpak-repo.sh DIR [wayland]
+#   flatpak-repo.sh DIR [wayland|net]
+#
+# With "net" (the network test, integrity G35, task T2143), the runtime also
+# holds the machine's python3 and its library.
 #
 # With "wayland" (the session test, integrity G3; spec 34), there is also
-# org.rouge.Test.Sound (G24), and the runtime also
+# org.rouge.Test.Sound (G24) and .Listen (G39), and the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
 # libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
 # Wayland socket and nothing else.
@@ -44,8 +47,10 @@ for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
 # With "wayland" also the sound tools of org.rouge.Test.Sound (G24).
-for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od \
-    ${with_wayland:+/usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc}; do
+for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od /usr/bin/trust /usr/bin/flatpak-spawn \
+    $([ "$with_wayland" = wayland ] && echo /usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc \
+      /usr/bin/dbus-test-tool /usr/bin/sleep) \
+    $([ "$with_wayland" = net ] && echo /usr/bin/python3); do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
   for p in $("$loader" --list "$bin" | grep -o '/[^ ]*') "$loader"; do
@@ -56,6 +61,41 @@ for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/b
     done
   done
 done
+# For F32 (the computer's certificates in an app): p11-kit's two modules and
+# what they link, the line that loads the runtime's own store, and one
+# throwaway authority in it, which an app sees when it is given no socket.
+modules=$(dirname /usr/lib/*-linux-gnu/pkcs11/p11-kit-trust.so)
+mkdir -p "$rt$modules" "$rt/usr/share/p11-kit/modules" "$rt/usr/share/pki/ca-trust-source/anchors"
+cp /usr/share/p11-kit/modules/p11-kit-trust.module "$rt/usr/share/p11-kit/modules/"
+for m in "$modules/p11-kit-trust.so" "$modules/p11-kit-client.so"; do
+  cp -L "$m" "$rt$m"
+  for p in $("$loader" --list "$m" | grep -o '/[^ ]*'); do
+    for q in "$p" "$(readlink -f "$p")"; do
+      rel=${q#/usr}
+      mkdir -p "$rt/usr$(dirname "$rel")"
+      cp -L "$q" "$rt/usr$rel"
+    done
+  done
+done
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=F32 runtime" \
+  -addext basicConstraints=critical,CA:TRUE -keyout /dev/null \
+  -out "$rt/usr/share/pki/ca-trust-source/anchors/f32-runtime.pem" 2>/dev/null
+if [ "$with_wayland" = net ]; then
+  # Python's own library and what its compiled modules link (G35, task T2143).
+  lib=$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
+  mkdir -p "$rt$lib"
+  cp -a "$lib/." "$rt$lib/"
+  rm -rf "$rt$lib/test" "$rt$lib/site-packages"
+  for so in "$lib"/lib-dynload/*.so; do
+    for p in $("$loader" --list "$so" | grep -o '/[^ ]*'); do
+      for q in "$p" "$(readlink -f "$p")"; do
+        rel=${q#/usr}
+        mkdir -p "$rt/usr$(dirname "$rel")"
+        cp -L "$q" "$rt/usr$rel"
+      done
+    done
+  done
+fi
 if [ "$with_wayland" = wayland ]; then
   [ -x "$gfx" ] || { echo "no $gfx" >&2; exit 1; }
   cp -L "$gfx" "$rt/usr/bin/rouge-gfx-client"
@@ -184,14 +224,14 @@ ceil() {
 }
 ceil None ''
 # F26: an app for the standard folders, and one that is not given ~/user.
-ceil Dirs ''
+ceil Dirs '[Context]\nfilesystems=home;\n'
 ceil NoDirs ''
 # F27: an app that may use the graphics card.
 ceil Video '[Context]\ndevices=dri;\n'
 # One of every kind of permission, for what an app would get before it is
 # installed (F13), with an environment variable and a persistent folder,
 # which are none.
-ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/user:create;xdg-run/pipewire-0;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.rouge.Test.Ceil.Every=own\norg.rouge.Test.Ceil.Every-other=own\norg.rouge.Test.Ceil.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
+ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/user:create;xdg-run/rouge-apps:ro;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.rouge.Test.Ceil.Every=own\norg.rouge.Test.Ceil.Every-other=own\norg.rouge.Test.Ceil.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
 # The examples of os/tests/flatpak-would-get (F13, F14): all it asks for is
 # given (and the app's own names, which it owns without asking), part of it,
 # none of it, and it asks only for what every app has.
@@ -235,7 +275,7 @@ ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*
 # platform's, which a test puts in an account or in the image's folder.
 d="$dir/kept"
 mkdir -p "$d/files/bin" "$d/files/plug" "$d/export"
-printf '#!/bin/sh\necho started >> "$HOME/user/fg-kept-started"\n' > "$d/files/bin/said"
+printf '#!/bin/sh\necho started >> "$XDG_DATA_HOME/fg-kept-started"\n' > "$d/files/bin/said"
 chmod 755 "$d/files/bin/said"
 printf '[Application]\nname=com.rougeos.test.Kept\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=said\n\n[Extension com.rougeos.test.Kept.Plug]\ndirectory=plug\nversion=1\nno-autodownload=true\n' \
   "$arch" "$arch" > "$d/metadata"
@@ -263,7 +303,7 @@ service_app() {
   local id=$1 policy=$2 name d="$dir/service-app"
   shift 2
   mkdir -p "$d/files/bin" "$d/export/share/dbus-1/services"
-  printf '#!/bin/sh\necho "$1" >> "$HOME/user/fg-service-started"\n' > "$d/files/bin/serve"
+  printf '#!/bin/sh\necho "$1" >> "$XDG_DATA_HOME/fg-service-started"\n' > "$d/files/bin/serve"
   chmod 755 "$d/files/bin/serve"
   for name in "$@"; do
     printf '[D-BUS Service]\nName=%s\nExec=/app/bin/serve %s\n' "$name" "$name" > "$d/export/share/dbus-1/services/$name.service"
@@ -299,13 +339,18 @@ if [ "$with_wayland" = wayland ]; then
     > "$wl/export/share/applications/org.rouge.Test.Wayland.Deaf.desktop"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"
-  # An app with the sound permission and nothing else (integrity G24).
-  snd="$dir/sound"
-  mkdir -p "$snd/files" "$snd/export"
-  printf '[Application]\nname=org.rouge.Test.Sound\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n' \
-    "$arch" "$arch" > "$snd/metadata"
-  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$snd" stable >/dev/null
-  rm -rf "$snd"
+  # An app whose id the menu registrar's name begins with, which asks to own that name (integrity G36).
+  named com.canonical.AppMenu "com.canonical.AppMenu.Registrar=own\n"
+  # Two apps with the sound permission and nothing else (integrity G24, G39).
+  # They say why they want the microphone, as a package of ours would.
+  for app in Sound Listen; do
+    snd="$dir/sound"
+    mkdir -p "$snd/files" "$snd/export"
+    printf '[Application]\nname=org.rouge.Test.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n\n[X-Rouge-Permissions]\nmicrophone=To test the microphone\n' \
+      "$app" "$arch" "$arch" > "$snd/metadata"
+    flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$snd" stable >/dev/null
+    rm -rf "$snd"
+  done
 fi
 flatpak build-update-repo --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" >/dev/null
 

@@ -31,6 +31,8 @@ window, test/app/shell.tsx in the components' tests):
   light the computer does not have, nothing shows and the next key asks again, one line in the log
   for all; a volume key and then a brightness key make one pill; a level changed at the service by no
   key shows nothing, and the bar never follows the service;
+- while the compositor asks for the levels, which it does behind the lock, each thing that the pill shows
+  after a volume or brightness key is said to it too, and with that over nothing is (T2219);
 - it never takes the keyboard: with the window's field focused, keys typed go to the field, and
   still do after a press on the bar;
 - the focused app's name follows the compositor's feed (a socket pair handed as the compositor
@@ -46,9 +48,26 @@ window, test/app/shell.tsx in the components' tests):
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
   of a bar in UTC, read in the same minute, say that minute in each zone, in the bar's words
   ("Thu Jan 15  4:40 PM");
-- the battery is the machine's: with a fake power-supply folder (`--power-supply`) holding a
-  battery at 57% on battery power, it reads "Battery 57%"; with one holding only the mains and a
-  mouse's own battery (scope Device), there is none;
+- the clock is right at once when the computer woke (T1866), which the check plays with a clock of the
+  bar's own that it sets on (test/app/clockSetOn.cjs) and the feed's count of wakes: the first count
+  is no wake; at the next one the bar says the new minute, and the minute after it comes at its start
+  and not when the timer of before the sleep ends; of two wakes within a second the last one's minute is
+  shown; and a wake in the minute that is shown draws nothing;
+- as the minute turns, from 4:09 to 4:12 PM, neither the clock nor any item before it moves (T2505), and
+  the times that the clock's room is taken from are told to nobody: one time is heard, the one it is;
+- the battery is the power service's (T2223), a stand-in (kit/system's fake-power) on a system bus
+  of its own: it reads "Battery 57%", and a press opens its menu with the charge, the power source and
+  the time, which follow the service while it is open: on battery, charging, full, and with no
+  estimate, where no time is said; "Battery Settings…" is there only once Settings is installed, and
+  starts it; the item goes with the service and comes back with it; there is none where the service
+  says the computer has no battery, nor where there is no service;
+- the sign that the microphone is in use (T110), over a stand-in of the permissions service
+  (com.rougeos.Permissions, method Uses): none while nothing records, one that waits or was refused
+  and another device's use drawing none; orange and first of the status while a program records, with
+  the dot's surface and one line said aloud; its menu names each, an app by its name and another by
+  what it calls itself, and a press on an app's row activates it; a service that stops answering
+  leaves the sign as it was, then makes it gray, saying that it cannot tell; with no service there
+  is none;
 - started with no display at all, it exits 69, which the compositor reads as "do not start me
   again", and says why on one line and nothing else, five times of five (the image's Node test
   reads the same, os/files/test-node; T810).
@@ -64,7 +83,7 @@ headless session:
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile, threading, time
+import errno, fcntl, json, os, re, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -75,6 +94,8 @@ from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer  # n
 from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
+from upower import FAKE_POWER, UPower  # noqa: E402
+from uses import FakeUses  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "apps", "shell")
 # The apps the image ships with a window (os/elements/apps/files.bst, os/elements/kit/play.bst),
@@ -109,6 +130,7 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(SYSTEM, "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 STANDIN = os.path.join(SYSTEM, "tests", "standin")
+CLOCK_SET_ON = os.path.join(HERE, "app", "clockSetOn.cjs")
 
 
 def ink(x0, x1, y=0):
@@ -126,16 +148,6 @@ def span(cols):
     return 0 if not cols else cols[-1] - cols[0] + 1
 
 
-def power_supply(root, supplies):
-    """A folder laid out as /sys/class/power_supply, one subfolder a supply, one file an attribute."""
-    for name, attributes in supplies.items():
-        os.makedirs(os.path.join(root, name))
-        for key, value in attributes.items():
-            with open(os.path.join(root, name, key), "w") as f:
-                f.write(value + "\n")
-    return root
-
-
 def image_folder(root):
     """A folder laid out as the image's /usr, as far as an app's name goes: the shipped apps'
     declarations and an entry of another app."""
@@ -146,30 +158,35 @@ def image_folder(root):
     return root
 
 
-def entry(root, app_id, name):
+def entry(root, app_id, name, more=""):
     """Installs a desktop entry in `root`, as an installer does: written beside, then put in place."""
     folder = os.path.join(root, "share", "applications")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, ".new"), "w") as f:
-        f.write(f"[Desktop Entry]\nType=Application\nName={name}\n")
+        f.write(f"[Desktop Entry]\nType=Application\nName={name}\n{more}")
     os.rename(os.path.join(folder, ".new"), os.path.join(folder, app_id + ".desktop"))
 
 
-def start_bar(feed, zone, n, power, sound, image, home=None):
-    """The program from its own folder, in `zone`, reading its battery from `power`, its sound from the
+def start_bar(feed, zone, n, system_bus, sound, image, home=None, more={}):
+    """The program from its own folder, in `zone`, with the system bus at `system_bus` (None: none, so
+    that no service of the machine's is heard), its sound from the
     stand-in server whose state is `sound` and the apps' names from `image`, handed `feed` (one end
     of a socket pair, or None) inheritable, as the compositor hands it. A second program beside the
     first needs a `home` of its own: the desktop's database is one program's alone, and another one
-    stands still for five seconds at its start, waiting for it."""
+    stands still for five seconds at its start, waiting for it. `more`: variables of its own."""
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
-           "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak")}
+           "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak"),
+           "DBUS_SYSTEM_BUS_ADDRESS": system_bus or "unix:path=/nonexistent",
+           # Where Settings is looked for when it is asked for a page, its unit too, and no check of which
+           # process holds its name (all for the test build of the module).
+           "KIT_TEST_IMAGE_SHARE": os.path.join(image, "share"), "KIT_TEST_IMAGE_UNITS": os.path.join(image, "units"),
+           "KIT_TEST_OWNER_UNCHECKED": "1", **more}
     if home is not None:
         env["HOME"] = home
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)
-    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=PROGRAM, pass_fds=(feed,) if feed is not None else (), env=env,
-               args=("--power-supply", power))
+    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=PROGRAM, pass_fds=(feed,) if feed is not None else (), env=env)
 
 
 def send(ours, *messages):
@@ -301,6 +318,140 @@ class FakePower:
         connection.close()
 
 
+def plain(text):
+    """Without the marks that keep a name's direction apart from the words around it."""
+    return None if text is None else text.replace("\u2068", "").replace("\u2069", "")
+
+
+def recording_checks(bar, uses, image):
+    """The sign that the microphone is in use (T110)."""
+    item, app_id = "menu-bar-recording", "org.example.Recorder"
+    use = lambda word="microphone", state="open", app=app_id, name="": {
+        "word": word, "state": state, "name": name, "since": 5, **({} if app is None else {"app": app})}
+    entry(image, app_id, "Recorder", "Exec=true\nDBusActivatable=true\n")
+    os.makedirs(os.path.join(image, "units"), exist_ok=True)
+    open(os.path.join(image, "units", f"app-{app_id}.service"), "w").close()
+
+    def said():
+        found = []
+
+        def walk(node):
+            if node.get("role") == "status" and "microphone" in (node.get("label") or ""):
+                found.append(plain(node["label"]))
+            for child in node.get("children", []):
+                walk(child)
+
+        walk(bar.tree())
+        return found
+
+    def rows():
+        """Each row of the menu as its words and its node, one for one: a row twice is to be seen twice."""
+        menu, found = find(bar.tree(), "menu-bar-recording-menu"), []
+
+        def walk(node):
+            if node.get("role") == "menuitem":
+                found.append((plain(node.get("label")), node))
+            for child in node.get("children", []):
+                walk(child)
+
+        if menu is not None:
+            walk(menu)
+        return found
+
+    def buttons():
+        """Where each item of the status starts."""
+        found = []
+
+        def walk(node, within):
+            within = within or (node.get("role") == "group" and node.get("label") == "Status")
+            if within and node.get("role") == "button":
+                found.append(node["bounds"][0])
+            for child in node.get("children", []):
+                walk(child, within)
+
+        walk(bar.tree(), False)
+        return found
+
+    def has_orange():
+        x, y, w, h = find(bar.tree(), item)["bounds"]
+        _, _, px = pixels((int(x), int(y), int(w), int(h)))
+        return sum(near(px[i:i + 3], (249, 115, 22), 40) for i in range(0, len(px), 3)) > 60
+
+    def press():
+        x, y, w, h = find(bar.tree(), item)["bounds"]
+        pointer("move", int(x + w / 2), int(y + h / 2))
+        time.sleep(0.2)
+        pointer("click")
+        end = time.monotonic() + 5
+        while not rows() and time.monotonic() < end:
+            time.sleep(0.1)
+        return rows()
+
+    # (Both bars follow it, each once: the service takes three at most.)
+    check("menubar.recording-followed-once", len(uses.followers) == 2, {"connections of the two bars": len(uses.followers)})
+    uses.tell([use(state="waiting"), use(state="refused"), use(word="camera")])
+    time.sleep(1)
+    quiet = label(bar, item), find(bar.tree(), "recording-dot") is not None
+    check("menubar.recording-only-what-records", quiet == (None, False), {"item, dot": quiet})
+
+    uses.tell([use(), use(), use(app=None, name="ffmpeg")])
+    shown = label_once(bar, item, "Microphone in use")
+    dot = find(bar.tree(), "recording-dot") is not None
+    first = find(bar.tree(), item)
+    others = buttons()
+    check("menubar.recording-sign", shown == "Microphone in use" and has_orange() and dot and len(others) >= 2 and first["bounds"][0] == min(others),
+          {"item": shown, "dot": dot, "at": first and first["bounds"], "the status items start at": others})
+    spoken = said()
+    check("menubar.recording-said", spoken == ["Recorder is using the microphone"], {"said": spoken})
+
+    found = press()
+    want = ["Recorder", "A program that calls itself ffmpeg"]
+    words = [label for label, _ in found]
+    check("menubar.recording-menu", words == want, {"rows": words})
+    calls = os.path.join(image, "recorder-calls")
+    with open(calls, "w") as heard:
+        monitor = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Application'"], stdout=heard)
+    standin = subprocess.Popen(["dbus-test-tool", "echo", "--session", f"--name={app_id}"])
+    try:
+        time.sleep(0.5)
+        if "Recorder" in words:
+            bar.inspect.act(found[words.index("Recorder")][1]["id"], surface="menu-bar")
+        end = time.time() + 10
+        while "member=Activate" not in open(calls).read() and time.time() < end:
+            time.sleep(0.1)
+    finally:
+        for process in (monitor, standin):
+            process.kill()
+            process.wait()
+    asked = open(calls).read()
+    check("menubar.recording-brings-the-app", "member=Activate" in asked and "/org/example/Recorder" in asked, {"asked": asked[-600:]})
+
+    uses.tell(None)
+    time.sleep(2)
+    held = label(bar, item)
+    gray = label_once(bar, item, "Microphone use not known", 10)
+    check("menubar.recording-not-known", held == "Microphone in use" and gray == "Microphone use not known" and not has_orange()
+          and find(bar.tree(), "recording-dot") is None and said() == [],
+          {"after 2 s": held, "later": gray, "said": said()})
+    words = [label for label, _ in press()]
+    check("menubar.recording-not-known-says-why", words == ["Your computer cannot tell whether the microphone is in use"],
+          {"rows": words})
+    pointer("click")
+
+    uses.tell([])
+    # (Asked for again after a pause that has doubled by now.)
+    gone = label_once(bar, item, None, 40)
+    check("menubar.recording-over", gone is None, {"item": gone})
+
+    # The service goes for good while a program records: the sign goes once it is found to be no service,
+    # after the pause under way, 30 s at most.
+    uses.tell([use()])
+    before = label_once(bar, item, "Microphone in use", 40)
+    uses.stop()
+    without = label_once(bar, item, None, 45)
+    check("menubar.recording-no-service", before == "Microphone in use" and without is None, {"before": before, "without it": without})
+
+
 def step(target, sixteenths):
     """The call of `sixteenths` steps of a light."""
     return ("StepBrightness", {"target": target, "delta_bps": 625 * sixteenths})
@@ -349,15 +500,11 @@ def no_display_check():
 def main():
     no_display_check()
     w = window()
-    power = tempfile.mkdtemp(prefix="menubar-power-")
-    on_battery = power_supply(os.path.join(power, "on-battery"), {
-        "AC": {"type": "Mains", "online": "0"},
-        "BAT0": {"type": "Battery", "scope": "System", "present": "1", "capacity": "57", "status": "Discharging"},
-    })
-    no_battery = power_supply(os.path.join(power, "no-battery"), {
-        "AC": {"type": "Mains", "online": "1"},
-        "hid-mouse-battery": {"type": "Battery", "scope": "Device", "present": "1", "capacity": "30", "status": "Discharging"},
-    })
+    if FAKE_POWER is None:
+        check("menubar.battery", False, {"error": "no stand-in power service: kit/system's release build has it"})
+        return
+    upower = UPower()
+    upower.start()
     sound, utc_sound = sound_state(), sound_state()
     image = image_folder(tempfile.mkdtemp(prefix="menubar-image-"))
     utc_home = tempfile.mkdtemp(prefix="menubar-home-")
@@ -366,7 +513,8 @@ def main():
     # There from the bar's start: a bar that followed the service would be seen to.
     lights = FakePower()
     lights.start()
-    bar = start_bar(theirs.fileno(), ZONE, 11, on_battery, sound, image)
+    uses = FakeUses(os.environ["XDG_RUNTIME_DIR"])
+    bar = start_bar(theirs.fileno(), ZONE, 11, upower.address, sound, image)
     theirs.close()
     utc = None
     try:
@@ -493,16 +641,13 @@ def main():
               {"with no lock": unlockable, "with one": lockable})
         asked, end = b"", time.monotonic() + 5
         if "Lock Screen" in lockable:
-            bar.action(items(find(bar.tree(), "menu-bar-system-menu"))["Lock Screen"]["id"])
+            bar.inspect.act(items(find(bar.tree(), "menu-bar-system-menu"))["Lock Screen"]["id"], surface="menu-bar")
             while b'"lock"' not in asked and time.monotonic() < end:
                 if select.select([ours], [], [], 0.2)[0]:
                     asked += ours.recv(4096)
         said = [line for line in asked.decode().split("\n") if '"lock"' in line]
         check("menubar.system-menu-locks", said == ['{"lock":"now"}'], {"said": said})
         send(ours, {"focus": None})
-
-        battery = label(bar, "menu-bar-battery")
-        check("menubar.battery", battery == "Battery 57%", {"battery": battery})
 
         # Only the bar takes the pointer: the window's button is under the surface's clear part.
         n = lambda text: int((text or "pressed -1").split()[-1])
@@ -590,7 +735,7 @@ def main():
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
         # how the tree gives the two spaces before the time is not what is checked.
-        utc = start_bar(None, "UTC", 12, no_battery, utc_sound, image, home=utc_home)
+        utc = start_bar(None, "UTC", 12, None, utc_sound, image, home=utc_home)
         utc.wait_sockets(30)
         shown_surface(utc)
         time.sleep(1.0)
@@ -603,11 +748,13 @@ def main():
         check("menubar.clock-follows-the-zone", all(words(said[k]) == words(want[k]) for k in want),
               {"said": said, "want": want})
 
-        no_battery_label = label(utc, "menu-bar-battery")
-        check("menubar.no-battery", no_battery_label is None and find(utc.tree(), "menu-bar-clock") is not None,
-              {"battery": no_battery_label})
+        battery_checks(bar, utc, upower, image)
+        recording_checks(bar, uses, image)
+        utc.stop()
+        utc = None
+        wake_checks(utc_sound, image)
     except Exception as e:
-        check("menubar.run", False, {"error": str(e)[:800]})
+        check("menubar.run", False, {"error": str(e)[:800], "at": traceback.format_exc()[-1500:]})
     finally:
         sway("[pid=%d]" % w.p.pid, "floating", "enable")
         bar.stop()
@@ -615,10 +762,11 @@ def main():
             utc.stop()
         ours.close()
         lights.stop()
+        uses.stop()
+        upower.close()
         if failures:
             log_tail(bar)
         w.stop()
-        shutil.rmtree(power, ignore_errors=True)
         shutil.rmtree(sound, ignore_errors=True)
         shutil.rmtree(utc_sound, ignore_errors=True)
         shutil.rmtree(image, ignore_errors=True)
@@ -709,6 +857,7 @@ def volume_checks(bar, ours, sound, lights):
           {"before": gone_before, "told": told, "shown": elsewhere, "then": gone, "gone_after_s": gone_after})
 
     light_checks(bar, ours, sound, lights)
+    locked_checks(bar, ours)
 
     # No service (the session manager gone: no default output): a key shows and writes nothing;
     # its return is where the bar starts again, and shows nothing.
@@ -725,6 +874,213 @@ def volume_checks(bar, ours, sound, lights):
           gone_told and back_told and without is None and back is None and len(writes(sound)) == before,
           {"told": [gone_told, back_told], "key_without_service": without, "service_back": back,
            "writes": writes(sound)[before:]})
+
+
+def wake_checks(sound, image):
+    """The clock when the computer woke (T1866), of a bar by itself. The check sets that bar's clock on, and
+    its timers know nothing of it: what a sleep does."""
+    work = tempfile.mkdtemp(prefix="menubar-wake-")
+    file = os.path.join(work, "set-on")
+    ms = 0
+
+    def at():
+        """The time of day, as the bar has it."""
+        return time.time() + ms / 1000
+
+    def sleeps(minutes, second=None):
+        """The clock goes on by so many minutes, and to `second` of that minute."""
+        nonlocal ms
+        ms += minutes * 60_000 + (0 if second is None else round((second - at() % 60) * 1000))
+        with open(file + ".new", "w") as f:
+            f.write(str(ms))
+        os.rename(file + ".new", file)
+
+    def told(wakes):
+        send(ours, {"focus": None, "area": {"end": 0, "backs": 0}, "locked": False, "wakes": wakes})
+
+    def shown():
+        # (Where the clock opens the column that is its name, and the time is its description.)
+        clock = find(bar.tree(), "menu-bar-clock") or {}
+        return (clock.get("description") or clock.get("label") or "").split()
+
+    def shows_soon(timeout):
+        """How long it took until the bar says the minute that it is, or None."""
+        start = time.monotonic()
+        while time.monotonic() - start < timeout:
+            if shown() == clock_words(at(), 0).split():
+                return round(time.monotonic() - start, 2)
+            time.sleep(0.02)
+        return None
+
+    os.mkdir(os.path.join(work, "home"))
+    sleeps(0, second=10)
+    ours, theirs = socket.socketpair()
+    send(ours, {"feed": 1})
+    bar = start_bar(theirs.fileno(), "UTC", 13, None, sound, image, home=os.path.join(work, "home"),
+                    more={"NODE_OPTIONS": "--require=" + CLOCK_SET_ON, "CLOCK_SET_ON": file})
+    theirs.close()
+    try:
+        bar.wait_sockets(30)
+        shown_surface(bar)
+        first = shows_soon(5)
+
+        # The first count is no wake: a minute that has gone by is not looked for.
+        sleeps(3, second=10)
+        told(4)
+        time.sleep(0.7)
+        still = shown()
+        check("menubar.clock-the-first-count-is-no-wake", first is not None and still == clock_words(at() - 180, 0).split(),
+              {"right at its start after": first, "says": still, "it is": clock_words(at(), 0)})
+
+        # A wake 3 s before a minute's turn, while the bar's timer has some 50 s left.
+        sleeps(0, second=57)
+        told(5)
+        woke, turns = shows_soon(2), 60 - at() % 60
+        time.sleep(max(0, turns))
+        late = shows_soon(3)
+        check("menubar.clock-is-right-at-a-wake", woke is not None and woke < 1, {"after": woke})
+        check("menubar.clock-the-minute-after-a-wake-is-on-time", late is not None and late < 1, {"after its start": late})
+
+        sleeps(5, second=20)
+        told(6)
+        time.sleep(0.2)
+        sleeps(7, second=20)
+        told(7)
+        twice = shows_soon(2)
+        check("menubar.clock-two-wakes-within-a-second", twice is not None and twice < 1, {"after": twice, "says": shown()})
+
+        # At rest it draws nothing, and at a wake in the same minute neither.
+        time.sleep(1)
+        counts = [bar.inspect.frames()]
+        for wakes in (None, 8):
+            if wakes is not None:
+                told(wakes)
+            time.sleep(1)
+            counts.append(bar.inspect.frames())
+        check("menubar.clock-a-wake-in-the-same-minute-draws-nothing", counts[0] == counts[1] == counts[2] and shown() == clock_words(at(), 0).split(),
+              {"frames before, a second on, and a second after the wake": counts})
+
+        # The minutes that differ most in width: none, one and two of them are the narrow 1.
+        def at_the_end():
+            """Each item of the bar's end and where it is; and every time of day in the bar, as it is told."""
+            placed, times = {}, []
+
+            def walk(node, within):
+                within = within or (node.get("role") == "group" and node.get("label") == "Status")
+                if within and node.get("role") == "button":
+                    placed[node["id"]] = node["bounds"]
+                for text in (node.get("label"), node.get("description"), node.get("value")):
+                    times.extend(re.findall(r"\d+:\d\d", str(text or "")))
+                for child in node.get("children", []):
+                    walk(child, within)
+
+            walk(bar.tree(), False)
+            return placed, times
+
+        rows = {}
+        for wakes, minute in enumerate((9, 10, 11, 12), 9):
+            sleeps((16 * 60 + minute - int(at() // 60)) % (24 * 60), second=20)
+            told(wakes)
+            rows[f"4:{minute:02d}"] = (shows_soon(2) is not None, *at_the_end())
+        first = rows["4:09"][1]
+        check("menubar.clock-the-minute-moves-nothing",
+              len(first) >= 2 and "menu-bar-clock" in first and all(is_shown and placed == first for is_shown, placed, _ in rows.values()),
+              {when: placed for when, (_, placed, _) in rows.items()})
+        check("menubar.clock-tells-one-time", all(set(times) == {when} for when, (_, _, times) in rows.items()),
+              {when: times for when, (_, _, times) in rows.items()})
+    finally:
+        bar.stop()
+        ours.close()
+        if failures:
+            log_tail(bar)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def battery_checks(bar, utc, upower, image):
+    """The battery's item and menu over the stand-in power service."""
+    # A menu's trigger has the menu's id.
+    item = "menu-bar-battery"
+
+    def rows():
+        tree = bar.tree()
+        found = {row: find(tree, "menu-bar-battery-menu-" + row) for row in ("charge", "source", "time", "settings")}
+        return {row: (node.get("label"), node.get("description")) for row, node in found.items() if node is not None}
+
+    def rows_once(want, timeout=5):
+        end = time.time() + timeout
+        got = rows()
+        while time.time() < end and got != want:
+            time.sleep(0.1)
+            got = rows()
+        return got
+
+    def menu(charge, source, status=None, **more):
+        said = {"charge": ("Battery", charge), "source": (source, None), **more}
+        if status is not None:
+            said["time"] = (status, None)
+        return said
+
+    on_battery, adapter = "Power Source: Battery", "Power Source: Power Adapter"
+    said = label_once(bar, item, "Battery 57%")
+    check("menubar.battery", said == "Battery 57%", {"item": said})
+
+    def case(name, change, label_want, want):
+        if change:
+            upower.tell(**change)
+        got = rows_once(want)
+        said = label_once(bar, item, label_want)
+        check("menubar." + name, got == want and said == label_want, {"item": said, "rows": got})
+
+    # The bar is a layer at the screen's corner, with no window that the session knows of.
+    x, y, w, h = find(bar.tree(), item)["bounds"]
+    pointer("move", int(x + w / 2), int(y + h / 2))
+    time.sleep(0.2)
+    pointer("click")
+    case("battery-menu", None, "Battery 57%", menu("57%", on_battery, "About 1 h 30 min Left"))
+    case("battery-charging", {"State": 1, "Percentage": 58, "TimeToEmpty": 0, "TimeToFull": 7200},
+         "Battery 58%, charging", menu("58%", adapter, "2 h Until Full"))
+    case("battery-full", {"State": 4, "Percentage": 100, "TimeToFull": 0},
+         "Battery 100%, on power", menu("100%", adapter, "Fully Charged"))
+    case("battery-no-estimate", {"State": 2, "Percentage": 57}, "Battery 57%", menu("57%", on_battery))
+
+    # Settings, installed while the menu is open: the row comes. A press asks it for its battery's page, on
+    # the bus, as its entry says it is reached. A stand-in holds its name and answers; the call is heard.
+    calls = os.path.join(image, "settings-calls")
+    with open(calls, "w") as heard:
+        monitor = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Application'"], stdout=heard)
+    standin = subprocess.Popen(["dbus-test-tool", "echo", "--session", "--name=com.rougeos.Settings"])
+    os.makedirs(os.path.join(image, "units"))
+    open(os.path.join(image, "units", "app-com.rougeos.Settings.service"), "w").close()
+    entry(image, "com.rougeos.Settings", "Settings", "Exec=true\nDBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n")
+    want = menu("57%", on_battery, settings=("Battery Settings…", None))
+    try:  # either of the two left running would hold the whole run open
+        got = rows_once(want)
+        if "settings" in got:
+            bar.inspect.act(find(bar.tree(), "menu-bar-battery-menu-settings")["id"], surface="menu-bar")
+        end = time.time() + 10
+        while "rouge-settings:battery" not in open(calls).read() and time.time() < end:
+            time.sleep(0.1)
+    finally:
+        for process in (monitor, standin):
+            process.kill()
+            process.wait()
+    asked = open(calls).read()
+    closed = rows_once({})
+    check("menubar.battery-settings", got == want and "rouge-settings:battery" in asked and closed == {},
+          {"rows": got, "asked": asked[-600:], "after": closed})
+
+    upower.stop()
+    gone = label_once(bar, item, None)
+    upower.start()
+    back = label_once(bar, item, "Battery 57%")
+    check("menubar.battery-service-goes-and-comes-back", gone is None and back == "Battery 57%",
+          {"without it": gone, "with it again": back})
+
+    upower.tell(IsPresent=False)
+    gone = label_once(bar, item, None)
+    # And the second bar, which has no power service at all.
+    check("menubar.no-battery", gone is None and label(utc, item) is None and find(utc.tree(), "menu-bar-clock") is not None,
+          {"none, the service says": gone, "no service": label(utc, item)})
 
 
 def light_checks(bar, ours, sound, power):
@@ -847,6 +1203,48 @@ def light_checks(bar, ours, sound, power):
           {"volume": muted, "then": then, "pills": pills})
     key(ours, "mute")
     gone()
+
+
+def locked_checks(bar, ours):
+    """The keys behind the lock, where the compositor asks how a level stands then."""
+    heard = b""
+
+    def is_it(lines, last):
+        # (The sound server is written three decimals.)
+        return last is not None and lines != [] and abs(lines[-1]["at"] - last["at"]) <= 10 and {**lines[-1], "at": last["at"]} == last
+
+    def said(last, timeout=5):
+        """The levels said by the time `last` is."""
+        nonlocal heard
+        lines, end = [], time.monotonic() + timeout
+        while time.monotonic() < end and not is_it(lines, last):
+            if select.select([ours], [], [], 0.1)[0]:
+                heard += ours.recv(4096)
+            lines = [json.loads(line) for line in heard.decode().split("\n")[:-1] if '"level"' in line]
+        heard = b""
+        return lines
+
+    pill = lambda want: label_once(bar, "bar-overlay-change", want)
+    volume = lambda at, muted=False: {"level": "volume", "at": at, "muted": muted}
+    # (All that was said until now, while nobody asked: none of it a level.)
+    unasked = said(None, 0.5)
+    key(ours, "volumeUp")
+    first = pill("Volume, 31%")
+    unasked += said(None, 0.5)
+    send(ours, {"focus": None, "levels": True})
+    seen = []
+    for name, last in (("volumeUp", volume(3750)), ("mute", volume(3750, True)), ("volumeDown", volume(3125)),
+                       ("brightnessDown", {"level": "brightness", "at": 2000, "muted": False})):
+        key(ours, name)
+        seen.append((said(last), last))
+    send(ours, {"focus": None})
+    key(ours, "volumeDown")
+    then = pill("Volume, 25%")
+    after = said(None, 0.5)
+    check("menubar.levels-behind-the-lock",
+          first == "Volume, 31%" and unasked == [] and all(is_it(lines, last) and len(lines) <= 4 for lines, last in seen) and then == "Volume, 25%" and after == [],
+          {"before": [first, unasked], "asked for": seen, "after": [then, after]})
+    pill(None)
 
 
 if __name__ == "__main__":

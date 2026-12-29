@@ -18,10 +18,16 @@ rouge_boot_failed() {
     ours=4466e527-f888-45c4-be44-918f1fb07fb6
     console=${ROUGE_TEST_CONSOLE:-/dev/console}
 
-    echo "This computer could not finish starting. Trying again." 2>/dev/null >"$console"
+    # What is done never waits for what is said: a line is written by a shell
+    # of its own that nobody waits for (no program is needed for it), and
+    # what the programs here would print to a terminal is dropped.
+    [ ! -t 1 ] || exec >/dev/null
+    [ ! -t 2 ] || exec 2>/dev/null
+    say() { (echo "$1" >"$console") </dev/null >/dev/null 2>&1 & }
+    say "This computer could not finish starting. Trying again."
 
     off() {
-        echo "This computer could not start. It turns itself off in 5 minutes." 2>/dev/null >"$console"
+        say "This computer could not start. It turns itself off in 5 minutes."
         sleep "${ROUGE_TEST_WAIT:-300}"
         # Never back into a restart. Forced twice: at once, from here.
         while :; do
@@ -50,10 +56,24 @@ rouge_boot_failed() {
 
     version=
     counted=
+    seen=
+    # Whether the loader counted this start, by its own word. It moves the counter
+    # of a version without tries too (+0-4), which only a default or a person
+    # starts: the variable counts then, or a default would never end.
+    moved=
+    case $(text LoaderBootCountPath) in
+        '' | *+0-[!0-3]*.conf | *+0-[0-3][0-9]*.conf) ;;
+        *) moved=yes ;;
+    esac
     where=${ROUGE_TEST_ESP:-/run/rouge-boot-failed}
     uuid=$(text LoaderDevicePartUUID | tr 'A-F' 'a-f')
-    if [ -n "${ROUGE_TEST_ESP:-}" ] || { [ -n "$uuid" ] && mkdir -p "$where" &&
-        mount -t vfat -o nodev,nosuid,noexec "/dev/disk/by-partuuid/$uuid" "$where"; }; then
+    # A copy of this disk has the same ids, and the link below leads to either of
+    # the two. So nothing is mounted unless one partition alone has this id.
+    same=$(cat "${ROUGE_TEST_BLOCK:-/sys/class/block}"/*/uevent 2>/dev/null |
+        while read -r line; do [ "$line" != "PARTUUID=$uuid" ] || printf x; done)
+    if [ "$same" = x ] && { [ -n "${ROUGE_TEST_ESP:-}" ] || { mkdir -p "$where" &&
+        mount -t vfat -o nodev,nosuid,noexec "/dev/disk/by-partuuid/$uuid" "$where"; }; }; then
+        seen=yes
         entries=$where/loader/entries
         for f in "$entries/$base.conf" "$entries/$base+"*.conf; do
             [ -f "$f" ] || continue
@@ -64,18 +84,16 @@ rouge_boot_failed() {
                 # Written out here: /boot may have the partition mounted too,
                 # and then the umount below writes nothing.
                 mv "$f" "$entries/$base+2-1.conf" && sync -f "$where" && counted=yes
-            elif [ -e "$vars/LoaderBootCountPath-$loader" ]; then
-                # The loader counted this start itself. Where it could not
-                # rename the entry it starts it all the same, and says nothing.
-                counted=yes
             else
-                # No try left, and started all the same: a person's choice.
-                case $f in *+0.conf | *+0-*.conf) counted=yes ;; esac
+                # Where the loader could not rename the entry it starts it all
+                # the same, and says nothing.
+                counted=$moved
             fi
             break
         done
         [ -n "${ROUGE_TEST_ESP:-}" ] || umount "$where"
     fi
+    [ -n "$seen" ] || counted=$moved
 
     # NAME GUID TEXT [FORMAT]: a variable, in one write, attributes first.
     write() {

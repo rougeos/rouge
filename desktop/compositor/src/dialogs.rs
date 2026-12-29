@@ -349,6 +349,8 @@ impl Comp {
     fn set_over(&mut self, w: &Window, over: Option<Over>) {
         let (Some(d), Some(surface)) = (data(w), surface_of(w)) else { return };
         let before = std::mem::replace(&mut d.borrow_mut().over, over.clone());
+        // (Which windows are main ones: feed.rs, `isOnly`.)
+        self.feed_apps();
         if let Some(of) = before.as_ref().and_then(|o| data(&o.window)) {
             of.borrow_mut().dialogs.retain(|o| o != w);
         }
@@ -368,6 +370,8 @@ impl Comp {
         if before.is_some() && is_modal(w) {
             self.put_inside_with_its(w);
         }
+        // A dialog is not in the dock's list, and one that is none any more is.
+        self.dock_changed();
         self.pointer_recheck = true;
         self.schedule_redraw();
     }

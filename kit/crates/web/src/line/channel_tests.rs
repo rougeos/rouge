@@ -205,7 +205,7 @@ fn an_engine_has_room_for_how_all_its_pages_are() {
     for page in pages.clone() {
         for step in 0..3 {
             let address = Some("x".repeat(ADDRESS));
-            engine.send(ToApp::State { page, life: Life::Live, address, title: "x".repeat(WORDS), loading: step < 2, can_back: false, can_forward: false }, vec![]).unwrap();
+            engine.send(ToApp::State { page, life: Life::Live, address, title: "x".repeat(WORDS), loading: step < 2, can_back: false, can_forward: false, ended: None }, vec![]).unwrap();
             engine.send(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]).unwrap();
             engine.send(ToApp::Caret { page, place: None, is_secret: false }, vec![]).unwrap();
         }

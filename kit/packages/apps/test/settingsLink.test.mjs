@@ -13,6 +13,10 @@ test("a link reads back as what it was written from", () => {
   assert.equal(settingsLink({ page }), "rouge-settings:apps.defaults");
   assert.equal(settingsLink({ page, kind: "application/pdf" }), "rouge-settings:apps.defaults?kind=application/pdf");
   assert.deepEqual(readSettingsLink(settingsLink({ page })), { page });
+  for (const other of ["battery", "sound"]) {
+    assert.equal(settingsLink({ page: other }), `rouge-settings:${other}`);
+    assert.deepEqual(readSettingsLink(`rouge-settings:${other}`), { page: other });
+  }
   // Every character a kind may have: some of them end a query, or are a space in one.
   for (const kind of ["application/pdf", "x-scheme-handler/https", "image/svg+xml", "a/b!#$&^_.+-c", "A/B"]) {
     const link = settingsLink({ page, kind });

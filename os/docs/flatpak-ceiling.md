@@ -39,7 +39,15 @@ and read-only. An app's grant file is
 that one app beyond the ceiling. Both paths are compiled into Flatpak; no
 environment variable or option moves them.
 
-The grant file is for the whole computer, and no dialog writes it. What a
+The grant file is for the whole computer, and no dialog writes it. The image
+brings one, put into the folder anew at each start of the computer, so that the image's file wins over what was there: Software's, for
+the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516). Like any
+grant file it counts only where the image has a ceiling: without one nothing is
+granted, this included, and a product image has none yet. A grant only raises
+the limit: the override for every app resets the folders an app asks for, so
+the image also gives Software the socket in an override of its own
+(`/usr/share/rouge/flatpak/overrides/com.rougeos.Store`), which also takes
+away the person's folder: Software gets the socket and no file of theirs. What a
 person allowed is asked of `rouge-answers` at each start, never read from a
 file. Without an answer within 5 seconds nothing is added.
 
@@ -129,19 +137,38 @@ How each is applied:
   folder is written as a literal `~/` path. `xdg-config`, `xdg-data` and
   `xdg-cache` are allowed but follow the environment
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
-- `filesystem`, never given: `xdg-run/app` and every folder under it. Each
-  app has a folder there that only its own copies share, and a copy knows
-  another by it (T661), so no app gets another's. Nor are the two that
-  Flatpak keeps beside it: `xdg-run/.flatpak`, its record of what runs, and
-  `xdg-run/.dbus-proxy`, its bus proxies' sockets. A line that names one is
-  refused in a ceiling and in a grant file ("leads to a folder of xdg-run
-  that no app is given"), and so are the paths that lead there:
+- `filesystem`, under `xdg-run`: only the names of a short list, each with
+  what is under it (T2403). The list is compiled into Flatpak, and today
+  has one name:
+
+  | Name | What is there |
+  | --- | --- |
+  | `rouge-apps` | the sockets of the [apps service](apps-service.md), which looks at who calls and refuses an app that is not to use it |
+
+  Everything else there is given to no app: the sockets of other programs,
+  the sound system's among them; `xdg-run/app`, where each app has a folder
+  that only its own copies share, and a copy knows another by it (T661);
+  and Flatpak's own `.flatpak` and `.dbus-proxy`. A line that names such a
+  part is refused in a ceiling and in a grant file ("is, or leads to, a part
+  of xdg-run that no app is given"), and so are the paths that lead there:
   `xdg-run` alone, `/run`, `/run/user` and `/var/run` with all below them.
-  `OPEN-ANY` does not give them either. A single folder or socket of
-  `xdg-run` (`xdg-run/pipewire-0`) and a service's folder
-  (`/run/<folder>`) can be listed as before. `host` and `host-root` still
-  hold everything, under `/run/host/root`: a grant with one of them gives
-  that app the whole machine's files, and these folders with them.
+  `OPEN-ANY` does not give them either.
+
+  A name is added when a service of ours is to be reached by an app through
+  its socket and checks for itself who calls. It is added in two places,
+  `ceiling_run_names` in patch 0003 and `RUN_NAMES` in
+  `os/tools/flatpak-ceiling-lint`, whose self-test compares them.
+
+  A grant file that an image brings for an app of ours names one socket or
+  folder inside such a folder, and with `:ro`: with the folder itself, or a
+  right to write in it, the app could put a socket of its own in the
+  service's place. The lint holds our own files to that
+  (`flatpak-ceiling-lint grants os/files`); Flatpak does not.
+
+  A service's folder outside it (`/run/<folder>`) can be listed as before.
+  `host` and `host-root` still hold everything, under `/run/host/root`: a
+  grant with one of them gives that app the whole machine's files, and these
+  folders with them.
 - `device`: an app that asks for `all` is given `dri` instead when the
   ceiling has `dri` and not `all` (D190: "all devices" becomes the
   graphics card). An explicit no to `dri` (`--nodevice=dri`, the
@@ -261,12 +288,12 @@ desktop's"), and the line makes the file unreadable.
 Two kinds of block, marked by comment lines that Flatpak skips, are for
 the lint: lines between `#open` and `#end` were asked again and are not
 ruled; lines between `#yes` and `#end` are what the person is to be asked
-about, given to every app while no dialog can ask. Both are allowed on the
-TEST image and refused on a product image. They are marks for the lint,
-nothing more: to Flatpak they are comments, and every line in a block is in
-force like any other. The TEST image has a `#yes` block and, since
+about, given to every app all the same. Both are allowed on the TEST image
+and refused on a product image. They are marks for the lint, nothing more: to
+Flatpak they are comments, and every line in a block is in force like any
+other. The TEST image has neither: no `#open` block since
 [D451](../../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md),
-no `#open` block.
+and no `#yes` block since it asks.
 
 **A product image must ask.** Its ceiling has the lines `ask files` and
 `ask notifications`, or the lint refuses it: without them our Flatpak asks
@@ -290,23 +317,27 @@ socket is never given.
   Wayland, sound (the PulseAudio socket), the graphics card, a private
   `/dev/shm`, the Documents and Flatpak portals, the file chooser and the
   network monitor, the Secret portal (D196: a secret of the app's own,
-  `os/services/secrets/`), and two style files to read (below). In a `#yes`
-  block, because no dialog can say yes yet: the user's folder and
-  notifications. By D451, the owner's full list: three session bus names
-  (the app menu registrar, StatusNotifierWatcher, FileManager1) and the
-  desktop portal's other interfaces (Settings and Trash among them), all
-  but the game mode's. Not given: the older name for keeping the screen on,
-  `org.freedesktop.ScreenSaver` (an app asks the portal's `Inhibit`
-  instead; integrity G18), and `org.freedesktop.portal.GameMode` (ours
-  starts by itself). Everything else is refused: the whole
+  `os/services/secrets/`), and two style files to read (below). Asked about:
+  the person's files and notifications (`ask files`, `ask notifications`; the
+  notification portal is every app's). By D451, the owner's full list: three
+  session bus names (the app menu registrar, StatusNotifierWatcher,
+  FileManager1) and the desktop portal's other interfaces (Settings and Trash
+  among them), all but the game mode's. Not given: the older name for keeping
+  the screen on, `org.freedesktop.ScreenSaver` (an app asks the portal's
+  `Inhibit` instead; integrity G18), and `org.freedesktop.portal.GameMode`
+  (ours starts by itself). Everything else is refused: the whole
   session and system buses, host commands (`org.freedesktop.Flatpak`),
   other programs' names and portal names, the raw PipeWire socket, the
   ssh and GnuPG agents, the shared keyring, X11, `ipc`, 32-bit code,
   KVM, Bluetooth, raw USB, smart cards, `--devel` and other runtimes.
   The sound permission gives the sandbox the sound server's socket and no
   device files (patch 0010; ALSA programs go through the server by the
-  runtime's default), and through it an app plays and records; the server
-  loads no module for a program (`os/files/sound/`; T1740, G24).
+  runtime's default), and through it an app plays; the server
+  loads no module for a program (`os/files/sound/`; T1740, G24). It records
+  from the microphone only after the person's yes to that app: a rule beside
+  the sound server ([os/files/microphone](../files/microphone/README.md);
+  T2299, G39), in the TEST/dev image so far. The app gets a socket of its own
+  for it, `pulse/apps`, where the image has one (patch 0010 too).
 - **The two style files** (D235, T761, T1188), on the owner's word:
   `filesystem xdg-config/gtk-4.0/gtk.css:ro` and
   `filesystem xdg-config/gtk-3.0/gtk.css:ro`, in the ceiling and in the
@@ -338,6 +369,27 @@ socket is never given.
 - **Product image**: no ceiling file yet, so no app is granted anything,
   and every start prints the "Nothing is granted" line. Its list is
   written (below) and goes in when what it needs is there.
+
+## When the question fails: the way back
+
+If the question does not come, or cannot be answered, an app that was never
+asked about does not start. This one line, run by an administrator as root,
+takes the question out on the running computer:
+
+```
+sed -e 's|^ask files$|filesystem ~/user|' -e '/^ask /d' /usr/share/rouge/flatpak/ceiling > /run/rouge-ceiling && mount --bind /run/rouge-ceiling /usr/share/rouge/flatpak/ceiling
+```
+
+- It counts from the next start of an app, with no new sign-in. Every app gets
+  the person's folder and may notify, as on the TEST image before the question.
+- It lasts until the computer starts again. Undone sooner by
+  `umount /usr/share/rouge/flatpak/ceiling`.
+- No answer is lost: once the image's own list is back, an app that was asked
+  about is not asked again.
+- The desktop reads the list once, when it starts. One that started while the
+  question was out draws none until the person signs in again.
+
+Integrity G38 runs this line.
 
 ## The product's list
 
@@ -423,7 +475,13 @@ adds what the person allowed. `rouge-permissions`
 ([os/services/permissions](../services/permissions/README.md)) puts the
 question, and the start waits for it.
 
-**The two words, and what an app declares for them:**
+**The question lies above everything,** full-screen windows too. It has the
+keyboard at once only when the person's own press started the app. One that
+comes by itself, or comes back after the desktop's program ended, gets the
+keyboard when it is pressed. So a Return that the person was typing elsewhere
+does not open an app by accident.
+
+**The two words of the first dialog, and what an app declares for them:**
 
 | Word | The app's package has | A yes gives |
 | --- | --- | --- |
@@ -432,6 +490,10 @@ question, and the start waits for it.
 
 Only the package counts, never an override or the command line. A yes to
 something that the app does not declare gives nothing.
+
+A third word, `microphone`, is kept with them and is no part of a start yet:
+Flatpak does not send it. The person is asked about it alone, once the app
+wants to record.
 
 **Without an `ask` line** Flatpak asks neither service, and an app starts as
 if the patch were not there. A grant file with an `ask` line is refused, like
@@ -458,7 +520,9 @@ An app that did start ends with its own status, whatever that is.
 environment of `flatpak run`: at sign-in, for a window that is brought back,
 for an agent. It gets what the person said before, and an app they were never
 asked about does not start. Only the value 1 counts. Whatever the value, the
-variable reaches neither the app nor anything that the app starts.
+variable reaches neither the app nor anything that the app starts. An app
+that another program calls on the message bus is asked about, also while a
+session comes back: somebody asked for it.
 
 **A copy that a running app starts of itself,** by the `Spawn` call of
 Flatpak's portal, is never asked about: it always starts, with what the app has.

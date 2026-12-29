@@ -1,29 +1,217 @@
 {
   "language": "zh-Hans",
   "messages": {
+    "Pwqkdw1v": {
+      "source": "Loading…",
+      "where": [
+        "src/appMenus.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "正在载入…"
+    },
+    "CSzi3mag": {
+      "source": "No Items",
+      "where": [
+        "src/appMenus.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "没有项目"
+    },
+    "n6PpTGCj": {
+      "source": "Not Answering",
+      "where": [
+        "src/appMenus.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "没有响应"
+    },
+    "BkLXeJvV": {
+      "source": "{$title}, wants attention",
+      "where": [
+        "src/appStatusItem.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "{$title}，需要关注"
+    },
+    "iFPxU4ve": {
+      "source": "Wants attention",
+      "where": [
+        "src/appStatusItem.tsx:58",
+        "src/appStatusRest.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "需要关注"
+    },
+    "wX_R2MIS": {
+      "source": "{$name} is not answering",
+      "where": [
+        "src/appStatusMenu.ts:11"
+      ],
+      "state": "draft",
+      "translation": "{$name}没有响应"
+    },
+    "cX-m1jvh": {
+      "source": "{$name} could not quit",
+      "where": [
+        "src/appStatusMenu.ts:14"
+      ],
+      "state": "draft",
+      "translation": "无法退出{$name}"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/appStatusMenu.ts:15"
+      ],
+      "state": "draft",
+      "translation": "打开"
+    },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/appStatusMenu.ts:17"
+      ],
+      "state": "draft",
+      "translation": "强制退出"
+    },
+    "sQoLn0Hf": {
+      "source": "Quit",
+      "where": [
+        "src/appStatusMenu.ts:17"
+      ],
+      "state": "draft",
+      "translation": "退出"
+    },
+    "f3RjzgYF": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} more app",
+        "other": "{$count} more apps"
+      },
+      "where": [
+        "src/appStatusRest.tsx:62"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "还有{$count}个应用"
+      }
+    },
+    "2SobbIWo": {
+      "source": "+{$count}",
+      "where": [
+        "src/appStatusRest.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "+{$count}"
+    },
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [
-        "src/batteryStatus.tsx:22"
+        "src/batteryStatus.tsx:40"
       ],
       "state": "draft",
       "translation": "电池 {$level}%，正在充电"
     },
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
+      "where": [
+        "src/batteryStatus.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "电池 {$level}%，已接通电源"
+    },
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/batteryStatus.tsx:23"
+        "src/batteryStatus.tsx:42"
       ],
       "state": "draft",
       "translation": "电池 {$level}%"
     },
-    "P9EkMFNh": {
-      "source": "Battery {$level}%, on power",
+    "pfGRYaXn": {
+      "source": "Power Source: Battery",
       "where": [
-        "src/batteryStatus.tsx:24"
+        "src/batteryStatus.tsx:44"
       ],
       "state": "draft",
-      "translation": "电池 {$level}%，已接通电源"
+      "translation": "电源：电池"
+    },
+    "Spij5Vw6": {
+      "source": "Power Source: Power Adapter",
+      "where": [
+        "src/batteryStatus.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "电源：电源适配器"
+    },
+    "pjEZdPTi": {
+      "source": "Fully Charged",
+      "where": [
+        "src/batteryStatus.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "已充满电"
+    },
+    "hmd-FsKT": {
+      "source": "Not Charging",
+      "where": [
+        "src/batteryStatus.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "未在充电"
+    },
+    "wAO8Ad6z": {
+      "source": "Charging",
+      "where": [
+        "src/batteryStatus.tsx:50"
+      ],
+      "state": "draft",
+      "translation": "正在充电"
+    },
+    "GK4QWmNm": {
+      "source": "{$time} Until Full",
+      "where": [
+        "src/batteryStatus.tsx:50"
+      ],
+      "state": "draft",
+      "translation": "{$time}后充满"
+    },
+    "6molEG6e": {
+      "source": "About {$time} Left",
+      "where": [
+        "src/batteryStatus.tsx:51"
+      ],
+      "state": "draft",
+      "translation": "约剩 {$time}"
+    },
+    "r5XYtYC8": {
+      "source": "Battery",
+      "where": [
+        "src/batteryStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "电池"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/batteryStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "{$level}%"
+    },
+    "kzPIz8ow": {
+      "source": "Battery Settings…",
+      "where": [
+        "src/batteryStatus.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "电池设置…"
     },
     "7bkZieFi": {
       "source": "Bluetooth",
@@ -44,7 +232,7 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:70"
+        "src/clock.tsx:82"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -52,7 +240,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:74"
+        "src/clock.tsx:92"
       ],
       "state": "draft",
       "translation": "勿扰模式已开启"
@@ -60,7 +248,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "控制与通知"
@@ -68,7 +256,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "{$words}，有新通知"
@@ -166,7 +354,7 @@
     "r6Rj5KMQ": {
       "source": "Position, {$time} of {$total}",
       "where": [
-        "src/nowPlayingPosition.tsx:179"
+        "src/nowPlayingPosition.tsx:198"
       ],
       "state": "draft",
       "translation": "播放位置，{$time}，共 {$total}"
@@ -174,7 +362,7 @@
     "p_78dYRA": {
       "source": "Position",
       "where": [
-        "src/nowPlayingPosition.tsx:189"
+        "src/nowPlayingPosition.tsx:208"
       ],
       "state": "draft",
       "translation": "播放位置"
@@ -245,6 +433,38 @@
       "unsure": "Shortened for a small pill in the bar.",
       "translation": "大写锁定关"
     },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "麦克风正在使用中"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "无法得知麦克风使用情况"
+    },
+    "6ZWlodf1": {
+      "source": "Using the microphone",
+      "where": [
+        "src/recordingStatus.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "正在使用麦克风"
+    },
+    "i8SU2st6": {
+      "source": "Your computer cannot tell whether the microphone is in use",
+      "where": [
+        "src/recordingStatus.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "电脑无法判断麦克风是否正在使用"
+    },
     "JcfItAnx": {
       "source": {
         "match": [
@@ -270,7 +490,7 @@
     "qcwc8u-Q": {
       "source": "{$appName} has work that has to finish first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:42"
+        "src/sessionQuestionDialog.tsx:35"
       ],
       "state": "draft",
       "translation": "{$appName}有需要先完成的工作。"
@@ -278,7 +498,7 @@
     "TKunsEJY": {
       "source": "Something on this computer has to finish first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:43"
+        "src/sessionQuestionDialog.tsx:36"
       ],
       "state": "draft",
       "translation": "这台电脑上有需要先完成的事项。"
@@ -286,7 +506,7 @@
     "_XWs6y1o": {
       "source": "Cannot Sleep Yet",
       "where": [
-        "src/sessionQuestionDialog.tsx:46"
+        "src/sessionQuestionDialog.tsx:39"
       ],
       "state": "draft",
       "translation": "暂时无法睡眠"
@@ -294,8 +514,8 @@
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/sessionQuestionDialog.tsx:48",
-        "src/sessionQuestionDialog.tsx:169"
+        "src/sessionQuestionDialog.tsx:41",
+        "src/sessionQuestionDialog.tsx:132"
       ],
       "state": "draft",
       "translation": "重试"
@@ -303,7 +523,7 @@
     "WwNqHEeN": {
       "source": "Sign Out {$personName}?",
       "where": [
-        "src/sessionQuestionDialog.tsx:58"
+        "src/sessionQuestionDialog.tsx:51"
       ],
       "state": "draft",
       "translation": "要退出{$personName}的登录吗？"
@@ -317,7 +537,7 @@
         "other": "Shut Down the Computer?"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:59"
+        "src/sessionQuestionDialog.tsx:52"
       ],
       "state": "draft",
       "translation": {
@@ -331,7 +551,7 @@
     "rASZ2Tk-": {
       "source": "Someone else’s work is not finished.",
       "where": [
-        "src/sessionQuestionDialog.tsx:67"
+        "src/sessionQuestionDialog.tsx:60"
       ],
       "state": "draft",
       "translation": "其他人的工作尚未完成。"
@@ -339,7 +559,7 @@
     "eb22vK_s": {
       "source": "{$appName} is not finished yet.",
       "where": [
-        "src/sessionQuestionDialog.tsx:69"
+        "src/sessionQuestionDialog.tsx:62"
       ],
       "state": "draft",
       "translation": "{$appName}尚未完成。"
@@ -353,7 +573,7 @@
         "other": "{$count} apps are not finished yet."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:71"
+        "src/sessionQuestionDialog.tsx:64"
       ],
       "state": "draft",
       "translation": {
@@ -373,7 +593,7 @@
         "other": "The computer can wait and sign you out by itself."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:74"
+        "src/sessionQuestionDialog.tsx:67"
       ],
       "state": "draft",
       "translation": {
@@ -382,13 +602,13 @@
         ],
         "restart": "电脑可以等待完成后自动重新启动。",
         "shutDown": "电脑可以等待完成后自动关机。",
-        "other": "电脑可以等待完成后自动退出您的登录。"
+        "other": "电脑可以等待完成后自动退出你的登录。"
       }
     },
     "SGhimgzd": {
       "source": "{$unfinished} {$wait}",
       "where": [
-        "src/sessionQuestionDialog.tsx:82"
+        "src/sessionQuestionDialog.tsx:75"
       ],
       "state": "draft",
       "translation": "{$unfinished}{$wait}"
@@ -396,7 +616,7 @@
     "hQOBwUd5": {
       "source": "Wait",
       "where": [
-        "src/sessionQuestionDialog.tsx:83"
+        "src/sessionQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "等待"
@@ -411,7 +631,7 @@
         "other": "Sign Out Anyway"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:84",
+        "src/sessionQuestionDialog.tsx:77",
         "src/sessionWaitingItem.tsx:56"
       ],
       "state": "draft",
@@ -434,8 +654,8 @@
         "other": "You Cannot Be Signed Out Yet"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:103",
-        "src/sessionQuestionDialog.tsx:144"
+        "src/sessionQuestionDialog.tsx:96",
+        "src/sessionQuestionDialog.tsx:107"
       ],
       "state": "draft",
       "translation": {
@@ -456,8 +676,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:104",
-        "src/sessionQuestionDialog.tsx:115"
+        "src/sessionQuestionDialog.tsx:97"
       ],
       "state": "draft",
       "translation": {
@@ -467,95 +686,10 @@
         "other": "{$names}已登录。"
       }
     },
-    "BEzOXWHf": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "A shutdown needs an administrator’s password.",
-        "other": "A restart needs an administrator’s password."
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:116"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "关机需要管理员密码。",
-        "other": "重新启动需要管理员密码。"
-      }
-    },
-    "eVTVkT7x": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "The computer shuts down once the windows are closed.",
-        "other": "The computer restarts once the windows are closed."
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:120"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "窗口全部关闭后电脑将关机。",
-        "other": "窗口全部关闭后电脑将重新启动。"
-      }
-    },
-    "OgI3cvQv": {
-      "source": "{$signedIn} {$needed} {$then}",
-      "where": [
-        "src/sessionQuestionDialog.tsx:125"
-      ],
-      "state": "draft",
-      "translation": "{$signedIn}{$needed}{$then}"
-    },
-    "qOVbhKsg": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "Shut Down",
-        "other": "Restart"
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:126"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "shutDown": "关机",
-        "other": "重新启动"
-      }
-    },
-    "FaptqtOC": {
-      "source": "Administrator",
-      "where": [
-        "src/sessionQuestionDialog.tsx:132"
-      ],
-      "state": "draft",
-      "translation": "管理员"
-    },
-    "8ZsakTZc": {
-      "source": "Password",
-      "where": [
-        "src/sessionQuestionDialog.tsx:136",
-        "src/sessionQuestionDialog.tsx:136"
-      ],
-      "state": "draft",
-      "translation": "密码"
-    },
     "b1EvaDyh": {
       "source": "The system has to finish something first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:147"
+        "src/sessionQuestionDialog.tsx:110"
       ],
       "state": "draft",
       "translation": "系统需要先完成某项操作。"
@@ -570,7 +704,7 @@
         "other": "You Could Not Be Signed Out"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:149"
+        "src/sessionQuestionDialog.tsx:112"
       ],
       "state": "draft",
       "translation": {
@@ -593,7 +727,7 @@
         "other": "Nothing has been closed."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:152"
+        "src/sessionQuestionDialog.tsx:115"
       ],
       "state": "draft",
       "translation": {
@@ -609,7 +743,7 @@
     "a05hFz9V": {
       "source": "{$appName} was not finished. {$notDone}",
       "where": [
-        "src/sessionQuestionDialog.tsx:160"
+        "src/sessionQuestionDialog.tsx:123"
       ],
       "state": "draft",
       "translation": "{$appName}未能完成。{$notDone}"
@@ -666,6 +800,38 @@
       ],
       "state": "draft",
       "translation": "取消"
+    },
+    "JpSLga79": {
+      "source": "Sound, no output",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "声音，无输出"
+    },
+    "UP0wnvqA": {
+      "source": "Sound, muted",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "声音，已静音"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "声音"
+    },
+    "yeZ7ugvo": {
+      "source": "Volume {$percent}%",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "音量 {$percent}%"
     },
     "RF3zJcpf": {
       "source": "About This Computer",
@@ -759,7 +925,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:105"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "菜单栏"
@@ -767,18 +933,74 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:113"
+        "src/topBar.tsx:123"
       ],
       "state": "draft",
       "translation": "状态"
     },
+    "h6S9YzEq": {
+      "source": "Korean",
+      "where": [
+        "src/typingStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "韩语"
+    },
+    "jOXOEFoJ": {
+      "source": "Pinyin",
+      "where": [
+        "src/typingStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "拼音"
+    },
+    "1CXDzdf6": {
+      "source": "{$appName} Can’t Take {$name}",
+      "where": [
+        "src/typingStatus.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "{$appName}不支持输入{$name}"
+    },
+    "S1R8oScm": {
+      "source": "Keyboard, {$name}",
+      "where": [
+        "src/typingStatus.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "键盘，{$name}"
+    },
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",
       "where": [
-        "src/unfinishedApp.tsx:57"
+        "src/unfinishedApp.tsx:56"
       ],
       "state": "draft",
       "translation": "无响应。将不保存并关闭。"
+    },
+    "vEHSxKZ-": {
+      "source": "A program that calls itself {$text}",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "自称为“{$text}”的程序"
+    },
+    "Pep4gq7J": {
+      "source": "A program with no name",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "没有名称的程序"
+    },
+    "rBSeR9N6": {
+      "source": "{$label} is using the microphone",
+      "where": [
+        "src/useRecording.ts:98"
+      ],
+      "state": "draft",
+      "translation": "{$label} 正在使用麦克风"
     },
     "v05deFvr": {
       "source": "Network: connected by cable",

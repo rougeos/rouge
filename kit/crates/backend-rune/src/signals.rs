@@ -77,6 +77,15 @@ impl Signals {
         down.unwrap_or(Down { at, since: self.keyboard() })
     }
 
+    /// When the pointer or the key of a press went down. `arrived`: the time of the input being handled,
+    /// which the renderer gives to a device's alone.
+    fn went_down(&self, presses: u32, arrived: Option<Instant>) -> Option<Instant> {
+        match presses {
+            0 => arrived.map(|at| self.key_down.take().unwrap_or(at)),
+            _ => Some(self.began(presses, arrived.unwrap_or_else(Instant::now)).at),
+        }
+    }
+
     /// Why an input that began as `down` is too early to confirm something in `node`.
     fn early(&self, node: NodeId, down: Down) -> Option<&'static str> {
         let is_new = |since: Instant| down.at.saturating_duration_since(since) < SETTLED;
@@ -150,16 +159,14 @@ pub(crate) fn early(h: &Host, tx: &Tx, presses: u32) -> Option<&'static str> {
     early
 }
 
-/// When the input of a press being handled went down, in ms since 1970: the pointer's going down,
-/// Return's or Space's for a press by a key, and for assistive technology now. Told on a shell
+/// When the input of a press being handled went down, in ms since 1970: the pointer's going down, or
+/// Return's or Space's for a press by a key. None for a press that no device made. Told on a shell
 /// surface alone, where `early` says nothing. `presses` as for [`early`].
 pub(crate) fn began(h: &Host, tx: &Tx, presses: u32) -> Option<u64> {
     if !crate::shell::active() {
         return None;
     }
-    let at = arrived(tx);
-    let at = if presses == 0 { h.signals.key_down.take().unwrap_or(at) } else { h.signals.began(presses, at).at };
-    Some(wall(at) as u64)
+    h.signals.went_down(presses, tx.input_time()).map(|at| wall(at) as u64)
 }
 
 /// When a key that is being handled went down, as [`began`] tells of a press.
@@ -289,6 +296,21 @@ mod tests {
         assert_eq!(s.early(3, s.began(3, at(850))), None);
         // A key and assistive technology have nothing to do with the pointer's.
         assert_eq!(s.early(3, s.began(0, at(499))), Some("shown"));
+    }
+
+    #[test]
+    fn the_time_a_press_began_is_said_only_of_a_devices_press() {
+        let (mut s, at) = window(0, Some(0));
+        s.goes_down(at(600), false);
+        assert_eq!(s.went_down(1, Some(at(700))), Some(at(600)));
+        // A key: when it went down where that was noted, else as it arrived.
+        s.key_down.set(Some(at(800)));
+        assert_eq!(s.went_down(0, Some(at(900))), Some(at(800)));
+        assert_eq!(s.went_down(0, Some(at(950))), Some(at(950)));
+        // No device's: none, also where a key went down and pressed nothing.
+        assert_eq!(s.went_down(0, None), None);
+        s.key_down.set(Some(at(1000)));
+        assert_eq!(s.went_down(0, None), None);
     }
 
     #[test]

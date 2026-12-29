@@ -161,6 +161,12 @@ class VM:
         if self.usb:
             args += ["-device", "qemu-xhci,id=plug,p2=8,p3=8"]
         args += self.extra_args
+        # The TEST image shows the sign-in screen or, on a new computer, the
+        # setup. A test that wants them says so with the credential
+        # rouge.test.greeter, which images from before T2326 want for it; for
+        # every other one terminal 1 keeps the text login.
+        if not any("rouge.test.greeter=" in a for a in self.extra_args):
+            args += ["-smbios", "type=11,value=io.systemd.credential:rouge.test.text-login=1"]
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)
         for _ in range(100):
@@ -282,10 +288,13 @@ class VM:
             raise RuntimeError(f"{command}: {r['error'].get('desc')}")
         return r["return"]
 
-    def plug(self, name, image, *, serial, read_only=False, write_rate=None, bad_sector=None, disc=False):
+    def plug(self, name, image, *, serial, read_only=False, write_rate=None, bad_sector=None, disc=False, case=False, memory=True):
         """Plug a USB stick in: IMAGE (raw) with that serial number. With
         WRITE_RATE it takes no more than so many bytes a second; writing to
         BAD_SECTOR fails. DISC: a drive for optical discs, with IMAGE in it.
+        CASE: a hard disk in a USB case and no stick; it does not know the
+        questions for one. Without MEMORY it says, as most sticks do, that what
+        it has taken is on it.
         Needs usb=True."""
         disk = {"driver": "raw", "read-only": read_only,
                 "file": {"driver": "file", "filename": image, "read-only": read_only}}
@@ -302,8 +311,15 @@ class VM:
             self.qmp("device_add", driver="scsi-cd", id=f"{name}-disc", bus=f"{name}-usb.0", drive=name)
             self.qmp("qom-set", path=f"/machine/peripheral/{name}-usb", property="attached", value=True)
             return
+        if not memory:
+            # In two parts: QEMU before 9.0 does not pass "write-cache" on from usb-storage.
+            self.qmp("device_add", driver="usb-bot", id=f"{name}-usb", bus="plug.0", serial=serial)
+            self.qmp("device_add", driver="scsi-hd", id=f"{name}-disk", bus=f"{name}-usb.0", drive=name,
+                     serial=serial, removable=not case, **{"write-cache": "off"})
+            self.qmp("qom-set", path=f"/machine/peripheral/{name}-usb", property="attached", value=True)
+            return
         self.qmp("device_add", driver="usb-storage", id=f"{name}-usb", bus="plug.0", drive=name,
-                 serial=serial, removable=True)
+                 serial=serial, removable=not case)
 
     def unplug(self, name, *, write_rate=None):
         """Pull it out, without a word to the system in the machine."""

@@ -14,7 +14,8 @@ export interface OpenOptions {
    *  what they are doing. For what the desktop opens by itself. */
   readonly isWithoutPress?: boolean;
   /** Of `startApp`, by one that sees that the app runs: an app reached on the bus is asked once more,
-   *  and one that only its command line reaches is not started a second time (`activated`). */
+   *  and one that only its command line reaches is not started a second time (`activated`) and leaves
+   *  the keyboard with the window in front. */
   readonly isAlreadyRunning?: boolean;
 }
 

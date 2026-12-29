@@ -1,11 +1,11 @@
 ---
 id: T109
 title: The desktop always takes priority: no app can crash, stall or take over the shell (D86)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t2411-drag-stop
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:35Z
+updated: 2026-12-29T06:04Z
 ---
 
 ## Goal
@@ -29,9 +29,9 @@ Each guarantee ends as a check that tries to break it.
 
 ## Done when
 
-- [ ] The desktop's share of Q201 is written beside the base system's (specs/32-guarantees-base-system.md, section 2.4): each way an app could crash, stall or take over the compositor or the shell, with what holds against it.
-- [ ] A check for each guarantee, run against a deliberately hostile app (spinning, leaking, flooding, grabbing, never answering).
-- [ ] Checked by the coordinator and on main.
+- [x] The desktop's share of Q201 is written beside the base system's (specs/32-guarantees-base-system.md, section 2.4): each way an app could crash, stall or take over the compositor or the shell, with what holds against it.
+- [x] A check for each guarantee, run against a deliberately hostile app (spinning, leaking, flooding, grabbing, never answering).
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -56,3 +56,48 @@ Each guarantee ends as a check that tries to break it.
   - Resource limits are the base system's, so that part is agreed with the OS coordinator.
   - Each guarantee ends as a check that tries to break it.
 - 2026-12-23T19:35Z reworded item 1 of 'Done when'; it was: A design that lists the ways an app could crash, stall or take over the desktop, with what holds against each, put to the owner (Q201).
+- 2026-12-28T23:50Z assigned: t2411-drag-stop
+- 2026-12-28T23:50Z Handed out now that the paused apps (T1485) and their question (T2487) are there: first the list of what holds and what is missing beside the base's, then one check a guarantee.
+- 2026-12-28T23:50Z started
+- 2026-12-28T23:50Z Started: the list first, each way an app could crash, stall or take over the desktop, read in the source with the check that shows it.
+  - On kit/t109-priority, from the tree of the desktop's sixty-eighth build.
+- 2026-12-29T01:02Z The portal, on the build machine (run 20261229-005901-88ed): its clippy, unit tests and both of its checks pass.
+  - Started again in the middle of a film, it goes on with the requests that were open, and with none of another front end's.
+  - Each of the three was seen to fail: the open requests not kept, another front end's kept, long answers cut short.
+  - The compositor's check of damage without end (run 20261229-005359-7e07): it grew by 0 MB, and by 95 MB with the fault (limit 20).
+  - kit/joint-68 as it is now is merged into the branch (cbcb2698ca).
+- 2026-12-29T01:26Z The workflow desktop on both processors (run 52422180342): build, clippy, unit tests, scanout and touchpad pass, and both of the new steps, turns and shares, on both renderers.
+  - Red for three reasons, all of this branch, now repaired (5c8a302900) and being proven:
+  - an older check with 6,000 surfaces in one app, more than the 2,048 an app may now have;
+  - the same in the check of who holds many descriptors;
+  - and the vendored crate was not on the list of notices.
+- 2026-12-29T02:27Z The whole workflow desktop is green on both processors, 24 of 24 jobs (run 52430611784, b8d108c4ba).
+  - Beside 1 and 4 programs that write without a pause a key takes 16 ms at the most, and another app is answered in 23 ms at the most.
+  - At the limits, 2,046 parts of a window or 512 windows, another app draws as it does alone.
+  - Three older checks made more in one app than an app may have. They stay within it now, each with the fault it is for or its own red run seen.
+  - A trial that counts an app's objects ten times a second found no other (run 52430594767, arm64).
+  - kit/joint-68 of 02:26Z is merged in again (4f7aca5061); that head is being checked on the build machine.
+- 2026-12-29T02:31Z Handed in for the sixty-ninth: kit/t109-priority a81f835d2a.
+  - The merged head passes clippy, 677 unit tests and the steps turns, shares, paused and buffers_held on both renderers (run 20261229-022706-d8df).
+  - Left: the reading by both outside harnesses, a kit run for the portal and the feed, the landing.
+- 2026-12-29T02:31Z checked: The desktop's share of Q201 is written beside the base system's (specs/32-guarantees-base-system.md, section 2.4): each way an app could crash, stall or take over the compositor or the shell, with what holds against it.
+- 2026-12-29T02:31Z checked: A check for each guarantee, run against a deliberately hostile app (spinning, leaking, flooding, grabbing, never answering).
+- 2026-12-29T02:33Z Handed in for the desktop's 69th build (branch head a81f835d2a) and read by the coordinator: the limits for an app, each app's turn, the last guard on the desktop's own memory, the log that nobody waits for, and the portal's files. Both outside readings have begun.
+- 2026-12-29T02:46Z Both outside readings received and judged. Their repairs go in on the same branch before it lands; no third reading is needed.
+- 2026-12-29T03:03Z The repairs after the readings are on kit/t109-priority (37cd632464), one commit each, not joined yet.
+  - What holds there, seen in a private run on both renderers, each with its fault seen red:
+  - a picture of a window's part counts from its window's commit until that of its end;
+  - a commit counts as waiting until it is taken in;
+  - after an app that was past its own limit, nobody else is ended before that one had time to go;
+  - a line of the log that was cut ends before the next one;
+  - a copy of the portal's service that has not the name says nothing to the compositor.
+  - 683 unit tests of the compositor are green, and the steps shares and turns.
+  - Still to come: held pictures and all other steps, on the desktop's workflow.
+- 2026-12-29T04:19Z The desktop's workflow is green on both processors with the repairs in it (run 52439447181, at c8bcb202fe): 379 steps each, none unjudged.
+  - Commits that wait for a picture still being drawn are counted right, one by one, on both renderers.
+  - Both branches are one commit now, 4a82e420dc, handed in for the sixty-ninth joint branch.
+  - To be read in the joint run: the part portal-dialogs, and the portal's step disks.
+- 2026-12-29T04:21Z The whole work is read and joined into the desktop's 69th build: turns, shares, bounds, and the table in specs/32. The compositor's workflow is green on both processors.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T06:04Z checked: Checked by the coordinator and on main.

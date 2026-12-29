@@ -63,6 +63,13 @@ pub struct App {
     pub context: u64,
 }
 
+impl App {
+    /// What its sandbox said, for the control socket and the shell's feed.
+    pub fn told(&self) -> serde_json::Value {
+        serde_json::json!({"engine": self.engine, "app": self.id, "instance": self.instance})
+    }
+}
+
 /// The global, and how many contexts are listened to for each app.
 pub struct Contexts {
     listening: HashMap<Key, usize>,

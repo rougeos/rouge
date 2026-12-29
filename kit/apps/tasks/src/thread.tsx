@@ -91,6 +91,7 @@ const When = tiwi.text`
 `;
 
 const First = tiwi.text`
+  select-text
   w-full
   whitespace-normal
   text-sm
@@ -111,6 +112,7 @@ const Dot = tiwi.text`
 `;
 
 const FurtherText = tiwi.text`
+  select-text
   grow
   w-0
   whitespace-normal
@@ -119,6 +121,7 @@ const FurtherText = tiwi.text`
 `;
 
 const State = tiwi.text`
+  select-text
   w-full
   whitespace-normal
   text-xs
@@ -155,7 +158,7 @@ export const Thread: FC<ThreadProps> = props => {
               {badge !== undefined ? <Badge $tone={isLatest ? "latest" : "earlier"} testID={`${testID}-${i}-badge`}>{badge}</Badge> : null}
               <When>{when}</When>
             </Head>
-            <First>{e.lines[0] ?? ""}</First>
+            <First testID={`${testID}-${i}-first`}>{e.lines[0] ?? ""}</First>
             {e.lines.slice(1).map((line, j) => (
               <Further key={j} role="none">
                 <Dot>•</Dot>

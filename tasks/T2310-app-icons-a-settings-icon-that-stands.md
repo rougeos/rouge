@@ -1,11 +1,11 @@
 ---
 id: T2310
 title: App icons: a Settings icon that stands out in the dock
-status: in-progress
+status: done
 owner: t224-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:48Z
+updated: 2026-12-28T14:28Z
 parent: T224
 preview: canvas kit/t1907-folder-icons: Settings icon: all side by side; Settings icon: 1 A darker edge; Settings icon: 2 One step deeper; Settings icon: 3 Two steps deeper; Settings icon: 4 Blue-gray; Settings icon: 5 Slate blue
 ---
@@ -118,3 +118,8 @@ Lean: 3
   - the Settings app has no icon of its own in apps/settings yet, so there is no copy to change; the dock's prototype on kit/t780-dock reads the design file, so it follows once both are on main
   - checked: check.py on all fourteen, the test that compares the apps' copies, the file looked at at 256 and 48. Not seen: the live dock, Linux
 - 2026-12-28T12:48Z On main since 4c377e2b6: the silver two steps deeper, with its rule in app-icons.md. The dock draws it once the dock is built (T780); then this can be closed.
+- 2026-12-28T14:28Z done
+
+## Result
+
+On main: the silver two steps deeper, which the owner chose (4c377e2b6). The dock that draws it is on main too since the 61st build (bf0ef2b07), and the Settings app carries it with the 62nd.

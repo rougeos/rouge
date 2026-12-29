@@ -1,11 +1,11 @@
 ---
 id: D122
 title: The license is MIT, for now
-status: decided
+status: superseded
 date: 2026-12-11
 decided_by: owner
 supersedes: []
-superseded_by: []
+superseded_by: [D477]
 refined_by: [D193, D195, D221, D423, D438]
 specs:
   - specs/02-desktop-environment.md
@@ -44,7 +44,7 @@ The owner: "Ok. Let's do MIT for now." No further reason was given.
 
 ## Supersedes and superseded by
 
-Supersedes nothing. It closed Q12.
+Supersedes nothing. It closed Q12. Superseded by [D477](D477-gpl3-with-permissive-kit-and-cla.md) on 2026-12-29 (split license: `GPL-3.0-only` default, `kit/` under `MIT OR Apache-2.0`, external GPL kept separate, and a CLA for relicensing).
 
 ## Where the detail lives
 

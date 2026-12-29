@@ -18,6 +18,10 @@ TextInput has shouldAutoFocus, once the window is the active one:
 - moved: the field that asks is replaced, and the app moves the focus elsewhere in the same change:
   the focus is where the app put it;
 - kept: the field that asks is replaced while the focus is in another field: it stays there;
+- twice-window: as `replaced`, in the app's second window, with another change right behind it, which
+  that window has not taken the first one before (KIT_TEST_HOLD_SHARES, the checks' build): the new
+  one has the focus all the same (T2486);
+- twice-surface: the same in a shell surface, under sway alone;
 
 each under the test session's compositor (sway) and under ours (desktop/compositor, headless, with
 its test input; the binary as painter.py finds it, else that half is UNJUDGED). In each case the
@@ -54,7 +58,9 @@ BUNDLE = os.path.join(HERE, "app", "dist", "focusAtStart.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
 # evdev codes of the keys typed under our compositor.
 KEY_H, KEY_I, KEY_ENTER = 35, 23, 28
-MODES = ("first", "later", "taken", "scoped", "list", "list-scoped", "replaced", "replaced-button", "moved", "kept")
+# What shows the field, by the inspect's name of it, and what the app is started with.
+TWICE = {"twice-window": ("b", {}), "twice-surface": ("focus-panel", {"KIT_SHELL": "1"})}
+MODES = ("first", "later", "taken", "scoped", "list", "list-scoped", "replaced", "replaced-button", "moved", "kept", "twice-window")
 
 
 def ask(path, req, timeout=10):
@@ -104,6 +110,9 @@ class Sway:
             stack += n.get("nodes", []) + n.get("floating_nodes", [])
         return False
 
+    def second(self, id):
+        """(The window that opened last has the keyboard.)"""
+
     def type_hi(self, a):
         subprocess.run(["wtype", "hi"], capture_output=True, timeout=5)
 
@@ -141,6 +150,11 @@ class Ours:
         ws = ask(self.ctl, {"cmd": "windows"}).get("windows") or []
         return any(w.get("focused") and w.get("mapped", True) for w in ws)
 
+    def second(self, id):
+        for w in ask(self.ctl, {"cmd": "windows"}).get("windows") or []:
+            if w.get("title") == "Second":
+                ask(self.ctl, {"cmd": "test_focus", "id": w["id"]})
+
     def type_hi(self, a):
         for code in (KEY_H, KEY_I):
             ask(self.ctl, {"cmd": "test_key", "code": code})
@@ -162,10 +176,52 @@ class Ours:
         shutil.rmtree(self.work, ignore_errors=True)
 
 
+def twice(host, mode, name):
+    """The field gives way to another, and two more changes come before what shows it takes any."""
+    shows, env = TWICE[mode]
+    held = os.path.join(KIT, "tests", "results", f"held-{host.name}-{mode}")
+    os.makedirs(os.path.dirname(held), exist_ok=True)
+    a = App(bundle=BUNDLE, size=None, painter="cpu", n=0, cwd=os.path.dirname(BUNDLE),
+            env={"FOCUS_TEST_MODE": "twice", "KIT_APP_ID": "com.rougeos.FocusAtStartTest", "KIT_TEST_HOLD_SHARES": held, **env, **host.env()})
+
+    def nodes():
+        found, stack = {}, [a.inspect.call("tree", surface=shows)]
+        while stack:
+            n = stack.pop()
+            found[n.get("id")] = n.get("states") or []
+            stack += n.get("children") or []
+        return found
+
+    def has(id):
+        return bool(wait(lambda: "focused" in nodes().get(id, []), 5))
+
+    try:
+        a.wait_first_frame(60)
+        a.wait_sockets()
+        host.second(shows)
+        had = has("fs-turn-0")
+        host.enter(a)
+        # Not asked anything meanwhile: an answer may have it drawn, and the old field's focus is gone with that.
+        time.sleep(0.5)
+        came = wait(lambda: {"fs-turn-1", "fs-changes-2"} <= set(nodes()), 5)
+        has_focus = has("fs-turn-1")
+        host.type_hi(a)
+        got = wait(lambda: "hi" in typed(a, "fs-turn-1-typed: "), 3)
+        check(name, bool(had and came and has_focus and got),
+              {"focused first": had, "all changes came": bool(came), "nodes": nodes(), "typed": typed(a, "fs-turn-1-typed: ")})
+    finally:
+        a.stop()
+        if os.path.exists(held):
+            os.remove(held)
+
+
 def case(host, mode):
     name = f"focus-at-start.{host.name}.{mode}"
     a = None
     try:
+        if mode in TWICE:
+            twice(host, mode, name)
+            return
         a = App(bundle=BUNDLE, size="420x300", painter="cpu", n=0, cwd=os.path.dirname(BUNDLE),
                 env={"FOCUS_TEST_MODE": mode, "KIT_APP_ID": "com.rougeos.FocusAtStartTest", **host.env()})
         a.wait_first_frame(60)
@@ -383,7 +439,7 @@ def canvas_cases():
 
 
 def main():
-    for mode in MODES:
+    for mode in (*MODES, "twice-surface"):
         case(Sway(), mode)
     if not os.access(COMPOSITOR, os.X_OK):
         # As painter.py: on arm64 the workflow always builds it and leaves `required` beside it.

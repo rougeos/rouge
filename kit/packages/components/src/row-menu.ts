@@ -22,6 +22,8 @@ export interface OpenMenu {
   readonly list: string | undefined;
   /** The menu key asked, and no pointer: its first item is highlighted, as in a Menu opened by Space. */
   readonly isByKeys: boolean;
+  /** Told when the menu is closed with nothing chosen, or has nothing to show and does not open. */
+  readonly onNothingChosen?: () => void;
 }
 
 export interface RowMenu {
@@ -51,6 +53,8 @@ export interface RowMenuOptions {
   readonly focus: () => void;
   /** Brings a row into view in the commit that opens the menu. */
   readonly keep: (row: string) => void;
+  /** A menu the list asked for went away, or never opened, with nothing chosen. */
+  readonly onNothingChosen?: () => void;
   /** Where a menu about no row opens from the keyboard. */
   readonly blankPlace: () => [number, number] | undefined;
 }
@@ -84,6 +88,7 @@ export function useRowMenu(o: RowMenuOptions) {
   // A template row's handlers are captured once: they reach the current state through this.
   const press = (row: string, at: { readonly x: number; readonly y: number }) => {
     if (o.disabled.has(row)) {
+      o.onNothingChosen?.();
       return;
     }
     const isSelected = o.selected.has(row);
@@ -94,6 +99,7 @@ export function useRowMenu(o: RowMenuOptions) {
       rows: isSelected ? o.order.filter(key => o.selected.has(key)) : [row],
       list,
       isByKeys: false,
+      onNothingChosen: o.onNothingChosen,
     });
   };
   const live = useRef(press);
@@ -118,7 +124,7 @@ export function useRowMenu(o: RowMenuOptions) {
       const under = o.cursor !== null && o.selected.has(o.cursor) ? o.cursor : rows[0];
       if (under !== undefined) {
         o.keep(under);
-        menu.show({ place: { under: o.elementOf(under) }, rows, list, isByKeys: true });
+        menu.show({ place: { under: o.elementOf(under) }, rows, list, isByKeys: true, onNothingChosen: o.onNothingChosen });
         return;
       }
       const at = o.blankPlace();
