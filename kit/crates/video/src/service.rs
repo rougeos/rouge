@@ -812,8 +812,16 @@ mod tests {
             stand_in(&mut socket);
             let _ = wait.recv_timeout(Duration::from_secs(20));
         });
-        let mut stream = opened.unwrap();
         let start = Instant::now();
+        let mut stream = match opened {
+            Ok(stream) => stream,
+            // What it says came with the opening's answer, and ended the stream there.
+            Err(fail) => {
+                drop(done);
+                thread.join().unwrap();
+                return (fail, 0);
+            }
+        };
         let fail = loop {
             assert!(start.elapsed() < Duration::from_secs(5), "the stream goes on");
             // What has come is left unread, so that its slots stay held.
@@ -958,8 +966,11 @@ mod tests {
             say(&mut socket, &pictures);
         });
         let mut stream = opened.unwrap();
+        while stream.ready.len() < 6 {
+            stream.exchange(Some(Duration::from_secs(2))).unwrap();
+        }
+        // It has gone, its writing side with it.
         thread.join().unwrap();
-        stream.wait().unwrap();
         let mut read = 0;
         while let Some(output) = stream.take() {
             let Output::Picture(p) = output else { panic!("sound") };
@@ -967,6 +978,35 @@ mod tests {
             read += 1;
         }
         assert_eq!(read, 6);
-        assert!(matches!(stream.wait(), Err(Fail::Broken(_))));
+        let start = Instant::now();
+        let fail = loop {
+            assert!(start.elapsed() < Duration::from_secs(2), "the end of the stream was not seen");
+            if let Err(fail) = stream.wait() {
+                break fail;
+            }
+        };
+        assert!(matches!(fail, Fail::Broken(_)), "{fail:?}");
+    }
+
+    #[test]
+    fn a_retired_pool_goes_with_its_last_picture() {
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (opened, thread) = with(move |mut socket| {
+            grant(&mut socket);
+            say(&mut socket, &[need(1)]);
+            seal(&pool_of(&socket).1, None);
+            say(&mut socket, &[Reply::Picture(picture(1, 0)), need(2)]);
+            pool_of(&socket);
+            let _ = wait.recv();
+        });
+        let mut stream = opened.unwrap();
+        while stream.pools.len() < 2 {
+            stream.exchange(Some(Duration::from_secs(2))).unwrap();
+        }
+        let Some(Output::Picture(held)) = stream.take() else { panic!("no picture") };
+        stream.read(&held, |_| {}).unwrap();
+        assert_eq!(stream.pools.iter().map(|p| p.number).collect::<Vec<_>>(), [2]);
+        drop(go);
+        thread.join().unwrap();
     }
 }
