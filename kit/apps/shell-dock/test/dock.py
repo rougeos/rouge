@@ -1100,8 +1100,8 @@ def quits():
         check("dock.quit-asks-each-window-once", rows == ["Move Window", "Keep in Dock", "Quit"] and bool(asked) and closes(notes) == 2 and still == 2,
               {"rows": rows, "asked_to_close": closes(notes), "windows": still})
         # (Its app goes on: one that has gone does not run.)
-        notes.say("drop-main")
         notes.say("extra-gone")
+        notes.say("close")
         gone = wait_for(lambda: not of(NOTES), 5)
         rows = picks(NOTES, "quit")
         check("dock.a-part-of-the-system-with-no-window-has-no-quit", bool(gone) and d.said(NOTES) == "Running" and rows == ["Open", "Keep in Dock"],
@@ -1158,7 +1158,7 @@ def quits():
         # One of a person's own apps with no window.
         chat = d.open(CHAT)
         d.comes(CHAT, "Running")
-        chat.say("drop-main")
+        chat.say("close")
         wait_for(lambda: not of(CHAT), 5)
         rows = picks(CHAT, "quit")
         ended = manager.hears(CHAT_STARTED)
