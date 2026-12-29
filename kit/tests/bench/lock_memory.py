@@ -51,6 +51,7 @@ SCENARIOS = {
     "lock-locked-free": LOCK_OPEN | dict(stage="locked", arenas=0),
     "sign-in-1": LOCK_OPEN | dict(stage="sign-in", arenas=1),
     "sign-in-free": LOCK_OPEN | dict(stage="sign-in", arenas=0),
+    "desktop-one-driver": dict(kind="desktop", size=(1920, 1080), scale=1, painter="shipped", env="one-driver"),
     "lock-still-clock": LOCK_OPEN | dict(stage="locked", bundle="still-clock"),
     "lock-no-gold": LOCK_OPEN | dict(bundle="no-gold"),
     "lock-bare-surface": LOCK_OPEN | dict(bundle="bare"),
@@ -242,9 +243,13 @@ def read(name, spec, work, settle, heap, stacks, minute, trim):
             sys.exit(f"{name}: its program is not found\n{tail()}")
         maps = memory.smaps(pid)
         files = collections.Counter()
+        # The Vulkan drivers that are not the processor's own: what each would cost nobody.
+        others = collections.Counter()
         for m in maps:
+            if "/libvulkan_" in m["path"] and "libvulkan_lvp" not in m["path"]:
+                others.update(pss=m["Pss"], own=m["Private_Dirty"])
             files[m["path"].rsplit("/", 1)[-1] or "(anonymous)"] += m["Pss"]
-        one = {"maps": memory.by_mapping(maps), "kit": Inspect(sock).call("memory"), "files": dict(files.most_common(14)), "drawn_after_s": round(drawn_after, 2)}
+        one = {"maps": memory.by_mapping(maps), "kit": Inspect(sock).call("memory"), "files": dict(files.most_common(14)), "drawn_after_s": round(drawn_after, 2), "others": {k: round(v / 1024, 1) for k, v in others.items()}}
         if trim:
             total = lambda: round(sum(m["Pss"] for m in memory.smaps(pid)) / 1024, 1)
             typing = spec["kind"] == "lock" and stage != "open"
@@ -313,6 +318,7 @@ def main():
             total = [sum(m["pss"] for m in r["maps"].values()) / 1024 for r in runs]
             print(f"RESULT {name}: {statistics.median(total):.1f} MB Pss {[round(t, 1) for t in total]} {runs[-1].get('stage', '')} shown={runs[-1].get('shown', '')} drawn after {[r.get('drawn_after_s') for r in runs]} s", flush=True)
             print(f"FILES {name}: " + ", ".join(f"{k} {v / 1024:.1f}" for k, v in runs[-1].get("files", {}).items()), flush=True)
+            print(f"DRIVERS {name}: other drivers' MB {[r.get('others') for r in runs]}; drivers in all {[round(r['maps'].get('graphics drivers', {}).get('pss', 0) / 1024, 1) for r in runs]} Pss, {[round(r['maps'].get('graphics drivers', {}).get('own', 0) / 1024, 1) for r in runs]} own", flush=True)
             if a.trim:
                 print(f"TRIM {name}: {[r.get('trim') for r in runs]}", flush=True)
             if a.minute:
