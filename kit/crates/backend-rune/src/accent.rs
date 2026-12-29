@@ -66,17 +66,17 @@ pub(crate) fn follow(then: impl Fn() + Send + 'static) -> DesktopSettingWatch {
 
 /// Another accent may have been chosen: what was drawn in the last one is drawn again.
 pub(crate) fn changed() {
-    read();
-    if let Some(handle) = crate::HANDLE.get() {
-        handle.update_each(|h, tx| {
-            let is_old = h.accent.get() != accent::key();
-            if is_old {
-                // Lands at once, as light and dark do (docs/protocol.md, "Motion").
-                tx.instant();
-            }
-            is_old
-        });
-    }
+    let Some(handle) = crate::HANDLE.get() else { return read() };
+    // On the drawing thread, so that no view has two accents.
+    handle.update_each(|h, tx| {
+        read();
+        let is_old = h.accent.get() != accent::key();
+        if is_old {
+            // Lands at once, as light and dark do (docs/protocol.md, "Motion").
+            tx.instant();
+        }
+        is_old
+    });
 }
 
 pub(crate) fn stand_in(chosen: Option<Color>) {
