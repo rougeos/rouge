@@ -4,8 +4,10 @@ import os
 import socket
 import time
 
-SECONDS = (10, 10)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (22, 22)  # pixman and gles on a hosted runner, as the check prints them
 DOCK = "org.rouge.Shell.dock"
+# What draws on each screen.
+PIECES = (DOCK, "beside")
 
 
 def step(hc, renderer, target, work):
@@ -47,11 +49,15 @@ def step(hc, renderer, target, work):
         assert w["x"] // width == at, f"it is not on screen {at}: {w['x']}"
         return p, x, y
 
-    def jump(x, y, at):
-        """In one step to the other screen, which is idle and draws at once. This one has just drawn, and draws
-        last. The button stays pressed: a release would have both draw once more."""
-        ask(cmd="test_motion", x=x + 10, y=y)
-        ask(cmd="test_motion", x=x + (width if at == 0 else -width), y=y)
+    def jump(x, y, at, ms):
+        """To the other screen between two refreshes. That one drew `ms` before this one, so that it draws first
+        again, and this one last. The button stays pressed: a release would have both draw once more."""
+        dock(f"layer-commit {PIECES[1 - at]} damage")
+        time.sleep(ms / 1000)
+        dock(f"layer-commit {PIECES[at]} damage")
+        # (A drag keeps some of a window on its screen at first.)
+        for _ in range(2):
+            ask(cmd="test_motion", x=x + (width if at == 0 else -width), y=y)
         time.sleep(0.3)
 
     def gone(p):
@@ -63,23 +69,28 @@ def step(hc, renderer, target, work):
         # (No window can be minimized without a dock.)
         dock(f"layer {DOCK} top {width} 60 222222 anchor=blr exclusive=60 keyboard=none")
         ask(cmd="test_screen_add", width=width, height=height)
+        dock(f"layer {PIECES[1]} top 60 60 222222 anchor=b exclusive=0 keyboard=none screen=1")
         time.sleep(0.3)
         for at in (0, 1):
-            p, x, y = held(at)
-            made = stats()["made"]
-            jump(x, y, at)
-            w = windows()[-1]
-            p("minimize")
-            small = hc.wait_for(lambda: str(w["id"]) in ask(cmd="window_pictures")["window_pictures"]["sizes"], 1)
-            say(w["x"] // width == 1 - at and bool(small) and stats()["made"] == made + 1,
-                f"from screen {at} to {1 - at}, and minimized: its picture is in the dock: {w['x']}, {bool(small)}, {stats()['made'] - made} made, {stats()['why']}")
-            gone(p)
+            looks = []
+            for ms in (4, 7, 10):
+                p, x, y = held(at)
+                made = stats()["made"]
+                jump(x, y, at, ms)
+                w = windows()[-1]
+                p("minimize")
+                small = hc.wait_for(lambda: str(w["id"]) in ask(cmd="window_pictures")["window_pictures"]["sizes"], 1)
+                looks.append((w["x"] // width == 1 - at, bool(small), stats()["made"] - made, stats()["why"]))
+                gone(p)
+            say(all(look[:3] == (True, True, 1) for look in looks), f"from screen {at} to {1 - at}, and minimized: its picture is in the dock: {looks}")
 
-            p, x, y = held(at)
-            jump(x, y, at)
-            took = float(p("paced 10 4000").split()[-1])
-            say(took < 600, f"from screen {at} to {1 - at}: its app has ten frames in {took:.0f} ms")
-            gone(p)
+            took = []
+            for ms in (4, 7, 10):
+                p, x, y = held(at)
+                jump(x, y, at, ms)
+                took.append(float(p("paced 10 4000").split()[-1]))
+                gone(p)
+            say(max(took) < 600, f"from screen {at} to {1 - at}: its app has ten frames in {took} ms")
     finally:
         for p in probes:
             p.close()
