@@ -72,14 +72,17 @@ def in_order(hc, path, ctl, say):
         w.answered(30)
         at = next(x for x in hc.ask(ctl, {"cmd": "windows"})["windows"] if x["app_id"] == "org.example.Order")
 
+        seen = []
+
         def shown():
             rows = hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2]
-            return hc.close(hc.pixel(rows, at["x"] + 100, at["y"] + 75), color)
+            seen[:] = [hc.pixel(rows, at["x"] + 100, at["y"] + 75)]
+            return hc.close(seen[0], color)
         last = hc.wait_for(shown)
         end = time.monotonic() + 10
         while len(said := [on for on, what, _ in w.events if on in frames and what == 0]) < len(frames) and time.monotonic() < end:
             w.read(1)
-        say(said == frames and bool(last), f"stopped between its commits, it is answered in order, {len(said)} of {len(frames)} frames, and the last picture is shown: {bool(last)}")
+        say(said == frames and bool(last), f"stopped between its commits, it is answered in order, {len(said)} of {len(frames)} frames, and the last picture is shown: {seen} for {color} at {at}")
     except (hc.WireEnded, TimeoutError) as e:
         say(False, f"stopped between its commits, it is answered in order: {e!r}")
     w.s.close()
@@ -101,7 +104,11 @@ def leaves(hc, path, ctl, app, comp, say):
         return any(x["app_id"] == "org.example.Leaves" for x in hc.ask(ctl, {"cmd": "windows"}, timeout=60)["windows"])
     for who in ("closes", "is ended for what it asks", "takes no answer"):
         w = hc.HandWritten(path)
-        commit = hc.wire_request(of_parts(hc, w, "org.example.Leaves"), 6)
+        try:
+            commit = hc.wire_request(of_parts(hc, w, "org.example.Leaves"), 6)
+        except (hc.WireEnded, TimeoutError) as e:
+            say(False, f"one that {who}: its window is not made: {e!r}")
+            break
         try:
             if who == "takes no answer":
                 first = w.last
@@ -192,6 +199,7 @@ def step(hc, renderer, target, work):
     rt = os.path.join(work, f"{renderer}-turns")
     os.mkdir(rt, 0o700)
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-turns", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    in_order(hc, os.path.join(rt, "wayland-turns"), ctl, say)  # its window is the only one yet
     app, film = hc.Probe(target, cenv), hc.Probe(target, cenv)
     fork = multiprocessing.get_context("fork")
 
@@ -234,10 +242,7 @@ def step(hc, renderer, target, work):
             # 47 ms a frame where four processors are for them all. So the longest answer is judged, not the frames.
             say(other[-1] < APP and len(other) > 10, f"{who}: another app is answered: {len(other)} times, {other[len(other) // 2] * 1000:.1f} ms, {other[-1] * 1000:.0f} at the longest, and draws {FRAMES} frames in {drawn} ms")
             say(seen[0] * 2 > seen[-1] > 0, f"{who}: each of them has its turn: from {seen[0]} to {seen[-1]} answers, {seen[n // 2]} in the middle")
-        # Their windows go once what they had sent is done, and would cover the next.
-        hc.wait_for(lambda: not any(x["app_id"] == "org.example.Parts" for x in hc.ask(ctl, {"cmd": "windows"}, timeout=60)["windows"]), 60)
         path = os.path.join(rt, "wayland-turns")
-        in_order(hc, path, ctl, say)
         leaves(hc, path, ctl, app, comp, say)
         say(comp.poll() is None, "the compositor goes on")
     finally:
