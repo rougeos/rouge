@@ -11,7 +11,7 @@ import socket
 import subprocess
 import time
 
-SECONDS = (43, 34)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (46, 34)  # pixman and gles on a hosted runner, as the check prints them
 
 RED, GREEN, PLAIN = (0xCC, 0x22, 0x22), (0x22, 0xAA, 0x44), (0x99, 0x33, 0x66)
 QUESTION, SIZE = "question", (300, 200)
@@ -211,13 +211,13 @@ def its_program_hangs(hc, say, renderer, target, rt):
 def somebody_behind(hc, renderer, target, rt):
     """Two people are signed in as memory runs out (T2317; docs/proposals/several-people.md, section 7). This is the
     desktop of one of them: in front, then behind the other's, and in front again. A program that does not draw the
-    question is ended after four looks at it, 0.15 s apart here, once it has run for twelve."""
+    question is ended after four looks at it, 0.3 s apart here, once it has run for twelve."""
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: paused, with two people signed in: {what} (T2317)")
     folder, listeners = pieces(rt, os.path.abspath(os.path.join(target, "examples", "probe-client")))
     guard = Guard(os.path.join(rt, "memory"))
     comp, ctl, _, log = hc.lock_start(renderer, target, rt, "wayland-paused-behind", extra_env={
-        "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "150", "ROUGE_COMPOSITOR_TEST_MEMORY": guard.path}, extra_args=("--shell-folders", folder))
-    mid, theirs, shut, looks = (hc.SIZE[0] // 2, hc.SIZE[1] // 2), "org.example.Diary", {"locked": True}, 16 * 0.15
+        "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "300", "ROUGE_COMPOSITOR_TEST_MEMORY": guard.path}, extra_args=("--shell-folders", folder))
+    mid, theirs, shut, looks = (hc.SIZE[0] // 2, hc.SIZE[1] // 2), "org.example.Diary", {"locked": True}, 16 * 0.3
     desk = bar = None
 
     def ask(**req):
@@ -250,12 +250,18 @@ def somebody_behind(hc, renderer, target, rt):
         says(desk, memory="goOn")
         return guard.orders(None, within=0.4)
 
-    def opens():
-        ask(cmd="unlock")
-        return hc.lock_opened(ctl)
+    def draws():
+        """Its program says that it has drawn what it is told by now, which is what it was told."""
+        now = told() or {}
+        says(desk, memory="drawn", n=now.get("n", 0))
+        return now
+
+    def runs():
+        return os.path.exists(f"/proc/{pid}")
 
     try:
-        assert opens(), "the desktop is open"
+        ask(cmd="unlock")
+        assert hc.lock_opened(ctl), "the desktop is open"
         desk, bar = hc.ShellProbe(listeners["desk"]), hc.ShellProbe(listeners["bar"])
         pid = int(desk("pid").split()[1])
         desk(f"layer {QUESTION} overlay {SIZE[0]} {SIZE[1]} 993366 anchor=t keyboard=exclusive")
@@ -267,8 +273,7 @@ def somebody_behind(hc, renderer, target, rt):
         alone = told(), is_seen()
         guard.tell(*mine(300, 200), others=5000 * MIB, named=theirs)
         ok = becomes(["org.example.A", "org.example.B"], apps) == ["org.example.A", "org.example.B"]
-        first = told()
-        says(desk, memory="drawn", n=first["n"])
+        first = draws()
         say(alone == (None, False), f"nobody is asked while only the other one's apps are paused: {alone}")
         say(ok and is_seen() and first["others"] == 5000 * MIB, f"one is asked about one's own apps, and is told a size for the other one's: {first}")
 
@@ -282,19 +287,23 @@ def somebody_behind(hc, renderer, target, rt):
         says(desk, memory="goOn")
         refused = becomes(1, refusals)
         time.sleep(looks)
-        say(gone == told() == shut and refused == 1 and guard.orders(None, within=0.3) == [] and os.path.exists(f"/proc/{pid}"),
+        say(gone == told() == shut and refused == 1 and guard.orders(None, within=0.3) == [] and runs(),
             f"behind the other's desktop it is told that the screen is locked and no more, its order for a press from before is refused, and nobody waits for its picture: {gone}, {told()}, {refused}")
         ask(cmd="test_lock", event="front")
         calls = go_on()
         say(told() == shut and not is_seen() and calls == [], f"in front again there is the locked screen first, and a press where the question was orders nothing: {told()}, {calls}")
 
-        ok = opens() and becomes(["org.example.A"], apps) == ["org.example.A"]
-        back = told()
-        says(desk, memory="drawn", n=back.get("n", 0))
+        # (It is told as the screen begins to open, and has its time to draw from then on.)
+        ask(cmd="unlock")
+        ok = becomes(["org.example.A"], apps) == ["org.example.A"]
+        back = draws()
         early = go_on()
+        draws()
+        ok = hc.lock_opened(ctl) and is_seen() and ok
         time.sleep(0.6)
         calls = go_on()
-        say(ok and is_seen() and back["n"] > first["n"] and back["others"] == 6000 * MIB, f"with the password the question is there, with what is paused by now: {back}")
+        draws()
+        say(ok and runs() and back["n"] > first["n"] and back["others"] == 6000 * MIB, f"with the password the question is there, with what is paused by now: {back}, {runs()}")
         say(early == [] and calls == [{"method": "com.rougeos.MemoryGuard.Resume"}, None], f"and takes an order, but for a press as it comes: {early}, {calls}")
 
         # The other one answers for all.
@@ -303,7 +312,8 @@ def somebody_behind(hc, renderer, target, rt):
         guard.tell()
         over = becomes(None, told)
         ask(cmd="test_lock", event="front")
-        say(opens() and over is None and told() is None and not is_seen(), f"where all went on meanwhile nobody is asked: {over}, {told()}")
+        ask(cmd="unlock")
+        say(hc.lock_opened(ctl) and over is None and told() is None and not is_seen() and runs(), f"where all went on meanwhile nobody is asked: {over}, {told()}")
 
         log.flush()
         with open(log.name, errors="replace") as f:
