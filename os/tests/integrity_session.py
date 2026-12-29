@@ -3181,7 +3181,7 @@ def t_reauth():
             "administrator's question ends the app's, which the desktop hears first, but waits for a yes that is on its "
             "way; a person's program registers no agent; polkit starting again takes a standing question back and the "
             "next one works; a call taken back at once leaves none; many calls at once, and a second person's behind, "
-            "do not stop the person's in front; signed out and in again, the agent stands for the new session; the agent ends with the session; the "
+            "do not stop the person's in front; signed out and in again, the agent stands for the new session; with the image's own desktop, which does not know the question, the app hears a plain no at once and an administrator's question after it is answered; the agent ends with the session; the "
             "password is in no line of the journal. PLAYED BY THE TEST: the desktop, so nothing here shows what the "
             "prompt looks like, and the dialog that asks for the permission")
     here = os.path.dirname(os.path.abspath(__file__))
@@ -3196,7 +3196,7 @@ def t_reauth():
         v.start()
         v.login(300)
         v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
-        for name in ("reauth-guest.py", "change-guest.py", "two-people-guest.py", "greeter-guest.py", "flatpak-repo.sh"):
+        for name in ("reauth-guest.py", "change-guest.py", "two-people-guest.py", "greeter-guest.py", "system-menu-guest.py", "flatpak-repo.sh"):
             push_file(v, os.path.join(here, name), f"/run/g27/{name}")
         v.run("chmod 644 /run/g27/*.py /run/g27/flatpak-repo.sh", check=True)
         rc, out = v.run("python3 -I /run/g27/reauth-guest.py run 2>&1", timeout=1500)

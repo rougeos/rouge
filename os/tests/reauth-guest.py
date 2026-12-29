@@ -10,7 +10,9 @@ bus proxy, and the app in its sandbox.
 The second person's calls are of a program outside a sandbox (pkcheck). The yes on its way is held up by
 stopping polkitd for two seconds, which no computer does by itself.
 
-What is NOT: the desktop. A stand-in runs as the session's program, says and hears the compositor's lines and draws
+At the end the image's own compositor is in the desktop's place (real_desktop), with keys from /dev/uinput.
+
+What is NOT, before that: the desktop. A stand-in runs as the session's program, says and hears the compositor's lines and draws
 nothing, so nothing here shows what the prompt looks like or where the keys go. The person's yes to the app's
 permission is saved as the first dialog would save it, without the dialog, and a later no as Settings would. The
 administrator's question is asked in rouge-leave's unit with this script in the service's place: the account service
@@ -280,6 +282,82 @@ class Asking:
     def no(self, limit=30):
         said = self.ended(limit)
         return "result ((false, " in said or "error " in said and "PolicyKit1.Error.Cancelled" in said
+
+
+def real_desktop(p, a, agent, uid, asks, journal, need):
+    """The image's own desktop, with no stand-in: its compositor does not know an app's question yet (T2641).
+    First as the image ships, where no desktop is asked anything; then with ROUGE_BETWEEN_PEOPLE=on, where the
+    compositor puts an administrator's question and is asked the app's."""
+    g, sh, out, check, wait, front, where = p.g, p.sh, p.out, p.check, p.wait, p.front, p.where
+    keys = load("system_menu", "system-menu-guest.py")
+    leave = (f"[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/reauth-guest.py admin-asks {uid}\n")
+
+    def said(unit_or_tag, since):
+        return out(f"journalctl -b -o cat --no-pager --since '@{since}' {unit_or_tag}")
+
+    def signed_in(switched_on):
+        sh(f"rouge-accounts signout {p.A}")
+        g.undo("rouge-session@.service", "g49")
+        if not switched_on:
+            g.undo("rouge-accounts.service", "g49")
+        else:
+            g.drop_in("rouge-accounts.service", "g49", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
+        sh("systemctl restart rouge-accounts")
+        wait(lambda: sh("rouge-accounts list")[0] == 0, 30)
+        sh("systemctl restart rouge-greeter")
+        sh(f"systemctl reset-failed rouge-session@{p.A}.service")
+        need(f"reauth: signed in with the image's own desktop (the switch {'on' if switched_on else 'as shipped'})",
+             p.sign_in(p.A) and wait(lambda: g.active(agent), 20) and wait(lambda: p.session(p.A).get("Active") == "yes", 10), where())
+        time.sleep(10)
+
+    def app_asks(label):
+        since = int(time.time())
+        began = time.monotonic()
+        it, _ = asks("", ACTION)
+        no = it.no()
+        took = time.monotonic() - began
+        p.fact(f"reauth: {label}: the app's answer, after {took:.1f} s with the app's own start", it.ended())
+        check(f"reauth: {label}: the app is told a plain no, at once", no and took < 15, f"{took:.1f} s | {it.ended()} | {journal()}")
+        return since
+
+    def admin_asks_now():
+        g.drop_in("rouge-leave.service", "g49", leave)
+        sh("systemctl restart --no-block rouge-leave.service")
+
+    def reply(since):
+        return said("-u rouge-leave", since).rpartition("admin-asks: ")[2].split("\n")[0]
+
+    signed_in(False)
+    since = app_asks("as the image ships")
+    check("reauth: as the image ships: nothing of it reaches the desktop",
+          "the account service: ask" not in said("-t rouge-compositor", since), said("-t rouge-compositor", since)[-600:])
+    admin_asks_now()
+    wait(lambda: reply(since), 30)
+    p.fact("reauth: as the image ships: an administrator's question right after is answered", reply(since))
+    g.undo("rouge-leave.service", "g49")
+
+    signed_in(True)
+    since = app_asks("with the image's compositor")
+    theirs = said("-t rouge-compositor", since)
+    ours = said("-u rouge-accounts", since)
+    check("reauth: the compositor hears a question that it does not know, and puts none",
+          "the account service: ask" in theirs and ": Else" in theirs and "the question for an administrator" not in theirs
+          and "org.rouge.Test.Reauth: NotShown" in ours, f"{theirs[-700:]} | {ours[-500:]}")
+    since = int(time.time())
+    admin_asks_now()
+    shown = wait(lambda: ": Restart" in said("-t rouge-compositor", since), 20)
+    # Its picture, and the moment before keys count.
+    time.sleep(4)
+    typed = keys.Input()
+    for c in p.PASSWORD:
+        typed.press(keys.LETTERS[c])
+    typed.press(keys.ENTER)
+    wait(lambda: reply(since), 30)
+    check("reauth: an administrator's question right after is put, and the password typed at it gives the yes",
+          shown and reply(since) == '{"parameters":{}}',
+          f"{reply(since)} | {said('-t rouge-compositor', since)[-700:]} | {said('-u rouge-accounts', since)[-500:]}")
+    typed.close()
+    g.undo("rouge-leave.service", "g49")
 
 
 def run():
@@ -604,6 +682,8 @@ def run():
     time.sleep(3)
     it, n = asks("yes")
     check("reauth: and the app is asked about in the last of them", it.yes(), f"{it.ended()} | {heard(n)} | {journal()}")
+
+    real_desktop(p, a, agent, uid, asks, journal, need)
 
     rc, o = sh(f"rouge-accounts signout {p.A}")
     check("reauth: the agent ends with the session", rc == 0 and wait(lambda: not g.active(agent), 20),
