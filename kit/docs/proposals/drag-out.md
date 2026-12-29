@@ -73,3 +73,29 @@ not change it.
 Then: the renderer reads `FileTransfer` (checked in a sandbox), then the icon grid and `Table`. Later,
 each on its own: the whole selection, the start and end, `picture`, `canMove`, drops within the
 window, and a sidebar list that both reorders and drags out.
+
+## The second step: an offer that went stale
+
+The offer is made when the row is drawn, so the path may name something else by the press: another
+file renamed over it, or another disk mounted at the same place. The framework refuses that, not the
+app's code.
+
+```tsx
+offer={{ files: [{ path, identity }] }}   // identity: from identifyEntries (@rouge-kit/fs)
+```
+
+- `identity` is what an app already keeps to know an item again. A path alone stays allowed, and is
+  checked only for being there.
+- **At the press** a worker opens each path without reading it and compares. Nothing of this runs on
+  the thread that draws, which a slow disk would stop.
+- **At the drag's start** it has passed, or there is no drag: a changed file, a missing one, or a
+  check not finished. The row stays as it is. A name that does not come back as the same bytes fails
+  here, since it is not found.
+- **What was opened is held until the drag is over**, the handing over included, and let go at
+  Escape, a refusal or a cancel. An open file keeps a volume from being ejected, and the eject names
+  this app. Whether an external disk also needs the hold of `disks.keepFor` is settled by the test.
+- **The test** mounts another file system at the offered path between the drawing and the drag, and
+  renames another file over it. Both give no drag.
+
+To settle first: whether the identity tells two mounts apart on FAT and exFAT, whose file numbers
+are made up at each mount. If it does not, the offer also needs the mount's own number.
