@@ -151,7 +151,7 @@ const Places: FC = () => (
       <Column className="gap-6">
         <Place>
           <Name>Banners</Name>
-          {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
+          {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} hasKeyboard={false} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
         </Place>
         <Place>
           <Name>Software</Name>
@@ -175,7 +175,7 @@ const Asked: FC = () => (
             key={name}
             view={{
               question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
-              isAsked: false, isSaid: false, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
+              isAsked: false, isSaid: false, reached: 0, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
             }}
             onChange={nothing}
             onAnswer={nothing}
