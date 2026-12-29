@@ -34,7 +34,7 @@ export const PermissionsPage: FC<PermissionsPageProps> = props => {
     : t`Some app permissions couldn’t be checked.`;
 
   return (
-    <Section title={t`Ask you to confirm it's you`} testID="settings-identity"
+    <Section title={t`Ask you to confirm it’s you`} testID="settings-identity"
       note={t`The computer checks your identity. Apps only learn whether the check passed. Changes take effect the next time you open the app.`}>
       {status === "loading" && <SectionRow label={t`Checking app permissions…`} isStatus />}
       {status === "ready" && !rows.length && !needsRefresh && (

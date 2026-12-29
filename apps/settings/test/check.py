@@ -292,7 +292,7 @@ def identity_checks(home, listener):
         app.inspect.idle(5)
         click(app, "settings-area-permissions")
         expect(app, "identity.title", "title", "App Permissions")
-        expect(app, "identity.section", "identity", "Ask you to confirm it's you")
+        expect(app, "identity.section", "identity", "Ask you to confirm it’s you")
         expect(app, "identity.pending", "identity-org.example.Files-value", "Ask on Next Open")
         expect(app, "identity.unavailable", "identity-org.example.Notes-value", "Unavailable")
         extra = [name for name in ("Files", "Mail", "Notes") if node(app, prefix + name + "-switch")]

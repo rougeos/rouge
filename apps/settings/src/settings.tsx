@@ -176,7 +176,7 @@ export const Settings: FC<SettingsProps> = props => {
     bluetooth: { name: t`Bluetooth`, terms: [t`Devices`, t`Paired Devices`] },
     keyboard: { name: t`Keyboard`, terms: [t`Layout`, t`Typing`, t`Input Methods`, t`Language`] },
     password: { name: t`Password`, terms: [t`Change My Password`, t`Change Password`, t`Account`, t`Sign In`] },
-    permissions: { name: t`App Permissions`, terms: [t`Privacy`, t`Confirm Identity`, t`Ask you to confirm it's you`] },
+    permissions: { name: t`App Permissions`, terms: [t`Privacy`, t`Confirm Identity`, t`Ask you to confirm it’s you`] },
   };
   const title = areas[area].name;
   const term = query.trim().toLocaleLowerCase();

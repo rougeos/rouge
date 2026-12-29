@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { act, createElement } from "react";
+import { startFakeAnswers } from "@rouge-kit/system/testing";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -36,7 +37,7 @@ const access = id => ({ ...installed(id), asks: value([word]), isFirstStart: val
 const saved = (id, state) => ({ id, words: [{ word, state, mayAsk: true }] });
 const id = "app.example.One";
 
-async function fixture(t, options = {}) {
+async function fixture(t, options = {}, socket) {
   const calls = { lists: 0, reads: [], saves: [], access: [], watches: [] };
   const state = {
     apps: [installed(id)], answers: [saved(id, "yes")], revision: 7, isCurrent: true,
@@ -82,8 +83,12 @@ async function fixture(t, options = {}) {
       return state.save(signal);
     },
   };
+  if (socket) {
+    source.answers = socket.answers;
+    source.read = socket.service.read;
+  }
   function Page() {
-    state.page = useIdentityChecks(writer, source);
+    state.page = useIdentityChecks(socket?.service ?? writer, source);
     return null;
   }
   const close = () => act(async () => render(null));
@@ -91,6 +96,38 @@ async function fixture(t, options = {}) {
   await act(async () => render(createElement(Page)));
   return { state, calls, close, source };
 }
+
+test("changing an identity answer over Kit’s socket leaves the notification answer alone", async t => {
+  const socket = await startFakeAnswers({ [id]: false });
+  const { service } = socket;
+  try {
+    const before = await service.read(id);
+    assert.equal(before.kind, "read");
+    const initial = await service.save(id, [{ word, yes: false }], { revision: before.revision });
+    assert.equal(initial.kind, "kept");
+    const { state, close } = await fixture(t, {}, socket);
+    const untilReady = async () => {
+      const end = performance.now() + 5000;
+      while (state.page.status === "loading" || state.page.saving) {
+        assert.ok(performance.now() < end, "no confirmed permission reading");
+        await act(async () => new Promise(resolve => setTimeout(resolve, 10)));
+      }
+      assert.equal(state.page.status, "ready");
+      return state.page.rows[0].state;
+    };
+    assert.equal(await untilReady(), "no");
+    await act(async () => state.page.set(id, true));
+    assert.equal(await untilReady(), "yes");
+    const after = await service.read(id);
+    assert.equal(after.kind, "read");
+    assert.equal(after.revision, initial.revision + 1);
+    assert.deepEqual(after.apps[0].words.map(({ word, state }) => [word, state]),
+      [["notifications", "no"], ["reauthentication", "yes"]]);
+    await close();
+  } finally {
+    await socket.stop();
+  }
+});
 
 test("installed apps with an answer or a declaration only, with a first question in place of an old answer", async t => {
   const { state, calls } = await fixture(t, {
