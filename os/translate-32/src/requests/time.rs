@@ -3,7 +3,7 @@ use crate::border::guest;
 use crate::border::kernel::read_clock;
 use crate::border::plain::Plain;
 use crate::border::thread::Thread;
-use crate::errno::{Answer, Errno, EINTR, EINVAL};
+use crate::errno::{Answer, Errno, EINTR, EFAULT, EINVAL};
 use crate::layouts::signals::{Notice32, Notice64};
 use crate::layouts::time::{
     ClockChange32, ClockChange64, FileTimes32, FileTimes64, LongTimespec32, Times32, Times64, Timespec32,
