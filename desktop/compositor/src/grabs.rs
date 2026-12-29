@@ -489,7 +489,7 @@ impl PointerGrab<Comp> for ResizeGrab {
         let bar = Comp::bar_of(&self.window);
         let mut frame = self.frame_at((clamp(w, min.w, max.w), clamp(h, min.h, max.h)).into(), bar);
         let screen = data.screen_of(frame);
-        frame = in_reach(self.edges, frame, data.output_rect(screen), data.usable_rect(screen));
+        frame = in_reach(self.edges, frame, data.output_rect(screen), data.place_area(screen));
         self.last_size = (clamp(frame.size.w, min.w, max.w), clamp(frame.size.h.saturating_sub(bar), min.h, max.h)).into();
         let own = crate::app_scale::ask_resized(&self.window, tl, self.last_size);
         tl.with_pending_state(|s| {

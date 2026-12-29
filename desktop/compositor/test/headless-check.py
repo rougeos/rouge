@@ -7878,6 +7878,7 @@ def windows_return(renderer, target, work):
         says(at("g") == was, f"on the first screen again it is where it was: {at('g')}, was {was}")
         p("s open t 300 200 3355aa in=one server name=top")
         drag("t", -20, -500)
+        high = at("t")
         bar("layer bar top 0 40 202020 anchor=tlr exclusive=40")
         low = at("t")
         p("s open u " + OPEN + "under")
@@ -7953,7 +7954,8 @@ def windows_return(renderer, target, work):
         p("s close tall")
         bar_comes()
         r = p("s open t 300 200 3355aa in=one server name=top"), at("t")
-        says(low[1] == FRAME_BAR and r[1] == (low[0], 40 + FRAME_BAR, *low[2:]), f"one whose title the shell's bar covered comes back right under that bar: {r}, was {low}")
+        says(high[1] == FRAME_BAR and low == (high[0], 40 + FRAME_BAR, *high[2:]) and r[1] == low,
+             f"one whose title the shell's bar covered comes out right under that bar (T122), and is there when it comes back: {high}, then {low} and {r}")
         p("s close t")
         drag("u", 30, 100)
         moved = at("u")

@@ -962,7 +962,7 @@ impl Comp {
     pub fn mode_reach_sized(&self, w: &Window, at: Point<i32, Logical>, size: Size<i32, Logical>) -> Point<i32, Logical> {
         let screen = self.window_screen(w);
         let out = self.output_rect(screen);
-        let u = self.usable_rect(screen);
+        let u = self.place_area(screen);
         let bar = if w.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR as i64 } else { 0 };
         let (ox, ow, uy, uh) = (out.loc.x as i64, out.size.w as i64, u.loc.y as i64, u.size.h as i64);
         Point::from((
