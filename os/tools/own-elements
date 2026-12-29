@@ -304,6 +304,7 @@ END
     rouge/esp-pieces.bst
     rouge/system-programs.bst
     rouge/flatpak.bst
+    rouge/xdg-dbus-proxy.bst
     rouge/flatpak-config.bst
     rouge/xdg-desktop-portal.bst
     rouge/xdg-desktop-portal-files.bst

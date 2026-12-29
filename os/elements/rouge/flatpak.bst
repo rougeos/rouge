@@ -71,8 +71,9 @@ depends:
 - freedesktop-sdk.bst:components/libxml2.bst
 - freedesktop-sdk.bst:components/ostree.bst
 - freedesktop-sdk.bst:components/systemd-libs.bst
-- freedesktop-sdk.bst:components/xdg-dbus-proxy.bst
 - freedesktop-sdk.bst:components/xorg-lib-xau.bst
+# Ours in place of freedesktop-sdk's (T2619).
+- rouge/xdg-dbus-proxy.bst
 
 sources:
 # freedesktop-sdk's own pin (its elements/include/flatpak.yml).

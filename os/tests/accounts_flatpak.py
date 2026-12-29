@@ -735,6 +735,34 @@ def judge_bus_limits(said, page):
     }
 
 
+def judge_app_limits(r):
+    """F34's verdicts, by name, from what flatpak-guest.py app_limits() saw."""
+    try:
+        # What the proxies say themselves may come before it or after.
+        m = json.loads([line for line in r["said"][1].splitlines() if line.startswith("{")][-1])
+    except (KeyError, ValueError, IndexError, TypeError):
+        m = {}
+    refused = "org.freedesktop.DBus.Error.LimitsExceeded"
+
+    def stops(what, taken):
+        return m.get(what) == {"taken": taken, "error": refused}
+
+    return {
+        "no more than 64 connections": m.get("connections") == 64,
+        "no more than 2048 match rules": stops("match_rules", 2048),
+        # One name is held already, by the service that never answers.
+        "no more than 64 names": stops("names", 63),
+        "no more than 1024 calls waiting": (m.get("calls_below") == "" and m.get("calls_at") == refused
+                                            and m.get("still_refused") == refused),
+        "what is given back can be taken again": m.get("calls_after") == "" and m.get("rules_after") == "",
+        "a second app, the desktop and a new connection are answered meanwhile": (
+            m.get("second") == ["", "", ""] and m.get("desktop") is True and m.get("new_connection") is True),
+        "the bus is the same process": m.get("pid") not in (None, "", "0") and m.get("pid") == m.get("pid_after"),
+        "one line in the journal, with the app's name": (
+            r.get("journal") == ["xdg-dbus-proxy: org.rouge.Test reached its limit of 64 connections; refused"]),
+    }
+
+
 def part_fp():
     """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
     session's variables, an install from a small signed repository made in
@@ -749,7 +777,8 @@ def part_fp():
     b.boot()
     b.push(FG, "/run/ag/fg.py")
     b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
-    b.push(os.path.join(os.path.dirname(FG), "bus-limits-guest.py"), "/run/ag/bus-limits-guest.py")
+    for name in ("bus-limits-guest.py", "bus-app-limits-guest.py"):
+        b.push(os.path.join(os.path.dirname(FG), name), f"/run/ag/{name}")
     b.ag("setup", "u1", "u2", "u3")
     for u in ("u1", "u2", "u3"):
         b.ag("prep", u, "in")
@@ -1235,6 +1264,16 @@ def part_fp():
            "waiting for its reply at those values with LimitsExceeded; another connection and a new one are "
            "answered, by the same bus process",
            all(f33.values()), ", ".join(f"{k} {v}" for k, v in f33.items()) + f"\n{said[1][-3000:]}")
+
+    # F34: the limits for each app (T2619).
+    al = r.get("app_limits", {})
+    f34 = judge_app_limits(al)
+    record("F34", "An app has a limit of its own on the session bus, and others go on when it reaches it",
+           "through the proxy Flatpak started for an app, connections, match rules, names and calls waiting for a "
+           "reply stop at 64, 2048, 64 and 1024, with one line in the journal that names the app; a second app, "
+           "a call of the person's and a new connection are answered meanwhile by the same bus process, and what "
+           "is given back can be taken again",
+           all(f34.values()), ", ".join(f"{k} {v}" for k, v in f34.items()) + "\n" + json.dumps(al, indent=1)[:3000])
 
     # F17: the ids kept for the image's own apps (patch 0007).
     ke = r.get("kept", {})

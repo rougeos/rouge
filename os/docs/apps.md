@@ -95,6 +95,28 @@ Not `flatpak kill`: with Chromium it left a helper process and its scope behind 
 
 A stop of a scope sends SIGTERM to all its processes at once. The one that carries a Flatpak app's bus messages (`xdg-dbus-proxy`, with the `bwrap` around it) ignores it (patch `os/patches/flatpak/0015`, T2292): the app can still use the bus while it ends, and the proxy goes by itself once the app has gone.
 
+## What an app may have on the message bus
+
+A Flatpak app's programs reach the session bus and the system bus through one `xdg-dbus-proxy` for each start of the app. The bus's own limits are for one connection ([session-bus.md](session-bus.md)); the proxy has a limit for each app, over all its connections to both buses and to the accessibility bus (patch `os/patches/xdg-dbus-proxy/0001`, T2619):
+
+| What an app may have at the same time | Limit | At the limit |
+| --- | --- | --- |
+| Connections | 64 | The new connection is closed |
+| Match rules | 2048 | `org.freedesktop.DBus.Error.LimitsExceeded` |
+| Bus names owned or waited for, without the connections' own | 64 | the same |
+| Calls waiting for a reply | 1024 | the same |
+
+A call that wants no reply is dropped instead of answered. One line in the journal at the first refusal of a start names the app: `xdg-dbus-proxy: <app id> reached its limit of 64 connections; refused`.
+
+- A rule is given back by a `RemoveMatch` with the very text it was added with. The bus also takes the same rule written another way; the proxy then goes on counting it.
+- A rule or a name that the bus refuses to a call that wants no reply stays counted.
+- A name asked for without `DO_NOT_QUEUE`, or by a call that wants no reply, stays counted until it is released, also when another program takes it.
+- An app that is given the whole of a bus (`--socket=session-bus`, `--socket=system-bus`), which the image's ceiling does not give, has no proxy for it and no such limit, and a program outside a sandbox has none.
+- A call to a program that hangs counts until that program answers or ends. A time limit of the app's own gives nothing back: it sends nothing to the bus, and neither bus ends a waiting call by itself. So an app that asks a hung service again and again without end reaches the 1024, and then every call of it that wants a reply is refused; an app that gives up after a few tries stays far below.
+- Each start of an app has its own limits.
+
+Test F34 checks it on an image.
+
 ## Where its windows were
 
 Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` version 1 (`xdg-session-management`; T426, step 1). An app that names its windows through it gets each one back at the size, place and mode it had. It learns nothing of another app's. What is kept is ids, names and numbers, never a title or a path, in the compositor's own folder in the person's state folder (`~/config/xdg/state/rouge-compositor/windows.json`, part `G19`). The protocol, the limits and the file are in [the compositor's README](../../desktop/compositor/README.md). Our framework does not name its windows yet (T426, step 2).
