@@ -1,16 +1,21 @@
-// The question that wants an administrator's password (T2380), in the look of the desktop's other questions (the
-// library's dialog.tsx, which takes the keyboard and is not for here). What was typed is a count: the
-// compositor has the letters and sends them, and Escape is its own.
+// The question that wants a password over the open desktop, in the look of the desktop's other questions (the
+// library's dialog.tsx, which takes the keyboard and is not for here): an administrator's, for something of the
+// computer (T2380), or the person's own, where an app asks whether it is really them (T2530, D475). What was
+// typed is a count: the compositor has the letters and sends them, and Escape is its own. Where the app that
+// asks was not in front, the keys are not the question's until the person presses it, and it says so.
 //
-// Every name in it is somebody's text: plain, and in no log.
+// Every name in it is somebody's text: plain, and in no log. An app's name is never one of our words: it stands
+// between our quotes, and one that is only the app's is said to be so, last.
 import type { FC } from "react";
 import { Button, Column, Icon, Menu, Pressable, PressableContext, Row } from "@rouge-kit/components";
 import { chevronsUpDown } from "@rouge-kit/icons";
 import { plural, select, t, type Text } from "@rouge-kit/intl";
 import { SecretField } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
+import { cleaned, isolated } from "@rouge-kit/system";
 import { calledName } from "./calledName.ts";
-import { answer, askForAdministrator, type AdministratorQuestion as Question } from "./lockLine.ts";
+import { answer, askForAdministrator, type AskedQuestion as Question } from "./lockLine.ts";
+import { useAskingName } from "./useAskingName.ts";
 import { useBarKeys } from "./useBarKeys.ts";
 import { asButton, asMenu, asSelected, useHeard } from "./useHeard.ts";
 import { useLayoutNames } from "./useLayoutNames.ts";
@@ -28,11 +33,45 @@ const [ADMINISTRATOR, CANCEL, CONFIRM] = ["question-administrator", "question-ca
 
 function titleOf({ what }: Question): Text {
   switch (what) {
+    case "reauthenticate": return t`Is It Really You?`;
+    case "unlock": return t`Unlock with Your Password?`;
+    case "commandLine": return t`Allow a Command in a Terminal?`;
+    case "sshAgent": return t`Allow the Use of a Key?`;
+    case "else": return t`Enter Your Password?`;
     case "restart": return t`Restart the Computer?`;
     case "shutDown": return t`Shut Down the Computer?`;
     case "forgetNetwork": return t`Forget Network?`;
     case "forgetDevice": return t`Forget Device?`;
     case "appData": return t`Show App Data?`;
+  }
+}
+
+/** What an app asks for, in whole sentences: one for each thing and for each way of knowing who asks. `name`: the
+ *  app's, between our quotes; only one that the computer is sure of is in the sentence. */
+function askedOf({ what, app }: Question, name: string): Text {
+  const isSure = app?.sure === "catalogue";
+  const isApp = app?.sure === "appSays";
+  switch (what) {
+    case "reauthenticate":
+      return isSure ? t`“${name}” wants to check that it is you.`
+        : isApp ? t`An app wants to check that it is you.`
+        : t`A program on this computer wants to check that it is you.`;
+    case "unlock":
+      return isSure ? t`“${name}” asks for your password to unlock.`
+        : isApp ? t`An app asks for your password to unlock.`
+        : t`A program on this computer asks for your password to unlock.`;
+    case "commandLine":
+      return isSure ? t`“${name}” wants to let a command typed in a terminal use it.`
+        : isApp ? t`An app wants to let a command typed in a terminal use it.`
+        : t`A program on this computer wants to let a command typed in a terminal use it.`;
+    case "sshAgent":
+      return isSure ? t`“${name}” wants to use one of your keys to sign in to another computer.`
+        : isApp ? t`An app wants to use one of your keys to sign in to another computer.`
+        : t`A program on this computer wants to use one of your keys to sign in to another computer.`;
+    default:
+      return isSure ? t`“${name}” asks you to type your password.`
+        : isApp ? t`An app asks you to type your password.`
+        : t`A program on this computer asks you to type your password.`;
   }
 }
 
@@ -79,7 +118,7 @@ function cannotMessage(why: string | undefined, name: string): Text {
 // Props.
 //
 
-interface AdministratorQuestionProps {
+interface AskedQuestionProps {
   readonly question: Question;
   readonly onSubmit: () => void;
 }
@@ -123,6 +162,14 @@ const Description = tiwi.text`
   leading-[19px]
   text-secondary
   whitespace-normal
+`;
+
+// The app's id: the one thing of it that is sure where its name is only its word. Somebody's text too: one line.
+const Id = tiwi.text`
+  text-[12px]
+  leading-[16px]
+  text-secondary
+  truncate-fade
 `;
 
 const Who = tiwi(Row)`
@@ -192,15 +239,20 @@ const Actions = tiwi(Row)`
 // Component.
 //
 
-export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
+export const AskedQuestion: FC<AskedQuestionProps> = props => {
   const { question, onSubmit } = props;
-  const { administrators, check, chosen, isCapsLockOn, layouts, moreAdministrators, typed, until, what, why } = question;
+  const { administrators, app, check, chosen, hasKeys, isCapsLockOn, layouts, moreAdministrators, typed, until, what, why } = question;
+  // With an app that asks, the password is the person's own, and nobody is to be chosen.
+  const isOwn = app !== undefined;
+  const { name: installed } = useAskingName(app?.id);
+  // One that says nothing of itself that can be seen is called by its id.
+  const appName = isolated((cleaned(installed ?? "").trim() || app?.id || "").replace(/["“”„‟«»「」『』＂]/g, "'"));
   const name = calledName(administrators[chosen]!);
   const isChecking = check === "checking";
   const { left, isUnknown } = useWait(until, true);
   const { isSlow } = useSlowCheck(isChecking);
   const { names } = useLayoutNames(layouts);
-  const canChoose = administrators.length > 1 && !isChecking;
+  const canChoose = !isOwn && administrators.length > 1 && !isChecking;
   const canSubmit = typed > 0 && !isChecking;
   const cancel = () => answer(false);
   const { keys, menu, highlight } = useBarKeys([
@@ -216,32 +268,43 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
     : check === "ready" && isCapsLockOn ? t`Caps Lock is on`
     : check === "wrong" ? t`Incorrect password. Try again.`
     : check === "wait" && until === undefined ? t`Another check is going on. Try again in a moment.`
+    : !hasKeys ? t`Click here to type your password.`
     : undefined;
-  const description = descriptionOf(question);
+  const description = isOwn ? askedOf(question, appName) : descriptionOf(question);
+  const unseen = isOwn ? t`It never sees your password.` : undefined;
+  const claimed = app?.sure === "appSays" ? t`The app calls itself “${appName}”. Only the app says so.` : undefined;
   const more = moreAdministrators > 0 ? t`${plural(moreAdministrators, { one: "# more administrator", other: "# more administrators" })} can do this from their own account.` : undefined;
-  const confirm = t`${select(what, { restart: "Restart", shutDown: "Shut Down", appData: "Show", other: "Forget" })}`;
+  const confirm = t`${select(what, { restart: "Restart", shutDown: "Shut Down", appData: "Show", reauthenticate: "Confirm", unlock: "Unlock", commandLine: "Allow", sshAgent: "Allow", else: "Confirm", other: "Forget" })}`;
+  const fieldLabel = isOwn ? t`Your password` : t`Password for ${name}`;
   const layout = layouts ? names[layouts.on] : undefined;
   const marked = highlight === undefined ? undefined : calledName(administrators[Number(highlight)]!);
-  useHeard(title, description, more);
+  useHeard(title, description, unseen, more);
   // Where the keys are, in words.
   useHeard(
-    menu !== undefined ? marked && (Number(highlight) === chosen ? asSelected(marked) : marked)
+    !hasKeys ? undefined
+    : menu !== undefined ? marked && (Number(highlight) === chosen ? asSelected(marked) : marked)
     : keys.stop === ADMINISTRATOR ? asMenu(t`Administrator: ${name}`)
     : keys.stop === CANCEL ? asButton(t`Cancel`)
     : keys.stop === CONFIRM ? asButton(confirm)
-    : t`Password for ${name}`,
+    : fieldLabel,
   );
   useHeard(message);
   useHeard(layout === undefined ? undefined : t`Keyboard Layout: ${layout}`);
+  // An app's own words come last, after ours that say whose they are.
+  useHeard(claimed);
 
   return (
     <Layout role="none" testID={ROOM}>
-      <Panel role="dialog" aria-label={title} testID="question-panel">
+      {/* Where the keys are not its own yet, only a press on the card gives them (questionDisplay.tsx). */}
+      <Panel role="dialog" aria-label={title} testID="question-panel" takesPointer={isOwn}>
         <Words role="none">
           <Title>{title}</Title>
-          <Description>{description}</Description>
+          <Description testID="question-asks">{description}</Description>
+          {unseen ? <Description>{unseen}</Description> : undefined}
+          {claimed ? <Description testID="question-claimed">{claimed}</Description> : undefined}
+          {claimed && installed !== undefined ? <Id testID="question-app">{app!.id}</Id> : undefined}
         </Words>
-        <Who role="none">
+        {isOwn ? undefined : <Who role="none">
           <Name>{t`Administrator`}</Name>
           {administrators.length > 1 ? (
             <Menu
@@ -264,7 +327,7 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
               onOpenChange={isOpen => keys.onOpenChange(ADMINISTRATOR, isOpen)}
             />
           ) : <Name testID={ADMINISTRATOR}>{name}</Name>}
-        </Who>
+        </Who>}
         {layouts ? (
           <Who role="none">
             <Name>{t`Keyboard Layout`}</Name>
@@ -273,11 +336,11 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
         ) : undefined}
         <Column role="none">
           <SecretField
-            label={t`Password for ${name}`}
+            label={fieldLabel}
             placeholder={t`Password`}
             size="large"
             typed={typed}
-            hasKeys={keys.stop === undefined}
+            hasKeys={hasKeys && keys.stop === undefined}
             isInvalid={check === "wrong" && left === undefined}
             isClosed={left !== undefined && typed === 0 && !isChecking}
             testID="question-field"

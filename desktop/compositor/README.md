@@ -865,6 +865,15 @@ shares no build with the renderer.
   - What takes a picture of the screen may have the desktop as it is without one, and not dimmed. (As for the lock:
     nothing but the test tool can take one today.)
   - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
+- **The question whether it is really the person** (T2530, D475; the same code): an app asks, and the person types
+  their own password. The line has `sure` (how sure the computer is of the app's name) and `app`, and `by` is the
+  person alone. A `what` that is not known gets the general sentence. `test/reauthentication-lines.jsonl` has every
+  line and whole conversations.
+  - **It has the keys at once only where a window of the asking app has them,** known by the Flatpak sandbox that the
+    window's program came through and never by what the window says of itself. Else the keys go on to the window that
+    had them until the person presses the card; the pointer is the question's either way, and so is every key that
+    would move the keyboard or a window. A program outside a sandbox is never in front.
+  - All else is as for an administrator's.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.

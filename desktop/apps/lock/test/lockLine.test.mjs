@@ -115,12 +115,13 @@ if (process.argv[2] === "program") {
     const question = {
       number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Ho\u202eme", people: [{ name: "Marie", user: "marie", own: false }], more: 2,
       by: [{ name: "Tom", user: "tom", own: false }, { name: " TOM", user: "tom2", own: false }], moreBy: 1, chosen: 1, typed: 3, caps: true, check: "cannot", until: null, why: "memory",
-      layouts: { names: ["English (US)", "French"], on: 1 },
+      layouts: { names: ["English (US)", "French"], on: 1 }, app: null, keys: true,
     };
     const open = { ...STATE, stage: "open" };
     const wrong = [
       { number: 8 }, { screen: null }, { what: "else" }, { thing: 7 }, { people: null }, { people: [{ name: "Marie" }] }, { more: -1 }, { by: [] }, { by: [7, 7] }, { moreBy: "1" },
-      { chosen: 2 }, { chosen: -1 }, { typed: 14 }, { caps: undefined }, { check: "right" }, { until: "soon" }, { why: 7 },
+      { chosen: 2 }, { chosen: -1 }, { typed: 14 }, { caps: undefined }, { check: "right" }, { until: "soon" }, { why: 7 }, { keys: undefined }, { what: "unlock" },
+      { app: { id: "a.b.C", sure: "surely" } }, { app: { id: null, sure: "catalogue" } }, { app: { id: "a.b.C", sure: "catalogue" }, what: "restart" },
     ];
     const bad = [line({ ...open, question: null }), ...wrong.map(w => line({ ...open, question: { ...question, ...w } }))];
     const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...open, n: 2, question }), line({ ...open, n: 3 })]);
@@ -128,11 +129,21 @@ if (process.argv[2] === "program") {
       [2, {
         number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Home", people: [{ user: "marie", name: "Marie", isNameShared: false }], morePeople: 2,
         administrators: [{ user: "tom", name: "Tom", isNameShared: true }, { user: "tom2", name: "TOM", isNameShared: true }], moreAdministrators: 1, chosen: 1,
-        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory", layouts: { names: ["English (US)", "French"], on: 1 },
+        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory", layouts: { names: ["English (US)", "French"], on: 1 }, hasKeys: true,
       }],
       [3, undefined],
     ]);
     assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
+  });
+
+  test("a question whether it is the person says who asks and whether it has the keys (T2530)", async () => {
+    const question = {
+      number: "1", screen: "eDP-1", what: "sshAgent", thing: null, people: [], more: 0, by: [{ name: "Paul", user: "paul", own: true }], moreBy: 0, chosen: 0, typed: 0, caps: false,
+      check: "ready", until: null, why: null, keys: false, app: { id: "a.b.C", sure: "appSays" },
+    };
+    const open = { ...STATE, stage: "open" };
+    const { saw } = await run([line({ lock: 1 }), line({ ...open, question }), line({ ...open, n: 2, question: { ...question, what: "else", app: { id: null, sure: "notKnown" } } })]);
+    assert.deepEqual(saw.map(s => [s.question.what, s.question.hasKeys, s.question.app]), [["sshAgent", false, { id: "a.b.C", sure: "appSays" }], ["else", false, { sure: "notKnown" }]]);
   });
 
   test("of several that come together the newest whole one is told and answered, and what was typed meanwhile counts", async () => {

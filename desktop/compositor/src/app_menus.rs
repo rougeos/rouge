@@ -311,7 +311,7 @@ impl Comp {
         if self.feed_stands(c.piece, c.generation) {
             // (Looked at again: a dialog may have come since.)
             let is_dialog = || self.window_for_surface(&c.window).is_none_or(|w| self.takes_no_chord(&w));
-            let may_run = may_run && (c.chord.is_none() || !is_dialog() && !self.input_is_taken());
+            let may_run = may_run && (c.chord.is_none() || !is_dialog() && !self.keys_are_taken());
             let may_run = may_run && c.chord.as_ref().is_none_or(|chord| self.chord_press(&c.window, chord));
             if may_run {
                 self.activation.presses.hand(c.client, c.press, Instant::now(), crate::launched::step_now());

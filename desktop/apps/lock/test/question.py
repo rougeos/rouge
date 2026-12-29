@@ -9,7 +9,9 @@ what has the input, what counts and what is said to the account service; this on
 - another administrator is chosen from its menu, by the keys and by the pointer;
 - it goes at once, and the next one starts afresh;
 - the accessibility bus is told what there is to hear at the lock's field and at each key of the question, and
-  a character typed after the first puts nothing on it (T2610).
+  a character typed after the first puts nothing on it (T2610);
+- the question whether it is the person (T2530) says who asks, with the app's installed name, and that it needs a
+  press where its app is not in front, which a press beside its card is not.
 
 The account service is a stand-in, with the words of desktop/compositor/test/administrator-lines.jsonl. Our
 compositor's binary as for the locked screen's check (lock.py). Linux:
@@ -147,9 +149,12 @@ def run(work, bus):
     folder, script = (os.path.join(work, n) for n in ("shell.d", "start"))
     os.mkdir(folder, 0o700)
     inspect = Inspect(inspect_path(os.path.join(work, "inspect")))
+    os.makedirs(os.path.join(work, "data", "applications"))
+    with open(os.path.join(work, "data", "applications", "com.example.Vault.desktop"), "w") as f:
+        f.write("[Desktop Entry]\nType=Application\nName=Vault Keeper\nExec=/bin/true\n")
     with open(script, "w") as f:
         f.write(f"rm -f {inspect.path} {inspect.path}.renderer\nexec env KIT_INSPECT={inspect.path} "
-                f"DBUS_SYSTEM_BUS_ADDRESS=unix:path={work}/no-bus {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\n")
+                f"XDG_DATA_DIRS={work}/data:/usr/local/share:/usr/share DBUS_SYSTEM_BUS_ADDRESS=unix:path={work}/no-bus {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\n")
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         f.write(f"command = /bin/sh {script}\nlock = yes\n")
     accounts = Accounts(os.path.join(work, "accounts"))
@@ -358,6 +363,49 @@ def run(work, bus):
         check("question.a-reader-hears-each-thing", all(hears.values()), {what: heard for what, heard in hears.items() if not heard} or bus.announced(first)[:6])
         # (That events are seen at all is what the check above shows.)
         check("question.typing-puts-nothing-on-the-bus", not any(traces.values()) and "\u2022" not in bus.since(0), {"events": {where: len(e) for where, e in traces.items()}})
+
+        # Whether it is them (T2530): no window of the asking app is in front, so a press comes first.
+        own = {"what": "unlock", "app": "com.example.Vault", "by": [{**ADA, "own": True}]}
+        mark = bus.mark()
+        accounts.puts(**own, sure="catalogue")
+        accounts.says("asked")
+        counts()
+        ok, saw = says(title="Unlock with Your Password?", field="Your password", line="Click here to type your password.", dots=0)
+        picture("whether-it-is-you")
+        check("question.whether-it-is-you-says-who-asks", ok and "Vault Keeper" in saw["drawn"] and "asks for your password to unlock." in saw["drawn"] and "It never sees your password." in saw["drawn"], saw)
+        heard = {what: bus.hears(mark, sentence) for what, sentence in (("the title", "Unlock with Your Password?"), ("what is wanted", "“Vault Keeper” asks for your password to unlock."), ("the press", "Click here to type your password."))}
+        click(20, H // 2)
+        keys("v")
+        time.sleep(0.5)
+        ok, saw = says(line="Click here to type your password.", dots=0)
+        check("question.a-press-beside-the-card-gives-it-no-keys", ok and not stands("keys"), {"keys": stands("keys"), "says": saw})
+        click(*middle("question-asks"))
+        took = bool(wait_for(lambda: stands("keys"), 5, 0.02))
+        keys("v", "w")
+        ok, saw = says(line="", dots=2, can=True)
+        check("question.a-press-on-the-card-gives-it-the-keys", took and ok and saw["spoken dots"] == 0, saw)
+        heard["the field"] = bus.hears(mark, "Your password")
+        n = len(accounts.passwords)
+        click(*middle("question-confirm"))
+        sent = bool(wait_for(lambda: len(accounts.passwords) > n, 5, 0.01)) and accounts.passwords[-1] == b"vw"
+        accounts.say(answer="right", question=accounts.number)
+        check("question.the-persons-own-password-is-sent", sent and accounts.says("confirm") and is_gone(), {"sent": sent, "said": accounts.heard[-1]})
+        accounts.ended("answered")
+
+        # One whose name is only its word.
+        mark = bus.mark()
+        accounts.puts(**{**own, "what": "reauthenticate"}, sure="app_says")
+        accounts.says("asked")
+        counts()
+        claim = "The app calls itself “Vault Keeper”. Only the app says so."
+        ok, saw = says(title="Is It Really You?")
+        picture("whether-it-is-you-app-says")
+        check("question.a-name-that-is-only-the-apps-word-is-said-so", ok and "An app wants to check that it is you." in saw["drawn"] and "com.example.Vault" in saw["drawn"] and bus.hears(mark, claim), saw)
+        check("question.a-reader-hears-who-asks-and-what-is-wanted", all(heard.values()) and "\u2022" not in bus.since(0), {what: was for what, was in heard.items() if not was} or bus.announced(mark)[:4])
+        click(*middle("question-cancel"))
+        no, gone = accounts.says("decline", why="person"), is_gone()
+        accounts.ended("declined")
+        check("question.cancel-by-the-pointer-is-no", no and gone, {"said": accounts.heard[-1], "gone": gone})
     finally:
         stop(comp, log, log_path, "question.log")
 

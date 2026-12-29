@@ -5,8 +5,9 @@
 // Return was pressed, at the sign-in screen which person was, and what of the bar's menu. There is no word
 // that opens the screen, here or there.
 //
-// A state may have a question for an administrator in it (T2380), which stands over the open desktop. What is
-// typed for that is a count here too, and nothing here can say yes to it.
+// A state may have a question for a password in it, which stands over the open desktop: one for an
+// administrator (T2380), or one whether it is really the person, which an app asks for (T2530). What is typed for
+// that is a count here too, and nothing here can say yes to it.
 //
 // A line that is not understood is left out, and nothing is drawn for it: the compositor then has no
 // answer, and shows its cover. Of several that come together the newest state alone is read, and the newest
@@ -32,6 +33,9 @@ const STARTS = ["sleep", "restart", "shutDown"] as const;
 const JOINS = ["goes", "failed"] as const;
 const LEAVES = ["asks", "goes", "begun", "work", "people", "held", "failed"] as const;
 const WHATS = ["restart", "shutDown", "forgetNetwork", "forgetDevice", "appData"] as const;
+/** The sentences of the question whether it is them; `else`: the general one. */
+const OWN_WHATS = ["reauthenticate", "unlock", "commandLine", "sshAgent", "else"] as const;
+const SURE = ["catalogue", "appSays", "notKnown"] as const;
 const WORDS = ["up", "down", "left", "right", "tab", "backtab", "return"] as const;
 
 /** What can be started here without the password: the compositor's whole list. */
@@ -132,13 +136,25 @@ export interface Between {
   readonly why: string | undefined;
 }
 
-/** A question that wants an administrator's password. */
-export interface AdministratorQuestion {
+/** Who asks whether it is the person, and how sure the computer is of its name: `catalogue`, the signed catalogue
+ *  has the app; `appSays`, the name is the app's own word; `notKnown`, a program outside a sandbox. */
+export interface AskingApp {
+  /** The app's id; undefined for a program that nothing names. */
+  readonly id: string | undefined;
+  readonly sure: (typeof SURE)[number];
+}
+
+/** A question that wants a password: an administrator's, or with an `app` the person's own. */
+export interface AskedQuestion {
   /** Which one it is: no two have the same. */
   readonly number: string;
   /** The display that it is on, by name. */
   readonly screen: string;
-  readonly what: (typeof WHATS)[number];
+  readonly what: (typeof WHATS)[number] | (typeof OWN_WHATS)[number];
+  /** Undefined: it is a question for an administrator. */
+  readonly app: AskingApp | undefined;
+  /** It has the keys. Else they are another window's until it is pressed. */
+  readonly hasKeys: boolean;
   /** The name of the network or the device that is to be forgotten. */
   readonly thing: string | undefined;
   /** Who else is signed in, or who saved the network or paired the device; there may be nobody to name. */
@@ -204,7 +220,7 @@ export interface LockState {
   /** Undefined: there is no way to another person. */
   readonly between: Between | undefined;
   /** Over the open desktop. */
-  readonly question: AdministratorQuestion | undefined;
+  readonly question: AskedQuestion | undefined;
 }
 
 //
@@ -343,16 +359,27 @@ function namedOf(all: unknown): readonly NamedPerson[] | undefined {
   return people.map((p, i) => ({ ...p, isNameShared: shared[i]! }));
 }
 
-/** What a line tells of a question for an administrator; undefined where it does not tell it whole. */
-function questionOf(value: unknown): AdministratorQuestion | undefined {
-  const { number, screen, what, thing, people: all, more, by, moreBy, chosen, typed, caps, check, until, why, layouts } = (value ?? {}) as Record<string, unknown>;
+/** Who asks whether it is the person; null for no such question, undefined where it is not told whole. */
+function askingOf(value: unknown): AskingApp | null | undefined {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const { id, sure } = value as Record<string, unknown>;
+  const isSure = SURE.find(s => s === sure);
+  return isSure !== undefined && (typeof id === "string" || (id === null && isSure === "notKnown")) ? { id: id ?? undefined, sure: isSure } : undefined;
+}
+
+/** What a line tells of a question for a password; undefined where it does not tell it whole. */
+function questionOf(value: unknown): AskedQuestion | undefined {
+  const { number, screen, what, app: asking, keys, thing, people: all, more, by, moreBy, chosen, typed, caps, check, until, why, layouts } = (value ?? {}) as Record<string, unknown>;
   const [people, administrators] = [namedOf(all), namedOf(by)];
-  const [isWhat, isCheck] = [WHATS.find(w => w === what), CHECKS.find(c => c === check)];
-  const isWhole = typeof number === "string" && typeof screen === "string" && isWhat !== undefined && isCheck !== undefined && isTextOrNull(thing)
+  const app = askingOf(asking);
+  const [isWhat, isCheck] = [(app ? OWN_WHATS : WHATS).find(w => w === what), CHECKS.find(c => c === check)];
+  const isWhole = typeof number === "string" && typeof screen === "string" && isWhat !== undefined && app !== undefined && typeof keys === "boolean" && isCheck !== undefined && isTextOrNull(thing)
     && people !== undefined && administrators !== undefined && isCount(more) && isCount(moreBy) && isCount(chosen) && chosen < administrators.length
     && isCount(typed) && typed <= TYPED_MOST && typeof caps === "boolean" && (until === null || isCount(until)) && isTextOrNull(why);
   return isWhole ? {
-    number, screen, what: isWhat, thing: thing === null ? undefined : cleaned(thing), people, morePeople: more, administrators, moreAdministrators: moreBy, chosen,
+    number, screen, what: isWhat, app: app ?? undefined, hasKeys: keys, thing: thing === null ? undefined : cleaned(thing), people, morePeople: more, administrators, moreAdministrators: moreBy, chosen,
     typed, isCapsLockOn: caps, check: isCheck, until: until ?? undefined, why: why ?? undefined, layouts: layoutsOf(layouts),
   } : undefined;
 }

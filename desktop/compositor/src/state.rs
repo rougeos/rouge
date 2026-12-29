@@ -2173,7 +2173,7 @@ impl Comp {
         }
         self.keyboard_follow();
         // The screen reader's own modifier never reaches the seat (reader.rs).
-        let may_hear = !self.input_is_taken() && !is_kept_back;
+        let may_hear = !self.keys_are_taken() && !is_kept_back;
         if !may_hear {
             self.reader.hushes();
         }
@@ -2223,8 +2223,9 @@ impl Comp {
         let is_locked = self.lock.is_shut();
         // It is typed for a question for an administrator (administrator.rs), or on nothing while one stands and
         // for a moment after.
-        let is_asked = self.asking.has_input() || is_kept_back;
-        let is_taken = is_locked || is_asked;
+        let is_asked = self.asking.has_keys() || is_kept_back;
+        // While one stands, also without the keys, none of them moves the keyboard, or a window.
+        let is_taken = is_locked || self.asking.has_input() || is_kept_back;
         // The screen reader is to be turned on or off (reader_switch.rs).
         let mut switches_reader = false;
         // The key that locks; and what a key did to the password.
@@ -2297,23 +2298,26 @@ impl Comp {
                 let act = crate::dock_move::act_of(sym, held);
                 moves = Some(act);
                 if matches!(act, crate::dock_move::Act::Step(_)) { KeyFate::Moves } else { KeyFate::Dropped }
-            } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
+            } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()).filter(|_| !is_taken) {
                 switch = Some(act);
                 KeyFate::Dropped
             } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing_may_switch()) {
                 turns = Some(is_held);
                 KeyFate::Dropped
             } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
+                && !is_taken
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 closes = Some(w);
                 KeyFate::Dropped
             } else if crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
+                && !is_taken
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 minimizes = Some(w);
                 KeyFate::Dropped
             } else if let Some(others) = crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held)
+                && !is_taken
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 hides = Some((w, others));

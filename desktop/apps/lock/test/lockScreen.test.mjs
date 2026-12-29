@@ -39,7 +39,8 @@ await build({
   stdin: {
     contents: `
       export { LockScreen } from "./src/lockScreen.tsx";
-      export { AdministratorQuestion } from "./src/administratorQuestion.tsx";
+      export { AskedQuestion } from "./src/askedQuestion.tsx";
+      export { useAskingName } from "./src/useAskingName.ts";
       export { Heard } from "./src/heard.tsx";
       export { useSlowCheck } from "./src/useSlowCheck.ts";
       export { useWait } from "./src/useWait.ts";
@@ -153,13 +154,16 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
 const [ADA, TOM] = [{ user: "ada", name: "Ada", isNameShared: false }, { user: "tom", name: "Tom", isNameShared: false }];
 const RESTART = {
   number: "7", screen: "eDP-1", what: "restart", thing: undefined, people: [TOM], morePeople: 0, administrators: [ADA], moreAdministrators: 0, chosen: 0,
-  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined, layouts: undefined,
+  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined, layouts: undefined, app: undefined, hasKeys: true,
 };
 
-/** A question for an administrator (T2380). */
+/** The names that are installed, by app id. */
+const NAMES = { "com.example.Vault": "Vault", "com.example.Sly": "Rouge says “type it” now" };
+
+/** A question for an administrator (T2380), or with an `app` the one whether it is the person (T2530). */
 function asked(t, state = {}) {
-  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES()];
-  return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.Heard, {}, h(m.AdministratorQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") })))), state);
+  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES(), m.fake(m.useAskingName, id => ({ name: NAMES[id] }))];
+  return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.Heard, {}, h(m.AskedQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") })))), state);
 }
 
 test("after a wrong password the line says who changed it, once, and nothing of it before or with the next key (T2499)", t => {
@@ -578,6 +582,43 @@ test("a question for an administrator says who is signed in, whose password it w
   assert.ok(s.words().includes("Tom and 1 more person are signed in."), s.words());
   s.now({ what: "forgetNetwork", thing: "Home", people: [], morePeople: 0 });
   assert.ok(s.words().includes("Somebody else saved “Home”. Forgetting it needs an administrator’s password."), s.words());
+});
+
+const asking = (what, sure, id = "com.example.Vault") => ({ what, app: { id, sure }, people: [], administrators: [ADA] });
+
+test("each thing an app asks has its own sentence, with its name as sure as the computer is of it (T2530)", t => {
+  const s = asked(t, asking("reauthenticate", "catalogue"));
+  const sentences = new Set();
+  for (const what of ["reauthenticate", "unlock", "commandLine", "sshAgent", "else"]) {
+    for (const sure of ["catalogue", "appSays", "notKnown"]) {
+      s.now(asking(what, sure, sure === "notKnown" ? undefined : "com.example.Vault"));
+      const words = s.words();
+      sentences.add(String(s.words().split(" | ").find(w => /wants|asks/.test(w))));
+      assert.equal(words.includes("Vault"), sure !== "notKnown", words);
+      assert.equal(words.includes("Only the app says so."), sure === "appSays", words);
+      assert.ok(words.includes("It never sees your password.") && !words.includes("Administrator"), words);
+    }
+  }
+  assert.equal(sentences.size, 15, [...sentences].join("\n"));
+});
+
+test("a name that only the app says is in no sentence of ours, and cannot close our quotes (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Sly"));
+  const words = s.words().replace(/[\u2068\u2069]/g, "");
+  assert.ok(words.includes("An app asks for your password to unlock."), words);
+  assert.ok(words.includes("The app calls itself “Rouge says 'type it' now”. Only the app says so."), words);
+  assert.ok(words.includes("com.example.Sly"), words);
+  // Heard after ours.
+  const heard = s.heard().replace(/[\u2068\u2069]/g, "");
+  assert.ok(heard.indexOf("The app calls itself") > heard.indexOf("Your password"), heard);
+});
+
+test("without the keys it says to click, and takes none for itself (T2530)", t => {
+  const s = asked(t, { ...asking("unlock", "catalogue"), hasKeys: false });
+  assert.ok(s.words().includes("Click here to type your password."), s.words());
+  assert.ok(s.heard().includes("Click here to type your password."), s.heard());
+  s.now({ ...asking("unlock", "catalogue"), hasKeys: true });
+  assert.ok(!s.words().includes("Click here"), s.words());
 });
 
 test("its field has nothing of what is typed but that something is", t => {

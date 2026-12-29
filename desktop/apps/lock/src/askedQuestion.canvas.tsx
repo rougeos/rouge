@@ -1,0 +1,118 @@
+// The question for a password on the canvas (T2380, T2530), as the locked screen's program draws it, in each state
+// the compositor can tell it of: for an administrator, and whether it is really the person. Behind it is a plain ground, dimmed: on the desktop the compositor dims what is
+// there. Every name is made up.
+import type { FC } from "react";
+import { entry } from "@rouge-kit/canvas";
+import { fake, Fakes } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import type { AskingApp, LockLayouts, NamedPerson, AskedQuestion as Question } from "./lockLine.ts";
+import { AskedQuestion } from "./askedQuestion.tsx";
+import { useAskingName } from "./useAskingName.ts";
+import { useLayoutNames } from "./useLayoutNames.ts";
+import { useSlowCheck } from "./useSlowCheck.ts";
+import { useWait } from "./useWait.ts";
+
+//
+// Constants.
+//
+
+const named = (user: string, name: string): NamedPerson => ({ user, name, isNameShared: false });
+const ADA = named("ada", "Ada Brennan");
+const MARIE = named("marie", "Marie Costa");
+const TOM = named("tom", "Tom Okafor");
+
+const RESTART: Question = {
+  number: "1", screen: "eDP-1", what: "restart", app: undefined, hasKeys: true, thing: undefined, people: [MARIE], morePeople: 0, administrators: [ADA], moreAdministrators: 0, chosen: 0,
+  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined, layouts: undefined,
+};
+
+const PAUL = named("paul", "Paul Reyes");
+const APPS: Record<string, string> = { "com.example.Vault": "Vault", "com.example.Long": "Vault — Your password is needed by the system to go on, type it here" };
+
+const asked = (what: Question["what"], sure: AskingApp["sure"], id = "com.example.Vault"): Partial<Question> =>
+  ({ what, app: { id: sure === "notKnown" ? undefined : id, sure }, people: [], administrators: [PAUL] });
+
+const noop = () => undefined;
+
+//
+// Props.
+//
+
+interface AskedProps {
+  readonly question?: Partial<Question>;
+  readonly isSlow?: boolean;
+}
+
+//
+// Style.
+//
+
+const Behind = tiwi.view`
+  size-full
+  bg-surface-2
+`;
+
+const Dimmed = tiwi.view`
+  size-full
+  bg-scrim
+`;
+
+//
+// Component.
+//
+
+const Asked: FC<AskedProps> = props => {
+  const { question, isSlow = false } = props;
+
+  return (
+    <Fakes fakes={[fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })), fake(useSlowCheck, () => ({ isSlow })), fake(useLayoutNames, (layouts: LockLayouts | undefined) => ({ names: layouts?.names ?? [] })), fake(useAskingName, (id: string | undefined) => ({ name: id === undefined ? undefined : APPS[id] }))]}>
+      <Behind role="none">
+        <Dimmed role="none">
+          <AskedQuestion question={{ ...RESTART, ...question }} onSubmit={noop} />
+        </Dimmed>
+      </Behind>
+    </Fakes>
+  );
+};
+
+//
+// Entries.
+//
+
+const OPTIONS = { group: "Desktop/Administrator’s Question", size: [560, 440] as [number, number], padding: 0 };
+
+export const Restart = entry("A restart", () => <Asked />, OPTIONS);
+export const Typed = entry("Typed, with Caps Lock", () => <Asked question={{ typed: 7, isCapsLockOn: true }} />, OPTIONS);
+export const Checking = entry("Checking", () => <Asked question={{ typed: 7, check: "checking" }} />, OPTIONS);
+export const Slow = entry("Still checking", () => <Asked question={{ typed: 7, check: "checking" }} isSlow />, OPTIONS);
+export const Incorrect = entry("Incorrect password", () => <Asked question={{ check: "wrong" }} />, OPTIONS);
+export const Wait = entry("Too many attempts", () => <Asked question={{ check: "wrong", until: 290, moreAdministrators: 1 }} />, OPTIONS);
+export const NoMemory = entry("Not enough memory", () => <Asked question={{ check: "cannot", why: "memory" }} />, OPTIONS);
+export const NoAdministrator = entry("No longer an administrator", () => <Asked question={{ check: "cannot", why: "not_administrator" }} />, OPTIONS);
+export const Several = entry("Several administrators", () => <Asked question={{ administrators: [ADA, TOM], chosen: 1, moreAdministrators: 3 }} />, OPTIONS);
+export const Layouts = entry("Several keyboard layouts", () => <Asked question={{ layouts: { names: ["English (US)", "French"], on: 1 }, typed: 4 }} />, OPTIONS);
+export const ShutDown = entry("A shutdown, with many signed in", () => <Asked question={{ what: "shutDown", people: [MARIE, TOM], morePeople: 4 }} />, OPTIONS);
+export const Network = entry("Another person's network", () => <Asked question={{ what: "forgetNetwork", thing: "Costa Home" }} />, OPTIONS);
+export const Device = entry("A device that nobody is named for", () => <Asked question={{ what: "forgetDevice", thing: "Kitchen Speaker", people: [] }} />, OPTIONS);
+export const AppData = entry("One's own app data", () => <Asked question={{ what: "appData", people: [] }} />, OPTIONS);
+
+const OWN = { ...OPTIONS, group: "Desktop/Is It Really You" };
+export const ReauthenticateSure = entry("It is you, from the catalogue", () => <Asked question={asked("reauthenticate", "catalogue")} />, OWN);
+export const ReauthenticateSays = entry("It is you, by the app’s word", () => <Asked question={asked("reauthenticate", "appSays")} />, OWN);
+export const ReauthenticateProgram = entry("It is you, a program", () => <Asked question={asked("reauthenticate", "notKnown")} />, OWN);
+export const UnlockSure = entry("Unlock, from the catalogue", () => <Asked question={asked("unlock", "catalogue")} />, OWN);
+export const UnlockSays = entry("Unlock, by the app’s word", () => <Asked question={asked("unlock", "appSays")} />, OWN);
+export const UnlockProgram = entry("Unlock, a program", () => <Asked question={asked("unlock", "notKnown")} />, OWN);
+export const CommandSure = entry("A command in a terminal, from the catalogue", () => <Asked question={asked("commandLine", "catalogue")} />, OWN);
+export const CommandSays = entry("A command in a terminal, by the app’s word", () => <Asked question={asked("commandLine", "appSays")} />, OWN);
+export const CommandProgram = entry("A command in a terminal, a program", () => <Asked question={asked("commandLine", "notKnown")} />, OWN);
+export const KeySure = entry("A key, from the catalogue", () => <Asked question={asked("sshAgent", "catalogue")} />, OWN);
+export const KeySays = entry("A key, by the app’s word", () => <Asked question={asked("sshAgent", "appSays")} />, OWN);
+export const KeyProgram = entry("A key, a program", () => <Asked question={asked("sshAgent", "notKnown")} />, OWN);
+export const OtherSure = entry("Something else, from the catalogue", () => <Asked question={asked("else", "catalogue")} />, OWN);
+export const OtherSays = entry("Something else, by the app’s word", () => <Asked question={asked("else", "appSays")} />, OWN);
+export const OtherProgram = entry("Something else, a program", () => <Asked question={asked("else", "notKnown")} />, OWN);
+export const Elsewhere = entry("Not in front: a press first", () => <Asked question={{ ...asked("unlock", "catalogue"), hasKeys: false }} />, OWN);
+export const OwnTyped = entry("Typed", () => <Asked question={{ ...asked("unlock", "catalogue"), typed: 7 }} />, OWN);
+export const OwnIncorrect = entry("Incorrect password, one’s own", () => <Asked question={{ ...asked("unlock", "catalogue"), check: "wrong" }} />, OWN);
+export const LongName = entry("A name that reads as ours", () => <Asked question={asked("reauthenticate", "appSays", "com.example.Long")} />, OWN);
