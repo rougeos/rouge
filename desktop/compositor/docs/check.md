@@ -158,7 +158,7 @@ goes on.
 And no app takes the desktop from the others (T109; README, "What an app may have"). Each is tried with a
 program that does it without end, whose requests are written by hand, as no library of a real app would send them.
 
-- `test/steps/turns.py`: 1, 4 and 40 programs that write without a pause. The desktop and another app are answered,
+- `test/steps/turns.py`: 1, 4 and 40 programs that write without a pause. A key is taken, another app draws on and is answered,
   and each program has its turn. And a log that nobody takes: nothing waits for it, and what is missing is said.
 - `test/steps/shares.py`: as many surfaces, windows, objects, commits that wait and pictures as there may be, which
   goes on, and without end, which ends that app alone, tells it why, and leaves nothing of it. The compositor's own

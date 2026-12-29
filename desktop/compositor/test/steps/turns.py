@@ -9,7 +9,8 @@ import time
 SECONDS = (16, 16)  # pixman and gles on a hosted runner, as the check prints them
 
 LASTS = 3.0
-DESKTOP, APP = 0.15, 0.4  # seconds: far above what is seen, far under `LASTS`
+KEY, APP = 0.15, 0.4  # seconds: far above what is seen, far under `LASTS`
+FRAMES = 60  # a second's
 
 
 def writes(hc, path, until, count):
@@ -106,29 +107,46 @@ def step(hc, renderer, target, work):
     log_not_read(hc, renderer, target, work, say)
     rt = os.path.join(work, f"{renderer}-turns")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-turns")
-    app = hc.Probe(target, cenv)
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-turns", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    app, film = hc.Probe(target, cenv), hc.Probe(target, cenv)
     fork = multiprocessing.get_context("fork")
+
+    def draws():
+        """How long an app's frames take, each drawn when it is told that the last one was."""
+        said = film(f"damages 1 20 40 {FRAMES}", 60)
+        return int(said.split()[-1]) if said.startswith("ok") else 60_000
+
+    def keys():
+        app("sync"), film("sync")
+        return sum(int(a("keys").split()[1]) for a in (app, film))
     try:
         app("toplevel 200 150 336699")
+        film("toplevel 300 200 996633")
+        alone = draws()
         for n in (1, 4, 40):
             go, counts = fork.Event(), [fork.Value("L", 0) for _ in range(n)]
             programs = [fork.Process(target=writes, args=(hc, os.path.join(rt, "wayland-turns"), go, c), daemon=True) for c in counts]
             for p in programs:
                 p.start()
             time.sleep(0.5)
-            desktop, other = Asked(lambda: hc.ask(ctl, {"cmd": "info"}, timeout=60)), Asked(lambda: app("sync", 60))
+            before = keys()
+            typed, other = Asked(lambda: hc.ask(ctl, {"cmd": "test_key", "code": 30}, timeout=60)), Asked(lambda: app("sync", 60))
             go.set()
-            time.sleep(LASTS)
+            t = time.monotonic()
+            drawn = draws()
+            time.sleep(max(0, t + LASTS - time.monotonic()))
             seen = sorted(c.value for c in counts)
-            desktop, other = desktop.ends(), other.ends()
+            typed, other = typed.ends(), other.ends()
             for p in programs:
                 p.join(30)
+            came = keys() - before
             who = f"{n} program{'s' if n > 1 else ''} that write{'' if n > 1 else 's'} without a pause"
-            say(desktop[-1] < DESKTOP and len(desktop) > 20, f"{who}: the desktop answers: {len(desktop)} times, {desktop[len(desktop) // 2] * 1000:.1f} ms, {desktop[-1] * 1000:.0f} at the longest")
+            say(typed[-1] < KEY and len(typed) > 20 and came == len(typed), f"{who}: a key is taken: {len(typed)} times, {typed[len(typed) // 2] * 1000:.1f} ms, {typed[-1] * 1000:.0f} at the longest, and {came} came to the app")
+            say(drawn < 1.5 * alone + 200, f"{who}: another app draws on: {FRAMES} frames in {drawn} ms, alone in {alone}")
             say(other[-1] < APP and len(other) > 10, f"{who}: another app is answered: {len(other)} times, {other[len(other) // 2] * 1000:.1f} ms, {other[-1] * 1000:.0f} at the longest")
             say(seen[0] * 5 > seen[n // 2] > 0, f"{who}: each of them has its turn: from {seen[0]} to {seen[-1]} answers, {seen[n // 2]} in the middle")
         say(comp.poll() is None, "the compositor goes on")
     finally:
         app.close()
+        film.close()
         hc.stop(comp, log)
