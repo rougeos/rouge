@@ -7,6 +7,10 @@ from kitapp import Inspect, InspectError, centre, pointer
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
 
+# False in a script that needs the whole of each pause, which then says why.
+ENDS_AT_REST = True
+
+
 def inputs(kind):
     """How many inputs of `kind` have reached each of this script's apps (the inspect request `busy`)."""
     said = {}
@@ -23,6 +27,9 @@ def answered(send, kind, count, pause):
     and that app is at rest, and `pause` seconds at the most. All of them when the input reaches none of
     the apps (a shortcut of the compositor's, another program), so a check that nothing happens still
     gives it the time to."""
+    if not ENDS_AT_REST:
+        send()
+        return time.sleep(pause)
     before = inputs(kind)
     send()
     end = time.monotonic() + pause
