@@ -44,13 +44,9 @@ pub fn is_system(uid: u32) -> bool {
     uid < 1000 || (61184..=65519).contains(&uid)
 }
 
-/// Another program's words, fit to be shown in a line of ours: no control
-/// character, none that turns the direction of writing, and a bound.
+/// Another program's words, fit to be shown in a line of ours.
 pub fn clean(s: &str) -> String {
-    let turns = |c: char| matches!(c, '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{2028}' | '\u{2029}');
-    let shown = s.chars().map(|c| if c.is_control() { ' ' } else { c }).filter(|c| !turns(*c));
-    let s: String = shown.skip_while(|c| c.is_whitespace()).take(TEXT).collect();
-    s.trim_end().into()
+    rouge_peer::clean(s, TEXT)
 }
 
 /// May the computer stop, asked by `caller`? The system's own lines hold it.

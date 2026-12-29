@@ -27,13 +27,12 @@
 mod login;
 mod messages;
 mod rule;
-mod seat;
 
 use login::{Fault, Login, NotTaken};
 use messages::{Answer, Call, How, Reason, BEGUN, CALL_MAX, READY};
+use rouge_peer::screen::{timer, Written, SEATS};
 use rouge_peer::{read_message, write_message, Caller, ReadError, Slots};
 use rule::Decision;
-use seat::{timer, Seat};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
@@ -89,7 +88,7 @@ struct Service {
 /// second message, and it ends with the connection.
 struct Prepared {
     what: Call,
-    seat: Seat,
+    seat: Written,
 }
 
 /// At a restart that no program delays, the login service has everything
@@ -222,7 +221,7 @@ impl Service {
     /// itself, which makes them all again.
     fn prepare(&self, s: &mut UnixStream, uid: u32, what: Call, until: Instant, order: &mut Option<Order>) -> Option<Answer> {
         // Watched from before the look at who is in front.
-        let (seat, timer, mine) = match Seat::watch(&self.seats).and_then(|w| Ok((w, timer(self.prepared_time)?, Arc::new(s.try_clone()?)))) {
+        let (seat, timer, mine) = match Written::watch(&[(&self.seats, None)]).and_then(|w| Ok((w, timer(self.prepared_time)?, Arc::new(s.try_clone()?)))) {
             Ok(all) => all,
             Err(e) => return Some(unknown(Fault::new(format!("nothing can be prepared: {e}")))),
         };
@@ -452,7 +451,7 @@ impl Service {
 
 /// Until a prepared caller says something: true. False once it is gone, the
 /// time is over or somebody else may be in front.
-fn wait(s: &UnixStream, uid: u32, seat: &Seat, timer: &File) -> bool {
+fn wait(s: &UnixStream, uid: u32, seat: &Written, timer: &File) -> bool {
     let mut p = [timer.as_raw_fd(), seat.as_raw_fd(), s.as_raw_fd()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
     // SAFETY: three pollfds of ours.
     while unsafe { libc::poll(p.as_mut_ptr(), 3, -1) } < 0 {
@@ -500,7 +499,7 @@ fn main() {
         stop_time: STOP_TIME,
         // Shorter in a drop-in of the unit's for LV2 (os/tests), and nowhere else.
         prepared_time: std::env::var("ROUGE_LEAVE_PREPARED_SECONDS").ok().and_then(|s| s.parse().ok()).filter(|s| *s > 0).map_or(PREPARED_TIME, Duration::from_secs),
-        seats: "/run/systemd/seats".into(),
+        seats: SEATS.into(),
         is_theirs: |s, uid| rouge_peer::caller(s.as_fd()).is_ok_and(|c| c.is_user_unsandboxed() && c.uid() == uid),
         prepared: Mutex::default(),
     };

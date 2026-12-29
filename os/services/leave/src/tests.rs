@@ -760,7 +760,7 @@ fn a_prepared_caller_that_is_gone_is_the_end_of_it() {
     serving.join().unwrap();
     assert!(f.asked.lock().unwrap().is_empty() && svc.prepared.lock().unwrap().is_empty());
     // So is one that sent its call and closed at once.
-    let (seat, timer) = (Seat::watch(&svc.seats).unwrap(), timer(Duration::from_secs(600)).unwrap());
+    let (seat, timer) = (Written::watch(&[(&svc.seats, None)]).unwrap(), timer(Duration::from_secs(600)).unwrap());
     let (mine, its) = sent(&message(&RESTART));
     drop(mine);
     assert!(!wait(&its, 1000, &seat, &timer));
