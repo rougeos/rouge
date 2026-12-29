@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T13:59Z
+updated: 2026-12-29T15:33Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ Expected in it: the desktop's 73rd version with the licences (D477), the choice 
 
 - [ ] The full run is green
 - [ ] It is on main, and the coordinators of the desktop and the apps know what changed
+
+## Log
+
+- 2026-12-29T15:33Z Image 29 now holds the desktop's 73rd version, the base's licences, the start list entry, speakers and screens of one card at once, and the new names for the development version. It is being checked; a few pieces are still to come.

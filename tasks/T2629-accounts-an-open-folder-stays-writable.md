@@ -1,11 +1,11 @@
 ---
 id: T2629
 title: Accounts: an open folder stays writable when the whole disk is filled past the reserve
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T14:53Z
+updated: 2026-12-29T14:58Z
 ---
 
 ## Goal
@@ -17,3 +17,8 @@ Seen once on main's run of image 25 (52522842964, stress part C), and not in ima
 A person cannot fill the reserve; only the system itself can. So it is rare, but it is about people's files.
 
 To find out first: whether a write into room that is already set aside can need new bookkeeping on the outer file system, and how much has to be kept free for it.
+
+## Log
+
+- 2026-12-29T14:58Z started
+- 2026-12-29T14:58Z Reading what the test did, then a trial on a loop image; no code before the page is read.

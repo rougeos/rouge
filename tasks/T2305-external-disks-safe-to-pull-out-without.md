@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T14:02Z
+updated: 2026-12-29T15:25Z
 parent: T2034
 ---
 
@@ -223,3 +223,7 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-29T14:02Z Measured on virtual sticks: resting costs a few seconds before a drive is safe; writing many small files to a FAT stick is far slower than to exFAT, with or without resting, which is being reported
 - 2026-12-29T14:02Z Pulled out as soon as the desktop says it is safe, a stick with FAT, exFAT, ext4 or NTFS is clean and its file is whole, shown on an image. It takes 7 to 8 seconds, ext4 20 to 25.
   - Two thousand small files on a FAT stick took three and a half minutes. One mount option costs a tenth of a second for each file; it is being taken out, since the new rule does its work.
+- 2026-12-29T14:55Z Without the slow option 2,000 small files are copied to a FAT stick in seconds and not in 208. But a file that was just saved while another program still used the stick can then be lost for up to a minute, as it can on exFAT today.
+  - So both go in together: the change, and a repair that writes such a stick out every few seconds. The repair is being built.
+- 2026-12-29T14:55Z Building the repair: a removable volume that was written to is written out every few seconds, so that the slow mount option can go
+- 2026-12-29T15:25Z The repair is written: a FAT or exFAT stick open for writing is written out every 5 s. Unit tests and the program's tests as root pass, and fail without it; the image trials are running

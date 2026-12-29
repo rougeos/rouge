@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T14:45Z
+updated: 2026-12-29T14:58Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -126,3 +126,5 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
   - Left: old kinds of message queues, one graphics request of virtual machines, and a trial inside an app's sandbox on an image.
 - 2026-12-29T13:54Z started
 - 2026-12-29T14:45Z Translator: review points on queues, semaphores, shared memory, a graphics request, waiting for files and six smaller ones repaired on base/translate-queues, each seen failing first; still off in every image.
+- 2026-12-29T14:58Z All points of both outside readers on the translator are judged and, where they were right, repaired; each repair failed first against the kernel's own way. Two rare cases stay: more than 1,024 threads with lock lists at once, and one overflow without a test of its own.
+  - Next: a 32-bit program in an app's sandbox on image 28. It stays off in every image.
