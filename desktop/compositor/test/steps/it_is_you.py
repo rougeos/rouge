@@ -27,6 +27,8 @@ def step(hc, renderer, target, work):
     with open(LINES, encoding="utf-8") as f:
         asks = {l["name"]: l["to_compositor"] for l in map(json.loads, f) if l.get("to_compositor", {}).get("say") == "ask"}
     right, secret = "vexqjypzwkbm", "kwzbmpyjqxev"
+    # The base's line of an app that unlocks, asked by the app of this check's window.
+    unlock = {**asks["ask-unlock"], "app": APP}
     with hc.lock_draws(renderer, target, rt, "wayland-it-is-you", right) as (c, born):
         q = Question(hc, c, born, say)
         q.service()
@@ -50,12 +52,12 @@ def step(hc, renderer, target, work):
         try:
             other = Window(hc, c, q, c.win, q.windows()[0]["id"])
             mine = window("0000ff", APP)
-            in_front(hc, c, q, say, asks["ask-unlock"], mine, secret)
-            behind(hc, c, q, say, asks["ask-unlock"], mine, other, secret)
-            typing_on(hc, c, q, say, asks["ask-unlock"], other)
-            whose(hc, c, q, say, asks, mine, window)
-            locks(hc, c, q, say, asks["ask-unlock"], mine, other, right, secret)
-            not_whole(q, say, asks["ask-unlock"])
+            in_front(hc, c, q, say, unlock, mine, secret)
+            behind(hc, c, q, say, unlock, mine, other, secret)
+            typing_on(hc, c, q, say, unlock, other)
+            whose(hc, c, q, say, asks, unlock, mine, window)
+            locks(hc, c, q, say, unlock, mine, other, right, secret)
+            not_whole(q, say, unlock)
             logged = c.logged()
             found = [n for n in ("Paul", APP, secret[:6], secret[6:]) if n in logged]
             say(not found, f"neither a name, an app's id nor what was typed is in the log: {found}")
@@ -142,6 +144,8 @@ class Question:
         """One that is seen, and counts: its number."""
         n = next(self.numbers)
         self.puts(**{**ask, "question": n})
+        # (First that it is told, then that it answers: only an answer after that says that it has drawn this one.)
+        assert self.hc.wait_for(lambda: self.told().get("number") == str(n), 3, 0.01), f"question {n} is not told: {self.d.told()}, {self.words()[-2:]}"
         assert self.until(number=str(n)) and self.says({"op": "asked", "question": n}), f"question {n} is not shown: {self.told()}, {self.words()[-2:]}"
         assert self.hc.wait_for(lambda: self.state("counts"), 3, 0.02), "no key counts"
         return n
@@ -248,8 +252,7 @@ def typing_on(hc, c, q, say, ask, other):
     q.ends(n)
 
 
-def whose(hc, c, q, say, asks, mine, window):
-    ask = asks["ask-unlock"]
+def whose(hc, c, q, say, asks, ask, mine, window):
 
     def without_keys(line, front, what):
         front.focus()
