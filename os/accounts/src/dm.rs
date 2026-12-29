@@ -159,6 +159,11 @@ pub fn node(name: &str) -> Res<String> {
     let s = state(name)?.ok_or_else(|| format!("{name}: no such mapping"))?;
     let want = (s.major, s.minor);
     let own = format!("/dev/dm-{}", s.minor);
+    // Tests only, on a machine whose /dev is not the kernel's (T233).
+    #[cfg(test)]
+    if !tests::kernels_dev(&std::fs::read_to_string("/proc/self/mounts").unwrap_or_default()) {
+        return tests::settled(&own, want, tests::QUIET, tests::END);
+    }
     let link = format!("/dev/mapper/{name}");
     let mut seen = Vec::new();
     for (p, follow) in [(&own, false), (&link, true)] {
@@ -166,16 +171,6 @@ pub fn node(name: &str) -> Res<String> {
             Ok(st) if crate::sys::is_blk(&st) && (libc::major(st.st_rdev), libc::minor(st.st_rdev)) == want => return Ok(p.clone()),
             Ok(st) => seen.push(format!("{p} is {}:{}", libc::major(st.st_rdev), libc::minor(st.st_rdev))),
             Err(e) => seen.push(format!("{p}: {e}")),
-        }
-    }
-    // Tests on a build machine with neither udev nor a devtmpfs that makes
-    // dm nodes (OrbStack): the node is made here.
-    #[cfg(test)]
-    {
-        let p = std::ffi::CString::new(own.clone()).unwrap();
-        // SAFETY: mknod with a valid path.
-        if unsafe { libc::mknod(p.as_ptr(), libc::S_IFBLK | 0o600, libc::makedev(want.0, want.1)) } == 0 {
-            return Ok(own);
         }
     }
     Err(format!("no node for {name} ({}:{}): {}", want.0, want.1, seen.join("; ")))
@@ -305,6 +300,139 @@ pub fn retired_name(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
+
+    /// How long a node must stay the same one to be taken (seen: taken away
+    /// up to 7 ms after it was made), and the longest wait for that.
+    pub(super) const QUIET: Duration = Duration::from_millis(250);
+    pub(super) const END: Duration = Duration::from_secs(20);
+
+    /// Whether /dev, by this mount list, is the kernel's own: there a mapped
+    /// device's node is made and removed by the time the call that asked for
+    /// it returns.
+    pub(super) fn kernels_dev(mounts: &str) -> bool {
+        // The last mount on /dev is the one that is seen.
+        let kind = mounts.lines().rev().find_map(|l| {
+            let mut f = l.split(' ').skip(1);
+            (f.next() == Some("/dev")).then(|| f.next()).flatten()
+        });
+        kind == Some("devtmpfs")
+    }
+
+    /// The node `path` of device `want`, once it has been the same node for
+    /// `quiet` (T233). A build machine that is itself a container (OrbStack)
+    /// has its /dev kept by the host, which makes and removes a mapping's node
+    /// some milliseconds after the kernel: the late removal of the last
+    /// mapping of this number takes the node of the next one, whoever made it.
+    /// Where the host makes none for `quiet`, it is made here.
+    pub(super) fn settled(path: &str, want: (u32, u32), quiet: Duration, end: Duration) -> Res<String> {
+        use std::os::unix::fs::{FileTypeExt, MetadataExt};
+        let start = Instant::now();
+        // The node seen, and since when; and since when none is.
+        let mut same = None;
+        let mut absent = None;
+        let (mut taken, mut seen) = (0, String::from("nothing was there"));
+        while start.elapsed() < end {
+            let now = Instant::now();
+            match std::fs::symlink_metadata(path) {
+                Ok(m) if m.file_type().is_block_device() && (libc::major(m.rdev()), libc::minor(m.rdev())) == want => {
+                    absent = None;
+                    let node = (m.ino(), m.ctime(), m.ctime_nsec());
+                    match same {
+                        Some((n, since)) if n == node => {
+                            if now.duration_since(since) >= quiet {
+                                return Ok(path.to_string());
+                            }
+                        }
+                        _ => same = Some((node, now)),
+                    }
+                }
+                found => {
+                    taken += u32::from(same.take().is_some());
+                    match found {
+                        Ok(m) => seen = format!("it is {}:{}", libc::major(m.rdev()), libc::minor(m.rdev())),
+                        Err(e) => {
+                            seen = e.to_string();
+                            if now.duration_since(*absent.get_or_insert(now)) >= quiet {
+                                let p = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
+                                // SAFETY: mknod with a valid path. A failure
+                                // shows at the next look.
+                                unsafe { libc::mknod(p.as_ptr(), libc::S_IFBLK | 0o600, libc::makedev(want.0, want.1)) };
+                            }
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Err(format!(
+            "the machine's fault, not the code's: {path} ({}:{}) did not stay for {quiet:?} within {end:?} \
+             (taken away {taken} times; {seen}). This /dev is not the kernel's: something else makes and removes its nodes",
+            want.0, want.1
+        ))
+    }
+
+    #[test]
+    fn a_dev_is_the_kernels_only_as_a_devtmpfs() {
+        assert!(kernels_dev("udev /dev devtmpfs rw 0 0\ndevpts /dev/pts devpts rw 0 0\n"));
+        assert!(!kernels_dev("none /dev tmpfs rw 0 0\ndevtmpfs /dev/fuse devtmpfs rw 0 0\n"));
+        assert!(!kernels_dev("udev /dev devtmpfs rw 0 0\nnone /dev tmpfs rw 0 0\n"));
+        assert!(!kernels_dev(""));
+    }
+
+    /// A node of no device (252:250), in a folder of the test's own.
+    fn stand_in(tag: &str) -> (std::path::PathBuf, String) {
+        let d = crate::store::temp_dir(tag);
+        let path = d.join("node").to_string_lossy().into_owned();
+        (d, path)
+    }
+
+    fn make(path: &str) {
+        let p = std::ffi::CString::new(path).unwrap();
+        // SAFETY: mknod with a valid path.
+        unsafe { libc::mknod(p.as_ptr(), libc::S_IFBLK | 0o600, libc::makedev(252, 250)) };
+    }
+
+    // Task T233: the node that was there is taken away, late, as on the build
+    // machine; what is given back is one that stays.
+    #[test]
+    #[ignore = "needs root (accounts-root.yml)"]
+    fn a_node_taken_away_late_is_waited_out() {
+        let (d, path) = stand_in("dm-late");
+        make(&path);
+        std::thread::scope(|s| {
+            let other = s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(100));
+                std::fs::remove_file(&path).unwrap();
+            });
+            assert_eq!(settled(&path, (252, 250), Duration::from_millis(400), Duration::from_secs(10)), Ok(path.clone()));
+            other.join().unwrap();
+        });
+        assert!(std::fs::symlink_metadata(&path).is_ok(), "given back, and not there");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    #[ignore = "needs root (accounts-root.yml)"]
+    fn a_node_that_never_stays_is_the_machines_fault() {
+        let (d, path) = stand_in("dm-never");
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let said = std::thread::scope(|s| {
+            s.spawn(|| {
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    make(&path);
+                    std::thread::sleep(Duration::from_millis(20));
+                    let _ = std::fs::remove_file(&path);
+                }
+            });
+            let said = settled(&path, (252, 250), Duration::from_millis(200), Duration::from_secs(1));
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            said
+        });
+        let said = said.unwrap_err();
+        assert!(said.starts_with("the machine's fault") && said.contains("taken away"), "{said}");
+        let _ = std::fs::remove_dir_all(d);
+    }
 
     #[test]
     fn the_ioctl_numbers_are_linuxs() {

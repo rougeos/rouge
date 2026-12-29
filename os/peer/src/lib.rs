@@ -240,6 +240,52 @@ pub(crate) fn second(sock: BorrowedFd<'_>, c: &Caller) -> Result<(), Refused> {
     confirm(&sys::Real, sys::peer_pidfd(sock), c)
 }
 
+/// The user ID that connected, as the socket has it (`SO_PEERCRED`), and
+/// nothing of where that process runs; None where it cannot be read, and
+/// where the socket has none recorded (not connected, not a Unix socket).
+///
+/// Not a caller check. It is for a socket that must take callers [`caller`]
+/// refuses (a user database that every program asks), where the number only
+/// counts connections, and for a request that its socket's mode already
+/// keeps to root, where the number is asked once more. A service that
+/// answers by who calls uses [`caller`] or [`serve`].
+///
+/// Its number is not the number of a checked caller, and does not pass for
+/// one where a `u32` is asked:
+///
+/// ```compile_fail
+/// use std::os::fd::AsFd;
+/// fn decides(_uid: u32) {}
+/// let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+/// decides(rouge_peer::peer_uid(a.as_fd()).unwrap());
+/// ```
+///
+/// Whoever means it says so:
+///
+/// ```
+/// use std::os::fd::AsFd;
+/// fn counts(_uid: u32) {}
+/// let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+/// counts(rouge_peer::peer_uid(a.as_fd()).unwrap().number());
+/// ```
+pub fn peer_uid(sock: BorrowedFd<'_>) -> Option<UncheckedUid> {
+    // u32::MAX is how the kernel says "no user": it answers so, without an
+    // error, for a socket that has no peer recorded.
+    sys::peer_cred(sock).ok().filter(|c| c.uid != u32::MAX).map(|c| UncheckedUid(c.uid))
+}
+
+/// A user ID that nothing but the socket vouches for ([`peer_uid`]). A type
+/// of its own, so that it cannot stand where [`Caller::uid`] is meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UncheckedUid(u32);
+
+impl UncheckedUid {
+    /// The number. Asking for it says that no caller check is wanted.
+    pub fn number(self) -> u32 {
+        self.0
+    }
+}
+
 /// What the kernel says about a process, through its pidfd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Info {

@@ -61,6 +61,8 @@ Every process the user can meet sits in a cgroup whose name says what it is. Thi
 
 Why the cgroup and not the process name: a process cannot leave its cgroup without the service manager's help, and sandboxed apps cannot reach the service manager (Flatpak filters the session bus; CHECKED spec 03 line 55). Host-side user processes are all ours, because there is no host terminal (CHECKED vision pillar 6, `00-vision.md:16`). So the name is trustworthy enough. Flatpak Next plans the same thing upstream as a `systemd-appd` service (CHECKED spec 03 line 96, itself marking its status unverified); our interface should be easy to put on top of it later.
 
+**Where the rule lives:** in one crate, `rouge-peer` (`os/peer/`, [os/docs/service.md](../os/docs/service.md), "Who is calling"). A service of ours asks it who is calling and keeps no copy. The two small programs in Python, which cannot link it (the stick's installer and `rouge-cable-write`), take one named user by the socket's user ID alone.
+
 ### 1.2 What is built: a library the desktop calls, `rouge-who`
 
 This section described a system service, running as root, that any part of the system would ask "who is this?" and "who holds this?" over a socket. **That service is given up.** The owner, 2026-12-18: "I don't think I said we needed a whole dedicated service for that. This was more of a guiding principles for OS dialogs (like deleting a file in the files app). Do we need a whole background service for that?" The service was the coordinator's design, not the owner's request. It was built and tested for files, mounts, ports and locks, then parked without being merged (branch `base/who`; task T113's log).
