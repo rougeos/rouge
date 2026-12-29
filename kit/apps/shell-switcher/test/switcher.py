@@ -149,11 +149,16 @@ def run(desktop):
                 wait_for(lambda: showing() == names, 5)
                 apps = row()
                 desktop.key(META, "release")
-            # Told as each comes on the screen, not there as showing while the row is still off it.
-            came = {apps[path][0] for path in (line.split(":")[0] for line in events.lines if "'showing', 1" in line) if path in apps}
+                gone = wait_for(lambda: not showing(), 5)
             while_seen = {name for name, is_showing in apps.values() if is_showing}
-            gone = wait_for(lambda: not showing(), 5)
-            check("switcher.heard", before == set() and while_seen == names and came == names and gone, f"told to be showing before it, as it comes, while it is seen, and none after: {before}, {came}, {while_seen}, {gone}")
+            # What each app is told, in order: showing as it comes on the screen and not as it goes, and no more
+            # after that, though the program still has the row for a moment.
+            told = {name: "" for name, _ in apps.values()}
+            for path, value in re.findall(r"^(\S+): \S+ \('showing', ([01]),", "\n".join(events.lines), re.M):
+                if path in apps:
+                    told[apps[path][0]] += value
+            is_heard = before == set() and while_seen == names and told == dict.fromkeys(names, "10") and gone
+            check("switcher.heard", is_heard, f"told to be showing before it, while it is seen, of each as it comes and goes, and none after: {before}, {while_seen}, {told}, {gone}")
         finally:
             assistive(False)
     finally:
