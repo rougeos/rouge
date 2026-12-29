@@ -49,13 +49,13 @@ run "the compositor's clippy" /src/desktop/compositor "cargo clippy --locked --p
 run "the colors are the tokens'" /src/kit "node --test packages/components/test/kde-colors.test.mjs"
 (cd /src/desktop/portal && cargo build -q --locked --profile checked)
 run "the style unit in a real user manager" /src/desktop/portal "python3 -I test/style.py --program target/checked/rouge-gtk-style"
+run "the desktop's crates against the list of notices" /src/desktop/portal "python3 -I ../../kit/tests/ci/notices.py --under desktop"
 step "faults in the checks"
-fault "toolkit: the old line" desktop/compositor/src/toolkit.rs 'if self.controls && (!self.kde_theme || self.controls_module) =>' 'if self.controls =>' "cd desktop/compositor && cargo test --locked --profile checked --features test-hooks toolkit::" "panicked|with the theme"
-fault "a color not from the tokens" desktop/portal/src/kde-colors.rs 'window: [229, 229, 229],' 'window: [230, 230, 230],' "cd kit && node --test packages/components/test/kde-colors.test.mjs" "✖|not ok"
-fault "kdeglobals never written again (unit)" desktop/portal/src/bin/rouge-gtk-style.rs 'is_ok_and(|(old, _)| old == new)' 'is_ok_and(|(old, _)| !old.is_empty())' "cd desktop/portal && cargo test --locked --profile checked --bin rouge-gtk-style; cargo build --locked --profile checked && python3 -I test/style.py --program target/checked/rouge-gtk-style" "^FAIL.*KDE's file follows|panicked"
-grep -E "^FAIL.*KDE" "$O/fault.log" | head -2 | cut -c1-220
-fault "the portal answers the old value" desktop/portal/src/settings.rs '        show.send_replace(next);
-' '' "cd desktop/portal && cargo build --locked --profile checked && python3 -I test/check.py --program target/checked/rouge-portal" "^FAIL.*answer is dark"
+T="cd desktop/portal && cargo test --locked --profile checked"
+fault "selection: the accent on the accent" desktop/portal/src/kde.rs '{ words } else { ink };' '{ words } else if is_selection { accent } else { ink };' "$T --lib" "every_word_can_be_read|too faint"
+fault "links whatever their contrast" desktop/portal/src/kde.rs 'contrast(solid(words), solid(under)) >= READS' 'contrast(solid(words), solid(under)) >= 1.0' "$T --lib" "every_word_can_be_read|too faint"
+fault "one writing only" desktop/portal/src/bin/rouge-gtk-style.rs 'for _ in 1..3 {' 'for _ in 1..1 {' "$T --bin rouge-gtk-style" "a_change_while_it_writes"
+fault "our folder watched only when there" desktop/portal/src/store.rs '(below.parent(), below.file_name())' '(None::<&Path>, below.file_name())' "cd desktop/portal && cargo build --locked --profile checked && python3 -I test/check.py --program target/checked/rouge-portal" "^FAIL.*KDE.s file of ours"
 (cd /src/desktop/portal && cargo build -q --locked --profile checked) || red "the clean build after the faults"
 step "fonts"
 cd /src/kit
@@ -68,7 +68,7 @@ apps clean
 for f in never old stale marker; do
   case $f in
     never) file=desktop/portal/src/bin/rouge-gtk-style.rs a='is_ok_and(|(old, _)| old == new)' b='is_ok_and(|(old, _)| !old.is_empty())' ;;
-    old) file=desktop/portal/src/settings.rs a='        show.send_replace(next);
+    old) file=desktop/portal/src/settings.rs a='        show.send_replace(now.clone());
 ' b='' ;;
     stale) file=desktop/portal/src/settings.rs a='Some(Wake::Written) => sent.retain(|setting| !setting.namespace.starts_with(KDE)),' b='Some(Wake::Written) => {}' ;;
     marker) file= ;;

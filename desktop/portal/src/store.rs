@@ -153,17 +153,6 @@ impl Watch {
         Ok(Self { queue, names: files.iter().map(|file| file.as_bytes()).chain([name.as_bytes()]).map(Vec::from).collect() })
     }
 
-<<<<<<< HEAD
-    /// Watches this folder too, for `file` in it. One that is not there is looked for again at the
-    /// next wait.
-    fn also(mut self, folder: &Path, file: &str) -> io::Result<Self> {
-        let written = inotify::WatchFlags::MOVED_TO | inotify::WatchFlags::CLOSE_WRITE;
-        match inotify::add_watch(&self.queue, folder, written | inotify::WatchFlags::ONLYDIR) {
-            Ok(_) | Err(Errno::NOENT | Errno::NOTDIR) => {}
-            Err(error) => return Err(error.into()),
-        }
-        self.names.push(file.as_bytes().to_vec());
-=======
     /// Watches this folder too, for `file` in it, and the nearest folder above it that is there, for the
     /// coming of this one or of the way to it. No link in its own place is followed.
     fn also(mut self, folder: &Path, file: &str) -> io::Result<Self> {
@@ -193,7 +182,6 @@ impl Watch {
                 Err(error) => return Err(error.into()),
             }
         }
->>>>>>> kit/t2534-kde
         Ok(self)
     }
 

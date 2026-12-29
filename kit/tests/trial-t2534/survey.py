@@ -222,10 +222,15 @@ def main():
     STATE.write_text(json.dumps(LIGHT))
     if MODE == "clean":
         check("control: with no icons folder a sandbox has no such folder", inside("org.kde.kcalc").get("OURS") in ("", "0"), inside("org.kde.kcalc"))
+    # The base system's lines, as the document gives them, by the person's own systemd-tmpfiles.
+    lines = (UNITS.parent / "docs/gtk-style.md").read_text().split("`systemd-tmpfiles`:")[1].split("```")[1].strip()
+    (W / "lines.conf").write_text(lines + "\n")
+    made = subprocess.run(["systemd-tmpfiles", "--user", "--create", str(W / "lines.conf")], env=MANAGER, capture_output=True, text=True)
+    check("the lines for the base system make the folders", made.returncode == 0 and (DATA / "icons/rouge-look").is_dir() and (CONFIG / "gtk-4.0").is_dir(), made.stderr[-300:])
     units()
     started = systemctl("start", "rouge-portal-gtk-style.service", "rouge-portal-gtk-style.path")
     check("the unit starts", started.returncode == 0, started.stderr + systemctl("status", "rouge-portal-gtk-style.service").stdout[-600:])
-    check("on a new account the writer made the icons folder and the file", LOOK.is_file(), str(LOOK))
+    check("on a new account the writer wrote its file there", LOOK.is_file(), str(LOOK))
     for app in apps:
         got = inside(app)
         check(f"{app}: the sandbox reads our file, cannot write it", got.get("OURS", "0") not in ("", "0") and got.get("WRITE") == "no", got)

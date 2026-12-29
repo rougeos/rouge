@@ -84,11 +84,7 @@ impl Settings {
 /// values again at each `written`: its apps read our file when they are told, and the file may have
 /// been replaced only since. It returns
 /// only when no change would be told any more, and says why.
-<<<<<<< HEAD
-pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>, again: &Notify, written: &Notify) -> String {
-=======
 pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Arc<[Setting]>>, again: &Notify, written: &Notify) -> String {
->>>>>>> kit/t2534-kde
     let signal = async |setting: Setting| Settings::setting_changed(emitter, setting.namespace, setting.key, sent(setting.value)).await;
     announce_by(signal, file, show, again, written).await
 }
@@ -96,11 +92,7 @@ pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<
 /// A state is shown to readers as its signals begin, and the next one waits for them. So an app that
 /// reads is told of every later change to what it read, even when the file changes there and back
 /// while the signals are held up.
-<<<<<<< HEAD
-async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>, again: &Notify, written: &Notify) -> String {
-=======
 async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Arc<[Setting]>>, again: &Notify, written: &Notify) -> String {
->>>>>>> kit/t2534-kde
     let mut sent: Vec<Setting> = Vec::new();
     loop {
         let now: Arc<[Setting]> = file.borrow_and_update().unwrap_or_default().settings().collect();
@@ -110,11 +102,7 @@ async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file
                 return format!("changes can no longer be signaled: {error}");
             }
         }
-<<<<<<< HEAD
-        sent = now;
-=======
         sent = now.to_vec();
->>>>>>> kit/t2534-kde
         let (mut changed, mut came, mut replaced) = (pin!(file.changed()), pin!(again.notified()), pin!(written.notified()));
         let next = poll_fn(|context| {
             if let Poll::Ready(changed) = changed.as_mut().poll(context) {
@@ -308,11 +296,7 @@ mod tests {
     #[test]
     fn a_new_file_of_ours_is_told_under_kde_s_names_again() {
         let (write, file) = watch::channel(Some(Appearance::default()));
-<<<<<<< HEAD
-        let (show, _shown) = watch::channel(Appearance::default());
-=======
         let (show, _shown) = watch::channel(values(Appearance::default()));
->>>>>>> kit/t2534-kde
         let (write, told, written) = (RefCell::new(Some(write)), RefCell::new(Vec::new()), Notify::new());
         let all = Appearance::default().settings().count();
         let theirs = Appearance::default().settings().filter(|setting| setting.namespace.starts_with(KDE)).count();
@@ -342,11 +326,7 @@ mod tests {
         // The file's side is gone too, so that a failure passed over ends the test, with other words.
         let (write, file) = watch::channel(None);
         drop(write);
-<<<<<<< HEAD
-        let (show, _shown) = watch::channel(Appearance::default());
-=======
         let (show, _shown) = watch::channel(values(Appearance::default()));
->>>>>>> kit/t2534-kde
         let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show, &Notify::new(), &Notify::new()));
         assert_eq!(ended, "changes can no longer be signaled: no bus");
     }
