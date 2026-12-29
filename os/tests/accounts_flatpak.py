@@ -719,9 +719,9 @@ def judge_bus_limits(said, page):
         "the running bus's settings have the page's values": bool(limits) and all(
             written.get(k) == v for k, v in limits.items()),
         "the page names no limit that the settings lack": bool(written) and set(written) - set(limits) == {
-            "max_message_unix_fds", "MemoryHigh", "TasksMax"},
-        "the unit has the page's memory and task limits": (
-            m.get("memory_high") == str(written.get("MemoryHigh")) and m.get("tasks_max") == str(written.get("TasksMax"))),
+            "max_message_unix_fds", "TasksMax"},
+        "the unit has the page's task limit and no memory limit": (
+            m.get("memory_high") == "infinity" and m.get("tasks_max") == str(written.get("TasksMax"))),
         "one connection gets no more match rules than the page says": stops(
             "match_rules", written.get("max_match_rules_per_connection")),
         # The bus counts a connection's own name among them.
@@ -1229,8 +1229,8 @@ def part_fp():
     with open(os.path.join(os.path.dirname(FG), "..", "docs", "session-bus.md")) as f:
         f33 = judge_bus_limits(said, f.read())
     record("F33", "The session bus has the limits of its page, and one greedy connection is refused while others go on",
-           "the running bus is started with our settings, whose values and the unit's are those of "
-           "os/docs/session-bus.md; one connection of the person's is refused a match rule, a name and a call "
+           "the running bus is started with our settings, whose values and the unit's task limit are "
+           "those of os/docs/session-bus.md, and the unit has no memory limit; one connection of the person's is refused a match rule, a name and a call "
            "waiting for its reply at those values with LimitsExceeded; another connection and a new one are "
            "answered, by the same bus process",
            all(f33.values()), ", ".join(f"{k} {v}" for k, v in f33.items()) + f"\n{said[1][-3000:]}")
