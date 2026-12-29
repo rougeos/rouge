@@ -455,6 +455,7 @@ def held_modifier(hc, c, q, say, ask, mine):
     """Shift goes down in the question and is let go after it."""
     mine.focus()
     n = q.stands(ask)
+    assert q.state("keys") and mine.mods() == 0, f"it has not the keys, or a modifier is down before: {q.told()}, {mine.mods()}"
     hc.told_to(c.ctl, {"cmd": "test_key", "code": SHIFT, "state": "press"})
     q.ends(n, "withdrawn")
     assert q.is_gone(), f"it stands: {q.told()}"
