@@ -121,7 +121,7 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
     <>
       <Keyboards role="none">
         <Section title={t`Keyboards`} note={note} testID="settings-keyboards">
-          <SectionRow label={ownName ?? t`Your account’s layout`} detail={t`Always first. You sign in with it.`}
+          <SectionRow label={ownName ?? t`Your account’s layout`} detail={t`Always first. The locked screen begins with it.`}
             testID="settings-keyboard-own" />
           {methods.map((method, at) => {
             const id = "typing" in method ? method.typing : `${method.layout}-${method.variant ?? ""}`;

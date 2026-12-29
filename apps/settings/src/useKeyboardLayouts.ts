@@ -1,4 +1,4 @@
-// The keyboard layouts that there are, by their names, and the one that the account signs in with (T2485).
+// The keyboard layouts that there are, by their names, and the account's own, which its locked screen begins with (T2485).
 import { controller } from "@rouge-kit/react";
 import { accounts, computer, keyboardLayouts, useSystemValue, type KeyboardLayout } from "@rouge-kit/system";
 
