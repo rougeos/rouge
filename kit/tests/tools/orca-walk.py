@@ -8,7 +8,7 @@ and the object that says it has the focus. Run by orca-walk.sh, which builds and
 
 Orca gets no keys of its own here, as under our compositor on a computer: what is heard is what focus,
 states and announcements bring. Linux, on a test machine: it starts and ends a screen reader."""
-import contextlib, json, os, re, subprocess, sys, tempfile, time, traceback
+import json, os, re, shutil, subprocess, sys, tempfile, time, traceback
 from datetime import datetime
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -266,7 +266,8 @@ def launcher():
         keys(w, d, ESC, ESC)
         w.do("Command-? (the list of shortcuts)", lambda: hold(d, [LOGO, SHIFT], SLASH), 3)
         w.show("the shortcuts")
-        keys(w, d, DOWN, DOWN, TAB, TAB, ESC, ESC)
+        keys(w, d, DOWN, DOWN, DOWN, DOWN, TAB, TAB, ESC, ESC)
+        w.show("the shortcuts, at the end")
         w.end()
     finally:
         if a:
@@ -317,7 +318,7 @@ def notices():
         keys(w, d, TAB, TAB, TAB)
         w.do("Shift-Tab", lambda: hold(d, [SHIFT], TAB))
         keys(w, d, ESC)
-        w.do("an app (Files) ends by a fault", lambda: n.quits(No.FILES, True), 4)
+        w.do("an app (Files) ends by a fault", lambda: n.quits(No.FILES, No.START), 4)
         w.show("the fault's banner")
         w.do("Control-Command-N", lambda: hold(d, [CTRL, LOGO], N), 3)
         keys(w, d, TAB, ESC)
@@ -349,7 +350,7 @@ def question():
         keys(w, d, TAB, TAB, TAB, TAB, ESC)
         q.service.ask(None)
         q.goes()
-        w.do("one thing asked alone (microphone)", lambda: q.service.ask(Q.question("3", q.token(), kind="alone", permissions=[{"word": "microphone", "on": False, "reason": "For calls"}])), 4)
+        w.do("one thing asked alone (microphone)", lambda: q.service.ask(Q.question("3", kind="alone", permissions=[{"word": "microphone", "on": False, "reason": "For calls"}])), 4)
         w.show("the notice")
         w.do("Control-Command-N", lambda: hold(d, [CTRL, LOGO], N), 3)
         keys(w, d, TAB, TAB, SPACE)
@@ -367,6 +368,7 @@ def disk():
         os.mkdir(desk.at("disks-service"), 0o700)
         desk.install(D.PHOTOS, "Photos")
         made["disks"] = D.Disks(desk.at("disks-service"))
+        made["disks"].ends("busy")
         env.update(ROUGE_DISKS_FILE=made["disks"].file, ROUGE_DISKS_SOCKET=made["disks"].path, ROUGE_DISK_HOLDERS=made["disks"].helper)
 
     d = L.Desktop(L.BUNDLE, env, prepare=prepare)
@@ -408,7 +410,7 @@ def lock_start(name, greeter):
         os.mkdir(made, 0o700)
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS=unix:path={work}/no-bus DBUS_SESSION_BUS_ADDRESS={os.environ['DBUS_SESSION_BUS_ADDRESS']} "
-                f"node {S.CLI} start --app {S.APP} --bundle {S.BUNDLE}\nlock = yes\n")
+                f"{shutil.which('node')} {S.CLI} start --app {S.APP} --bundle {S.BUNDLE}\nlock = yes\n")
     env = {"HOME": home, "USER": "greeter" if greeter else S.ANN, "KIT_LANG": "en", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(work, "accounts"),
            "ROUGE_COMPOSITOR_TEST_LEAVE": os.path.join(work, "leave"), **({"XDG_SESSION_CLASS": "greeter"} if greeter else {})}
     return S, work, folder, env
@@ -428,7 +430,7 @@ def sign_in(name, greeter):
 
     d = D()
     try:
-        need("the screen", wait_for(lambda: os.path.exists(ctl), 15) and wait_for(lambda: ask(ctl, {"cmd": "lock_state"})["program"]["shown"] == 1, 40))
+        need(f"the screen: {open(log_path, errors='replace').read()[-600:]}", wait_for(lambda: os.path.exists(ctl), 15) and wait_for(lambda: ask(ctl, {"cmd": "lock_state"})["program"]["shown"] == 1, 40))
         time.sleep(3)
         w = Walk(name, {"WAYLAND_DISPLAY": name, "XDG_RUNTIME_DIR": os.path.join(work, name)}, secrets=("zqxv",))
         w.show("the screen")
@@ -489,11 +491,14 @@ def installer():
 
         d = D()
         w.show("the first page")
-        keys(w, d, TAB, ENTER)
-        w.show("after Return on the first page")
-        keys(w, d, TAB, TAB, TAB, TAB, ENTER)
-        w.show("after Return on the disks")
-        keys(w, d, TAB, TAB, ENTER)
+        keys(w, d, TAB, TAB, TAB, TAB, TAB, TAB)
+        keys(w, d, TAB, SPACE, wait=2.5)
+        w.show("after Space on the seventh stop")
+        keys(w, d, ENTER, wait=2.5)
+        w.show("after Return")
+        keys(w, d, TAB, SPACE, wait=2.5)
+        w.show("after Space on a disk")
+        keys(w, d, TAB, TAB, SPACE, wait=2.5)
         w.do("waiting while it installs", lambda: None, 20)
         w.show("the end page")
         keys(w, d, TAB, TAB)
@@ -502,7 +507,29 @@ def installer():
         s.stop()
 
 
-PLACES = {"bar": bar, "column": column, "wifi": wifi, "launcher": launcher, "switcher": switcher, "notices": notices, "question": question,
+def bluetooth():
+    import bluetooth_tile as B
+    from driving import key
+    a = B.started()
+    try:
+        w = Walk("bluetooth", {})
+
+        class D:
+            def key(self, code):
+                key({TAB: "Tab", ENTER: "Return", SPACE: "space", ESC: "Escape", DOWN: "Down", RIGHT: "Right"}[code])
+
+        d = D()
+        w.show("the tile")
+        keys(w, d, TAB, RIGHT, ENTER)
+        keys(w, d, SPACE)
+        w.show("after Space")
+        keys(w, d, DOWN, DOWN, ESC, TAB, ENTER, DOWN, ESC)
+        w.end()
+    finally:
+        a.stop()
+
+
+PLACES = {"bluetooth": bluetooth, "bar": bar, "column": column, "wifi": wifi, "launcher": launcher, "switcher": switcher, "notices": notices, "question": question,
           "disk": disk, "memory": memory, "signin": lambda: sign_in("signin", True), "lock": lambda: sign_in("lock", False), "admin": admin, "installer": installer}
 
 if __name__ == "__main__":

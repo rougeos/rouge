@@ -3,7 +3,7 @@
 #   kit/tests/tools/remote start --hosted --rust BRANCH -- 'bash tests/tools/orca-walk.sh all'
 K=$(pwd); T=$(git rev-parse --show-toplevel); CLI=$K/packages/cli/node/cli.mjs
 places=${*:-all}
-[ "$places" = all ] && places="bar column wifi launcher switcher notices question disk memory signin lock admin installer"
+[ "$places" = all ] && places="bluetooth bar column wifi launcher switcher notices question disk memory signin lock admin installer"
 ( set -e
   [ "${KIT_BUILT:-}" = yes ] || KIT_ADDON_FEATURES="test-hooks" crates/node-host/build-addon.sh
   mkdir -p target/addon
@@ -30,6 +30,7 @@ fi
 ( set -e
   for a in shell lock installer; do (cd apps/$a && node "$CLI" build --entry src/main.tsx --css src/app.css --out dist/app.mjs); done
   (cd apps/shell && node "$CLI" build --entry test/app/wifiQuestionStays.tsx --css src/app.css --out dist/wifiQuestionStays.mjs)
+  (cd apps/shell-controls/test/app && node "$CLI" build --entry bluetoothTile.tsx --css ../../../shell/src/app.css --out dist/bluetoothTile.mjs)
   (cd packages/components/test/app && node "$CLI" build --entry shell.tsx --css app.css --out dist/shell.mjs)
 ) > /tmp/apps.log 2>&1 || { tail -20 /tmp/apps.log; echo "FAIL build of the apps"; exit 1; }
 # Orca from Fedora's own packages.
