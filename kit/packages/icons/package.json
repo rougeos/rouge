@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "ISC AND MIT",
+  "license": "ISC AND (MIT OR Apache-2.0)",
   "description": "The icon set: every Lucide icon at a pinned version, with our filled twins and our own drawings layered on top, one export per icon",
   "sideEffects": false,
   "exports": {

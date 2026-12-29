@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The desktop's painter: a shell process with nothing on screen that paints the pieces of every window's frame for the compositor",
   "kit": {
     "id": "com.rougeos.Painter",

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "Live queries on SQLite in the app's own JavaScript thread, as a React hook",
   "scripts": {
     "test": "node --test test/*.test.mjs"
