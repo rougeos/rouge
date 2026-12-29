@@ -130,7 +130,7 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 | --- | --- | --- | --- |
 | `data/` | `XDG_DATA_HOME` | yes | the same |
 | `cache/` | `XDG_CACHE_HOME` | no | the same |
-| `tmp/` | `TMPDIR`, and a Flatpak's `/var/tmp` | no | the same, but `/var/tmp` is the system's |
+| `tmp/` | `TMPDIR`, and a Flatpak's `/var/tmp` and `/tmp` | no | the same, but `/var/tmp` and `/tmp` are the system's |
 | `reserved/` | `ROUGE_RESERVED_DIR` | no | the same |
 | `config/` | `XDG_CONFIG_HOME` | yes | the session's settings folder |
 | `.local/state/` | `XDG_STATE_HOME` | yes | the session's state folder |
@@ -149,7 +149,7 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 
 ### Both
 
-- **What a Flatpak sees.** Each of the seven is a mount of its own, 0700 (`reserved/` only where it is as it should be). The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the seven by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`. `home/` is shown as the app's Home alone (below).
+- **What a Flatpak sees.** Each of the seven is a mount of its own, 0700 (`reserved/` only where it is as it should be). The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the seven by a link. `--persist` keeps its folders in `data/`. `home/` is shown as the app's Home alone (below).
 - **A Flatpak's own Home (`home/`, T2297, [D448](../../decisions/D448-every-app-has-a-home-of-its-own.md)).** What an app saves in its Home, by a Save dialog of its own or without asking, is there at its next start. Before, that Home was in memory and went with the app.
   - It is an ordinary folder, 0700, opened as the others are: with a link in its place the app does not start. It is made at an app's first start after the update.
   - The app has it as its Home only. `~/apps/<id>/home` is not there for it.
@@ -171,7 +171,17 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
   - The folder has no checksums, so the framework checks the database as it opens it and starts a new one if it is damaged. Only what may be lost goes there.
   - With the account's data space full the folder is still made, since a subvolume takes metadata. With that used up too it may not be, and the app starts without it; the next start tries again.
   - Setting the room aside is the framework's. An app could keep other things there, out of history, as it can in `cache/`; nothing limits its size.
-- **When `tmp/` is emptied.** At sign-in, when the person's service manager starts and before any app does. While it runs, its daily cleaning removes files that nothing has touched for 30 days, so that a computer that only sleeps is covered. Both are lines of `os/files/presets/50-rouge-app-tmp-folders.conf`. Signing in again within seconds of signing out may find the manager still running, and then empties nothing.
+- **A Flatpak's `/tmp` (T2546, [D474](../../decisions/D474-temporary-files-in-one-folder-for-ten-days.md); patch `os/patches/flatpak/0019`)** is `tmp/` too. It is 0700 and the person's, as the `/tmp` it had before was, and `nosuid,nodev` as the person's folder is; programs can be run from it.
+  - Copies of the app that run at once, and what it starts through the portal, share it, as they shared the one before. A copy started with `--sandbox` has a `/tmp` of its own in memory. An app given the host's `/tmp` (`--filesystem=/tmp`, which the image's ceiling gives to none) has that one. `--filesystem=host` does not take in `/tmp`.
+  - Flatpak mounts over `/tmp/.X11-unix` at each start. A link or a file left there is removed first.
+  - A program's lock files and sockets of an earlier run are there when it starts again, as they are in an ordinary `/tmp`.
+  - A socket's path has 108 bytes at most; inside the app it is the short `/tmp/…`.
+  - A player's picture that an app names by a path in `/tmp` is read from this folder (`kit/system/artwork`).
+- **When `tmp/` is emptied (D474).** Closing an app, a crash, or signing out and in again deletes nothing.
+  - At a person's first sign-in after a restart, before any app starts: `rouge-app-tmp-empty.service` in their service manager, which leaves a mark with the kernel's boot id in `~/config/xdg/state/rouge-app-tmp/` and does nothing while it is there. What it removes is in `/usr/share/rouge/app-tmp/empty.conf`. No link is followed.
+  - While they are signed in, the daily `systemd-tmpfiles-clean.timer` deletes what nothing has touched for 10 days (`os/files/presets/50-rouge-app-tmp-folders.conf`), so that a computer that only sleeps is covered. This reaches a running app as well: a socket it made more than 10 days ago can be removed while it listens (a file it holds with `flock` is kept).
+  - **Sign-in waits for the emptying:** 1.6 to 2.4 s with 100,000 small files, against 0.2 s with an empty folder (a build machine, 2026-12-29).
+  - A file in a folder that an app made read-only is not removed.
 - **Moving files.** A rename between two of the folders fails ("Invalid cross-device link"): a program copies instead. Write a file's temporary copy beside its destination.
 - **`flatpak uninstall --delete-data <id>`** deletes the whole folder, the record included. Without an id it does so for every folder in `~/apps` that holds a `data/` and is not an installed Flatpak. That takes in Files and any app that waits to be installed again after a restore, so nothing of ours runs it.
 - **An app that its maker renamed.** At the first start under the new id, Flatpak moves the old folder to the new name, `app.toml` included, and leaves a link at the old one. It does so only if the new folder does not exist yet. So the store must not write `app.toml` in the new folder before that start: the app would begin with no data of its own.

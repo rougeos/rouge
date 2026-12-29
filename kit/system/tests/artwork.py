@@ -437,10 +437,12 @@ APP, OTHER_APP, INSTANCE = "org.example.Player", "org.example.Other", "4242"
 SLICE = "/user.slice/user-1000.slice/user@1000.service/app.slice"
 SCOPE = f"{SLICE}/app-flatpak-{APP}-{INSTANCE}.scope"
 facts = os.path.join(runtime, ".flatpak", INSTANCE)
-own_tmp = os.path.join(runtime, ".flatpak", APP, "tmp")
+old_tmp = os.path.join(runtime, ".flatpak", APP, "tmp")
 own_data = os.path.join(home, "apps", APP, "data")
 own_cache = os.path.join(home, "apps", APP, "cache")
 own_tmpdir = os.path.join(home, "apps", APP, "tmp")
+# What it sees as /tmp is the same folder.
+own_tmp = own_tmpdir
 own_runtime = os.path.join(runtime, "app", APP)
 
 try:
@@ -498,7 +500,7 @@ try:
 
     # Files refused, none of them ever given to a decoder.
     write(os.path.join(home, "Pictures", "private.png"))
-    write(os.path.join(runtime, ".flatpak", OTHER_APP, "tmp", "cover.png"))
+    write(os.path.join(old_tmp, "cover.png"))
     for name in ("data", "cache", "tmp"):
         write(os.path.join(home, "apps", OTHER_APP, name, "cover.png"))
     write(os.path.join(home, "apps", APP, "config", "cover.png"))
@@ -508,7 +510,7 @@ try:
     os.symlink(os.path.join(home, "Pictures", "private.png"), os.path.join(own_tmp, "link.png"))
     os.symlink("cover.png", os.path.join(own_tmp, "near-link.png"))
     os.symlink(os.path.join(home, "Pictures"), os.path.join(own_tmp, "folder-link"))
-    for folder in (own_data, own_cache, own_tmpdir, own_runtime):
+    for folder in (own_data, own_cache, own_runtime):
         os.symlink(os.path.join(home, "Pictures", "private.png"), os.path.join(folder, "link.png"))
     os.mkfifo(os.path.join(own_tmp, "pipe.png"))
     listening = socket.socket(socket.AF_UNIX)
@@ -521,7 +523,7 @@ try:
         "own-config": f"file://{home}/apps/{APP}/config/cover.png",
         "beside-own-folders": f"file://{home}/apps/{APP}/cover.png",
         "own-facts": f"file://{runtime}/.flatpak/{INSTANCE}/info",
-        "real-place-of-tmp": f"file://{own_tmp}/cover.png",
+        "old-place-of-tmp": f"file://{old_tmp}/cover.png",
         "above": f"file:///tmp/../../{OTHER_APP}/tmp/cover.png",
         "above-escaped": f"file:///tmp/%2e%2e/%2e%2e/{OTHER_APP}/tmp/cover.png",
         "above-and-back": "file:///tmp/../tmp/cover.png",

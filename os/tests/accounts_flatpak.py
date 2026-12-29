@@ -333,7 +333,7 @@ def judge_folders(fo, h):
     dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox", "reserved")
     kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state", "has=fg-room"}
     remade = "reserved was without the no-copy-on-write mark"
-    tmp_there, tmp_gone = {"has=fg-gone", "has=.fg-hidden"}, {"lacks=fg-gone", "lacks=.fg-hidden"}
+    tmp_there, tmp_gone = ({f"{w}={n}" for n in ("fg-gone", ".fg-hidden", "fg-slash")} for w in ("has", "lacks"))
     ren = fo.get("renamed") or {}
     new_run = (ren.get("new_run") or [1, ""])[1].splitlines()
     return {
@@ -356,9 +356,15 @@ def judge_folders(fo, h):
         "renamed": new_run == ["d", "c", "d", f"data={h}/apps/org.rouge.Test.New/data"]
                    and "cache 256" in ren.get("folders", ""),
         "cleaning": kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
-                    and out("timer").strip() == "active",
-        "sign-in": (fo.get("cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_cycle"))
+                    and out("mount_point") == "directory" and out("timer").strip() == "active",
+        # D474: one folder, /tmp included; kept after a close (second start),
+        # a crash and a sign-out; emptied after a restart.
+        "tmp": "tmp=same" in lines("write") and "has=fg-crash" in lines("after_crash") and lines("shut_off") == ["hidden"]
+               and "has=fg-crash" in lines("link_run") and lines("link_left") == ["directory"],
+        "sign-in": (fo.get("cycle") or {}).get("ok") is True and kept | tmp_there <= set(lines("after_cycle"))
                    and subvols(out("after_cycle_state")),
+        "restart": (fo.get("restart_cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_restart"))
+                   and subvols(out("after_restart_state")),
     }
 
 
@@ -1214,15 +1220,18 @@ def part_fp():
     f12 = judge_folders(fo, h)
     record("F12", "Each app has its data, cache, temporary and reserved folders; a snapshot leaves out the last three",
            "two apps, each in apps/<id>: data, cache, tmp, config, .local/state, sandbox and reserved are each a mount of their own "
-           "inside, the person's, 0700; cache, tmp and reserved are subvolumes (inode 256), reserved with the no-copy-on-write mark and named in ROUGE_RESERVED_DIR; a sub-sandbox of --sandbox has no such variable (F5); /var/tmp is tmp; a second start finds "
-           "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
+           "inside, the person's, 0700; cache, tmp and reserved are subvolumes (inode 256), reserved with the no-copy-on-write mark and named in ROUGE_RESERVED_DIR; a sub-sandbox of --sandbox has no such variable (F5); /var/tmp and /tmp are tmp; a second start finds "
+           "what the first left, cache and /tmp included, and neither app sees the other's folder. A snapshot of apps holds the "
            "record, the data, the configuration and the state, and none of the files in cache, tmp and reserved; a start with the "
            "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start, and a plain reserved is said to be made anew. "
            "--persist keeps its folders in data, --persist=. does not show the record, and --persist=.ld.so does not reach "
            "Flatpak's cache of the app's libraries. An app its maker renamed "
-           "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
-           "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
-           "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
+           "finds its data and cache under the new name, and the old path leads there. A killed app finds its /tmp; "
+           "a copy started with --sandbox does not see it; a link left at tmp/.X11-unix is cleared and not followed. "
+           "tmp keeps young files at the daily cleaning (whose timer is active), loses them once past the age (the "
+           "line's own, with a second for 10 days) but not the folder Flatpak mounts over; keeps them through a "
+           "sign-out and sign-in; and is empty, hidden files included, at the first sign-in after a restart (the "
+           "mark of another boot), while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
 
     # F15: the desktop's portal service (T341).

@@ -186,11 +186,11 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 | `.local/state` | `XDG_STATE_HOME` |
 | `sandbox` | the files it shares with a sub-sandbox |
 | `cache` | `XDG_CACHE_HOME` |
-| `tmp` | `TMPDIR` and `/var/tmp` |
+| `tmp` | `TMPDIR`, `/var/tmp` and `/tmp` |
 | `reserved` | `ROUGE_RESERVED_DIR` |
 | `home` | its Home, in the place of the person's ([D448](../decisions/D448-every-app-has-a-home-of-its-own.md), T2297) |
 
-`cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory. **Decided, not built (D474, owner, 2026-12-29):** a sandboxed app's `/tmp` becomes its `tmp` folder too; the folder is emptied only at the first sign-in after a restart, and files untouched for 10 days go ([D474](../decisions/D474-temporary-files-in-one-folder-for-ten-days.md)).
+`cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at the first sign-in after a restart, and a file untouched for 10 days is deleted; closing the app, a crash, or signing out and in again deletes nothing ([D474](../decisions/D474-temporary-files-in-one-folder-for-ten-days.md)). It is a sandboxed app's `/tmp` too.
 
 **Ids kept for the image's own apps (T527).** Every id under `com.rougeos` is ours ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). The list is a file of the image, `/usr/share/rouge/flatpak/reserved-ids`. A Flatpak under such an id starts only from the installation that the image carries; a copy from anywhere else is neither installed nor started, and the person reads why. The rule and what it means for tests and developers are in [os/docs/apps.md](../os/docs/apps.md#the-ids-kept-for-the-images-own-apps).
 
@@ -202,7 +202,7 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 ### 4.6 Temporary files
 
-A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp`, which is its `tmp` folder and its `TMPDIR` (section 4.4). An app of ours in the image has its `tmp` folder in `TMPDIR` (section 4.4). Any other program that runs as an app's service gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when it stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. `/tmp` and that folder are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
+A sandboxed app's `/tmp`, `/var/tmp` and `TMPDIR` are its `tmp` folder, on disk, private to the app (section 4.4; [D474](../decisions/D474-temporary-files-in-one-folder-for-ten-days.md)). One given the host's `/tmp` has that there, and a copy started with `--sandbox` has a `/tmp` of its own in memory. An app of ours in the image has its `tmp` folder in `TMPDIR` (section 4.4). Any other program that runs as an app's service gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when it stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. The system's `/tmp` and that folder are in memory, so in an app of the image large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
 
 ### 4.7 Installing and updating (D410)
 
