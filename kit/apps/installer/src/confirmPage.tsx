@@ -25,10 +25,12 @@ interface ConfirmPageProps {
 //
 
 const Line = tiwi.text`
+  whitespace-normal
   text-primary
 `;
 
 const Detail = tiwi.text`
+  whitespace-normal
   text-secondary
 `;
 
@@ -57,7 +59,7 @@ export const ConfirmPage: FC<ConfirmPageProps> = props => {
       {diskHolds(disk).map((words, place) => <Detail key={place}>{words}</Detail>)}
       <Line><Tr>Everything on this disk will be deleted. This cannot be undone.</Tr></Line>
       {disk.note ? <Line>{noteWords(disk.note)}</Line> : undefined}
-      {isShared ? <Checkbox isChecked={isAgreed} testID="installer-agree" label={t`Erase it, although other disks can lose data`} onChange={setIsAgreed} /> : undefined}
+      {isShared ? <Checkbox isChecked={isAgreed} testID="installer-agree" onChange={setIsAgreed}>{t`Erase it, although other disks can lose data`}</Checkbox> : undefined}
     </InstallerPage>
   );
 };

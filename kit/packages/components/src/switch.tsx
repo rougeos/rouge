@@ -32,7 +32,7 @@ export interface SwitchProps {
   readonly label?: Text;
   /** A visible label before the switch, part of its click target (as a checkbox's). Too long for
    *  its row, it wraps. */
-  readonly children?: string;
+  readonly children?: Text;
   readonly isChecked?: boolean;
   readonly isInitiallyChecked?: boolean;
   /** Takes no input, is skipped by Tab, and fades. */

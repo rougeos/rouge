@@ -36,6 +36,7 @@ interface ProgressPageProps {
 //
 
 const Line = tiwi.text`
+  whitespace-normal
   text-primary
 `;
 

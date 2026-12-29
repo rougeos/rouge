@@ -28,6 +28,7 @@ export interface InstallerProps {
 //
 
 const Line = tiwi.text`
+  whitespace-normal
   text-primary
 `;
 

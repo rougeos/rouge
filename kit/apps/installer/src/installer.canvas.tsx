@@ -1,8 +1,12 @@
 // Every page and state of the installer on the canvas, over a fake of its controller. The disks are made up.
 import { entry } from "@rouge-kit/canvas";
+import { WindowFrame } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { InstallerDisk, InstallState } from "@rouge-kit/system/installer";
+import { DiskRow } from "./diskRow.tsx";
 import { Installer } from "./installer.tsx";
+import { InstallerPage as Page } from "./installerPage.tsx";
 import { useInstaller, type InstallerPage } from "./useInstaller.ts";
 
 //
@@ -37,6 +41,14 @@ export const Looking = page("Looking", { is: "looking" });
 export const Lost = page("The service does not answer", { is: "lost" });
 export const Refused = page("Refused: no security chip", { is: "refused", note: { code: "no_chip", names: {}, sentence: "" }, shouldStartWindows: false });
 export const Welcome = page("First page, then the disks", { is: "disks", disks: [disk(11, {}), WINDOWS, SHARED, SMALL], hasChanged: false, note: undefined, shouldStartWindows: false });
+// The page behind the first one, which a picture cannot press its way to.
+export const Disks = entry("The disks", () => (
+  <WindowFrame title={t`Install Rouge`} width={720} height={600}>
+    <Page testID="installer-disks" title={t`Where should Rouge go?`}>
+      {[disk(11, {}), WINDOWS, SHARED, SMALL].map(one => <DiskRow key={one.id} disk={one} isBusy={false} onChoose={() => {}} />)}
+    </Page>
+  </WindowFrame>
+), OPTIONS);
 export const Blocked = page("A disk that needs more first", { is: "blocked" });
 export const Question = page("The last question", { is: "confirm", plan: plan(WINDOWS), isStarting: false });
 export const Shared = page("The last question: a disk of a set", { is: "confirm", plan: plan(SHARED), isStarting: false });

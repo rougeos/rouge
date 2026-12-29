@@ -32,15 +32,18 @@ const Card = tiwi(Row)`
 
 const About = tiwi(Column)`
   flex-1
+  min-w-0
   gap-1
 `;
 
 const Name = tiwi.text`
+  whitespace-normal
   font-semibold
   text-primary
 `;
 
 const Detail = tiwi.text`
+  whitespace-normal
   text-secondary
 `;
 

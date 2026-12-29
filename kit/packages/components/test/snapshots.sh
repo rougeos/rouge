@@ -77,6 +77,10 @@ for scale in 1 2; do
     # Buttons and the segmented control on a window's material, against their tokens (T185).
     limited 60 node packages/components/test/material-buttons.mjs "$out/prototypes/scale-$scale" "$scale"
     # The locked screen as its program draws it, against the approved design in the prototypes (T2218).
+    # The installer's pages: every control has its words and no sentence is cut off (T2445).
+    limited 300 node packages/canvas/node/cli.mjs snapshot apps/installer --out "$out/installer/scale-$scale" --scale "$scale"
+    limited 120 node packages/components/test/checks.mjs "$out/installer/scale-$scale"
+    limited 60 node apps/installer/test/pictures.mjs "$out/installer/scale-$scale" "$scale"
     limited 300 node packages/canvas/node/cli.mjs snapshot apps/lock --out "$out/lock/scale-$scale" --scale "$scale"
     limited 120 node packages/components/test/checks.mjs "$out/lock/scale-$scale"
     limited 120 node apps/lock/test/pictures.mjs "$out/lock/scale-$scale" "$out/prototypes/scale-$scale" "$scale"

@@ -1,5 +1,6 @@
 // The first page: what the person reads in, types with, and needs to see by. What is not touched is not
 // sent: the setup of the installed computer starts from what is chosen here.
+// Until then the two lists show what the stick itself runs with, English and its US keyboard.
 import type { FC } from "react";
 import { Button, Checkbox, Row, Select, Text } from "@rouge-kit/components";
 import { t, Tr, type Text as Words } from "@rouge-kit/intl";
@@ -75,15 +76,15 @@ export const WelcomePage: FC<WelcomePageProps> = props => {
     >
       <Field>
         <Name><Tr>Language</Tr></Name>
-        <Select label={t`Language`} options={LANGUAGES} value={answers.language} testID="installer-language" onChange={language => onAnswer({ ...answers, language })} />
+        <Select label={t`Language`} options={LANGUAGES} value={answers.language} defaultValue={LANGUAGES[0].value} testID="installer-language" onChange={language => onAnswer({ ...answers, language })} />
       </Field>
       <Field>
         <Name><Tr>Keyboard</Tr></Name>
-        <Select label={t`Keyboard`} options={keyboards()} value={answers.keyboard?.layout} testID="installer-keyboard" onChange={layout => onAnswer({ ...answers, keyboard: { layout, variant: "" } })} />
+        <Select label={t`Keyboard`} options={keyboards()} value={answers.keyboard?.layout} defaultValue="us" testID="installer-keyboard" onChange={layout => onAnswer({ ...answers, keyboard: { layout, variant: "" } })} />
       </Field>
-      <Checkbox isChecked={!!accessibility.largerText} testID="installer-larger-text" label={t`Larger text`} onChange={largerText => see({ largerText })} />
-      <Checkbox isChecked={!!accessibility.moreContrast} testID="installer-more-contrast" label={t`More contrast`} onChange={moreContrast => see({ moreContrast })} />
-      <Checkbox isChecked={!!accessibility.lessMotion} testID="installer-less-motion" label={t`Less motion`} onChange={lessMotion => see({ lessMotion })} />
+      <Checkbox isChecked={!!accessibility.largerText} testID="installer-larger-text" onChange={largerText => see({ largerText })}>{t`Larger text`}</Checkbox>
+      <Checkbox isChecked={!!accessibility.moreContrast} testID="installer-more-contrast" onChange={moreContrast => see({ moreContrast })}>{t`More contrast`}</Checkbox>
+      <Checkbox isChecked={!!accessibility.lessMotion} testID="installer-less-motion" onChange={lessMotion => see({ lessMotion })}>{t`Less motion`}</Checkbox>
     </InstallerPage>
   );
 };

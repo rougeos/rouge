@@ -26,6 +26,7 @@ const Page = tiwi(Column)`
 `;
 
 const Title = tiwi.text`
+  whitespace-normal
   text-xl
   font-semibold
   text-primary
