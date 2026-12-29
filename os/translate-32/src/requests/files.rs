@@ -498,6 +498,14 @@ pub fn watch_names(thread: &'static Thread, [watch, flags, low, high, folder, pa
 
 // --- Locks, and all else that `fcntl` does -----------------------------------------------------------------------
 
+/// The old `fcntl` refuses the commands with 64-bit places, before anything else.
+pub fn old_control(thread: &'static Thread, args: Args) -> Answer {
+    match args[1] {
+        12..=14 | 36..=38 => Err(EINVAL),
+        _ => control(thread, args),
+    }
+}
+
 pub fn control(thread: &'static Thread, [file, command, arg, ..]: Args) -> Answer {
     const GET_LOCK: u32 = 5;
     const SET_LOCK: u32 = 6;
@@ -564,6 +572,39 @@ fn long_lock(thread: &Thread, file: u32, command: u32, place: u32, get: u32) -> 
         guest::write(place, &found)?;
     }
     Ok(0)
+}
+
+// --- Quotas --------------------------------------------------------------------------------------------------
+
+pub fn quota(thread: &'static Thread, [command, special, id, place, ..]: Args) -> Answer {
+    with_quota(command, place, |place| ask!(thread, n::QUOTACTL, command, special, id, place))
+}
+
+pub fn quota_of_open(thread: &'static Thread, [file, command, id, place, ..]: Args) -> Answer {
+    with_quota(command, place, |place| ask!(thread, n::QUOTACTL_FD, file, command, id, place))
+}
+
+/// The limits of one user end after 68 bytes for a 32-bit program, and after 72 for the kernel.
+fn with_quota(command: u32, place: u32, ask: impl FnOnce(u64) -> Answer) -> Answer {
+    const GET: u32 = 0x80_0007;
+    const SET: u32 = 0x80_0008;
+    let kind = command >> 8;
+    if (kind != GET && kind != SET) || place == 0 {
+        return ask(place as u64);
+    }
+    let mut full = [0u32; 18];
+    if kind == SET {
+        // One that cannot be read is the kernel's to refuse.
+        let Ok(given) = guest::read::<[u32; 17]>(place) else { return ask(place as u64) };
+        full[..17].copy_from_slice(&given);
+    }
+    let answer = ask(Arg::from(&mut full).address())?;
+    if kind == GET {
+        let mut short = [0u32; 17];
+        short.copy_from_slice(&full[..17]);
+        guest::write(place, &short)?;
+    }
+    Ok(answer)
 }
 
 /// What kind of thing an open file is, for what depends on it.
