@@ -14,28 +14,29 @@
 //!   surface has.
 //! - **A region's rectangles** past a limit are not taken, and nobody is ended: a window of an odd
 //!   shape, as an X11 program may have, has one for each of its rows.
-//! - **Pictures** in shared memory are copied to the graphics card's memory, or to ours.
+//! - **Pictures** in shared memory are copied to the graphics card's memory, or to ours. Those of parts that
+//!   follow their window's commits are taken in with the window's, and counted there.
 //! - **All of them together** (`weigh`): where the desktop's own memory comes to more than half of the
 //!   computer's, the app that made it grow is ended, and never one that has what it had before.
 
 use std::{
     collections::HashMap,
     sync::{
-        Arc, OnceLock,
+        Arc, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
     },
     time::{Duration, Instant},
 };
 
 use smithay::{
-    backend::renderer::utils::with_renderer_surface_state,
+    backend::renderer::utils::RendererSurfaceStateUserData,
     reexports::wayland_server::{
         Client, Resource,
         backend::{ClientId, ObjectId},
         protocol::wl_surface::WlSurface,
     },
     wayland::{
-        compositor::with_states,
+        compositor::{SurfaceData, TraversalAction, is_sync_subsurface, with_states, with_surface_tree_upward},
         shm::with_buffer_contents,
     },
 };
@@ -100,6 +101,16 @@ struct Part {
     share: Arc<Share>,
     waits: AtomicU32,
     pictures: AtomicU64,
+}
+
+impl Part {
+    /// Its picture comes to so many bytes now. What all of the app's do then.
+    fn shows(&self, bytes: u64) -> u64 {
+        let more = bytes.wrapping_sub(self.pictures.swap(bytes, Relaxed));
+        let all = self.share.pictures.fetch_add(more, Relaxed).wrapping_add(more);
+        self.share.most_pictures.fetch_max(all, Relaxed);
+        all
+    }
 }
 
 /// What the library has of an app now.
@@ -248,8 +259,9 @@ fn memory() -> u64 {
 }
 
 /// The bytes a surface's picture takes with us: none for one of the graphics card's.
-fn picture_bytes(surface: &WlSurface) -> u64 {
-    let buffer = with_renderer_surface_state(surface, |s| s.buffer().cloned()).flatten();
+fn picture_bytes(surface: &SurfaceData) -> u64 {
+    let state = surface.data_map.get::<RendererSurfaceStateUserData>();
+    let buffer = state.and_then(|s| s.lock().unwrap_or_else(PoisonError::into_inner).buffer().cloned());
     let bytes = buffer.and_then(|b| with_buffer_contents(&b, |_, _, d| d.stride.max(0) as u64 * d.height.max(0) as u64).ok());
     bytes.unwrap_or(0)
 }
@@ -372,17 +384,21 @@ impl Comp {
 
     /// A surface's commit is taken in, with all that waited before it.
     pub fn commit_taken(&mut self, surface: &WlSurface) {
-        let bytes = picture_bytes(surface);
-        let all = part(surface, |p| {
-            p.share.waits.fetch_sub(p.waits.swap(0, Relaxed), Relaxed);
-            let was = p.pictures.swap(bytes, Relaxed);
-            let all = p.share.pictures.fetch_add(bytes.wrapping_sub(was), Relaxed).wrapping_add(bytes.wrapping_sub(was));
-            p.share.most_pictures.fetch_max(all, Relaxed);
-            all
-        });
+        part(surface, |p| p.share.waits.fetch_sub(p.waits.swap(0, Relaxed), Relaxed));
+        // As the library takes the pictures in: the whole tree's, and none by a commit of a part that follows its
+        // window's, which comes before that one.
+        if is_sync_subsurface(surface) {
+            return;
+        }
+        let mut all = 0;
+        let count = |_: &WlSurface, states: &SurfaceData, _: &()| {
+            if let Some(p) = states.data_map.get::<Part>() {
+                all = p.shows(picture_bytes(states));
+            }
+        };
+        with_surface_tree_upward(surface, (), |_, _, _| TraversalAction::DoChildren(()), count, |_, _, _| true);
         let most = pictures_here();
-        if bytes > 0
-            && all.is_some_and(|all| all > most)
+        if all > most
             && let Some(peer) = surface.client().and_then(|c| peer_of(&c).cloned())
         {
             self.end_app(&peer, &format!("its pictures in shared memory come to more than {} MB", most >> 20));
