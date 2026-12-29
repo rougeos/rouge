@@ -5,7 +5,7 @@ status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T00:08Z
+updated: 2026-12-29T01:43Z
 ---
 
 ## Goal
@@ -45,3 +45,12 @@ For when the shell is built (D66); the design can come earlier.
 - 2026-12-28T22:18Z Started on kit/T110-microphone from kit/joint-67: the reader first.
 - 2026-12-28T22:28Z Built on kit/T110-microphone (c8874a6503): the sign in the menu bar with its menu, its dot over a full-screen window, the locked screen's sign, canvas entry Desktop/Microphone, checks. Local types and Node checks pass. The behaviour and compositor checks run as a hosted job (gh-52399148155): not yet read.
 - 2026-12-29T00:08Z kit/T110-microphone: the sign, its menu, the dot and the locked screen's sign are built; kit/joint-68 is merged in (f89067d39c). gh-52408770571: 116 checks pass, the faults put back are seen red but for the 'no service' check, which was repaired and is being run again (gh-52412740414). The merged head is being run (gh-52414084542). Not seen on a screen.
+- 2026-12-29T00:35Z Handed in for the 68th: kit/T110-microphone f89067d39c, kit/joint-68 merged in.
+  - Merged head: gh-52414084542, the compositor's dot step and clippy clean, menu bar and lock parts 122 pass and 1 fail (lock.no-menu-as-it-is-seen-again); the lock part three times more passed whole (gh-52415426298), as it did on kit/joint-68 alone (gh-52415448825).
+  - The sign's checks were each seen red before the merge. Not seen on a screen; the canvas entries are not looked at; translations are drafts. No camera sign is built.
+- 2026-12-29T00:36Z The microphone's sign is read by the coordinator and in the 68th joint tree. It shows something from the base image on that says who records (the base's twenty-third or later). The camera's sign is not built.
+- 2026-12-29T01:18Z The first pictures of the real shell showed the dot always drawn: the compositor and its check took the surface's bare name, and the shell's has the app's id before it. Repaired on kit/T110-pictures, with the dot moved into the screen's corner and a check of the real bar over the real compositor. Run gh-52423999260 going; the coordinator joins it after that.
+- 2026-12-29T01:25Z lock.the-microphones-sign-is-in-the-bar was red once on a hosted run (gh-52421836474): the sign not seen to be gone. Check changed on kit/T110-pictures (6867284982): the bar is kept once it stands still, the sign's own gray is looked for, and the pictures are kept. Six runs under load and a fault: gh-52424970703.
+- 2026-12-29T01:26Z The part questions was red on a whole run since the bar asks who records on the same socket: its check now counts those calls apart (84f857cf6f); run with two faults: gh-52425053859.
+- 2026-12-29T01:36Z gh-52423999260: the dot is drawn only over a full-screen window, in the corner, in the real shell and on both renderers; with the old rule put back both checks are red; parts desktop-program and menubar 96 pass. Pictures looked at.
+- 2026-12-29T01:43Z gh-52425053859: part questions 50 pass; with questions asked while off, and with the bar's calls counted together again, it is red as expected.

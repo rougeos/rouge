@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T00:06Z
+updated: 2026-12-29T01:27Z
 parent: T1308
 ---
 
@@ -84,3 +84,6 @@ Today an app that does not read is disconnected once a small buffer is full, and
   - Item 3 is the question itself (T2487).
 - 2026-12-29T00:06Z The guard's line held through 1,500 quick rounds of pauses and their end, on both renderers, pictures asked all the time (gh-52412527323, x86_64, 0c5e22a314).
   - Asked by T2487's agent, whose check saw it closed once in six runs, with no log kept. Not reproduced.
+- 2026-12-29T01:26Z The step paused no longer depends on when the desktop looks at the bar (kit/t1485-paused-check, db782167e3). It was red under load, by the check's own setting.
+  - Run 20261229-012215-e878: 18 of 18 green with pixman, six at a time, and once with gles. With a paused app that keeps the screen on, 6 of 6 red.
+- 2026-12-29T01:27Z The step `paused` was red under load on both processors, and the fault was the check's: its stand-in bar reads only when asked, and the desktop looked whether it had read after twice the time each time. It looks each second now: 18 of 18 with six at a time, and with the fault put back (a paused app keeps the screen on) 6 of 6 red. In the desktop's 68th build.

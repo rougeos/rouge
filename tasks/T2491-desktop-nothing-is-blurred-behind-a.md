@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:20Z
+updated: 2026-12-29T01:23Z
 parent: T203
 ---
 
@@ -85,3 +85,20 @@ Found on 2026-12-28 while T1598 was looked at, in a picture of the desktop's own
 - 2026-12-29T00:20Z The rule's own fault is seen on both processors: gh-52414756435, gh-52414771073 (a banner that stands and loses its blur differs by 30 of 255; the check is red, green without the fault).
   - The banner's framework half (gh-52412368132, arm64): the blur follows the fade on both renderers, notices and the material check green. One line of the new check read the plate's color before it was at rest; repaired in e4203e838f, runs gh-52415900134, gh-52415919801.
   - Found in the pictures, with and without this change: with motion slowed, a second banner begins to come 1.5 s after the first has made room for it. Measured at normal speed now (gh-52415891751) before anything is handed over.
+- 2026-12-29T00:41Z The banner's framework half is green on both processors: gh-52415900134 (arm64), gh-52415919801 (x86_64). The blur follows the fade on both renderers; with the fault put in 4 of 4 lines are red. Notices and the material check: gh-52412368132, gh-52412384679.
+  - The late second banner is no fault of this change, nor of the app-quit banner: the first fade of its kind after a start takes 1.2 to 1.8 s on the hosted machine, which draws in software, with and without the blur (gh-52415891751, gh-52417077482, gh-52417806870). Those after it begin at once.
+  - Left: the pictures of the fade (gh-52418650562) and one repeat of the slowed cold start (gh-52418620507).
+- 2026-12-29T00:45Z The banner is ready for the 68th: kit/t2491-banner 6780c6d0d3.
+  - Pictures at normal speed (gh-52418650562): the blur comes in with the card, step by step, light and dark; over an app in full screen too.
+  - The slowed cold start, repeated twice (gh-52418620507): 1545 and 1532 ms with the blur, 1573 and 1497 without. It is not the blur's.
+- 2026-12-29T00:46Z The banners' blur is in the 68th joint tree, read by the coordinator, its pictures looked at. The protocol's new request goes to both outside readers before it lands on main.
+- 2026-12-29T00:54Z The film's rate with the rule, three banners over a full-screen film, drawn in software, release build, read twice (gh-52419744756 x86_64, gh-52419751708 arm64).
+  - 2560x1600@2 on x86_64: today's look 60 pictures a second at 9.5 ms a frame; the first blurred banners 51 at 16.3 ms; all after them 60 at 9.5 ms, with no blur made. On arm64 60 throughout.
+  - 3840x2160@2: 30 throughout, today's look too. 1920x1080: 60 throughout, and the blur stays on.
+  - The banner is in kit/joint-68 (b9cecfbb20).
+- 2026-12-29T00:55Z Both outside readings received, judged: small repairs asked before the landing, none about what an app may do.
+- 2026-12-29T00:59Z Both outside readings are in; six small repairs on kit/t2491-readers, from kit/joint-68 000bc64257. The one that a person could have seen: where a blur failed, or the tint was told again later, the notice showed a piece of an older backdrop. Its checks run on both processors, with the state before the repairs.
+- 2026-12-29T01:22Z The readers' six repairs are done: kit/t2491-readers 8dfd976f2e, word given for the 68th.
+  - Green on both processors (gh-52422671448 arm64, gh-52422700933 x86_64): followed_blur 32 of 32, unit tests 32 of 32, clippy. As it was before, 8 lines of the step and 2 unit tests are red on both.
+  - Two of the six have no check and are read only: a bar that never follows (no client can reach it today), and the time of the cut in pixman's record.
+- 2026-12-29T01:23Z The six repairs after both outside readings are read by the coordinator and joined into the desktop's 68th build (branch head 8dfd976f2e). With them the task can land.
