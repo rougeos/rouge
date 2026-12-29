@@ -46,11 +46,12 @@ const CRYPT_ANY_SLOT: c_int = -1;
 /// fits nothing to the machine's memory or processors (init_pbkdf_type in its
 /// lib/utils_pbkdf.c).
 const CRYPT_PBKDF_NO_BENCHMARK: u32 = 1 << 1;
-/// Activation flags: none. In particular not CRYPT_ACTIVATE_ALLOW_DISCARDS
+/// Activation flags: our own alone, and none stored in a header
+/// (CRYPT_ACTIVATE_IGNORE_PERSISTENT). In particular not CRYPT_ACTIVATE_ALLOW_DISCARDS
 /// (1 << 3): no discard reaches the image through the mapping, so no trim by
 /// anyone can punch an open folder (D155; spec 26 section 10, "What is
 /// assumed", A2).
-const ACTIVATE_FLAGS: u32 = 0;
+const ACTIVATE_FLAGS: u32 = 1 << 14;
 const CRYPT_SLOT_ACTIVE: c_int = 2;
 const CRYPT_SLOT_ACTIVE_LAST: c_int = 3;
 const CRYPT_TOKEN_EXTERNAL: c_int = 4;
@@ -775,6 +776,40 @@ mod tests {
         let r = lib();
         assert!(r.is_ok() || std::env::var_os("ROUGE_NEED_CRYPTSETUP").is_none(), "{:?}", r.err());
         r.is_ok()
+    }
+
+    #[test]
+    #[ignore = "needs root: device-mapper (accounts-root.yml)"]
+    fn what_a_header_stores_does_not_change_how_a_folder_opens() {
+        let dir = crate::store::temp_dir("luks-stored");
+        let (image, key) = (dir.join("x.home"), dir.join("key"));
+        std::fs::File::create(&image).unwrap().set_len(64 << 20).unwrap();
+        std::fs::write(&key, [7u8; 32]).unwrap();
+        let name = format!("rouge-test-stored-{}", std::process::id());
+        let run = |program: &str, args: &[&str]| {
+            let out = std::process::Command::new(program).args(args).output().unwrap();
+            assert!(out.status.success(), "{program} {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let (img, k) = (image.to_str().unwrap(), key.to_str().unwrap());
+        run("cryptsetup", &["luksFormat", "--type", "luks2", "-q", "--key-file", k, "--pbkdf", "pbkdf2",
+                            "--pbkdf-force-iterations", "1000", "--sector-size", "4096", img]);
+        run("cryptsetup", &["open", "--key-file", k, "--allow-discards", "--persistent", img, &name]);
+        run("cryptsetup", &["close", &name]);
+        assert!(run("cryptsetup", &["luksDump", img]).contains("allow-discards"), "nothing is stored");
+        // It opens, and as a folder is opened, by either way.
+        let file = std::fs::OpenOptions::new().read(true).write(true).open(&image).unwrap();
+        let dev = Device::open(file, "x").unwrap();
+        for by_volume_key in [false, true] {
+            if by_volume_key {
+                dev.activate_with_key(&name, &dev.volume_key(0, &[7; 32]).unwrap()).unwrap();
+            } else {
+                dev.activate(&name, &[7; 32]).unwrap();
+            }
+            let table = run("dmsetup", &["table", &name]);
+            deactivate(&name).unwrap();
+            assert!(table.contains(" crypt ") && !table.contains("allow_discards"), "{table}");
+        }
     }
 
     #[test]
