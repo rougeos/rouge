@@ -2,7 +2,7 @@
 our compositor. One JSON line for each thing seen; the pictures go to the job's files.
 
     survey.py names | today | start | qt"""
-import collections, colorsys, io, json, os, re, signal, socket, subprocess, sys, time, traceback
+import collections, functools, io, json, os, re, signal, socket, subprocess, sys, time, traceback
 from pathlib import Path
 
 from PIL import Image
@@ -20,10 +20,25 @@ LIGHT, DARK = {"colorScheme": "light"}, {"colorScheme": "dark", "accentColor": "
 seen = 0
 
 
-def said(kind, **what):
+def said(word, /, **what):
     global seen
     seen += 1
-    print(kind, json.dumps(what, ensure_ascii=False), flush=True)
+    print(word, json.dumps(what, ensure_ascii=False), flush=True)
+
+
+broken = []
+
+
+def goes_on(step):
+    """A step that breaks says so and lets the next ones run; the part is broken all the same."""
+    @functools.wraps(step)
+    def run_it(*arguments, **named):
+        try:
+            step(*arguments, **named)
+        except Exception:
+            broken.append(step.__name__)
+            traceback.print_exc()
+    return run_it
 
 
 def choose(state):
@@ -154,6 +169,7 @@ def libraries(names):
             "fonts": sorted(Path(n).name for n in names if n.lower().endswith((".ttf", ".otf", ".ttc", ".pfb", ".t1")))}
 
 
+@goes_on
 def one(comp, app, tag, env=None, turns=True):
     """An app started in light, turned to dark while it runs, and started again in dark."""
     choose(LIGHT)
@@ -181,6 +197,7 @@ def one(comp, app, tag, env=None, turns=True):
     close(comp, app)
 
 
+@goes_on
 def probe(comp, kind, tag, env=None):
     """What a toolkit itself says it was told, in a sandbox."""
     base = Path(W / "pyqt").read_text().strip()
@@ -331,4 +348,6 @@ except Exception:
     sys.exit(1)
 finally:
     print("the backend's log:", (W / "backend.log").read_text(errors="replace")[-1500:] if (W / "backend.log").exists() else "none", flush=True)
+if broken:
+    sys.exit(f"BROKEN in {sys.argv[1]}: {broken}")
 print(f"WHOLE {sys.argv[1]}: {seen}", flush=True)
