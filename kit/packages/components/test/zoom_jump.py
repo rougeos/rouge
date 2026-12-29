@@ -18,6 +18,7 @@ And a way is drawn in many frames, not in the one at its end; and the first fram
 the window's own and one that opens in the place of another, has the content where it opens.
 
 Named cases, then random sequences from a fixed seed: `ZOOM_SEED`, `ZOOM_SEQUENCES` (how many: 40,
+15 on a branch that changes nothing of the zoom, tests/lib/rounds.py;
 and 200 or more before a change to the view lands, docs/zoom.md), `ZOOM_ONLY` (the numbers of those
 to run alone, commas). A failed sequence prints what it did.
 Without the compositor's binary an UNJUDGED line, as the other checks under it (pinch.py).
@@ -33,10 +34,11 @@ from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 import flick  # noqa: E402
+from rounds import Rounds  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "zoomJump.mjs")
 SEED = int(os.environ.get("ZOOM_SEED", "2718"))
-SEQUENCES = int(os.environ.get("ZOOM_SEQUENCES", "40"))
+SEQUENCES = Rounds(int(os.environ.get("ZOOM_SEQUENCES", "40")), 15)
 ONLY = [int(n) for n in os.environ.get("ZOOM_ONLY", "").split(",") if n]
 # Points: what a whole pixel and f32 rounding leave.
 EPS = 1.5
@@ -561,10 +563,10 @@ def main():
                 s.reset()
                 many, wrong = run(s, start, act)
                 check(f"zoom.jump.{name}", many and not wrong, wrong or {"frames": many})
-        if SEQUENCES or ONLY:
+        if SEQUENCES.n or ONLY:
             bad, still, drawn = [], [], 0
             s.reset()
-            numbers = ONLY or range(SEQUENCES)
+            numbers = ONLY or range(SEQUENCES.n)
             for count, i in enumerate(numbers):
                 rng = random.Random(f"{SEED}/{i}")
                 # So that a sequence does not depend on all before it.
@@ -581,7 +583,7 @@ def main():
                         print("zoom.jump.random", json.dumps(dict(wrong, sequence=i)), flush=True)
                     s.reset()
             check("zoom.jump.random", not bad and len(still) <= len(numbers) / 3,
-                  {"seed": SEED, "sequences": len(numbers), "frames": drawn, "wrong": len(bad), "which": bad[:40], "moved nothing": still})
+                  {"seed": SEED, "sequences": len(ONLY) or SEQUENCES.said, "frames": drawn, "wrong": len(bad), "which": bad[:40], "moved nothing": still})
         check("zoom.jump.app-alive", s.app.p.poll() is None and "panicked" not in open(s.app.err_path, errors="replace").read(), {})
     finally:
         if s:

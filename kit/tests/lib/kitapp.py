@@ -137,9 +137,11 @@ def on(surface):
 
 class Inspect:
     """Our inspect interface: tree, act, snapshot, idle, frames."""
+    met = {}  # every app this script talks to, by its socket: an input goes to one of them (driving.py)
 
     def __init__(self, path):
         self.path = path
+        Inspect.met[path] = self
 
     def call(self, op, wait=30, **kw):
         r = line_call(self.path, dict(op=op, **kw), wait)

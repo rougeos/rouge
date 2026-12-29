@@ -115,7 +115,7 @@ run)
     cd "$repo/kit" && exec bash -lc "set -eo pipefail; $*"
   fi
   env=()
-  for v in GITHUB_ACTIONS CI TASK_TOOL KIT_SCROLL_TRACE CARGO_BUILD_JOBS; do
+  for v in GITHUB_ACTIONS CI TASK_TOOL KIT_SCROLL_TRACE KIT_FEWER_ROUNDS CARGO_BUILD_JOBS; do
     [ -n "${!v:-}" ] && env+=(-e "$v=${!v}")
   done
   exec docker exec "${env[@]}" -u ci -w /src/kit "$name" bash -lc "set -eo pipefail; $*"

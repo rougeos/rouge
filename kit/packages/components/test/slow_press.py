@@ -2,7 +2,7 @@
 headless with its test input, test/app/slowPress.tsx: a menu and a button beside it, and the app's
 thread made to answer nothing for a moment just before the button is pressed. In three places:
 the menu inside its window (`slow-press.window`), in a surface of its own (`.surface`), and out of a
-bar of the shell (`.shell`). Each, TRIES times:
+bar of the shell (`.shell`). Each, TRIES times (tests/lib/rounds.py):
 
 - `.kept`: the press closes the menu and never reaches the button;
 - `.after`: a press made once the menu has gone does reach it.
@@ -26,10 +26,11 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
 import overlay_surfaces as o  # noqa: E402
+from rounds import Rounds  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "slow_press.mjs")
-TRIES = 5
+TRIES = Rounds(5, 2)
 ENTER, UP, DOWN, RIGHT = 28, 103, 108, 106
 
 
@@ -50,7 +51,7 @@ def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None, closer
     instead of a key, with the same result."""
     got, after = [], []
     presses = lambda: len(said("slow-press: pressed"))
-    for _ in range(TRIES):
+    for _ in range(TRIES.n):
         o.click(ctl, *trigger)
         if not wait_for(is_open, 5):
             check(f"slow-press.{name}.opens", False, "the menu did not open")
@@ -87,9 +88,9 @@ def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None, closer
         after.append(presses() - n)
     passes = bool(closer or item)
     want = (True, 1 if passes else 0)
-    verdict, said_got = f"slow-press.{name}.{'passed' if passes else 'kept'}", f"(menu closed, button pressed) per try: {got}"
+    verdict, said_got = f"slow-press.{name}.{'passed' if passes else 'kept'}", f"{TRIES.said} tries, (menu closed, button pressed) for each: {got}"
     check(verdict, all(g == want for g in got), said_got)
-    check(f"slow-press.{name}.after", all(a == 1 for a in after), f"presses per try: {after}")
+    check(f"slow-press.{name}.after", all(a == 1 for a in after), f"{TRIES.said} tries, presses for each: {after}")
 
 
 def window(work, surfaces):

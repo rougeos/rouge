@@ -318,6 +318,12 @@ workflow's own token, not the agents' shared budget). Its lists:
   the floors move only with the rule or its lists, which a branch has already shown. `[autocorrect]`
   in a commit message, or the Actions page with `autocorrect` ticked (on `main` too: the weekly
   performance review runs it so), asks for it.
+- **full** (T1394; no job of its own): whether three checks that repeat themselves make every round.
+  `slow-press` makes 5 tries a case, `compositor-gone` 20 rounds and `zoom-jump` 40 random sequences; a
+  `kit/` branch that changes nothing they judge (`full()` in the plan job: the native module's sources, our
+  compositor, the menus, the zoom, the checks' own files) makes 2, 10 and 15. The lines say so ("10 of 20").
+  On `main`, on `kit/joint-*`, in a run started by hand and by hand on any machine every round is made;
+  `[full]` in a commit message asks for them on a branch (`tests/lib/rounds.py`).
 - **debug** (T480; the job `debug check (arm64)`, which needs no other job: it starts the
   container and runs `cargo check --locked -p kit-node-host` in the dev profile,
   `tests/ci/suite.sh debug-check`): the macOS list above but its menus check, since it is what

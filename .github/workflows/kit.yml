@@ -245,6 +245,7 @@ jobs:
       macos: ${{ steps.plan.outputs.macos }}
       autocorrect: ${{ steps.plan.outputs.autocorrect }}
       debug: ${{ steps.plan.outputs.debug }}
+      full: ${{ steps.plan.outputs.full }}
       # The short path (T2287): "true", and the runs whose built files its jobs take.
       apps_only: ${{ steps.built.outputs.apps_only }}
       built_arm64: ${{ steps.built.outputs.arm64 }}
@@ -256,6 +257,7 @@ jobs:
         ASK_X86_64: ${{ inputs.x86_64 || false }}
         ASK_MACOS: ${{ inputs.macos || false }}
         ASK_AUTOCORRECT: ${{ inputs.autocorrect || false }}
+        ASK_FULL: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/kit/joint-') }}
         EVENT: ${{ github.event_name }}
         MESSAGE: ${{ github.event.head_commit.message }}
         # What the branch is compared with (three dots: from the merge base).
@@ -356,11 +358,23 @@ jobs:
           case "$1" in kit/system/*.rs|kit/system/*Cargo.toml|kit/system/Cargo.lock|kit/system/rust-toolchain.toml|os/who/*.rs|os/who/Cargo.toml|os/bus/*.rs|os/bus/Cargo.toml) return 0 ;; esac
           native "$1"
         }
+        full() { # what the checks that run fewer rounds on other branches judge (kit/tests/lib/rounds.py)
+          case "$1" in
+            desktop/compositor/*.md) return 1 ;;
+            desktop/compositor/*|kit/tests/lib/rounds.py|kit/packages/components/src/menu*|kit/packages/components/src/zoomView.tsx|\
+            kit/packages/components/test/overlay_surfaces.py|\
+            kit/packages/components/test/slow_press.py|kit/packages/components/test/app/slowPress.tsx|\
+            kit/packages/components/test/zoom_jump.py|kit/packages/components/test/flick.py|kit/packages/components/test/app/zoomJump.tsx|\
+            kit/packages/components/test/compositor_gone.py|kit/packages/components/test/app/appWindow.tsx|\
+            kit/packages/components/test/app/windowNames.tsx|kit/packages/components/test/app/busyThreads.cjs) return 0 ;;
+          esac
+          native "$1"
+        }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
           if [ -z "$kit_why" ]; then echo "$1=false" >> "$GITHUB_OUTPUT"; return; fi
-          if [ "$2" = true ]; then why="asked for when the run was started"
+          if [ "$2" = true ]; then why="asked for by the run's start or its branch"
           elif [[ "$MESSAGE" == *"[$1]"* || ( "$1" = x86_64 && "$MESSAGE" == *"[x86_64-now]"* ) ]]; then why="the head commit asks for them"
           elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
           elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
@@ -387,6 +401,7 @@ jobs:
         decide macos "$ASK_MACOS"
         decide autocorrect "$ASK_AUTOCORRECT"
         decide debug false
+        decide full "$ASK_FULL"
 
     # The short path for a change to our apps (T2287): only the jobs that read apps/
     # (kit/tests/ci/apps-readers), on what a run of main built from the same sources, so nothing is
@@ -808,13 +823,16 @@ jobs:
     name: ${{ matrix.suite }} (arm64)
     # The compositor job finishes long before the build, and runs whenever the build does; if it
     # fails, the behaviour jobs still run, and the parts that need it fail on arm64.
-    needs: [build-arm64, compositor-arm64]
+    needs: [plan, build-arm64, compositor-arm64]
     if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     env:
       # Read by the shared steps: whether there is a compositor to fetch.
       KIT_COMPOSITOR_BUILT: ${{ needs.compositor-arm64.result }}
+      # Three checks run fewer rounds where nothing they judge has changed; on main every round, for
+      # there is no plan there (T1394).
+      KIT_FEWER_ROUNDS: ${{ needs.plan.outputs.full == 'false' && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:

@@ -243,6 +243,14 @@ class Dock(Desktop):
         # (Above its middle, which is between the four squares of the sign.)
         return any(not near(pixel(rows, x + off, y - 6), pixel(rows, x - 20, y - 6)) for off in range(-18, 20))
 
+    def has_come(self):
+        """That it comes, and has come to rest: a press while it is on its way goes past it."""
+        def rests():
+            was = self.picture()
+            time.sleep(0.05)
+            return self.is_seen() and self.picture() == was
+        return bool(wait_for(rests, 3, 0.01))
+
     def on_mark(self, id):
         """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
         x, y = self.place(id)
@@ -657,7 +665,7 @@ def hides():
         return
     manager, d = Manager(FAKE_UNITS), None
     gone = lambda: bool(wait_for(lambda: not d.is_seen(), 3, 0.05))  # noqa: E731
-    came = lambda: bool(wait_for(lambda: d.is_seen(), 3, 0.05))  # noqa: E731
+    came = lambda: d.has_come()  # noqa: E731
     top = "dock-launcher-place-menu"
     try:
         d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})

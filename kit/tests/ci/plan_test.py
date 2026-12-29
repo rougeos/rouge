@@ -118,7 +118,7 @@ class Plan(unittest.TestCase):
         self.assertEqual(said.stdout.splitlines(), [f"{starts(f, entries)} {f}" for f in files])
 
 
-def plan_of(files, event="push", message="a change"):
+def plan_of(files, event="push", message="a change", full="false"):
     """What the plan job's first step writes for a branch that changes these files, `gh` faked."""
     script = re.search(r"^    - id: plan\n(?:      .*\n)*?      run: \|\n((?:        .*\n|\n)+)", WORKFLOW, re.M).group(1)
     with tempfile.TemporaryDirectory() as folder:
@@ -128,7 +128,7 @@ def plan_of(files, event="push", message="a change"):
         env = {"PATH": folder + os.pathsep + os.environ["PATH"], "GITHUB_OUTPUT": os.path.join(folder, "out"),
                "GITHUB_STEP_SUMMARY": os.path.join(folder, "summary"), "GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "s",
                "BASE": "main", "EVENT": event, "MESSAGE": message}
-        env.update({k: "false" for k in ("ASK_X86_64", "ASK_MACOS", "ASK_AUTOCORRECT")})
+        env.update({k: "false" for k in ("ASK_X86_64", "ASK_MACOS", "ASK_AUTOCORRECT")}, ASK_FULL=full)
         subprocess.run(["bash", "-eo", "pipefail", "-c", textwrap.dedent(script)], env=env, check=True, capture_output=True)
         with open(env["GITHUB_OUTPUT"]) as f:
             return dict(row.strip().split("=", 1) for row in f)
@@ -146,6 +146,26 @@ class ShortPath(unittest.TestCase):
             self.assertNotIn("apps", plan_of(files), files)
         self.assertNotIn("apps", plan_of(["apps/files/src/a.ts"], event="workflow_dispatch"))
         self.assertNotIn("apps", plan_of(["apps/files/src/a.ts"], message="all of it [x86_64]"))
+
+
+class Rounds(unittest.TestCase):
+    """Who runs every round of the checks that repeat themselves (kit/tests/lib/rounds.py)."""
+
+    def test_a_branch_that_changes_nothing_they_judge_runs_fewer(self):
+        for files in (["kit/packages/icons/src/a.ts"], ["kit/packages/components/src/button.tsx", "desktop/compositor/README.md"]):
+            self.assertEqual(plan_of(files)["full"], "false", files)
+
+    def test_every_other_run_has_them_all(self):
+        folder = os.path.join(HERE, "../../packages/components/test")
+        checks = [f for f in sorted(os.listdir(folder)) if f.endswith(".py") and "from rounds import" in text_of(f"../../packages/components/test/{f}")]
+        self.assertGreater(len(checks), 2)
+        for f in [f"kit/packages/components/test/{c}" for c in checks] + ["kit/crates/core/src/lib.rs", "kit/packages/components/src/menuRow.tsx"]:
+            self.assertEqual(plan_of([f, "kit/packages/icons/src/a.ts"])["full"], "true", f)
+        other = ["kit/packages/icons/src/a.ts"]
+        self.assertEqual(plan_of(other, message="a change [full]")["full"], "true")
+        self.assertEqual(plan_of(other, full="true")["full"], "true")
+        # No plan on main: nothing says fewer.
+        self.assertEqual(re.findall(r"KIT_FEWER_ROUNDS: (.*)", WORKFLOW), ["${{ needs.plan.outputs.full == 'false' && '1' || '' }}"])
 
 
 APPS = os.path.join(HERE, "../../../apps")
