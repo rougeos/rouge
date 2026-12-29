@@ -14,6 +14,7 @@ reading (tests/lib/session.sh assistive on):
 - `assistive.value.slider`: the Volume slider's value, set to 70 over AT-SPI, moves it (the app
   reads 70, and so does the client).
 - `assistive.value.said`: the slider's value in words, a percentage here.
+- `assistive.boxes.*`: no unnamed panel holds the slider; a named box is still read.
 - `assistive.focus.tab`: Tab from the Name field puts the focus on the Search field, and the
   client is told, by a focused state change on that object.
 - `assistive.opens.menu`, `.select`, `.row`: a menu's button and a select say that they open something, and
@@ -146,6 +147,17 @@ def controls():
         # A reader says words for the value, not the bare number: here the share, after the change.
         said = s and c.prop(s["path"], "Value", "Text")
         check("assistive.value.said", bool(said) and "'70%'" in said, {"text": said})
+
+        # A box that only arranges is no object a reader meets; one with a name still is.
+        walk, chain, above = c.walk(), [], []
+        for n in walk:
+            del chain[n["depth"]:]
+            chain.append(n)
+            if n["name"] == "Volume":
+                above = chain[:-1]
+        unnamed = [n for n in above if n["role"] in ("39", "panel") and not n["name"]]
+        check("assistive.boxes.unnamed", bool(above) and not unnamed, {"above": [(n["role"], n["name"]) for n in above]})
+        check("assistive.boxes.named", any(n["name"] == "Window Controls" for n in walk), {"objects": len(walk)})
 
         # Tab moves the focus to the next field, and the client hears it on that object.
         search = c.find("Search", role=79)  # the field (an entry); the icon button has that name too
