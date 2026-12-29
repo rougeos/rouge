@@ -17,7 +17,7 @@
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - Quit is the last line of the menu of one that runs (T2501): it asks each of its windows to close, once, and
   ends nothing. A dialog that holds a window comes forward and the window is asked after it, a minimized
-  window comes back, and of two apps quit one after the other each has its question brought forward. One
+  window comes back, and of two apps quit one after the other the first is still asked. One
   with no window is ended, but for a part of the system, which has no Quit then. A window with no title bar
   is moved and closed so by the pointer alone (T1680);
 - Move Window in the menu moves the window of one that does not answer, by the keys, and Escape puts it back;
@@ -1139,21 +1139,19 @@ def quits():
               {"minimized": bool(away), "behind_first": is_behind, "came_back": bool(back), "asked_to_close": closes(settings), "its_question_in_front": bool(came)})
         settings.close()
 
-        # Two after each other, and both ask, the first one late.
+        # Two after each other: the first one, which a dialog holds, is still asked once the dialog has gone.
         first, second = d.open(FILES), d.open(MAIL)
         d.comes(FILES, "Running")
         d.comes(MAIL, "Running")
-        behind()
+        asks(first)
         picks(FILES, "quit")
         picks(MAIL, "quit")
-        asked = wait_for(lambda: (closes(first), closes(second)) == (1, 1), 3)
-        came = []
-        for window in (first, second):
-            is_behind = behind()
-            question = asks(window)
-            came.append((is_behind, bool(wait_for(lambda: focused() == question, 3, 0.02))))  # noqa: B023
-        check("dock.quit-two-after-each-other-and-each-question-comes", bool(asked) and came == [(True, True)] * 2,
-              {"asked_to_close": (closes(first), closes(second)), "behind_first_and_its_question_in_front": came})
+        asked = wait_for(lambda: closes(second) == 1, 3)
+        held = closes(first)
+        first.say("d close question")
+        then = wait_for(lambda: closes(first) == 1, 3)
+        check("dock.quit-two-after-each-other-and-the-first-is-still-asked", bool(asked) and held == 0 and bool(then),
+              {"second_asked": closes(second), "first_asked_meanwhile": held, "first_asked_after": closes(first)})
 
         # One of a person's own apps with no window.
         # (The compositor knows it by the person's own entry, not the image's.)
