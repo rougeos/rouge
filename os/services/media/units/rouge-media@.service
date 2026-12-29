@@ -35,8 +35,9 @@ SystemCallFilter=~@privileged @resources
 SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# 4K at 8 bits takes about 300 MB (measured); three held pools of the largest
-# 10-bit picture take 250 MB more.
+# 4K at 8 bits takes about 300 MB (measured). Three held pools of the largest
+# picture take 250 MB at 8 bits and 490 MB at 10, beside the decoder's own: a
+# client that holds them all ends its stream here.
 MemoryMax=640M
 MemorySwapMax=0
 TasksMax=24

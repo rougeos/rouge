@@ -2,6 +2,8 @@
 # The system's video and AAC decoder (T2628, D479), on
 # $XDG_RUNTIME_DIR/rouge-media/decode. One connection is one stream.
 #
+# Four calls at the most, Open among them.
+#
 # Formats is an ordinary call. Open asks for the upgrade: after its reply the
 # same socket carries the binary messages of protocol/src/lib.rs, both ways;
 # the rules of a stream are at the head of that file.
@@ -27,5 +29,3 @@ error Unsupported(reason: string)
 error Busy()
 
 error Failed()
-
-error NotAllowed()

@@ -12,7 +12,7 @@ A per-person service that decodes H.264, H.265 and AAC for the framework's playe
 Check the caller (`rouge-peer`), have the libraries loaded, open the files of the caller's share, close itself, and only then read the caller's bytes. The closing is twice over:
 
 - the unit (`units/rouge-media@.service`): no new privileges, no socket of any family, no namespace, no writable and executable memory, a system-call filter;
-- the program (`src/shut.rs`): Landlock with no path, no TCP, no signal or abstract socket out of its domain, and then a list of the system calls it may make, with no `open`, `socket`, `exec`, `ptrace` or new process among them. It asks for Landlock version 6 and ends without it, and it closes only while it has one thread, so that the decoder's threads all inherit both. A call added by a new C library or FFmpeg that is not listed fails with `EPERM`: the tests run every stream closed.
+- the program (`src/shut.rs`): Landlock with no path, no TCP, no signal or abstract socket out of its domain, and then a list of the system calls it may make, with no `open`, `socket`, `exec`, `ptrace` or new process among them, and no way to give back the place it holds. Its environment is wiped first. It asks for Landlock version 6 and ends without it, and it closes only while it has one thread, so that the decoder's threads all inherit both. A call added by a new C library or FFmpeg that is not listed fails with `EPERM`: the tests run every stream closed.
 
 ## Limits
 
@@ -22,6 +22,7 @@ Check the caller (`rouge-peer`), have the libraries loaded, open the files of th
 | An app's streams | 4 of video and 8 of sound at once, and 4 openings, then `Busy` (`src/shares.rs`: locks on files in `$XDG_RUNTIME_DIR/rouge-media-shares/APP`, which the kernel gives back however a process ends). All that runs outside a sandbox is one app |
 | All streams | `session-media.slice` 2 GB, and a quarter of the memory below it |
 | Memory, measured | sixteen 1080p30 streams take about 1 GB; the bound on a machine with 2 GB is 485 MB, and about half of them run |
+| At that bound | the kernel ends the largest process first: of one app's two 4K streams and another's 1080p under 450 MB, a 4K one ended, three runs of three |
 | A picture | 4096 by 2304 either way up, 4:2:0 at 8 or 10 bits, judged from the stream at each change |
 | A packet | 8 MB; 16 not yet taken |
 | Pools | 6 slots each, 3 held at once |

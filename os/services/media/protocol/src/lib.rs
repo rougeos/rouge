@@ -15,7 +15,8 @@
 //!   the decoder or dropped it for a flush. A client counts them and holds its
 //!   packets back; a packet past the limit ends the stream
 //!   ([`Refusal::TooManyPackets`]). So a `Release` is never stuck behind
-//!   packets that wait for that very release.
+//!   packets that wait for that very release. The end of the stream ends all
+//!   that is owed.
 //! - **Every picture is released** ([`Request::Release`]) once read. A pool has
 //!   [`POOL_SLOTS`] slots; with none free the service waits.
 //! - **Pools.** [`Reply::Pool`] comes with a file descriptor (`SCM_RIGHTS`, with
@@ -35,6 +36,8 @@
 //!   may take nothing: the service waits, until the connection ends. Only what
 //!   is begun has a time limit: the opening, and a message of which a part has
 //!   come.
+//! - **Each `Drain` after packets has its own [`Reply::Drained`]**; several with
+//!   no packet between them have one.
 //! - **After [`Reply::Drained`] the stream goes on.** A `Flush` and new packets
 //!   (a seek back from the end) are taken as at any other time.
 //! - **Times** (`pts`) are any `i64` of the client's, in the client's unit,

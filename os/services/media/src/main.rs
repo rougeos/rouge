@@ -46,7 +46,8 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    if let Err(e) = shut::shut_in() {
+    shut::forget_environment();
+    if let Err(e) = shut::shut_in(&shares.places()) {
         log!("cannot close myself: {e}");
         return std::process::ExitCode::FAILURE;
     }

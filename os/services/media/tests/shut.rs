@@ -10,7 +10,7 @@ const NO: i32 = libc::EPERM;
 const NOT_SHUT: i32 = 250;
 
 /// Runs `act` in a child after `close`; gives the child's exit code.
-fn child(close: fn() -> std::io::Result<()>, act: fn() -> i32) -> i32 {
+fn child(close: impl FnOnce() -> std::io::Result<()>, act: impl FnOnce() -> i32) -> i32 {
     // SAFETY: the child calls only what is below, and leaves with _exit.
     match unsafe { libc::fork() } {
         0 => {
@@ -113,12 +113,17 @@ fn from_a_new_thread() -> i32 {
     .unwrap_or(3)
 }
 
+/// The program's own closing, with no place to keep.
+fn closing() -> std::io::Result<()> {
+    shut::shut_in(&[])
+}
+
 /// Whether this kernel has what the program asks for. Where it has not, the
 /// program must not go on.
 fn kernel_can() -> bool {
     let can = shut::kernel_can();
     if !can {
-        assert_eq!(child(shut::shut_in, || 0), NOT_SHUT, "closing without the kernel's help is an error");
+        assert_eq!(child(closing, || 0), NOT_SHUT, "closing without the kernel's help is an error");
         eprintln!("this kernel lacks Landlock {}: the closing is not tried", shut::LANDLOCK_ABI);
     }
     can
@@ -146,13 +151,13 @@ fn nothing_can_be_opened_started_traced_or_reached() {
         // (A kernel may refuse io_uring to anybody.)
         let open = child(|| Ok(()), act);
         assert!(open == 0 || what == "make an io_uring", "{what} fails anyway: {open}");
-        let shut = child(shut::shut_in, act);
+        let shut = child(closing, act);
         if shut != NO {
             wrong.push(format!("{what}: {shut}"));
         }
     }
     assert!(wrong.is_empty(), "not closed: {wrong:?}");
-    assert_eq!(child(shut::shut_in, from_a_new_thread), 0, "a thread made after is closed too");
+    assert_eq!(child(closing, from_a_new_thread), 0, "a thread made after is closed too");
 }
 
 /// Each of the two closes files and programs by itself, and Landlock the
@@ -183,13 +188,115 @@ fn landlock_and_the_filter_each_close_on_their_own() {
     assert!(wrong.is_empty(), "not closed: {wrong:?}");
 }
 
+/// Calls that are listed, with what they may not be asked for.
+#[test]
+fn a_listed_call_is_held_to_its_arguments() {
+    if !kernel_can() {
+        return;
+    }
+    fn affinity(of: i32) -> i32 {
+        let mut set = [0u64; 16];
+        // SAFETY: a buffer of the size named.
+        errno(unsafe { libc::syscall(libc::SYS_sched_getaffinity, of, 128usize, set.as_mut_ptr()) })
+    }
+    fn clock(id: i32) -> i32 {
+        let mut time = [0i64; 2];
+        // SAFETY: a buffer of a timespec's size.
+        errno(unsafe { libc::syscall(libc::SYS_clock_gettime, id, time.as_mut_ptr()) })
+    }
+    fn memory(flags: u32) -> i32 {
+        // SAFETY: a fixed name.
+        errno(unsafe { libc::syscall(libc::SYS_memfd_create, c"x".as_ptr(), flags) })
+    }
+    let mut wrong = Vec::new();
+    let mut expect = |what: &str, act: &dyn Fn() -> i32, want: i32| {
+        let got = child(shut::filter, act);
+        if got != want {
+            wrong.push(format!("{what}: {got}"));
+        }
+    };
+    // SAFETY: plain calls.
+    let parent = unsafe { libc::getpid() };
+    // The kernel's number for another process's time of running.
+    let its_clock = (!parent << 3) | 2;
+    expect("another process's processors", &|| affinity(parent), NO);
+    expect("our own processors", &|| affinity(0), 0);
+    expect("another process's clock", &|| clock(its_clock), NO);
+    expect("the plain clock", &|| clock(libc::CLOCK_MONOTONIC), 0);
+    expect("memory of huge pages", &|| memory(libc::MFD_HUGETLB), NO);
+    expect("plain memory", &|| memory(libc::MFD_CLOEXEC), 0);
+    // Where the clock is not read without the kernel, these are what is asked.
+    let mut time = [0i64; 2];
+    let at = time.as_mut_ptr();
+    // SAFETY: buffers of the calls' own sizes.
+    expect("the time of day", &|| errno(unsafe { libc::syscall(libc::SYS_gettimeofday, at, 0usize) }), 0);
+    // SAFETY: as above.
+    expect("the clock's step", &|| errno(unsafe { libc::syscall(libc::SYS_clock_getres, libc::CLOCK_MONOTONIC, at) }), 0);
+    // SAFETY: as above.
+    expect("the processor's number", &|| errno(unsafe { libc::syscall(libc::SYS_getcpu, 0usize, 0usize, 0usize) }), 0);
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// A stream's place goes back when its process ends and no sooner.
+#[test]
+fn a_place_taken_cannot_be_given_back_from_inside() {
+    if !kernel_can() {
+        return;
+    }
+    let folder = Places(std::env::temp_dir().join(format!("rouge-media-kept-{}", std::process::id())));
+    let mut wrong = Vec::new();
+    for (what, how) in [("closed", None), ("unlocked", Some(libc::LOCK_UN)), ("shared", Some(libc::LOCK_SH | libc::LOCK_NB))] {
+        let mut shares = Shares::open(&folder.0, "org.rouge.One").unwrap();
+        assert!(shares.take_opening());
+        let places = shares.places();
+        let shares = std::cell::RefCell::new(shares);
+        let got = child(
+            || shut::shut_in(&places),
+            || {
+                let mut shares = shares.borrow_mut();
+                assert!(shares.take(true));
+                let held = shares.held().unwrap();
+                // SAFETY: a descriptor of ours.
+                errno(match how {
+                    None => unsafe { libc::close(held) }.into(),
+                    Some(operation) => unsafe { libc::flock(held, operation) }.into(),
+                })
+            },
+        );
+        if got != NO {
+            wrong.push(format!("{what}: {got}"));
+        }
+    }
+    assert!(wrong.is_empty(), "the place can be {wrong:?}");
+}
+
+/// The person's manager hands every unit its environment.
+#[test]
+fn nothing_of_the_environment_stays() {
+    const SECRET: &str = "ROUGE_MEDIA_TEST_SECRET";
+    if std::env::var_os(SECRET).is_some() {
+        shut::forget_environment();
+        // What the process was started with, as the kernel shows it.
+        let all = std::fs::read("/proc/self/environ").unwrap();
+        assert!(all.iter().all(|&b| b == 0), "{} bytes left", all.iter().filter(|&&b| b != 0).count());
+        assert!(std::env::vars_os().next().is_none());
+        return;
+    }
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "nothing_of_the_environment_stays", "--test-threads=1"])
+        .env(SECRET, "s3cret")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
 /// Threads that are there already would stay open, so there may be none.
 #[test]
 fn a_program_with_two_threads_is_not_closed() {
     fn second_thread() -> std::io::Result<()> {
         let (go, wait) = std::sync::mpsc::channel::<()>();
         std::thread::spawn(move || wait.recv());
-        let closed = shut::shut_in();
+        let closed = shut::shut_in(&[]);
         drop(go);
         match closed {
             Err(_) => Ok(()),

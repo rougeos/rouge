@@ -8,10 +8,14 @@
 //! so that connections that say nothing cannot fill the socket.
 //!
 //! The files are opened before the program closes itself and one is locked
-//! after `Open`, when it is known what for; the others are closed then.
+//! after `Open`, when it is known what for. The place taken stays taken until the
+//! process ends: the filter refuses to close or unlock it (src/shut.rs). The
+//! filter is set before the kind of stream is known, so the other places stay
+//! open here too, unlocked.
 
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::io;
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
@@ -50,6 +54,16 @@ impl Shares {
         })
     }
 
+    /// The descriptors of the places for video and sound.
+    pub fn places(&self) -> Vec<RawFd> {
+        self.video.iter().chain(&self.sound).map(AsRawFd::as_raw_fd).collect()
+    }
+
+    /// The descriptor of the place taken.
+    pub fn held(&self) -> Option<RawFd> {
+        self.held.as_ref().map(AsRawFd::as_raw_fd)
+    }
+
     /// Takes a place for this opening. False: the app holds them all.
     pub fn take_opening(&mut self) -> bool {
         self.opening = std::mem::take(&mut self.openings).into_iter().find(|place| place.try_lock().is_ok());
@@ -61,8 +75,6 @@ impl Shares {
     pub fn take(&mut self, is_video: bool) -> bool {
         let places = std::mem::take(if is_video { &mut self.video } else { &mut self.sound });
         self.held = places.into_iter().find(|place| place.try_lock().is_ok());
-        self.video.clear();
-        self.sound.clear();
         if self.held.is_some() {
             self.opening = None;
         }

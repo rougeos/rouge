@@ -14,7 +14,7 @@ use crate::shares::Shares;
 
 /// The whole opening, however many calls, has this long.
 const OPENING: Duration = Duration::from_secs(20);
-/// Calls before an `Open`.
+/// Calls in an opening, `Open` among them.
 const CALLS_MAX: usize = 4;
 /// The decoder's threads, by the page's measurement.
 const VIDEO_THREADS: u32 = 4;

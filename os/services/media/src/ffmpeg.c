@@ -208,4 +208,6 @@ int media_receive(MediaDecoder *d, MediaFrame *out, int *reason) {
 void media_flush(MediaDecoder *d) {
     av_frame_unref(d->frame);
     avcodec_flush_buffers(d->context);
+    // With the decoder's threads at rest: what follows is judged anew.
+    atomic_store(&d->refused, 0);
 }

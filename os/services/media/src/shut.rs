@@ -5,13 +5,16 @@
 //!
 //! What stays open: the descriptors it has (the connection, the journal, its
 //! own shared memory and the files of its caller's share), memory that is not
-//! executable, threads, time and its own end. A call that is not listed fails
+//! executable, threads, time and its own end. The place for video or sound
+//! that it takes cannot be closed or unlocked again: it goes back when the
+//! process ends. A call that is not listed fails
 //! with EPERM (`clone3` with ENOSYS, so that the C library makes its threads by
 //! `clone`, whose flags can be looked at).
 #![allow(unsafe_code)]
 
 use std::io::{Error, Result};
 use std::mem::size_of;
+use std::os::fd::RawFd;
 
 /// The first version of Landlock with all that is forbidden here, signals and
 /// abstract sockets among it (Linux 6.12).
@@ -89,13 +92,10 @@ const CALLS: &[libc::c_long] = &[
     libc::SYS_recvfrom,
     libc::SYS_sendto,
     libc::SYS_sendmsg,
-    libc::SYS_close,
-    libc::SYS_flock,
     libc::SYS_ppoll,
     #[cfg(target_arch = "x86_64")]
     libc::SYS_poll,
     // Memory (what makes it executable is looked at below).
-    libc::SYS_memfd_create,
     libc::SYS_ftruncate,
     libc::SYS_munmap,
     libc::SYS_mremap,
@@ -106,12 +106,14 @@ const CALLS: &[libc::c_long] = &[
     libc::SYS_set_robust_list,
     libc::SYS_rseq,
     libc::SYS_sched_yield,
-    libc::SYS_sched_getaffinity,
     libc::SYS_gettid,
     libc::SYS_getpid,
-    libc::SYS_clock_gettime,
-    libc::SYS_clock_nanosleep,
     libc::SYS_nanosleep,
+    // What the C library asks of the kernel where it cannot tell by itself.
+    libc::SYS_gettimeofday,
+    libc::SYS_getcpu,
+    #[cfg(target_arch = "x86_64")]
+    libc::SYS_time,
     libc::SYS_restart_syscall,
     libc::SYS_getrandom,
     libc::SYS_rt_sigaction,
@@ -126,9 +128,10 @@ const CALLS: &[libc::c_long] = &[
 enum Rule {
     /// None of these bits.
     Without(u32),
-    /// All of these bits.
+    /// Any of these bits.
     With(u32),
     OneOf(Vec<u32>),
+    NoneOf(Vec<u32>),
 }
 
 fn step(code: u32, k: u32, jt: u8, jf: u8) -> libc::sock_filter {
@@ -137,7 +140,7 @@ fn step(code: u32, k: u32, jt: u8, jf: u8) -> libc::sock_filter {
 
 /// The filter of system calls, for every thread of the process (`flags` with
 /// `SECCOMP_FILTER_FLAG_TSYNC`) or the calling one and those it makes.
-fn filter_with(flags: libc::c_ulong) -> Result<()> {
+fn filter_with(flags: libc::c_ulong, keep: &[RawFd]) -> Result<()> {
     use libc::{BPF_ABS, BPF_JEQ, BPF_JMP, BPF_JSET, BPF_K, BPF_LD, BPF_RET, BPF_W};
     let (load, equal, any, answer) = (BPF_LD | BPF_W | BPF_ABS, BPF_JMP | BPF_JEQ | BPF_K, BPF_JMP | BPF_JSET | BPF_K, BPF_RET | BPF_K);
     let allow = step(answer, libc::SECCOMP_RET_ALLOW, 0, 0);
@@ -155,7 +158,19 @@ fn filter_with(flags: libc::c_ulong) -> Result<()> {
     // SAFETY: reads a number of this process.
     let own = unsafe { libc::getpid() } as u32;
     let executable = libc::PROT_EXEC as u32;
-    let looked_at: [(libc::c_long, u32, Rule); 6] = [
+    // The clocks of other processes' running have numbers below zero.
+    let fixed_clock = || Rule::Without(1 << 31);
+    let looked_at: [(libc::c_long, u32, Rule); 13] = [
+        // Not the places of the share: the program that took one holds it.
+        (libc::SYS_close, 0, Rule::NoneOf(keep.iter().map(|&fd| fd as u32).collect())),
+        (libc::SYS_flock, 1, Rule::OneOf(vec![(libc::LOCK_EX | libc::LOCK_NB) as u32])),
+        // Itself, never another process.
+        (libc::SYS_sched_getaffinity, 0, Rule::OneOf(vec![0, own])),
+        (libc::SYS_clock_gettime, 0, fixed_clock()),
+        (libc::SYS_clock_getres, 0, fixed_clock()),
+        (libc::SYS_clock_nanosleep, 0, fixed_clock()),
+        // No huge pages, which are not counted in the unit's memory.
+        (libc::SYS_memfd_create, 1, Rule::Without(libc::MFD_HUGETLB)),
         (libc::SYS_mmap, 2, Rule::Without(executable)),
         (libc::SYS_mprotect, 2, Rule::Without(executable)),
         // A thread of this process, never another process.
@@ -177,6 +192,12 @@ fn filter_with(flags: libc::c_ulong) -> Result<()> {
                     body.extend([step(equal, value, 0, 1), allow]);
                 }
                 body.push(refuse(libc::EPERM));
+            }
+            Rule::NoneOf(values) => {
+                for value in values {
+                    body.extend([step(equal, value, 0, 1), refuse(libc::EPERM)]);
+                }
+                body.push(allow);
             }
         }
         // Past the body, the call's number is still loaded.
@@ -210,7 +231,7 @@ fn filter_with(flags: libc::c_ulong) -> Result<()> {
 
 /// The system calls' half, for the calling thread and those it makes.
 pub fn filter() -> Result<()> {
-    filter_with(0)
+    filter_with(0, &[])
 }
 
 /// Both halves for the calling thread and those it makes: for the tests, which
@@ -220,13 +241,38 @@ pub fn shut_in_this_thread() -> Result<()> {
     filter()
 }
 
-/// Closes the whole program. There must be one thread: Landlock closes only
+/// Overwrites every string the process was started with: the person's manager
+/// gives each unit its whole environment, and none of it is the decoder's to
+/// have. Call it while there is one thread.
+pub fn forget_environment() {
+    extern "C" {
+        static mut environ: *mut *mut libc::c_char;
+    }
+    // SAFETY: the C library's list, ending in null, of zero-terminated strings
+    // that are this process's own; no other thread reads it. The list is left
+    // empty.
+    unsafe {
+        let list = environ;
+        if list.is_null() {
+            return;
+        }
+        let mut at = list;
+        while !(*at).is_null() {
+            std::ptr::write_bytes(*at, 0, libc::strlen(*at));
+            at = at.add(1);
+        }
+        *list = std::ptr::null_mut();
+    }
+}
+
+/// Closes the whole program. `keep`: the places of the caller's share
+/// ([`crate::Shares::places`]), of which the one taken stays taken. There must be one thread: Landlock closes only
 /// the calling one and what it makes after.
-pub fn shut_in() -> Result<()> {
+pub fn shut_in(keep: &[RawFd]) -> Result<()> {
     let threads = std::fs::read_dir("/proc/self/task")?.count();
     if threads != 1 {
         return Err(Error::other(format!("{threads} threads, of which one would be closed")));
     }
     landlock()?;
-    filter_with(libc::SECCOMP_FILTER_FLAG_TSYNC)
+    filter_with(libc::SECCOMP_FILTER_FLAG_TSYNC, keep)
 }

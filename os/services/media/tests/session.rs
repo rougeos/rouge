@@ -119,6 +119,9 @@ fn h264_pictures_are_the_pattern_bit_for_bit() {
     assert_eq!(out.pools.len(), 1);
     let pool = &c.pools[&out.pools[0]];
     assert!(pool.refuses_writers(), "a writable map of the pool was given");
+    // SAFETY: reads the seals of our copy of the descriptor.
+    let seals = unsafe { libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(&pool.file), libc::F_GET_SEALS) };
+    assert_eq!(seals & libc::F_SEAL_EXEC, libc::F_SEAL_EXEC, "the pool could be made a program: {seals:#x}");
     // SAFETY: asks to shrink our copy of the descriptor, which the seals refuse.
     let shrunk = unsafe { libc::ftruncate(std::os::fd::AsRawFd::as_raw_fd(&pool.file), 0) };
     assert_eq!(shrunk, -1, "the pool shrank");
@@ -1002,5 +1005,49 @@ fn an_open_stream_holds_no_place_for_openings() {
     for (c, service) in silent {
         drop(c);
         service.join().expect("no panic");
+    }
+}
+
+#[test]
+fn a_second_drain_behind_packets_is_answered_too() {
+    let (mut c, _service) = opened("h264", &[], 64, 48);
+    let mut bytes = Vec::new();
+    for n in 0..6 {
+        Request::Packet { pts: n, data: pcm::packet(64, 48, n as u32) }.encode(&mut bytes);
+        if n % 3 == 2 {
+            Request::Drain.encode(&mut bytes);
+        }
+    }
+    std::io::Write::write_all(&mut c.socket, &bytes).unwrap();
+    let (mut drained, mut got) = (0, Vec::new());
+    while drained < 2 {
+        match c.next().expect("an answer in time").expect("the service is there") {
+            Reply::Drained => drained += 1,
+            Reply::Picture(p) => {
+                got.push((drained, p.pts));
+                assert!(c.send(&Request::Release { pool: p.pool, slot: p.slot }));
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(got, [(0, 0), (0, 1), (0, 2), (1, 3), (1, 4), (1, 5)]);
+}
+
+/// A seek away from a part that is not decoded here, before the service has
+/// told of it: what follows is judged by itself.
+#[test]
+fn a_flush_forgets_a_refusal_not_yet_told() {
+    for _ in 0..8 {
+        let (mut c, _service) = opened("h264", &[], 64, 48);
+        assert!(c.send(&Request::Packet { pts: 0, data: pcm::packet(4112, 64, 0) }));
+        std::thread::sleep(Duration::from_millis(50));
+        let mut told = settle(&mut c);
+        if told.iter().any(|r| matches!(r, Reply::Unsupported { .. })) {
+            continue;
+        }
+        assert!(c.send(&Request::Flush { number: 1 }));
+        told = until(&mut c, |all| all.contains(&Reply::Flushed { number: 1 }));
+        let out = play(&mut c, &[pcm::packet(64, 48, 1)]);
+        assert_eq!(out.pictures.len(), 1, "{told:?}");
     }
 }

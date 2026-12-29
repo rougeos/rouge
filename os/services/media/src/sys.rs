@@ -22,7 +22,8 @@ impl Memory {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         // SAFETY: a fixed name; the flags are the call's own.
-        let fd = unsafe { libc::memfd_create(c"rouge-media".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING) };
+        let flags = libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING | libc::MFD_NOEXEC_SEAL;
+        let fd = unsafe { libc::memfd_create(c"rouge-media".as_ptr(), flags) };
         if fd < 0 {
             return Err(io::Error::last_os_error());
         }

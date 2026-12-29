@@ -342,8 +342,13 @@ impl Session {
                 self.queue.push_back(Item::Packet { pts, data });
             }
             Request::Drain => {
-                // One waiting is enough: the queue does not grow without bound.
-                if !self.draining && !self.queue.iter().any(|i| matches!(i, Item::Drain)) {
+                // Drains with no packet between them are one: so the queue does
+                // not grow without bound. After packets it is another one.
+                let waits = match self.queue.back() {
+                    Some(last) => matches!(last, Item::Drain),
+                    None => self.draining,
+                };
+                if !waits {
                     self.queue.push_back(Item::Drain);
                 }
             }
