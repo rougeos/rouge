@@ -424,6 +424,7 @@ def t_network_word():
 
         v.login(300)
         part("one")
+        part("faults")
         part("keep")
         v.poweroff()
         start_again()
