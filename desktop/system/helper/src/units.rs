@@ -3,7 +3,8 @@
 //!
 //! What the app is told, one line each time it changes, ten a second at most:
 //! - `runs`: each start of an app that is not over: the app's id, `start` (the manager's own id of
-//!   that start, which no other ever has), and `starting`, `running` or `ending`;
+//!   that start, which no other ever has), and `starting`, `running` or `ending`. A start of a
+//!   Flatpak whose sandbox is not there yet is `starting` too, and has `waits` (`is_not_started`);
 //! - `ends`: each start that ended by itself while this helper ran, until the app's next start:
 //!   by a `fault` (a crash, the memory guard, the watchdog), or `exited` with its `status`. An end
 //!   that somebody asked for is not there: a stop, or a signal that is a program's normal end or
@@ -74,6 +75,8 @@ const ASKED: [i32; 5] = [1, 2, 9, 13, 15];
 type Properties = HashMap<String, OwnedValue>;
 /// A process's control group, by its number (`Outside`).
 type GroupOf = fn(i32) -> Option<String>;
+/// A process's command line, by its number, as `/proc/PID/cmdline` has it.
+type CommandOf = fn(i32) -> Option<Vec<u8>>;
 
 enum Event {
     /// A line of the app's; none once it has closed the input.
@@ -196,7 +199,7 @@ async fn follow(
     let (tx, mut events) = channel(MAX_WAITING);
     let subscribed = Arc::new(OnceCell::new());
     // It wants the list, as after a reload.
-    let mut model = Model { group_of: Some(group_of), ..Model::default() };
+    let mut model = Model { group_of: Some(group_of), command_of: Some(command_of), ..Model::default() };
     model.reloading(false);
     // The number of the list asked for last, who reads it, and how long to wait before the next.
     let (mut asked, mut listing, mut pause) = (0, None::<JoinHandle<()>>, Duration::ZERO);
@@ -523,6 +526,8 @@ struct Run {
     pid: u32,
     /// Of a service: the Flatpak app whose sandbox its main process was seen in.
     sandbox: Option<String>,
+    /// Of a service: what it is for has not been started (`is_not_started`).
+    waits: bool,
 }
 
 struct End {
@@ -560,6 +565,7 @@ struct List {
 #[derive(Default)]
 struct Model {
     group_of: Option<GroupOf>,
+    command_of: Option<CommandOf>,
     units: HashMap<String, Unit>,
     /// In the order they were seen.
     runs: Vec<Run>,
@@ -728,16 +734,20 @@ impl Model {
             let is_asked = state == "ending" && has_job;
             match at {
                 Some(at) => {
+                    let has_come_up = self.runs[at].state == "starting" && state != "starting";
                     self.runs[at].state = state;
                     self.runs[at].is_asked |= is_asked;
                     if since != 0 {
                         self.runs[at].since = since;
                     }
+                    if has_come_up {
+                        self.look_at_processes();
+                    }
                 }
                 None => {
                     self.ends.retain(|end| end.app != app);
-                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid, sandbox: None });
-                    self.find_sandboxes();
+                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid, sandbox: None, waits: false });
+                    self.look_at_processes();
                 }
             }
             return;
@@ -766,15 +776,24 @@ impl Model {
         }
     }
 
-    /// Which starts run a Flatpak's sandbox (T2545). A start's unit is named after the desktop entry,
-    /// and what it runs shows its windows under the sandbox's id, which may be another. `flatpak run`
-    /// moves itself into a scope of its own before it starts the sandbox, and stays the unit's main
-    /// process: so it is there as the scope's unit appears, which is when a run is new.
-    fn find_sandboxes(&mut self) {
+    /// Which starts run a Flatpak's sandbox (T2545), and which of the others have not started it yet
+    /// (T2649). A start's unit is named after the desktop entry, and what it runs shows its windows
+    /// under the sandbox's id, which may be another. `flatpak run` moves itself into a scope of its
+    /// own before it starts the sandbox, and stays the unit's main process: so it is there as the
+    /// scope's unit appears, which is when a run is new. Before that it may wait, for as long as the
+    /// person takes to answer what the app may do, with no signal of the manager's. So it is looked
+    /// at when a run is new and when one comes up, and at no other time.
+    fn look_at_processes(&mut self) {
         let Some(group_of) = self.group_of else { return };
         for run in self.runs.iter_mut().filter(|run| run.sandbox.is_none() && run.path.ends_with("_2eservice")) {
             let pid = self.units.get(&run.path).map_or(0, |unit| unit.pid);
-            run.sandbox = i32::try_from(pid).ok().filter(|pid| *pid > 0).and_then(group_of).and_then(|group| sandbox_of(&group));
+            let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0);
+            run.sandbox = pid.and_then(group_of).and_then(|group| sandbox_of(&group));
+            // A start from here or at sign-in, whose unit is one start's own.
+            let is_instance = unit_of_path(&run.path).is_some_and(|unit| unit.contains('@'));
+            let is_being_run = run.state == "starting" && is_instance;
+            let command = self.command_of.filter(|_| run.sandbox.is_none()).zip(pid).and_then(|(command_of, pid)| command_of(pid));
+            run.waits = command.is_some_and(|command| is_not_started(&command, is_being_run));
         }
     }
 
@@ -785,7 +804,12 @@ impl Model {
     fn value(&self) -> Json {
         // `unit`, `since` and `pid` are for `apps.copies` (packages/system/src/appCopies.ts).
         let runs = self.runs.iter().map(|run| {
-            let mut row = json!({ "id": run.app, "start": run.start, "state": run.state });
+            // The manager calls a unit up whose program waits for the person.
+            let state = if run.waits && run.state == "running" { "starting" } else { run.state };
+            let mut row = json!({ "id": run.app, "start": run.start, "state": state });
+            if run.waits {
+                row["waits"] = true.into();
+            }
             if let Some(unit) = unit_of_path(&run.path) {
                 row["unit"] = unit.into();
             }
@@ -826,6 +850,24 @@ fn how(result: &str, code: i32, status: i32) -> Option<(bool, i32)> {
         // The others (a limit of the manager's own, a program that is not there) end no better.
         _ => Some((false, status)),
     }
+}
+
+/// Whether a main process with this command line has not started its app: `flatpak run` outside a
+/// sandbox's scope, where it asks the person and waits. And, with `is_being_run`, the manager's own
+/// program that goes on to run the unit's: such a unit is not up yet, and is looked at again once
+/// it is.
+fn is_not_started(command: &[u8], is_being_run: bool) -> bool {
+    let mut words = command.split(|byte| *byte == 0);
+    let name = words.next().and_then(|program| program.rsplit(|byte| *byte == b'/').next());
+    match name {
+        Some(b"flatpak") => words.next() == Some(b"run".as_slice()),
+        Some(b"systemd-executor") => is_being_run,
+        _ => false,
+    }
+}
+
+fn command_of(pid: i32) -> Option<Vec<u8>> {
+    std::fs::read(format!("/proc/{pid}/cmdline")).ok()
 }
 
 /// The app of the Flatpak scope that a control group is, by its last name.
@@ -1202,6 +1244,89 @@ mod tests {
         assert_eq!(value["runs"][1].get("sandbox"), None, "a scope has none: its id is the sandbox's");
         m.says(CALC, ("success", 1, 0), ("inactive", "dead", start, 0));
         assert_eq!(m.model.value()["ends"][0]["sandbox"], "org.example.Office");
+    }
+
+    /// What a start's main process is, at each step of a Flatpak's (T2649).
+    const FLATPAK_RUN: &[u8] = b"/usr/bin/flatpak\0run\0--branch=stable\0org.example.Office\0";
+
+    fn main_process(pid: u32) -> Properties {
+        Properties::from([("MainPID".into(), owned(Value::from(pid)))])
+    }
+
+    fn told(m: &Manager, at: usize) -> (&'static str, bool) {
+        let row = &m.model.value()["runs"][at];
+        let state = ["starting", "running", "ending"].into_iter().find(|state| row["state"] == *state).unwrap();
+        (state, row["waits"] == true)
+    }
+
+    #[test]
+    fn a_flatpak_start_is_starting_until_its_sandbox_has_its_scope() {
+        const SCOPE: &str = "app-flatpak-org.example.Photos-7.scope";
+        static HAS_MOVED: AtomicBool = AtomicBool::new(false);
+        let group_of: GroupOf = |_| HAS_MOVED.load(Ordering::Relaxed).then(|| format!("/user.slice/app.slice/{SCOPE}"));
+        let command_of: CommandOf = |pid| (pid == 42).then(|| FLATPAK_RUN.to_vec());
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), command_of: Some(command_of), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        let start = m.starts(PHOTOS);
+        assert_eq!(told(&m, 0), ("starting", true), "up, and it waits for the answer");
+        // A copy of an app that is no Flatpak, meanwhile.
+        const NOTES: &str = "app-org.example.Notes@2.service";
+        m.model.changed(&path(NOTES), place(), SERVICE, &main_process(43));
+        m.says(NOTES, ("success", 0, 0), ("active", "running", 50, 0));
+        assert_eq!((told(&m, 0), told(&m, 1)), (("starting", true), ("running", false)), "still, however much else starts");
+        HAS_MOVED.store(true, Ordering::Relaxed);
+        m.says(SCOPE, ("success", 0, 0), ("active", "running", 100, 0));
+        assert_eq!(told(&m, 0), ("running", false));
+        m.says(PHOTOS, ("success", 1, 0), ("inactive", "dead", start, 0));
+        assert_eq!(m.runs().len(), 2);
+    }
+
+    /// The person said no, or closed the question: `flatpak run` ends with 193 and was never up.
+    #[test]
+    fn a_waiting_start_that_ends_was_never_running() {
+        let command_of: CommandOf = |_| Some(FLATPAK_RUN.to_vec());
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), command_of: Some(command_of), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        let start = m.starts(PHOTOS);
+        m.says(PHOTOS, ("success", 0, 0), ("deactivating", "stop-sigterm", start, 8));
+        assert_eq!(told(&m, 0), ("ending", true), "stopped while it waits, it is still not one that runs");
+        m.says(PHOTOS, ("exit-code", 1, 193), ("failed", "failed", start, 0));
+        assert!(m.runs().is_empty());
+        let start = m.starts(PHOTOS);
+        assert_eq!(told(&m, 0), ("starting", true));
+        m.says(PHOTOS, ("exit-code", 1, 193), ("failed", "failed", start, 0));
+        assert_eq!((m.runs(), m.ends()), (vec![], vec![(hex(start), false, 193)]), "a no is a status, and no fault");
+    }
+
+    #[test]
+    fn what_a_start_waits_in_is_flatpak_run_or_what_has_not_run_it_yet() {
+        assert!(is_not_started(FLATPAK_RUN, false));
+        assert!(is_not_started(b"flatpak\0run\0org.example.Office\0", false));
+        for other in [&b"/usr/bin/flatpak\0update\0"[..], b"/usr/bin/bwrap\0--args\040\0", b"/usr/bin/rouge-files\0run\0", b"/opt/flatpak/app\0run\0", b""] {
+            assert!(!is_not_started(other, true), "{other:?}");
+        }
+        let executor = b"/usr/lib/systemd/systemd-executor\0--deserialize\x003\0";
+        assert!(is_not_started(executor, true));
+        assert!(!is_not_started(executor, false), "nothing would look at it again");
+    }
+
+    #[test]
+    fn a_start_is_not_shown_as_started_while_the_manager_still_runs_its_program() {
+        static RAN: AtomicBool = AtomicBool::new(false);
+        let command_of: CommandOf = |_| Some(if RAN.load(Ordering::Relaxed) { b"/usr/bin/notes\0".to_vec() } else { b"/usr/lib/systemd/systemd-executor\0".to_vec() });
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), command_of: Some(command_of), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        m.says(PHOTOS, ("success", 0, 0), ("activating", "start", 1, 7));
+        assert_eq!(told(&m, 0), ("starting", true));
+        RAN.store(true, Ordering::Relaxed);
+        m.says(PHOTOS, ("success", 0, 0), ("active", "running", 1, 0));
+        assert_eq!(told(&m, 0), ("running", false));
+        // The image's own unit of an app is up when the app says so, and is as before until then.
+        const OWN: &str = "app-com.rougeos.Files.service";
+        RAN.store(false, Ordering::Relaxed);
+        m.model.changed(&path(OWN), place(), SERVICE, &main_process(43));
+        m.says(OWN, ("success", 0, 0), ("activating", "start", 2, 7));
+        assert_eq!(told(&m, 1), ("starting", false));
     }
 
     #[test]

@@ -2,6 +2,7 @@
 // read from the control groups the service manager keeps for them in app.slice, one folder a unit.
 // A unit's name says whose it is; a program outside a sandbox can take any name (D183), so this is
 // for showing, and decides nothing.
+// A unit whose app has not been started, as `apps.runs` tells it (`isWaiting`), is left out.
 //
 // All of it is in a thread of its own (readApps). Reading a unit is 0.03 ms of the kernel's work, but
 // now and then 1 ms and up to 14 (measured, 40 units): the app's own thread would answer nothing
@@ -38,6 +39,24 @@ export interface UnitUse {
 }
 
 const PAUSE_MS = 1000;
+/** How long the first reading waits for the starts to be told. */
+const STARTS_WITHIN_MS = 2000;
+
+/** A start, as `apps.runs` tells it. */
+interface Start {
+  readonly unit?: string;
+  readonly isWaiting?: true;
+}
+
+/** Tells the starts, at once where it has them and at each change; undefined: nothing tells them.
+ *  Returns the way to stop. */
+type WatchStarts = (onStarts: (starts: readonly Start[] | undefined) => void) => () => void;
+
+/** What the thread is told of the starts. */
+interface Told {
+  readonly units: readonly string[];
+  readonly waiting: readonly string[];
+}
 
 /** The person's own app.slice. */
 export function ownSlice(): string {
@@ -46,11 +65,14 @@ export function ownSlice(): string {
 }
 
 /** Calls `onValue` with the apps that run, by id, now and about once a second; `onNoService` where
- *  the session's units cannot be read (a sandbox, a Mac). Until the returned function is called. */
+ *  the session's units cannot be read (a sandbox, a Mac). Until the returned function is called.
+ *  With `watchStarts` a unit that waits is not counted; the first reading is after the first starts
+ *  are told, or 2 s. */
 export function observeRunningApps(
   onValue: (value: readonly RunningApp[]) => void, onNoService: () => void, slice = ownSlice(), pauseMs = PAUSE_MS,
+  watchStarts?: WatchStarts,
 ): () => void {
-  return inAThread(onValue, onNoService, slice, pauseMs, undefined);
+  return inAThread(onValue, onNoService, slice, pauseMs, undefined, watchStarts);
 }
 
 /** The same reading, unit by unit, told after each one whether or not it differs. `proc`: where the
@@ -63,12 +85,13 @@ export function observeUnitUse(
 
 function inAThread<T>(
   onValue: (value: T) => void, onNoService: () => void, slice: string, pauseMs: number, proc: string | undefined,
+  watchStarts?: WatchStarts,
 ): () => void {
   const { Worker } = process.getBuiltinModule("node:worker_threads");
   let isOver = false;
   // Started from the function's text: an app is bundled in one file, with none beside it to name.
   // With none of this process's options, which may load a development server's code.
-  const worker = new Worker(`(${readApps})(require("node:worker_threads").parentPort, ${JSON.stringify(slice)}, ${pauseMs}, ${JSON.stringify(proc ?? null)})`, { eval: true, execArgv: [] });
+  const worker = new Worker(`(${readApps})(require("node:worker_threads").parentPort, ${JSON.stringify(slice)}, ${pauseMs}, ${JSON.stringify(proc ?? null)}, ${watchStarts !== undefined})`, { eval: true, execArgv: [] });
   worker.unref();
   worker.on("message", (value: T | undefined) => {
     if (isOver) return;
@@ -79,8 +102,19 @@ function inAThread<T>(
     process.stderr.write(`kit-system: the running apps are read no more: ${e.message}\n`);
     if (!isOver) onNoService();
   });
+  const tell = (starts: readonly Start[] | undefined) => {
+    if (isOver) return;
+    const units = (some: readonly Start[]) => some.flatMap(({ unit }) => (unit === undefined ? [] : [unit]));
+    const told: Told | null = starts === undefined ? null : { units: units(starts), waiting: units(starts.filter((start) => start.isWaiting)) };
+    worker.postMessage(told);
+  };
+  const stopStarts = watchStarts?.(tell);
+  // A helper that says nothing must not keep the apps from being shown.
+  const startsLate = watchStarts && setTimeout(() => worker.postMessage("late"), STARTS_WITHIN_MS);
   return () => {
     isOver = true;
+    clearTimeout(startsLate);
+    stopStarts?.();
     // Its files are closed with it.
     void worker.terminate();
   };
@@ -94,7 +128,7 @@ function inAThread<T>(
  *  much. A unit's end takes its files with it: one kept open then fails to read, even where a new
  *  unit has its name. So a file that has to be opened again is another life of the unit, and what
  *  the last one counted is no baseline for it. */
-function readApps(port: MessagePort, slice: string, pauseMs: number, proc: string | null): void {
+function readApps(port: MessagePort, slice: string, pauseMs: number, proc: string | null, hasStarts: boolean): void {
   interface Unit {
     cpuFile: number | undefined;
     memoryFile: number | undefined;
@@ -108,6 +142,8 @@ function readApps(port: MessagePort, slice: string, pauseMs: number, proc: strin
   const buffer = Buffer.alloc(16 * 1024);
   const known = new Map<string, Unit>();
   let last: string | undefined;
+  /** The units of the starts that are told, and those of them that wait; null where none are. */
+  let told: { readonly units: ReadonlySet<string>; readonly waiting: ReadonlySet<string> } | null = null;
 
   /** The app a unit belongs to, or undefined for a unit that is no app's, by the system helper's rule
    *  (desktop/system/helper/src/units.rs): `app-ID.service`, `app-ID@ANY.service` or `app-ID-ANY.scope`,
@@ -258,8 +294,12 @@ function readApps(port: MessagePort, slice: string, pauseMs: number, proc: strin
     }
     const apps = new Map<string, RunningApp>();
     for (const [unit, id] of units) {
+      const isNew = !known.has(unit);
       const use = readUnit(unit);
       if (use === undefined) continue;
+      // One that waits is read all the same, to have a baseline once it runs. One that came since the
+      // starts were last told may be one that waits: it is counted from the next reading.
+      if (told !== null && (told.waiting.has(unit) || (isNew && !told.units.has(unit)))) continue;
       if (proc !== null) {
         apps.set(unit, unitUse(unit, id, use));
         continue;
@@ -277,5 +317,16 @@ function readApps(port: MessagePort, slice: string, pauseMs: number, proc: strin
     last = now;
     setTimeout(read, pauseMs);
   };
-  read();
+  if (!hasStarts) {
+    read();
+    return;
+  }
+  let isReading = false;
+  port.on("message", (value: Told | null | "late") => {
+    if (value !== "late") told = value && { units: new Set(value.units), waiting: new Set(value.waiting) };
+    if (!isReading) {
+      isReading = true;
+      read();
+    }
+  });
 }

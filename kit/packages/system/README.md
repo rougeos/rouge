@@ -361,6 +361,8 @@ second and only while it is watched. It changes nothing, and names no process an
 - **An app that ends is gone at the next reading;** started again, it is counted from nothing.
 - **An id may have no desktop entry:** a program that was removed as it ran, or that no entry names.
   Names and icons are not here.
+- **An app that has not started is not here** (T2649): while the desktop still asks the person what it may
+  do, only Flatpak's own program runs. That launch adds nothing, also beside another copy of the app.
 - **For showing only.** A program outside a sandbox can take any app's name (D183): decide nothing by it.
 - What an app runs outside a unit of its own (the desktop's parts, a service) is not listed.
 - `noService` where the session's units cannot be read: in a sandbox, and on a Mac.
@@ -411,7 +413,7 @@ says of an app that it quit unexpectedly or could not open.
 | --- | --- |
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of this start, which no other ever has |
-| `state` (in `runs`) | `starting`, `running` or `ending` |
+| `state` (in `runs`) | `starting`, `running` or `ending`. A Flatpak's start stays `starting` until its sandbox is there, however long the person takes to answer what it may do |
 | `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
 | `sandbox` (in both) | of a start from a desktop entry: the Flatpak app whose sandbox it runs, whose windows are told under that id |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
@@ -493,6 +495,7 @@ launch. To read only: nothing is written to it.
   makes. They are one only where the first one's process is in the second or started what is in it, never
   by their names or times. Flatpak's portal starts sandboxes for running apps and for themselves, and
   whose those are cannot be told.
+- **A launch whose app has not started is no copy** (T2649), as above for `apps.running`.
 - **Where any copy of an app has `isLaunchUnsure`, show the app's total** (`apps.running`) and count no
   copies.
 - **What is not known is `undefined`,** never 0 and never a share of the total. A new copy has no

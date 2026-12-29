@@ -57,6 +57,9 @@ test("how each start of an app goes and ended, read as the helper writes it, and
   assert.deepEqual(apps.runs.read({ runs: [null, 3, { id: "a", start: "b", state: "sideways" }, { id: 3, start: "b", state: "running" }], ends: [null, { id: "a", start: "b" }] }, 0),
     { runs: [], ends: [] });
   assert.deepEqual(apps.runs.read(null, 0), { runs: [], ends: [] });
+  // The helper's `waits` is for `apps.copies` and `apps.running`.
+  const waiting = { id: "org.example.Photos", start: "a4", state: "starting" };
+  assert.deepEqual(apps.runs.read({ runs: [{ ...waiting, waits: true }], ends: [] }, 0).runs, [{ ...waiting, isSandboxed: false, isWaiting: true }]);
   assert.deepEqual(apps.runs.write("a1"), { end: "a1" });
 });
 
