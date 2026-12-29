@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T13:54Z
+updated: 2026-12-29T14:45Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -125,3 +125,4 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
 - 2026-12-29T13:54Z Read and in the twenty-eighth joint branch, off in every image as before: 29 test programs do the same through the translator as without it. A program that starts with certain signals held back runs now.
   - Left: old kinds of message queues, one graphics request of virtual machines, and a trial inside an app's sandbox on an image.
 - 2026-12-29T13:54Z started
+- 2026-12-29T14:45Z Translator: review points on queues, semaphores, shared memory, a graphics request, waiting for files and six smaller ones repaired on base/translate-queues, each seen failing first; still off in every image.

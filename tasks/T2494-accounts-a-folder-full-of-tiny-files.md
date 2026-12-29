@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T14:16Z
+updated: 2026-12-29T14:53Z
 parent: T2479
 ---
 
@@ -39,3 +39,4 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
   - One case is still silent: two people signed in, the disk given out whole, and nobody over their share. An agent repairs that now.
 - 2026-12-29T14:16Z started
 - 2026-12-29T14:16Z A folder that can take no new file now gets room from the other folders where the disk has none, and where none can be had its own figures say that nothing is left. Unit tests seen red without it; real file system tests running.
+- 2026-12-29T14:53Z Main's run of image 25 showed a related case, on the outer disk and not in the folder: a task of its own now.

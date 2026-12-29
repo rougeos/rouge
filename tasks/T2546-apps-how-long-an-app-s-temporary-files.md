@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T08:16Z
+updated: 2026-12-29T14:46Z
 priority: high
 ---
 
@@ -85,3 +85,4 @@ Lean: 1
 - 2026-12-29T07:53Z The daily cleaning leaves a running app's temporary folder alone (committed, not pushed). Next: merge with the permission branch, one Flatpak build, trials.
 - 2026-12-29T08:16Z Merged with the permission branch; Flatpak built with both patches. Cleaning trial: a running app keeps its socket and files, a closed one loses them; /tmp and permission trials pass in a container. Not run on an image.
 - 2026-12-29T08:16Z The daily cleaning leaves the folder of a running app alone. Built and read, for image 26; its new image tests have not run yet.
+- 2026-12-29T14:46Z Seen on image 27: a cover picture that an app names in its /tmp is not shown by the menu bar until the desktop's next version, which looks for it at the new place. The other folders work.
