@@ -27,7 +27,7 @@ await build({
       export { FilesWindows } from "./src/windowState.ts";
       export { FolderCache } from "./src/folderCache.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
-      export { Open } from "./src/commands.ts";
+      export { Open, Rename } from "./src/commands.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { CommandWindow, SelectAll } from "@rouge-kit/commands";
       export { drawnIcons, EmptyState, Icon, List } from "@rouge-kit/components";
@@ -46,7 +46,7 @@ await build({
 });
 const {
   Files, FilesToolbar, FilesWindowContext, FilesWindows, FolderCache, FolderCacheContext,
-  Open, LiveDb, CommandWindow, SelectAll, drawnIcons, EmptyState, Icon, List, Image, native,
+  Open, Rename, LiveDb, CommandWindow, SelectAll, drawnIcons, EmptyState, Icon, List, Image, native,
 } = await import(pathToFileURL(bundle).href);
 
 async function mount(t, cache, initial) {
@@ -224,7 +224,7 @@ test("Rename holds the active column until the edited item disappears", async t 
   const prepareRename = t.mock.fn(async () => assert.fail);
   cache.edits = { prepareRename };
   const ui = await mount(t, cache, { path: "Work", selected: ["Work"] });
-  await act(() => ui.toolbar().actions.onRename());
+  await ui.command(Rename);
   assert.equal(ui.column(0).edit, undefined);
   assert.equal(ui.column(1).edit.item, "Work");
   assert.equal(ui.column(2).edit, undefined);

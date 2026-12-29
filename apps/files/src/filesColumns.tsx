@@ -43,6 +43,7 @@ export interface FilesColumnsProps {
   readonly onSelect: (keys: string[]) => void;
   readonly onOpen: (name: string) => void;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
+  readonly onRenameSelection: (() => void) | undefined;
   readonly onVisit: NavigationController["go"];
 }
 
@@ -101,7 +102,7 @@ const Name = tiwi.text`
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, byName, selected, entry, sort, edit, isBusy, emptyContent,
-    activePaneRef, testID, onSelect, onOpen, onRename, onVisit,
+    activePaneRef, testID, onSelect, onOpen, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
   const strip = useRef<HostNode>(null);
@@ -207,7 +208,12 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
               }}
             >
               {place === path ? (
-                <FilesMenu byName={byName} testID={`${testID}-${index}-context`} onRename={onRename}>
+                <FilesMenu
+                  byName={byName}
+                  testID={`${testID}-${index}-context`}
+                  onRename={onRename}
+                  onRenameSelection={onRenameSelection}
+                >
                   <FilesColumn
                     contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
                     title={title}
