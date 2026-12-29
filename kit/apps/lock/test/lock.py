@@ -11,6 +11,8 @@ this program; this one holds the program:
 - a key for the volume is followed by its pill, black, at the top of the main display, which goes by itself
   and is not in the picture as somebody sees it again (T2219);
 - the bar has the battery's sign and the network's, and never the network's name (T2219);
+- the bar has the orange sign while a program records, with no word of which, and a gray one while that
+  is not known (T110);
 - a press on the network's sign, and no sooner, lists those near by that the computer has saved, and no other;
   one that is chosen is the desktop's program's to join, and that it was not is said without its name;
 - by the keys alone, Tab goes to its menu, which starts Sleep, Restart and Shut Down through the desktop's
@@ -47,6 +49,7 @@ from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
+from uses import FakeUses  # noqa: E402
 
 BUILT = os.path.join(APP, "dist", "app.mjs")
 BUNDLE = os.path.join(APP, "dist", "check.mjs")  # a copy, which gets an error planted in it
@@ -212,6 +215,7 @@ def run(work, built):
     with open(os.path.join(credentials, "permit"), "w") as f:
         f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 60) * 1e6)}\n")
     accounts = Accounts(os.path.join(work, "accounts"))
+    uses = FakeUses(work)
     networks = Networks(os.path.join(work, "networks"))
     env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", CREDENTIALS_DIRECTORY=credentials,
                ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), ROUGE_SHORTCUT_KEY_FOLDER=keyboard, KIT_LANG="en")
@@ -807,6 +811,23 @@ def run(work, built):
             back = wait_for(is_seen, SOON)
             check(f"lock.an-error-in-{how}-ends-it", len(places) == 1 and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
 
+        # The microphone's sign (T110): orange while a program records, whichever it is; as it was for a
+        # moment when the service stops answering, then gray; and gone when nothing records.
+        # (Last: it waits long, and what is typed in the field is not kept for that long.)
+        without = bar()
+        is_orange = lambda b: sum(near(p, (249, 115, 22), 40) for p in b) > 30
+        uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
+        recording = comes(is_orange, "recording")
+        uses.tell(None)
+        time.sleep(2)
+        held = comes(is_orange)
+        gray = bool(wait_for(lambda: is_composed() and not is_orange(bar()) and bar() != without, 10, 0.2))
+        picture("recording-not-known")
+        uses.tell([])
+        over = bool(wait_for(lambda: is_composed() and bar() == without, 40, 0.5))
+        check("lock.the-microphones-sign-is-in-the-bar", recording and held and gray and over,
+              {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over})
+
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()
         check("lock.no-password-in-the-log", not re.search("|".join((PASSWORD, PASSWORD[:6], PASSWORD[:3])), said), {"lines": said.count("\n")})
@@ -817,6 +838,7 @@ def run(work, built):
         except subprocess.TimeoutExpired:
             comp.kill()
         log.close()
+        uses.stop()
         upower.close()
 
 
