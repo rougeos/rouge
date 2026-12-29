@@ -7,7 +7,9 @@
 //! - `{"icon":"/a","says":{"Title":"A","IconPixmap":{"pictures":[[32,32,[255,1,2,3]]]}}}`: an icon there,
 //!   and its properties. A text, a number (`i`) or yes and no is itself; a picture is its width, its
 //!   height, one pixel (alpha first) and, if another number of bytes is to be sent, that; `{"bytes":N}`
-//!   is one array of N bytes. `"says":null` takes the icon away.
+//!   is one array of N bytes, and `{"path":"/menu"}` where an object is. `"says":null` takes the icon away.
+//! - `{"menuAt":"/menu","menu":[…]}`: a menu there, on every connection it has; the rest of the line is what
+//!   kit-system-fake-menus takes, which prints each call that comes for it.
 //! - `{"connect":2}`: opens so many connections more, and prints `is` for each. `"from":N` in the others
 //!   is the connection that does it, 0 the first.
 //! - `{"register":"/a"}`: to the watcher, with that text; `"times":N` as often, one after the other.
@@ -35,10 +37,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_lite::StreamExt;
+use kit_system_fake_menus::Menu;
 use serde_json::{Map, Value as Json, json};
 use tokio::sync::Notify;
 use zbus::message::{Message, Type};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 use zbus::{Connection, MessageStream};
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
@@ -49,6 +52,7 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 #[derive(Default)]
 struct State {
     icons: HashMap<String, Map<String, Json>>,
+    menus: HashMap<String, Menu>,
     is_held: bool,
     is_late: bool,
     slow: u64,
@@ -74,6 +78,9 @@ fn value(of: &Json) -> Value<'static> {
         };
         return Value::from(pictures.iter().map(picture).collect::<Vec<_>>());
     }
+    if let Some(path) = of["path"].as_str() {
+        return Value::from(ObjectPath::try_from(path.to_string()).unwrap());
+    }
     match of {
         Json::Bool(is) => Value::from(*is),
         Json::Number(n) => Value::from(n.as_i64().unwrap() as i32),
@@ -91,6 +98,13 @@ async fn answer(conn: Connection, state: Shared) {
         }
         let header = message.header();
         let path = header.path().map(ToString::to_string).unwrap_or_default();
+        let menu = state.lock().unwrap().menus.get(&path).cloned();
+        if let Some(menu) = menu {
+            // (Beside the reads: one that is slow holds up no other call.)
+            let (conn, call) = (conn.clone(), message.clone());
+            tokio::spawn(async move { menu.answer(&conn, &call).await.expect("a call as the menus have them") });
+            continue;
+        }
         let name = message.body().deserialize::<(String, String)>().map(|(_, name)| name).unwrap_or_default();
         let (found, error) = {
             let state = state.lock().unwrap();
@@ -183,6 +197,10 @@ impl App {
         }
         let from = line["from"].as_u64().unwrap_or(0) as usize;
         let conn = self.connections[from].clone();
+        if let Some(path) = line["menuAt"].as_str() {
+            let menu = self.state.lock().unwrap().menus.entry(path.into()).or_default().clone();
+            return menu.take(line, &conn, path).await;
+        }
         let times = line["times"].as_u64().unwrap_or(1);
         if let Some(is) = line["hold"].as_bool() {
             self.state.lock().unwrap().is_held = is;
