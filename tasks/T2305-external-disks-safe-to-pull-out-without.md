@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T10:03Z
+updated: 2026-12-29T11:44Z
 parent: T2034
 ---
 
@@ -216,3 +216,6 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-29T06:43Z The check of external disks passes on the twenty-fourth image, with two people at one disk (G29, run 52449855772). It lands with that image.
 - 2026-12-29T08:23Z The full run of the twenty-fourth image passes in its disk checks. It lands with that image, after a short run of two repaired tests.
 - 2026-12-29T10:03Z In the twenty-fourth image, on main. Left: other file systems as rows of the image's tests, what it costs in speed, and the dialog that names the app, which needs the desktop of the twenty-fifth.
+- 2026-12-29T11:43Z An agent now writes the rows for the other file systems and measures what the rule costs in speed. The dialog that names the app is looked at by hand on image 25 or later.
+- 2026-12-29T11:44Z started
+- 2026-12-29T11:44Z Rows for a drive that comes to rest and is pulled out, on more file systems, and the measurement of its cost, are being written

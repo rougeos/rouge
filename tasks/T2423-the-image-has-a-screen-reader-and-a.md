@@ -5,7 +5,7 @@ status: in-progress
 owner: t2423-reader
 area: os
 created: 2026-12-28
-updated: 2026-12-29T11:38Z
+updated: 2026-12-29T11:44Z
 parent: T1733
 ---
 
@@ -80,3 +80,5 @@ Lean: 1
   - The base's first two pieces start now: the voice, and the reader itself with its service. Both are built and measured first, and go into a test image together.
   - The desktop's part is T2603 (the keys, and the screens that speak for themselves) and T2604 (its page in Settings). Its audit is T2602, the one of the apps T1105.
 - 2026-12-29T11:38Z started
+- 2026-12-29T11:43Z The reader's half: the newer accessibility library is needed (the client for the compositor's keyboard interface is in it). Elements and a user unit are written; building.
+- 2026-12-29T11:44Z Voice: elements written for eSpeak NG 1.52.0, dotconf 1.4.1 and speech-dispatcher 0.12.1 (newest stable); building for aarch64.
