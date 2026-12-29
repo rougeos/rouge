@@ -146,6 +146,8 @@ depends:
 - rouge/system-programs.bst
 # The account service (spec 26).
 - rouge/accounts.bst
+# The "is it really you?" actions that apps may ask about (T2530).
+- rouge/auth-actions.bst
 
 (?):
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with

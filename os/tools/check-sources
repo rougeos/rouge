@@ -70,6 +70,11 @@ CHECKS = [
     check("self-test of os/tools/build-again", PY + ["os/tools/build-again", "self-test"]),
     # The desktop entries' check's refused kinds (T576).
     check("self-test of os/tools/desktop-entries-check", PY + ["os/tools/desktop-entries-check", "self-test"]),
+    # The "is it really you?" actions: each fault planted, and the
+    # repository's list (T2530).
+    check("the actions that ask whether it is you",
+          PY + ["os/tools/auth-actions-lint", "self-test"],
+          PY + ["os/tools/auth-actions-lint", "list", "os/files/auth-actions/auth-actions.list"]),
     # The kinds no app opens by a click (T576).
     check("self-test of os/tools/not-opened-kinds", PY + ["os/tools/not-opened-kinds", "self-test"]),
     # The Flatpak ceiling's lint (T277).
