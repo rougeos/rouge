@@ -18,7 +18,8 @@
 //!   drag W H RRGGBB DX DY [held]    a drag from the window with a new picture as its icon, on the
 //!                                   last press heard
 //!   icon W H RRGGBB DX DY [held]    that picture's next one
-//!   finish                          every held picture is filled and its fence signaled
+//!   finish [N]                      the first N held pictures, or all, are filled and their fences
+//!                                   signaled
 //!   keep                            a process of 5 seconds is left holding the node, so that the
 //!                                   fences stay unsignaled when this client is killed
 //!   acks off|on, ack                whether a configure is acknowledged as it comes; the last one
