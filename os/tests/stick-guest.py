@@ -364,6 +364,32 @@ def cannot_come():
     able_to_come()
 
 
+def diag_procs():
+    out = []
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/status") as f:
+                st = dict(l.split(":", 1) for l in f.read().splitlines() if ":" in l)
+            if st["Name"].strip() not in ("bootc", "skopeo", "unshare", "sync", "umount"):
+                continue
+            tasks = []
+            for tid in os.listdir(f"/proc/{pid}/task"):
+                with open(f"/proc/{pid}/task/{tid}/stat") as f:
+                    state_ = f.read().rsplit(")", 1)[1].split()[0]
+                try:
+                    with open(f"/proc/{pid}/task/{tid}/stack") as f:
+                        stack = [l.split()[1].split("+")[0] for l in f.read().splitlines()[:7]]
+                except OSError as e:
+                    stack = str(e)
+                tasks.append((tid, state_, stack))
+            out.append((pid, st["Name"].strip(), st["State"].strip(), st["PPid"].strip(), st["Threads"].strip(), tasks[:12]))
+        except (OSError, KeyError):
+            pass
+    return out
+
+
 def main():
     screen()
     cannot_come()
@@ -486,6 +512,16 @@ def main():
     say("killed: nothing left", held and not left and not mounts,
         f"mounted before: {len(held)}; after, processes: {left!r}, mounts: {mounts}")
     say("killed: unfinished disk", "rouge-incomplete" in labels(target), f"partitions: {labels(target)}")
+    print(f"{ID} diag-a ok: {diag_procs()}", flush=True)
+    got, why = call("Plan", disk=disk)
+    print(f"{ID} diag-plan ok: {why or 'plan taken'}", flush=True)
+    t0 = time.monotonic()
+    while diag_procs() and time.monotonic() - t0 < 300:
+        time.sleep(1)
+    print(f"{ID} diag-b ok: gone {time.monotonic() - t0:.0f} s later: {diag_procs()}", flush=True)
+    print(f"{ID} diag-j ok: " + sh("journalctl", "-b", "-u", "rouge-installer", "-o", "short-monotonic", "--no-pager").stdout[-3000:].replace(chr(10), " | "), flush=True)
+    got, why = call("Plan", disk=disk)
+    print(f"{ID} diag-plan2 ok: {why or 'plan taken'}", flush=True)
     on_terminal("cannot come: how it ended is said", "the chosen disk is not installed")
     able_to_come()
 
