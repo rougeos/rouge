@@ -16,6 +16,7 @@ import json
 import os
 import pwd
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -25,6 +26,9 @@ SPEECH = "speech-dispatcher.service"
 UNITS = (READER, "speech-dispatcher.socket", SPEECH)
 DROPIN = "/run/systemd/user/speech-dispatcher.service.d/g48-log.conf"
 APP = "g48-window"
+DECOY = "g48-orca"
+# What a program of the person could put into the manager's environment, which the reader must not take.
+ELSEWHERE = ("SPEECHD_ADDRESS",)
 
 
 def window(fifo, fake_focus):
@@ -79,7 +83,7 @@ FAKE = ["--fake-focus"] if "--fake-focus" in sys.argv else []
 RUN = f"/run/user/{me.pw_uid}"
 AS = ["setpriv", f"--reuid={me.pw_uid}", f"--regid={me.pw_gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/bin",
       f"HOME={me.pw_dir}", f"XDG_RUNTIME_DIR={RUN}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={RUN}/bus"]
-LOG = f"{RUN}/speech-dispatcher/log/speech-dispatcher.log"
+LOG = f"{RUN}/speech-dispatcher/speech-dispatcher.log"
 FIFO = f"{RUN}/g48-orders"
 GIVEN = "Command sent to output module: |<speak>"
 checks, seen = {}, {}
@@ -152,6 +156,15 @@ def running(program):
     return found
 
 
+def ask(command):
+    """The speech server's answer to one command of a client of its own."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(30)
+        s.connect(f"{RUN}/speech-dispatcher/speechd.sock")
+        s.sendall(command.encode() + b"\r\n")
+        return s.recv(4096).decode(errors="replace").strip()
+
+
 def memory():
     return {unit: shown(unit, "MemoryCurrent") for unit in (READER, SPEECH)}
 
@@ -161,7 +174,7 @@ def put_dropin():
         line = next(l.strip() for l in f if l.startswith("ExecStart="))
     os.makedirs(os.path.dirname(DROPIN), exist_ok=True)
     with open(DROPIN, "w") as f:
-        f.write(f"[Service]\nExecStart=\n{line} -l 5\n")
+        f.write(f"[Service]\nExecStart=\n{line} -l 5 -L %t/speech-dispatcher\n")
     ctl("daemon-reload")
 
 
@@ -172,11 +185,16 @@ def main():
     new = [d for d in state if not os.path.exists(d)]
     put_dropin()
     try:
+        # Another program that calls itself "orca" does not keep the reader from starting.
+        own("systemd-run", "--user", "--quiet", "--collect", f"--unit={DECOY}", "--", "python3", "-I", "-c",
+            "import ctypes, time; ctypes.CDLL(None).prctl(15, b'orca'); time.sleep(600)")
+        ctl("set-environment", "SPEECHD_ADDRESS=unix_socket:/nonexistent")
         t = time.monotonic()
         rc, out = own("systemctl", "--user", "start", READER)
         seen["ready_s"] = round(time.monotonic() - t, 2)
         checks["the reader starts by its unit"] = rc == 0 and ctl("is-active", READER) == "active"
         seen["start"] = out
+        ctl("unset-environment", *ELSEWHERE)
         pid = shown(READER, "MainPID")
         with contextlib.suppress(OSError):
             with open(f"/proc/{pid}/cmdline", "rb") as f:
@@ -188,6 +206,18 @@ def main():
             "/usr/bin/orca" in seen.get("main process", []) and f"/session.slice/{READER}" in seen["control group"]
             and all(f.startswith("/usr/") for f in files))
         seen["unit files"] = files
+        # What the reader says for a key pressed cannot be heard here (no key is pressed): what it is set to is read,
+        # by its own code, with its unit's settings folder.
+        rc, out = own("env", *shown(READER, "Environment").split(), "python3", "-I", "-c",
+                      "from orca import typing_echo_presenter as t; p = t.get_presenter(); "
+                      "print(p.get_key_echo_enabled(), p.get_modifier_keys_enabled(), p.get_action_keys_enabled(), "
+                      "p.get_alphabetic_keys_enabled())")
+        seen["key echo"] = out.splitlines()[-1:]
+        checks["by default it echoes letters, and no modifier or action key"] = (
+            rc == 0 and seen["key echo"] == ["True False False True"])
+        with contextlib.suppress(OSError):
+            checks["the reader has a network of its own, with no machine's card in it"] = (
+                os.readlink(f"/proc/{pid}/ns/net") != os.readlink("/proc/1/ns/net"))
         os.mkfifo(FIFO)
         os.chown(FIFO, me.pw_uid, me.pw_gid)
         own("systemd-run", "--user", "--quiet", "--collect", f"--unit={APP}", "--setenv=GDK_BACKEND=wayland", "--",
@@ -203,7 +233,6 @@ def main():
         order("toggle")
         checks["a change of its state is spoken"] = hear(r"(?<!not )\bchecked\b", n)
         seen["memory"] = memory()
-
         old = shown(SPEECH, "MainPID")
         ctl("kill", "--signal=KILL", SPEECH)
         end = time.monotonic() + 10
@@ -240,9 +269,16 @@ def main():
             ended and rc == 0 and shown(READER, "MainPID") not in (pid, "0")
             and hear("Screen reader on|Keep a copy|Save the letter", n, ("first", "check"), 40))
         seen["memory after"] = memory()
+        # The server as the image has it, without the test's log (with which it has no place for another).
+        os.unlink(DROPIN)
+        ctl("daemon-reload")
+        ctl("stop", SPEECH)
+        seen["debug"] = ask("SET self DEBUG ON")
+        checks["no client turns on a log of all that is spoken"] = seen["debug"].startswith(("3", "4", "5"))
     finally:
         seen["last said"] = said()[-8:]
-        ctl("stop", APP, *UNITS)
+        ctl("unset-environment", *ELSEWHERE)
+        ctl("stop", APP, DECOY, *UNITS)
         ctl("reset-failed")
         for path in (DROPIN, LOG):
             with contextlib.suppress(OSError):

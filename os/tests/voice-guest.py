@@ -167,10 +167,11 @@ def main():
             ended += client.ended()
     seen["short lines ended"] = ended
     checks["twelve short lines in a row are each spoken to the end"] = ended == 12
-    # Sound alone counts: a busy machine puts silences into a recording.
-    english = [said[x]["voiced"] for x in ("en", "en, again")]
+    # Sound alone counts: a busy machine puts silences into a recording, and only loses sound by it, so English is
+    # the fuller of its two readings.
+    english = max(said[x]["voiced"] for x in ("en", "en, again"))
     checks["German and Korean have their own words for the digits, not the English ones"] = all(
-        abs(said[x]["voiced"] - e) > 0.1 for x in ("de", "ko") for e in english)
+        abs(said[x]["voiced"] - english) > 0.1 for x in ("de", "ko"))
     pid = own("systemctl", "--user", "show", "--property=MainPID", "--value", UNITS[1])[1]
     seen["server"] = {"pid": pid}
     with open(f"/proc/{pid}/cgroup") as f:

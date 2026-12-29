@@ -1,10 +1,12 @@
 The patches in this folder are not under the repository's MIT licence.
 
-They change speech-dispatcher (https://github.com/brailcom/speechd, version 0.12.1), in
+They change speech-dispatcher (https://github.com/brailcom/speechd, version 0.12.1): in
 src/audio/pulse.c, which is under the GNU Lesser General Public License, version 2.1 or, at your
-option, any later version. Our changes are under the same licence. Its text is in COPYING, as
-speech-dispatcher ships it.
+option, any later version (COPYING), and in src/server/parse.c, which is under the GNU General
+Public License, version 2 or, at your option, any later version (COPYING.GPL-2). Each change is
+under the licence of its file; the texts are as speech-dispatcher ships them.
 
 What each patch changes, and why, is written at its head. In short:
 
   0001  the PulseAudio output ends an utterance with the server's drain, so that it always ends
+  0002  no client turns on the log of everything that is spoken (SET ... DEBUG ON)
