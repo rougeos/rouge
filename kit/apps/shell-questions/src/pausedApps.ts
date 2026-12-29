@@ -35,11 +35,45 @@ export interface MemoryQuestionView {
   readonly stage: MemoryStage;
 }
 
+/** What was told since the question came up. */
+export interface MemoryTold {
+  readonly paused: PausedMemory | undefined;
+  /** Something that was told to end is gone. */
+  readonly hasEnded: boolean;
+  /** The last order was not taken. */
+  readonly isFailed: boolean;
+}
+
+//
+// Constants.
+//
+
+export const NOTHING_TOLD: MemoryTold = { paused: undefined, hasEnded: false, isFailed: false };
+
 //
 // Functions.
 //
 
-/** The question for what is paused now. `hasEnded`: something was told to end since it came up. */
+/** What is known once the feed tells of `paused`. An app can be ending for a while and then not end: the
+ *  order was refused late, which is told before the list says that the app is no longer ending. */
+export function memoryTold(told: MemoryTold, paused: PausedMemory | undefined): MemoryTold {
+  if (!paused) {
+    return NOTHING_TOLD;
+  }
+  const before = told.paused?.units ?? [];
+  const isEndingIn = (units: readonly PausedUnit[], id: string) => units.some(unit => unit.id === id && unit.isEnding);
+  const isGone = before.some(({ id, isEnding }) => isEnding && !paused.units.some(unit => unit.id === id));
+  const isNewOrder = paused.units.some(({ id, isEnding }) => isEnding && !isEndingIn(before, id));
+  return { paused, hasEnded: told.hasEnded || isGone, isFailed: told.isFailed && !isNewOrder && isSameList(told.paused, paused) };
+}
+
+/** Whether nothing went, came or changed but what is ending, and the number that each press counts up. */
+function isSameList(one: PausedMemory | undefined, other: PausedMemory): boolean {
+  const list = (paused: PausedMemory | undefined) => JSON.stringify({ ...paused, number: undefined, units: paused?.units.map(unit => ({ ...unit, isEnding: undefined })) });
+  return list(one) === list(other);
+}
+
+/** The question for what is paused now. `hasEnded`: something that was told to end is gone. */
 export function memoryQuestionView(paused: PausedMemory, hasEnded: boolean, installed: AppNames | undefined): MemoryQuestionView {
   const groups = new Map<string, PausedUnit[]>();
   for (const unit of paused.units) {
