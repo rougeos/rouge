@@ -64,7 +64,7 @@ The sign-in screen's compositor speaks to the account service on a socket of its
 
 What a person sees there first is the compositor's plain cover, with the chosen person's sign-in name and the field: it needs no other program, and all of a sign-in works on it. Over it comes the approved look (T2398), drawn by the program of the locked screen where the image has it. That program is the only piece of the shell that the compositor starts there. It runs as the screen's user under the unit's limits, is told the people, who is chosen and how much is typed, never what, and is gone with the screen at the sign-in.
 
-After a wrong password the answer can have `password_set` ([26](26-account-service.md), section 18.5): how the password that counts now was set, for somebody who still types the one before. It is there only while that password counts, and only where it was not set with the one before.
+After a wrong password the answer can have `password_set` ([26](26-account-service.md), section 18.5): how the password that counts now was set, for somebody who still types the one before. It is there only while that password counts, and only where it was not set with the one before. The lock's answer has it too.
 
 - `what` is `password_by_administrator`, `password_by_recovery_key` or `password_by_repair`. For a word that is not known here, the screen says that a new password was set.
 - `time` is in seconds since 1970. The screen shows the date.
@@ -161,7 +161,8 @@ An app that is not ours cannot take a line that says it has something unsaved, a
 
 The order with the base's call:
 
-- **`com.rougeos.Leave.Prepare(what: "signOut" | "restart" | "shutDown")`**, on a connection that stays open. It looks at all that the call looks at and does nothing: `ready`, or `Held`, `AdministratorNeeded`, `NotAllowed`, `Failed` (`unknown`, `refused`). Later, when the service asks for the administrator's password itself, a reply `asking` with `continues` comes first, then `ready`. A state we do not know means wait.
+- **`com.rougeos.Leave.Prepare(what: "signOut" | "restart" | "shutDown")`**, on a connection that stays open. It looks at all that the call looks at and does nothing: `ready`, or `Held`, `AdministratorNeeded`, `NotAllowed`, `Failed` (`unknown`, `refused`). A state we do not know means wait. The words are in [com.rougeos.Leave.varlink](../os/services/leave/com.rougeos.Leave.varlink).
+- **For a restart or a shutdown with others signed in** the service has an administrator asked right there, before anything closes: a reply `asking` with `continues` comes first, then `ready` or any error, within 11 minutes. New among the errors are `Declined` (at `declined` the person said no themselves, and nothing is said) and `Failed` with `busy`. `AdministratorNeeded` stays for where nobody can be asked. The yes is for that connection, that call and the people who were signed in at the question. Somebody who signs in after it makes the call `AdministratorNeeded` again.
 - **Every refusal of `Prepare` is shown before anything has closed,** so "Nothing has been closed" is true there.
 - **Then** the question about unfinished work, if there is any; then the windows; then `Restart()` (the call that was named) on that same connection, with the answers we know.
 - **The call looks at everything anew,** so `Held`, `AdministratorNeeded` and `Failed` can still come after the windows have closed: somebody signed in meanwhile, or a firmware update began. The person is told why, and never that nothing was closed. What has closed stays closed.
@@ -185,7 +186,7 @@ Cancel, a refusal, the lock, or the end of the desktop's program: the order is "
 
 **An end that waits for work** is ordered in two steps, since the press is long over when the work is done. `{"end":"later"}` takes the person's press at once and keeps it for that piece, and the `{"end":"begins"}` that comes when the work is done uses it. `{"end":"back"}`, the lock and the end of the piece's feed drop it. An order that is not taken is answered with `{"end":"refused"}`. The state line of the piece that may order an end says `"canEnd":true`, and the menu offers Restart, Shut Down and Sign Out only then.
 
-The compositor has no time limit of its own. The service closes the connection after ten minutes, when sleep is counted, or when the person is no longer at the screen, and the closing then stops as with Cancel. After the ten minutes a notice says that the restart was not done, and which app it waited for.
+The compositor has no time limit of its own. The service closes the connection after ten minutes, when sleep is counted, or when the person is no longer at the screen; with an administrator's yes also at a lock or a sleep. The closing then stops as with Cancel. After the ten minutes a notice says that the restart was not done, and which app it waited for.
 
 ## 6. The sign-in screen (not built)
 

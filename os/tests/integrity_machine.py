@@ -559,7 +559,8 @@ def t_leave_service():
         "signout-later": "closed", "signin-again": "0", "signin-during": r"0 \d+ ms", "signout-finished": "2", "failed-stays": "failed", "failed-gone": "inactive", "gone": "0", "last-word": r"rouge-leave: uid \d+: SignOut", "big": "whole",
         "service-is": "active 0 .*",
         # Prepared first: the same answers, and what comes after "ready".
-        "prepare-others": others, "prepare-behind": no, "prepare-held": held,
+        # An administrator would be asked; this image's desktop cannot put the question.
+        "prepare-others": r"[01]\.\d asking; \d\.\d " + bob, "prepare-behind": no, "prepare-held": held,
         "ready-front": r"[01]\.\d ready; [0-4]\.\d closed", "ready-held": r"[01]\.\d ready; \d+\.\d " + firmware,
         "ready-second": r"[01]\.\d ready; \d+\.\d " + bob, "ready-alone": r"[01]\.\d ready; [89]\.\d closed, open b false",
         # The sign-in screen's session: in front with both signed in, behind Ann's, and alone.

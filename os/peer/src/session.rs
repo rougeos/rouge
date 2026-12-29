@@ -85,6 +85,11 @@ impl Peer for Real {
 
 /// The user whose session is in front on a seat; None where it is not known.
 pub fn front(seat: &str) -> Option<u32> {
+    in_front(seat).map(|(_, uid)| uid)
+}
+
+/// That session's number too.
+pub fn in_front(seat: &str) -> Option<(String, u32)> {
     let logind = logind()?;
     let seat = std::ffi::CString::new(seat).ok()?;
     let (mut session, mut uid): (*mut c_char, libc::uid_t) = (std::ptr::null_mut(), 0);
@@ -92,8 +97,9 @@ pub fn front(seat: &str) -> Option<u32> {
     // ours to free.
     unsafe {
         let r = (logind.active)(seat.as_ptr(), &mut session, &mut uid);
+        let id = (r >= 0 && !session.is_null()).then(|| CStr::from_ptr(session).to_str().map(String::from));
         libc::free(session.cast());
-        (r >= 0).then_some(uid)
+        Some((id?.ok()?, uid))
     }
 }
 
