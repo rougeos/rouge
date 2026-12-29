@@ -132,10 +132,11 @@ def reader(w):
                           "item": [(n["role"], EXPANDED in n["states"]) for n in items]}
             return said[stop]
 
-        def tells(stop, name, place, focus):
+        def tells(stop, name, place, focus, column=None):
             def ok():
-                got = heard(stop, name, name)
-                return any(place in d for _, _, d in got["shown"]) and focus in got["focus"] and any(is_open for _, is_open in got["item"])
+                got = heard(stop, column or name, name)
+                # A menu says its place as its description; the column, a dialog, in its name.
+                return any(place in (n if column else d) for _, n, d in got["shown"]) and focus in got["focus"] and any(is_open for _, is_open in got["item"])
             return bool(wait_for(ok, 6, 0.1))
 
         wrong = w.start()
@@ -149,7 +150,8 @@ def reader(w):
         told.append(tells(SOUND, "Volume 100%", "3 of 4", "Volume 100%"))
         w.d.key(RIGHT)
         wrong = wrong or w.comes(CLOCK)
-        told.append(tells(CLOCK, "Controls and Notifications", "4 of 4", "Controls and Notifications"))
+        told.append(tells(CLOCK, "Controls and Notifications", "4 of 4", "Controls and Notifications, 4 of 4",
+                           column="Controls and Notifications, 4 of 4"))
         check("bar-walk.reader", not wrong and all(told), {"told": told, "said": said, "wrong": wrong, **({} if all(told) else {"tree": client.tree()[:70]})})
         w.escape()
     except (LookupError, RuntimeError) as e:

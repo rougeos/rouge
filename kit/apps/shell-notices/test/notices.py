@@ -540,7 +540,11 @@ def checks(n):
     after = sorted(r["id"] for r in n.listed())
     check("notices.the-rows-hold", after == before and len(after) > 0, {"before": before, "after": after})
     state = json.dumps(d.node("control-center-do-not-disturb"))
-    check("notices.do-not-disturb-holds", "Do Not Disturb, On" in state, {"tile": state})
+    tile = d.node("control-center-do-not-disturb") or {}
+    # The pressed state says that it is on: the name does not say it again.
+    check("notices.do-not-disturb-holds", tile.get("label") == "Do Not Disturb" and "checked" in tile.get("states", []), {"tile": state})
+    told = [str(x.get("label")) for x in walk(d.tree()) if str(x.get("label")).startswith("Battery, ")]
+    check("notices.the-battery-is-told-by-name", len(told) == 1, {"told": told})
 
     # Open Again starts the app, and its notice goes.
     n.close_column()

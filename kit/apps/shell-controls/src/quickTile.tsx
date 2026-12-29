@@ -219,6 +219,8 @@ export const QuickTile: FC<QuickTileProps> = props => {
   const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, menuOpenRequest, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
+  // A toggle's pressed state is told by itself: a line that only says it is not part of the name.
+  const isStatusTheState = String(status) === (isOn ? t.string`On` : t.string`Off`);
   if (onToggle === undefined) {
     return (
       <Tile role="none" $look="off" $width={isFixedWidth ? "fixed" : "shared"} testID={testID}>
@@ -227,8 +229,9 @@ export const QuickTile: FC<QuickTileProps> = props => {
             {filledIcon ? <Icon icon={filledIcon} isFilled size={16} /> : <Icon icon={icon} size={16} stroke={1.75} />}
           </Disc>
           <Texts role="none">
-            <Name>{label}</Name>
-            <Status>{status}</Status>
+            {/* A reader reads the two as one line, or the state line is all that is heard. */}
+            <Name aria-hidden>{label}</Name>
+            <Status aria-label={t`${label}, ${status}`}>{status}</Status>
           </Texts>
         </Fact>
       </Tile>
@@ -236,7 +239,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
   }
   return (
     <Tile role="group" aria-label={label} $look={state} $width={isFixedWidth ? "fixed" : "shared"}>
-      <Toggle ref={toggleRef} label={t`${label}, ${status}`} isPressed={isOn} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
+      <Toggle ref={toggleRef} label={isStatusTheState ? label : t`${label}, ${status}`} isPressed={isOn} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
         <Disc role="none" $look={isOn ? "on" : "off"}>
           {filledIcon ? <Icon icon={filledIcon} isFilled size={16} /> : <Icon icon={icon} size={16} stroke={1.75} />}
         </Disc>
