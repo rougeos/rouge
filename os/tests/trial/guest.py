@@ -220,14 +220,14 @@ def who():
     uid = ag.S["users"]["c1"]["uid"]
     say("sign-in", ok, "uid", uid)
     say("folders a signed-in person can write on a disk file system (find as that uid):")
-    say(sh(f"setpriv --reuid={uid} --regid={uid} --init-groups find / /sysroot /var/log/journal /var/lib/rouge -xdev -writable \\( -type d -o -type f \\) 2>/dev/null "
+    say(sh(f"setpriv --reuid={uid} --regid={uid} --init-groups find /var/lib/rouge/homes /var/lib/rouge/machine /var/log/journal /sysroot /var/lib/rouge/area / -xdev -writable \\( -type d -o -type f \\) 2>/dev/null "
            "| xargs -r -d '\\n' findmnt -rno FSTYPE,SOURCE,TARGET -T 2>/dev/null | sort | uniq -c"))
     img = f"{ag.IMAGES}/c1.home"
     images = ag.IMAGES
 
     def frag(tag):
         os.sync()
-        say(f"{tag}: {sh(f'filefrag {img}')} fs_meta={json.dumps(numbers(images))}")
+        say(f"{tag}: {sh(f'filefrag -v {img} | grep -c unwritten; filefrag -v {img} | wc -l')} (unwritten, lines) fs_meta={json.dumps(numbers(images))}")
     frag("after sign-in")
 
     def work():
