@@ -31,7 +31,7 @@ One test decides what comes next: **does it unblock someone who builds on top of
 | 1 | The twenty-fifth joint branch, with the desktop's sixty-ninth version | Which app holds a disk (T113), our colors in GTK apps (T482), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878), changing between two people (T1940), and our boot loader beside another system (T2351, T1619, D463; offered to nobody before a trial on a real PC). |
 | 2 | The twenty-sixth, with the desktop's seventieth | A password or a fingerprint for apps in a sandbox (T2530, D475), one folder for temporary files on the disk (T2546, D474), a disk that is still in use is not ejected (T2321), outputs with names that people know (T2477). |
 | 3 | The twenty-seventh, with the desktop's seventy-first | The installer's own screens (T2512). |
-| 4 | New keys for the development image (T2294, D476) | Trust in what a test machine follows. Then the drill below. |
+| 4 | New keys for the development image (T2294, D476) | Trust in what a test machine follows. Then the names (T2577; owner, 2026-12-29: "Naming is a problem here clearly. Please clean that up."): "dev" for what makes and signs the development version, "lab" for the test bench alone. Then the drill below, which also moves the keys to their new place at GitHub. |
 | 5 | A web link from a sandboxed app opens in the browser, right after a press (T2055, D255) | Signing in through the browser, in every app from a store. In the twenty-fifth; left is a trial with a real app. |
 | 6 | Folders on a server (T104) | Files on a NAS. |
 
