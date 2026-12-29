@@ -130,6 +130,9 @@ def close(how):
             bar("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": [APP]}) + "\n").encode().hex())
         else:
             hc.ask(ctl, {"cmd": "test_focus", "id": top["id"]})
+            at = next(v for v in hc.ask(ctl, {"cmd": "windows"})["windows"] if v["id"] == top["id"])
+            hc.ask(ctl, {"cmd": "test_click", "x": at["x"] + at["width"] // 2, "y": at["y"] + at["height"] // 2})
+            pause(1)
             for code, state in ((29, "down"), (16, "down"), (16, "up"), (29, "up")):
                 hc.ask(ctl, {"cmd": "test_key", "code": code, "state": state})
         pause(8, lambda: not windows())
