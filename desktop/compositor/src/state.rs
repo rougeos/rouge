@@ -442,6 +442,8 @@ pub struct Comp {
     pub switcher_row: crate::switcher_row::SwitcherRow,
     /// The words to choose from that a typing method offers (word_list.rs).
     pub word_list: crate::word_list::WordList,
+    /// The dock's key (dock_keys.rs).
+    pub dock_keys: crate::dock_keys::DockKeys,
     /// What the dock was last told of the windows (dock.rs).
     pub dock: crate::dock::Dock,
     /// Whether windows can be minimized now (minimize.rs).
@@ -769,6 +771,7 @@ impl Comp {
             switcher: Default::default(),
             switcher_row: Default::default(),
             word_list: Default::default(),
+            dock_keys: Default::default(),
             dock: Default::default(),
             minimizing: Default::default(),
             hiding: Default::default(),
@@ -1152,6 +1155,7 @@ impl Comp {
             && !self.layer_takes_keyboard(&f)
             && self.popups.find_popup(&f).is_none()
             && !self.menu_key_waits_on(&f)
+            && !self.dock_keys_has(&f)
             && !self.is_banners(&f)
         {
             let had = self.focus_return.take();
@@ -2159,6 +2163,10 @@ impl Comp {
         if is_menu {
             self.menu_key_pressed();
         }
+        // The dock's key the same way; where the dock can not have the keyboard it is nobody's
+        // (dock_keys.rs).
+        let is_dock = pressed && !is_kept_back && !self.input_is_taken() && self.is_dock_key(code);
+        let is_for_dock = is_dock && self.dock_key_pressed();
         // The panel that waits for its picture has this key.
         if pressed {
             self.launcher_turned();
@@ -2170,7 +2178,7 @@ impl Comp {
             self.reader.hushes();
         }
         // (Not the press that only lights the screen, nor one of a window moved from the dock.)
-        let may_take = may_hear && !is_menu && !self.unused.only_lights && self.dock_move.is_none();
+        let may_take = may_hear && !is_menu && !is_dock && !self.unused.only_lights && self.dock_move.is_none();
         if !self.reader.is_idle() && self.reader_takes_first(code, pressed, time, may_hear, may_take) {
             return None;
         }
@@ -2210,6 +2218,8 @@ impl Comp {
         // Escape, with no Command, Control or Option, ends the drag in
         // progress (drag.rs) and is nobody else's.
         let mut ends_drag = false;
+        // Escape, with the keyboard in the dock and nothing open over it, gives it back.
+        let mut leaves_dock = false;
         let is_locked = self.lock.is_shut();
         // It is typed for a question for an administrator (administrator.rs), or on nothing while one stands and
         // for a moment after.
@@ -2281,6 +2291,8 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
+            } else if is_dock && !is_for_dock {
+                KeyFate::Dropped
             } else if data.dock_move.is_some() {
                 let act = crate::dock_move::act_of(sym, held);
                 moves = Some(act);
@@ -2309,6 +2321,9 @@ impl Comp {
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
                 KeyFate::Dropped
+            } else if sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo || held.shift) && data.dock_keys_in_front() {
+                leaves_dock = true;
+                KeyFate::Dropped
             } else if let Some(goes) = waiting_goes {
                 waiting = Some(goes);
                 KeyFate::Dropped
@@ -2320,6 +2335,7 @@ impl Comp {
                 KeyFate::Dropped
             } else if is_heard
                 && !is_menu
+                && !is_dock
                 && data.reader.takes(first.unwrap_or(0), sym, real_modifiers(keysym.xkb()), modifier == Some(true))
             {
                 is_readers = true;
@@ -2436,6 +2452,9 @@ impl Comp {
         }
         if ends_drag {
             self.drag_escape();
+        }
+        if leaves_dock {
+            self.dock_keys_leave();
         }
         if is_asked {
             self.asking_typed(typed);
@@ -2740,6 +2759,8 @@ impl Comp {
             self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), Stroke::Command);
             self.question_press_look();
             self.launcher_forget();
+            let under = self.surface_under(pos).map(|(s, _)| s);
+            self.dock_keys_press(under.as_ref());
         } else {
             self.buttons_down.retain(|b| *b != button);
             self.pointer_recheck |= self.hiding.hides();
@@ -4000,7 +4021,11 @@ impl Comp {
         }
         let keyboard = self.seat.get_keyboard().unwrap();
         match root.filter(|r| r.alive()) {
-            Some(r) if self.window_of(&r).is_some() || self.layer_takes_keyboard(&r) => {
+            // The dock that was brought the keyboard by its key has it again (dock_keys.rs).
+            Some(r) if self.window_of(&r).is_some() || self.layer_takes_keyboard(&r) || self.dock_keys_has(&r) && !is_exclusive => {
+                if self.dock_keys_has(&r) && had.is_some() {
+                    self.focus_return = had;
+                }
                 // Its window, held by a dialog by now, is not given it.
                 if let Some(w) = self.window_of(&r).filter(|w| self.holder(w).is_some()) {
                     self.focus_window(&w);
@@ -4955,6 +4980,7 @@ impl SeatHandler for Comp {
             (d.attention, d.unasked, d.session.rank) = (false, false, None);
         }
         self.feed_attention();
+        self.dock_keys_moved(focused);
         self.feed_focus(focused);
         self.app_menu_keyboard(focused);
         // (Which one had it is written too: restore.rs.)

@@ -30,7 +30,7 @@ from launcher import ENTER, ESC, LOGO, PLATE, SCREEN, SHIFT, SPACE  # noqa: E402
 from painter import ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 SLASH = 53
-OWN = ["Launcher", "Shortcuts", "Screen Reader"]
+OWN = ["Launcher", "Shortcuts", "Go to the Dock", "Screen Reader"]
 
 
 class Shortcuts(Commands):

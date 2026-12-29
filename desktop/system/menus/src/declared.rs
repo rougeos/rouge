@@ -225,6 +225,7 @@ impl Check<'_> {
             self.broke(at, "a shortcut needs `Control` or `Alt` unless its key is `F1` to `F12`");
         } else if (is_alt_alone && (*key == "Tab" || f == Some(4)))
             || (has("Control") && has("Alt") && (f.is_some() || *key == "Delete"))
+            || (modifiers == ["Control"] && f == Some(3))
         {
             self.broke(at, "a shortcut is one of the desktop's own");
         } else if modifiers == ["Control"] && *key == "Q" {
@@ -518,7 +519,7 @@ mod tests {
         }
         for (bad, rule) in [
             (&["A"][..], "needs"), (&["Shift", "A"], "needs"), (&["Tab"], "needs"),
-            (&["Alt", "Tab"], "own"), (&["Alt", "F4"], "own"), (&["Alt", "Shift", "Tab"], "own"), (&["Shift", "Alt", "F4"], "own"), (&["Control", "Alt", "F1"], "own"), (&["Control", "Alt", "Delete"], "own"),
+            (&["Alt", "Tab"], "own"), (&["Control", "F3"], "own"), (&["Alt", "F4"], "own"), (&["Alt", "Shift", "Tab"], "own"), (&["Shift", "Alt", "F4"], "own"), (&["Control", "Alt", "F1"], "own"), (&["Control", "Alt", "Delete"], "own"),
             (&["Control", "Alt", "Shift", "F7"], "own"), (&["Control", "Q"], "Quit"),
             (&["Command", "A"], "list"), (&["Control", "Control", "A"], "list"), (&["Control", "a"], "list"), (&["Control", "Escape"], "list"),
             (&["Control", "Return"], "list"), (&["Control", "space"], "list"), (&["Control", "BackSpace"], "list"), (&["F0"], "list"),

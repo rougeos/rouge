@@ -4,7 +4,7 @@
     "1iAfs_8J": {
       "source": "Dock",
       "where": [
-        "src/dockBar.tsx:115"
+        "src/dockBar.tsx:170"
       ],
       "state": "draft",
       "translation": "Dock"
@@ -12,7 +12,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/dockBar.tsx:120"
+        "src/dockBar.tsx:176"
       ],
       "state": "draft",
       "translation": "Applications"
@@ -20,7 +20,7 @@
     "GPcEIckz": {
       "source": "Moving a window of {$movingApp}. The arrow keys move it, Return puts it down, and Escape puts it back.",
       "where": [
-        "src/dockBar.tsx:169"
+        "src/dockBar.tsx:226"
       ],
       "state": "draft",
       "translation": "Déplacement d’une fenêtre de {$movingApp}. Les touches fléchées la déplacent, Retour la pose et Échap la remet à sa place."
@@ -66,6 +66,22 @@
       ],
       "state": "draft",
       "translation": "Projets"
+    },
+    "G-MtI5Zn": {
+      "source": "{$at} of {$of}",
+      "where": [
+        "src/dockItem.tsx:158"
+      ],
+      "state": "draft",
+      "translation": "{$at} sur {$of}"
+    },
+    "mu3mhDJf": {
+      "source": "{$state}, {$at} of {$of}",
+      "where": [
+        "src/dockItem.tsx:158"
+      ],
+      "state": "draft",
+      "translation": "{$state}, {$at} sur {$of}"
     },
     "NSqvPvTA": {
       "source": "Keep in Dock",
