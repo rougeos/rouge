@@ -10,7 +10,11 @@ the key; its grabs kept until the unit has stopped; the unit not stopped under t
 off between two orders forgotten; no bound on the starts; a unit that ends not started again; the choice not kept.
 
 Where nobody is signed in (the sign-in screen, the setup of a new computer, the installer's stick) the keys change the
-wish, and the voice's units follow it (voice.rs): `TARGET` at the person's manager, on the stick at the system's."""
+wish, and the voice's units follow it (voice.rs): `TARGET` at the person's manager, on the stick at the system's.
+Faults that were put back and seen there: no keys in such a session; a unit asked for by the keys themselves; what is
+typed written to the log; the lock's line not told; the target not started, or not stopped; the variable read at
+sign-in, or in a person's session; no wait for the farewell, one with no limit, one that nothing newer interrupts; a
+unit that is not there said more than once."""
 
 import json
 import os
@@ -290,7 +294,7 @@ def nobody(hc, renderer, target, work, say):
                 hc.press(ctl, hc.ENTER)
                 sent = bool(hc.wait_for(lambda: accounts.tries, 5)) and accounts.tries[0].raw
                 say(sent == SECRET.encode(), f"{name}: and the password that is sent is what was typed")
-            say(hc.wait_for(lambda: orders()[-1] == STOP, 5), f"{name}: the last wish holds: {orders()[-3:]}")
+            say(hc.wait_for(lambda: orders()[-1:] == [STOP], 5), f"{name}: the last wish holds: {orders()[-3:]}")
             told = json.dumps(drawer.lines()) if drawer else ""
             found = hc.never_said(voice, logged(), [SECRET])
             say(found == [] and not any(SECRET[i:i + 4] in told for i in range(len(SECRET) - 3)),
@@ -343,9 +347,12 @@ def farewells(hc, say, chord, voice, manager, orders, logged):
     chord(F5, META)
     off_said(n)
     chord(F5, META)
+    began = time.monotonic()
+    is_heard = hc.wait_for(lambda: voice.texts()[-1] == "Screen reader on", 5, 0.01)
+    took = time.monotonic() - began
     time.sleep(2.5)
-    say(STOP not in orders(since) and voice.texts()[-1] == "Screen reader on",
-        f"on again during the farewell: it stays, and says so: {orders(since)}, {voice.texts()[-2:]}")
+    say(is_heard and took < 1 and STOP not in orders(since),
+        f"on again during the farewell: it is said at once and the target stays: {took:.2f} s, {orders(since)}")
     voice.ends = 0
     manager.holds, since = "StopUnit", len(manager.orders)
     chord(F5, META)

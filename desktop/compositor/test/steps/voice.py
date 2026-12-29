@@ -2,10 +2,11 @@
 the screen reader on. The voice is a stand-in that speaks its protocol (SSIP), writes down what it is told, and can
 be wrong in every way that the other end of that socket can be.
 
-Each of these is a fault that was put back and seen here: said on the open desktop; said with the reader off; the
-socket opened at the desktop; no word of the reader turned on or off; the oldest order winning; no cancel at Control,
-at a sleep, with another session in front, as the screen opens; no limit on an answer's time; no limit on its length;
-nonsense taken for yes; a sentence that ends its own text; the log's line said each time, and the words in it."""
+Each of these is a fault that was put back and seen here: said on the open desktop; said with the reader off; no word
+of the reader turned on; the oldest order winning; no cancel at Control, at a sleep, as the screen opens; said behind
+another session; a connection that was there not tried anew; no limit on a connect or on an answer's time; no limit on
+its length; nonsense taken for yes; a sentence that ends its own text; the log's line said each time, and the words in
+it."""
 
 import os
 import socket
