@@ -12,6 +12,7 @@ Status: **Proposed revision, awaiting owner decision**, except where marked deci
 - **One addition (decided, D111):** a cache of each user's public "account card" (name, picture, language, layout, accessibility needs), so the sign-in screen can show it.
 - **Protection (decided, D110):** these few values sit in one small encrypted area of the machine's own, opened at boot by the machine's security chip (TPM), or by any user signing in if the chip refuses. Someone who takes the disk can neither read it nor plant anything in it.
 - **Decided (2026-12-27, [D261](../decisions/D261-a-persons-settings-are-one-readable-file.md)):** a person's own settings are one readable file in their folder, with only what they changed. What is needed before sign-in, what gives a right, and passwords are not in it. Its name and format are open (Q133).
+- **Decided (2026-12-29, [D281](../decisions/D281-the-computers-services-keep-small-files.md)):** each of the computer's own services keeps small files, and no database. It is the only one to change them.
 - Everything else is derived at boot, kept in memory only, or inside some user's folder.
 
 ## Terms used
