@@ -421,7 +421,7 @@ fn asked(call: &Message) -> Result<Change, &'static str> {
         }
         _ => return Err(unknown),
     };
-    if body.len() == 0 { Ok(change) } else { Err(DENIED) }
+    if body.is_empty() { Ok(change) } else { Err(DENIED) }
 }
 
 type Answer = (Message, Option<&'static str>);
@@ -444,13 +444,15 @@ async fn answer(bus: &Connection, call: &Message, error: Option<&str>) {
     }
 }
 
+/// What a check found: the watch for the caller's leaving, and the unit's main process.
+type Checked = (Option<Box<MessageStream>>, Option<u32>);
+
 /// The call whose caller is being checked, and what the bus said meanwhile.
 struct Checking {
     call: Message,
     name: String,
     change: Change,
-    /// The watch for its leaving, and the answer: the unit's main process.
-    check: Pin<Box<dyn Future<Output = (Option<MessageStream>, Option<u32>)>>>,
+    check: Pin<Box<dyn Future<Output = Checked>>>,
     mains: HashSet<u32>,
 }
 
@@ -459,7 +461,7 @@ enum Heard {
     Gone(String),
     Ended(String, u64),
     Call(Message),
-    Checked((Option<MessageStream>, Option<u32>)),
+    Checked(Checked),
 }
 
 /// What says that `name` left the bus.
@@ -517,7 +519,7 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
             let (bus, caller) = (bus.clone(), name.clone());
             let check = Box::pin(async move {
                 // Watched before it is checked: one that leaves from here on is heard of.
-                let left = within(leaving(&bus, &caller)).await;
+                let left = within(leaving(&bus, &caller)).await.map(Box::new);
                 let main = if left.is_some() { is_the_reader(&bus, &caller).await } else { None };
                 (left, main)
             });
@@ -592,7 +594,7 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
                 let is_in = of.is_some_and(|of| tell.send(Told(name.clone(), Change::Of(of))).and_then(|()| tell.send(Told(name.clone(), change))).is_ok());
                 match left.filter(|_| is_in) {
                     Some(left) => {
-                        watched.insert(name, left);
+                        watched.insert(name, *left);
                         _ = answers.try_send((call, None));
                     }
                     None => refuses(&answers, call, DENIED),
@@ -812,7 +814,9 @@ mod tests {
         assert!(!r.takes_first(3, INSERT, INSERT, 0, true, 0, false), "a key is taken that may not be");
     }
 
-    fn call(member: &str, body: Option<(Vec<u32>, Vec<(u32, u32)>)>) -> Message {
+    type Lists = (Vec<u32>, Vec<(u32, u32)>);
+
+    fn call(member: &str, body: Option<Lists>) -> Message {
         let call = Message::method_call(PATH, member).unwrap().interface(IFACE).unwrap();
         match body {
             Some(body) => call.build(&body),
