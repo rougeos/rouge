@@ -294,3 +294,68 @@ fn a_command_that_does_not_end_is_ended() {
     slow.arg("600");
     assert_eq!(within(Duration::from_millis(200), &slow).status().unwrap().code(), Some(124));
 }
+
+#[test]
+fn what_a_window_sent_last_reaches_its_holder_though_it_has_gone() {
+    use crate::frame::*;
+    for detaches in [false, true] {
+        let (mut window, holder, running) = between(Vec::new(), None);
+        let mut sent = framed(&[(INPUT, b"exit\r")]);
+        if detaches {
+            sent.extend(framed(&[(DETACH, b"")]));
+        }
+        window.write_all(&sent).unwrap();
+        drop(window);
+        assert_eq!(all(&holder), sent, "{detaches}");
+        running.join().unwrap();
+    }
+}
+
+#[test]
+fn a_first_frame_has_a_size_that_can_be_and_one_time_for_all_of_it() {
+    use crate::frame::*;
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    theirs.write_all(&framed(&[(IN_FORCE, &size(0, 0))])).unwrap();
+    assert_eq!(let_in(&mut ours, 24, 80), None);
+    // A byte at a time, each well within the time, all of them far past it.
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    ours.set_read_timeout(Some(HOLDER)).unwrap();
+    let dripping = std::thread::spawn(move || {
+        for byte in framed(&[(IN_FORCE, &size(24, 80))]) {
+            std::thread::sleep(Duration::from_millis(1500));
+            if theirs.write_all(&[byte]).is_err() {
+                break;
+            }
+        }
+    });
+    assert_eq!(let_in(&mut ours, 24, 80), None);
+    drop(ours);
+    dripping.join().unwrap();
+}
+
+#[test]
+fn a_call_longer_than_the_longest_is_not_taken_though_its_end_has_come() {
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    let writing = std::thread::spawn(move || {
+        let mut call = vec![b'x'; CALL + 100];
+        call.push(0);
+        let _ = theirs.write_all(&call);
+        theirs
+    });
+    assert_eq!(next_call(&mut ours, &mut Vec::new()), None);
+    drop(ours);
+    let _ = writing.join();
+}
+
+#[test]
+fn an_exec_that_failed_is_not_said_to_have_started_nothing_where_that_is_not_known() {
+    use std::os::unix::process::ExitStatusExt;
+    let status = |raw| std::process::ExitStatus::from_raw(raw);
+    let code = |code: i32| status(code << 8);
+    assert_eq!(begun(code(0), || false), Ok(()));
+    assert_eq!(begun(code(125), || true), Ok(()));
+    assert_eq!(begun(code(125), || false), Err(refused("not_started")));
+    for unsaid in [code(124), code(137), status(9)] {
+        assert_eq!(begun(unsaid, || false), Err(not_known()), "{unsaid}");
+    }
+}

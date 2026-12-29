@@ -235,6 +235,20 @@ fn ask(mut command: Command, what: &str) -> Res<String> {
     Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned())
 }
 
+/// What `podman image exists` says: 0 that it is, 1 that it is not, and all
+/// else that it is not known, which is not "no".
+fn is_there(mut exists: Command) -> Res<bool> {
+    let done = exists.output().map_err(|e| format!("podman: {e}"))?;
+    match done.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(format!(
+            "whether the environment was kept as an image is not known: {}",
+            String::from_utf8_lossy(&done.stderr).trim()
+        )),
+    }
+}
+
 /// The folders that the main container was made with.
 fn folders_of_main(person: &Person, id: &str) -> Res<Vec<PathBuf>> {
     let mut command = client(person, id);
@@ -286,7 +300,7 @@ fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     // that one that was cut off is taken up again.
     let mut exists = client(person, &record.id);
     exists.args(["image", "exists", KEPT]);
-    let kept = made.is_none() && exists.status().is_ok_and(|s| s.success());
+    let kept = made.is_none() && is_there(exists)?;
     if kept {
         image = KEPT;
     }
@@ -319,7 +333,8 @@ fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
             let folder = folder.display();
             command.arg("-v").arg(format!("{folder}:{folder}"));
         }
-        command.args([image, "sh", "-c", life::KEEP]);
+        // Ours, whatever the image says it runs.
+        command.args(["--entrypoint", "sh", image, "-c", life::KEEP]);
     }
     let done = command
         .stdout(Stdio::null())

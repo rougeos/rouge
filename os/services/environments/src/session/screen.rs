@@ -22,7 +22,7 @@ pub const HISTORY: usize = 4 << 20;
 pub const FULL: usize = 1 << 20;
 /// The longest string (a title, a link) that is read; a longer one is left out.
 const STRING: usize = 64 << 10;
-/// The longest sequence of any other kind.
+/// The longest sequence of any other kind, all of it.
 const SEQUENCE: usize = 256;
 /// A cut goes on this far to reach the start of a line.
 const LINE: usize = 4 << 10;
@@ -150,7 +150,7 @@ impl Reader {
                 self.begin(State::Ground);
             }
             (State::Osc, ' '..='~' | '\u{a0}'..) => {
-                if self.string.len() < STRING {
+                if self.string.len() + c.len_utf8() <= STRING {
                     self.string.push(c);
                 } else {
                     self.is_refused = true;
@@ -183,7 +183,8 @@ impl Reader {
     }
 
     fn collect(&mut self, c: char) {
-        if self.sequence.len() < SEQUENCE {
+        // Room is left for the byte that ends it.
+        if self.sequence.len() + 1 < SEQUENCE {
             self.sequence.push(c as u8);
         } else {
             self.is_refused = true;
@@ -266,7 +267,7 @@ fn is_known_mode(mode: u32) -> bool {
 /// there and nothing that is no part of it stands inside.
 fn whole(bytes: &[u8]) -> Option<usize> {
     let body = bytes.strip_prefix(b"\x1b[")?;
-    let end = body.iter().take(SEQUENCE).position(|b| !(0x20..=0x3f).contains(b))?;
+    let end = body.iter().take(SEQUENCE - 2).position(|b| !(0x20..=0x3f).contains(b))?;
     (0x40..=0x7e).contains(&body[end]).then_some(end + 3)
 }
 
@@ -420,13 +421,22 @@ impl Set {
     fn take(&mut self, token: &[u8]) {
         match token {
             b"\x1bc" => *self = Set::default(),
+            // A soft reset: cursor keys, origin, wrapping, the cursor shown,
+            // reverse wrapping, the keypad, the region, styles and lines are as
+            // at the start.
+            b"\x1b[!p" => {
+                let modes = std::mem::take(&mut self.modes);
+                *self = Set { modes, ..Set::default() };
+                self.modes.retain(|mode, _| !matches!(mode, 1 | 6 | 7 | 25 | 45 | 66));
+            }
             b"\x1b=" | b"\x1b>" => self.keypad = token.to_vec(),
             [0x1b, b'(', _] => self.lines = token.to_vec(),
             _ => {}
         }
         if let Some((mode, on)) = private_mode(token) {
-            // A screen is not entered or left again where output was cut.
-            if !is_screen(mode) {
+            // A screen is not entered or left again where output was cut, and
+            // 1048 saves or restores the cursor once: it is nothing that holds.
+            if !is_screen(mode) && mode != 1048 {
                 self.modes.insert(mode, on);
             }
         }

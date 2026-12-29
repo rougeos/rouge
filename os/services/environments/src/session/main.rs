@@ -8,9 +8,10 @@
 //! window is there or not, so a program is never stopped by one. It goes when
 //! the program has ended, or when the session is ended.
 //!
-//! It takes no SIGHUP and no SIGTERM: a sign-out and a stop of the environment
-//! send them to every process at once, and the holder ending at one would take
-//! the terminal away from a program that is still saving. Its program gets them.
+//! It ends at no SIGHUP and no SIGTERM: a sign-out and a stop of the
+//! environment send them to every process at once, and the holder ending at one
+//! would take the terminal away from a program that is still saving. Its program
+//! gets them. A SIGTERM it takes note of, and holds nothing back from then on.
 //!
 //! Anything in the environment can connect to the socket. It can do as much by
 //! changing the shell's start files.
@@ -32,6 +33,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, Instant};
 
 /// Windows of one session at once.
@@ -41,16 +43,22 @@ const WINDOWS: usize = 8;
 const ASKERS: usize = 8;
 /// Input that waits for the program: with this much, no more is taken.
 const INPUT: usize = 1 << 20;
-/// While more than this waits for a window, the program's output is not read,
-/// as a terminal's own slowness holds a program back.
+/// With more than this waiting for a window it is behind, and the program's
+/// output is not read until less than half of it waits, as a terminal's own
+/// slowness holds a program back.
 const BEHIND: usize = 1 << 20;
-/// A window that has been behind for this long without a break is dropped, so
-/// that it holds nobody back, however little by little it takes. One that only
-/// reads slowly is behind for moments; the longest it has to make up is a whole
-/// replay, some 5 MiB, at half a MiB a second.
+/// A window that has been behind for this long is dropped, so that it holds
+/// nobody back, however little by little it takes. One that only reads slowly
+/// is behind for moments; the longest it has to make up is a whole replay, some
+/// 5 MiB, at half a MiB a second.
 const STALLED: Duration = Duration::from_secs(10);
 /// How long a program that is ended has, before it is killed.
 const GRACE: Duration = Duration::from_secs(2);
+/// What is left after that is killed, and again this long after, as one may
+/// start another while we look.
+const AGAIN: Duration = Duration::from_millis(10);
+/// Not for ever: one that the kernel holds does not go.
+const KILLING: Duration = Duration::from_secs(1);
 /// How long the terminal stays for what is left when the program was ended by a
 /// signal, as at a stop or a sign-out: as long as a stop gives (`life::GRACE`).
 const LINGER: Duration = Duration::from_secs(10);
@@ -166,6 +174,16 @@ fn signal(pid: libc::pid_t, what: i32) {
     unsafe { libc::kill(pid, what) };
 }
 
+/// Whether a SIGTERM has come, and what it wakes the holder through.
+static TOLD: AtomicBool = AtomicBool::new(false);
+static WAKE: AtomicI32 = AtomicI32::new(-1);
+
+extern "C" fn told(_: libc::c_int) {
+    TOLD.store(true, Ordering::Relaxed);
+    // SAFETY: one byte that lives through the call; a full pipe says it already.
+    unsafe { libc::write(WAKE.load(Ordering::Relaxed), b"t".as_ptr().cast(), 1) };
+}
+
 /// Every process of the program's session that still runs, those in groups of
 /// their own too.
 fn of_session(session: libc::pid_t) -> Vec<libc::pid_t> {
@@ -173,25 +191,14 @@ fn of_session(session: libc::pid_t) -> Vec<libc::pid_t> {
     processes
         .filter_map(|p| p.ok()?.file_name().to_str()?.parse().ok())
         .filter(|pid: &libc::pid_t| {
-            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+            // As bytes: a name need not be UTF-8.
+            let stat = std::fs::read(format!("/proc/{pid}/stat")).unwrap_or_default();
+            let stat = String::from_utf8_lossy(&stat);
             // After the name: state, parent, group, session.
             let fields = stat.rsplit_once(") ").map(|(_, rest)| rest).unwrap_or_default();
             !fields.starts_with('Z') && fields.split(' ').nth(3).and_then(|s| s.parse().ok()) == Some(session)
         })
         .collect()
-}
-
-/// Kills the program's session until none of it is left: one may start another
-/// while we look. Not for ever: one that the kernel holds does not go.
-fn kill_all(session: libc::pid_t) {
-    for _ in 0..200 {
-        let left = of_session(session);
-        if left.is_empty() {
-            return;
-        }
-        left.into_iter().for_each(|p| signal(p, libc::SIGKILL));
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 struct Connection {
@@ -231,14 +238,15 @@ fn take(c: &mut Connection) -> bool {
 /// finds no room stays where it is, with all behind it.
 fn heed(c: &mut Connection, id: u64, keeper: &mut Keeper, name: &str, input: &mut Vec<u8>) -> Did {
     let mut did = Did::Nothing;
-    while input.len() < INPUT || !c.reader.is_input() {
+    // What is no window has no input to send: looked at whatever waits.
+    while !c.window || input.len() < INPUT || !c.reader.is_input() {
         let (kind, payload) = match c.reader.next() {
             Ok(Some(next)) => next,
             Ok(None) => break,
             Err(()) => return Did::Gone,
         };
         match (kind, frame::read_size(&payload)) {
-            (frame::ATTACH, Some((rows, columns))) if !c.window && keeper.windows() < WINDOWS => {
+            (frame::ATTACH, Some((rows, columns))) if !c.window && c.owed.is_empty() && keeper.windows() < WINDOWS => {
                 keeper.attach(id, rows, columns);
                 c.window = true;
                 did = Did::Attached;
@@ -328,23 +336,38 @@ fn program_at(command: &[String], program: &File) -> Result<(std::process::Child
 
 /// The session, from the start of its program to its end.
 ///
-/// Whom it hears: a connection that is no window, always; a window, while less
-/// than `INPUT` waits for the program. One that has gone and is not being read
-/// is dropped with what it sent.
+/// Whom it hears: a connection that is no window, always, until it has asked
+/// for the end; a window, while less than `INPUT` waits for the program. One that has gone and is not being read
+/// is dropped with what it sent, and so is what a window that was dropped had
+/// sent.
+///
+/// What holds the program back: a window that is behind. Nothing does once the
+/// session is being ended, the program has ended, or a SIGTERM has come, as at a
+/// stop or a sign-out: what saves may write. A window that is behind is dropped
+/// all the same, after `STALLED` or with too much waiting (`keeper::WAITING`).
 ///
 /// When it ends: when its program has, at once. Two things keep the terminal
 /// longer for what else is in the program's session: `END`, after which each
-/// has `GRACE` and is then killed; and a program that was ended by a signal,
-/// after which they have `LINGER` and are left alone.
+/// has `GRACE` and is then killed; and a program that was ended by a signal, or
+/// that ended after a SIGTERM to the holder, after which they have `LINGER` and
+/// are left alone.
+///
+/// Every deadline is judged by the time at the end of a round, and one that has
+/// passed stays in what `poll` waits for, so that it returns at once: none is
+/// lost between the two.
 fn hold(a: Asked) -> Result<(), String> {
     let (mut master, program) = terminal()?;
     resize(&master, (a.rows, a.columns));
-    // Ignored before the program is there, which takes them again.
-    // SAFETY: no conditions.
+    let (woken, wake) = UnixStream::pair().map_err(|e| format!("a pipe: {e}"))?;
+    wake.set_nonblocking(true).map_err(|e| format!("a pipe: {e}"))?;
+    WAKE.store(wake.as_raw_fd(), Ordering::Relaxed);
+    // Before the program is there, which takes them again.
+    // SAFETY: the handler makes one call that a handler may make.
     unsafe {
-        for signal in [libc::SIGHUP, libc::SIGTERM, libc::SIGINT] {
-            libc::signal(signal, libc::SIG_IGN);
-        }
+        libc::signal(libc::SIGHUP, libc::SIG_IGN);
+        libc::signal(libc::SIGINT, libc::SIG_IGN);
+        let handler: extern "C" fn(libc::c_int) = told;
+        libc::signal(libc::SIGTERM, handler as libc::sighandler_t);
     }
     // Before the program: a holder with no socket starts none.
     let listener = listen(&a.socket)?;
@@ -360,36 +383,46 @@ fn hold(a: Asked) -> Result<(), String> {
     let mut size = (a.rows, a.columns);
     // When to give the true size again.
     let mut redraw: Option<Instant> = None;
-    // How the program ended, whether `END` was asked for, and until when the
-    // terminal stays for what is left of the session.
+    // How the program ended, whether `END` was asked for, until when the
+    // terminal stays for what is left of the session, and after `END` when
+    // that is killed next.
     let mut exited: Option<std::process::ExitStatus> = None;
     let mut ending = false;
     let mut until: Option<Instant> = None;
+    let mut kill: Option<Instant> = None;
     let status = loop {
         // The windows that hold the program back, and since when the one that
         // has done so longest.
         let now = Instant::now();
         let mut stuck: Option<Instant> = None;
         for (id, c) in &mut connections {
-            if keeper.waiting(*id).is_some_and(|w| w.len() > BEHIND) {
-                let since = *c.behind.get_or_insert(now);
-                stuck = Some(stuck.map_or(since, |s| s.min(since)));
-            } else {
+            let waiting = keeper.waiting(*id).map_or(0, |w| w.len());
+            if waiting > BEHIND {
+                c.behind.get_or_insert(now);
+            } else if waiting <= BEHIND / 2 {
                 c.behind = None;
             }
+            if let Some(since) = c.behind {
+                stuck = Some(stuck.map_or(since, |s| s.min(since)));
+            }
         }
-        // What is being ended is not held back: it has to write and go.
-        let read = stuck.is_none() || ending || exited.is_some();
+        // What is being ended, or may be, is not held back: it has to write and go.
+        let told = TOLD.load(Ordering::Relaxed);
+        let read = stuck.is_none() || ending || exited.is_some() || told;
         let mut polled = vec![
             (master.as_raw_fd(), want(read, libc::POLLIN) | want(!input.is_empty(), libc::POLLOUT)),
             (if exited.is_none() { pidfd.as_raw_fd() } else { -1 }, libc::POLLIN),
             (listener.as_raw_fd(), libc::POLLIN),
+            // Never read, so left out once it has said what it says.
+            (if told { -1 } else { woken.as_raw_fd() }, libc::POLLIN),
         ];
         let ids: Vec<u64> = connections.keys().copied().collect();
         for id in &ids {
             let c = &connections[id];
             let waits = !c.owed.is_empty() || keeper.waiting(*id).is_some_and(|w| !w.is_empty());
-            let hears = !c.window || input.len() < INPUT;
+            // Not one that asked for the end: it has said what it had to, and
+            // what it sent with that is all that is looked at.
+            let hears = !c.ends && (!c.window || input.len() < INPUT);
             polled.push((c.stream.as_raw_fd(), want(hears, libc::POLLIN) | want(waits, libc::POLLOUT)));
         }
         let mut polled: Vec<libc::pollfd> =
@@ -397,8 +430,8 @@ fn hold(a: Asked) -> Result<(), String> {
         // Nothing tells that the last of the session has gone: looked for.
         let look = exited.map(|_| now + Duration::from_millis(20));
         let stalled = stuck.filter(|_| !read).map(|s| s + STALLED);
-        let due = until.filter(|&u| u > now);
-        wait(&mut polled, [redraw, due, stalled, look].into_iter().flatten().min())?;
+        let due = exited.and(until);
+        wait(&mut polled, [redraw, kill, due, stalled, look].into_iter().flatten().min())?;
         let now = Instant::now();
         if redraw.is_some_and(|d| d <= now) {
             redraw = None;
@@ -419,7 +452,12 @@ fn hold(a: Asked) -> Result<(), String> {
                 Err(_) => input.clear(),
             }
         }
-        for (id, polled) in ids.iter().zip(&polled[3..]) {
+        for (id, polled) in ids.iter().zip(&polled[4..]) {
+            // A window that was dropped, by the output just read or by another
+            // that attached: what it sent is not heeded.
+            if connections.get(id).is_some_and(|c| c.window && !keeper.attached(*id)) {
+                connections.remove(id);
+            }
             let Some(c) = connections.get_mut(id) else { continue };
             let mut there = true;
             if polled.revents & libc::POLLOUT != 0 {
@@ -448,7 +486,8 @@ fn hold(a: Asked) -> Result<(), String> {
                     c.ends = true;
                     if !ending {
                         ending = true;
-                        until = Some(now + GRACE);
+                        kill = Some(now + GRACE);
+                        until = Some(now + GRACE + KILLING);
                         for process in of_session(pid) {
                             signal(process, libc::SIGHUP);
                             signal(process, libc::SIGCONT);
@@ -464,7 +503,7 @@ fn hold(a: Asked) -> Result<(), String> {
         }
         connections.retain(|id, c| {
             let dropped = c.behind.is_some_and(|b| now.duration_since(b) >= STALLED)
-                && keeper.waiting(*id).is_some_and(|w| w.len() > BEHIND);
+                && keeper.waiting(*id).is_some_and(|w| w.len() > BEHIND / 2);
             if dropped {
                 keeper.detach(*id);
             }
@@ -482,11 +521,12 @@ fn hold(a: Asked) -> Result<(), String> {
         if polled[2].revents & libc::POLLIN != 0 {
             match listener.accept() {
                 Ok((stream, _)) if stream.set_nonblocking(true).is_ok() => {
-                    let askers = connections.iter().filter(|(_, c)| !c.window);
-                    if askers.clone().count() >= ASKERS
-                        && let Some(oldest) = askers.map(|(id, c)| (c.ends, *id)).min()
-                    {
-                        connections.remove(&oldest.1);
+                    let full = connections.values().filter(|c| !c.window).count() >= ASKERS;
+                    // One that asked for the end hears of it by the end of its
+                    // stream: it never makes room.
+                    let oldest = connections.iter().find(|(_, c)| !c.window && !c.ends).map(|(id, _)| *id);
+                    if full && let Some(oldest) = oldest {
+                        connections.remove(&oldest);
                     }
                     next += 1;
                     let new = Connection {
@@ -497,7 +537,10 @@ fn hold(a: Asked) -> Result<(), String> {
                         ends: false,
                         behind: None,
                     };
-                    connections.insert(next, new);
+                    // With no room to be made, the new one is closed.
+                    if !full || oldest.is_some() {
+                        connections.insert(next, new);
+                    }
                 }
                 // Out of descriptors, say: waited out, not spun on.
                 Err(e) if e.kind() != ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(100)),
@@ -508,16 +551,18 @@ fn hold(a: Asked) -> Result<(), String> {
             && let Some(status) = child.try_wait().map_err(|e| format!("the program: {e}"))?
         {
             exited = Some(status);
-            if !ending && status.signal().is_some() {
+            if !ending && (status.signal().is_some() || TOLD.load(Ordering::Relaxed)) {
                 until = Some(now + LINGER);
             }
         }
-        let over = until.is_none_or(|u| u <= now);
-        if ending && over {
-            kill_all(pid);
+        // The time now, not from before all that this round did.
+        let now = Instant::now();
+        if kill.is_some_and(|k| k <= now) {
+            of_session(pid).into_iter().for_each(|p| signal(p, libc::SIGKILL));
+            kill = Some(now + AGAIN);
         }
         if let Some(status) = exited
-            && (over || of_session(pid).is_empty())
+            && (until.is_none_or(|u| u <= now) || of_session(pid).is_empty())
         {
             break status;
         }

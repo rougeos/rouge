@@ -425,3 +425,43 @@ fn what_real_programs_write_cut_anywhere_gives_the_same() {
         check(output, &mut random);
     }
 }
+
+#[test]
+fn a_saved_cursor_is_not_saved_or_restored_again_where_output_was_cut() {
+    let mut screen = Screen::new(1_000, 1_000);
+    screen.push(b"\x1b[?1048h\x1b[?1048l");
+    for _ in 0..500 {
+        screen.push(b"qqqqqqqq\r\n");
+    }
+    assert!(!String::from_utf8(screen.replay()).unwrap().contains("1048"));
+}
+
+#[test]
+fn what_a_soft_reset_cleared_is_not_set_again() {
+    let mut screen = Screen::new(1_000, 1_000);
+    screen.push(b"\x1b[?25l\x1b[?1h\x1b[?2004h\x1b[2;20r\x1b[32m\x1b(0\x1b=\x1b[!p");
+    for _ in 0..500 {
+        screen.push(b"qqqqqqqq\r\n");
+    }
+    let replay = String::from_utf8(screen.replay()).unwrap();
+    let head = &replay[..replay.find('q').unwrap()];
+    // Bracketed paste is none of what it clears.
+    assert_eq!(head, "\x1b[?2004h");
+}
+
+#[test]
+fn a_sequence_has_one_longest_length_however_it_is_read() {
+    // Of 256 bytes all told, and of one more.
+    for (zeros, is_kept) in [(252, true), (253, false)] {
+        let sequence = format!("\x1b[{}1m", "0".repeat(zeros));
+        let whole = kept(&[sequence.as_bytes()]);
+        let (first, rest) = sequence.as_bytes().split_at(3);
+        assert_eq!(whole, kept(&[first, rest]), "{zeros}");
+        assert_eq!(!whole.is_empty(), is_kept, "{zeros}");
+    }
+    // A string at its limit takes no letter that would go past it.
+    for (before, is_kept) in [(STRING - 5, true), (STRING - 4, false)] {
+        let title = format!("\x1b]0;{}漢\x07", "z".repeat(before));
+        assert_eq!(!kept(&[title.as_bytes()]).is_empty(), is_kept, "{before}");
+    }
+}

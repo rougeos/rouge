@@ -12,7 +12,7 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE35; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE38; one line each, exit 1 when one failed.
 """
 import fcntl
 import glob
@@ -1559,6 +1559,87 @@ def ee35():
     env_cmd("remove", env)
 
 
+def ee36():
+    """An engine that cannot say whether the kept image is there."""
+    env = create("unsure", WORK)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ": > /kept-in-the-container")
+    podman(env, "stop", "-t", "0", "main")
+    env_cmd("stop", env)
+    env_cmd("folders", env, "--folder", SECOND)
+    # A Podman that answers that one question with neither yes nor no.
+    real = "/usr/libexec/t2354-podman"
+    os.rename("/usr/bin/podman", real)
+    try:
+        write("/usr/bin/podman", '#!/bin/sh\ncase "$*" in *"image exists localhost/rouge-env-main") '
+              f'echo "no answer" >&2; exit 125;; esac\nexec {real} "$@"\n', uid=0, mode=0o755)
+        rc, out = env_cmd("run", env, "--", "true")
+        env_cmd("stop", env)
+    finally:
+        os.replace(real, "/usr/bin/podman")
+    rc2, out2 = env_cmd("run", env, "--", "ls", "/kept-in-the-container")
+    check("EE36 a kept image is not passed over for the first one", {
+        "the start stops, and says why": rc != 0 and "is not known" in out,
+        "and at the next all is there": rc2 == 0 and out2.splitlines()[-1] == "/kept-in-the-container",
+    }, {"unsure": out, "again": out2})
+    env_cmd("remove", env)
+
+
+def ee37():
+    """An image that says what it runs: the main container runs ours."""
+    first = create("loads", WORK)
+    engine_socket(first)
+    env_cmd("remove", first)
+    rc, env = env_cmd("create", "--name", "entry", "--image", "localhost/env-entry", "--folder", WORK)
+    engine_socket(env)
+    made = podman(env, "import", "--change", 'ENTRYPOINT ["/usr/bin/id"]', f"{TMP}/image.tar", "localhost/env-entry")
+    rc, out = env_cmd("run", env, "--", "sh", "-c", ": > /kept-in-the-container")
+    podman(env, "stop", "-t", "0", "main")
+    env_cmd("stop", env)
+    env_cmd("folders", env, "--folder", SECOND)
+    rc2, out2 = env_cmd("run", env, "--", "ls", "/kept-in-the-container")
+    check("EE37 an image with an ENTRYPOINT: the main container stays, also made anew from what was kept", {
+        "it runs": rc == 0,
+        "and from the kept image": rc2 == 0 and out2.splitlines()[-1] == "/kept-in-the-container",
+    }, {"import": made, "first": out, "kept": out2, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee38():
+    """Stop: a job that was stopped goes on to save, and an idle shell is hung
+    up on at once, whatever another one still runs."""
+    env = sessions_environment("session-idle")
+    for f in glob.glob(f"{WORK}/kept-*"):
+        os.unlink(f)
+    engine_socket(env)
+    held = subprocess.Popen(
+        prefix() + [ENV_PROG, "run", env, "--", "sh", "-c",
+                    f"trap 'echo saved > {WORK}/kept-stopped; exit 0' TERM; touch {WORK}/kept-stopped.ready; "
+                    "kill -STOP $$; while :; do sleep 0.1; done"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    write(f"{WORK}/busy.sh", f"trap : TERM; touch {WORK}/kept-busy.ready; while :; do sleep 0.1; done")
+    busy = attach(env, session_of(env))
+    busy.type(f"sh {WORK}/busy.sh\r")
+    idle = attach(env, session_of(env))
+    idle.type(f"trap 'echo > {WORK}/kept-idle; exit' HUP; echo ar''med\r")
+    ready = idle.sees("armed\r\n") and until(lambda: len(glob.glob(f"{WORK}/kept-*.ready")) == 2, 20)
+    time.sleep(1)
+    rc, out = env_cmd("stop", env)
+    held.wait(timeout=30)
+    both = saved("kept-stopped") and os.path.exists(f"{WORK}/kept-idle")
+    # The shells' own limit is 4 s from when all were asked.
+    after = os.stat(f"{WORK}/kept-idle").st_mtime - os.stat(f"{WORK}/kept-stopped").st_mtime if both else None
+    check("EE38 stop: a stopped job saves, and an idle shell is not kept waiting by a busy one", {
+        "they were running": ready,
+        "stopped": rc == 0,
+        "the job that was stopped saved": saved("kept-stopped"),
+        "the idle shell was hung up on at once": after is not None and after < 3,
+    }, {"after": after, "out": out, "files": os.listdir(WORK), "journal": journal(env)})
+    busy.close()
+    idle.close()
+    env_cmd("remove", env)
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -1628,6 +1709,9 @@ def main():
         guard("EE32", ee32)
         guard("EE33", ee33)
         guard("EE35", ee35)
+        guard("EE36", ee36)
+        guard("EE37", ee37)
+        guard("EE38", ee38)
         guard("EE34", ee34)
         guard("EE28", ee28)
     finally:

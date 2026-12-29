@@ -51,10 +51,12 @@ method EndSession(environment: string, session: string) -> ()
 # Order: 5, then the replay as 1, then 6 (also when the replay is empty), then
 # live output. 5 again at every change, to every window. Only 4 says that the
 # program ended: a stream that just stops means "not known" (the session may run
-# on: a window that has had more than 1 MiB waiting for it for 10 s without a
-# break is dropped). The last window typed in sets the size; an input with
-# nothing in it types nothing. A program writes no faster than the slowest window
-# reads.
+# on: a window that has had more than 1 MiB waiting for it and has not come down
+# to half of that in 10 s is dropped). After the program's end a window has 10 s
+# to take the last output and 4. The last window typed in sets the size; an
+# input with nothing in it types nothing, and each piece that reaches the holder
+# of a large one counts as typing. A program writes no faster than the slowest
+# window reads.
 #
 # The replay draws the screen again and does nothing else. The holder puts in it
 # only what it knows: text, cursor movement and editing, colours and styles,
@@ -64,7 +66,9 @@ method EndSession(environment: string, session: string) -> ()
 # but draw. No reply to a query and no report of focus, size or theme; no
 # clipboard, notification or bell; no change of its window's size, place or
 # state (the title is drawn). From 6 on it acts as usual. A window attached in
-# the middle of a sequence gets the rest of it as output, after 6.
+# the middle of a sequence gets the rest of it as output, after 6. A title, a
+# palette or a mode comes back only as far as the output that set it is kept
+# (not what a full screen that was left had set, but for its private modes).
 method Attach(environment: string, session: string, rows: int, columns: int) -> ()
 
 # reason: not_in_dev_mode, not_allowed, no_environment, no_session, name, busy

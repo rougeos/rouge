@@ -192,6 +192,25 @@ fn sessions_of(person: &Person, id: &str) -> Vec<Value> {
     found
 }
 
+/// What `podman exec --detach` of a holder came to. A client that says it
+/// failed may have started it all the same: then `there`, whether the
+/// session's holder answers, is asked. Ended by a signal or by us, it says
+/// nothing.
+fn begun(done: std::process::ExitStatus, there: impl FnOnce() -> bool) -> Result<(), Value> {
+    match done.code() {
+        Some(0) => Ok(()),
+        // 124 is `timeout`'s own; above 128, a signal.
+        Some(code) if code != 124 && code <= 128 => {
+            if there() {
+                Ok(())
+            } else {
+                Err(refused("not_started"))
+            }
+        }
+        _ => Err(not_known()),
+    }
+}
+
 /// `command`, ended after `limit`, with the exit code 124 then.
 fn within(limit: Duration, command: &Command) -> Command {
     let mut bounded = Command::new("/usr/bin/timeout");
@@ -293,19 +312,24 @@ fn new_session(person: &Person, parameters: &Value) -> Value {
             .args(["--rows", &rows.to_string(), "--columns", &columns.to_string()])
             .args([OsStr::new("--name"), OsStr::new(name)]);
         let done = within(EXEC, &run).output().map_err(|e| failed(format!("podman: {e}")))?;
-        if done.status.code() == Some(124) {
-            return Err(not_known());
-        }
-        if !done.status.success() {
-            return Err(failed(format!("podman exec: {}", String::from_utf8_lossy(&done.stderr).trim())));
-        }
         let folder = holders(person, id);
-        let began = Instant::now();
-        while ask(&folder, &session, EACH).is_err() {
-            if began.elapsed() > Duration::from_secs(10) {
-                return Err(not_known());
+        let answers = |within: Duration| {
+            let began = Instant::now();
+            while ask(&folder, &session, EACH).is_err() {
+                if began.elapsed() > within {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(20));
             }
-            std::thread::sleep(Duration::from_millis(20));
+            true
+        };
+        if !done.status.success() {
+            let said = String::from_utf8_lossy(&done.stderr);
+            rouge_peer::log!("rouge-env: a session of {id}: podman exec: {}: {}", done.status, said.trim());
+        }
+        begun(done.status, || answers(HOLDER))?;
+        if !answers(Duration::from_secs(10)) {
+            return Err(not_known());
         }
         Ok(session)
     };
@@ -365,7 +389,8 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
     }
 }
 
-/// Passes frames between a window and its holder until one of them is done.
+/// Passes frames between a window and its holder until one of them is done,
+/// and then what the other is still owed, for `LEFT` at most.
 /// Only what each side may send goes on. Neither is read while more than
 /// `ROOM` waits for the other, so that a window that stops reading costs no
 /// more than that here: its holder drops it. `why` says why a stream stopped
@@ -382,10 +407,13 @@ fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() 
     let mut ended = false;
     // Set when one side is done: what waits has until then.
     let mut until: Option<Instant> = None;
-    // The side that gets nothing more and is not read.
+    // The side that is not read any more.
     let mut over: [bool; 2] = [false, false];
-    // The holder has closed, and what it sent last may not all be read yet.
-    let mut hung = false;
+    // A side has hung up, and what it sent last may not all be read yet.
+    let mut hung = [false, false];
+    // The window takes nothing any more. What it sent is for the holder all
+    // the same: "exit", Enter and closed is such a last word.
+    let mut gone = false;
     loop {
         for from in 0..2 {
             loop {
@@ -418,6 +446,9 @@ fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() 
                 frame::put(&mut waiting[1 - from], kind, &payload);
             }
         }
+        if gone {
+            waiting[0].clear();
+        }
         // Done, when what was for the side that is left has been taken.
         if until.is_some_and(|u| u <= Instant::now())
             || (over[0] && waiting[1].is_empty())
@@ -436,7 +467,7 @@ fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() 
             // A hang-up is told whether asked for or not: once the holder's
             // is known, it is left out while there is nothing to do with it,
             // or it would wake this without end.
-            let fd = if events == 0 && i == 1 && hung { -1 } else { sides[i].as_raw_fd() };
+            let fd = if events == 0 && hung[i] { -1 } else { sides[i].as_raw_fd() };
             libc::pollfd { fd, events, revents: 0 }
         });
         let timeout = until.map_or(-1, |u| u.saturating_duration_since(Instant::now()).as_millis() as i32 + 1);
@@ -453,8 +484,11 @@ fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() 
                 match sides[i].write(&waiting[i]) {
                     Ok(n) => drop(waiting[i].drain(..n)),
                     Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
-                    // The window has gone, or the holder takes no more.
-                    Err(_) if i == 0 => return,
+                    Err(_) if i == 0 => {
+                        gone = true;
+                        until.get_or_insert(Instant::now() + LEFT);
+                    }
+                    // The holder takes no more.
                     Err(_) => waiting[1].clear(),
                 }
             }
@@ -463,7 +497,11 @@ fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() 
                 match sides[i].read(&mut bytes) {
                     Ok(n) if n > 0 => readers[i].push(&bytes[..n]),
                     Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
-                    _ if i == 0 => return,
+                    _ if i == 0 => {
+                        over[0] = true;
+                        gone = true;
+                        until.get_or_insert(Instant::now() + LEFT);
+                    }
                     _ => {
                         over[1] = true;
                         until.get_or_insert(Instant::now() + LEFT);
@@ -474,12 +512,11 @@ fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() 
                     }
                 }
             } else if got & (libc::POLLHUP | libc::POLLERR) != 0 {
-                if i == 0 {
-                    return;
-                }
-                // It dropped a window that let too much wait, or it has
-                // ended. What waits has a while to be taken.
-                hung = true;
+                // The window has closed; or the holder dropped it, as it let
+                // too much wait, or has ended. What waits has a while to be
+                // taken.
+                hung[i] = true;
+                gone |= i == 0;
                 until.get_or_insert(Instant::now() + LEFT);
             }
         }
@@ -492,12 +529,14 @@ fn next_call(conn: &mut UnixStream, rest: &mut Vec<u8>) -> Option<Vec<u8>> {
     let began = Instant::now();
     let mut bytes = [0; 4096];
     loop {
-        if let Some(end) = rest.iter().position(|&b| b == 0) {
+        // Its length and its time first: the last read may have gone past them.
+        let end = rest.iter().position(|&b| b == 0);
+        if end.unwrap_or(rest.len()) > CALL || began.elapsed() > CALLER {
+            return None;
+        }
+        if let Some(end) = end {
             let call = rest.drain(..=end).take(end).collect();
             return Some(call);
-        }
-        if rest.len() > CALL || began.elapsed() > CALLER {
-            return None;
         }
         match conn.read(&mut bytes) {
             Ok(n) if n > 0 => rest.extend_from_slice(&bytes[..n]),
@@ -512,10 +551,23 @@ fn next_call(conn: &mut UnixStream, rest: &mut Vec<u8>) -> Option<Vec<u8>> {
 fn let_in(holder: &mut UnixStream, rows: u16, columns: u16) -> Option<[u8; 9]> {
     let mut attach = Vec::new();
     frame::put(&mut attach, frame::ATTACH, &frame::size(rows, columns));
+    let began = Instant::now();
     holder.write_all(&attach).ok()?;
     let mut first = [0; 9];
-    holder.read_exact(&mut first).ok()?;
-    (first[..5] == [frame::IN_FORCE, 4, 0, 0, 0]).then_some(first)
+    let mut have = 0;
+    // One time for all of it, however it comes.
+    while have < first.len() {
+        let left = HOLDER.saturating_sub(began.elapsed());
+        if left.is_zero() {
+            return None;
+        }
+        holder.set_read_timeout(Some(left)).ok()?;
+        match holder.read(&mut first[have..]) {
+            Ok(n) if n > 0 => have += n,
+            _ => return None,
+        }
+    }
+    (first[..5] == [frame::IN_FORCE, 4, 0, 0, 0] && frame::read_size(&first[5..]).is_some()).then_some(first)
 }
 
 fn answer(conn: &mut UnixStream, reply: &Value) -> bool {

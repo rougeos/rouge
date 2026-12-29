@@ -50,11 +50,13 @@ impl Keeper {
     /// comes. A window that is alone sets the size.
     pub fn attach(&mut self, window: u64, rows: u16, columns: u16) {
         self.windows.remove(&window);
+        // Those who are there first, so that all have been told the same; and
+        // one of them may go by it, so that this one is alone after all.
+        self.announce();
         if self.windows.is_empty() {
             self.size = (rows, columns);
+            self.told = self.size;
         }
-        // Those who are there first, so that all have been told the same.
-        self.announce();
         let mut out = Vec::new();
         frame::put(&mut out, frame::IN_FORCE, &frame::size(self.size.0, self.size.1));
         for part in self.screen.replay().chunks(1 << 16) {
@@ -81,6 +83,15 @@ impl Keeper {
     /// told: once for all that has happened since, so that none hears of a
     /// size that the terminal never has.
     pub fn announce(&mut self) {
+        // Those with no room for it go first: their going may change the size,
+        // and nobody is to hear of one that the terminal never takes.
+        if self.size != self.told {
+            let before = self.windows.len();
+            self.windows.retain(|_, window| window.out.len() + 9 <= WAITING);
+            if self.windows.len() != before {
+                self.settle();
+            }
+        }
         if self.size != self.told {
             self.told = self.size;
             self.tell(frame::IN_FORCE, &frame::size(self.size.0, self.size.1));
@@ -294,6 +305,39 @@ mod tests {
         k.want(1, 40, 100);
         k.announce();
         assert_eq!(heard(&mut k, 1), []);
+    }
+
+    /// Fills a window to the last byte that may wait for it.
+    fn fill(keeper: &mut Keeper, window: u64) {
+        let out = &mut keeper.windows.get_mut(&window).unwrap().out;
+        out.resize(WAITING, 0);
+    }
+
+    #[test]
+    fn a_window_that_finds_the_others_gone_at_attach_sets_its_own_size() {
+        let mut k = keeper();
+        k.attach(1, 50, 120);
+        k.want(1, 51, 121);
+        fill(&mut k, 1);
+        k.attach(2, 24, 80);
+        assert!(!k.attached(1));
+        assert_eq!(k.size(), (24, 80));
+        assert_eq!(heard(&mut k, 2), [sized(24, 80), (frame::REPLAYED, vec![])]);
+        k.announce();
+        assert_eq!(heard(&mut k, 2), []);
+    }
+
+    #[test]
+    fn no_window_hears_the_size_of_one_that_goes_for_it() {
+        let mut k = keeper();
+        k.attach(1, 24, 80);
+        k.attach(2, 30, 100);
+        heard(&mut k, 2);
+        k.want(1, 50, 120);
+        fill(&mut k, 1);
+        k.announce();
+        assert_eq!((k.attached(1), k.size()), (false, (30, 100)));
+        assert_eq!(heard(&mut k, 2), [sized(30, 100)]);
     }
 
     #[test]
