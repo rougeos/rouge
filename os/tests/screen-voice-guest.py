@@ -36,7 +36,7 @@ checks, seen = {}, {}
 
 def own(*cmd, timeout=60):
     p = subprocess.run(AS + list(cmd), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
-    return p.returncode, (p.stdout + p.stderr).strip()
+    return p.returncode, p.stdout.strip() or p.stderr.strip()  # a warning must not end up inside an answer
 
 
 def ctl(*args):

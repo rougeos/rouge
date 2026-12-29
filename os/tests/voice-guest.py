@@ -153,6 +153,9 @@ echo "bus $(gdbus call --session --dest org.freedesktop.systemd1 --object-path /
 echo done"""
 
 
+CEILING = "/usr/share/rouge/flatpak/ceiling"
+
+
 def sandboxed():
     """An app that asks for the voice's folder, the whole host and the session bus, against the same look outside."""
     unit = ("systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--")
@@ -160,7 +163,16 @@ def sandboxed():
                   timeout=600)
     seen["voice app installed"] = {"rc": rc, "said": out[-500:]}
     outside = own(*unit, "bash", "-c", LOOK)[1]
-    inside = own(*unit, "flatpak", "run", "--command=bash", "org.rouge.Test.Voice", "-c", LOOK, timeout=120)[1]
+    # An app that declares the host has its first start wait for the person's answer about their files
+    # (rouge-permissions), and nobody is here to give it: the ceiling without its questions, for this look.
+    with open(CEILING) as f, open("/run/g3/g47-ceiling", "w") as g:
+        g.writelines(line for line in f if not line.startswith("ask "))
+    os.chmod("/run/g3/g47-ceiling", 0o644)
+    subprocess.run(["mount", "--bind", "/run/g3/g47-ceiling", CEILING], check=True)
+    try:
+        inside = own(*unit, "flatpak", "run", "--command=bash", "org.rouge.Test.Voice", "-c", LOOK, timeout=120)[1]
+    finally:
+        subprocess.run(["umount", CEILING], check=True)
     seen["look outside"], seen["look in the app"] = outside[-600:], inside[-900:]
     checks["outside a sandbox the look finds the voice's socket"] = (
         f"seen {SOCKET}" in outside.splitlines() and "No such file" not in outside)
