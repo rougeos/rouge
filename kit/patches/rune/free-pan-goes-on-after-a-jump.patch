@@ -1,5 +1,4 @@
 From f110fd92e416a921c063430db552487aaf9e58d3 Mon Sep 17 00:00:00 2001
-From: Quentin Calvez <quentin.calvez@quentez.com>
 Date: Mon, 28 Dec 2026 05:27:32 -0800
 Subject: [PATCH] scroll: a free pan goes on from where an app's instant scroll
  landed

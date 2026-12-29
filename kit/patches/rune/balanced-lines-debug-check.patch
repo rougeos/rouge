@@ -1,5 +1,4 @@
 From 09ea2f389d89b5edf4330a102eb4736e8a789fdb Mon Sep 17 00:00:00 2001
-From: Quentin Calvez <quentin.calvez@quentez.com>
 Date: Mon, 28 Dec 2026 22:48:40 -0800
 Subject: [PATCH] text: the debug check of a text's parts counts the balanced
  lines

@@ -1,5 +1,4 @@
 From 692dc33d7c0b725142564ed3932239c1bd5aa628 Mon Sep 17 00:00:00 2001
-From: Quentin Calvez <quentin.calvez@quentez.com>
 Date: Mon, 28 Dec 2026 22:55:50 -0800
 Subject: [PATCH] popup: a popup hears the modifiers it opens with
 
