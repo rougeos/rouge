@@ -385,7 +385,7 @@ impl Base for Computer {
         Sleep::No
     }
 
-    async fn keep_written(&self, _: u64, _: u32, stop: tokio::sync::oneshot::Receiver<()>) -> Result<(), Fault> {
+    async fn keep_written(&self, _: u64, _: u32, stop: tokio::sync::oneshot::Receiver<()>, _: &dyn Fn(bool)) -> Result<(), Fault> {
         let _ = stop.await;
         Ok(())
     }

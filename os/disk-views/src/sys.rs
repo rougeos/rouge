@@ -106,8 +106,14 @@ pub fn write_out(fd: BorrowedFd<'_>) -> io::Result<()> {
 /// Waits this long, or until the other end has said all that it has to say, or has gone.
 pub fn is_over(call: BorrowedFd<'_>, milliseconds: i32) -> bool {
     let mut end = libc::pollfd { fd: call.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-    // SAFETY: one record.
-    unsafe { libc::poll(&mut end, 1, milliseconds) != 0 }
+    loop {
+        // SAFETY: one record.
+        match unsafe { libc::poll(&mut end, 1, milliseconds) } {
+            // Something came between: the wait begins again.
+            -1 if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted => {}
+            end => return end != 0,
+        }
+    }
 }
 
 /// Puts it into a folder.

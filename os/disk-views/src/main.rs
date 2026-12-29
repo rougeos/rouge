@@ -40,6 +40,21 @@ fn ends_after(seconds: u32) {
     unsafe { libc::alarm(seconds) };
 }
 
+/// The caller of a writing out: it is told `round` before each, answers with an empty line once
+/// it has that on record, and is told `ok` after.
+struct Caller<'c>(&'c UnixStream);
+
+impl views::Rounds for Caller<'_> {
+    fn begin(&mut self) -> bool {
+        let mut go = [0];
+        self.0.write_all(b"round\n").and_then(|()| self.0.read_exact(&mut go)).is_ok()
+    }
+
+    fn ended(&mut self) -> bool {
+        self.0.write_all(b"ok\n").is_err() || sys::is_over(self.0.as_fd(), EVERY)
+    }
+}
+
 fn attend(call: &mut UnixStream) -> Result<(), String> {
     let caller = rouge_peer::caller(call.as_fd()).map_err(|e| e.to_string())?;
     if !matches!(caller.kind(), Kind::System { unit } if unit == CALLER) {
@@ -65,8 +80,11 @@ fn attend(call: &mut UnixStream) -> Result<(), String> {
     let answer = match ask.what {
         // With no limit: a slow disk takes as long as it takes, and only its own process waits.
         What::WriteOut => {
-            let _ = (&*call).write_all(b"begun\n");
-            views::write_out(&places, &people, &ask, &mut || sys::is_over(call.as_fd(), EVERY))
+            // Without this word nothing is done: whoever asked would not know of it.
+            (&*call).write_all(b"begun\n").map_err(|e| format!("nothing was done: {e}"))?;
+            // (The word for the next round is waited for as long as the caller is there.)
+            call.set_read_timeout(None).map_err(|e| e.to_string())?;
+            views::write_out(&places, &people, &ask, &mut Caller(call))
         }
         What::Make { person } => views::make(&places, &people, (&ask, person), &mut |_| {}),
         // With the last one of a volume the kernel writes out, for as long as that takes.

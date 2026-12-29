@@ -919,36 +919,91 @@ fn is_on_the_disk(real: &Real1, file: &str) -> bool {
     is_there
 }
 
+/// A caller of a writing out: it says of each round whether it has taken note of it, and after
+/// each whether it has had enough. With what it was told so far.
+struct Caller<B, E>(B, E, u32);
+
+impl<B: FnMut() -> bool, E: FnMut(u32) -> bool> views::Rounds for Caller<B, E> {
+    fn begin(&mut self) -> bool {
+        (self.0)()
+    }
+
+    fn ended(&mut self) -> bool {
+        self.2 += 1;
+        (self.1)(self.2)
+    }
+}
+
+const WRITE_OUT: Ask = Ask { what: What::WriteOut, disk: 41, partition: 1, number: 0 };
+
 #[test]
 #[ignore = "root"]
 fn what_is_written_is_on_the_disk_after_a_round() {
-    let of = Ask { what: What::WriteOut, number: 0, ..ask(7) };
     for kind in ["vfat", "exfat"] {
         let real = Real1::new("written", kind);
         let first = real.fake.folder(FIRST);
         by(ANN, &format!("echo saved > {first}/a")).unwrap();
         assert!(!is_on_the_disk(&real, "a"), "{kind}: the kernel has not written it yet");
-        let mut rounds = 0;
-        let end = views::write_out(&real.places(), &at_screen(BOB), &of, &mut || {
-            rounds += 1;
+        let ended = |rounds| {
             // Nothing of the round before holds the volume.
-            if rounds == 2 {
-                assert!(is_on_the_disk(&real, "a"), "{kind}");
-                real.is_anns_alone(kind);
-            }
-            rounds == 3
-        });
+            assert_eq!(rounds, 1, "{kind}");
+            assert!(is_on_the_disk(&real, "a"), "{kind}");
+            real.is_anns_alone(kind);
+            false
+        };
+        let end = views::write_out(&real.places(), &at_screen(BOB), &WRITE_OUT, &mut Caller(|| true, ended, 0));
         // It was closed in between: nothing is left to write out.
         assert_eq!(end, Answer::Refused(No::Closed), "{kind}");
     }
     let real = Real1::new("written-on", "vfat");
-    let mut rounds = 0;
-    let end = views::write_out(&real.places(), &at_screen(BOB), &of, &mut || {
-        rounds += 1;
-        rounds == 3
-    });
+    let end = views::write_out(&real.places(), &at_screen(BOB), &WRITE_OUT, &mut Caller(|| true, |rounds| rounds == 3, 0));
     assert_eq!(end, Answer::Done, "it goes on until the caller has had enough");
+    // A round that the caller has not taken note of writes nothing.
+    by(ANN, &format!("echo saved > {}/a", real.fake.folder(FIRST))).unwrap();
+    let end = views::write_out(&real.places(), &at_screen(BOB), &WRITE_OUT, &mut Caller(|| false, |_| panic!("no round"), 0));
+    assert_eq!((end, is_on_the_disk(&real, "a")), (Answer::Done, false));
     real.is_anns_alone("vfat");
     let real = Real1::new("written-kind", "ext4");
-    assert_eq!(views::write_out(&real.places(), &at_screen(BOB), &of, &mut || false), Answer::Refused(No::Kind));
+    assert_eq!(views::write_out(&real.places(), &at_screen(BOB), &WRITE_OUT, &mut Caller(|| true, |_| false, 0)), Answer::Refused(No::Kind));
+}
+
+#[test]
+#[ignore = "root"]
+fn what_is_only_read_is_not_written_out() {
+    let real = Real1::new("written-ro", "vfat");
+    sh(&format!("mount -o remount,bind,ro {}", real.fake.folder(FIRST)));
+    let end = views::write_out(&real.places(), &at_screen(BOB), &WRITE_OUT, &mut Caller(|| panic!("a round of a volume that is only read"), |_| true, 0));
+    assert_eq!(end, Answer::Refused(No::Closed));
+}
+
+/// The first person's account is gone while a second still has the volume open.
+#[test]
+#[ignore = "root"]
+fn another_view_is_written_through() {
+    let real = Real1::new("written-view", "vfat");
+    assert_eq!(real.make(BOB, 7), Answer::Done);
+    let people = NoAnn(at_screen(BOB));
+    by(BOB, &format!("echo saved > {}/a", real.view("bob", 7))).unwrap();
+    let end = views::write_out(&real.places(), &people, &WRITE_OUT, &mut Caller(|| true, |_| true, 0));
+    assert_eq!((end, is_on_the_disk(&real, "a")), (Answer::Done, true));
+}
+
+struct NoAnn(Three);
+
+impl People for NoAnn {
+    fn person(&self, uid: u32) -> Option<Person> {
+        self.0.person(uid)
+    }
+
+    fn number(&self, name: &str) -> Option<u32> {
+        self.0.number(name).filter(|_| name != "ann")
+    }
+
+    fn at_screen(&self) -> Option<u32> {
+        self.0.at_screen()
+    }
+
+    fn is_waiting(&self) -> bool {
+        self.0.is_waiting()
+    }
 }

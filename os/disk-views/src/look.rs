@@ -204,8 +204,8 @@ impl Places {
         Ok(open)
     }
 
-    /// Who has the volume open, if it is one whose writing is kept short: an external one, FAT
-    /// or exFAT. Nothing of anybody's is asked for, so who is at the screen does not matter.
+    /// Who has the volume open for writing, if it is one whose writing is kept short: an external
+    /// one, FAT or exFAT. (Read-only everywhere: `Closed`, nobody has it open to write.) Nothing of anybody's is asked for, so who is at the screen does not matter.
     pub fn kept_written(&self, ask: &Ask) -> Result<Vec<Open>, No> {
         let disk = self.disk(ask.disk).map_err(|_| No::NotKnown)?.ok_or(No::Disk)?;
         if !self.is_external(&disk) {
@@ -216,6 +216,8 @@ impl Places {
         if open.iter().any(|o| !matches!(o.kind.as_str(), "vfat" | "exfat")) {
             return Err(No::Kind);
         }
+        let is_written_to = |o: &Open| o.how.split(',').any(|h| h == "rw");
+        let open: Vec<Open> = open.into_iter().filter(is_written_to).collect();
         if open.is_empty() { Err(No::Closed) } else { Ok(open) }
     }
 

@@ -114,8 +114,8 @@ impl Base for Real {
         }
     }
 
-    async fn keep_written(&self, seq: u64, place: u32, stop: oneshot::Receiver<()>) -> Result<(), Fault> {
-        views::keep_written(views::SOCKET, seq, place, stop).await
+    async fn keep_written(&self, seq: u64, place: u32, stop: oneshot::Receiver<()>, round: &dyn Fn(bool)) -> Result<(), Fault> {
+        views::keep_written(views::SOCKET, seq, place, stop, round).await
     }
 
     async fn clear(&self, listed: &BTreeSet<u64>) -> bool {
