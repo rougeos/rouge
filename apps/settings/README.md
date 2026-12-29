@@ -1,7 +1,8 @@
 # Settings
 
 Open Settings from the launcher to manage Wi-Fi, paired Bluetooth devices,
-keyboards, power, sound and your password. The app uses the current session’s services. A computer without
+keyboards, power, sound, your password and app permissions. The app uses
+the current session’s services. A computer without
 a battery can still have sleep settings. When a service has no reading,
 Settings must not invent one or offer a write it cannot carry out.
 
@@ -10,6 +11,16 @@ keeps the current password, the new one and its repetition in
 [native fields](../../kit/docs/proposals/password-field.md). The window
 remembers which page was open and its size. Reopening the page always
 starts with empty fields.
+
+In **App Permissions**, choose which installed apps can ask the computer
+to confirm your identity. An app learns only whether the check passed.
+**Ask on Next Open** means the app still has its first permission question
+to show. **Not Set** means the question has no saved answer yet. Choose
+**Allow** or **Don’t Allow** there. Change a saved answer with the switch.
+The change applies the next time the app starts.
+
+If Settings can’t confirm a change, use **Check Again** to read the
+current answer. This never repeats the write.
 
 ## Offline build
 
@@ -55,9 +66,16 @@ Settings item. Each should open its own page. Repeat with the window open
 and search set to “password”. Even a link to the current page should clear
 the search. Closing the last window should end the app. It has no sign-in job.
 
+On an image with identity checks enabled, use a disposable account and an
+app that requests this permission. Check the first question against the
+answer shown in Settings. Switch it off, quit and reopen both apps, and
+confirm that the answer stayed off.
+
 Run `npm test` in this folder for the controller tests. The Kit behaviour
 part `settings` opens the production bundle on Linux in a temporary home,
-checks the six pages and records pictures and accessibility trees under
+checks the five linked pages and Password, and records pictures and accessibility trees under
 `build/ci-logs/settings`. A separate test entry opens the same window with
 a disposable account list and a stand-in service. It checks the password
-form without changing a real account.
+form without changing a real account. The same test entry opens App
+Permissions with generated apps and holds a reply while the check reads
+the switches. It never changes an installed app’s permissions.
