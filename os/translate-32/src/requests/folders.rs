@@ -137,8 +137,7 @@ pub fn read_short(thread: &'static Thread, [file, into, room, ..]: Args) -> Answ
             remember(file);
             next = shortened(next);
         }
-        let short =
-            ShortEntryHead32 { inode, next: next as u32, length: short_size as u16, name: [0; 2] };
+        let short = ShortEntryHead32 { inode, next: next as u32, length: short_size as u16, name: [0; 2] };
         entries.copy_within(name..name + name_length, to + SHORT_NAME);
         entries[to..to + SHORT_NAME].copy_from_slice(&bytes_of(&short)[..SHORT_NAME]);
         entries[to + SHORT_NAME + name_length..to + short_size].fill(0);

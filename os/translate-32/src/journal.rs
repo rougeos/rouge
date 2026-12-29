@@ -108,8 +108,7 @@ fn tell(what: &[&[u8]]) {
             if let Ok(socket) = own!(n::SOCKET, LOCAL as u32, DATAGRAM | CLOSE_ON_EXEC, 0u32) {
                 let flags = DO_NOT_WAIT | NO_SIGNAL;
                 // Without a journal there is nobody to tell.
-                let _ =
-                    own!(n::SENDTO, socket, &line.bytes[..], line.length, flags, &address, address.len());
+                let _ = own!(n::SENDTO, socket, &line.bytes[..], line.length, flags, &address, address.len());
             }
             let _ = own!(n::EXIT_GROUP, 0u32);
         }

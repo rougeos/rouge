@@ -54,12 +54,7 @@ fn pages_in(length: u64) -> u32 {
 
 impl AddressSpace {
     const fn new() -> AddressSpace {
-        AddressSpace {
-            used: [0; PAGES / 64],
-            ceiling: 0,
-            break_start: 0,
-            break_now: 0,
-        }
+        AddressSpace { used: [0; PAGES / 64], ceiling: 0, break_start: 0, break_now: 0 }
     }
 
     /// Chooses the places by chance, before anything is mapped.
@@ -245,9 +240,7 @@ impl AddressSpace {
         let place = self.reserve(new_count)?;
         let flags = flags | MAY_MOVE | TO_THIS_PLACE;
         match own!(n::MREMAP, old, old_length, new_length, flags, place) {
-            Ok(answer) => {
-                Ok(self.moved(answer, (old, old_count), (place, new_count), flags & KEEP_OLD != 0))
-            }
+            Ok(answer) => Ok(self.moved(answer, (old, old_count), (place, new_count), flags & KEEP_OLD != 0)),
             Err(error) => {
                 let _ = own!(n::MUNMAP, place, new_count as u64 * PAGE);
                 Err(error)
@@ -292,10 +285,8 @@ impl AddressSpace {
             if !grown {
                 return self.break_now;
             }
-        } else if after < before {
-            if self.unmap(after * PAGE as u32, (before - after) * PAGE as u32).is_err() {
-                return self.break_now;
-            }
+        } else if after < before && self.unmap(after * PAGE as u32, (before - after) * PAGE as u32).is_err() {
+            return self.break_now;
         }
         self.break_now = wish;
         wish

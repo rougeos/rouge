@@ -164,10 +164,15 @@ fn not_to_write(path: Path, flags: u64) -> Result<Path, Errno> {
 pub fn open_how(thread: &'static Thread, [folder, path, how, size, ..]: Args) -> Answer {
     /// Ways of resolving that refuse such a link: the kernel answers those itself.
     const REFUSE_THE_LINK: u64 = 0x01 | 0x02 | 0x04 | 0x08 | 0x10;
-    let flags = guest::read::<U64>(how)?.get();
-    let resolve = guest::read::<U64>(how.wrapping_add(16))?.get();
-    let is_followed = flags & NO_LINK as u64 == 0 && resolve & REFUSE_THE_LINK == 0;
-    let path = not_to_write(Path::or_link(folder, path, is_followed), flags)?;
+    let word = |at: u32| guest::read::<U64>(how.wrapping_add(at)).map(|word| word.get());
+    // A size or an address that the kernel refuses is left to it, so that it says why.
+    let path = match (word(0), word(16)) {
+        (Ok(flags), Ok(resolve)) if (24..=4096).contains(&size) => {
+            let is_followed = flags & NO_LINK as u64 == 0 && resolve & REFUSE_THE_LINK == 0;
+            not_to_write(Path::or_link(folder, path, is_followed), flags)?
+        }
+        _ => Path::Programs(path),
+    };
     ask!(thread, n::OPENAT2, folder, path, how, size)
 }
 
