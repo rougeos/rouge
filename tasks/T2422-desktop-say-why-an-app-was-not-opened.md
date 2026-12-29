@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T02:22Z
+updated: 2026-12-29T02:34Z
 parent: T1733
 ---
 
@@ -93,3 +93,4 @@ The base's side is on its way (test G38). Nothing here holds the switch for the 
   - Held for 1.3 and 4 s, and with three faults put back, each red as named: gh-52422038411, gh-52422057833.
   - Not explained: one older run (gh-52363070509) where the words came after more than 5 s.
 - 2026-12-29T02:22Z The repair of the dock's check is in the desktop's 68th build (kit/joint-68 33659f6c09): read by the coordinator, right.
+- 2026-12-29T02:34Z The joint branch's whole run on the commit before this repair (52430226518, arm64) had this line red once more, dock.one-that-changed-meanwhile, and nothing else. The next whole run has the repair.

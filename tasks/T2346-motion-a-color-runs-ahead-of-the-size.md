@@ -1,12 +1,11 @@
 ---
 id: T2346
 title: Motion: a color runs ahead of the size that moves with it
-status: in-progress
+status: done
 owner: t160-cursors
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:31Z
-blocked: Done; waits for the landing of the 68th alone.
+updated: 2026-12-29T03:19Z
 parent: T1893
 ---
 
@@ -40,3 +39,9 @@ It is repaired at its root, and no control borrows a slower class to hide it.
 - 2026-12-29T00:25Z checked: The segmented control's letters keep step with its pill, seen on screen frames
 - 2026-12-29T00:31Z Read by the coordinator, in the 68th joint tree with the renderer's pin pin-2026-12-28i.
 - 2026-12-29T00:31Z blocked: Done; waits for the landing of the 68th alone.
+- 2026-12-29T03:19Z done
+
+## Result
+
+A text's color moves at its own element's pace.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

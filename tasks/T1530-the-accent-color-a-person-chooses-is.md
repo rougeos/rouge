@@ -5,7 +5,8 @@ status: in-progress
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-25
-updated: 2026-12-29T02:02Z
+updated: 2026-12-29T02:58Z
+blocked: handed in for the 69th (kit/t1530-accent, e4b5691b33); waits for the coordinator's reading
 ---
 
 ## Goal
@@ -20,10 +21,10 @@ It waits for the Settings app's design (T372): whether a person picks from a few
 
 ## Done when
 
-- [ ] Our apps and the desktop's own parts follow the accent that the person chose, while they run and from their first frame
+- [x] Our apps and the desktop's own parts follow the accent that the person chose, while they run and from their first frame
 - [ ] The colors that come from the accent (pressed, the ink on it, its tint, the focus ring, the caret) are made from it by one written rule, and stay readable in light and dark for every accent offered
-- [ ] An app of ours that never heard of the setting needs no change; a color written by hand beside the accent is found and listed
-- [ ] Other makers' apps are told the same accent through the portal, as today
+- [x] An app of ours that never heard of the setting needs no change; a color written by hand beside the accent is found and listed
+- [x] Other makers' apps are told the same accent through the portal, as today
 - [ ] Which accents are offered is settled with the owner, in the Settings app's design
 
 ## Log
@@ -84,3 +85,18 @@ It waits for the Settings app's design (T372): whether a person picks from a few
 - 2026-12-29T02:02Z The window frame's pieces, drawn once they are painted, are the same byte for byte before and after, all 12 pictures (gh-52425839506). So with nobody's choice no picture changes: 1,210 compared, and the only ones that differ are 10 of entries that move, which differ in the base as well.
   - Found beside it, older than this task: the snapshot tool does not see that an entry still paints pictures of its own, so the framework's run can keep "Painting…" for the window frame's pieces, and a blank page for this task's entry. No line goes red for it.
 - 2026-12-29T02:02Z The whole run 52428752491 has one red line so far, this task's own: the linter on a test (style-resolve/tests/accent.rs:23, a needless Some). Repaired on the Mac, being proven in gh-52429930049; pushed once the run has ended, so that its arm64 tests and macOS go to their end. x86_64 is skipped there because of that line, and is started again after the push.
+- 2026-12-29T02:33Z The whole run 52428752491 is read: macOS green on both versions, and the part accent whole on the new pin, 15 of 15 on arm64.
+  - Two red lines were this task's own, both repaired and pushed (head e4b5691b33): the linter on a test, proven in gh-52429930049; and first-frame.entries for the new entry, which draws after its first frame and now says so.
+  - The other red lines are the base's and repaired in kit/joint-68 since: lock.as-approved (T2484) and two of questions (T110).
+  - x86_64 was skipped. The accent's parts, first-frame and the Rust tests run there in gh-52433986332.
+- 2026-12-29T02:50Z Read by the coordinator (e4b5691b33): one rule in the core gives every color of the accent, and our own yellow comes out of it to the bit; a program has the person's accent in its first frame; nothing waits for the portal. It goes into the desktop's 69th with the renderer's version it needs, once its last job on x86_64 is read.
+- 2026-12-29T02:56Z checked: Our apps and the desktop's own parts follow the accent that the person chose, while they run and from their first frame
+- 2026-12-29T02:56Z checked: An app of ours that never heard of the setting needs no change; a color written by hand beside the accent is found and listed
+- 2026-12-29T02:56Z checked: Other makers' apps are told the same accent through the portal, as today
+- 2026-12-29T02:56Z Handed in for the 69th: kit/t1530-accent, base 461ca9d0e5, head e4b5691b33. On x86_64 all green (gh-52433986332): accent 15, drawn-icons 22, shell-appearance 6, painter 65, first-frame with 317 entries, Rust tests 739.
+  - Colors written by hand that do not follow: the cursor files for other makers' apps (built into the image); the defaults in desktop/portal/src/appearance.rs and design/cursors/ours/draw.mjs, which are what there is before a choice; the web site's two stylesheets; one choice in the lock screen's prototype.
+  - The second item is left for the coordinator: words stay at 4.5:1 or more for any color, but white marks (1.9:1) and the focus ring (1.3:1) are as light as the owner chose them for the yellow.
+  - The last item is the owner's, with T372. The entry "Six accents, on what carries them" is there for that round.
+  - Not proven: the first frame at the session's start on an installed image, where the portal starts beside the desktop.
+- 2026-12-29T02:56Z blocked: handed in for the 69th (kit/t1530-accent, e4b5691b33); waits for the coordinator's reading
+- 2026-12-29T02:58Z Joined into the desktop's 69th build. Item 2 stays open: words read at 4.5:1 or more on every color, while white marks (1.9:1) and the focus ring (1.3:1) stay as light as the owner chose them for our yellow. Whether that is right for the other accents is settled with the accents that are offered (T372). The rule becomes D279 at the landing.

@@ -1,11 +1,11 @@
 ---
 id: T1961
 title: Desktop: a game is in front, the sign for it, and what waits meanwhile
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2414-reader-press
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:57Z
+updated: 2026-12-29T03:14Z
 parent: T1668
 ---
 
@@ -42,3 +42,9 @@ It comes after the desktop's first pieces. A game that holds the pointer (T1672)
   - A game pad is no input for the compositor, so somebody who plays with a pad alone would see the screen dim and lock after ten minutes. While the mode is on, the game counts as an app that keeps the screen on, by name in the Keep Awake tile.
 - 2026-12-27T16:57Z The base's half is on its way to main (the base system's thirteenth version): a unit of its own for each game, which is on while the unit runs.
   - Each stop makes the person's service manager read its units again. So we wait about two seconds before we stop it, and a short loss of the front (a notice, a glance at another window) never flips it.
+- 2026-12-29T03:06Z assigned: t2414-reader-press
+- 2026-12-29T03:11Z Read what is there, and sent the coordinator the page of the desktop's half; no code before its answer. Branch kit/t1961-game, from kit/joint-69.
+  - Proposed: a game is an app from a sandbox whose installed entry has the category Game, with its window in front and full screen.
+  - The sign, the waiting notices and the keep-awake line all follow the one thing that the service manager says: that the unit is active.
+  - Found: a full screen game does not go straight to the screen today, as that way is switched off (T1567).
+- 2026-12-29T03:14Z started

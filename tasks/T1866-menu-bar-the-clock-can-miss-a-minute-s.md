@@ -1,12 +1,11 @@
 ---
 id: T1866
 title: Menu bar: the clock can miss a minute's turn while the bar starts
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T01:47Z
-blocked: Done; waits for the landing of the desktop's 68th build alone.
+updated: 2026-12-29T03:19Z
 parent: T430
 ---
 
@@ -55,3 +54,9 @@ Known beside it, and written in `minute.ts`: after a sleep the clock may show th
 - 2026-12-28T23:24Z Read by the coordinator and in the 68th's joint tree (kit/joint-68).
 - 2026-12-29T01:04Z Nothing left on my side: `kit/t1866-wake` d28fd957b0 is in kit/joint-68, and the task waits for that tree's landing.
 - 2026-12-29T01:47Z blocked: Done; waits for the landing of the desktop's 68th build alone.
+- 2026-12-29T03:19Z done
+
+## Result
+
+The menu bar's clock is right as soon as the computer wakes.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

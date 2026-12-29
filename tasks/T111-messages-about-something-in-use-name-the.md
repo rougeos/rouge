@@ -5,7 +5,7 @@ status: in-progress
 owner: t111-disk-in-use
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T02:14Z
+updated: 2026-12-29T03:18Z
 ---
 
 ## Goal
@@ -16,15 +16,14 @@ The owner, 2026-12-28, on removable disks (T2036): "When trying to eject, have a
 
 The principle, and how the system finds who holds a thing, are the base system's (T113). An app is never told who the holder is (D173): the system names it, in its own dialogs.
 
-**First case: a disk that cannot be ejected yet.** Agreed with the apps' and the base's coordinators on 2026-12-28:
-- Files hands over the disk and "eject", and nothing else.
-- It learns one of three results: ejected; not ejected, because the person stopped; failed.
-- The desktop's own dialog names the app: "“Atlas” can't be ejected yet. Photos is using it." with Show Photos, Quit and Eject, and Cancel. With several apps it is a short list with Quit All and Eject.
-- Quitting is the ordinary asking to close. An app with unsaved work comes to the front with its question, and the eject waits. If the person presses Cancel there, also in that app's save dialog, the whole thing stops, and nothing is tried again by itself.
-- No app is ended by force. Offering that for an app that does not answer is a question for the owner, and comes with the dialog.
+**First case: a disk that cannot be ejected yet.** Agreed with the apps coordinator on 2026-12-29, in place of what was agreed the day before:
+- Files hands over the disk and "eject", as before, and says nothing of its own when the disk is busy. It keeps its own words for the other ends.
+- The desktop follows the disk service and, for an eject the person asked for, its own dialog names who is using the disk: "“Atlas” can't be ejected yet. Photos is using it." with Show Photos, Quit and Eject, and Cancel. With several apps it is a short list.
+- Quitting is the ordinary asking of an app's windows to close. An app with unsaved work comes forward with its question. If the person says no there, the dialog comes back and nothing is ejected without another press.
+- No app is ended by force, and an app with no window is left running and named. Offering force for an app that does not answer is a question for the owner.
 - Programs of the system that only read the disk let go before anybody is named.
 
-It waits for the base's proposal on what is known of a disk in use (T2305). The dialog's look goes to the owner with that proposal, not before.
+The dialog's look goes to the owner (its pictures are of 2026-12-29).
 
 **Then the other cases**, as proposed in specs/32-guarantees-base-system.md, section 1.2: a file, a port or a device. The framework's error dialog hands the target to our portal backend, the backend finds the holder, and the shell draws the message. The app learns only that the message was shown and what the person chose.
 
@@ -92,3 +91,22 @@ It waits for the base's proposal on what is known of a disk in use (T2305). The 
 - 2026-12-29T02:14Z Second reading by t2200-system-menu (8aa0a6f36d..4d69c16c85, code only, nothing run): what is in it is right.
   - Not in it yet, of what was decided: an order not taken is answered, an order names its sender, a limit on the number of apps that can be reached, no app ended by force, Cancel in an app's own question ends the order, and four lines of the check.
   - Found for the Cancel case: the compositor's order forgets a window as its question comes up, so it cannot see how it was answered; Save looks like Cancel until the app has written; and the notice ejects by itself once the holders let go, also after a Cancel.
+- 2026-12-29T02:32Z reworded the goal; it was:
+  - D88 (owner, 2026-12-17): "We should never present dialogs like X port is already in use or Y file is in use and cant be deleted without also naming the responsible app. These messages are useless to users and frustrating."
+  - The owner, 2026-12-28, on removable disks (T2036): "When trying to eject, have a clear message indicating WHAT is using it, and maybe offering to kill that process and eject after".
+  - The principle, and how the system finds who holds a thing, are the base system's (T113). An app is never told who the holder is (D173): the system names it, in its own dialogs.
+  - **First case: a disk that cannot be ejected yet.** Agreed with the apps' and the base's coordinators on 2026-12-28:
+  - Files hands over the disk and "eject", and nothing else.
+  - It learns one of three results: ejected; not ejected, because the person stopped; failed.
+  - The desktop's own dialog names the app: "“Atlas” can't be ejected yet. Photos is using it." with Show Photos, Quit and Eject, and Cancel. With several apps it is a short list with Quit All and Eject.
+  - Quitting is the ordinary asking to close. An app with unsaved work comes to the front with its question, and the eject waits. If the person presses Cancel there, also in that app's save dialog, the whole thing stops, and nothing is tried again by itself.
+  - No app is ended by force. Offering that for an app that does not answer is a question for the owner, and comes with the dialog.
+  - Programs of the system that only read the disk let go before anybody is named.
+  - It waits for the base's proposal on what is known of a disk in use (T2305). The dialog's look goes to the owner with that proposal, not before.
+  - **Then the other cases**, as proposed in specs/32-guarantees-base-system.md, section 1.2: a file, a port or a device. The framework's error dialog hands the target to our portal backend, the backend finds the holder, and the shell draws the message. The app learns only that the message was shown and what the person chose.
+- 2026-12-29T02:34Z Third reading by t2200-system-menu (4d69c16c85..8f4e9c23c7, code only, nothing run). All that was decided is in it.
+  - To repair before it joins: with two orders standing and a dialog up, a list in the compositor grows without end; and an end that begins takes the orders back without telling the notice, which then waits for ever.
+  - Also: the dialog says that something uses the disk when nobody does any more, and four small points. All in the message of this hour to t111-disk-in-use and kit-coordinator.
+- 2026-12-29T02:44Z Fourth reading by t2200-system-menu (8f4e9c23c7..07d684f51f, code only, nothing run): the points of the third are repaired, and no new fault was found in the compositor's part.
+  - Left: a check that was taken out of closing.py without a word (an app asked once is left alone afterward), Not Now beside Eject, a canvas entry for a disk that nothing uses any more, and the merge with the 68th before the hand-in.
+- 2026-12-29T03:18Z kit/t111-disk-in-use at d66127f023 (merged with kit/joint-69). Since 4d69c16c85: nothing is stopped by force; an order to quit says who gave it; a window that stays gives the dialog back; 'Nothing is using “Disk” any more.' with Eject and Not Now. Behaviour run gh-52435248058: disk-question 9/0 twice, the new fault caught. Running on the merged head: gh-52439817836, gh-52439838689 (arm64), gh-52439860708, gh-52439882623 (x86_64); compositor faults gh-52435278591.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T02:29Z
+updated: 2026-12-29T03:17Z
 ---
 
 ## Goal
@@ -150,3 +150,30 @@ More parts mean more machines at once, and each pays for its own start. So measu
 - 2026-12-29T02:29Z Back-to-back is in `kit/joint-68` (b7e88defef). The job without a build is read and accepted for the 69th (#17937); the slices and the parts are to come as two branches, each with its own proof.
   - The pictures read by Pillow, first run (gh-52430621162): `lock` 154 to 92 s, `dock` 165 to 139, `kept-focus` 159 to 74 (with the shorter pauses). Two lines of `dock` were red: its check pressed as soon as anything of the dock was seen, and the slow reading of the picture had given the dock the time to arrive. It now waits until the dock is at rest (df256d8a6d).
   - So a faster reader can bring out such places in any part that looks at pictures, and all of those belong in the five runs too. The comparison of both readers did not run, by a fault in my script; it is started again (gh-52433478936).
+- 2026-12-29T02:33Z The accessibility tree over one connection (771aabf082): every one of 25,159 calls in `assistive` and `questions` gave the same text as `gdbus` does (gh-52430721994). In the same job, with the shorter pauses in it too: `assistive` 114 to 43 s, `bar-walk` 64 to 15, `questions` 152 to 114, `launcher` 142 to 130.
+  - Red there: the two lines of `dock` that df256d8a6d repairs, and the two of `questions` that come from the shell's asking who uses the microphone at its start (told before, #17823). A third line of `questions` was red only in the run that asked everything twice, which makes each call three times as slow.
+- 2026-12-29T02:38Z Round 5 of the desktop (52432797182, ea40e618bf): red in 5 of 16 parts, verdict after 457 to 478 s.
+  - Four of them are one line, my own of the hour before: the panel is open a frame before its picture is seen, and I had taken out the pause that hid that. Repaired in fd6fd91605.
+  - The fifth is the stop of round 2 again, `pinyin` on gles, arm64: the app is offered no text input. What I had said of it was wrong. The app's reading was not late: with 5 s to wait it happened all the same, and the log has no such line. I had inferred that and not seen it.
+  - The builder of the typing (T2511) reads it so: the step gives its list of methods by an order, and the compositor's own reading of the person's list, on a thread, may come after it and empty it. A trial that would show this is running (`kit/t1394-reading-trial`, never to be merged: gh-52434358306, gh-52434374556, gh-52434389969).
+  - My wait of 5 s is out of `kit/t1394-slices` again (62fd7c991f), so that branch changes no source of the compositor's any more. Round 6 waits for the step's repair.
+  - The shorter pauses, first run of the 66 parts: 1288 and 1260 PASS on arm64 and 1290 in the first half on x86_64, about 300 s less in 2676. One line red, `select.keyboard` in the components' own part, which has its whole pauses back (ff116c5ed3). Whether a person's fast keys can be lost there too is being tried.
+- 2026-12-29T02:50Z Round 6 of the desktop (52434793404, 3868466f93, with the joint tree b7e88defef and the typing steps' own list): red in 1 of 16 parts, verdict after 488 s on arm64 and 485 s on x86_64. The new steps of the joint tree are green in slices.
+  - The one: `engine` on gles, arm64, ended early with "No such process". The step lets a program never get ready, and the compositor starts another; that one, slow on a busy machine, said its number behind the next one, and the step then killed a number that was gone. The compositor does nothing wrong.
+  - Repaired in e29d6dca18: the step waits for that number. The proof with the late number put in on purpose, old form and new, six delays, both processors: gh-52436135376, gh-52436144021.
+  - The typing steps' own list (e6773dc841) is green on arm64 with both renderers, and its old form red with the list's reading held up (gh-52434649366, by T2511's builder).
+  - The parts' first run is whole now: `select.keyboard` is its only red line, and it was red on both processors (gh-52430092434, gh-52430118077), so it may be a real key lost on a select that has just opened. Being measured.
+- 2026-12-29T02:55Z The parts, two proofs read (gh-52433478936, arm64, df256d8a6d):
+  - `dock` three times, 67 PASS each, in 121 s (165 before): the check waits until the dock has come, and the two lines that the faster picture reader had turned red are green.
+  - The picture readers agree byte for byte: 34 kept pictures (8.4 s before, 0.8 s now), and 1,089 pictures with 287,079 rows read by both in `painter`, `shape`, `material`, `lock` and `surface-material`, 254 PASS.
+  - Next: the 66 parts five times on both processors, on ff116c5ed3. That is 20 jobs, and ten jobs of others wait for a runner now, with the 68th's joint run in progress. They are started a few at a time, as my own end.
+- 2026-12-29T02:56Z The coordinator's order for the runners (#18015): the joint trees' runs first, then the pieces for the next one, then these. The parts' rounds start only while no joint run is going and fewer than five jobs of others wait. Three rounds on both processors are enough for the parts; the desktop's slices keep five. Neither has to be in the 69th.
+- 2026-12-29T03:04Z Round 7 of the desktop in slices (52436165662, e29d6dca18): green on both processors, 16 parts of 16, no line UNJUDGED. The first green one; five in a row on this head are wanted. Verdict after 479 s on arm64 and 675 s on x86_64, where jobs waited for a runner.
+  - The `engine` step's repair is proven (gh-52436135376, arm64): with the second program's number 50 ms and 100 ms late the old step ends with "No such process", as in round 6. The new one is green at six delays from 0 to 0.8 s and in six plain runs, 80 PASS each. x86_64 is still running (gh-52436144021).
+  - Keys on a select (gh-52434581625, gh-52434596573): 600 tries with 0 to 250 ms between Space, Up and Return, and none was lost, on either processor. So quick keys by themselves lose nothing. The trial's own time ran out before its last part, which does what the check does: Space sooner after a choice by the pointer, and each key from a program of its own. That part is tried again by itself.
+- 2026-12-29T03:05Z Two results read:
+  - The `engine` step's repair on x86_64 (gh-52436144021): the old step red with the late number at 50, 100 and 200 ms, the new one green at all six delays and in six plain runs.
+  - Six slices at once on ea40e618bf (gh-52432884911, gh-52432900462 on arm64, gh-52432917279 on x86_64): 30 runs of a part, no new weak place. Red were the panel's picture (repaired in fd6fd91605), `held_pictures` for want of a virtual card, and `pinyin` in its old form: 4 of 4 on arm64, 0 of 2 on x86_64.
+- 2026-12-29T03:17Z The `pinyin` stop has its cause, seen in the stop itself (gh-52434389969, run 7 of 8; 1 stop in 25 runs on three arm64 machines): as the app connected, the list of methods was empty ("offered false, added false"), as T2511's builder had read it. Their repair of the step is in this branch.
+  - The same trial showed one more weak place, 2 of 25 runs: `locked_hint` on pixman ended early with a broken pipe. The compositor leaves a bus that does not answer after 10 s, as it should, and the library takes the old connection's rules back after the new one has come. The stand-in bus took that for the newest word and wrote to the old connection, which was closed then. From the code so far; the proof with that word late on purpose waits for a free runner.
+  - Repaired in 47bc8df202: a connection counts from its first word, not its last. The head is new, so the count of green rounds begins again with round 8.

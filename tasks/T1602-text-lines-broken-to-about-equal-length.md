@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T02:23Z
+updated: 2026-12-29T02:52Z
 parent: T951
 ---
 
@@ -59,3 +59,9 @@ First users: the empty state (T951), dialogs and tooltips. Until this exists, th
 - 2026-12-29T02:23Z The first build of both ways is on a hosted runner (gh-52432609657), from trial branches.
   - In the renderer: pretty for one text, right to left too; balanced as in the page, the width found exactly by halving and then one try just below the longest line. Ours: text-balance, text-pretty and text-wrap in both class readers.
   - The job also lays out 500 random texts at 70 widths each (Latin, Hebrew, both, soft hyphens, line breaks) and asks for the promises of the page, then measures the cost.
+- 2026-12-29T02:52Z Both ways are drawn right on arm64 (gh-52435240141), from the trial branches; without the renderer's half the same check has 14 red lines of 19 (gh-52433725790).
+  - The promise holds on 500 random texts at 70 widths each, 35,000 layouts, no fault (gh-52433705003): Latin, Hebrew, both in one text, soft hyphens, several paragraphs. As many lines as before, the narrowest that does it, and the same lines at every width that needs as many.
+  - Cost on a hosted arm64 runner: a row of two lines 2.7 us as before, 3.0 pretty, 13.0 balanced; at a new width 1.3, 1.6 and 11.3. A list of 2,000 such rows, all laid out at once: 5.4, 6.0 and 26 ms. A text of 66 lines: 83, 86 and 91 us, since it is not balanced.
+  - Found on the way: a tooltip of two lines and a field's reason of two lines were as wide as they may be (288 pt), whatever their lines. A balanced text alone does not change that, so the two now take their longest line's width.
+  - A dialog's description: balanced, after seeing both. Pretty changed nothing in our examples.
+  - Running: the parts that touch what changed and pictures before and after (gh-52436470434), x86_64 (gh-52435254385), a Mac (gh-52435258030).

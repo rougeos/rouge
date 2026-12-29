@@ -1,12 +1,11 @@
 ---
 id: T2498
 title: Build machine: a full disk is cleaned when no run can start
-status: in-progress
+status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T01:47Z
-blocked: Done; waits for the landing of the desktop's 68th build alone.
+updated: 2026-12-29T03:19Z
 parent: T456
 ---
 
@@ -43,3 +42,10 @@ It happened on 2026-12-29: leftovers of ended runs filled the slots, and two tri
 - 2026-12-29T00:34Z Read by the coordinator, in the 68th joint tree.
 - 2026-12-29T01:17Z The checks' image has no Perl, so no `shasum`: four cases of ci.remote-disk were red in the joint run 52421226673. The test has a stand-in for it now (77f357b716 in the desktop's 68th build).
 - 2026-12-29T01:47Z blocked: Done; waits for the landing of the desktop's 68th build alone.
+- 2026-12-29T03:19Z done
+- 2026-12-29T03:19Z What was repaired: the remote tool cleans the slots of ended runs before it looks at the free disk, so a full disk no longer stops every run. On main with the 68th.
+
+## Result
+
+Closed: what it asked for is in.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.
