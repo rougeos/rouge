@@ -31,8 +31,8 @@ const KEY: usize = 32;
 pub const PROPERTIES: [&str; 8] = ["type", "label", "enabled", "visible", "shortcut", "toggle-type", "toggle-state", "children-display"];
 
 /// The items of the menu `id`, which is itself `depth` menus deep (0 for the bar), or `None` if the
-/// reply is no such one, of another menu, or too long, as it came or as it is told. `levels`: so many were asked for, and an app that says more of
-/// them has said it for nothing.
+/// reply is no such one, of another menu, or too long, as it came or as it is told. `levels`: so many
+/// were asked for, and an app that says more of them has said it for nothing.
 pub fn items(reply: &Body, id: i32, depth: usize, levels: usize) -> Option<Vec<Json>> {
     if reply.len() > REPLY {
         return None;
