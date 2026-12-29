@@ -94,6 +94,11 @@ And what a trial of your own does not say by itself:
   `test_button`.
 - **A picture right after an action shows the frame before it.** Wait for the clients (`caught_up` in
   `headless-check.py`) and not for a time.
+- **A check waits for what it judges to be at rest, and says what that is** (T1394). A quicker read
+  is not a later one: with whole screens read in a fraction of the time (`tests/lib/png.py`) and the
+  inspect socket's replies sent at once, three checks went red that the slow reads had held up: a press
+  on the column while it still slid in, a popover's field read while it faded in, and a swipe sent
+  before the zoom's first frame.
 - **A repeat is of the very commit that was red.** A green repeat of another says nothing about it.
 
 ## What the jobs run
