@@ -471,9 +471,9 @@ def part_o():
     ok = (opening["held_opening"] and all(opening["left_while_held"]) and opening["all_out_opening"] and opening["stop_waits_for_it"]
           and not how.startswith("neither") and opening["stop_opening"].get("rc") == 0 and opening["left_after"] == [[], []])
     record("O37", "The service's stop waits for a sign-in that is opening its folder, and closes it (T2455)",
-           "a sign-in held with its volume open and mounted, let go 1 s after the stop has begun to sign everyone out: the "
-           "stop is still waiting then, the sign-in is answered (done, or refused Busy by the stop), the stop ends with 0, "
-           "and no mapping of the folder and no mount of it is left",
+           "a sign-in held with its volume open and mounted, let go 5 s after the stop has begun to sign everyone out, which "
+           "is longer than the 2 s that O34 judges: the stop is still waiting then, the sign-in is answered (done, or refused "
+           "Busy by the stop), the stop ends with 0, and no mapping of the folder and no mount of it is left",
            ok, f"the sign-in was {how}\n" + json.dumps(opening, indent=1))
 
     b.poweroff()
