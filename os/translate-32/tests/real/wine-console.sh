@@ -1,13 +1,13 @@
 #!/bin/sh
-# wine-console.sh WORK [OPTION...]: the console cases of the Wine trial, run as whoever calls it, on
+# wine-console.sh WORK INSIDE [OPTION...]: the console cases of the Wine trial, run as whoever calls it, on
 # the hosted runner (natively) and in the guest (translated) alike. The arguments are those of `flatpak run`
-# up to the app, e.g. "--allow=multiarch". WORK holds the programs; it lies in the app's own data, so the app sees it.
+# up to the app, e.g. "--allow=multiarch". WORK holds the programs; it lies in the app's own data, which the app sees as INSIDE.
 # One line a case: name, exit status, seconds, what it wrote (the start of it) or its checksum.
-work=$1; shift
+work=$1 inside=$2; shift 2
 one() {
     name=$1; shift
     start=$(date +%s.%N)
-    timeout -k 10 600 flatpak run $flags --env=WINEDEBUG=-all --cwd="$work" --command=wine org.winehq.Wine//stable-25.08 "$@" >"$work/$name.out" 2>"$work/$name.err"
+    timeout -k 10 600 flatpak run $flags --env=WINEDEBUG=-all --cwd="$inside" --command=wine org.winehq.Wine//stable-25.08 "$@" >"$work/$name.out" 2>"$work/$name.err"
     e=$?
     end=$(date +%s.%N)
     timeout 300 flatpak run $flags --command=wineserver org.winehq.Wine//stable-25.08 -w >/dev/null 2>&1

@@ -35,8 +35,19 @@ def pins(name):
     return [line.split() for line in text.split(f'\n{name}="\n')[1].split('"')[0].splitlines()]
 
 
+INSIDE = "/var/data/real"
+
+
 def work(user):
-    return f"/home/{user}/.var/app/{APP}/data/real"
+    """Where the trial's folder in the app's own data lies for the person: found by a file that the app writes."""
+    try:
+        return open("/run/t32-work").read()
+    except FileNotFoundError:
+        t32.run(user, f"flatpak run --command=sh {APP}//stable-25.08 -c 'mkdir -p {INSIDE} && : >{INSIDE}/here'")
+        found = os.path.dirname(sh(f"find /home/{user} -path '*{APP}*' -name here | head -1")[1])
+        print("the app's folder is", found)
+        open("/run/t32-work", "w").write(found)
+        return found
 
 
 def prepare(user):
@@ -48,17 +59,17 @@ def prepare(user):
     since = int(time.time())
     print("desktop:", sh(f"rouge-session start {user}"))
     print("cleared:", t32.clear_desktop(since))
-    print(sh(f"runuser -u {user} -- sh -c 'mkdir -p {work(user)} && cp -r {FILES}/win/. {work(user)}/' && df -h / /home/{user}"))
 
 
 def install(user, which):
-    print(sh("flatpak remote-add --system --if-not-exists real https://dl.flathub.org/repo/flathub.flatpakrepo"))
+    # The person's own installation, where an app's store puts it, in their folder.
+    print(t32.run(user, "flatpak remote-add --user --if-not-exists real https://dl.flathub.org/repo/flathub.flatpakrepo"))
     for ref, commit in pins(which):
-        rc, out = sh(f"flatpak install --system -y --noninteractive --no-related --no-deps real {ref} && "
-                     f"flatpak update --system -y --noninteractive --no-related --no-deps --commit={commit} {ref}")
-        rc2, have = sh(f"flatpak info --system --show-commit {ref}")
-        print(ref, "pinned" if have.strip() == commit else f"NOT PINNED {rc} {have}\n{out[-1500:]}")
-    print(sh("df -h /")[1])
+        out = t32.run(user, f"flatpak install --user -y --noninteractive --no-related --no-deps real {ref} 2>&1 | tail -5; "
+                            f"flatpak update --user -y --noninteractive --no-related --no-deps --commit={commit} {ref} 2>&1 | tail -5; "
+                            f"flatpak info --user --show-commit {ref}", timeout=1200)
+        print(ref, "pinned" if commit in out else f"NOT PINNED\n{out[-1500:]}")
+    print(t32.run(user, "df -h ~"))
     print(t32.run(user, f"python3 -I -c {shlex.quote(fg.ALLOW.replace('if not words or ', 'if '))} {APP}"))
     print(t32.run(user, f"flatpak info --show-permissions {APP}//stable-25.08"))
 
@@ -78,7 +89,8 @@ def off(user):
 def console(user):
     since = int(time.time())
     print("switch:", t32.switch(True))
-    print(t32.run(user, f"sh {FILES}/wine-console.sh {work(user)}", timeout=3000))
+    folder = work(user)
+    print(t32.run(user, f"cp -r {FILES}/win/. {folder}/ && sh {FILES}/wine-console.sh {folder} {INSIDE}", timeout=3000))
     print(t32.run(user, f"cd {work(user)} && for f in *.err; do echo \"== $f\"; grep -v '^$' $f | head -8; done"))
     said(since)
 
@@ -93,7 +105,7 @@ def window(user, what):
         "npp": "npp/notepad++.exe input.txt",
         "7zfm": r"'C:\Program Files (x86)\7-Zip\7zFM.exe'",
     }
-    command = (f"flatpak run --cwd={work(user)} --env=WINEDEBUG=err+all,fixme-all --command=wine "
+    command = (f"flatpak run --cwd={INSIDE} --env=WINEDEBUG=err+all,fixme-all --command=wine "
                f"{APP}//stable-25.08 {commands[what]}")
     print(t32.run(user, f"systemd-run --user --collect --unit=real-{what} -p StandardOutput=file:/tmp/real-{what}.txt "
                         f"-p StandardError=file:/tmp/real-{what}.txt {command}"))
@@ -114,7 +126,7 @@ def window_end(user, what):
 
 def setup7(user):
     since = int(time.time())
-    print(t32.run(user, f"cd {work(user)} && start=$(date +%s) && timeout -k 10 300 flatpak run --cwd={work(user)} "
+    print(t32.run(user, f"cd {work(user)} && start=$(date +%s) && timeout -k 10 300 flatpak run --cwd={INSIDE} "
                         f"--env=WINEDEBUG=-all --command=wine {APP}//stable-25.08 7z-setup.exe /S; echo exit $? after $(($(date +%s)-start)) s; "
                         f"flatpak run --command=sh {APP}//stable-25.08 -c 'ls \"/var/data/wine/drive_c/Program Files (x86)/7-Zip\"'", timeout=600))
     said(since)

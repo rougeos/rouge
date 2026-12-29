@@ -40,7 +40,7 @@ t native
     done
     native=$HOME/.var/app/org.winehq.Wine/data/real
     mkdir -p "$native"; cp -r "$win/." "$native/"
-    dbus-run-session sh "$here/wine-console.sh" "$native" --allow=multiarch
+    dbus-run-session sh "$here/wine-console.sh" "$native" /var/data/real --allow=multiarch
     head -5 "$native"/*.err
 ) 2>&1 | tee "$folder/res/native.txt"
 # Room for the disk.
