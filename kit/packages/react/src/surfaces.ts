@@ -34,8 +34,21 @@ export function mountSurface(id: number, surface: Surface): () => void {
   };
 }
 
+/** The elements of the mounted `<ShellSurface>`s, which are among `surfaces` with the windows'. */
+const shells: Set<number> = ((globalThis as any).__kitShellSurfaces ??= new Set<number>());
+
+/** `mountSurface`, for a `<ShellSurface>`. */
+export function mountShellSurface(id: number, surface: Surface): () => void {
+  shells.add(id);
+  const forget = mountSurface(id, surface);
+  return () => {
+    shells.delete(id);
+    forget();
+  };
+}
+
 /** Whether the app has a shell surface mounted. */
-export const hasSurfaces = (): boolean => surfaces.size > 0;
+export const hasShellSurfaces = (): boolean => shells.size > 0;
 
 /** The element of a mounted surface. */
 export const elementOf = (surface: Surface): number | undefined => {

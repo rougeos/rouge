@@ -24,7 +24,7 @@ import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
 import { forgetRecoveryKeys, type RecoveryKey } from "./recoveryKey.ts";
-import { elementOf, surfaceOf, type Surface, hasSurfaces } from "./surfaces.ts";
+import { elementOf, surfaceOf, type Surface, hasShellSurfaces } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
@@ -245,7 +245,7 @@ export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
     // As in `presentedIn`: the question goes in the batch of what this turn changed.
     reconciler.updateContainer(mounted.element, mounted.root, null, () => {
       const since = performance.now();
-      const isTakenDown = () => thread.mounted !== mounted || mounted.down !== "no" || !hasSurfaces();
+      const isTakenDown = () => thread.mounted !== mounted || mounted.down !== "no" || !hasShellSurfaces();
       const ask = () => {
         handedAnswers.set(++lastAsk, (isHanded) => {
           if (isHanded || isTakenDown() || performance.now() - since + HANDED_AGAIN_MS > HANDED_WITHIN_MS) return resolve({ isHanded });
