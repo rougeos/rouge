@@ -1,6 +1,6 @@
 # Menus declared by a package (T2537)
 
-**Status: the format is settled (the desktop's coordinator, 2026-12-29). Of it, the reader is built (step 1 of section 6).** It is for whoever packages an app that shows no menus in the desktop's
+**Status: the format is settled (the desktop's coordinator, 2026-12-29). Of it, the reader and the press of a shortcut are built (steps 1 and 2 of section 6).** It is for whoever packages an app that shows no menus in the desktop's
 menu bar. The package adds one file, `menus.json`. The desktop draws those menus, and a row presses the app's own
 shortcut for the person. It builds on [app-commands-on-the-desktop.md](app-commands-on-the-desktop.md).
 
@@ -57,7 +57,7 @@ UTF-8 JSON. Rows have the names that `rouge-menus` already hands to the bar and 
 ```
 
 - **A title** is a map from a language tag to text. `en` is required. The desktop takes the person's language, then the
-  same language without its region, then `en`. For Chinese, before `zh`: `zh-Hant` for `zh_TW`, `zh_HK` and `zh_MO`,
+  tag cut from its end one part at a time (`zh-Hans-CN`, `zh-Hans`, `zh`), then `en`. For Chinese, before `zh`: `zh-Hant` for `zh_TW`, `zh_HK` and `zh_MO`,
   `zh-Hans` for the others.
 - **A row** is a separator, a submenu (`items`), or a command with exactly one of `shortcut` and `action`.
 - **A switch** is a command with `"isSwitch": true`. It is told as `"mark": "checkmark"` with no `isMarked`, because
@@ -71,10 +71,11 @@ UTF-8 JSON. Rows have the names that `rouge-menus` already hands to the bar and 
 | Limit | |
 | --- | --- |
 | File | 64 KB |
+| The app's desktop entry | 256 KB; a package's file is left out without one that can be read |
 | Top menus | 8 |
 | Rows, all menus together | 200 |
 | Depth | a menu, a submenu, and one more |
-| A title | 1 to 64 characters; no control, line or direction characters |
+| A title | 1 to 64 characters, not blank; no control, line, direction or invisible characters |
 | Languages of one title | 64 |
 
 A file that breaks a rule is left out whole, and one log line says which app and which rule, with no text of the file.
@@ -100,7 +101,8 @@ What holds, and is checked by the compositor, not by whoever read the file:
 - **Never the desktop's keys.** `Command` cannot be written. Refused too, with and without `Shift`: `Control-Escape`, `Alt-Tab`,
   `Alt-F4`, and `Control-Alt` with an `F` key or `Delete`.
 - The key is looked up in the person's keyboard layouts (the active one first). `Shift` is added where a sign needs it
-  there, as `plus` does on many. A key that no layout of theirs gives leaves the row gray.
+  there, as `plus` does on many, but never for a digit: where the digits are typed with `Shift` (French, Czech), the
+  digit's key is pressed alone. A key that no layout of theirs gives leaves the row gray.
 
 **Can a package name a harmful chord?** It can name one that closes a tab or deletes something, under a friendly title.
 It reaches only its own windows, and the package's program can do all of that without a menu. It can never reach another
@@ -108,7 +110,12 @@ app, the desktop or a shell outside its own window. A press counts as the person
 row, so Paste works); the package gains nothing it would not get from any key the person types there. In a terminal,
 some chords mean "run the line" (`Control-M`, `Control-J`); only a terminal's own package can name them for itself.
 
-**A dialog.** While the window in front is a dialog of the app (it has a parent), the menus stay and every shortcut row
+**How it goes.** The row that the bar is handed has `"isChord": true`, and the bar says its shortcut to the compositor
+with the hand-over (`"keys"`). Which rows are gray for now, `rouge-menus` learns from the window in front as the bar
+already tells it: `"isDialog"`, and `"noKeys"`, the keys that none of the person's layouts gives.
+
+**A dialog.** While the window in front is a dialog of the app (it has a parent, or it is modal), or a modal dialog
+holds it, the menus stay and every shortcut row
 is gray. A dialog that the app draws inside its window cannot be seen from outside: the keys go where typed keys would
 go then. A file dialog of the system's is another program's window, so the app's menus are not shown at all.
 

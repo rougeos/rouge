@@ -21,6 +21,34 @@ struct Gate {
     untold: Option<Json>,
 }
 
+/// Why the rows of a shortcut are gray just now, as the compositor says of the window in front.
+#[derive(Default)]
+pub struct Gray {
+    /// It is a dialog of its app.
+    is_dialog: bool,
+    /// The keys that none of the person's layouts gives.
+    no_keys: Vec<Json>,
+}
+
+impl Gray {
+    pub fn read(front: &Json) -> Gray {
+        Gray { is_dialog: front["isDialog"] == true, no_keys: front["noKeys"].as_array().cloned().unwrap_or_default() }
+    }
+
+    /// `rows`, and what is in them, as they are shown now.
+    fn over(&self, rows: &Json) -> Json {
+        let mut rows = rows.clone();
+        for row in rows.as_array_mut().into_iter().flatten() {
+            if let Some(items) = row.get("items") {
+                row["items"] = self.over(items);
+            } else if row["isChord"] == true && (self.is_dialog || row["shortcut"].as_array().and_then(|keys| keys.last()).is_some_and(|key| self.no_keys.contains(key))) {
+                row["isDisabled"] = true.into();
+            }
+        }
+        rows
+    }
+}
+
 pub struct Instead {
     window: u64,
     pub binding: u64,
@@ -105,14 +133,15 @@ impl Instead {
         }
     }
 
-    /// What the person asked of these menus. A press is refused: nothing presses a declared row yet.
-    pub fn line(&self, asked: &Json) {
+    /// What the person asked of these menus. A press is refused: there is no app to send it to. (The bar hands a
+    /// row's shortcut to the compositor instead.)
+    pub fn line(&self, asked: &Json, gray: &Gray) {
         if asked["press"].is_i64() {
             lines::send(&json!({ "window": self.window, "binding": self.binding, "press": asked["press"], "state": "refused" }));
         } else if let Some(id) = asked["open"].as_i64() {
             if let Some(items) = items_of(&self.rows, id) {
                 lock(&self.gate).open.insert(id);
-                self.tell(json!({ "menu": id, "items": items }));
+                self.tell(json!({ "menu": id, "items": gray.over(items) }));
             }
         } else if let Some(id) = asked["close"].as_i64() {
             let mut gate = lock(&self.gate);
@@ -124,7 +153,7 @@ impl Instead {
                 lines::send(&line);
             }
         } else if let Some(n) = asked["all"].as_u64() {
-            self.tell(json!({ "all": n, "items": self.rows }));
+            self.tell(json!({ "all": n, "items": gray.over(&json!(self.rows)) }));
         }
     }
 }

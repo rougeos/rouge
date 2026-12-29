@@ -21,6 +21,7 @@ mod backend;
 mod behind;
 mod between;
 mod check;
+mod chord;
 mod chosen;
 mod closing;
 mod clients;

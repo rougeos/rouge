@@ -10,6 +10,7 @@
 // - `/busy` and `/stuck`: it takes no line for a second, or for longer than it may.
 // - `/slow`: ready, and only after a quarter of a second. `/grows`: a menu that is opened has another item soon after,
 //   and the bar another title. A menu that is opened is ready; the one with the number 4 is not there.
+// - `/declared`: ready, and whole or opened its row is one of a declared menu, with a shortcut to press.
 // - An item with the number 99 is refused; one with the number 66 ends it.
 //
 // With FAKE_READER=otherwise it is another program, whose only line comes after its end.
@@ -20,6 +21,7 @@ import { createInterface } from "node:readline";
 const note = (what) => appendFileSync(process.env.FAKE_READER_LOG, `${JSON.stringify(what)}\n`);
 const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
 const ITEMS = [{ id: 1, title: "File", isMenu: true, items: [{ id: 2, title: "New", shortcut: ["Super", "N"] }] }];
+const DECLARED = [{ id: 1, title: "File", isMenu: true, items: [{ id: 2, title: "New", shortcut: ["Control", "N"], isChord: true }] }];
 let binding = 0;
 let before;
 let held;
@@ -35,10 +37,11 @@ createInterface({ input: process.stdin }).on("line", (text) => {
   const line = JSON.parse(text);
   note(line);
   if ("front" in line) {
-    const place = JSON.stringify([line.front?.window, line.front?.menus]);
+    // (A sandboxed app's window that says of no menus has declared ones.)
+    const front = line.front?.client?.sandbox ? { menus: { path: "/declared" }, ...line.front } : line.front;
+    const place = JSON.stringify([front?.window, front?.menus]);
     if (place === before) return;
     before = place;
-    const { front } = line;
     if (front?.menus === undefined) return;
     if (front.menus.path === "/busy") rests(1000);
     if (front.menus.path === "/stuck") rests(20_000);
@@ -58,7 +61,7 @@ createInterface({ input: process.stdin }).on("line", (text) => {
     if (held) say({ ...held, state: "ready", items: [{ ...ITEMS[0], items: [{ id: 2, title: "Old" }] }] });
     held = undefined;
     const isHuge = before.includes("/huge");
-    say({ ...line, state: "ready", items: isHuge ? [{ ...ITEMS[0], title: "File".repeat(300_000) }] : ITEMS });
+    say({ ...line, state: "ready", items: before.includes("/declared") ? DECLARED : isHuge ? [{ ...ITEMS[0], title: "File".repeat(300_000) }] : ITEMS });
     if (before.includes("/ends")) {
       binding += 1;
       say({ window: line.window, binding, state: "none" });
