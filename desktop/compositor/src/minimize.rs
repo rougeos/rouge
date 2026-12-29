@@ -40,6 +40,7 @@ use smithay::{
         wayland_protocols::xdg::shell::server::xdg_toplevel::WmCapabilities,
         wayland_server::Resource,
     },
+    utils::IsAlive,
 };
 
 use crate::{
