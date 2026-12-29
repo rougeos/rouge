@@ -425,7 +425,7 @@ def choice():
                      ("back", lambda: chord("shift", back), ["Readme removed, 2 chosen"]),
                      ("command-takes", lambda: modclick(a, "choice-change", "ctrl"), ["Change removed, 1 chosen"]),
                      ("command-adds", lambda: modclick(a, "choice-change", "ctrl"), ["Change added, 2 chosen"]),
-                     ("all", lambda: chord("ctrl", "a"), ["3 chosen"]),
+                     ("all", lambda: chord("ctrl", "a"), ["Readme added, 3 chosen"]),
                      ("press", lambda: click(a, "choice-study"), ["1 chosen"]),
                      ("another", lambda: click(a, "choice-readme"), [])]
             heard = []

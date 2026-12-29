@@ -12,6 +12,7 @@ if [ ! -x target/compositor/rouge-compositor ]; then
   ( export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig LIBRARY_PATH=$D/root/usr/lib64
     cd "$T/desktop/compositor" && cargo build -q --locked --profile checked --features test-hooks --bin rouge-compositor && mkdir -p "$K/target/compositor" && cp target/checked/rouge-compositor "$K/target/compositor/" ) > /tmp/comp.log 2>&1 || { tail -20 /tmp/comp.log; exit 1; }
 fi
+if [ "${BEFORE:-}" = 1 ]; then git fetch -q --depth 1 origin kit/joint-73 && git show FETCH_HEAD:kit/packages/components/src/selectable.ts > packages/components/src/selectable.ts; echo "BEFORE: the selection as on kit/joint-73"; fi
 (cd packages/components/test/app && node "$K/packages/cli/node/cli.mjs" build --entry readerChoice.tsx --css app.css --out dist/readerChoice.mjs) > /tmp/app.log 2>&1 || { tail -20 /tmp/app.log; exit 1; }
 git fetch -q --depth 1 origin kit/reader-audit && git show FETCH_HEAD:kit/tests/tools/orca-walk.py > /tmp/orca_walk.py
 git show FETCH_HEAD:kit/tests/tools/orca-walk.sh | sed -n '/^# Orca from Fedora/,/^echo "Orca:/p' > /tmp/orca.sh
