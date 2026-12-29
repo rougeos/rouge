@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-28T01:45Z
+updated: 2026-12-28T22:20Z
 blocked: On main with the fifteenth joint branch, pausing switched off. Before it is switched on: the desktop's dialog, and both outside readers once more.
 parent: T1308
 ---
@@ -44,3 +44,5 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-28T00:49Z Room in MG1 judged against the pause's own start (0645aac2d); three runs of MG1 on the images of 52185682085 under way.
 - 2026-12-28T01:04Z MG1 green three times side by side on 0645aac2d (runs 52197641621, 52197654151, 52197667253). Available at the pause and at the end: 11 to 1004, 8 to 934, 32 to 921 MiB. The margin of 200 MiB stays.
 - 2026-12-28T01:45Z blocked: On main with the fifteenth joint branch, pausing switched off. Before it is switched on: the desktop's dialog, and both outside readers once more.
+- 2026-12-28T22:20Z To do before pausing is switched on, asked for by the desktop (T1485):
+  - the guard reads an app's id also from the unit of its X server (rouge-x11@ID-N.service), so that the question has one line for the app and End ends both.

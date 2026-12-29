@@ -15,6 +15,8 @@
   its small picture is in its place, under its app's icon and darker while it is pressed (T2393);
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
+- Move Window in the menu moves the window of one that does not answer, by the keys, and Escape puts it back;
+  meanwhile a status for a screen reader says so, and which keys end it (T2456);
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
   or Dismiss is picked in its menu; so is one whose start is refused, which never gets a unit;
 - one that the question of its first start kept closed says why, and nothing where the person closed that;
@@ -279,7 +281,7 @@ class Dock(Desktop):
         self.press(id, RIGHT)
         menu = f"dock-{id}-place-menu"
         top = wait_for(lambda: self.node(menu), 5, 0.02) or {}
-        rows = [row for row in (find(top, f"{menu}-{value}") for value in ("open", "dismiss", "quit", "keep")) if row]
+        rows = [row for row in (find(top, f"{menu}-{value}") for value in ("open", "dismiss", "move", "quit", "keep")) if row]
         return top, sorted(rows, key=lambda row: row["bounds"][1])
 
     def pick(self, rows, label):
@@ -427,6 +429,16 @@ def as_it_ships():
         ask(d.ctl, {"cmd": "test_button", "x": x, "y": 200, "state": "release"})
         light = wait_for(lambda: near(at(x - 12, y), (0x33, 0x55, 0xAA)), 2, 0.02)
         check("dock.a-press-darkens-the-picture-too", bool(dark and light), {"pressed": pressed, "after": at(x - 12, y)})
+        # The item's area goes on under its tile, to the screen's edge (T2469).
+        edge = SCREEN[1] - 1
+        d.over(x, edge)
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": edge, "state": "press"})
+        dark = wait_for(lambda: near(at(x, y), (0x24, 0x3C, 0x77), 6), 2, 0.02)
+        pressed = at(x, y)
+        d.over(x, 200)
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": 200, "state": "release"})
+        light = wait_for(lambda: near(at(x, y), (0x33, 0x55, 0xAA)), 2, 0.02)
+        check("dock.a-press-at-the-very-edge-darkens-the-picture-too", bool(dark and light), {"pressed": pressed, "after": at(x, y)})
 
         back = lambda: focused() == first and d.node(f"dock-window-{first}") is None  # noqa: E731
         if item:
@@ -478,8 +490,18 @@ def as_it_ships():
         check("dock.one-that-does-not-answer", stuck and again is None, {"said": d.said(NOTES), "started_again": again is not None})
         top, rows = d.menu(NOTES)
         labels = [r.get("label") for r in rows]
-        check("dock.its-menu-offers-force-quit", labels == ["Force Quit", "Keep in Dock"], {"rows": labels, "menu": {k: top.get(k) for k in ("bounds", "label")}})
-        d.away(NOTES)
+        check("dock.its-menu-offers-force-quit", labels == ["Move Window", "Force Quit", "Keep in Dock"], {"rows": labels, "menu": {k: top.get(k) for k in ("bounds", "label")}})
+        at = lambda: next(((w["x"], w["y"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["focused"] and w["app_id"] == NOTES), None)  # noqa: E731
+        told = lambda: [n["label"] for n in within(d.tree() or {}) if n.get("role") == "status" and n.get("label")]  # noqa: E731
+        picked = d.pick(rows, "Move Window")
+        said = wait_for(told, 5, 0.02)
+        x, y = at() or (0, 0)
+        d.key(106)
+        moved = at()
+        d.key(1)
+        quiet = wait_for(lambda: not told(), 5, 0.02)
+        check("dock.moves-the-window-of-one-that-does-not-answer", picked and moved == (x + 10, y) and at() == (x, y), {"picked": picked, "from": (x, y), "moved": moved, "put_back": at()})
+        check("dock.and-says-so-to-a-screen-reader", said == ["Moving a window of Notes. The arrow keys move it, Return puts it down, and Escape puts it back."] and bool(quiet), {"said": said, "after": told()})
         notes.p.send_signal(signal.SIGCONT)
         back = d.comes(NOTES, "Running", 5)
         check("dock.it-answers-again", back, {"said": d.said(NOTES)})

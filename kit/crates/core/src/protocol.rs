@@ -1102,8 +1102,9 @@ pub enum Request {
     SystemMenu { id: u64, menu: SystemMenu },
     /// A token that lets a program the app starts now bring its window forward, for the person's
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
-    /// [`Event::ActivationToken`] with the same number.
-    ActivationToken { req: u64 },
+    /// [`Event::ActivationToken`] with the same number. With `"canOpenNothing":true` it is for a press
+    /// that may open no window: a piece of the shell then leaves the keyboard where it is (T2301).
+    ActivationToken { req: u64, can_open_nothing: bool },
     /// Puts plain text on the clipboard, for the person's press or key that the app is answering
     /// (T143): `{"op":"copy","req":1,"text":"84"}`. The system may refuse it at any other time.
     /// Answered by one [`Event::Copied`] with the same number.
@@ -1191,6 +1192,7 @@ impl Request {
             },
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
+                can_open_nothing: v.get("canOpenNothing").and_then(Value::as_bool).unwrap_or(false),
             },
             "heldWindows" => Request::HeldWindows {
                 req: v.get("req").and_then(Value::as_u64).ok_or("heldWindows: `req` must be a number")?,

@@ -115,6 +115,18 @@ if (process.argv[2] === "area") {
     process.stdout.write(`SAW ${JSON.stringify(isOn ?? null)}\n`);
     openLauncher();
   });
+} else if (process.argv[2] === "launcherView") {
+  globalThis.__kitShellFeed = 3;
+  const { goToLauncherView, sayLauncherDrawn, watchLauncher, watchLauncherView } = await import("../src/index.ts");
+  // Before any line: nothing is said.
+  goToLauncherView("shortcuts");
+  const say = (what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  watchLauncher(say);
+  watchLauncherView(({ view, number }) => {
+    say(view);
+    if (view === "shortcuts") goToLauncherView("apps");
+    else sayLauncherDrawn(number);
+  });
 } else if (process.argv[2] === "apps") {
   globalThis.__kitShellFeed = 3;
   const { askApps, endProgram, watchApps } = await import("../src/index.ts");
@@ -128,16 +140,18 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "windows") {
   globalThis.__kitShellFeed = 3;
-  const { bringWindow, showDock, watchWindows } = await import("../src/index.ts");
+  const { bringWindow, moveWindow, showDock, watchWindows } = await import("../src/index.ts");
   // Before any line: nothing is said.
   bringWindow(1);
+  moveWindow(1);
   showDock();
   watchWindows((windows) => {
     process.stdout.write(`SAW ${JSON.stringify(windows ?? null)}\n`);
     if (windows?.length === 2) {
       // No number of a window's: the compositor would hear nothing more.
-      [Number.NaN, Infinity, 1.5, -1, 2 ** 60].forEach(bringWindow);
+      [Number.NaN, Infinity, 1.5, -1, 2 ** 60].forEach((n) => (bringWindow(n), moveWindow(n)));
       bringWindow(windows[1].window);
+      moveWindow(windows[0].window);
       showDock();
     }
   });
@@ -158,11 +172,12 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
-  const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
+  const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys, watchWaitingKey } = await import("../src/index.ts");
   const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
   watchFocus((app) => say("focus", app ?? null));
   watchCapsLock((isOn) => say("capsLock", isOn ?? null));
   watchSystemKeys((key, isRepeat) => say("key", key, isRepeat));
+  watchWaitingKey((place) => say("waiting", place));
   let closings = 0;
   const { now, stop } = watchLauncher((event) => {
     say("launcher", event);
@@ -231,6 +246,9 @@ if (process.argv[2] === "area") {
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "closed", launcherOpenings: 0 },
       { key: "volumeUp", repeat: false },
       { launcher: "wanted" },
+      { waiting: "banner" },
+      { waiting: "banner" },
+      { waiting: "elsewhere" },
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "opened", launcherOpenings: 1 },
       { launcher: "sideways" },
       // The same state again, for something else that changed: nothing became of the panel.
@@ -255,6 +273,8 @@ if (process.argv[2] === "area") {
       ["launcher", "closed"],
       ["key", "volumeUp", false],
       ["launcher", "wanted"],
+      ["waiting", "banner"],
+      ["waiting", "banner"],
       ["launcher", "opened"],
       ["capsLock", true],
       ["key", "play", false],
@@ -318,6 +338,17 @@ if (process.argv[2] === "area") {
     assert.equal(await back({ launcherOnPress: true }), '{"launcher":"open"}\n');
   });
 
+  test("what the launcher is to show comes before it is there, and the program can ask for the other (T741)", async () => {
+    const line = (launcher, launcherView, launcherViews) => `${JSON.stringify({ focus: null, launcher, launcherOpenings: 0, launcherView, launcherViews })}\n`;
+    const { saw, back } = await seen(
+      ['{"feed":1}\n', line("closed", "apps", 0), line("closed", "shortcuts", 1), line("opened", "shortcuts", 1), line("closed", "apps", 2), line("opened", "shortcuts", 3), line("opened", "else", 4)],
+      "launcherView",
+    );
+    assert.deepEqual(saw, ["apps", "closed", "shortcuts", "opened", "apps", "closed", "shortcuts", "opened"]);
+    const [turns, drawn] = ['{"launcher":"open","view":"apps"}\n', (n) => `{"launcher":"drawn","n":${n}}\n`];
+    assert.equal(back, drawn(0) + turns + drawn(2) + turns);
+  });
+
   test("how each app is comes whole at each change, and the program can ask and end (T662)", async () => {
     const claims = { app_id: "com.example.Notes", title: "Notes" };
     const lines = [
@@ -347,7 +378,7 @@ if (process.argv[2] === "area") {
 
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {
     const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true, picture: [48, 30] };
-    const loose = { window: 9, program: 3, title: "Another private title", front: true, picture: [0, "30"] };
+    const loose = { window: 9, program: 3, title: "Another private title", front: true, fullscreen: true, moving: true, picture: [0, "30"] };
     const lines = [
       { feed: 1 },
       { focus: null, windows: [] },
@@ -360,9 +391,9 @@ if (process.argv[2] === "area") {
     ].map((l) => `${JSON.stringify(l)}\n`);
     // A line cut short, as by a fault: it is said that there was one, and nothing of what was in it.
     const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(300_000)], "windows");
-    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, picture: [48, 30] }];
+    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false, isFullscreen: true, isMoving: true }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, isFullscreen: false, isMoving: false, picture: [48, 30] }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
-    assert.equal(back, '{"bring":4}\n{"dock":"look"}\n');
+    assert.equal(back, '{"bring":4}\n{"move":9}\n{"dock":"look"}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);
     assert.doesNotMatch(logged, /private/);
   });

@@ -5,7 +5,8 @@ status: in-progress
 owner: t1897-show
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:17Z
+updated: 2026-12-28T18:57Z
+blocked: Waits for Task Manager to read the list in the image (area apps).
 parent: T1151
 ---
 
@@ -45,3 +46,4 @@ A copy keeps the name from the moment the desktop saw it start, also when anothe
 - 2026-12-28T16:12Z unchecked: No sandboxed app reads the list; nothing in it can end anything
 - 2026-12-28T16:12Z Item 2 is ticked (tests and the real service manager). Item 1 waits for Task Manager to read it (apps). Item 3 is left open: a sandboxed app has neither the manager nor the control groups by construction, and nobody has run the reader inside a sandbox.
 - 2026-12-28T17:17Z On main with the 64th build (642944739). The list of the running copies can be read. Left: Task Manager reads it in the image.
+- 2026-12-28T18:57Z blocked: Waits for Task Manager to read the list in the image (area apps).

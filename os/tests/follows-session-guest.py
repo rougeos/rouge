@@ -7,7 +7,7 @@ Run as the signed-in user, with the session's bus:
     follows-session-guest.py WINDOWS.py       prints one line of JSON
 
 WINDOWS.py is G7's reader of the control socket's windows. The compositor's
-start limit (three starts in 60 s, after which the session ends) is lifted by
+start limit (three starts in 180 s, after which the session ends) is lifted by
 the caller, for this step only. The step waits for the session to be in front
 with its compositor up, and ends once it is so again, with Files as installed,
 so that it can stand before or after any other. First the unit as installed: the compositor is

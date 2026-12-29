@@ -2,7 +2,7 @@
 // have none, so an app is seen to be one whatever its picture shows, and is there even with a picture
 // that cannot be seen. A press opens its menu.
 import type { FC } from "react";
-import { AppIcon, Menu, Pressable } from "@rouge-kit/components";
+import { AppIcon, appMenuRowOf, Menu, Pressable } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -52,9 +52,9 @@ const Picture = tiwi(Image)`
 
 export const AppStatusItem: FC<AppStatusItemProps> = props => {
   const { icon, isMenuInitiallyOpen, testID } = props;
-  const { appId, name, appIcon, picture, title, wantsAttention } = icon;
-  const controller = useAppStatusMenu(appId);
-  const { onMenuOpenChange, open, quit, quitByForce } = controller;
+  const { id, appId, name, appIcon, picture, title, wantsAttention } = icon;
+  const controller = useAppStatusMenu(appId, id);
+  const { isReady, onMenuOpenChange, open, quit, press } = controller;
   const description = !wantsAttention ? title : title ? t`${title}, wants attention` : t`Wants attention`;
 
   const onAction = (value: string) => {
@@ -62,9 +62,12 @@ export const AppStatusItem: FC<AppStatusItemProps> = props => {
       case "open":
         return open();
       case "quit":
-        return quit();
       case "quitByForce":
-        return quitByForce();
+        return quit();
+    }
+    const row = appMenuRowOf(value);
+    if (row !== undefined) {
+      press(row);
     }
   };
 
@@ -73,6 +76,7 @@ export const AppStatusItem: FC<AppStatusItemProps> = props => {
       label={name}
       entries={appStatusMenu(name, controller)}
       align="end"
+      isReady={isReady}
       isInitiallyOpen={isMenuInitiallyOpen}
       testID={testID}
       trigger={

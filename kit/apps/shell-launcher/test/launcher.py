@@ -75,6 +75,8 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
+# The material's opaque form, in light.
+OPAQUE = (0xE5, 0xE5, 0xE5)
 # The side, in pixels, that the row of apps has its icons read ahead at (shell-switcher's useIconsAhead.ts).
 ROW_SIDE = 96
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
@@ -178,6 +180,11 @@ class Desktop:
         self.key(SPACE)
         self.key(LOGO, "release")
 
+    def to_what_waits(self):
+        """Control-Command-N, the key that goes to a question or a notification that waits."""
+        for code, state in ((29, "press"), (LOGO, "press"), (49, None), (LOGO, "release"), (29, "release")):
+            self.key(code, state)
+
     def type(self, text):
         for letter in text:
             self.key(CODES[letter])
@@ -280,6 +287,26 @@ def blurred(d, on):
     d.is_ready()
     time.sleep(0.5)
     return heard
+
+
+def blur_behind(d, surface, place, corner, y):
+    """Whether what is behind the plate of the program's `surface` is blurred, with the test client's blocks
+    of color (`02000000`) behind it. `place`: the plate in that surface, with its corners' radius; `corner`:
+    where it begins on the screen; `y`: a row of it with nothing of its own in it, from its top. With the blur
+    on, the compositor is told that place, paints the plate's background, and no step from block to block is
+    seen along the row; with it off, all of the row is the opaque color; on again, as before."""
+    told, seen = lambda: (d.app.call("window").get("material") or {}).get(surface) or {}, []
+    for on in (True, False, True):
+        ask(d.ctl, {"cmd": "set_material", "on": on})
+        heard = bool(wait_for(lambda: told().get("drawn") is on, 5, 0.02))
+        time.sleep(0.4)
+        rows, now = d.picture(), told()
+        row = [pixel(rows, round(corner[0]) + x, round(corner[1]) + y) for x in range(place[4], int(place[2]) - place[4])]
+        step = max(abs(p - q) for a, b in zip(row, row[1:]) for p, q in zip(a, b))
+        seen.append({"heard": heard, "rects": now.get("rects"), "fill": now.get("fill"), "step": step, "colors": sorted(set(row))[::max(1, len(set(row)) // 4)]})
+    on, off, again = seen
+    is_blurred = [s["heard"] and s["rects"] == [place] and bool(s["fill"]) and s["step"] <= 4 and OPAQUE not in s["colors"] for s in (on, again)]
+    return all(is_blurred) and off["heard"] and off["colors"] == [OPAQUE], {"place": place, "corner": corner, "on": on, "off": off, "on again": again}
 
 
 def first_pictures(d, scale=1.0):

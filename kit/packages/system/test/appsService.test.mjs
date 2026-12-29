@@ -172,9 +172,37 @@ test("Look: the page's example, and a reason to refuse that is not known here", 
     download: 3145728, disk: 12582912,
     brings: [{ id: "org.gnome.Platform.Locale", branch: "49", download: 356515840, disk: 1181116006, isPartial: true }],
     can: "yes", permissions: { kind: "missing", reason: "not-given" },
+    asks: UNKNOWN,
   });
   assert.equal(read({ ...answer, can: "SomethingNew" }).can, "not-known");
   assert.throws(() => read({ ...answer, branch: undefined }), "it always says which branch");
+});
+
+// As the service gave them (T1733): the files asked about beside a session bus that is really
+// refused, an app with no question, and one whose build could not be read.
+const LOOKED = [
+  {"id": "org.rouge.Test.FilesAndBus", "source": "rouge-test", "branch": "stable", "name_missing": "no-catalogue", "developer_missing": "no-catalogue", "version_missing": "no-catalogue", "commit": "ee92155494a910a1b83c673b9f27ed99800d87352298f9f6e863f620b5be7a74", "download": 100228, "disk": 100864, "brings": [{"id": "org.rouge.Test.Platform", "branch": "1", "download": 19006824, "disk": 44098560}], "can": "yes", "permissions": {"gets": [{"what": {"kind": "folder", "name": "xdg-config/gtk-3.0/gtk.css", "level": "read"}, "from": "image", "asked": false}, {"what": {"kind": "folder", "name": "xdg-config/gtk-4.0/gtk.css", "level": "read"}, "from": "image", "asked": false}], "refused": [{"what": {"kind": "socket", "name": "session-bus"}, "part": []}, {"what": {"kind": "folder", "name": "home", "level": "write"}, "part": []}]}, "asks": ["files"]},
+  {"id": "org.rouge.Test.Ask.None", "source": "rouge-test", "branch": "stable", "name_missing": "no-catalogue", "developer_missing": "no-catalogue", "version_missing": "no-catalogue", "commit": "a76b16a501bb7a24f8d931cfa7da637e2632a16ecc224292e28ffb0a56576bd8", "download": 123, "disk": 512, "brings": [{"id": "org.rouge.Test.Platform", "branch": "1", "download": 19006824, "disk": 44098560}], "can": "yes", "permissions": {"gets": [{"what": {"kind": "folder", "name": "xdg-config/gtk-3.0/gtk.css", "level": "read"}, "from": "image", "asked": false}, {"what": {"kind": "folder", "name": "xdg-config/gtk-4.0/gtk.css", "level": "read"}, "from": "image", "asked": false}], "refused": []}, "asks": []},
+  {"id": "org.rouge.Test.Ceil.Big", "source": "rouge-test", "branch": "stable", "name_missing": "no-catalogue", "developer_missing": "no-catalogue", "version_missing": "no-catalogue", "commit": "21011143db890392597b0eb87bc111c8abea7208b7fed22b0f481a9d8faa5471", "download": 100294, "disk": 171008, "brings": [{"id": "org.rouge.Test.Platform", "branch": "1", "download": 19006824, "disk": 44098560}], "can": "yes", "permissions_missing": "too-many", "asks_missing": "not-readable"},
+];
+
+test("Look: what the first start will ask, none, and what could not be found out", () => {
+  const { read } = appsService.look;
+  const [asked, none, unread] = LOOKED.map(read);
+  const known = (value) => ({ kind: "value", value });
+  assert.deepEqual(asked.asks, known(["files"]));
+  // The home folder is what `files` asks about; both stay in the list of what the app does not have.
+  assert.deepEqual(asked.permissions.value.refused.map(({ what }) => what.name), ["session-bus", "home"]);
+  assert.deepEqual([none.asks, none.permissions.value.refused], [known([]), []]);
+  assert.deepEqual([unread.asks, unread.permissions], [{ kind: "missing", reason: "not-readable" }, { kind: "missing", reason: "too-many" }]);
+  assert.deepEqual(read({ ...LOOKED[1], asks: undefined, asks_missing: "not-given" }).asks, { kind: "missing", reason: "not-given" });
+  // A service without the field, and a reason of tomorrow: not known, never none.
+  for (const fields of [{ asks: undefined }, { asks: undefined, asks_missing: "later" }]) {
+    assert.deepEqual(read({ ...LOOKED[0], ...fields }).asks, UNKNOWN);
+  }
+  for (const fields of [{ asks: "files" }, { asks: [""] }, { asks_missing: "not-readable" }]) {
+    assert.throws(() => read({ ...LOOKED[0], ...fields }), JSON.stringify(fields));
+  }
 });
 
 test("List: the page's example of an installation, its open build and its restart", () => {

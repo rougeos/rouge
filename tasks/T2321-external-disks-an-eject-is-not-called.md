@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:20Z
+updated: 2026-12-29T00:02Z
 parent: T2034
 ---
 
@@ -25,7 +25,7 @@ It never errs the other way: a drive is not called ejected when something is mis
 
 - [ ] It is known which programs of the image send a disk commands of their own while it is open, and how often: the firmware updater, the disk service under ours, udev's own when all devices are gone through again
 - [ ] With each of them running while a stick is open for writing, its eject ends `done`; shown by a test that is red before the repair
-- [ ] An eject that did lose a write still ends `failed`: the tests with a disk that refuses a write stay as they are and stay green
+- [x] An eject that did lose a write still ends `failed`: the tests with a disk that refuses a write stay as they are and stay green
 - [ ] Firmware updates of drives inside the computer still work
 
 ## Log
@@ -56,3 +56,14 @@ It never errs the other way: a drive is not called ejected when something is mis
 - 2026-12-28T13:09Z assigned: t2305-disks
 - 2026-12-28T13:20Z The change (T2321's rule and the repairs of T2305) is read by the coordinator and with its readers. It stays as it is until they have ended
   - Waiting in the queue of the build machine: the last check of one repair taken out, clippy, and the build for the rounds on exFAT, NTFS, ext4 and Btrfs
+- 2026-12-28T15:00Z The repair is on the external disks' branch (T2305) and lands with it, in the joint landing after the twentieth. Nothing else is open here.
+- 2026-12-28T15:20Z The rounds with a real service and a disk that fails at random, on the new code: 32 each on exFAT, ntfs3, ext4 and Btrfs, and 20 more on ext4. 23 had a refused request. Wherever a write was refused, the eject ended as failed. In two the only refused request was a flush sent when the disk was switched off, after everything was on it: those ended done, rightly.
+- 2026-12-28T15:22Z To the two rounds with a refused flush: in the second one the kind and the time of the request were recorded, and the files compared in a trial of its own were whole. The first had one refused request too, of a kind that was not recorded; it is judged by the second.
+- 2026-12-28T17:02Z Still going: this repair is part of T2305's range, whose agent is running the last tests. It lands with it, after the twentieth joint branch.
+- 2026-12-28T17:56Z The records are one word for each disk now (base/disks-refused, not pushed). In one range with T2305, at the coordinator.
+- 2026-12-28T18:27Z One more case is covered: a disk is not called safe when something else was opened on it during an opening that failed. In T2305's range, at the coordinator.
+- 2026-12-28T20:07Z Written and in the twenty-second joint branch's tree. Its image run (52367461543) is under way; its rows close the open points.
+- 2026-12-28T21:47Z The external disks' test is green by hand on a real image with the repair (integrity run 52385946786, G29); it lands with the twenty-second joint version.
+- 2026-12-28T23:27Z Built and tested on an image (G29). It is in the twenty-second joint branch, whose second full run is going (52404729987), and is on main when that lands.
+- 2026-12-29T00:02Z checked: An eject that did lose a write still ends `failed`: the tests with a disk that refuses a write stay as they are and stay green
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). A question that a disk refuses no longer makes an eject a failed one, and a lost write still does (G29). Left: which programs ask, and firmware updates inside the computer.

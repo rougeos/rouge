@@ -74,7 +74,7 @@ use crate::{
     lock_move::{Look, Moved, Way},
     lock_program::{BACKTAB, SETTLES, TAB, named},
     login::Say,
-    password::Did,
+    password::{Did, For},
     screens::{SCREENS_MAX, ScreenId},
     state::{Comp, KeyFate},
 };
@@ -101,7 +101,7 @@ const OTHERS_DOWN: f64 = FIELD_DOWN + FIELD.1 + 24.0;
 const DOT: f64 = 4.0;
 const DOTS_IN: f64 = 22.0;
 const DOTS_APART: f64 = 14.0;
-const DOTS_MAX: usize = 13;
+pub const DOTS_MAX: usize = 13;
 
 /// How long what was typed is kept with no key after it.
 pub const TYPED_LIFE: Duration = Duration::from_secs(60);
@@ -313,6 +313,8 @@ pub struct Lock {
     away: u8,
     /// Whether a frame has the whole cover, and nothing of the desktop.
     covered: Frames,
+    /// And whether the question for an administrator is in it (administrator.rs).
+    question: Frames,
     /// Whether what is over the cover in it may stay on the screen while nobody
     /// draws (lock_program.rs).
     calm: Frames,
@@ -507,6 +509,7 @@ impl Lock {
             there: ScreenId::FIRST.bit(),
             away: 0,
             covered: Frames::default(),
+            question: Frames::default(),
             calm: Frames::default(),
             bare: Frames::default(),
             was_said: false,
@@ -768,9 +771,24 @@ impl Lock {
     /// anything of the desktop ends what was seen there now: an order that comes
     /// before it is on the screen is not yet a locked screen.
     pub fn queued(&mut self, screen: ScreenId) {
-        for f in [&mut self.covered, &mut self.calm, &mut self.bare] {
+        for f in [&mut self.covered, &mut self.calm, &mut self.bare, &mut self.question] {
             f.queued(screen);
         }
+    }
+
+    /// Whether the scene that is made now has the question for an administrator in it.
+    pub fn question_is_made(&mut self, is_made: bool) {
+        self.question.made = is_made;
+    }
+
+    /// Whether the question for an administrator is on that screen.
+    pub fn question_is_seen(&self, screen: ScreenId) -> bool {
+        self.question.seen & screen.bit() != 0
+    }
+
+    /// Another one: no frame has it yet.
+    pub fn question_comes(&mut self) {
+        self.question = Frames::default();
     }
 
     /// The scene made last is what `screen` shows already. A frame before it may
@@ -781,12 +799,17 @@ impl Lock {
             f.queued(screen);
             f.on_screen(screen);
         }
+        // (That one says so itself, where it has the question.)
+        if !self.question.made || self.question.queued & screen.bit() == 0 {
+            self.question.queued(screen);
+            self.question.on_screen(screen);
+        }
         self.say();
     }
 
     /// The frame handed over last to `screen` is on it.
     pub fn on_screen(&mut self, screen: ScreenId) {
-        for f in [&mut self.covered, &mut self.calm, &mut self.bare] {
+        for f in [&mut self.covered, &mut self.calm, &mut self.bare, &mut self.question] {
             f.on_screen(screen);
         }
         self.has_frame = true;
@@ -893,6 +916,10 @@ impl Comp {
             tracing::warn!("the screen stays open at a sleep: the password cannot be checked now, so nothing could open it again");
             return;
         }
+        // Whatever locks it: before anything else, as a question for an administrator does not outlast that.
+        if self.lock.stage.after(event).is_shut() {
+            self.asking_locks(by);
+        }
         // After a sleep it opens once the next one cannot pass it by.
         if event == Event::Right && self.lock.is_unheld && self.lock.is_shut() {
             if self.lock.opens.is_none() {
@@ -919,6 +946,7 @@ impl Comp {
         if !self.lock.is_shut() && self.lock.stage.after(event).is_shut() && !self.typing.is_going_on {
             self.typing_settles();
         }
+        self.release_comes();
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let was_shut = self.lock.is_shut();
@@ -990,8 +1018,10 @@ impl Comp {
             self.unseen_moved();
             self.typing_runs();
         }
+        if was_shut != self.lock.is_shut() || is_taken_back || matches!(event, Event::Sleep | Event::Away) {
+            self.typing_at_lock_forgets();
+        }
         if was_shut != self.lock.is_shut() {
-            self.typing_lays();
             self.unused_lock_moved();
         }
         if was_shut != self.lock.is_shut() || event == Event::Away {
@@ -1163,7 +1193,7 @@ impl Comp {
         if self.check.runs() && syms != [Keysym::new(keysyms::KEY_Escape)] {
             return Did::Nothing;
         }
-        let did = self.password.key(syms, held);
+        let did = self.password.key(For::Lock, syms, held);
         self.lock_program.typed(&did);
         if did != Did::Nothing {
             self.leave_asks_no_more();
@@ -1200,13 +1230,13 @@ impl Comp {
 
     /// What was typed goes `TYPED_LIFE` after the last key. A check that runs has
     /// a limit of its own. False: there is no such clock, and nothing typed.
-    fn typed_clock(&mut self) -> bool {
+    pub fn typed_clock(&mut self) -> bool {
         if let Some(t) = self.lock.typed_clock.take() {
             self.handle.remove(t);
         }
         let timer = self.handle.insert_source(Timer::from_duration(self.lock.typed_life), |_, _, state| {
             state.lock.typed_clock = None;
-            if !state.check.runs() {
+            if !state.check.is_busy() {
                 state.password.wipe();
                 state.lock_field();
             }
@@ -1244,7 +1274,7 @@ impl Comp {
             _ => self.lock.said,
         };
         // While it is checked there is nothing left to count: the dots stay.
-        let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots().min(DOTS_MAX) };
+        let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots(For::Lock).min(DOTS_MAX) };
         let now = Field { place, dots, sign };
         let name = self.check.greet.shows();
         let others = self.between_has_sign().then_some(Others { has_keys: self.between.has_keys });
@@ -1298,16 +1328,19 @@ impl Comp {
     /// It is locked: the keyboard, the pointer and all that a client holds of
     /// the person's input are taken, and what a press gave counts no more. The
     /// keyboard's way is shut by now (`Comp::give_keyboard`), so that what ends
-    /// here gives it to nobody.
-    fn take_from_all(&mut self, had: Option<WlSurface>) {
-        let by = "the screen is locked";
+    /// here gives it to nobody. (The same as a question for an administrator comes.)
+    pub fn take_from_all(&mut self, had: Option<WlSurface>) {
+        let (by, edge) = match self.lock.is_shut() {
+            true => ("the screen is locked", crate::edge::Why::Lock),
+            false => ("a question for an administrator stands", crate::edge::Why::Keyboard),
+        };
         self.app_menu_over(false);
         self.switcher_cancel();
         self.copy_late_ends();
         self.opening_ends();
         self.launcher_forget();
         self.launcher_close(by);
-        self.edge_back(crate::edge::Why::Lock);
+        self.edge_back(edge);
         self.rows_rest();
         // The keyboard's part of a menu before the pointer's, whose own end
         // would put the keyboard on the menu's window (`end_menus`).
@@ -1330,6 +1363,7 @@ impl Comp {
         self.activation.forget();
         self.leaving.forget();
         self.entering.forget();
+        self.ways.forget();
         // The keyboard and the pointer.
         self.keyboard_to_nobody();
         self.focus_return = had;
@@ -1370,7 +1404,7 @@ impl Comp {
 
     /// It is open: the keyboard to the surface that takes it exclusively, else
     /// to the window that had it, and the pointer to what is under it.
-    fn give_back_to_all(&mut self) {
+    pub fn give_back_to_all(&mut self) {
         self.lock_program_leaves();
         if let Some(l) = self.exclusive_layer() {
             self.focus_layer(&l);
@@ -1663,6 +1697,29 @@ mod tests {
         assert!(l.is_said());
         l.on(Event::Front, Instant::now(), SEC);
         assert!(!l.is_said());
+    }
+
+    #[test]
+    fn a_question_is_seen_once_the_first_frame_with_it_is_on_the_screen() {
+        let mut l = at(Stage::Open, Start::Locked);
+        let screen = ScreenId::FIRST;
+        l.question_is_made(true);
+        l.queued(screen);
+        // The next scene comes to the same while that frame is still on its way.
+        l.unchanged(screen);
+        assert!(!l.question_is_seen(screen));
+        l.on_screen(screen);
+        assert!(l.question_is_seen(screen));
+        l.unchanged(screen);
+        assert!(l.question_is_seen(screen));
+        // One more, in the place of the same picture.
+        l.question_comes();
+        l.question_is_made(true);
+        l.unchanged(screen);
+        assert!(l.question_is_seen(screen));
+        l.question_is_made(false);
+        l.unchanged(screen);
+        assert!(!l.question_is_seen(screen));
     }
 
     #[test]

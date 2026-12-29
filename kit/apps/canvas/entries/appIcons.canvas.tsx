@@ -65,7 +65,7 @@ const FAKES = [
   fake(useLauncherApps, () => ({ apps: APPS.map(name => ({ id: idOf(name), name, icon: approvedIconFile(name) })), failed: undefined, start: nothing })),
   fake(useAppCommands, () => ({ front: undefined, desktopCommands: [], run: nothing })),
   fake(useIconsAhead, nothing),
-  fake(useDockApps, () => ({ apps: DOCK_APPS, minimized: [], onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
+  fake(useDockApps, () => ({ apps: DOCK_APPS, minimized: [], movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
   fake(useDockFolders, () => ({ folders: [], onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
   fake(useQuestionIcon, id => ({ icon: ICONS.get(id) })),
 ];
@@ -151,7 +151,7 @@ const Places: FC = () => (
       <Column className="gap-6">
         <Place>
           <Name>Banners</Name>
-          {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
+          {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} hasKeyboard={false} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
         </Place>
         <Place>
           <Name>Software</Name>
@@ -175,7 +175,7 @@ const Asked: FC = () => (
             key={name}
             view={{
               question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
-              isAsked: false, isSaid: false, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
+              isAsked: false, isSaid: false, reached: 0, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
             }}
             onChange={nothing}
             onAnswer={nothing}

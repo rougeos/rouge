@@ -1,0 +1,30 @@
+[package]
+name = "rouge-environments"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Answers org.freedesktop.Flatpak for one person, and runs nothing on the computer (os/services/environments/README.md)"
+publish = false
+
+# A workspace and lock file of its own.
+[workspace]
+
+[[bin]]
+name = "rouge-environments"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+rouge-peer = { path = "../../peer" }
+tokio = { version = "1", default-features = false, features = ["io-util", "macros", "net", "rt", "time"] }
+# Tokio's side only: the other one has threads of its own.
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+# A panic ends the process; systemd starts it again whole.
+panic = "abort"

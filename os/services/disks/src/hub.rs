@@ -77,7 +77,7 @@ mod tests {
     use super::*;
 
     fn wish() -> Wish {
-        Wish::Open { volume: "a".into() }
+        Wish::Open { volume: "a".into(), rests: false }
     }
 
     #[test]

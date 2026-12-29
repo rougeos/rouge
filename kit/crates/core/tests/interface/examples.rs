@@ -278,6 +278,7 @@ pub fn requests() -> Vec<Value> {
         }),
         json!({"op": "system-menu", "id": 8, "root": 9, "at": [12.0, 34.5], "entries": []}),
         json!({"op": "activationToken", "req": 3}),
+        json!({"op": "activationToken", "req": 3, "canOpenNothing": true}),
         json!({"op": "copy", "req": 2, "text": "84"}),
         json!({"op": "heldWindows", "req": 4}),
         json!({"op": "unfinished", "summary": "Copying", "window": "transfer"}),

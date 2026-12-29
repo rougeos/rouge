@@ -1,7 +1,7 @@
 // The person, the field and the line under it. What was typed is a count here: the compositor has the
 // letters, and it alone checks them.
 import type { FC } from "react";
-import { plural, t, type Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import { LockField, LockPerson, LockPrompt, LockSubmit, PROMPT } from "@rouge-kit/lock-look";
 import { Column, CrossFade, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
@@ -12,27 +12,13 @@ import { useFieldHint } from "./useFieldHint.ts";
 import { PERSON_FADE_MS, usePersonFade } from "./usePersonFade.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
+import { waitMessage } from "./waitMessage.ts";
 
 //
 // Constants.
 //
 
 const AVATAR = { d: 96, text: 36, line: 44 } as const;
-
-function waitMessage(seconds: number): Text {
-  if (seconds <= 60) {
-    return t`Too many attempts. Try again in ${plural(seconds, { one: "# second", other: "# seconds" })}.`;
-  }
-  const all = Math.ceil(seconds / 60);
-  const hours = Math.floor(all / 60);
-  const minutes = all % 60;
-  if (hours === 0) {
-    return t`Too many attempts. Try again in ${plural(minutes, { one: "# minute", other: "# minutes" })}.`;
-  }
-  return minutes === 0
-    ? t`Too many attempts. Try again in ${plural(hours, { one: "# hour", other: "# hours" })}.`
-    : t`Too many attempts. Try again in ${plural(hours, { one: "# hour", other: "# hours" })} ${plural(minutes, { one: "# minute", other: "# minutes" })}.`;
-}
 
 /** Why a password was not taken, or a change to another person came to nothing, by the compositor's word for
  *  it. A word without a sentence of its own says what holds for each of them. */

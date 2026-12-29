@@ -1,5 +1,5 @@
 // The locked screen's bar: what the computer says of itself, as signs, and the menu to put it to sleep, restart it
-// or shut it down (T2219). Nothing in it says which network, which app or whose notification, but for the menu of
+// or shut it down (T2219), and for a person with several keyboard layouts the menu of those (T2485). Nothing in it says which network, which app or whose notification, but for the menu of
 // the networks that the computer has saved, after a press on their sign. Beside it is the way to somebody else, or
 // everybody at the sign-in screen, which has no desktop to do what the menus say.
 import type { FC } from "react";
@@ -9,20 +9,27 @@ import { t, type Text } from "@rouge-kit/intl";
 import { LockBar, type LockBarItem } from "@rouge-kit/lock-look";
 import { menuNote } from "@rouge-kit/shell-controls/menuNote";
 import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
+import { RecordingSign } from "@rouge-kit/shell-menubar/recordingSign";
+import { useRecording } from "@rouge-kit/shell-menubar/useRecording";
 import { tiwi } from "@rouge-kit/style";
 import type { BatteryCharge } from "./useBattery.ts";
-import { askToJoin, askToStart, type LockStart, type LockState } from "./lockLine.ts";
+import { askToJoin, askToStart, askToType, type LockStart, type LockState } from "./lockLine.ts";
 import { SignInPeople } from "./signInPeople.tsx";
 import { SOMEBODY_ELSE, SomebodyElse } from "./somebodyElse.tsx";
 import { useBarKeys } from "./useBarKeys.ts";
 import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
+import { useLayoutNames } from "./useLayoutNames.ts";
 import { useNetwork, type Connection } from "./useNetwork.ts";
 
 //
 // Constants.
 //
 
+/** The `testID` of the screen's own element, which has all the others in it. */
+export const SCREEN = "lock";
+
 const NETWORK = "lock-network";
+const LAYOUT = "lock-layout";
 const POWER = "lock-power";
 const BARS: Record<1 | 2 | 3, Icon> = { 1: wifiLow, 2: wifiHigh, 3: wifi };
 
@@ -77,6 +84,13 @@ interface LockStatusProps {
 // Style.
 //
 
+// The sign that the microphone is in use (D87), beside the bar and as tall, with no word of which program.
+const Recording = tiwi.view`
+  flex
+  items-center
+  h-8
+`;
+
 // While a menu is open the pointer is its own on the whole display, on a surface that lets it through elsewhere:
 // a press on a row chooses it, and one beside them closes the menu and does nothing else.
 const Outside = tiwi.view`
@@ -90,8 +104,10 @@ const Outside = tiwi.view`
 
 export const LockStatus: FC<LockStatusProps> = props => {
   const { inset, battery, state, onChoose } = props;
-  const { between, isResting, join, layout, leave, signIn } = state;
+  const { between, isResting, join, layouts, leave, question, signIn } = state;
   const { connection } = useNetwork(!isResting);
+  const { state: recording } = useRecording();
+  const recordingLabel = recording === "recording" ? t`Microphone in use` : t`Microphone use not known`;
   const hasOther = signIn === undefined && between?.hasOthers === true;
   const isChanging = between?.isChanging === true;
   const chooseOther = () => onChoose(undefined);
@@ -100,9 +116,12 @@ export const LockStatus: FC<LockStatusProps> = props => {
   const { keys, menu } = useBarKeys([
     ...(hasOther && !isChanging ? [{ id: SOMEBODY_ELSE, onPress: chooseOther }] : []),
     ...(hasNetworks ? [{ id: NETWORK }] : []),
+    ...(layouts ? [{ id: LAYOUT }] : []),
     ...(signIn ? [] : [{ id: POWER }]),
-  ], leave?.is === "asks");
+  ], leave?.is === "asks" || question !== undefined, SCREEN);
   const known = useKnownNetworks(!isResting && menu === NETWORK);
+  const { names } = useLayoutNames(layouts);
+  const layout = layouts ? names[layouts.on] : state.layout;
   const sign = connection && networkSign(connection, hasNetworks && join === "goes");
   const items = [
     ...(battery ? [batteryItem(battery)] : []),
@@ -116,7 +135,15 @@ export const LockStatus: FC<LockStatusProps> = props => {
         }
       },
     } satisfies LockBarItem] : [{ kind: "status", testID: NETWORK, ...sign } satisfies LockBarItem]),
-    { kind: "status", testID: "lock-layout", icon: keyboard, label: t`Keyboard Layout: ${layout}`, text: layout },
+    // Always there for a person with several: nobody types a password in another than they think. Who has one alone
+    // knows it, but for the sign-in screen, whose layout is the computer's.
+    ...(layouts ? [{
+      kind: "menu", testID: LAYOUT, trigger: layout, triggerLabel: t`Keyboard Layout: ${layout}`, label: t`Keyboard Layout`,
+      entries: names.map((name, place) => ({ value: String(place), label: name, isChecked: place === layouts.on })),
+      onAction: place => askToType(Number(place)),
+    } satisfies LockBarItem] : signIn ? [
+      { kind: "status", testID: LAYOUT, icon: keyboard, label: t`Keyboard Layout: ${layout}`, text: layout } satisfies LockBarItem,
+    ] : []),
     ...(signIn ? [] : [{
       kind: "menu", testID: POWER, trigger: power, label: t`Power`,
       entries: [
@@ -132,6 +159,11 @@ export const LockStatus: FC<LockStatusProps> = props => {
     <>
       {!isResting && menu !== undefined ? <Outside takesPointer role="none" testID="lock-outside" /> : undefined}
       <LockBar label={t`System`} testID="lock-controls" inset={inset} items={items} keys={keys} isResting={isResting}>
+        {recording === "quiet" ? undefined : (
+          <Recording role="status" aria-label={recordingLabel} testID="lock-recording">
+            <RecordingSign isKnown={recording === "recording"} testID={`lock-recording-${recording}`} />
+          </Recording>
+        )}
         {signIn ? <SignInPeople signIn={signIn} onChoose={onChoose} /> : hasOther ? (
           <PressableContext.Provider value={{ hasKeys: keys.stop === SOMEBODY_ELSE }}>
             <SomebodyElse isDisabled={isChanging} onPress={chooseOther} />

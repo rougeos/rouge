@@ -2,7 +2,7 @@
 // windows (kit/docs/app-structure.md). A title is private: it is shown in a menu, and never logged.
 import { useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
-import { bringWindow, watchWindows, type ToldWindow } from "@rouge-kit/shell-feed";
+import { bringWindow, moveWindow, watchWindows, type ToldWindow } from "@rouge-kit/shell-feed";
 
 //
 // Types.
@@ -14,6 +14,8 @@ export interface DockWindowsController {
   /** One comes forward with the keyboard, and its desktop with it: for the person's press on the dock,
    *  each good for one. */
   readonly onBring: (window: number) => void;
+  /** One comes forward too, and the pointer and the arrow keys move it until the person puts it down. */
+  readonly onMove: (window: number) => void;
 }
 
 //
@@ -35,5 +37,5 @@ export const useDockWindows = controller(function useDockWindows(): DockWindowsC
     return watch.stop;
   }, []);
 
-  return { windows, onBring: bringWindow };
+  return { windows, onBring: bringWindow, onMove: moveWindow };
 });

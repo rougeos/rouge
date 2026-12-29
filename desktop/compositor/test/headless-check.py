@@ -5468,6 +5468,31 @@ def keyboard_layout(renderer, target, work):
             later.close()
         assert wait_for(lambda: int(win("keys").split()[3]) >= 2, 3), "the first window has the keyboard again"
 
+        # A layout without Latin letters comes after the American one, for other programs' shortcuts (T2376).
+        two = "groups English (US)|Russian on 1"
+        bus.changed("ru")
+        got = has(win, "Russian"), win("groups"), writes(c.ctl, win, A), writes(c.ctl, win, A, held=(SHIFT,)), win("groups")
+        say(got == (True, two, "ф", "Ф", two), f"Russian: the American layout is before it in the keymap, and what is typed is Russian, with Shift too: {got}")
+        press(c.ctl, CAPS)
+        got = wait_for(lambda: told(win).locked == 2, 2), writes(c.ctl, win, A), win("groups")
+        press(c.ctl, CAPS)
+        got = *got, wait_for(lambda: told(win).locked == 0, 2), writes(c.ctl, win, A), win("groups")
+        say(got == (True, "Ф", two, True, "ф", two), f"and with Caps Lock, on and off again: {got}")
+        enters = int(win("keys").split()[3])
+        later = Probe(target, c.cenv)
+        try:
+            later("toplevel 200 150 00ff00")
+            wait_for(lambda: later("enter-keys").strip() == "held", 3)
+            got = writes(c.ctl, later, A), later("groups")
+            say(got == ("ф", two), f"a window opened then types its first key in Russian: {got}")
+        finally:
+            later.close()
+        got = wait_for(lambda: int(win("keys").split()[3]) > enters, 3), writes(c.ctl, win, A)
+        say(got == (True, "ф"), f"and so does the one that has the keyboard again: {got}")
+        bus.changed("fr")
+        got = has(win, "French"), win("groups"), writes(c.ctl, win, A)
+        say(got == (True, "groups French on 0", "q"), f"a layout with Latin letters is alone in its keymap: {got}")
+
         # The lock's password field.
         bus.changed("de")
         assert has(win, "German")
@@ -5637,7 +5662,7 @@ def keyboard_lock_key(renderer, target, work):
     A, S, Q = (KEYS[c] for c in "asq")
     # (In French the key at the American A types q, and the one at its Q types a.)
     for layout, key, others in (("ru", Q, (A,)), ("gr", Q, (A,)), ("fr", A, (Q, S))):
-        with lock_with(renderer, target, rt, "wayland-lock-key-" + layout, "right", {"XKB_DEFAULT_LAYOUT": layout}) as c:
+        with lock_with(renderer, target, rt, "wayland-lock-key-" + layout, "фыв", {"XKB_DEFAULT_LAYOUT": layout}) as c:
 
             def chord(code):
                 """Control-Command held, `code` pressed and let go: what the
@@ -5658,6 +5683,10 @@ def keyboard_lock_key(renderer, target, work):
             n = released()
             got = chord(key)[0], stage_is(c.ctl, "locked"), released() - n
             check(got == (0, True, 0), f"{renderer}: {layout}: the key {key} locks, and no press or release of it reaches the window: {got} (T1967)")
+            if layout == "ru":
+                press(c.ctl, A, S, KEYS["d"], ENTER)
+                got = stage_is(c.ctl, "open"), c.accounts.asked
+                check(got == (True, ["фыв".encode()]), f"{renderer}: a password in Russian opens it: {got} (T2376)")
 
 
 def windows_come_back(renderer, target, work):
@@ -13179,6 +13208,9 @@ def scale_ways(renderer, target, work):
             # pixels (D205). The bar's last row is unbroken on both sides of
             # the title, the content on the next.
             pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+            # (It says it is light: by its first rows, dark at the left and bright at the
+            # right, its bar would be either; T1534.)
+            pc("shape appearance 0")
             pc("decoration server")
             pc("frame 500")
             c = byid(ctl, c["id"]) if c else None
@@ -13234,6 +13266,7 @@ def scale_ways(renderer, target, work):
         # D205), the bar's last row is unbroken on both sides of the title,
         # and the content starts on the next.
         pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+        pc("shape appearance 0")
         pc("decoration server")
         pc("frame 500")
         c = byid(ctl, c["id"]) if c else None
@@ -13476,6 +13509,8 @@ def scale_follow(renderer, target, work):
             # (No title: the test painter's is solid and has no line.)
             pr, w = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa fractional")
             pr("title")
+            # (It says it is light, as in scale_ways.)
+            pr("shape appearance 0")
             pr("decoration server")
             pr("frame 500")
             seen, faults, ref = [], [], None
@@ -19865,7 +19900,7 @@ def desktop_corners(renderer, target, work):
             check(locked and not any(close(c, (0, 0, 0)) for c in corner(lk)),
                   f"{name}: the lock's cover is whole: locked {locked}, the screen's corners {corner(lk)} (T431)")
             ask(ctl, {"cmd": "unlock"})
-            opened = stage_is(ctl, "open")
+            opened = lock_opened(ctl)
             _, _, un = pic(ctl)
             check(opened and close(pixel(un, 0, top), (0, 0, 0)) and close(pixel(un, pw - 1, ph - 1), (0, 0, 0)),
                   f"{name}: after the lock opens the corners are there: open {opened}, {pixel(un, 0, top)}, {pixel(un, pw - 1, ph - 1)} (T431)")
@@ -24256,6 +24291,25 @@ def launcher(renderer, target, work):
         ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
         check(count(o, "pointer") > n, f"{renderer}: the next press is the window's (T972)")
 
+        # The same under another piece's surface that lets the pointer through, there since the panel opened.
+        chord()
+        prompt("layer over overlay %d %d 000000 keyboard=none" % SIZE)
+        prompt("layer-input over 0 0 1 1")
+        n, m = count(o, "pointer"), count(desk, "pointer")
+        ask(ctl, {"cmd": "test_click", "x": MIDDLE[0], "y": MIDDLE[1]})
+        inside, stands = count(desk, "pointer"), now()["open"]
+        ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
+        closed, held = not now()["open"], count(o, "pointer")
+        check(inside > m and stands and closed and held == n,
+              f"{renderer}: an open panel has its presses through a surface that lets the pointer through, and one outside closes it: {m}, {inside}, {stands}, {closed}, the window's {n}, {held} (T2487)")
+        inside = count(desk, "pointer")
+        ask(ctl, {"cmd": "test_click", "x": MIDDLE[0], "y": MIDDLE[1]})
+        away = count(desk, "pointer")
+        ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
+        reached = count(o, "pointer")
+        check(away == inside and reached > held, f"{renderer}: away, it has none through it, and the window has its own: {inside}, {away}, the window's {held}, {reached} (T2487)")
+        prompt("layer-destroy over")
+
         # Which of its frames a picture is, for whoever judges its first one.
         frame = lambda: ask(ctl, {"cmd": "picture"})["launcher_frames"]
         away = frame()
@@ -26420,6 +26474,12 @@ def stage_is(ctl, want, timeout=4):
     return bool(wait_for(lambda: lock_state(ctl)["stage"] == want, timeout, 0.02))
 
 
+def lock_opened(ctl):
+    """Whether it is open, and the screen has a frame without the lock. (It opens by the clock, not
+    with a frame: until the next one is drawn, the picture is the move's last.)"""
+    return stage_is(ctl, "open") and bool(wait_for(lambda: lock_state(ctl)["seen"] == 0, 4, 0.02))
+
+
 def lock_start(renderer, target, rt, name, permit=None, extra_env=None, extra_args=("--no-shell-folders",), how="locked"):
     """A compositor that starts as on a screen (T1360): locked, but for a
     permission to open once. `permit`: for how many seconds that is good, or
@@ -26504,14 +26564,16 @@ class Accounts:
     try goes on, whoever has gone. `repeats`: a step that it says again and again.
 
     With `knows` it has the words of a change between people too
-    (docs/proposals/between-people-line.md), of that version, and says so; with `others`
+    (docs/proposals/between-people-line.md), and from 2 on those of a question for an
+    administrator (administrator-lines.jsonl), of that version, and says so; with `others`
     that it can bring another person forward. `words` has what the compositor said of
     them, each with its connection; `say` says one, on the connection that said `people`
-    last. `greets` is said right after each `people`."""
+    last. `greets` is said right after each `people`. `approved` has each password for a
+    question, after its line: the test answers it, or does not."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
     READY = b'{"answer":"ready"}\n'
-    WORDS = ("people", "change", "drawn", "will_open", "locked", "setting_up", "shown", "no")
+    WORDS = ("people", "change", "drawn", "will_open", "locked", "setting_up", "shown", "no", "asked", "confirm", "decline")
     GONE = "given up"
 
     def __init__(self, path, right, people=None):
@@ -26522,7 +26584,7 @@ class Accounts:
         self.admits, self.takes, self.says, self.first = True, 0.0, "its answer", self.READY
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
-        self.came, self.asked, self.answered, self.conns = 0, [], [], []
+        self.came, self.asked, self.answered, self.conns, self.approved = 0, [], [], [], []
         self.start()
 
     def start(self):
@@ -26602,6 +26664,9 @@ class Accounts:
                     self.speaker = s
                     if self.greets:
                         self.say(**self.greets)
+                return True
+            if self.knows and asks["op"] == "approve":
+                self.approved.append((asks, read(asks["length"])))
                 return True
             n = asks["length"] if asks["op"] == ("check" if self.people is None else "signin") else 0
         except (ValueError, KeyError, TypeError):
@@ -27741,13 +27806,14 @@ def lock_check(renderer, target, work):
             ({"answer": "yes"}, "cannot", False),
             ({"answer": "ready"}, "cannot", False),
             (b"right\n", "cannot", False),
-            (b"r" * 300, "cannot", False),
-            (b'{"answer":"right"' + b" " * 300 + b"}\n", "cannot", False),
+            # (A line has 8 KiB at most, its end included.)
+            (b"r" * 8200, "cannot", False),
+            (b'{"answer":"right"' + b" " * 8200 + b"}\n", "cannot", False),
             (b"", "cannot", False),
         ):
             came = a.came
             ok = tries(says=says if isinstance(says, bytes) else (json.dumps(says) + "\n").encode())
-            say(ok and c.shows((0, sign)) and c.stage() == "locked" and wait_for(lambda: a.came == came + (not is_kept), 3), f"{says}: the sign `{sign}`, and the connection {'stays' if is_kept else 'is another'}: {c.seen()}, {c.stage()}")
+            say(ok and c.shows((0, sign)) and c.stage() == "locked" and wait_for(lambda: a.came == came + (not is_kept), 3), f"{str(says)[:60]}: the sign `{sign}`, and the connection {'stays' if is_kept else 'is another'}: {c.seen()}, {c.stage()}")
             wait_for(lambda: len(a.conns) == 1, 3)
         # The last one closed its connection, and there is another by now.
         is_back = wait_for(c.can_lock, 5)
@@ -33545,7 +33611,7 @@ STEP_SECONDS = {
     "scale_review": (20, 22), "shadow_reach": (20, 21), "bar_menus": (20, 20), "callback_times": (20, 20),
     "popup_keyboard": (20, 20), "server_frames": (19, 19), "wallpaper": (19, 19), "shape_review": (17, 18),
     "launcher": (17, 17), "menu_drag": (17, 17), "nobody_there": (17, 17), "behind": (17, 16),
-    "corner_grips": (16, 17), "keyboard_layout": (33, 0), "machine_sleeps": (32, 0), "toolkits": (16, 16),
+    "corner_grips": (16, 17), "keyboard_layout": (40, 0), "machine_sleeps": (32, 0), "toolkits": (16, 16),
     "windows_return": (15, 16), "scale_after": (14, 16), "screens_pace": (15, 15), "system_keys": (15, 15),
     "session_ready": (17, 17), "lock_cover": (13, 13), "desktop_corners": (18, 18), "lock_input": (24, 0),
     "scale_cost": (13, 11), "shapes": (12, 12), "corners_any": (10, 13), "painter_front": (11, 12),

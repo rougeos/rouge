@@ -9,7 +9,7 @@ import os
 import socket
 import time
 
-SECONDS = (6, 0)  # pixman and gles
+SECONDS = (7, 0)  # pixman and gles
 
 SPACE, CTRL, CAPS = 57, 29, 58
 
@@ -83,8 +83,9 @@ def step(hc, renderer, target, work):
             # The list. One that is no layout is passed over, and the account's own is there once.
             file_says({"layout": "fr"}, {"layout": "none"}, {"layout": "us"}, {"layout": "ch", "variant": "fr"})
             ok = becomes(0, US, FRENCH, SWISS)
+            # (Once for each time that the file is read.)
             passed = c.logged().count("a keyboard layout of the person's list cannot be used, and is passed over")
-            say(ok and passed == 1 and has(c.win, US), f"the bar is told the account's own first, and each other once by its names, but for one that is no layout: {told()}, {passed} in the log")
+            say(ok and passed >= 1 and has(c.win, US), f"the bar is told the account's own first, and each other once by its names, but for one that is no layout: {told()}, {passed} in the log")
             runs = hc.ask(c.ctl, {"cmd": "test_typing"})
             say(not runs["runs"] and not runs["added"], f"with layouts alone no typing method runs, and no app is offered text input: {runs}")
 
@@ -142,6 +143,19 @@ def step(hc, renderer, target, work):
             # The list without it.
             file_says({"layout": "ch", "variant": "fr"})
             say(becomes(0, US, SWISS) and has(c.win, US), f"the one that is on is taken out of the list: the account's own holds: {told()}, {name(c.win)}")
+
+            # One without Latin letters comes after the American one, for other programs' shortcuts (T2376).
+            RUSSIAN = {"layout": "ru", "name": "Russian"}
+            file_says({"layout": "ru"})
+            becomes(0, US, RUSSIAN)
+            control_space()
+            # (A window without the keyboard is told the group as it gets it.)
+            typed, two = types("aq"), [app("groups") for app in (c.win, other)]
+            say(typed == "фй" and two == [f"groups English (US)|Russian on {n}" for n in (1, 0)] and becomes(1, US, RUSSIAN),
+                f"a Russian one of the list comes after the American one in the keymap, and is typed with: {typed}, {two}, {told()}")
+            control_space()
+            typed, one = types("aq"), c.win("groups")
+            say(typed == "aq" and one == "groups English (US) on 0", f"and the one before it is alone again: {typed}, {one}")
             file_says()
             say(bool(hc.wait_for(lambda: told() is None, 3, 0.02)), f"and with none left there is no item: {told()}")
         finally:

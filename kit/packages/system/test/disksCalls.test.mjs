@@ -83,6 +83,39 @@ const said = (name, examples = EXAMPLES) => (call) => {
   else call.answer(parameters);
 };
 
+test("safe now: the file's own word, also while what the app was told is late", async (t) => {
+  const { fake, disks, state } = await standIn(t);
+  const attachment = fake.plugIn();
+  const other = fake.plugIn();
+  const told = () => state().disks.find((d) => d.attachment === attachment)?.takingOut;
+  await until(() => told()?.now === "safe", "a disk that nobody has opened");
+  const { since } = told();
+  assert.equal(await disks.isSafeNow(attachment, since), true);
+
+  const { release } = fake.holdState();
+  fake.setOthers(attachment, [{ name: "bob" }]);
+  assert.equal(await disks.isSafeNow(attachment, since), false, "somebody else has opened it");
+  // Safe once more, but what was drawn for the first number is over.
+  fake.setOthers(attachment, []);
+  assert.equal(await disks.isSafeNow(attachment, since), false, "safe with another number");
+  // An eject ends once the watch has read the file: it had all this, and the app was not told.
+  assert.equal((await disks.eject(other)).kind, "done");
+  assert.deepEqual(told(), { now: "safe", since, why: undefined }, "the app was told");
+
+  release();
+  assert.notEqual(told().since, since, "the last word is told at the release");
+  assert.equal(await disks.isSafeNow(attachment, told().since), true);
+  fake.unplug(attachment);
+  assert.equal(await disks.isSafeNow(attachment, since), false, "it is gone");
+});
+
+test("safe now: an older service says nothing, so there is no yes", async (t) => {
+  const { fake, disks, state } = await standIn(t, { isOlderService: true });
+  const attachment = fake.plugIn();
+  await until(() => state().disks.length === 1, "the disk");
+  assert.equal(await disks.isSafeNow(attachment, state().disks[0].takingOut.since), false);
+});
+
 test("open: a volume of the file's opening, as an open folder, and no path", { skip }, async (t) => {
   const { fake, disks, state } = await standIn(t);
   const attachment = fake.plugIn({ name: "Stick", volumes: [{ name: "HOLIDAY" }] });
