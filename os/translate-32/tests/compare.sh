@@ -34,6 +34,7 @@ if [ "$(id -u)" = 0 ]; then
     # An ext file system without the hashes by which ext4 finds names.
     truncate -s 8M "$work/ext2"
     mke2fs -q -t ext2 -O ^dir_index "$work/ext2" 2>/dev/null && mount_at short -o loop "$work/ext2" &&
+        touch mounts/short/a mounts/short/b mounts/short/c mounts/short/d mounts/short/e &&
         export SHORT_PLACES="$work/mounts/short"
     # An overlay of two file systems tells which one a file is from in the high bits of its number.
     mount_at lower -t tmpfs none && mount_at upper -t tmpfs none && mkdir mounts/upper/up mounts/upper/work &&

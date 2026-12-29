@@ -111,12 +111,14 @@ static void there_and_back(const char *what, const char *where)
         }
         count++;
     }
+    memset(buffer, 0, sizeof buffer);
     lseek(folder, place, SEEK_SET);
     syscall(SYS_getdents64, folder, buffer, 48);
     strcpy(name, ((struct new_entry *)buffer)->name);
+    memset(buffer, 0, sizeof buffer);
     lseek(folder, far, SEEK_SET);
     syscall(SYS_getdents64, folder, buffer, 48);
-    wrong = strcmp(name, ((struct new_entry *)buffer)->name);
+    wrong = !*name || strcmp(name, ((struct new_entry *)buffer)->name);
     printf("%s: %d names, places fit 32 bits: %s, back at one: %s %s\n", what, count, fits ? "yes" : "no",
            wrong ? "ANOTHER NAME" : "the same", name);
     lseek(folder, 0, SEEK_SET);
@@ -145,9 +147,9 @@ static volatile unsigned short *length_of_first;
 
 static void *changes_lengths(void *unused)
 {
-    static const unsigned short lengths[] = { 0x100, 0x118, 0x200, 0xf8 };
-    for (int i = 0; !is_done; i++)
-        *length_of_first = lengths[i % 4];
+    /* To just before the end of what the kernel filled, so that the next head is half beyond it. */
+    while (!is_done)
+        *length_of_first = 64;
     return unused;
 }
 
@@ -161,13 +163,13 @@ static void changed_underneath(void)
     pthread_t other;
     pthread_create(&other, 0, changes_lengths, 0);
     for (int i = 0; i < 200000 && !changed; i++) {
-        memset(room + 128, 0x11, sizeof room - 128);
+        memset(room, 0x11, sizeof room);
         lseek(folder, 0, SEEK_SET);
         long length = syscall(SYS_getdents64, folder, room, 128);
-        for (unsigned at = 128; at < sizeof room; at++)
-            changed |= room[at] != 0x11;
         if (length <= 0)
             break;
+        for (unsigned at = length; at < sizeof room; at++)
+            changed |= room[at] != 0x11;
     }
     is_done = 1;
     pthread_join(other, 0);

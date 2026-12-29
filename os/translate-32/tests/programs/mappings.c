@@ -3,6 +3,7 @@
 #include <sys/ipc.h>
 #include <sys/mman.h>
 #include <sys/shm.h>
+#include <sys/wait.h>
 
 #define PAGE 4096
 #define ANYWHERE (MAP_PRIVATE | MAP_ANONYMOUS)
@@ -91,11 +92,24 @@ static void sealed_heap(void)
     *(volatile char *)(start + 7 * PAGE) = 1;
 }
 
+/* In a program of its own, so that one that goes wrong does not hide the others. */
+static void apart(const char *name, void (*part)(void))
+{
+    pid_t child = fork();
+    if (!child) {
+        part();
+        _exit(0);
+    }
+    int status;
+    waitpid(child, &status, 0);
+    NUMBER(name, status);
+}
+
 int main(void)
 {
-    refused_moves();
-    own_page_in_shared_memory();
-    many_attached();
-    sealed_heap();
+    apart("moves ended with", refused_moves);
+    apart("shared memory ended with", own_page_in_shared_memory);
+    apart("many ended with", many_attached);
+    apart("the heap ended with", sealed_heap);
     return 0;
 }
