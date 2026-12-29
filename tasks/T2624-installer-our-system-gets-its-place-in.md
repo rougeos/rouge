@@ -1,12 +1,11 @@
 ---
 id: T2624
 title: Installer: our system gets its place in the computer's own start list
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T21:36Z
-blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+updated: 2026-12-29T23:17Z
 ---
 
 ## Goal
@@ -31,3 +30,8 @@ Windows keeps its own entry, unchanged. A power cut at any moment leaves a compu
 - 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
 - 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.
 - 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29: an installation puts our system into the computer's own start list, first.

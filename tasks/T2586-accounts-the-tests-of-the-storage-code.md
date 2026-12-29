@@ -1,12 +1,11 @@
 ---
 id: T2586
 title: Accounts: the tests of the storage code are in a file of their own
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T21:36Z
-blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+updated: 2026-12-29T23:17Z
 ---
 
 ## Goal
@@ -17,7 +16,7 @@ It starts when no open branch changes that file (T1389's review).
 
 ## Done when
 
-- [ ] The same tests by name and number before and after, and the account tests are green
+- [x] The same tests by name and number before and after, and the account tests are green
 
 ## Log
 
@@ -29,3 +28,9 @@ It starts when no open branch changes that file (T1389's review).
 - 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
 - 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.
 - 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+- 2026-12-29T23:17Z checked: The same tests by name and number before and after, and the account tests are green
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29: the storage code's tests are in files of their own, the same 626 names before and after, and the account tests are green.

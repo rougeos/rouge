@@ -1,12 +1,11 @@
 ---
 id: T1622
 title: Memory guard: what changes before it may pause apps
-status: in-progress
+status: done
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T22:19Z
-blocked: Finished and part of image 29, whose tests are green. It closes when image 29 is on main.
+updated: 2026-12-29T23:17Z
 parent: T1308
 ---
 
@@ -92,3 +91,8 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
   - an app of ours that was ended from the question opens again with a window, and the programs of one person cannot end the pause of another's apps.
   - It closes when image 29 is on main.
 - 2026-12-29T22:19Z blocked: Finished and part of image 29, whose tests are green. It closes when image 29 is on main.
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29. The memory guard's review points are repaired, an app that was ended while paused opens again, and one person's programs cannot end the pause for another.
