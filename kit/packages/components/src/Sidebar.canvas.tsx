@@ -359,7 +359,7 @@ export const SidebarBesideDivider = entry("Sidebar: focus beside a divider", () 
       ))}
     </Panes>
   </Preview>
-), { group: "Components/Sidebar", size: [760, 340] });
+), { group: "Components/Sidebar", size: [760, 500] });
 
 export const SidebarLooks = entry("Sidebar: selection look (compare)", () => (
   <Preview>
