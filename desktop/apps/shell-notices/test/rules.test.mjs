@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS, NOTICE_TABLES } from "../src/rules.ts";
 import { sqlite, store } from "../../shell-db/test/sqlite.mjs";
-import { startFakeDisks } from "../../../packages/system/src/testing.ts";
+import { startFakeDisks } from "../../../../kit/packages/system/src/testing.ts";
 import { noticeView } from "../src/noticeView.ts";
 
 const folders = [];
