@@ -175,7 +175,6 @@ function heard (text)
     return apply (new)
   end
   log:warning ("the person's answers cannot be read: " .. (text == "" and "no answer" or tostring (new)))
-  if begun == alone_read and covered >= changed then return end
   -- No answer at all, and nothing says that one changed: what was read counts
   -- on. Everything else is a no.
   if text ~= "" or covered < changed then apply (nil) end
@@ -205,32 +204,6 @@ function watch ()
   if is_watched then return want () end
   log:warning ("changes of the person's answers cannot be seen")
   watch_wait = later (watch_wait, watch)
-end
-
--- A word of a change that never came would leave an app silent until the next
--- sign-in. So a new recording of an app without a yes has the answers read once
--- more: at most once a second, however many come. What is read counts as after
--- any change. One that fails changes nothing: no app can have the others shut
--- out by it.
-looked_again = {}  -- a node's number
-alone_read = 0  -- `wanted`, when a read was for this alone
-is_resting, is_asked_again = false, false
-function look_again ()
-  if is_resting then
-    is_asked_again = true
-    return
-  end
-  -- A read that is under way may be from before: once more after the rest. It
-  -- is not told that it is stale, or a slow service would never be heard out.
-  is_resting, is_asked_again = true, reading ~= nil
-  if not reading then
-    alone_read = wanted + 1
-    want ()
-  end
-  after (1000, function ()
-    is_resting = false
-    if is_asked_again then look_again () end
-  end)
 end
 
 -- Who records -------------------------------------------------------------
@@ -407,7 +380,7 @@ graph:connect ("object-added", function (_, o)
   local id = o ["bound-id"]
   numbers [o.id] = id
   -- PipeWire gives a number out again: nothing of the one before counts.
-  asked [id], wants_played [id], had_stand_in [id], looked_again [id] = nil, nil, nil, nil
+  asked [id], wants_played [id], had_stand_in [id] = nil, nil, nil
   if is_client:matches (o) then
     clients [id] = o
     for number, node in pairs (nodes) do
@@ -574,11 +547,6 @@ SimpleEventHook {
       target = target and futils.get_filter_from_target (cutils.getTargetDirection (props), "Audio", target) or target
     end
     local answer = said (app)
-    local id = node ["bound-id"]
-    if answer ~= "yes" and app ~= "" and not is_played and not looked_again [id] then
-      looked_again [id] = true
-      look_again ()
-    end
     -- What the computer plays may also be the usual one, where there is no
     -- microphone. One that names nothing asks for a microphone all the same.
     local is_real = target ~= nil and not is_played and is_microphone (target:get_associated_proxy ("node"))
