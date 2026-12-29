@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 
 use picture_helper::answer::{Record, Status, MAX_SIZES};
 use picture_helper::confine::{filter, Allow};
-use picture_helper::inside::{done, end, fail, pixels, Job};
+use picture_helper::inside::{done, end, fail, pixels, Job, Poppler};
 use picture_helper::sandbox::NAME;
 use picture_helper::size::{Ask, Plan};
 
@@ -18,23 +18,24 @@ const ALL_KEPT: usize = 2 << 20;
 
 fn main() {
     let job = Job::begin(Allow::Processes);
+    let poppler = job.poppler();
     // There when the helper mounted the file; else it comes as standard input.
     let file = if std::path::Path::new(NAME).exists() { NAME } else { "-" };
     if job.ask == Ask::Sizes {
-        all_sizes(file);
+        all_sizes(&poppler, file);
     }
     let page = job.page.to_string();
     let only = ["-f", &page, "-l", &page];
-    let mut text = said(&[&only[..], &[file]].concat());
+    let mut text = said(&poppler, &[&only[..], &[file]].concat());
     let mut facts = Facts::read(&text, job.page);
     if facts.is_none() {
         // No such page, or no such file: only the whole file's facts tell.
-        text = said(&[file]);
+        text = said(&poppler, &[file]);
         facts = Facts::read(&text, job.page);
     }
     let Some(facts) = facts else { no_facts(&text) };
     let plan = job.plan(facts.width, facts.height, facts.pages);
-    draw(&plan, facts.turned, &only, file);
+    draw(&poppler, &plan, facts.turned, &only, file);
     done(plan, (facts.width, facts.height), facts.pages);
 }
 
@@ -47,15 +48,15 @@ fn no_facts(text: &str) -> ! {
 }
 
 /// The sizes of the pages, up to `MAX_SIZES` of them, into the room of the pixels.
-fn all_sizes(file: &str) -> ! {
+fn all_sizes(poppler: &Poppler, file: &str) -> ! {
     let last = MAX_SIZES.to_string();
     // Without the errors, which would break into the lines of a long answer.
-    let (text, ended) = heard(&["-f", "1", "-l", &last, file], ALL_KEPT, false);
+    let (text, ended) = heard(poppler, &["-f", "1", "-l", &last, file], ALL_KEPT, false);
     if !ended {
         fail(Status::Failed, "pdfinfo did not end by itself");
     }
     let Some((pages, list)) = sizes(&text) else {
-        no_facts(&said(&[file]));
+        no_facts(&said(poppler, &[file]));
     };
     if pages == 0 {
         fail(Status::Damaged, "it has no page");
@@ -96,9 +97,12 @@ fn sizes(text: &str) -> Option<(u32, Vec<(f32, f32)>)> {
 }
 
 /// Starts one of Poppler's commands on the file, with the strict filter on.
-fn start(program: &str, args: &[&str], out: PipeWriter, errors: Stdio) -> Child {
+fn start(program: &str, libraries: Option<&str>, args: &[&str], out: PipeWriter, errors: Stdio) -> Child {
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::inherit()).stdout(out).stderr(errors);
+    if let Some(path) = libraries {
+        command.env("LD_LIBRARY_PATH", path);
+    }
     unsafe {
         // The command before this one has read the file to its end.
         libc::lseek(0, 0, libc::SEEK_SET);
@@ -117,15 +121,15 @@ fn pipe() -> (PipeReader, PipeWriter) {
 
 /// The last 64 KiB of what `pdfinfo` prints, its errors with it: a file can say a lot about itself
 /// before the facts.
-fn said(args: &[&str]) -> String {
-    heard(args, 1 << 16, true).0
+fn said(poppler: &Poppler, args: &[&str]) -> String {
+    heard(poppler, args, 1 << 16, true).0
 }
 
 /// The last `kept` bytes of what `pdfinfo` prints, and whether it ended by itself.
-fn heard(args: &[&str], kept: usize, with_errors: bool) -> (String, bool) {
+fn heard(poppler: &Poppler, args: &[&str], kept: usize, with_errors: bool) -> (String, bool) {
     let (mut reader, writer) = pipe();
     let errors = if with_errors { writer.try_clone().map_or(Stdio::null(), Stdio::from) } else { Stdio::null() };
-    let mut child = start("/usr/bin/pdfinfo", args, writer, errors);
+    let mut child = start(&poppler.pdfinfo, poppler.libraries.as_deref(), args, writer, errors);
     let (mut text, mut some) = (Vec::new(), [0; 1 << 14]);
     while let Ok(n @ 1..) = reader.read(&mut some) {
         text.extend_from_slice(&some[..n]);
@@ -176,7 +180,7 @@ impl Facts {
 }
 
 /// Has the page drawn at the plan's size and copies it, on white, into the answer's pixels.
-fn draw(plan: &Plan, turned: bool, only: &[&str], file: &str) {
+fn draw(poppler: &Poppler, plan: &Plan, turned: bool, only: &[&str], file: &str) {
     let (w, h) = plan.out;
     let corner = ((plan.drawn.0 - w) / 2, (plan.drawn.1 - h) / 2);
     // Poppler takes the size of the page as it is written, and the part of it as it is seen.
@@ -185,7 +189,7 @@ fn draw(plan: &Plan, turned: bool, only: &[&str], file: &str) {
     let [dw, dh, x, y, ow, oh] = numbers.each_ref().map(String::as_str);
     let size = ["-cropbox", "-scale-to-x", dw, "-scale-to-y", dh, "-x", x, "-y", y, "-W", ow, "-H", oh, file];
     let (reader, writer) = pipe();
-    let mut child = start("/usr/bin/pdftoppm", &[only, &size].concat(), writer, Stdio::inherit());
+    let mut child = start(&poppler.pdftoppm, poppler.libraries.as_deref(), &[only, &size].concat(), writer, Stdio::inherit());
     let mut out = BufReader::with_capacity(1 << 16, reader);
     let place = pixels(plan.out);
     let drawn = header(&mut out).is_some_and(|size| size == plan.out) && copy(&mut out, place, w as usize).is_ok();

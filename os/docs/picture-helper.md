@@ -345,7 +345,7 @@ One sub-sandbox kept for many files would start each in under 1 ms. It was not c
 
 **Pictures are in the extension** (T1017): the helper, `jpeg`, `library`, `loader` and `processors.so`, the image's own files, at `/app/lib/kit/libexec/rouge/` as the app sees it. The test is part of DL1 ([app-delivery.md](app-delivery.md)).
 
-**PDF there is a second step.** The stock platform has the picture library and libjpeg-turbo, and not Poppler. Our extension then carries, besides the helper (1.9 MB with its decoders) and its `page`, Poppler's `pdfinfo` and `pdftoppm`, started and never linked, on the same terms as in the image, and `libpoppler`: 5.2 MB on aarch64. Every other library they need is in the platform (read from its definition at our pin, not tried). Until then a PDF is `unsupported` with `--in-flatpak`.
+**PDF pages too** (T2647). The stock platform has the picture library and libjpeg-turbo, and not Poppler. The extension carries, besides the helper and its decoders, `pdfinfo`, `pdftoppm` and `libpoppler` in `libexec/rouge/poppler/` ([app-delivery.md](app-delivery.md)). With `--in-flatpak`, `page` starts the two there, with their library path for them alone, and its Landlock rules allow those three paths beside what every decoder has. The file reaches them as a stream, never by a name, so a page of a large PDF costs more there than in the image.
 
 ## The checks
 

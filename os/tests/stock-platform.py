@@ -8,6 +8,8 @@ its `setup` was given --stock-platform:
 - the framework's own call for pictures (kit/packages/pictures/src/helper.ts,
   put beside this file as helper.ts) reads a JPEG, a PNG and an AVIF, and
   gives no pixels for a broken file or without its sandbox;
+- it draws each of the two pages of a PDF with the extension's Poppler, and
+  gives no pixels for a PDF cut short (T2647);
 - a probe in each decoder's place (as in os/tests/picture-guest.py) reaches
   nothing of the account, no bus and no network;
 - Files under its trial's id shows the person's folder with a picture in it,
@@ -103,6 +105,9 @@ for f in /app/lib/kit/bin/node /app/lib/kit/kit/kit_node_host.node /app/lib/kit/
          /usr/libexec/glycin-loaders/*/*; do
   echo "== $f"; $ld --list $f 2>&1; echo "rc=$?"
 done
+for f in /app/lib/kit/libexec/rouge/poppler/bin/* /app/lib/kit/libexec/rouge/poppler/lib/*; do
+  echo "== $f"; LD_LIBRARY_PATH=/app/lib/kit/libexec/rouge/poppler/lib $ld --list $f 2>&1; echo "rc=$?"
+done
 """)
     files, missing, ours, elsewhere, current = [], [], {}, [], None
     for line in out.splitlines():
@@ -123,7 +128,7 @@ done
     g.note("missing", missing or "nothing")
     g.note("from anywhere else", elsewhere or "nothing")
     g.checks["every library of Node, the module, the helper and its decoders is in the Platform or the extension"] = (
-        len(files) >= 8 and not missing and not elsewhere and set(ours) <= {"libcares.so.2"})
+        len(files) >= 11 and not missing and not elsewhere and set(ours) <= {"libcares.so.2", "libpoppler.so.166"})
 
     mapped = set()
     for words, pid in processes():
@@ -155,11 +160,11 @@ READ = r"""
 import { open } from "node:fs/promises";
 import { askHelper, helperInFlatpak } from "./helper.ts";
 const HELPER = "/app/lib/kit/libexec/rouge/picture-helper";
-const read = async (name, helper) => {
+const read = async (name, helper, page) => {
   const file = await open(new URL(name, import.meta.url), "r");
   const why = [];
   const { pixels, ...said } = await askHelper(helper, {
-    file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png", "avif"],
+    file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png", "avif", "pdf"], page,
     isBackground: false, signal: new AbortController().signal,
   }, (...words) => why.push(words.join(" ")));
   await file.close();
@@ -176,6 +181,9 @@ console.log("said=" + JSON.stringify({
   png: await read("./a.png", right),
   avif: await read("./a.avif", right),
   broken: await read("./broken.png", right),
+  pdf: await read("./a.pdf", right),
+  second: await read("./a.pdf", right, 2),
+  cut: await read("./cut.pdf", right),
   // A sub-sandbox that was not asked for without a network: it has the app's.
   "with a network": await read("./a.png", { command: ["/usr/bin/flatpak-spawn", "--sandbox", "--directory=/", HELPER, "--in-flatpak"], isInFlatpak: true }),
   // No sub-sandbox at all: the helper in the app's own.
@@ -204,7 +212,9 @@ def pictures(u):
     png = quarters_png()
     jpeg = subprocess.run(["cjpeg", "-quality", "95", "-sample", "1x1"], input=b"P6 60 40 255\n" + rgb,
                           capture_output=True, check=True).stdout
+    pdf = g.quarters_pdf()
     for name, data in (("a.jpeg", jpeg), ("a.png", png), ("a.avif", base64.b64decode(AVIF)), ("broken.png", png[:80]),
+                       ("a.pdf", pdf), ("cut.pdf", pdf[:40]),
                        ("call.mjs", CALL.encode()), ("helper.ts", open("/run/apprepo/helper.ts", "rb").read())):
         put(f"{folder}/{name}", data, u)
     said = call(u, g.APP, f"{folder}/call.mjs", "the framework's call, run by the extension's Node in the app")
@@ -214,6 +224,13 @@ def pictures(u):
             is_right(a, name) and a.get("original") == {"width": 60, "height": 40, "unit": "pixels"})
     broken = said.get("broken", {})
     g.checks["and gives an error and no pixels for a broken file"] = broken.get("kind") == "damaged" and broken.get("bytes") == 0
+    for name, page, colors in (("pdf", 1, g.QUARTERS), ("second", 2, g.QUARTERS[::-1])):
+        a = said.get(name, {})
+        g.checks[f"the framework's call reads page {page} of a PDF of two"] = (
+            a.get("kind") == "pixels" and a.get("format") == "pdf" and (a.get("page"), a.get("pages"), a.get("size")) == (page, 2, [30, 20])
+            and all(abs(x - y) <= 6 for got, want in zip(a.get("colors", []), colors) for x, y in zip(got, (*want, 255))))
+    cut = said.get("cut", {})
+    g.checks["and gives an error and no pixels for a PDF cut short"] = cut.get("kind") == "damaged" and cut.get("bytes") == 0
     # The TEST app has no network, so neither has a sub-sandbox of it: given
     # one, the sub-sandbox that did not ask for none has it too.
     netted = call(u, g.APP, f"{folder}/call.mjs", "the same, the app given a network", "--share=network")
@@ -296,6 +313,7 @@ def probes(u, folder):
     decoders = f"{location(u, framework)}/files/libexec/rouge/picture-decoders"
     loaders = f"{location(u, f'org.freedesktop.Platform//{branch()}')}/files/libexec/glycin-loaders/2+"
     for title, program, name in (("the JPEG decoder", f"{decoders}/jpeg", "a.jpeg"),
+                                 ("Poppler's pdftoppm", f"{decoders}/../poppler/bin/pdftoppm", "a.pdf"),
                                  ("the library's calling side", f"{decoders}/library", "a.png"),
                                  ("the Platform's picture loader", f"{loaders}/glycin-image-rs", "a.png")):
         subprocess.run(["mount", "--bind", stand_in, program], check=True)

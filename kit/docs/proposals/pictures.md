@@ -146,9 +146,9 @@ open file, in turn or at the same time.
 ## 5. In a Flatpak
 
 The app writes the same code (T1016). Flatpak's portal starts the helper that our framework extension
-carries, for one file at a time, in a new sandbox with nothing of the app's files and no network. Pictures
-only: a PDF is `unsupported` until the extension has Poppler (T701). **The extension does not carry the
-helper yet (T1017); until it does, the answer is `unsupported`.**
+carries, for one file at a time, in a new sandbox with nothing of the app's files and no network. PDF
+pages too, since the extension carries Poppler's two commands (T2647); with an extension from before
+that, a PDF is `unsupported`.
 
 - **Where.** `/app/lib/kit/libexec/rouge/picture-helper`, with its decoders beside it as on the image.
 - **How.** The platform's own `flatpak-spawn --sandbox --no-network --directory=/` makes the
