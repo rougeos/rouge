@@ -27,12 +27,14 @@ BUNDLE = os.path.join(APP, "dist", "app.mjs")
 
 
 class Relay:
-    """The service's socket as the program has it. `calls` are the methods asked, `hides` the disks left
-    out of Probe's answers."""
+    """The service's socket as the program has it. `calls` are the methods asked, `heard` what each was
+    answered and when, `hides` the disks left out of Probe's answers. A caller that leaves is passed on:
+    the service holds a place for each connection, and has eight."""
 
     def __init__(self, path, upstream):
         self.path, self.upstream = path, upstream
-        self.calls, self.hides, self.open = [], set(), []
+        self.calls, self.heard, self.hides, self.open = [], [], set(), []
+        self.since = time.monotonic()
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(path)
         self.listener.listen(8)
@@ -59,6 +61,9 @@ class Relay:
         service.connect(self.upstream)
         service.sendall(said)
         self.open += [caller, service]
+        said = [round(time.monotonic() - self.since, 1), method]
+        self.heard.append(said)
+        threading.Thread(target=self.leave, args=(caller, service), daemon=True).start()
         rest = b""
         try:
             while piece := service.recv(65536):
@@ -69,11 +74,22 @@ class Relay:
                     disks = answer.get("parameters", {}).get("disks")
                     if method == "Probe" and disks is not None:
                         answer["parameters"]["disks"] = [d for d in disks if d["id"] not in self.hides]
+                    said.append(answer.get("error") or answer.get("parameters", {}).get("state") or "answered")
                     caller.sendall(json.dumps(answer).encode() + b"\0")
         except OSError:
             pass
+        if len(said) == 2:
+            said.append("closed with no answer")
         caller.close()
         service.close()
+
+    def leave(self, caller, service):
+        try:
+            while caller.recv(4096):
+                pass
+            service.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
 
     def stop(self):
         """Also a second time, after a check that ended it."""
@@ -130,7 +146,7 @@ class Stick:
         """The program's own lines, and the stand-in's last ones."""
         ours = [l.strip() for l in open(self.a.err_path, errors="replace") if "[installer]" in l]
         theirs = open(os.path.join(self.work, "service.log"), errors="replace").read().splitlines()
-        return {"program": ours[-5:], "service": theirs[-8:]}
+        return {"heard": self.relay.heard[-12:], "program": ours[-5:], "service": theirs[-8:]}
 
     def starts(self):
         return self.relay.calls.count("Start")
@@ -181,7 +197,7 @@ def the_way():
         s.press("installer-choose-11")
         s.press("installer-erase")
         running = s.comes("installer-progress")
-        before = {"says": s.says(), "log": s.logged(), "calls": s.relay.calls[-8:]}
+        before = {"log": s.logged(), "says": s.says()}
         s.a.p.kill()
         s.a.p.wait()
         s.a.stop()

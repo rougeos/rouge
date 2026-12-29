@@ -158,6 +158,9 @@ export const useInstaller = controller(function useInstaller(): InstallerControl
       return over();
     }
     const result = await callService(startInstall, { plan: chosen.plan.plan, answers });
+    if (result.kind === "unknown" || result.kind === "notSent") {
+      log(`[installer] Start: ${result.kind}, ${result.reason}`);
+    }
     if (result.kind === "failed" && !result.error.endsWith(".Busy")) {
       log(`[installer] Start: ${result.error}`);
       setChosen(undefined);
