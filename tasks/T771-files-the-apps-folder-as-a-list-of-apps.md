@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T19:50Z
+updated: 2026-12-29T20:47Z
 blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -246,3 +246,15 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-29T19:50Z Read OS T770 at 4d040d170b. The draft lists removed apps separately, with a saved name and icon when available, removal time and the source and installation ID of every branch. Kit’s current reader skips this list. Sent the draft to Kit for T1331.
   - An older service can omit the list. A saved record alone cannot tell Files whether a document remains. The data check and a fresh read for one app are still pending. Iteration 9 is unchanged.
 - 2026-12-29T19:50Z Kit confirmed T1331 will expose one saved app with its branches once the OS service lands. Kit now expects the record in image 31, with the document check and fresh reading to follow. Timing remains provisional.
+- 2026-12-29T20:32Z Reviewed the T770 draft at 0c63c1eb3a. Files can ask about one app again. Its saved data can be present, absent or unknown. Only a definite no supports the message that there is no saved data.
+  - OS accepted two corrections. A fresh answer must say if the built-in or open apps could be read. A failed read of saved records must stay distinct from an empty list. Kit has started T1331.
+  - With 201 removed apps, the first list supplies 200 IDs and a count. Files cannot ask about the last app without its ID. OS opened T2655. Check a record disappearing between pages. No change to iteration 9.
+- 2026-12-29T20:32Z Kit’s first reader at 3915ce3f97 preserves an unknown data state as undefined. The preview already checks for an explicit false. Kit reports 29 tests passing against each service version. Still waiting for the complete fresh read, change notices and the installed trial.
+- 2026-12-29T20:37Z Reviewed OS T770 on its branch at 9a28e1f2b6. Read distinguishes a missing app from a failed lookup. Files needs both image_apps and kept_apps known before it can conclude that an app is gone.
+  - An older version can stay open after Remove App Only (T1444). OS agreed to add running on retained records in List and Read. Only an explicit false with open_mark from the same reading establishes that the app stopped. The field and the installed check are pending.
+  - For a new recovery copy, recheck status and installation after opening the source (T1865). An already authorized copy keeps its original file (D535).
+- 2026-12-29T20:38Z Kit confirmed that the reader will preserve unknown running status for removed apps. The first reader passed against 0c63c1eb3a. Against the newer 9a28e1f2b6 Kit reports 28 passes and one failure because kept_apps is missing in the reader. Kit is updating T1331 before OS merges it.
+- 2026-12-29T20:41Z OS added running for removed apps at 08262fa425 on base/app-record. List and Read use the same observation of open builds. The regression covers removal with an older build open and its subsequent exit.
+  - I checked Kit’s reader at eb55f1b01b. It preserves unknown when running is absent or false without an open mark. The test covers all six combinations. Kit reports 29 passes against the preceding OS version. The combined check and installed trial are still pending.
+- 2026-12-29T20:47Z Kit checked T1331 at 1b0a339222 against OS 08262fa425 and reports 81 passes with no failures. The complete reader at a537b565bc is in the desktop 76 branch. Reviewed readApp and followAppChanges. Retire affected rows and pending replies when a service job changes the app, even on a same-build reinstall.
+  - A reinstall from the command line or deletion of a retained folder can still escape the watch. Recheck before acting. A result of neither means no entry in either list. It cannot confirm erasure. The combined installed check is pending.

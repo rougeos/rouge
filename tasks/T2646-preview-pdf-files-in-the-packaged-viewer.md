@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T19:24Z
+updated: 2026-12-29T20:32Z
 blocked: Waiting for the built extension and the two-page check in T2647. Preview also needs the installed read-only grant from T844.
 ---
 
@@ -32,3 +32,7 @@ The way a confined helper gets one file is settled and seen (T701). For PDF the 
   - OS found the remaining libraries by name on both Platforms. Running there and measuring the final builds remain open. OS will show the figures before packaging. Poppler stays separate with its own notices.
 - 2026-12-29T19:23Z blocked: Waiting for the built extension and the two-page check in T2647. Preview also needs the installed read-only grant from T844.
 - 2026-12-29T19:24Z The lead coordinator approved the shared package on December 29 with Poppler as separate programs and their own NOTICE under D477. OS received the approval too. Keep the installed and download estimates separate from the measurements of the eventual build.
+- 2026-12-29T20:32Z OS reports both pages rendered on the stock arm64 Platform. Reviewed the trial at ac2066db2e. It checks page numbers, different colors on each page, a damaged PDF without pixels, JPEG, PNG and AVIF. The measured increase was 5,709,374 bytes installed and 2,180,226 compressed.
+  - The x86_64 script stopped at a missing folder and is being retried. Asked OS for evidence of cancellation followed by a successful read. The tested script creates an abort signal without triggering it.
+  - Preview needs a build using the new extension, planned for image 31. Opening a document through Files with the installed read grant still depends on T844.
+- 2026-12-29T20:32Z OS confirmed the earlier cancellation checks used a substitute helper. The new trial will interrupt a real packaged PDF read, measure how long the helper and renderer take to exit and then open a page from another file.
