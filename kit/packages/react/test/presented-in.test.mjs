@@ -8,7 +8,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h, useState } from "react";
+import { createElement as h, Fragment, useState } from "react";
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
@@ -40,12 +40,18 @@ const asks = (from = 0) => batches.slice(from).flatMap((b) => b.ops).filter((o) 
 const windowOps = () => batches.flatMap((b) => b.ops).filter((o) => o[0] === "c" && o[2] === "window");
 
 let set;
+let setSurface;
+const Surface = () => {
+  const [isThere, setIsThere] = useState(false);
+  setSurface = setIsThere;
+  return isThere ? h(kit.ShellSurface, { name: "bar", level: "top" }) : null;
+};
 const App = () => {
   const [state, setState] = useState({ ids: ["a", "b"], round: 0, key: "" });
   set = setState;
   return state.ids.map((id) => h(kit.Window, { key: id + state.key, id, title: id, onClose() {} }, h("text", {}, `${id} ${state.round}`)));
 };
-kit.render(h(App));
+kit.render(h(Fragment, {}, h(App), h(Surface)));
 await turns();
 /** The element of the newest window with this id. */
 const elementOf = (id) => windowOps().filter((o) => o[3].window.id === id).at(-1)[1];
@@ -187,4 +193,63 @@ test("asked with nothing left to change it is sent, and a surface that went is a
   await turns();
   send({ t: "handed", ask: handedAsks(from)[0][1], handed: false });
   assert.deepEqual(await handed, { isHanded: false });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(handedAsks(from).length, 1, "with no shell surface a no is told at once");
 });
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The number of the newest `hd` since `from`, once there are `count` of them. */
+const handedAsk = async (from, count) => {
+  for (let i = 0; i < 100 && handedAsks(from).length < count; i++) await pause(5);
+  assert.equal(handedAsks(from).length, count);
+  return handedAsks(from)[count - 1][1];
+};
+/** With a shell surface mounted: a call that waits, and where its batches begin. */
+const askedWithASurface = async () => {
+  setSurface(true);
+  await turns();
+  const from = batches.length;
+  return [from, kit.surfacesHanded()];
+};
+
+test("a no of a surface that is there is asked again after a pause, until a yes", async () => {
+  const [from, handed] = await askedWithASurface();
+  send({ t: "handed", ask: await handedAsk(from, 1), handed: false });
+  await turns();
+  assert.equal(handedAsks(from).length, 1, "not before the pause");
+  send({ t: "handed", ask: await handedAsk(from, 2), handed: true });
+  assert.deepEqual(await handed, { isHanded: true });
+  await pause(100);
+  assert.equal(handedAsks(from).length, 2);
+  setSurface(false);
+});
+
+test("a no to the end stays a no, after a short time", async () => {
+  const [from, handed] = await askedWithASurface();
+  const since = performance.now();
+  let answer;
+  void handed.then((a) => (answer = a));
+  let answered = 0;
+  while (!answer && performance.now() - since < 2000) {
+    for (const [, ask] of handedAsks(from).slice(answered)) {
+      answered++;
+      send({ t: "handed", ask, handed: false });
+    }
+    await pause(5);
+  }
+  assert.deepEqual(answer, { isHanded: false });
+  assert.ok(performance.now() - since >= 300 && answered > 2 && answered <= 15, `${answered} asks`);
+  await pause(100);
+  assert.equal(handedAsks(from).length, answered);
+  setSurface(false);
+});
+
+test("a surface that is taken down while the call waits is a no, and nothing more is asked", async () => {
+  const [from, handed] = await askedWithASurface();
+  send({ t: "handed", ask: await handedAsk(from, 1), handed: false });
+  setSurface(false);
+  assert.deepEqual(await handed, { isHanded: false });
+  await pause(100);
+  assert.equal(handedAsks(from).length, 1);
+});
+

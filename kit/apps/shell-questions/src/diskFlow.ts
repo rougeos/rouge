@@ -20,6 +20,7 @@
 //   that comes again never does.
 import type { DiskHolders } from "@rouge-kit/system/disk-holders";
 import type { DisksState, EjectDiskResult } from "@rouge-kit/system/disks";
+import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { InputBegan } from "@rouge-kit/react/platform";
 
 //
@@ -80,7 +81,7 @@ export interface DiskSurroundings {
 //
 
 /** How long the dialog is in sight before a press counts, in ms. */
-export const IN_SIGHT = 500;
+export { IN_SIGHT };
 /** How often the holders are looked at while the dialog stands, in ms. */
 export const LOOK_AGAIN = 2000;
 /** How long an app may still hold the disk after its windows have gone, in ms. */
@@ -327,7 +328,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
   });
 
   /** The press is the person's answer to what they can see. */
-  const counts = (input: InputBegan | undefined) => drawnAt !== undefined && input !== undefined && !input.isRepeat && input.at - drawnAt >= IN_SIGHT;
+  const counts = (input: InputBegan | undefined) => countsFrom(input, drawnAt === undefined ? undefined : drawnAt + IN_SIGHT);
 
   return {
     view: () => view,

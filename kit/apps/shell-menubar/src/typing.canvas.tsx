@@ -5,6 +5,7 @@ import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
 import { fake, Fakes } from "@rouge-kit/react";
+import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
 import { tiwi } from "@rouge-kit/style";
 import { TypingStatus } from "./typingStatus.tsx";
 import { useAppName } from "./useAppName.ts";
@@ -45,7 +46,7 @@ const Case: FC<CaseProps> = props => {
   const typing = { methods: [{ layout: "us", name: "English (US)" }, ...methods], on, plain };
   return (
     <Preview>
-      <Fakes fakes={[fake(useTyping, () => ({ typing, choose: () => undefined })), fake(useAppName, () => ({ name: "Chess" }))]}>
+      <Fakes fakes={[fake(useTyping, () => ({ typing, choose: () => undefined })), fake(useAppName, () => ({ name: "Chess" })), fake(useSettingsRow, () => ({ isOffered: true, open: () => undefined }))]}>
         <Bar role="none">
           <TypingStatus isMenuInitiallyOpen />
         </Bar>
@@ -60,7 +61,7 @@ const Case: FC<CaseProps> = props => {
 
 const KOREAN = { typing: "korean" };
 
-const OPTIONS = { group: "Desktop/Typing", size: [420, 220] as [number, number], padding: 24, background: "sunken" as const };
+const OPTIONS = { group: "Desktop/Typing", size: [420, 260] as [number, number], padding: 24, background: "sunken" as const };
 
 export const Layout = entry("The account's layout", () => <Case methods={[KOREAN]} on={0} plain={undefined} />, OPTIONS);
 

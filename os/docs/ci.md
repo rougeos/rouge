@@ -13,6 +13,27 @@ os/tools/ci-wait wait RUN_ID --rerun           # starts the failed jobs again, t
 
 It asks GitHub for nothing by itself: all agents read one answer, the hundred newest runs, kept in `build/github-runs.json` of the main checkout and asked for again when it is a minute old (`kit/tests/tools/github_runs.py`, T918). Only the jobs of an ended run cost a call, once for everyone. So any number may wait, and none needs a loop of its own; `latest` may miss a push of the last minute. A call that fails prints `not known` and is never read as finished or failed; when GitHub refuses calls, the wait says until when and goes on. A wait takes the attempt that is newest when it starts: only an answer asked for since then ends it. GitHub can answer with the earlier attempt's result for a while after `gh run rerun` (three wrong readings, T2110), so start a rerun with `wait RUN_ID --rerun`: it runs `gh run rerun RUN_ID --failed`, looks a minute later whether the attempt's number has risen, asks once more if not, and then says that it was never queued (exit 3). Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
 
+## An agent's own short job: `os/tools/hosted`
+
+A service's tests, a small build, a small virtual machine: on a hosted runner, many at once, instead of the one line on the owner's Mac (T2606).
+
+```sh
+id=$(os/tools/hosted start base/x -- 'cd os/services/answers && cargo test --locked')
+os/tools/hosted wait "$id"       # the output once it has ended; exits with the command's status
+os/tools/hosted status "$id"     # also: log, stop, list, and run for start and wait in one
+os/tools/hosted start --setup vm --image RUN_ID base/x -- '...'
+```
+
+- **It is public**: the command, the output and the files, from the moment it runs. Never in one: a secret, a personal detail, a path of someone's machine. A repair of a security fault that is not out yet does not go there, nor its branch or its words. The tool refuses `main`, a home folder's path, a private key or a token, packed ones included. That catches slips only: what a command prints is public.
+- **A trial, not a check.** Nothing lands on a green one.
+- Push the branch first (`[skip ci]`). It must hold `.github/workflows/os-job.yml`, so merge `main` once if it does not.
+- The command runs at the repository's root, on the runner itself (systemd, a user manager, `sudo`), with `$CI`, `$OS_JOB_FILES` (files written there come back in `build/hosted-jobs/ID/files`, up to 500 MB) and nothing else of the runner's variables. It has 45 minutes.
+- x86_64 (with `/dev/kvm`) unless `--arm64`; `--both` only when both are wanted, since runners are shared. An arm64 runner has no `/dev/kvm` (seen 2026-12-29): virtual machines go to x86_64.
+- Rust is the version the elements build with; `--rust runner` takes the runner's. `--setup vm` installs QEMU, swtpm and the disk tools; `--setup disks` the file system tools.
+- `--image RUN_ID` puts that base run's `image-x86_64` (or `image-aarch64`) artifact in `$OS_JOB_IMAGE`, so a virtual machine needs no build: load it (`os/tools/load-image`), seal it with throwaway keys (`test-keys`, `seal-image`), install it (`make-disk-subvol`) and start it with `os/tools/vmtest.py`, about 6 minutes in all.
+- Runners differ in speed: compare no figures from them.
+- The workflow reads only, holds no secret, and no step of it uses the Actions cache. Its command has `sudo` on a runner that is thrown away, so this is no wall against a command made to get round it: no step after the command may ever get more than reading. The words, refusals and reading of a run are `kit/tests/tools/remote`'s; `os/tools/hosted self-test` (in `check-sources`) holds the refusals and reads the workflow.
+
 ## Getting a run on a work branch
 
 `base.yml` runs on pushes to `main`, on pushes to a work branch (`base/<name>`) and on pull requests; `accounts-root.yml` runs on the same pushes when they change `os/accounts`. A branch adds nothing to a workflow to get its runs (until 2026-12-24 each added its own name to the push trigger, which was the largest single source of merge conflicts, task T1389).
@@ -371,6 +392,8 @@ Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minu
 When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
 
 Part IG of the updates tests (`rouge-install` into given partitions, task T1876, and the second system of a stick, T1759) takes 22 to 26 minutes for the tests themselves and 30 to 38 in all, by the runner it gets (runs 52082680008, second attempt, and 52088969266). With I17 and I18, the damaged sticks of T2016, it took 32 and 26 in all (runs 52104220443 and 52110680062). It is a part of its own because part IC already takes 18 (run 51834215772).
+
+Part IW (I19, beside a stand-in for Windows, task T1619) is one more, since IG is already the longest. In its first form it took 14 and a half minutes in all (run 52295461744). With two more starts, a third image and one more update it took 20 (run 52377389149), and with the rows for which system starts by itself (T2351) 19, by the runner it gets (run 52381458159).
 
 A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
 

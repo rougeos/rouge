@@ -2,10 +2,10 @@
 id: T122
 title: Windows: layouts remembered per monitor, never off screen, snapping, a tiling mode (D172)
 status: in-progress
-owner: t1528-wallpaper
+owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T06:04Z
+updated: 2026-12-29T07:44Z
 ---
 
 ## Goal
@@ -86,3 +86,4 @@ Beside it: an app's window that comes back after a relaunch (T423), and the user
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
 - 2026-12-29T04:30Z Read by the coordinator and joined into the desktop's 69th build. x86_64 is green too: the placement step, and 11 neighboring steps in OpenGL with 629 lines.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T07:44Z assigned: kit-coordinator

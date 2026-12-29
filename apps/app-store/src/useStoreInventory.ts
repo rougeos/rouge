@@ -5,6 +5,7 @@ import {
 } from "@rouge-kit/system";
 import type { storeRefreshes } from "./useStoreRefresh.ts";
 import { catalogMarks, catalogSelection, type Listing } from "./listings.ts";
+import { catalogRetry, wasInterrupted } from "./readCatalog.ts";
 import { offeredBranch, sourceOffers, type CatalogView } from "./useStoreIndex.ts";
 import { useAppAccess, type AccessSelection, type AppAccessController } from "./useAppAccess.ts";
 
@@ -140,7 +141,9 @@ export const useStoreInventory = controller(function useStoreInventory(
   const [last, setLast] = useState<Read>();
   useEffect(() => {
     const reading = new AbortController();
-    list(reading.signal, async () => {
+    const retry = catalogRetry(reading.signal);
+    const start = () => list(reading.signal, read);
+    async function read() {
       const listOrder = ++nextList;
       const result = await call(appsService.list, {}, { signal: reading.signal });
       if (reading.signal.aborted) return;
@@ -150,10 +153,16 @@ export const useStoreInventory = controller(function useStoreInventory(
         setLast(previous => ({
           listOrder, revision, call, inventory: previous?.call === call ? previous.inventory : undefined, failure: result,
         }));
+        // Only the browsing session can resume without also requesting
+        // permission reports or starting a source refresh.
+        if (!canManage && wasInterrupted(result)) {
+          retry(start);
+        }
       }
-    });
+    }
+    start();
     return () => reading.abort();
-  }, [call, revision]);
+  }, [call, revision, canManage]);
 
   const inventory = last?.call === call ? last.inventory : undefined;
   const [refreshState, setRefreshState] = useState<Refresh>();

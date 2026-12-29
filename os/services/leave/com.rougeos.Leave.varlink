@@ -1,0 +1,76 @@
+# Sign out, restart, shut down (T878, D422; spec 34). For the person at the screen,
+# and for the sign-in screen's compositor while that is in front (T2455), which may
+# not sign out and is asked nothing. README.md beside this has the rest, and
+# examples.jsonl each answer once.
+#
+# On /run/rouge-leave/socket, always with more: true. One call a connection, or
+# Prepare and then the one call that it prepared.
+#
+# A connection that is closed without an error: at Prepare nothing was begun, and it
+# may be asked again at once. At another call nobody knows, and it is not sent again.
+interface com.rougeos.Leave
+
+# state: begun. The call stays open: the caller ends with its session, or hears
+# Failed. Cover the screen at begun and at nothing else.
+method SignOut() -> (state: string)
+
+# As SignOut. With somebody else signed in it is AdministratorNeeded, but for a call
+# that Prepare had an administrator's yes for.
+method Restart() -> (state: string)
+method ShutDown() -> (state: string)
+
+# May it happen now? Nothing is begun. what: signOut, restart or shutDown.
+# state:
+#   asking: others are signed in, and the desktop asks for an administrator's
+#     password now. The next reply is ready or any error, and can take 11 minutes.
+#     Close the connection to take the question back.
+#   ready: it may. Send the call itself on this connection, within ten minutes. All
+#     is looked at anew then, and it can be refused still.
+# After ready the connection is closed without a word when somebody else may have
+# been in front, when another program of the person's prepares, and at the end of the
+# ten minutes. After asking also when the screen was locked or the computer slept,
+# from the question on. A call that has arrived when a change in front, a lock or a
+# sleep of these is seen is answered Failed with unknown instead.
+# A state that you do not know means: wait for the next reply.
+method Prepare(what: string) -> (state: string)
+
+# Whoever holds it, and why, in their own words: plain text, 120 characters each at
+# most, and either can be empty.
+type Line (who: string, why: string)
+
+# The system has to finish something first. Three lines at most.
+error Held (lines: []Line)
+
+# Others are signed in, and no administrator can be asked: at the sign-in screen, at
+# a desktop that cannot put the question, on a computer that has none, or because the
+# call was not prepared. Also when somebody has signed in since the yes. people: ten
+# account names at most. more: how many there are beside those.
+error AdministratorNeeded (people: []string, more: int)
+
+# Only after asking: there was no yes, and nothing was begun. how:
+#   declined: the person said no themselves. Nothing needs to be said.
+#   locked, sleep, behind: the screen locked, the computer slept, or somebody else
+#     or the sign-in screen came to the front
+#   time: nobody answered in time
+#   failed: the question could not go on
+error Declined (how: string)
+
+# Not a program of whoever is in front, or one in a sandbox. Also SignOut at the
+# sign-in screen.
+error NotAllowed ()
+
+# Not a call that can be read, or after ready another one than was prepared.
+error BadRequest ()
+
+# reason, with nothing begun:
+#   busy: only after asking. Another question stands, or one ended seconds ago. Try
+#     again in a moment.
+#   unknown: what has to be known first was not said. Offer to try again.
+#   refused: the system refused it. To try again does not help.
+# With nobody knowing whether it was:
+#   notYet: it has not happened, and may still
+# Only after begun:
+#   signOutFailed: the sign-out ended with an error
+#   stillSignedIn: it ended well, and the caller is still there
+#   takenBack: the login service took the restart back
+error Failed (reason: string)

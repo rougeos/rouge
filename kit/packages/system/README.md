@@ -412,6 +412,7 @@ says of an app that it quit unexpectedly or could not open.
 | `start` | the manager's own id of this start, which no other ever has |
 | `state` (in `runs`) | `starting`, `running` or `ending` |
 | `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
+| `sandbox` (in both) | of a start from a desktop entry: the Flatpak app whose sandbox it runs, whose windows are told under that id |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
 | `status` (in `ends`) | what it exited with, or the number of the fault's signal |
 
@@ -419,6 +420,8 @@ says of an app that it quit unexpectedly or could not open.
 - **An end stays until the app's next start.** Only those seen while something watched are there: what failed
   before is not told, nor what fails while the helper is away.
 - **An app may have several runs:** a copy beside it, or a sandbox with a unit of its own.
+- **A start's `id` is its entry's, which may not be its windows'.** Flathub's LibreOffice Calc is started as
+  `org.libreoffice.LibreOffice.calc`, and its windows are `org.libreoffice.LibreOffice`'s: `sandbox` says so.
 - **`exited` says little alone.** Many programs end with a status that is not 0 when all is well. What it means
   goes by whether a window of the app came, which is not known here.
 - `noService` in a sandbox and on a Mac. For showing only, as `apps.running` is.
@@ -432,6 +435,39 @@ const runs = useSystemValue(apps.runs);
 const quit = () => {
   if (runs.kind !== "value") return;
   for (const run of runs.value.runs.filter((run) => run.id === id)) void forceQuit(run.start);
+};
+```
+
+### `quit`
+
+`quit(copies)` asks running copies of an app to quit (T1151): their windows are asked to close, so each app can
+still ask about what is not saved. For the system's Task Manager: the desktop takes the order from no other app,
+and only at the person's press.
+
+```ts
+quit<C extends Pick<AppCopy, "starts">>(copies: readonly C[], onKept?: (copy: C) => void): Promise<readonly QuitAnswer[]>
+type QuitAnswer = "asked" | "gone" | "noWindow" | "refused";
+```
+
+Give the copies as `apps.copies` has them. Each is named by `starts`, the units of its launch that run; never by
+`start`, whose unit may have ended while the sandbox lives. One call for one press, so give a whole group at once
+(64 copies at the most). There is one answer for each copy, in the order given.
+
+| Answer | What it means |
+| --- | --- |
+| `asked` | A window of it is asked to close. A copy that closed leaves `apps.copies`. |
+| `gone` | None of its units runs any more. A later copy of the same app is left alone. |
+| `noWindow` | It runs with no window that could ask. Only `forceQuit` ends it. |
+| `refused` | No press, the screen is locked, the session is ending, or the caller is not Task Manager. |
+
+`onKept` is called for a copy whose window stays some seconds with no question up: the person said no, or the app
+is still saving. Say so, and leave Force Quit to the person. The next call takes the place of this one: nothing
+more is said of the copies of this one.
+
+```tsx
+const quitCopies = async (chosen: readonly AppCopy[]) => {
+  const answers = await quit(chosen, copy => setStays(copy.start));
+  setWithoutWindow(chosen.filter((_, at) => answers[at] === "noWindow"));
 };
 ```
 

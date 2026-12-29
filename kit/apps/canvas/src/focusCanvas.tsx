@@ -37,7 +37,7 @@ export interface Focus {
 //
 
 /** The smallest the window may be made: below it the thread, which keeps its width, leaves the
- *  toolbar too little, and the appearance switch covers the menu of pages (T1616). */
+ *  toolbar too little, and the appearance switch covers what is beside it (T1616). */
 const MIN_SIZE = { width: 720, height: 400 };
 
 //

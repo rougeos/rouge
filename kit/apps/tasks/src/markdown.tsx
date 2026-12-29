@@ -1,8 +1,8 @@
 // A task's body, or a coordinator's report, drawn from its Markdown blocks (markdown.ts):
 // headings, paragraphs, lists and checklists (drawn, not clickable), code blocks and inline code in
 // the monospace font, bold and italic, and in a report the ids of tasks as links that open them. A paragraph is one text that wraps; a paragraph that mixes styles holds its runs as
-// texts inside it (kit/docs/proposals/inline-text.md). All of it can be selected and copied, one
-// text at a time (the framework selects within one text); list markers are not part of it. It was a row of words, a text each, which
+// texts inside it (kit/docs/proposals/inline-text.md). All of it can be selected and copied,
+// also from one block into the next, as far as the pane around it goes; list markers are not part of it. It was a row of words, a text each, which
 // made a long log thousands of elements and every key typed in the window cost a frame (T293).
 import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";

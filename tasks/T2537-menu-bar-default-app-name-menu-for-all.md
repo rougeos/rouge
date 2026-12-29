@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:42Z
+updated: 2026-12-29T09:52Z
 ---
 
 ## Goal
@@ -42,3 +42,11 @@ Two deliverables:
 - 2026-12-29T07:38Z The early framework run of the 70th build shows a fault of this piece: walking along the bar with the arrow keys, the app's own menu does not open, because it finds nothing to stand at. It is repaired before the build lands.
 - 2026-12-29T07:39Z t2537-walk: started on the three reds of framework run 52468829774, branch kit/t2537-walk from be59a1056f.
 - 2026-12-29T07:42Z t2537-walk: cause of the walk's red: with a window in front the app's own menu is now the stop after the system menu, and bar-walk and wifi-question-stays did not know it. Checks, the menus crate's tests and the canvas entry's height repaired on kit/t2537-walk (065b3f0818). Hosted jobs gh-52474959304 (arm64), gh-52474980955 (x86_64), gh-52475000312 (fault, cargo test, tsc, pictures) started.
+- 2026-12-29T08:14Z The red lines of the early run were the checks' own: with a window in front, the menu under the app's name is a new stop of the bar, and two checks did not know it. The menu does open when it is walked to.
+  - The checks now go through it both ways, with a key held, and without a window, where it is not there. Green on both processors, and joined into the 70th build.
+- 2026-12-29T09:04Z t2537-walk: the three reds are repaired on kit/t2537-walk (head 5fc52446be).
+  - The walk's checks did not know the app's own menu is a stop; the menus tests made the old folder; the canvas entry was too short.
+  - The accessibility bus was also a check's fault: the dock's force-quit check let a second bus take the session's socket.
+  - Dock, memory, section and card-menu in that order: 156 passed, 0 failed on arm64 and x86_64 (gh-52483115451, gh-52483130337); without the repair 2 failed (gh-52483138726).
+  - Pictures (gh-52485598732) show the app's menu drawn when walked to from both sides.
+- 2026-12-29T09:52Z On main with the 70th build (321a7949e8), green in its checks. It stays open until it is seen on the test PC with image 26.

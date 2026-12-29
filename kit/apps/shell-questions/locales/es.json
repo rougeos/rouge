@@ -25,10 +25,18 @@
       "state": "draft",
       "translation": "Grabar sonido con el micrófono"
     },
+    "wbDriw4Z": {
+      "source": "Ask you to confirm it’s you",
+      "where": [
+        "src/askedList.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "Pedirte que confirmes que eres tú"
+    },
     "pK1uRYVh": {
       "source": "Know where you are",
       "where": [
-        "src/askedList.tsx:46"
+        "src/askedList.tsx:47"
       ],
       "state": "draft",
       "translation": "Saber dónde estás"
@@ -36,7 +44,7 @@
     "zEQ5gBK7": {
       "source": "Send you notifications",
       "where": [
-        "src/askedList.tsx:47"
+        "src/askedList.tsx:48"
       ],
       "state": "draft",
       "translation": "Enviarte notificaciones"
@@ -44,15 +52,23 @@
     "z95ZuAAd": {
       "source": "Keep running when closed",
       "where": [
-        "src/askedList.tsx:48"
+        "src/askedList.tsx:49"
       ],
       "state": "draft",
       "translation": "Seguir en marcha al cerrarla"
     },
+    "2_C4d1wE": {
+      "source": "App permissions:",
+      "where": [
+        "src/askedList.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Permisos de la app:"
+    },
     "E_3lt8CF": {
       "source": "“{$reason}”",
       "where": [
-        "src/askedList.tsx:57",
+        "src/askedList.tsx:58",
         "src/questionNotice.tsx:113"
       ],
       "state": "draft",
@@ -256,7 +272,7 @@
       "source": "Not Now",
       "where": [
         "src/diskQuestionDialog.tsx:96",
-        "src/questionCard.tsx:221"
+        "src/questionCard.tsx:225"
       ],
       "state": "draft",
       "translation": "Ahora no"
@@ -469,7 +485,7 @@
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
-        "src/questionCard.tsx:178",
+        "src/questionCard.tsx:180",
         "src/questionNotice.tsx:98"
       ],
       "state": "draft",
@@ -478,7 +494,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:186"
+        "src/questionCard.tsx:188"
       ],
       "state": "draft",
       "translation": "De {$source}."
@@ -486,7 +502,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:187"
+        "src/questionCard.tsx:189"
       ],
       "state": "draft",
       "translation": "Publicada por {$publisher}, confirmado."
@@ -494,7 +510,7 @@
     "STlVuKOj": {
       "source": "Publisher confirmed.",
       "where": [
-        "src/questionCard.tsx:188"
+        "src/questionCard.tsx:190"
       ],
       "state": "draft",
       "translation": "Editor confirmado."
@@ -502,7 +518,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:189"
+        "src/questionCard.tsx:191"
       ],
       "state": "draft",
       "translation": "No pide ningún permiso."
@@ -510,7 +526,7 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:192"
       ],
       "state": "draft",
       "translation": "Su ID es {$appId}."
@@ -518,7 +534,7 @@
     "vkQaoOdi": {
       "source": "This app can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:191"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "Esta app podrá usar tus archivos la próxima vez que la abras."
@@ -526,7 +542,7 @@
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:192",
+        "src/questionCard.tsx:194",
         "src/questionNotice.tsx:105"
       ],
       "state": "draft",
@@ -535,23 +551,23 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:196"
       ],
       "state": "draft",
       "translation": "Esta app pide más"
     },
-    "C4M6g0p9": {
-      "source": "Open This App?",
+    "hNuXh_ME": {
+      "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:196"
       ],
       "state": "draft",
-      "translation": "¿Abrir esta app?"
+      "translation": "Abrir una app nueva"
     },
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:205"
+        "src/questionCard.tsx:209"
       ],
       "state": "draft",
       "translation": "De {$source}"
@@ -559,7 +575,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:206"
+        "src/questionCard.tsx:210"
       ],
       "state": "draft",
       "translation": "Publicada por {$publisher}, confirmado"
@@ -567,7 +583,7 @@
     "VFaTveGF": {
       "source": "Publisher confirmed",
       "where": [
-        "src/questionCard.tsx:207"
+        "src/questionCard.tsx:211"
       ],
       "state": "draft",
       "translation": "Editor confirmado"
@@ -575,7 +591,7 @@
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:215"
+        "src/questionCard.tsx:219"
       ],
       "state": "draft",
       "translation": "{$name} podrá usar tus archivos la próxima vez que la abras."
@@ -583,7 +599,7 @@
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:217"
+        "src/questionCard.tsx:221"
       ],
       "state": "draft",
       "translation": "No pide ningún permiso"
@@ -591,7 +607,7 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:221"
+        "src/questionCard.tsx:225"
       ],
       "state": "draft",
       "translation": "No abrir"
@@ -599,7 +615,7 @@
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/questionCard.tsx:225"
+        "src/questionCard.tsx:229"
       ],
       "state": "draft",
       "translation": "Hecho"
@@ -607,7 +623,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:225"
+        "src/questionCard.tsx:229"
       ],
       "state": "draft",
       "translation": "Abrir"

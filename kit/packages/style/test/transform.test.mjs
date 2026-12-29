@@ -149,6 +149,15 @@ test("the run-time merge is stable by identity", () => {
   assert.deepEqual(twm("px-9"), { pl: 36, pr: 36 });
 });
 
+test("styled templates: a variant whose key is a number is refused where it is written", () => {
+  const errors = (body) => transformSource(`import { tiwi } from "@rouge-kit/style";\nexport const A = tiwi.text\`${body}\`;\n`, "/app/src/A.tsx", r).diagnostics.map((d) => `${d.level} ${d.line}:${d.column} ${d.message}`);
+  const refused = (n, column) => `error 2:${column} a variant's key is a name, and ${n} is a number: write a word for it`;
+  // `$clamp={2}` finds nothing in a table of names.
+  assert.deepEqual(errors('p-2 \${{ clamp: { none: "", 2: "line-clamp-2" } }}'), [refused(2, 55)]);
+  assert.deepEqual(errors('p-2 \${{ 2: "line-clamp-2" }}'), [refused(2, 36)]);
+  assert.deepEqual(errors('p-2 \${{ clamp: { two: "line-clamp-2", "3": "line-clamp-3" } }}'), []);
+});
+
 test("styled templates: two variants that can both be on, each with a part of one value, are refused", () => {
   const errors = (body) => transformSource(`import { tiwi } from "@rouge-kit/style";\nexport const A = tiwi.view\`${body}\`;\n`, "/app/src/A.tsx", r).diagnostics.map((d) => d.message);
   const curve = "ease-[cubic-bezier(0.8,-0.001,0.2,1)]";

@@ -1651,7 +1651,8 @@ def t_play():
               "image's own (task T515); `flatpak info` finds it there and says its permissions; the user cannot remove it; the Platform's C library there and /usr's are one file "
               "(one inode), and every file of the installation reads, so composefs accepts it; `flatpak run` opens the "
               "app's window; inside it no font cache was built; its name typed in the launcher opens it again (G7-launcher-sample.png, for its icon). Recorded: how many of the installation's files and bytes "
-              "are hard links.")
+              "are hard links. The step at sign-in (D403), with small stand-ins as an account's copies: an older copy goes, the image's runs and the data and permissions stay; a newer one and one of unknown age stay; "
+              "with none nothing is started; it goes while the app is open; a held lock does not hold the sign-in; ten copies, both times said.")
     checks34, ev34 = {}, []
     # G16, recorded from the same machine and session (task T897).
     title16 = "Only the system changes the networks, and only the system hears of them"
@@ -3659,6 +3660,25 @@ def t_play():
                     f"--- uninstall (rc {rc_u})\n{o_u}\n--- inodes\n{o_i}\n--- the installation\n{o_c}\n--- its ten largest files that are no links\n{o_big}\n"
                     f"--- start (rc {rc_r}) {o_r}; windows: {json.dumps(ws)[:2000]}\n--- its caches (rc {rc_f})\n{o_f}\n"
                     f"--- took {round(time.time() - t34)} s")
+
+        # G34 (T515, D403): the step at sign-in that removes an account's older copy, in an
+        # account made for it and wiped after it (os/tests/core-apps-signin-guest.py).
+        t_sweep = time.time()
+        row_pw = f"sweeprow-{random.getrandbits(32):08x}"
+        rc_1, o_1 = rcrun(f"NEWPASSWORD='{row_pw}' rouge-accounts create sweeprow --size 1G", timeout=300, lines=3)
+        rc_2, o_2 = rcrun(f"PASSWORD='{row_pw}' rouge-accounts signin sweeprow", timeout=300, lines=3)
+        push_file(v, os.path.join(here, "core-apps-signin-guest.py"), "/run/g7/core-apps-signin-guest.py")
+        _, o_s = v.run("python3 -I /run/g7/core-apps-signin-guest.py sweeprow > /run/g7/sweeprow 2>&1; tail -1 /run/g7/sweeprow",
+                       timeout=900)
+        try:
+            r = json.loads(o_s.strip().splitlines()[-1])
+            checks34.update({str(k): x is True for k, x in r["checks"].items()})
+            ev34.append("\n".join(str(line)[:1500] for line in r["seen"]))
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            checks34["the rows of the step at sign-in gave their result"] = False
+            ev34.append(f"--- no result from the guest (rc {rc_1} {o_1}; rc {rc_2} {o_2}; its output is in /run/g7/sweeprow)")
+        rcrun("rouge-accounts signout sweeprow; rouge-accounts wipe sweeprow", timeout=300, lines=3)
+        ev34.append(f"--- the step at sign-in took {round(time.time() - t_sweep)} s")
 
         # T2387: Settings, an app of the image that lives only while it has a window: opened by
         # its name in the launcher and by its name on the session's bus, each time in its own

@@ -1,10 +1,10 @@
 import type { FC } from "react";
 import { Back, Forward, ShowQuickLook, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { CommandIconButton, IconButton, JoinedButtons, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
-import { chevronLeft, chevronRight, columns3, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft, penLine } from "@rouge-kit/icons";
+import { chevronLeft, chevronRight, columns3, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { EnclosingFolder, NewFolder, NewWindow, Rename } from "./commands.ts";
+import { EnclosingFolder, NewFolder, NewWindow } from "./commands.ts";
 import type { FilesView } from "./windowState.ts";
 
 //
@@ -22,12 +22,10 @@ export interface FilesToolbarProps {
     readonly view: FilesView;
     readonly isSidebarVisible: boolean;
     readonly canCreate: boolean;
-    readonly canRename: boolean;
     readonly onToggleSidebar: () => void;
     readonly onChangeView: ((view: FilesView) => void) | undefined;
     readonly onNewWindow: (() => void) | undefined;
     readonly onNewFolder: () => void;
-    readonly onRename: () => void;
   };
   readonly canQuickLook?: boolean;
   readonly isQuickLookOpen?: boolean;
@@ -63,7 +61,6 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
   useCommandHandler(EnclosingFolder, onParent, { isEnabled: hasParent });
   useCommandHandler(NewWindow, () => actions?.onNewWindow?.(), { isEnabled: !!actions?.onNewWindow });
   useCommandHandler(NewFolder, () => actions?.onNewFolder(), { isEnabled: !!actions?.canCreate });
-  useCommandHandler(Rename, () => actions?.onRename(), { isEnabled: !!actions?.canRename });
   const back = useCommand(Back);
   const forward = useCommand(Forward);
 
@@ -86,10 +83,7 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
       <ToolbarSpace />
       {actions && (
         <>
-          <JoinedButtons label={t`File Actions`} testID={`${testID}-actions`}>
-            <CommandIconButton command={NewFolder} icon={folderPlus} testID={`${testID}-new-folder`} />
-            <CommandIconButton command={Rename} icon={penLine} testID={`${testID}-rename`} />
-          </JoinedButtons>
+          <CommandIconButton command={NewFolder} icon={folderPlus} testID={`${testID}-new-folder`} />
           <SegmentedControl<FilesView>
             label={t`View`}
             value={actions.view}

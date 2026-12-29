@@ -117,8 +117,10 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
                 unread = true;
                 break;
             };
-            // Nothing of it is resident: nothing to ask for.
+            // Nothing of it is resident: nothing to ask for, and nothing
+            // that it could give.
             if before == 0 {
+                asked = true;
                 break;
             }
             if !m.push(u, want, cancelled) {

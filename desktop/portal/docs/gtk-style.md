@@ -15,7 +15,7 @@ This page is about the program that raises it, `rouge-gtk-style`, and the switch
 
 It runs again whenever the person changes how the system looks: `rouge-portal-gtk-style.path` watches `~/config/desktop/appearance.json`. The switch is then there all along, because our text stays in the files.
 
-`rouge-gtk-style off` takes the switch away, then our part. A file with nothing else in it goes too.
+`rouge-gtk-style off` takes the switch away, then our part. A file with nothing else in it goes too. Qt's file below is written all the same: off is for GTK's text size.
 
 It has no name on the bus, and nothing of an app's reaches it. The one word in its unit, `rouge-portal-gtk-style.service`, is what turns the scale on or off.
 
@@ -76,6 +76,35 @@ Apps built on libadwaita take our colors while `isColoringOtherApps` is `true` i
 - **An app reads the file once, as it starts.** So the switch, and an accent chosen while ours is shown, act on apps opened after it.
 - **What an app colors itself stays:** the page of GNOME's text editor has the colors of its own scheme, between bars in ours.
 - **Not reached:** GTK before 4.20 (GNOME's runtime 48 and older), which knows no `@media` and passes over the blocks; apps on GTK 4 without libadwaita, whose own look has no such names; GTK 3.
+
+## Qt's and KDE's apps
+
+The same program writes `icons/rouge-look/kdeglobals` in the account's data folder (T2534): our font, our colors with the person's accent, light or dark, and the icon theme's name, made as the settings portal's answers under `org.kde.kdeglobals.*` are (`src/kde.rs`). The accent is made by the framework's rule (`kit/design/accent.md`), and words in it that could not be read on their ground are the ink. The colors are not behind `isColoringOtherApps`: Qt takes them as one of its settings (D223). A sandbox sees that folder, read only, at `/run/host/user-share/icons`, if the icons folder is there as the app starts, so the program makes it before the session's apps.
+
+The base system's global override for sandboxed apps names it, with KDE's theme:
+
+```
+QT_QPA_PLATFORMTHEME=kde
+PLASMA_INTEGRATION_USE_PORTAL=1
+XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg
+```
+
+**The portal answers KDE's names only while this file holds the look it serves**, byte for byte, as a plain file in a folder that is no link. An app that had the portal's dark grounds and no file wrote KDE's light words on them. So:
+
+- At a change of the look KDE's names are gone until the file has been written, and then all of them are signaled: an app that reads at that signal finds the new file.
+- A file that is deleted, or a link, takes the names away. Nothing is signaled, so a running app keeps what it was told until the next change of the look. When the file is there again they are signaled.
+- The file is read by the thread that reads `appearance.json`, never for a call: an answer comes from memory, and on a slow disk it is the last one known.
+
+The person's own `kdeglobals` is never read, written or moved.
+
+The unit may write only the three folders, so the base system makes them for each account before the session, with these lines of the person's own `systemd-tmpfiles`:
+
+```
+d %h/config/xdg/config/gtk-3.0 0700
+d %h/config/xdg/config/gtk-4.0 0700
+d %h/config/xdg/data/icons 0700
+d %h/config/xdg/data/icons/rouge-look 0700
+``` High contrast has no colors of its own: the faint words are written as the others. Dolphin turns only in part until it is opened again (T482; the cause is not known).
 
 ## The switch
 

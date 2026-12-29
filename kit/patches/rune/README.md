@@ -416,6 +416,9 @@ Patches added after this base, with the checks their authors named (not reverted
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`, in the pin from `59caf08a`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
+| One text asks for a pretty wrap, in either direction (`pretty-wrap-of-one-text.patch`, `687f45ee`, in the pin from `5de192a3`) | behaviour `wrap-style` (`wrap-style.pretty`, `.pretty.right-to-left`), red without it, on Linux and in the macOS job | T1602 |
+| A text's lines may be of about equal length (`balanced-lines.patch`, `5de192a3`, in the pin from `5de192a3`): `El::wrap_balanced` | behaviour `wrap-style`, on Linux and in the macOS job, and unit test `wrap_style::many_texts_at_many_widths` | T1602 |
+| A popup hears the modifiers it opens with (`popup-modifiers-before-mapped.patch`, `692dc33d`, in the pin from `692dc33d`) | behaviour `dock` (`dock.option-held-as-the-menu-opens`), red without it | T2541 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
 | A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `f17fb003`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
@@ -558,6 +561,9 @@ This is the renderer's part of the running list of patches that their own projec
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
+| One text asks for a pretty wrap, in either direction (`pretty-wrap-of-one-text.patch`, `687f45ee`) | yes | the switch is for all of an app's text, and it leaves out any text with a run from right to left |
+| A text's lines may be of about equal length (`balanced-lines.patch`, `5de192a3`) | yes | CSS's `text-wrap-style: balance`, which every web engine has |
+| A popup hears the modifiers it opens with (`popup-modifiers-before-mapped.patch`, `692dc33d`) | yes | a plain fault: they are told before the popup is mapped, dropped there, and not told again; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
 | A press under the last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`) | yes, with the rule stated | a choice of behaviour, as most text areas do |
@@ -3700,3 +3706,58 @@ size.
 - **Tests**: none in the renderer. In the framework: behaviour `accent`, red without it.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-29: `41ee00b6` (tag `pin-2026-12-29a`), on `135e97c8`.
+
+### Text: one text asks for a pretty wrap, in either direction (T1602)
+
+- **What**: `pretty-wrap-of-one-text.patch`. `El::wrap_pretty()`, beside `set_pretty_wrap`, which is one
+  switch for all of an app's text. A text with a run from right to left kept its greedy lines; its breaks
+  are now looked up in the order the text is read in.
+- **Unchanged**: a text that does not ask, in an app that did not turn the switch on.
+- **Memory**: the setting is in the part of a text's record that only a text with something rare has.
+- **Tests**: a few in the renderer, not run by us. Behaviour `wrap-style`.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `687f45ee` (in `5de192a3`, tag `pin-2026-12-29b`), on `41ee00b6`.
+
+### Text: lines of about equal length (T1602)
+
+- **What**: `balanced-lines.patch`. `El::wrap_balanced()` gives a wrapped text the greedy lines of the
+  narrowest width that takes no more of them, each paragraph by itself. A box that takes its text's width
+  is as narrow as the longest of them, also where the text has a `max_w` of its own: such a text is
+  measured at that width (`balanced_room`), and not on one line that is cut to it afterwards.
+- **They stand still**: that width is found exactly, not to a pixel or so as in a web engine, so it hangs
+  on the text and its number of lines alone. While a box is resized the lines move only where there is one
+  more or one less.
+- **Left as they are**: a text of more than six lines (Chromium's limit; Firefox's is ten), one with a word
+  that had to be cut to fit, one that is cut to a number of lines or to one, a monospaced or justified one.
+  A text field never asks.
+- **Cost**: each width tried breaks the shaped text again, nothing is shaped twice. On a hosted arm64 runner a
+  text of two lines takes 13.0 us and 2.7 without, at a new width 11.3 and 1.3; one of 66 lines 91 and
+  83 (x86_64: 165 and 105). The result is kept as any layout is.
+- **Tests**: some in the renderer, not run by us. Ours: behaviour `wrap-style`, and
+  `crates/backend-rune/src/wrap_style.rs`, 100 texts at 70 widths each.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `5de192a3` (tag `pin-2026-12-29b`), on `687f45ee`.
+- **After it**: `balanced-lines-debug-check.patch`, `09ea2f38` (in `692dc33d`, tag `pin-2026-12-29c`): one number
+  in a check that only debug builds have. Without it they do not compile.
+
+### Popup: the modifiers it opens with (T2541)
+
+- **What**: `popup-modifiers-before-mapped.patch`. The popup host hands a popup's content the modifiers also while
+  the popup is not yet mapped.
+- **Why**: a popup is given the keyboard, and told the modifiers, before the host has it as mapped. The host
+  dropped them, and the wire, which holds them as sent, sends them again only at a change. A menu that opened with
+  Option held so showed no alternate.
+- **What could notice**: an element's `on_physical_input` in a popup can be told the modifiers before the
+  popup's first frame.
+- **To take it out**: a menu opened with Option held shows its alternate at the next change of a modifier.
+- **Tests**: none in the renderer. In the framework: behaviour `dock.option-held-as-the-menu-opens`.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `692dc33d` (tag `pin-2026-12-29c`), on `09ea2f38`.
+
+### Layout: an element may grow from its own size (T1677)
+
+`El::grow` is CSS `flex: g 1 0`, so a box that wraps counts, in a row that wraps, as only as wide as its widest
+child. `El::flex_basis_auto` after it gives `flex: g 1 auto`, which is what `flex-auto` asks for. No patch file;
+checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
+
+- **In the pin** since 2026-12-29: `fd8ee54f` (tag `pin-2026-12-29d`), on `692dc33d`.

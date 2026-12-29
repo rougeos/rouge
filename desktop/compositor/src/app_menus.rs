@@ -35,6 +35,11 @@
 //! Until then it is `refused`, and nothing of it is left, as soon as the keyboard leaves the window
 //! (also if it comes back), the window goes, the screen is locked, or `WITHIN` has passed: what
 //! runs long after the press is a surprise.
+//!
+//! **A row of a declared menu** (T2542; chord.rs) says its shortcut with the item (`keys`). It goes by
+//! the same steps, and where the item would be `now` we press the keys in that window ourselves: the
+//! piece says nothing to any app. Refused also for a chord that the desktop does not press, and while
+//! the window is a dialog of its app or one holds it.
 
 use std::{
     cell::RefCell,
@@ -58,6 +63,7 @@ use smithay::{
 };
 
 use crate::{
+    chord::Chord,
     clients,
     state::{ClientState, Comp, client_id, win_id},
 };
@@ -150,7 +156,8 @@ pub fn client_told(surface: &WlSurface) -> serde_json::Value {
     }
 }
 
-/// `{"app_menu":"press","window":12,"n":5}`: the person chose an item of that window's menus.
+/// `{"app_menu":"press","window":12,"n":5}`: the person chose an item of that window's menus. With
+/// `"keys":["Control","T"]` it is a declared one, and we press those.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Say {
@@ -159,6 +166,7 @@ pub struct Say {
     window: u64,
     /// The piece's own number for it.
     n: u64,
+    keys: Option<Vec<String>>,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -174,6 +182,8 @@ pub struct Chosen {
     n: u64,
     window: WlSurface,
     client: ClientId,
+    /// What we press for it, for a declared row.
+    chord: Option<Chord>,
     /// The number of the press that chose it (`Presses::number`).
     press: u64,
     /// It is refused from then on, also if the loop was held up and the answer is read first.
@@ -210,6 +220,13 @@ impl Comp {
         if self.out_of_reach(&client) {
             return Err("the app does not answer");
         }
+        let chord = match &said.keys {
+            Some(keys) => Some(Chord::new(keys).ok_or("a shortcut that the desktop does not press")?),
+            None => None,
+        };
+        if chord.is_some() && self.takes_no_chord(&window) {
+            return Err("the window is a dialog");
+        }
         if let Some(root) = self.client_grab.as_ref().filter(|g| piece.as_ref() == Some(&g.client)).and_then(|g| g.popup_root.clone()) {
             self.end_menus_of(&root);
         }
@@ -233,7 +250,7 @@ impl Comp {
             })
             .map_err(|_| "its timer cannot be set")?;
         self.copy_again(&client);
-        self.app_menu = Some(Chosen { piece: i, generation, n: said.n, window: surface, client, press, until, is_asked: false, timer: Some(timer) });
+        self.app_menu = Some(Chosen { piece: i, generation, n: said.n, window: surface, client, chord, press, until, is_asked: false, timer: Some(timer) });
         self.app_menu_asks();
         Ok(())
     }
@@ -292,6 +309,10 @@ impl Comp {
             self.handle.remove(t);
         }
         if self.feed_stands(c.piece, c.generation) {
+            // (Looked at again: a dialog may have come since.)
+            let is_dialog = || self.window_for_surface(&c.window).is_none_or(|w| self.takes_no_chord(&w));
+            let may_run = may_run && (c.chord.is_none() || !is_dialog() && !self.input_is_taken());
+            let may_run = may_run && c.chord.as_ref().is_none_or(|chord| self.chord_press(&c.window, chord));
             if may_run {
                 self.activation.presses.hand(c.client, c.press, Instant::now(), crate::launched::step_now());
             }

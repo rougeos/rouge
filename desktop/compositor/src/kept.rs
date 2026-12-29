@@ -7,7 +7,8 @@
 //! - **What it shows has a number**: the piece is told a state on the feed, with a number that is new at each
 //!   change and never used again, and says `drawn` with it once its picture of that is committed. So an empty
 //!   or an old picture is known (`Kept::is_drawn`).
-//! - **Off the screen** it is told its size and its scale all the same, and is called for its next frame.
+//! - **Off the screen** it is told its size and its scale all the same, which screen they are for and that it is
+//!   not on it (launcher.rs, `tell_drawn_for`), and is called for its next frame.
 //! - **On the screen** it stands where it is put, whatever it asks for, and never has the keyboard.
 
 use std::time::Duration;
@@ -15,12 +16,16 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use smithay::{
     desktop::{LayerSurface, layer_map_for_output},
+    output::Output,
     reexports::{
         calloop::{
             RegistrationToken,
             timer::{TimeoutAction, Timer},
         },
-        wayland_server::protocol::wl_surface::WlSurface,
+        wayland_server::{
+            Resource,
+            protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+        },
     },
     utils::{IsAlive, Logical, Size},
     wayland::{
@@ -30,7 +35,7 @@ use smithay::{
 };
 
 use crate::{
-    launcher::{call_off_screen, fitted, in_the_middle, is_configured, is_of, tell_size},
+    launcher::{call_off_screen, fitted, in_the_middle, is_configured, is_of, tell_drawn_for, tell_size},
     screens::ScreenId,
     state::{Comp, has_buffer},
 };
@@ -214,9 +219,17 @@ impl Comp {
         }
         let Some(l) = kept.surface.clone() else { return };
         for screen in self.screens.ids() {
-            layer_map_for_output(&self.screens[screen].output).unmap_layer(&l);
+            let output = &self.screens[screen].output;
+            let mut map = layer_map_for_output(output);
+            if map.layers().any(|other| *other == l) {
+                map.unmap_layer(&l);
+                tell_drawn_for(&l, output, true);
+            }
         }
         self.layers_changed();
+        // A frame callback it asked for on the screen is in no screen's pass now, and a program waits for it
+        // before it draws again: here the empty list, or the next one.
+        self.kept_call(whose);
     }
 
     /// A layer surface was made: whether it is one of these, which is then not put on the screen yet.
@@ -299,6 +312,21 @@ impl Comp {
                 self.kept_place(whose, l.wl_surface());
             } else if is_configured(l.wl_surface()) {
                 tell_size(&l, self.kept_size(whose), false);
+                tell_drawn_for(&l, &self.screens[self.kept_screen(whose)].output, false);
+            }
+        }
+    }
+
+    /// A client bound a screen. What it has off the screen is on none, and is told of this one too where that is the
+    /// one it is drawn for: that it came on it and left it.
+    pub fn kept_bound(&self, output: &Output, bound: &WlOutput) {
+        let panel = self.launcher.kept().map(|l| (l, self.main_screen()));
+        for (l, screen) in panel.into_iter().chain(self.kept_off_screen()) {
+            if self.screens[screen].output == *output && l.wl_surface().client() == bound.client() {
+                l.with_surfaces(|s, _| {
+                    s.enter(bound);
+                    s.leave(bound);
+                });
             }
         }
     }

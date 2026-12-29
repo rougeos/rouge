@@ -1,7 +1,8 @@
 # Settings
 
-Open Settings from the launcher to check power and sound or change your
-password. The app uses the current session’s services. A computer without
+Open Settings from the launcher to manage Wi-Fi, paired Bluetooth devices,
+keyboards, power, sound, your password and app permissions. The app uses
+the current session’s services. A computer without
 a battery can still have sleep settings. When a service has no reading,
 Settings must not invent one or offer a write it cannot carry out.
 
@@ -10,6 +11,21 @@ keeps the current password, the new one and its repetition in
 [native fields](../../kit/docs/proposals/password-field.md). The window
 remembers which page was open and its size. Reopening the page always
 starts with empty fields.
+
+In **App Permissions**, the **Microphone** section lists apps you’ve
+already allowed or refused. The first time an app tries to record, the
+system asks you. Turning access off stops microphone input immediately.
+After you turn it back on, you may need to reopen the app.
+
+You can also choose which installed apps can ask the computer to confirm
+your identity. An app learns only whether the check passed.
+**Ask on Next Open** means the app still has its first permission question
+to show. **Not Set** means the question has no saved answer yet. Choose
+**Allow** or **Don’t Allow** there. Change a saved answer with the switch.
+The change applies the next time the app starts.
+
+If Settings can’t confirm a change, use **Check Again** to read the
+current answer. This never repeats the write.
 
 ## Offline build
 
@@ -50,11 +66,30 @@ folders. Include Kit’s icon notices as for Files.
 In a signed-in desktop session run
 `/usr/bin/kit-react start --app /usr/lib/rouge/apps/settings`, then open
 Settings from the launcher. Both actions should reach the same window.
-Closing the last window should end the app. It has no sign-in job.
+In the Wi-Fi, Bluetooth, Keyboard, Sound and Battery menus, choose the
+Settings item. Each should open its own page. Repeat with the window open
+and search set to “password”. Even a link to the current page should clear
+the search. Closing the last window should end the app. It has no sign-in job.
+
+On an image with identity checks enabled, use a disposable account and an
+app that requests this permission. Check the first question against the
+answer shown in Settings. Switch it off, quit and reopen both apps, and
+confirm that the answer stayed off.
+
+With a disposable recording app and a test tone, check that no microphone
+switch appears before you answer the recording question. Allow it and
+check that the same recording picks up the tone. In Settings, turn the
+switch off and confirm that input stops. Reopen Settings and check that
+the switch is off and the app’s other permissions are unchanged. Turn it
+back on and try recording again. After removing and reinstalling the app,
+check that the switch stays hidden until you answer again.
 
 Run `npm test` in this folder for the controller tests. The Kit behaviour
 part `settings` opens the production bundle on Linux in a temporary home,
-checks the three pages and records pictures and accessibility trees under
+checks the five linked pages and Password, and records pictures and accessibility trees under
 `build/ci-logs/settings`. A separate test entry opens the same window with
 a disposable account list and a stand-in service. It checks the password
-form without changing a real account.
+form without changing a real account. The same test entry opens App
+Permissions with sample apps and holds each reply while the check reads
+the microphone and identity switches. It never changes an installed app’s
+permissions.

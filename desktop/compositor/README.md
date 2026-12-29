@@ -207,6 +207,10 @@ shares no build with the renderer.
       three, nor a mouse: as in our own apps.
     - A lift too slow to glide gets its stop 300 ms after the last movement too, or the toolkit might
       glide by rules of its own.
+  - Two fingers from a touchpad's right edge (T2550; `src/edge_swipe.rs`, where the rule is): going
+    in, they open the column beside the desktop (Notification Center); with it in, two going back to
+    the right close it, over the column or from the edge. Such a scroll reaches no app. Every other
+    two-finger movement is a scroll as ever. No setting yet.
   - Fingers resting on a touchpad (T449; `src/scroll.rs`, `Holds`): libinput's hold gesture
     (fingers down without moving, which it reports about 40 ms after they land) is forwarded as
     the pointer-gestures protocol's hold (`zwp_pointer_gestures_v1`, version 3, Smithay's), begin
@@ -1295,6 +1299,12 @@ shares no build with the renderer.
   - *No window is lost:* when the dock goes, they wait 5 s for its next start; then all come back to their
     desktops, behind what is there, and the keyboard stays. As a session ends, those that are asked to close come
     back for their question, and are minimized again if the end is called off.
+  - *Hiding an app* (T2537): Command-H hides the app in front, Option-Command-H every other one, and the piece with
+    `app_menus = yes` says the same on its feed at a press, `{"hide":"app","window":12}`, `"others"`, or
+    `{"hide":"none"}` to show all. Its windows go the same way, one in full screen too, with no picture, and the dock
+    is not told that they are minimized. The dock, the switcher, an activation and Show All bring back what hiding
+    took and nothing that the person minimized. Who is one app is the compositor's word (apps.rs). Check:
+    `app_hide` in `test/steps/`.
   - *Its small picture* (T2393, `src/pictures.rs`): made once as the window goes, of the picture its fade has: the
     window's body without its shadow, 48 points at its screen's scale on the longer side, 144 pixels at most. 64
     windows have one, 5.3 MB in all. It is in memory alone, for as long as the window is minimized, through the
@@ -1969,6 +1979,29 @@ shares no build with the renderer.
     - 1,024 such requests at once from one client; one more, and an id that is no app's, count for
       nothing. An app in a sandbox is not offered this.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
+- **Game mode** (T1961, D441, `src/game.rs`): while a game is in front and full screen, the base's unit
+  `rouge-game@<the app's unit>.service` runs, which gives the game more of the computer
+  ([spec 34](../../specs/34-session.md), section 10). The compositor starts and stops it, by the person's
+  service manager on the session's bus.
+  - **Which app.** One in a Flatpak sandbox whose entry has the category `Game`, with its window in front, full
+    screen and in sight: not behind the lock, nor with another session in front. The id is the sandbox's, and
+    the unit is the one that the window's program connected from. For an app of X11, whose connection comes from
+    its server's unit (`rouge-x11@….service`), it is the app's own with the same name. A launcher counts for
+    what it starts. No app can ask for the mode.
+  - **It is on when the service manager says that the unit is active**, not when it was asked for. A start that
+    failed is not tried again until the window has left the front or full screen and come back.
+  - **It ends** 2 s after the game is no longer in front and full screen, so that a glance at something else does
+    not take it away. It ends at once when the person turns it off, when the game's connection goes, and when
+    another game takes its place. The unit ends by itself with the game's own, and with the session.
+  - On each new connection to the bus, a unit that nobody wants now is stopped. The connection is made at the first
+    game, and is tried again after 1 s, up to a minute apart.
+  - It is on only while the person can be told of it and turn it off, as an app that keeps the screen on (above):
+    while the piece with `awake = yes` runs and has read what it was sent.
+  - The piece's state line carries `"game":{"id":"org.example.Chess","on":true,"stopped":false}` from the first
+    time it is on until the app has quit. It says back `{"game":"stop","id":"…"}` or `{"game":"allow","id":"…"}`.
+    A stop holds until the person allows it again or the app's last connection has gone.
+  - While it is on the game keeps the screen on, and is in the list of the apps that do. A stop there ends that
+    alone.
 - **The menus of the app in front** (T741, `src/app_menus.rs`; the design is
   `kit/docs/proposals/app-commands-on-the-desktop.md`). An app can say where on the session bus a window's menus are,
   by KDE's `org_kde_kwin_appmenu_manager`, as Qt 6 does. Nothing shows them yet: they stay in the window.
@@ -2001,6 +2034,14 @@ shares no build with the renderer.
     the display once, from a connection or a process of its own, before they really start.
   - A token of an app in a sandbox names nobody. 64 launches are known at once, and one of the shell's
     never goes for another's.
+  - **A package with several entries** (LibreOffice: Calc, Writer; `parts.rs`): a window of a Flatpak app that
+    calls itself an entry that its own package exports, below the package's id, is shown under that entry:
+    in the dock's windows, the switcher's row, the focus, attention and the orders to quit. The list has a
+    row for each such entry, with `"of"`, the package's id; the package's row counts all windows as before,
+    and has `"ownWindows"`, how many of them are under the package's own id. A dialog that names none goes
+    with the nearest window over it, of the same package, that names one. A name that some program is
+    connected as already is left to that program. What the app may do (presses, screen on, clipboard, permissions, kept places) stays
+    by the package's id.
   - **An app with a window that never showed** has `"waiting":8123456`: when the last of them was made, on the
     same clock. It is not among its `windows`, which are all that were shown and are there, on any desktop. So
     one that has just closed its only window may have the next on its way (T2301).
@@ -2167,6 +2208,9 @@ What a client can and cannot do today:
     in one turn of the loop at most.
   - A unit's name is read from the kernel for the process that connected, held by a descriptor
     meanwhile (`SO_PEERPIDFD`), so a process number used again names nobody.
+- **Game mode** (T1961, `src/game.rs`) takes from everyone else for one app, so no app can ask for it, and it is
+  never on unseen (above). The app is named by its sandbox, the category is read from its installed entry, and the unit
+  from the kernel. The most that the piece's word can do is turn it off, or on again for a game in front.
 - **Where an app's menus are** (T741, `src/app_menus.rs`) is told to the one piece with `app_menus = yes`, of the window
   in front alone, and to no app.
   - An app in a sandbox cannot give one yet: it is not offered the interface, which is the owner's to rule on
@@ -2426,10 +2470,12 @@ What a client can and cannot do today:
     that runs now. A client cannot ask for it, and another piece's surface of that name is an ordinary
     one. The panel of a process that ends is let go with it, whatever still holds its connection.
   - Kept off the screen, it is out of the output's layer map: not drawn, not under the pointer,
-    never given the keyboard, not counted as seen. It is still told its size, the scale and that it
-    is on the output, and it gets its frame callbacks, at most one a refresh and only for what it
-    commits. So it can draw what changed before the key is pressed. Presentation feedback is answered
-    `discarded`, and a popup is dismissed at once.
+    never given the keyboard, not counted as seen. It is still told its size and the scale, and it
+    gets its frame callbacks, at most one a refresh and only for what it commits. So it can draw what
+    changed before the key is pressed. Its program is told which output that is for, by an enter and a
+    leave: a screen reader hears that what is in the panel is there and not showing (T2524), and the
+    program closes no panel as the main screen goes and another takes its place. Presentation feedback
+    is answered `discarded`, and a popup is dismissed at once.
   - It stands in the middle of the display, whatever edges it asks for and whatever the bar keeps, at
     the size it asks for, or the display's where it asks for 0.
   - It is ready when it has a buffer, asks for the keyboard exclusively and is on the top or the

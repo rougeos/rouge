@@ -37,6 +37,10 @@ DEFAULTS = {
 }
 CHOSEN = 5  # what the person's file sets; the rest is fixed
 ALL = {(namespace, key) for namespace, keys in DEFAULTS.items() for key in keys}
+# KDE's names (src/kde.rs) are some ninety values more, held to their colors by the unit tests. The
+# other checks leave them out; `kde_names` asks for them.
+KDE = "org.kde.kdeglobals."
+GENERAL, WINDOW = KDE + "General", KDE + "Colors:Window"
 # How soon a signal must come, an answer, and an answer that has to start the program. Measured on a
 # quiet machine: 5 ms, 1 ms and 6 ms; the limits leave room for a busy one. The last stays under the
 # half second the program itself may wait for a slow disk.
@@ -150,7 +154,7 @@ class Bus:
         return (connection or self.connection).call_sync(name, path, interface, method, arguments, None, 0, timeout, None).unpack()
 
     def read_all(self, names=(), **more):
-        return self.call(NAME, SETTINGS, "ReadAll", GLib.Variant("(as)", (list(names),)), **more)[0]
+        return ours(self.call(NAME, SETTINGS, "ReadAll", GLib.Variant("(as)", (list(names),)), **more)[0])
 
     def read(self, namespace, key, **more):
         return self.call(NAME, SETTINGS, "Read", GLib.Variant("(ss)", (namespace, key)), **more)[0]
@@ -195,13 +199,21 @@ class Bus:
         self.daemon.wait()
 
 
+def ours(values):
+    return {namespace: keys for namespace, keys in values.items() if not namespace.startswith(KDE)}
+
+
 class Heard:
     """The SettingChanged signals that come while it is open."""
 
     def __init__(self, bus, name=NAME, interface=SETTINGS):
-        self.bus, self.signals = bus, []
-        self.id = bus.connection.signal_subscribe(name, interface, "SettingChanged", PATH, None, 0,
-                                                  lambda *signal: self.signals.append(signal[-1].unpack()))
+        self.bus, self.signals, self.kde = bus, [], []
+
+        def hear(*signal):
+            value = signal[-1].unpack()
+            (self.kde if value[0].startswith(KDE) else self.signals).append(value)
+
+        self.id = bus.connection.signal_subscribe(name, interface, "SettingChanged", PATH, None, 0, hear)
         # Answered after the subscription, by the same bus: from here on every signal is heard.
         bus.call("org.freedesktop.DBus", "org.freedesktop.DBus", "GetId", path="/org/freedesktop/DBus")
 
@@ -395,6 +407,76 @@ def rewritten(bus):
     check("and the last one is what counts", (seen := bus.read_all()[APPEARANCE])["color-scheme"] == 2 and seen["contrast"] == 1, seen)
 
 
+def kde_names(bus):
+    """What Qt's and KDE's apps are told: only while our file, written by the real writer, holds the look."""
+    every = lambda names: bus.call(NAME, SETTINGS, "ReadAll", GLib.Variant("(as)", (names,)))[0]
+    theirs = lambda: every([KDE + "*"])
+    count = lambda: sum(map(len, theirs().values()))
+    # Not there as the program starts, nor the folders above it.
+    data = bus.work / "home/.local"
+    shutil.rmtree(data, ignore_errors=True)
+    look = data / "share/icons/rouge-look"
+    runtime = bus.work / "gtk"
+    (runtime / "config").mkdir(parents=True, exist_ok=True)
+
+    def write():
+        """The session's writer, as its unit runs it."""
+        (data / "share").mkdir(parents=True, exist_ok=True)
+        environment = {"HOME": str(bus.work / "home"), "XDG_CONFIG_HOME": str(runtime / "config"), "XDG_RUNTIME_DIR": str(runtime)}
+        subprocess.run([bus.program.parent / "rouge-gtk-style", "on"], env=environment, check=True, timeout=10)
+
+    bus.clear()
+    until(lambda: bus.read_all() == DEFAULTS)
+    check("with no file of ours, KDE's names are not known", theirs() == {} and every([]) == DEFAULTS, sorted(theirs()))
+    seen = refused(lambda: bus.read(WINDOW, "BackgroundNormal"))
+    check("nor one of them read", seen is not None and seen[0].endswith("NotFound"), seen)
+    with Heard(bus) as heard:
+
+        def told(what, make, scheme):
+            heard.kde.clear()
+            make()
+            until(lambda: heard.kde[-1:] == [(GENERAL, "ColorScheme", scheme)])
+            until(lambda: False, 0.3)
+            check(f"our file {what}: KDE's values are told, the scheme's name last", len(heard.kde) == 93 and heard.kde[-1] == (GENERAL, "ColorScheme", scheme), (len(heard.kde), heard.kde[-1:]))
+
+        def silent(what, make):
+            heard.kde.clear()
+            make()
+            until(lambda: count() == 0)
+            until(lambda: False, 0.3)
+            check(f"{what}: KDE's names are not known, and none is told", count() == 0 and heard.kde == [], (count(), len(heard.kde)))
+
+        told("written, in folders made while it runs", write, "RougeLight-f0b100")
+        answer = theirs()
+        check("KDE's names: asked for together, those and no other", len(answer) == 10 and sum(map(len, answer.values())) == 93 and all(n.startswith(KDE) for n in answer), sorted(answer))
+        check("and everything asked for has them too", {n: v for n, v in every([]).items() if n.startswith(KDE)} == answer)
+        check("light's window and the scheme's name", (bus.read(WINDOW, "BackgroundNormal"), bus.read(GENERAL, "ColorScheme")) == ("229,229,229", "RougeLight-f0b100"))
+        silent("turned dark, the file still light", lambda: bus.put({"colorScheme": "dark"}))
+        told("written for dark", write, "RougeDark-f0b100")
+        check("and the answer is dark", bus.read(WINDOW, "BackgroundNormal") == "24,24,24", bus.read(WINDOW, "BackgroundNormal"))
+        silent("the file deleted", lambda: (look / "kdeglobals").unlink())
+        told("written again", write, "RougeDark-f0b100")
+        elsewhere = bus.work / "elsewhere"
+        shutil.copy(look / "kdeglobals", elsewhere)
+
+        def linked():
+            (look / "kdeglobals").unlink()
+            (look / "kdeglobals").symlink_to(elsewhere)
+
+        silent("a link to the same text in its place", linked)
+        told("written over the link", write, "RougeDark-f0b100")
+        silent("its folder moved away", lambda: look.rename(look.with_name("gone")))
+        told("in a folder put in the old one's place", write, "RougeDark-f0b100")
+        silent("the icons folder gone", lambda: shutil.rmtree(data / "share/icons"))
+        told("after the icons folder went and came", write, "RougeDark-f0b100")
+        silent("the data folder gone", lambda: shutil.rmtree(data))
+    bus.put({})
+    until(lambda: bus.read(APPEARANCE, "color-scheme") == 0)
+    for namespace, key in ((GENERAL, "secret-word"), (KDE + "secret-word", "font"), (KDE + "General", "")):
+        seen = refused(lambda: bus.read(namespace, key))
+        check(f"Read of {namespace!r} {key!r}: not found", seen is not None and seen[0].endswith("NotFound") and "secret-word" not in seen[1], seen)
+
+
 def asked(bus):
     """What a caller sends. An app's own words reach it through the front end."""
     bus.clear()
@@ -402,6 +484,7 @@ def asked(bus):
     check("*: everything", bus.read_all(["*"]) == DEFAULTS)
     check("org.gnome.*: the ones under it", set(bus.read_all(["org.gnome.*"])) == {INTERFACE, WINDOWS})
     check("a namespace it does not have: nothing", bus.read_all(["org.example"]) == {})
+    kde_names(bus)
     for namespace, key in ((APPEARANCE, "secret-word"), ("secret-word", "color-scheme"), ("", "")):
         seen = refused(lambda: bus.read(namespace, key))
         check(f"Read of {namespace!r} {key!r}: not found, without the caller's words",
@@ -531,7 +614,7 @@ def front_end(bus):
     seen = {namespace: {key: one(key, namespace) for key in keys} for namespace, keys in DEFAULTS.items()}
     check("every value one at a time, as the program has it", seen == DEFAULTS, seen)
     whole = bus.call(FRONT, FRONT_SETTINGS, "ReadAll", GLib.Variant("(as)", ([],)))[0]
-    check("and all at once", whole == DEFAULTS, whole)
+    check("and all at once", ours(whole) == DEFAULTS, whole)
     with Heard(bus, FRONT, FRONT_SETTINGS) as heard:
         bus.put({"colorScheme": "dark"})
         check("a change reaches the app as a signal", (seen := heard.take(1)) == {(APPEARANCE, "color-scheme"): 1}, seen)

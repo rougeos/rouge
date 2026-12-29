@@ -19,6 +19,8 @@ export interface QuestionController {
   readonly answer: (input: InputBegan | undefined) => void;
   readonly refuse: (input: InputBegan | undefined) => void;
   readonly close: (input: InputBegan | undefined) => void;
+  /** The person pressed an empty part of the card. */
+  readonly move: () => void;
 }
 
 //
@@ -69,5 +71,12 @@ export const useQuestion = controller(function useQuestion(): QuestionController
   const { view: now, subscribe, drawn, change, answer, refuse, close } = theFlow();
   const view = useSyncExternalStore(subscribe, now);
 
-  return { view, drawn, change, answer, refuse, close };
+  // Where it goes is the compositor's, and nobody is told.
+  const move = () => {
+    if (view) {
+      sayOfQuestion({ question: "move", number: view.question.number });
+    }
+  };
+
+  return { view, drawn, change, answer, refuse, close, move };
 });

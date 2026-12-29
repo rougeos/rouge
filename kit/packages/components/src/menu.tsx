@@ -31,6 +31,8 @@ export interface MenuProps {
   readonly isInitiallyOpen?: boolean;
   /** Previews only: open, with this item's submenu showing. */
   readonly defaultSubmenu?: string;
+  /** Previews only: with Option held. */
+  readonly isInitiallyOptionHeld?: boolean;
   /** For a key that leads to the menu: each new number above 0 opens it with its first item
    *  highlighted, or closes it when it is open. */
   readonly openRequest?: number;
@@ -69,7 +71,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", over, isReady = true, isInitiallyOpen, defaultSubmenu, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange } = props;
+  const { label, entries, align = "start", over, isReady = true, isInitiallyOpen, defaultSubmenu, isInitiallyOptionHeld, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -125,6 +127,7 @@ export const Menu: FC<MenuProps> = props => {
           size={MENU_SIZE}
           initial={initial}
           openSubmenu={defaultSubmenu}
+          isOptionHeld={isInitiallyOptionHeld}
           keysTo={keysTo}
           hasKeys={!!keysTo}
           drive={hold.drive}

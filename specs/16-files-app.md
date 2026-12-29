@@ -31,6 +31,8 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 **New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Open the folder visible in the window that received the command. Start with nothing selected, an empty search field and a fresh history. Leave the original window unchanged. Publish the command in the desktop File menu (T2369) and bind it to the usual New Window shortcut. The File button beside Search was for the preview only. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
 
+On an external volume (T2031), give the new window its own reader for the same opening through `opened.again()`. Keep the folder path in memory. Its saved Home location starts at Home. Neither opening this window nor restoring its saved row may remount the drive. If the opening has ended, leave the new window in Home.
+
 ## Standard folders
 
 [D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
@@ -54,10 +56,10 @@ Image 24 supports [separate openings for each person](../os/docs/external-disks.
 
 Test by switching accounts with a document open. Check that the second person must open the drive independently, that both can use it together and that the first person can still save after a refused eject.
 
-**Sidebar and dialogs under review (T2031, T2032).** The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the removal and wake choices in T2036.
+**Sidebar and disk-in-use dialog (T2031, T2032).** The owner approved iteration 6 on 29 December 2026. The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the removal and wake choices in T2036.
 
 - **Connect.** Give each volume a top-level row in the sidebar (owner, T2032). Show the device name only when volumes share a disk or volume names repeat. This lets someone see that Studio and Archive on Field SSD eject together. Keep Home and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
-- **Matching names, under review.** When even the device names match, iteration 6 shows “Disk 1” and “Disk 2” in the sidebar. The subtitle keeps the item count and “Read Only” when it applies. The number stays with the attached disk while other disks come and go.
+- **Matching names.** When even the device names match, show just “Disk 1” and “Disk 2” beside the status in the sidebar. The subtitle keeps the item count and “Read Only” when it applies. The number stays with the attached disk while other disks come and go.
 - **Cannot read a volume.** For `not_readable` (Kit `notReadable`), say that Files cannot read this volume. A healthy filesystem spanning two disks can give this result. Do not diagnose damage or offer to erase the disk.
 - **Windows in hibernation (T2467).** When Kit reports `readOnly: "hibernated"`, explain why the volume is read-only. Proposed wording for Files and Save As is “Windows saved its session on this drive. You can open files and copy them elsewhere. To make changes here, start Windows from this drive and choose Restart.” Fast Startup can leave this state even after Shut Down. The service protects every NTFS volume on that disk.
 - **Uncertain disk state.** `notClean` also covers a disk the service could not check for hibernation. Say “You can open files and copy them elsewhere. The system couldn’t confirm that it was safe to make changes on this drive.” Avoid diagnosing damage or assuming Windows is present. For `other`, explain only that the volume is read-only. Use the current status of each volume after reopening.
@@ -80,13 +82,13 @@ Test by switching accounts with a document open. Check that the second person mu
 | The system confirms the whole drive can come out | Say “Safe to unplug”. Withdraw it before another use. |
 | The service is unavailable, an eject failed or the outcome is unknown | Explain what is uncertain and offer a check or a retry. Keep any warning about earlier writes separate from the current status. |
 
-**Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. No timer, missing activity or empty list of apps can substitute for that confirmation.
+The [disk service](../os/docs/external-disks.md) can also confirm that a newly connected drive nobody has opened is safe. An eject result and the current status answer different questions. An open drive still needs ejecting. Keep automatic closing off in Files pending the handoff trials in T2305. No timer, missing activity or empty list of apps can substitute for system confirmation.
 
-**Connected drives (T2031, T2305).** Before showing “Safe to unplug”, read the [disk state](../os/docs/external-disks.md) again through Kit. Check that the same attachment still has `takingOut.now === "safe"` and the same `since` number. A queued notice expires when that number changes. Closing every volume alone gives no assurance. Another account opening a volume, even for reading, ends the previous confirmation. Treat a missing, unfamiliar or stale value and a lost service as `notKnown`.
+**Connected drives (T2031, T2305).** Before showing “Safe to unplug”, read the [disk state](../os/docs/external-disks.md) again through Kit. Check that the same attachment still has `takingOut.now === "safe"` and the same `since` number. Discard a pending answer if that number changes. Closing every volume alone gives no assurance. Another account opening a volume, even for reading, ends the previous confirmation. Treat a missing, unfamiliar or stale value and a lost service as `notKnown`.
 
-**Before displaying the label (T2497).** Until the new Kit call is available, withhold the label for a connected drive without a confirmed eject. When the watch reports `safe`, call `disks.isSafeNow(attachment, since)` and leave the label hidden until it returns true for the current display. Keep watching `disks.state` to withdraw the label. A disk that leaves the list still needs its own matching eject result.
+**Before displaying the label (T2497).** Desktop 68 supplies the check. When the watch reports `safe`, call `disks.isSafeNow(attachment, since)` and leave the label hidden until it returns true for the current display. Keep watching `disks.state` to withdraw the label. A disk that leaves the list still needs its own matching eject result.
 
-Give the status component a key containing the attachment and `since`. Unmount it when hidden, when the reading becomes uncertain or when Files asks to open a volume. Discard late replies. Recheck on returning to the sidebar or resuming a session, even if the watch still shows the old number.
+Keep one check per window, attachment and `since` for the current showing. Discard it when hidden, when the reading becomes uncertain or when Files asks to open a volume. Discard late replies. Recheck on returning to the sidebar or resuming a session, even if the watch still shows the old number. A new request or a failed safety check in one window withdraws the old advice in every window.
 
 Test by confirming drive A, switching to B and opening A elsewhere while the watch is delayed. On returning to A, the label must stay hidden both while the new reading is pending and after it returns false. Also measure how long the sidebar takes to withdraw a visible label after another app opens the drive.
 
@@ -122,21 +124,25 @@ Check a drive still mounted in a development environment after the desktop close
 
 **Finishing a copy (T2323).** Wait for `fsync` to succeed before reporting a completed copy. On slow drives up to 16 MiB per disk can still be waiting in memory after the progress bar reaches the last byte. The limit excludes Btrfs and USB disks at 10 Gb/s or faster. Measure the final wait separately and report a failed write even if every byte was copied.
 
-**When eject is blocked (T111, T2305, under review).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files calls `disks.eject(attachment)` once. The desktop watches the disk service for a new `busy` result from this person’s eject request, even if the request came from another app.
+**When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files calls `disks.eject(attachment)` once. The desktop watches the disk service for a new `busy` result from this person’s eject request, even if the request came from another app.
 
-For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. Files uses a system notification for a failed write. The existing call gives Files neither a list of apps nor a separate reply from the dialog.
+For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. The existing call gives Files neither a list of apps nor a separate reply from the dialog.
+
+**System notifications (T2580).** The desktop will issue one warning across all windows for a failed write, an eject that failed after sleep or a drive that vanished when a write was in progress or uncertain. Files does not send a second warning. Only the connected drive’s row in Files gives advice about unplugging.
 
 The desktop can offer to show an app, ask one or all to quit normally and eject, or cancel. It never forces an app to quit. If an app has no windows and cannot be asked to quit normally, leave it running and offer Try Again. An unknown holder, another account or a system task never gets an app quit action.
 
 **Check on an installed system.** With two Files windows and a chooser open, expect one desktop dialog. If Files itself holds the disk, it handles a request to close as it would an ordinary Quit. Check that a background copy can finish even when its last window has closed.
 
-If an app has unsaved changes, its save question comes to the front. Cancel there or in the desktop notice must stop the eject, even if the person later closes the window. After a successful quit and retry, check the new eject number before showing removal advice.
+If an app has unsaved changes, its save question comes to the front. Cancel there or in the desktop dialog must stop the eject. Check this by closing the window by hand one or two seconds after Cancel. Even if the disk is now free, the desktop must wait for another press of Eject.
+
+**Retest with desktop 72 (T111).** Use a separate save dialog attached to the app’s window. If Save lets the app quit on its own, the desktop can retry the eject. A press inside the main window could also be an unrelated action. If the app asks there, expect to press Eject again even after Save. Check that the desktop brings back the dialog when the service is busy or unavailable.
 
 **Proposed for review in T111.** Before requesting eject, the desktop warns if a running app received a file from the drive and might still need to save. A grant alone does not prove the file is open or prevent the person from continuing. Cancelling here must preserve access without sending an eject request.
 
 **Integration plan (OS T2034, Kit T2035).** The system reports which disks this account can use. Each connection has a new identity. Each mount of a volume gets a fresh identity and folder, even when the disk has stayed connected. Files gets that folder from the current system state. Kit checks the mount before and after opening the root folder. Files starts at that open folder for browsing, the chooser and each end of a transfer. Kit T2045 opens a folder beneath it without crossing onto another volume. A retry starts from that same root. A fresh document at the chosen name in the same folder can qualify under D532. A different mount cannot. [D504](../decisions/D504-files-refused-folder-requests.md) still applies when another app asks Files to show an arbitrary path outside Home.
 
-OS assigns each disk and volume a number. When names match, the design shows both numbers separately from the names. For example, two drives called “Atlas 7” get badges for Disk 1 and Disk 2. After ejecting Disk 1, the notice identifies Disk 1 and the open folder still says Disk 2. Kit formats the names for Files, spoken actions and system messages (T2038, T2046). OS reserves the number until the last related record disappears. Files then retires the notice. Access always depends on the actual connection and mount.
+OS assigns each disk and volume a number. When two drives called “Atlas 7” both contain Archive, use Disk 1 and Disk 2 in the sidebar and in spoken Eject actions. After ejecting Disk 1, keep Disk 2 on its sidebar rows. Omit both the model and the disk number from the folder subtitle. Kit formats the names for Files, spoken actions and system messages (T2038, T2046). OS reserves the number until the last related record disappears. Access always depends on the actual connection and mount.
 
 **Reading the [disk service](../os/docs/external-disks.md) (T2034, T2035).** Follow the latest system state for this sign-in. A missing state file means the disk list is unavailable. A mount gets a new `opening` even after the disk service restarts. Retire the old visit and clear its selection before showing the new listing, even if the folder and all the names match.
 
@@ -144,7 +150,9 @@ Starting with the sixteenth base image, the service waits up to five seconds for
 
 On `closing`, stop new work and release idle handles across windows and dialogs immediately. The service allows about a second before checking what still holds the disk. Leave active writes alone. A slow lookup may still be finishing after its reader has been retired. Closing a local cache cannot establish that eject succeeded.
 
-Check the current system state after a reply or lost connection. A successful eject can leave a reader powered and ready to open again. Before drawing a removal notice and on each new reading, require `canBeTakenOut(state, attachment)` to return the notice’s exact eject number. Withdraw the notice in every window when Files asks to open that disk or eject it again, or when the reading becomes unavailable. Announce each eligible result once across the windows (T2282).
+Check the current system state after a reply or lost connection. A successful eject can leave a reader powered and ready to open again. To use a particular successful eject as evidence the disk can still be taken out, require `canBeTakenOut(state, attachment)` to return that result’s exact eject number (T2282). Discard the confirmation across windows on a new Open or Eject, a changed number or an unavailable reading.
+
+The desktop’s warnings about failed writes or unexpected removal (T2580) describe what happened. They give no advice about unplugging. The connected drive’s sidebar label uses the fresh `isSafeNow` check above (T2497). Files shows no separate removal notice.
 
 If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again. For each new selection, get a fresh signal from `opened.untilClosing()` before awaiting `holdEntries`. The previous signal stays aborted even when the opening number survives. Release the selection and close any folder owned by that request on every exit, including a refusal while acquiring the selection (T2283).
 
@@ -601,9 +609,11 @@ Restored records describe what Files knew when the backup was made. In T2095 a c
 
 In a generated example, copying the windows first, recording the change in the original database and only then making the copy available survived all six interruptions. Changing the database version also prevents a running older app from recording a transfer result. Wait for it to finish before changing versions.
 
-Before shipping a migration, verify the previous release can explain a newer database to someone who rolls back ([D259](../decisions/D259-an-apps-database-is-its-own.md)). It must leave the data untouched and tell them to update to a compatible version. Startup currently rethrows the error. A visible explanation is still missing.
+Before shipping a migration, verify the previous release can explain a newer database to someone who rolls back ([D259](../decisions/D259-an-apps-database-is-its-own.md)). It must leave the data untouched and tell them to update to a compatible version.
 
-**Proposed response (T2099).** Stay quiet during background startup. On a visible launch, explain the incompatibility once in a window that will not be restored. Leave saved windows and transfers alone. A delivery receipt for Open only confirms that Files received the request. Answer Show in Files with `unconfirmed` and `noAnswer`. Restore currently gives Files no way to distinguish an automatic request from one the person accepted.
+**In review for desktop 72 (T2554, T2099).** Before Files changes the shape of its database, Kit keeps the previous version ([D282](../decisions/D282-an-app-keeps-its-last-database-before-a-change.md)). Files makes the changes in one transaction. If the copy runs out of space, ask the person to free space and reopen Files. If the database is newer than Files can read, ask them to update Files. Leave both versions alone. How to protect work done in an earlier copy when the next upgrade replaces it is still open.
+
+Stay quiet during background startup. On a visible launch, explain the problem once in a window that will not be restored. Leave saved windows and transfers alone. A delivery receipt for Open only confirms that Files received the request. Answer Show in Files with `unconfirmed` and `noAnswer`. Restore currently gives Files no way to distinguish an automatic request from one the person accepted.
 
 In T2090 and T2099 the older Files code rejected the newer databases. The two files already in write-ahead log mode stayed byte-identical. Kit changed a third file from DELETE to WAL journal mode before the check, preserving its version, schema and rows. Kit T2102 covers detection before that change. Keep the check under the writer lock too. An invalid negative version raised the same error as a newer version, so the message alone cannot identify the problem.
 

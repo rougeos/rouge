@@ -23,6 +23,8 @@ interface QuestionCardProps {
   readonly onAnswer: () => void;
   readonly onRefuse: () => void;
   readonly onClose: () => void;
+  /** A press on a part of the card that is no control: it can be dragged by it. */
+  readonly onMove: () => void;
 }
 
 //
@@ -37,8 +39,8 @@ const Panel = tiwi(Column)`
   gap-3
   rounded-[20px]
   corner-continuous
-  bg-surface-1
-  dark:bg-surface-2
+  bg-chrome
+  translucent:bg-material
   text-primary
   border-hairline
   border-line-2
@@ -157,7 +159,7 @@ const Stop = tiwi.view`
 //
 
 export const QuestionCard: FC<QuestionCardProps> = props => {
-  const { view, onChange, onAnswer, onRefuse, onClose } = props;
+  const { view, onChange, onAnswer, onRefuse, onClose, onMove } = props;
   const { question, isAsked, reached, isDefault, allowed, isFailed } = view;
   const { id, name: givenName, nameFrom, source: givenSource, maker, publisher: givenPublisher, risks, kind, isRunning, permissions } = question;
   const { icon } = useQuestionIcon(id);
@@ -191,10 +193,12 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     ...(hasNote ? [t.string`This app can use your files the next time you open it.`] : []),
     t.string`The app calls itself ${name}.`,
   ].join(" ").replace(/[\u2068\u2069]/g, "");
-  const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
+  const title = isUpdate ? t`This App Asks for More` : t`Open New App`;
 
   return (
-    <Panel role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Panel isWindowMaterial role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
+      // The library gives a press to the innermost that listens: a control keeps its own.
+      onTrack={e => e.phase === "down" ? onMove() : undefined}>
       {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>

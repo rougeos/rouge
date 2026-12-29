@@ -36,6 +36,7 @@ mod reserved;
 mod rules;
 mod settings;
 mod sources;
+mod sweep;
 #[cfg(test)]
 mod tests;
 mod wire;
@@ -261,6 +262,8 @@ fn main() {
     let of_account = || Apps::of_account(folder("FLATPAK_USER_DIR"), &folder("XDG_RUNTIME_DIR").join("rouge-apps"));
     let uid = std::fs::metadata("/proc/self").unwrap_or_else(|e| die("/proc/self", e)).uid();
     match std::env::args().nth(1).as_deref() {
+        // Before anything of the session (rouge-apps-sweep.service).
+        Some("--sweep") => return sweep::work(folder("FLATPAK_USER_DIR")).unwrap_or_else(|e| die("the step at sign-in", e)),
         Some("--answer") => return worker::work().unwrap_or_else(|e| die("a worker", e)),
         Some("--rules") => return rules::work(uid, &folder("FLATPAK_USER_DIR")).unwrap_or_else(|e| die("rules", e)),
         Some("--pull") => return halves::work(uid, &of_account(), &folder("HOME"), Half::Pull).unwrap_or_else(|e| die("the first half", e)),

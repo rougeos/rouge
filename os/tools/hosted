@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""An agent's own short job of the base on one of GitHub's hosted runners (T2606; os/docs/ci.md,
+"An agent's own short job"): a service's tests, a small build, a small virtual machine.
+
+    os/tools/hosted run BRANCH -- 'COMMAND'    runs COMMAND at the root of BRANCH (as pushed to
+                                               origin); prints its output once it has ended and
+                                               exits with its status
+    os/tools/hosted start BRANCH -- 'COMMAND'  the same, but returns at once with a run id (gh-...)
+    os/tools/hosted status ID                  queued, running, passed, failed, stopped, unknown
+    os/tools/hosted wait ID                    waits for it to end, then prints its output
+    os/tools/hosted log ID                     the output again, once it has ended
+    os/tools/hosted stop ID                    stops it
+    os/tools/hosted list                       the newest of these runs
+    os/tools/hosted self-test                  the tool's and the workflow's tests, with no network
+
+    Options of run and start, before BRANCH:
+        --x86_64          on x86_64, with /dev/kvm (without any of these three)
+        --arm64           on arm64
+        --both            one run of each, only when both are wanted: runners are shared
+        --rust runner     the runner's own toolchain (without it, the one the elements build with)
+        --setup vm|disks  packages for virtual machines, or for disk tests
+        --image RUN       the test image artifacts of base run RUN, in $OS_JOB_IMAGE
+        --as NAME, --task ID   who and what for; without them, the task in the branch's name
+                          and its owner on the board
+
+PUBLIC: anyone can read the command, its output and its files. A trial, not a check: nothing lands
+on it. Never in one: a secret, a personal detail, a path of someone's machine, and nothing of a
+security fault that is not fixed yet, its repair's branch and words included. Files written in
+$OS_JOB_FILES come back in build/hosted-jobs/ID/files.
+
+The words, the refusals and the reading of a run are kit's (kit/tests/tools/remote), and so are the
+exit statuses: the command's own for run and wait; 2 for a usage error or a refusal; 3 when GitHub
+cannot be reached; 4 when a run has not ended.
+"""
+import importlib.machinery
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.realpath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+
+
+def load():
+    """kit's tool, set to the base's workflow."""
+    loader = importlib.machinery.SourceFileLoader("kit_remote", os.path.join(REPO, "kit", "tests", "tools", "remote"))
+    remote = importlib.util.module_from_spec(importlib.util.spec_from_loader("kit_remote", loader))
+    loader.exec_module(remote)
+    remote.HOSTED, remote.ARTIFACT = "os-job.yml", "os-job"
+    remote.about_line = lambda facts: f"rust {facts.get('rust', '?')}, /dev/kvm {facts.get('kvm', '?')}"
+    return remote
+
+
+def start(remote, branch, command, o):
+    """The ids of the runs started, or None when refused."""
+    who = remote.refused(branch, command, o)
+    ref = who and remote.fetched(branch)
+    if not ref:
+        return None
+    sha = subprocess.run(["git", "rev-parse", ref], capture_output=True, text=True).stdout[:10]
+    ids = []
+    for arch in o["arch"]:
+        rid = remote.dispatch(branch, {"command": command, "agent": who[1], "task": who[0], "arch": arch,
+                                       "rust": o["rust"], "setup": o["setup"], "image_run": o["image"]})
+        if not rid:
+            return None
+        print(f"hosted: run gh-{rid} started for {branch} at {sha} on a hosted {arch} runner", file=sys.stderr)
+        ids.append(f"gh-{rid}")
+    print(remote.PUBLIC, file=sys.stderr)
+    return ids
+
+
+def parse(rest):
+    """(options, [branch, "--", command]), or None for a usage error."""
+    o = {"arch": [], "rust": "elements", "setup": "none", "image": ""}
+    values = {"as": None, "task": None, "rust": ("elements", "runner"), "setup": ("none", "vm", "disks"), "image": None}
+    while rest and rest[0].startswith("--") and rest[0] != "--":
+        k = rest.pop(0)[2:]
+        if k in ("x86_64", "arm64", "both") and not o["arch"]:
+            o["arch"] = ["x86_64", "arm64"] if k == "both" else [k]
+        elif k in values and rest and (values[k] is None or rest[0] in values[k]):
+            o[k] = rest.pop(0)
+        else:
+            return None
+    if o["image"] and not re.fullmatch(r"\d+", o["image"]):
+        return None
+    o["arch"] = o["arch"] or ["x86_64"]
+    return o, rest
+
+
+def main(argv, remote=None):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__); return 0
+    cmd, rest = argv[0], list(argv[1:])
+    if cmd == "self-test" and not rest:
+        return self_test()
+    remote = remote or load()
+    if cmd in ("run", "start"):
+        parsed = parse(rest)
+        if not parsed or len(parsed[1]) < 3 or parsed[1][1] != "--":
+            print(f"usage: hosted {cmd} [--x86_64 | --arm64 | --both] [--rust elements|runner] [--setup none|vm|disks] "
+                  "[--image RUN] [--as NAME] [--task ID] BRANCH -- 'COMMAND'", file=sys.stderr)
+            return 2
+        o, rest = parsed
+        # Several words would reach the shell without their quotes (T886: a lone `set` printed the
+        # container's variables in a public log).
+        if len(rest) > 3:
+            print(f"hosted: not started: {len(rest) - 2} words after `--`, whose quotes would be lost: give the command as "
+                  "one quoted string, with no `bash -c` in front", file=sys.stderr)
+            return 2
+        ids = start(remote, rest[0], rest[2], o)
+        if not ids:
+            return 2
+        if cmd == "start":
+            print("\n".join(ids)); return 0
+        codes = [remote.hosted_follow(i) for i in ids]
+        return next((c for c in codes if c), 0)
+    if cmd in ("status", "wait", "log", "stop") and len(rest) == 1 and re.fullmatch(r"gh-\d+", rest[0]):
+        return remote.hosted(cmd, rest[0])
+    if cmd == "list" and not rest:
+        remote.hosted_list(); return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+def self_test():
+    import base64, contextlib, gzip, io, json, tempfile, unittest
+
+    workflow = open(os.path.join(REPO, ".github", "workflows", "os-job.yml"), encoding="utf-8").read()
+    code = "\n".join(l for l in workflow.splitlines() if not l.strip().startswith("#"))
+    declared = dict(re.findall(r"^      (\w+):\n((?:        .*\n)+)", code.split("\npermissions:")[0] + "\n", re.M))
+
+    def scripts():
+        """The text of every `run:` of the workflow, a block or a line."""
+        found = re.findall(r"^( +)(?:- )?run: \|\n((?:\1 .*\n|\n)+)", code + "\n", re.M)
+        return [text for _, text in found] + re.findall(r"run: (?!\|)(.+)$", code, re.M)
+
+    class Workflow(unittest.TestCase):
+        def test_started_by_hand_only(self):
+            self.assertEqual(re.findall(r"^  (\w+):", code.split("\non:\n")[1].split("\npermissions:")[0], re.M), ["workflow_dispatch"])
+
+        def test_may_only_read(self):
+            self.assertEqual(code.count("permissions:"), 1)
+            block = code.split("\npermissions:\n")[1].split("\n\n")[0]
+            self.assertEqual(block.split(), ["contents:", "read", "actions:", "read"])
+
+        def test_no_secret_environment_or_cache(self):
+            for word in (r"secrets\b", r"^\s+environment:", r"actions/cache", r"\bcache-(from|to)\b", r"rust-cache"):
+                self.assertIsNone(re.search(word, code, re.M), word)
+            self.assertEqual(sorted(set(re.findall(r"uses: ([^@\s]+)", code))), ["actions/checkout", "actions/upload-artifact"])
+            self.assertIn("persist-credentials: false", code)
+
+        def test_never_on_main(self):
+            self.assertIn("github.ref_type == 'branch' && github.ref != 'refs/heads/main'", code)
+
+        def test_no_input_is_text_of_a_script(self):
+            self.assertGreater(len(scripts()), 4)
+            for text in scripts():
+                self.assertNotIn("${{", text)
+
+        def test_nothing_of_the_checkout_after_the_command(self):
+            after = code.split("- name: Pack the files it wrote")[1]
+            self.assertIsNone(re.search(r"\b(os|kit|tools|lab)/|\./", after))
+
+    class Tool(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            cls.was = os.getcwd()
+            cls.tmp = tempfile.TemporaryDirectory()
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            os.environ.clear(); os.environ.update(env)
+            def git(*a):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false",
+                                "-c", "init.defaultBranch=main", *a], check=True, capture_output=True)
+            git("init", "-q", "--bare", os.path.join(cls.tmp.name, "origin"))
+            git("clone", "-q", os.path.join(cls.tmp.name, "origin"), os.path.join(cls.tmp.name, "work"))
+            os.chdir(os.path.join(cls.tmp.name, "work"))
+            git("commit", "-q", "--allow-empty", "-m", "none")
+            git("push", "-q", "origin", "HEAD:refs/heads/base/without")
+            os.makedirs(".github/workflows")
+            open(".github/workflows/os-job.yml", "w").write(workflow)
+            git("add", "."); git("commit", "-q", "-m", "workflow")
+            git("push", "-q", "origin", "HEAD:refs/heads/base/with", "HEAD:refs/heads/main")
+
+        @classmethod
+        def tearDownClass(cls):
+            os.chdir(cls.was)
+            cls.tmp.cleanup()
+
+        def call(self, *argv):
+            """(status, what was sent to GitHub, what was said)."""
+            remote, sent, said = load(), [], io.StringIO()
+            def gh(*args, data=None):
+                sent.append((args, json.loads(data) if data else None))
+                return 0, '{"workflow_run_id": 7}', ""
+            remote.gh = gh
+            with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
+                status = main(argv, remote)
+            return status, sent, said.getvalue()
+
+        def refuses(self, why, *argv):
+            status, sent, said = self.call(*argv)
+            self.assertEqual((status, sent), (2, []), said)
+            self.assertIn(why, said)
+
+        def begin(self, command, branch="base/with", options=()):
+            return ("start", "--as", "a", "--task", "T1", *options, branch, "--", command)
+
+        def test_refuses_main(self):
+            self.refuses("never runs on main", *self.begin("true", "main"))
+
+        def test_refuses_a_home_path(self):
+            for path in ("/Users/" + "somebody/x", "/home/" + "somebody/x"):
+                self.refuses("a path of someone's machine", *self.begin(f"ls {path}"))
+
+        def test_refuses_a_key(self):
+            self.refuses("a private key", *self.begin("echo '-----BEGIN OPENSSH " + "PRIVATE KEY-----'"))
+
+        def test_refuses_a_token(self):
+            self.refuses("a token", *self.begin("echo gh" + "p_" + "a1" * 12))
+
+        def test_refuses_what_is_packed(self):
+            packed = base64.b64encode(gzip.compress(("cat /Users/" + "somebody/abcdefghijklmnopqrstuvwxyz0123456789").encode())).decode()
+            self.refuses("a path of someone's machine", *self.begin(f"echo {packed} | base64 -d | gunzip | sh"))
+
+        def test_refuses_a_branch_not_pushed(self):
+            self.refuses("cannot be fetched", *self.begin("true", "base/absent"))
+
+        def test_refuses_a_branch_without_the_workflow(self):
+            self.refuses("merge main into it", *self.begin("true", "base/without"))
+
+        def test_refuses_several_words(self):
+            self.refuses("words after", *self.begin("bash"), "-c", "set")
+
+        def test_refuses_an_image_run_that_is_no_number(self):
+            self.refuses("usage:", *self.begin("true", options=("--image", "1;id")))
+
+        def test_sends_the_inputs_as_the_workflow_names_them(self):
+            status, sent, said = self.call(*self.begin("true"))
+            self.assertEqual(status, 0, said)
+            (args, data), = sent
+            self.assertIn("os-job.yml/dispatches", args[3])
+            self.assertEqual(data["ref"], "base/with")
+            self.assertEqual(sorted(data["inputs"]), sorted(declared))
+            self.assertEqual((data["inputs"]["arch"], data["inputs"]["rust"], data["inputs"]["setup"]), ("x86_64", "elements", "none"))
+            for name, value in data["inputs"].items():
+                options = re.search(r"options: \[(.*)\]", declared[name])
+                if options:
+                    self.assertIn(value, options[1].split(", "), name)
+
+        def test_both_processors_only_when_asked(self):
+            status, sent, said = self.call(*self.begin("true", options=("--both", "--setup", "vm", "--image", "12")))
+            self.assertEqual(status, 0, said)
+            self.assertEqual([d["inputs"]["arch"] for _, d in sent], ["x86_64", "arm64"])
+            self.assertEqual((sent[0][1]["inputs"]["setup"], sent[0][1]["inputs"]["image_run"]), ("vm", "12"))
+
+    loader = unittest.TestLoader()
+    suite = unittest.TestSuite([loader.loadTestsFromTestCase(Workflow), loader.loadTestsFromTestCase(Tool)])
+    return 0 if unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appMenu, appStateText, dockMenu, folderList, folderMenu, ITEM_VALUE } from "../src/dockMenus.ts";
 
-const values = (condition, isKept = true, windows = []) => appMenu({ name: "Notes", isKept, windows }, condition).flatMap(e => ("value" in e ? [e.value] : []));
+const values = (condition, isKept = true, windows = [], isSystem = true) => appMenu({ name: "Notes", isKept, isSystem, windows }, condition).flatMap(e => ("value" in e ? [e.value] : []));
 
 test("one that opens or hangs offers Force Quit and not Open; one that ended by a fault Dismiss too", () => {
-  assert.deepEqual(["closed", "running", "starting", "late", "stuck"].map(c => values(c)), [["open", "keep"], ["open", "keep"], ["quit", "keep"], ["quit", "keep"], ["quit", "keep"]]);
+  assert.deepEqual(["closed", "running", "starting", "late", "stuck"].map(c => values(c)), [["open", "keep"], ["open", "keep"], ["quitByForce", "keep"], ["quitByForce", "keep"], ["quitByForce", "keep"]]);
   assert.deepEqual(["ended", "unopened", "unasked", "changed"].map(c => values(c)), Array(4).fill(["open", "dismiss", "keep"]));
 });
 
@@ -19,8 +19,8 @@ test("the first line of such a one says how it is, and Keep in Dock is checked w
 
 test("one that runs offers its windows in place of Open, the one in front checked; one that hangs does not (T2390)", () => {
   const windows = [{ window: 12, title: "Plans", isInFront: true }, { window: 4, title: " ", isInFront: false, isMinimized: true }, { window: 9, title: "\u{1f600}".repeat(61), isInFront: false }];
-  assert.deepEqual(values("running", true, windows), ["window:12", "window:4", "window:9", "move", "keep"]);
-  assert.deepEqual(values("stuck", true, windows), ["move", "quit", "keep"]);
+  assert.deepEqual(values("running", true, windows), ["window:12", "window:4", "window:9", "move", "keep", "quit"]);
+  assert.deepEqual(values("stuck", true, windows), ["move", "quitByForce", "keep"]);
   const lines = appMenu({ name: "Notes", isKept: true, windows }, "running").slice(0, 3);
   assert.deepEqual(lines.map(l => l.isChecked), [true, false, false]);
   // One with no title goes by the app's name, a minimized one says so, and a long one is cut between characters.
@@ -32,6 +32,14 @@ test("Move Window is there while the app has a window that can be moved, also as
   const away = [window(1, { isMinimized: true }), window(2, { isFullscreen: true })];
   const has = (condition, windows) => values(condition, true, windows).includes("move");
   assert.deepEqual(["running", "late", "stuck"].map(c => [has(c, away), has(c, [...away, window(3)]), has(c, [])]), Array(3).fill([false, true, false]));
+});
+
+test("Quit is the last line of one that runs, but for a part of the system with no window (T2501)", () => {
+  const window = { window: 1, title: "Plans", isInFront: true, isMinimized: true, isFullscreen: false };
+  assert.deepEqual([values("running", true, [window], true), values("running", true, [window], false)], Array(2).fill(["window:1", "keep", "quit"]));
+  assert.deepEqual([values("running", true, [], true), values("running", true, [], false)], [["open", "keep"], ["open", "keep", "quit"]]);
+  const others = ["closed", "starting", "late", "stuck", "ended", "unopened", "unasked", "changed"];
+  assert.deepEqual(others.filter(c => values(c, true, [window], false).includes("quit")), []);
 });
 
 test("nothing is said of one that does not run", () => {
@@ -69,4 +77,18 @@ test("a long name is cut in its middle, by whole characters", () => {
   const [, row] = folderList({ kind: "read", count: 1, items: [{ id: "1", label: `${"a".repeat(80)}😀.pdf`, name: "", kind: "pdf", picture: undefined }] }, kind => kind);
   assert.equal(Array.from(row.label).length, 60);
   assert.ok(row.label.startsWith("aaa") && row.label.endsWith("a😀.pdf") && row.label.includes("…"));
+});
+
+test("Quit has Force Quit as its alternate (T2541)", () => {
+  const quit = appMenu({ name: "Notes", isKept: true, isSystem: false, windows: [] }, "running").at(-1);
+  assert.equal(quit.value, "quit");
+  assert.equal(quit.alternate.value, "quitByForce");
+  assert.equal(quit.alternate.isDestructive, true);
+});
+
+test("Force Quit on an entry of a package names the package, which it ends (T2549)", () => {
+  const label = packageName => appMenu({ name: "LibreOffice Calc", packageName, isKept: false, isSystem: false, windows: [] }, "stuck").find(e => e.value === "quitByForce").label;
+  assert.equal(label(undefined).message, "Force Quit");
+  // (Run with no transform, the name is under a number.)
+  assert.deepEqual([label("LibreOffice").message, label("LibreOffice").values], ["Force Quit {$_0}", { _0: "LibreOffice" }]);
 });

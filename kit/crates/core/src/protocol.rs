@@ -153,6 +153,10 @@ pub enum Op {
     /// with this batch, by [`Event::Handed`] with the same `ask`. The display server may show it later,
     /// or not at all.
     Handed { ask: u64 },
+    /// The picture is to stand as this batch leaves it, whatever [`Batch::animate`] says: its changes land
+    /// at once, and what an earlier batch set moving is at its end too, what was leaving gone. In
+    /// everything the program draws, also where the batch changes nothing.
+    Rest,
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Record>, drawings: Vec<Arc<Drawing>> },
@@ -292,6 +296,10 @@ pub mod listen {
     pub const SELECTION: u32 = 262144;
     /// A press of the pointer held still on the node ([`super::Event::LongPress`]).
     pub const LONG_PRESS: u32 = 524288;
+    /// Something dragged from outside the window is let go over the node ([`super::Event::Drop`]).
+    pub const DROP: u32 = 1048576;
+    /// Option (Alt) going down or up while the node has the focus ([`super::Event::AltKey`]).
+    pub const ALT_KEY: u32 = 2097152;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -486,6 +494,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "hd" => Op::Handed { ask: u64_at(a, 1) },
+            "rs" => Op::Rest,
             "rd" => {
                 let mut records = records.take().ok_or("rd: records must be an array")?;
                 let drawings = styles.expand_records(&mut records);
@@ -537,6 +546,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
             Op::Handed { ask } => json!(["hd", ask]),
+            Op::Rest => json!(["rs"]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { root: ROOT, doc } => json!(["cm", doc]),
@@ -599,17 +609,33 @@ pub struct PressMods {
     pub early: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub activating: bool,
-    /// On a shell surface alone: when the pointer or the key that made this press went down, in
+    /// When the pointer or the key that made this press went down, in
     /// ms since 1970, as the program read it. None for a press that no device made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub began: Option<u64>,
-    /// On a shell surface alone: a held key that came again.
+    /// A held key that came again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub repeat: bool,
 }
 
 fn single(n: &u32) -> bool {
     *n <= 1
+}
+
+/// What the desktop says of an order to quit copies of an app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum QuitWord {
+    /// Their windows are asked to close.
+    Asked,
+    /// None of them has a window.
+    NoWindow,
+    /// Not taken, or taken back.
+    Refused,
+    /// A window that was asked stays.
+    Kept,
+    /// The order is over: nothing more is said of it. A copy that had no answer is not asked.
+    Done,
 }
 
 /// What the core reports back to the interface.
@@ -894,6 +920,16 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         windows: Option<Vec<String>>,
     },
+    /// What the desktop says of a [`Request::QuitCopies`]: `refused` for the whole order, or `asked`
+    /// or `noWindow` once for each copy (`copy`: its place in the request); after `asked`, `kept` if
+    /// a window of that copy stays.
+    #[serde(rename = "quitcopies")]
+    QuitCopies {
+        req: u64,
+        said: QuitWord,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copy: Option<u32>,
+    },
     /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
     /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.
     #[serde(rename = "cuttext")]
@@ -1035,10 +1071,24 @@ pub enum Event {
         before: Option<String>,
         input: u64,
     },
+    /// Something dragged from outside the window was let go over a node that takes it (its `takes`
+    /// prop): `files`, their paths as [`crate::launch::Launch::Open`] gives them, or `text`.
+    #[serde(rename = "drop")]
+    Drop {
+        id: NodeId,
+        #[serde(serialize_with = "crate::launch::given_paths", skip_serializing_if = "Vec::is_empty")]
+        files: Vec<std::ffi::OsString>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
     Pointer { id: NodeId, x: f32, y: f32 },
+    /// For a node listening for [`listen::ALT_KEY`] that has the focus: whether Option (Alt) is held,
+    /// at each change of a modifier; false as the keyboard is lost.
+    #[serde(rename = "altkey")]
+    AltKey { id: NodeId, held: bool },
     /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
     /// is the chosen item's, or null when nothing was chosen. Sent once for each such request.
     #[serde(rename = "system-menu-closed")]
@@ -1113,6 +1163,12 @@ pub enum Request {
     /// T1771): `{"op":"heldWindows","req":1}`. Answered by one [`Event::HeldWindows`] with the same
     /// number, a few seconds later at the most.
     HeldWindows { req: u64 },
+    /// For the system's Task Manager, at the person's press: the windows of these copies are asked to
+    /// close (T1151), each copy the service manager's ids of its live units' starts:
+    /// `{"op":"quitCopies","req":1,"copies":[["…","…"],["…"]],"within":3000}`. Answered by [`Event::QuitCopies`]
+    /// with the same number. `within`: how many milliseconds there are for the desktop to take it.
+    /// The desktop takes it from no other app.
+    QuitCopies { req: u64, copies: Vec<Vec<String>>, within: u64 },
     /// Whether the text under `at` (window points), inside the node `id`, is drawn cut (one line or
     /// a clamp that does not hold it all): `{"op":"cutText","req":1,"id":7,"at":[120,48]}`. Read
     /// from the last frame, so it is for a pointer at rest, not for every move. Answered by one
@@ -1196,6 +1252,14 @@ impl Request {
             },
             "heldWindows" => Request::HeldWindows {
                 req: v.get("req").and_then(Value::as_u64).ok_or("heldWindows: `req` must be a number")?,
+            },
+            "quitCopies" => Request::QuitCopies {
+                req: v.get("req").and_then(Value::as_u64).ok_or("quitCopies: `req` must be a number")?,
+                copies: v
+                    .get("copies")
+                    .and_then(|copies| Vec::<Vec<String>>::deserialize(copies).ok())
+                    .ok_or("quitCopies: `copies` must be a list of lists of texts")?,
+                within: v.get("within").and_then(Value::as_u64).ok_or("quitCopies: `within` must be a number")?,
             },
             "unfinished" => {
                 let text = |field: &str| v.get(field).and_then(Value::as_str).map(str::to_string);

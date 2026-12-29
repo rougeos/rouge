@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T07:41Z
-blocked: Waiting for the full desktop 70 results and the installed app and helper checks with OS T853. Include an X11 window and a second signed-in person.
+updated: 2026-12-29T09:55Z
+blocked: Waiting for image 26 to check actual exits with OS T853, including a helper, a visible X11 window and a second signed-in person.
 ---
 
 ## Goal
@@ -70,3 +70,6 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T07:38Z blocked: Waiting for the combined desktop checks, the wording correction in the next batch and installed tests with OS T853. Verify actual app and helper exits, a visible X11 window and isolation between accounts.
 - 2026-12-29T07:41Z Kit included 1f8995f809 in the desktop 70 candidate sooner than expected. Compared the Task Manager tree at fa5251d687. It matches the checked correction exactly.
 - 2026-12-29T07:41Z blocked: Waiting for the full desktop 70 results and the installed app and helper checks with OS T853. Include an X11 window and a second signed-in person.
+- 2026-12-29T09:52Z On main with the 70th build (321a7949e8), green in its checks. It stays open until it is seen on the test PC with image 26.
+- 2026-12-29T09:55Z Desktop 70 landed at 321a7949e8 with e73b9fd36e and 4c31c908c9. Task Manager matches the tested bd4afefdff candidate.
+- 2026-12-29T09:55Z blocked: Waiting for image 26 to check actual exits with OS T853, including a helper, a visible X11 window and a second signed-in person.

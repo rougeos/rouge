@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T08:50Z
-blocked: Waiting for desktop 70 combined checks and an installed menu trial with live services. T372 design review remains open.
+updated: 2026-12-29T11:01Z
+blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
 parent: T118
 ---
 
@@ -340,3 +340,27 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T08:50Z Image 24 on main at 9f1333da64 includes desktop 68. Asked OS to compare the active output name in Settings with the sound menu on the next test PC visit.
   - T2299 corrected the earlier microphone result. The first launch cleared an answer the test gave too early. The same recording heard the tone when the service received approval after launch.
   - Kit’s answers reader still omits microphone. Filed T2569 to let Settings show a saved yes or no and change just that choice. Keep it hidden while unanswered. Playback alone never requests input.
+- 2026-12-29T08:53Z unblocked: Kit supplied the microphone reader and writer in e0b3a39618. The App Permissions page can now show saved choices.
+- 2026-12-29T08:53Z started: Extend the current App Permissions page for desktop 71 on the T2569 branch. Retain the T2559 identity controls and share the current answer revision. Keep the microphone hidden until the person has answered.
+- 2026-12-29T08:55Z The full answers list includes every app with a saved choice. One installed-app scan can supply both lists. A new installation still waiting for first launch must hide a previous microphone answer.
+- 2026-12-29T08:57Z The first 14 controller checks passed. Over Kit’s test socket, each switch changed one answer and advanced the revision once. Notifications stayed off.
+  - A missing launch declaration currently hides the whole page. Keep confirmed microphone choices available and flag incomplete readings for Check Again.
+- 2026-12-29T08:57Z App Permissions now groups saved microphone choices ahead of identity checks. Search includes Microphone. The Linux test uses one app in both sections to check that each change preserves the other answer while the reply is pending and after it arrives.
+- 2026-12-29T08:58Z All 16 App Permissions controller checks passed. Incomplete readings warn while verified choices stay usable. A missing first-start result or an unverified installation hides the affected microphone choice.
+  - The save identifies the app and the permission. Tests cover a reinstall, a stale press, a lost reply and changes shared between the two lists.
+- 2026-12-29T08:59Z Signed d2ebb9c428 on kit/t498-microphone above e0b3a39618. All 109 Settings tests and six structure checks passed locally. Types, localization, both bundles, Python syntax and the diff check passed.
+  - Trying the page on Linux arm64 (52486520422, existing modules) and x86_64 (52486540620, fresh build). The saving notice now appears on the exact row being changed at minimum window size.
+- 2026-12-29T09:03Z Arm64 52486520422 passed 109 Settings tests, six link tests and 117 behavior checks. I read both window sizes and the trees during both saves. At 720 × 480, only the changed row said Saving…, its old value stayed visible and the other switches were disabled.
+  - The Settings part took 33 seconds. The command took 94 seconds after a 55-second setup. The x86_64 job is still building from source.
+- 2026-12-29T09:09Z The x86_64 trial is past ten minutes, compared with four minutes to collect the arm64 result. The x86_64 runner had no matching Kit modules to reuse. The original wait is still active. I will check its result before handoff.
+- 2026-12-29T09:10Z x86_64 52486540620 passed all 109 Settings tests, six link tests and 117 behavior checks, without skips. The four pictures and four accessibility trees matched arm64 byte for byte. The command took 589 seconds, including 447 seconds to compile the native module and 69 seconds for Settings behavior.
+  - Sent d2ebb9c428 to Kit for desktop 71 after T2569. OS has the installed trial steps with a disposable recorder and test tone. The hosted checks used sample apps and a test service.
+- 2026-12-29T09:10Z blocked: Waiting for desktop 70’s installed menu and live service checks, desktop 71’s full and installed microphone checks after T2569, and T372 design review. Compare Sound with the menu on image 24.
+- 2026-12-29T09:11Z Desktop 71 candidate 8cb912968a includes T2569 at 0cce73d6bf and the microphone controls. I compared all of apps/settings with d2ebb9c428 and all four T2569 files with e0b3a39618. They match the two Linux trials. Combined and installed checks remain open.
+- 2026-12-29T09:55Z Desktop 70 reached main at 321a7949e8 with e85901ad22 for Wi-Fi, Bluetooth and Keyboard and 6368c8c8af for identity checks. The Settings tree matches the reviewed candidate. The microphone change follows separately in desktop 71.
+- 2026-12-29T10:45Z I compared the image 24 test PC pictures. The active output checked in the sound menu is the same one Settings shows under Play Through. Settings shows 40% with Mute off. OS confirmed the same name from the sound server. The device name stays private.
+  - This verifies one connected output. T2477 tracks the remaining checks for inputs, repeated output types and stable identifiers on image 26.
+- 2026-12-29T10:45Z blocked: Waiting for desktop 70’s installed menu and service checks, desktop 71’s combined and installed microphone checks and T372 design review. The single active output matched on image 24. The additional sound cases remain in T2477.
+- 2026-12-29T10:47Z Checked the desktop 71 candidate at a2ac14fac6 against the T2445 note. All five Settings switches have their visible wording in a SectionRow. Their accessibility labels stay on the switches. No code change needed.
+- 2026-12-29T11:01Z Desktop 71 landed on main at 7fa4482bd6. Compared all of Settings at 9c99794ef7 and the four microphone service files at 8c23c71146 with the tested branches d2ebb9c428 and e0b3a39618. Both trees match. OS has the recorder trial steps.
+- 2026-12-29T11:01Z blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.

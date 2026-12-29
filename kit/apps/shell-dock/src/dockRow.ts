@@ -18,9 +18,13 @@ export type DockCondition = "closed" | "starting" | "late" | "running" | "stuck"
 export interface DockApp {
   readonly id: string;
   readonly name: string;
+  /** Of an entry of a package that has several (LibreOffice Calc): the package's name. */
+  readonly packageName?: string | undefined;
   readonly icon: AppIconFile | undefined;
   readonly condition: DockCondition;
   readonly isKept: boolean;
+  /** Part of the system. */
+  readonly isSystem: boolean;
   /** Its window has the keyboard. */
   readonly isInFront: boolean;
   /** What is told of it now: none while it does not run. */
@@ -68,12 +72,15 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
   const byId = new Map(states.flatMap(state => (state.appId === undefined ? [] : [[state.appId, state] as const])));
   const show = (id: string): DockApp => {
     const state = byId.get(id);
+    const of = state?.of;
     return {
       id,
       name: installed.names.get(id) || id,
       icon: installed.icons.get(id),
       condition: state === undefined ? "closed" : CONDITIONS[state.condition],
       isKept: kept.includes(id),
+      isSystem: installed.apps.get(id)?.isSystem === true,
+      packageName: of === undefined ? undefined : installed.names.get(of) || of,
       isInFront: state !== undefined && state.key === focused?.key,
       state,
       windows: windows.filter(({ app }) => "id" in app && app.id === id),

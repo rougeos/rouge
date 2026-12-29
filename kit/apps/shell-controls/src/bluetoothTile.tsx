@@ -9,6 +9,7 @@ import { bluetoothEntries, bluetoothGlyph, bluetoothPick } from "./bluetoothMenu
 import { connectedDevices, lostInput } from "./bluetoothModel.ts";
 import { QuickTile, type QuickTileState } from "./quickTile.tsx";
 import { useBluetooth } from "./useBluetooth.ts";
+import { useSettingsRow } from "./useSettingsRow.ts";
 
 //
 // Props.
@@ -30,6 +31,7 @@ export const BluetoothTile: FC<BluetoothTileProps> = props => {
   const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   const [menuRequest, setMenuRequest] = useState(0);
   const controller = useBluetooth(isMenuOpen, true);
+  const settings = useSettingsRow("bluetooth");
   const { shown, isOn, isBusy, details, setOn, warn } = controller;
   if (shown.kind === "absent") {
     return null;
@@ -54,7 +56,7 @@ export const BluetoothTile: FC<BluetoothTileProps> = props => {
       icon={bluetoothGlyph(controller)}
       state={state}
       menuLabel={t`Bluetooth Options`}
-      menu={bluetoothEntries(controller)}
+      menu={bluetoothEntries(controller, settings)}
       isMenuInitiallyOpen={isMenuInitiallyOpen}
       toggleRef={toggleRef}
       isFixedWidth
@@ -68,7 +70,7 @@ export const BluetoothTile: FC<BluetoothTileProps> = props => {
           setOn(!isOn);
         }
       }}
-      onMenu={bluetoothPick(controller)}
+      onMenu={bluetoothPick(controller, settings)}
       onMenuOpenChange={setIsMenuOpen}
     />
   );

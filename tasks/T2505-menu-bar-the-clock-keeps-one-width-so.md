@@ -2,10 +2,10 @@
 id: T2505
 title: Menu bar: the clock keeps one width, so that the icons beside it stand still
 status: in-progress
-owner: t2301-status-icons
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:04Z
+updated: 2026-12-29T07:44Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ It is a visual matter. No code before the owner has seen it with the bar's other
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T07:44Z assigned: kit-coordinator

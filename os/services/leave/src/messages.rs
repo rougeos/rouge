@@ -108,11 +108,28 @@ pub enum Reason {
     TakenBack,
     /// It has not happened in its time, and still may.
     NotYet,
+    /// No administrator could be asked just now. Nothing was begun.
+    Busy,
 }
 
-/// The one reply after which the call stays open. It names its state, so that
-/// another one can be added before it: a caller covers the screen at `begun`
-/// and at nothing else.
+/// Why there was no yes, in the account service's words (com.rougeos.Question).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Why {
+    Declined,
+    Locked,
+    Sleep,
+    Behind,
+    Time,
+    Failed,
+}
+
+/// The reply to `Prepare` while an administrator is asked: another one follows.
+pub const ASKING: &[u8] = br#"{"parameters":{"state":"asking"},"continues":true}"#;
+
+/// The one reply to a call itself after which it stays open. It names its state,
+/// so that another one can be added before it: a caller covers the screen at
+/// `begun` and at nothing else.
 pub const BEGUN: &[u8] = br#"{"parameters":{"state":"begun"},"continues":true}"#;
 
 /// The reply to `Prepare` when what it names may happen now. The call itself
@@ -126,15 +143,21 @@ pub const READY: &[u8] = br#"{"parameters":{"state":"ready"}}"#;
 pub enum Answer {
     #[serde(rename = "com.rougeos.Leave.Held")]
     Held { lines: Vec<Line> },
-    /// Others are signed in, so it takes an administrator (D422). Nothing was
-    /// begun, and nothing in a call changes that.
+    /// Others are signed in, so it takes an administrator (D422), and none can be
+    /// asked here. Nothing was begun, and nothing in a call changes that.
     #[serde(rename = "com.rougeos.Leave.AdministratorNeeded")]
     AdministratorNeeded {
         /// Their account names, and nothing of what they do.
         people: Vec<String>,
         /// How many more there are than are in `people`.
         more: usize,
+        /// All of them, by number, for the question. Not said.
+        #[serde(skip)]
+        all: Vec<u32>,
     },
+    /// An administrator was asked, and gave no yes. Nothing was begun.
+    #[serde(rename = "com.rougeos.Leave.Declined")]
+    Declined { how: Why },
     #[serde(rename = "com.rougeos.Leave.Failed")]
     Failed { reason: Reason },
     #[serde(rename = "com.rougeos.Leave.NotAllowed")]
@@ -207,7 +230,7 @@ mod tests {
         assert_eq!(Answer::NotAllowed {}.bytes(), br#"{"error":"com.rougeos.Leave.NotAllowed","parameters":{}}"#);
         assert_eq!(Answer::Failed { reason: Reason::NotYet }.bytes(), br#"{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"notYet"}}"#);
         assert_eq!(
-            String::from_utf8(Answer::AdministratorNeeded { people: vec!["marie".into(), "jo".into()], more: 2 }.bytes()).unwrap(),
+            String::from_utf8(Answer::AdministratorNeeded { people: vec!["marie".into(), "jo".into()], more: 2, all: vec![1001] }.bytes()).unwrap(),
             r#"{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{"people":["marie","jo"],"more":2}}"#
         );
         assert_eq!(

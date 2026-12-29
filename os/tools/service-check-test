@@ -40,6 +40,7 @@ NO_AIO = "[Service]\nSystemCallFilter=~@aio\n"
 SERVICE = "[Unit]\nRequires=rouge-example.socket\n\n[Service]\nExecStart=/usr/libexec/rouge-example/rouge-example\nUser=rouge-example\nSystemCallFilter=~@aio\n"
 SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\n\n[Install]\nWantedBy=sockets.target\n"
 USER_SOCKET = "[Socket]\nListenStream=%t/rouge-example/socket\nSocketMode=0600\nDirectoryMode=0700\n\n[Install]\nWantedBy=default.target\n"
+USER_PATH = "[Path]\nPathChanged=%h/config/example.json\n\n[Install]\nWantedBy=graphical-session.target\n"
 USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\nSystemCallFilter=~@aio\n"
 
 
@@ -205,6 +206,13 @@ MUID = "options snd_soc_macaudio speaker_protection_uid="
 def user_socket(fx, text):
     allow(fx, f"{USER_UNIT}/rouge-example-user.socket")
     return unit(fx, f"{USER_UNIT}/rouge-example-user.socket", text)
+
+
+def user_path(fx, text=USER_PATH, where=USER_UNIT):
+    """A .path unit, with its link in the session's target."""
+    link(fx, f"{where}/graphical-session.target.wants/rouge-example-user.path", "../rouge-example-user.path")
+    allow(fx, f"{where}/rouge-example-user.path")
+    return unit(fx, f"{where}/rouge-example-user.path", text)
 
 
 def as_person(fx, *keep):
@@ -681,6 +689,16 @@ CASES = [
      lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("/run/rouge-example/socket", "/run/rouge-accounts/socket")), 1, "a socket listens only under"),
     ("units: a socket for another service", "",
      lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("[Install]", "Service=sshd.service\n\n[Install]")), 1, "names a unit that is not the service's own"),
+    # A .path unit (T482): a person's, and only for a file that has changed.
+    ("ok: a person's .path unit", "", user_path, 0, ""),
+    ("ok: a person's .path unit names its service", "",
+     lambda fx: user_path(fx, USER_PATH.replace("[Install]", "Unit=rouge-example-user.service\n\n[Install]")), 0, ""),
+    ("path unit: a system one", "", lambda fx: user_path(fx, where=UNIT), 1, f"{UNIT}/rouge-example-user.path: outside the paths a service may use"),
+    ("path unit: PathExists=", "", lambda fx: user_path(fx, USER_PATH.replace("Changed", "Exists")), 1, "PathExists= is not allowed in [Path]"),
+    ("path unit: PathExistsGlob=", "", lambda fx: user_path(fx, USER_PATH.replace("Changed", "ExistsGlob")), 1, "PathExistsGlob= is not allowed in [Path]"),
+    ("path unit: DirectoryNotEmpty=", "", lambda fx: user_path(fx, USER_PATH.replace("PathChanged", "DirectoryNotEmpty")), 1, "DirectoryNotEmpty= is not allowed in [Path]"),
+    ("path unit: for another service", "",
+     lambda fx: user_path(fx, USER_PATH.replace("[Install]", "Unit=pipewire.service\n\n[Install]")), 1, "names a unit that is not the service's own"),
     # A user unit's socket: the person's own folder, and theirs alone.
     ("ok: a person's socket", "", lambda fx: user_socket(fx, USER_SOCKET), 0, ""),
     ("user socket: under /run", "", lambda fx: user_socket(fx, USER_SOCKET.replace("%t/", "/run/")), 1, "listens only under %t/rouge-example/"),

@@ -1,4 +1,3 @@
-From: kit (T258)
 Subject: [PATCH] rune: credentials::scoped_headless, a windowless runtime that does not mark the process headless
 
 App::headless_runtime calls note_headless_runtime, which latches the process-wide headless state

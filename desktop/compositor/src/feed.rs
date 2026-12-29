@@ -148,6 +148,10 @@
 //!   No app keeps the screen on either until the piece has read its first
 //!   state, nor once something sent has waited `TAKEN_WITHIN` for it to read,
 //!   until it has read all: what it shows is not what is.
+//! - **The game in front** (T1961, game.rs): the same piece has, from the first time that game mode
+//!   is on for an app until that app has quit, `"game":{"id":"org.example.Game","on":true,"stopped":false}`:
+//!   whether it is on now, and whether the person has turned it off for that app. It says
+//!   `{"game":"stop","id":"…"}` or `{"game":"allow","id":"…"}`, for one act of the person's.
 //! - **How each app is** (T662, apps.rs): for a piece whose file also says
 //!   `apps = yes`, the state line carries two lists, whole at each change:
 //!   `"apps":[{"id":"org.example.Mail","windows":2,"answers":true}]`, every app
@@ -426,8 +430,9 @@ pub struct Feed {
     attention: Vec<String>,
     /// A change waits for the loop's idle.
     dirty: bool,
-    /// The titles that wait for their time (`feed_titled`): the window in front's, and the others'.
-    titled: [Titled; 2],
+    /// The titles that wait for their time (`feed_titled`): the window in front's, the others', and
+    /// the windows that became another part's (`parts_changed`).
+    titled: [Titled; 3],
     /// The state lines built, for the control socket's `feed`.
     built: u64,
     /// When the last was built (`SPACING`).
@@ -441,6 +446,9 @@ pub struct Feed {
     /// `TAKEN_WITHIN`, or the check's (main.rs).
     pub taken_within: Option<Duration>,
 }
+
+/// The clock of `Feed::titled` for `parts_changed`.
+const PARTS: usize = 2;
 
 /// When a changed title was last told, and the timer for one that changed since.
 #[derive(Default)]
@@ -550,7 +558,7 @@ impl Conn {
                 // What another piece may say is no word of this one's.
                 let is_its = |s: &Said| match s {
                     Said::Level(_) => self.keys,
-                    Said::Awake(_) => self.awake,
+                    Said::Awake(_) | Said::Game(_) => self.awake,
                     Said::Launcher(_) | Said::LauncherDrawn(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
                     Said::Words(_) => self.words,
@@ -558,6 +566,7 @@ impl Conn {
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
+                    Said::Hide(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
                     Said::End(_) | Said::Leaves(_) | Said::Joins(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
@@ -762,6 +771,8 @@ enum Said {
     Level(LevelIs),
     /// Of a piece with `awake = yes` (awake.rs).
     Awake(Say),
+    /// Of the same (game.rs).
+    Game(crate::game::Say),
     /// Of the piece that has the launcher (launcher.rs).
     Launcher(Ask),
     LauncherDrawn(LauncherDrawn),
@@ -773,6 +784,8 @@ enum Said {
     Dock(crate::dock::Say),
     /// Of a piece with `apps = yes` (apps.rs).
     Apps(apps::Say),
+    /// Of the piece that shows the apps' menus: an app to hide, or all to show (minimize.rs).
+    Hide(crate::minimize::Say),
     /// Of a piece with `restores = yes` (restore.rs).
     Restore(restore::Say),
     /// Of the piece that shows the apps' menus (app_menus.rs).
@@ -991,13 +1004,6 @@ pub fn app_id_of(s: &WlSurface) -> String {
     said(s, |app_id, _| clean(app_id, APP_ID_MAX))
 }
 
-/// The app id that a piece is told of a window. None: its client has gone.
-fn app_told(s: &WlSurface) -> Option<String> {
-    let client = s.client()?;
-    let data = client.get_data::<ClientState>()?;
-    Some(if data.app.is_some() { id_of(data).unwrap_or_default().to_string() } else { app_id_of(s) })
-}
-
 /// Cut in the library's lock: nothing longer is copied.
 fn said<R: Default>(s: &WlSurface, cut: impl FnOnce(&str, &str) -> R) -> R {
     with_states(s, |st| {
@@ -1012,6 +1018,23 @@ fn said<R: Default>(s: &WlSurface, cut: impl FnOnce(&str, &str) -> R) -> R {
 }
 
 impl Comp {
+    /// The app id that a piece is told of a window: of a sandbox's, the entry it is shown as
+    /// (parts.rs). None: its client has gone.
+    fn app_told(&self, s: &WlSurface) -> Option<String> {
+        let client = s.client()?;
+        let data = client.get_data::<ClientState>()?;
+        if data.app.is_none() {
+            return Some(app_id_of(s));
+        }
+        let package = id_of(data).unwrap_or_default();
+        // (Who is who is looked at only for a window that names a part.)
+        let Some(window) = self.window_for_surface(s).filter(|w| self.part_of(w, package).is_some()) else { return Some(package.to_string()) };
+        match self.shown_as(&window, &self.apps_who()) {
+            Some(Which::App(id)) => Some(id),
+            _ => Some(package.to_string()),
+        }
+    }
+
     /// A piece's end of the feed, at its start: the version and the state
     /// now are its first lines. An earlier end of the same piece is closed.
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
@@ -1086,6 +1109,7 @@ impl Comp {
                     match s {
                         Said::Level(l) => self.lock_program_level(&l),
                         Said::Awake(s) => awake.push(s),
+                        Said::Game(s) => self.game_said(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
                         Said::Launcher(Ask { view, .. }) => self.feed_launcher_opens(i, view),
                         Said::LauncherDrawn(LauncherDrawn { n, .. }) => self.launcher_says_drawn(n),
@@ -1101,6 +1125,7 @@ impl Comp {
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
                         Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
+                        Said::Hide(s) => self.hide_said(i, s),
                         Said::Lock(_) => locks = true,
                         Said::End(o) => ends.push(o),
                         Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
@@ -1256,7 +1281,8 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
+                Said::Game(s) => self.game_said(s),
+                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Hide(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1592,7 +1618,7 @@ impl Comp {
         asking.sort_by_key(|(id, _)| *id);
         let mut apps: Vec<String> = Vec::new();
         for (_, w) in asking {
-            let Some(app) = w.toplevel().and_then(|t| app_told(t.wl_surface())) else { continue };
+            let Some(app) = w.toplevel().and_then(|t| self.app_told(t.wl_surface())) else { continue };
             if apps.len() < ATTENTION_MAX && !apps.contains(&app) {
                 apps.push(app);
             }
@@ -1637,7 +1663,18 @@ impl Comp {
             }
         }
         self.feed.titled[clock].at = Some(now);
-        self.feed_update();
+        if clock == PARTS {
+            // (The part's launch ends, and the list is told.)
+            self.apps_look();
+        } else {
+            self.feed_update();
+        }
+    }
+
+    /// A window is shown as another app than it was (parts.rs): by the titles' rule, at once and
+    /// after that `LIST_EVERY` at most, whatever an app does with its name.
+    pub fn parts_changed(&mut self) {
+        self.feed_titled(PARTS);
     }
 
     /// Whether it is the one window of its program that is above no other: the main one, whatever
@@ -1750,7 +1787,7 @@ impl Comp {
     fn feed_line(&self, kind: Kind) -> String {
         let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory } = kind;
         let mut v = match self.feed_focused() {
-            Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
+            Some(s) => serde_json::json!({"focus": {"app_id": self.app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
         };
         if apps {
@@ -1765,6 +1802,13 @@ impl Comp {
         if app_menus && let Some(s) = self.feed_focused() {
             let (window, client) = (self.window_for_surface(s), crate::app_menus::client_told(s));
             v["focus"]["window"] = window.as_ref().map(win_id).into();
+            // A declared menu's shortcuts are gray with a dialog in front, and where no layout gives the key.
+            if window.as_ref().is_some_and(|w| self.takes_no_chord(w)) {
+                v["focus"]["isDialog"] = true.into();
+            }
+            if !self.layouts.has().lacks.is_empty() {
+                v["focus"]["noKeys"] = serde_json::json!(self.layouts.has().lacks);
+            }
             v["focus"]["isOnly"] = window.is_some_and(|w| self.is_only_main(&w, &client)).into();
             v["focus"]["client"] = client;
             if let Some(menus) = crate::app_menus::menus_of(s) {
@@ -1787,6 +1831,9 @@ impl Comp {
             v["awake"] = self.awake.list();
             if let Some(until) = self.awake.until() {
                 v["awakeUntil"] = until.into();
+            }
+            if let Some(told) = self.game.told() {
+                v["game"] = told;
             }
         }
         if launcher {

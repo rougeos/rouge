@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T09:35Z
+updated: 2026-12-29T11:15Z
 parent: T1619
 ---
 
@@ -77,3 +77,4 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T06:15Z Brought up to date with the image of today and in the branch of the twenty-fifth image. The first image that carries our own start-up loader comes from it.
 - 2026-12-29T07:55Z Its work is in image 25, which waits for image 24 to land and then for its own full run. No agent is at work on it until then.
 - 2026-12-29T09:35Z In the twenty-fifth image; the start-up list's test I20 runs in that image's full run (52484854570), which is building.
+- 2026-12-29T11:15Z In image 25, whose second full run is going (52508090870). Nothing else is open until it has ended.

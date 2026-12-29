@@ -5,7 +5,7 @@
 // The two come one after the other, in either order, so what was seen of a start is kept until it is
 // over: whether a launch asked for it, and when it last had a window.
 import type { AppKey, FocusedApp, ToldApp, ToldApps } from "@rouge-kit/shell-feed";
-import type { AppEnd, AppRuns } from "@rouge-kit/system";
+import type { AppEnd, AppRun, AppRuns } from "@rouge-kit/system";
 
 //
 // Types.
@@ -31,6 +31,8 @@ export interface AppState {
   readonly key: string;
   /** The app, by the unit it runs in; undefined for a program that is no app the system knows. */
   readonly appId: string | undefined;
+  /** Of an entry of a package that has several: the package's id (`ToldApp.of`). */
+  readonly of?: string | undefined;
   /** That program's number, else undefined. */
   readonly program: number | undefined;
   /** What the window in front of that program says of itself: to be shown, never trusted. */
@@ -93,6 +95,8 @@ const UNANSWERED: ReadonlyMap<number, NotOpened | undefined> = new Map([
 // Joining.
 //
 
+const hasWindows = (app: ToldApp | undefined): boolean => app !== undefined && app.windows > 0;
+
 const keyOf = (key: AppKey): string => ("id" in key ? `app ${key.id}` : `program ${key.program}`);
 
 /** Joins what is told from now on. `join` takes all of it, at each change of either: `runs` undefined
@@ -109,11 +113,16 @@ export function appStatesJoiner(): {
    *  launch may be told after the end. `-Infinity` once it is settled. */
   const judged = new Map<string, number>();
   const marks = new Map<string, Mark>();
+  /** The packages that were told with windows under their entries and none of their own. They stay
+   *  without an icon until a window of their own comes, also between their last window and the program's end. */
+  const onlyParts = new Set<string>();
 
-  const look = (app: ToldApp | undefined, start: string, now: number) => {
+  /** `app` is what is told under the start's own id, `box` under its sandbox's: a window of either is one
+   *  of this start. */
+  const look = (app: ToldApp | undefined, box: ToldApp | undefined, start: string, now: number) => {
     const s = seen.get(start) ?? { isAsked: false, hasWindow: false, lostWindowAt: -Infinity };
     seen.set(start, s);
-    if (app !== undefined && app.windows > 0) {
+    if (hasWindows(app) || hasWindows(box)) {
       s.hasWindow = true;
       s.isAsked = false;
       return;
@@ -126,12 +135,15 @@ export function appStatesJoiner(): {
   };
 
   /** What the person is told of an end, if anything. */
-  const judge = (end: AppEnd, app: ToldApp | undefined, runs: AppRuns, now: number): Mark["condition"] | "unasked" | undefined => {
-    if (runs.runs.some((run) => run.id === end.id)) {
-      return undefined; // another copy runs: this one handed over to it, or was one too many
+  const judge = (end: AppEnd, app: ToldApp | undefined, box: ToldApp | undefined, runs: AppRuns, now: number): Mark["condition"] | "unasked" | undefined => {
+    // Another copy runs: this one handed over to it, or was one too many. Another entry's start of the
+    // same sandboxed app is such a copy where this one ended of itself; after a fault it is not.
+    const isHandedOver = (run: AppRun) => run.id === end.id || (end.how === "exited" && end.sandbox !== undefined && run.sandbox === end.sandbox);
+    if (runs.runs.some(isHandedOver)) {
+      return undefined;
     }
     const s = seen.get(end.start);
-    const hadWindow = s === undefined ? app !== undefined && app.windows > 0 : s.hasWindow || now - s.lostWindowAt < JUST_LOST_MS;
+    const hadWindow = s === undefined ? hasWindows(app) || hasWindows(box) : s.hasWindow || now - s.lostWindowAt < JUST_LOST_MS;
     const isAsked = s === undefined ? app?.opening !== undefined : s.isAsked;
     if (hadWindow) {
       return end.how === "fault" ? "quitUnexpectedly" : undefined;
@@ -145,14 +157,15 @@ export function appStatesJoiner(): {
   const join = (told: ToldApps, runs: AppRuns | undefined, now: number): Joined => {
     const byId = new Map(told.apps.map((app) => [app.id, app]));
     if (runs !== undefined) {
-      runs.runs.forEach((run) => look(byId.get(run.id), run.start, now));
+      const boxOf = ({ sandbox }: AppRun | AppEnd) => (sandbox === undefined ? undefined : byId.get(sandbox));
+      runs.runs.forEach((run) => look(byId.get(run.id), boxOf(run), run.start, now));
       for (const end of runs.ends) {
         const app = byId.get(end.id);
         const askedBy = judged.get(end.start);
         if (askedBy !== undefined && !(app?.opening !== undefined && app.opening.since <= askedBy)) {
           continue;
         }
-        const condition = judge(end, app, runs, now);
+        const condition = judge(end, app, boxOf(end), runs, now);
         judged.set(end.start, condition === "unasked" ? now : -Infinity);
         if (condition !== undefined && condition !== "unasked") {
           marks.set(end.id, { condition, start: end.start, at: now });
@@ -167,9 +180,17 @@ export function appStatesJoiner(): {
     }
 
     let againInMs: number | undefined;
-    const started = new Set(runs?.runs.map((run) => run.id));
+    // (A start of an entry is its package's program too.)
+    const started = new Set(runs?.runs.flatMap((run) => [run.id, run.sandbox ?? run.id]));
+    [...onlyParts].filter((id) => !byId.has(id)).forEach((id) => onlyParts.delete(id));
     const row = (app: ToldApp): readonly AppState[] => {
-      const { id, windows, answers, opening } = app;
+      const { id, answers, opening, ownWindows, of } = app;
+      const windows = ownWindows ?? app.windows;
+      if (windows > 0) {
+        onlyParts.delete(id);
+      } else if (ownWindows === 0) {
+        onlyParts.add(id);
+      }
       if (opening !== undefined && opening.since > (marks.get(id)?.at ?? Infinity)) {
         marks.delete(id); // asked for once more
       }
@@ -181,6 +202,11 @@ export function appStatesJoiner(): {
         }
         againInMs = Math.min(againInMs ?? Infinity, left);
       }
+      // A package whose windows are all under its entries has no icon of its own. (One that is asked for
+      // itself does, until the window comes.)
+      if (onlyParts.has(id) && opening === undefined && mark === undefined) {
+        return [];
+      }
       const condition =
         !answers ? "notAnswering"
         : windows > 0 ? "open"
@@ -188,7 +214,7 @@ export function appStatesJoiner(): {
         : opening === undefined ? "open"
         : opening.isLate ? "takingLong"
         : "opening";
-      return [{ key: keyOf({ id }), appId: id, program: undefined, claimed: undefined, windows, condition }];
+      return [{ key: keyOf({ id }), appId: id, of, program: undefined, claimed: undefined, windows, condition }];
     };
 
     const apps = told.apps.flatMap(row);

@@ -1,7 +1,7 @@
 // The lock as the compositor tells it (lockLine.ts), and what the program says back: that a state is drawn,
 // that the button for Return was pressed, and which person was, or the button for somebody else.
 import { useEffect, useState } from "react";
-import { controller, surfacesHanded } from "@rouge-kit/react";
+import { atRest, controller, surfacesHanded } from "@rouge-kit/react";
 import { askForCheck, askForPerson, sayDrawn, watchLock, type LockState } from "./lockLine.ts";
 
 //
@@ -26,7 +26,19 @@ export const useLock = controller(function useLock(isWhole: (state: LockState) =
   const [state, setState] = useState<LockState>();
 
   useEffect(() => {
-    const { now, stop } = watchLock(setState);
+    // At rest nobody sees it, and it is given no more frames: what still moved then, a menu on its way out, would
+    // be half way in the first picture that is seen again (T2506). Not while a question for an administrator is
+    // seen, over a lock at rest, or goes.
+    let hadQuestion = false;
+    const { now, stop } = watchLock(next => {
+      const hasQuestion = next.question !== undefined;
+      if (next.isResting && !hasQuestion && !hadQuestion) {
+        atRest(() => setState(next));
+      } else {
+        setState(next);
+      }
+      hadQuestion = hasQuestion;
+    });
     setState(now);
     return stop;
   }, []);

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The arrows along the whole menu bar (T1790), with the desktop's one program as it ships under our
 compositor, a maximized window with a field in front, and a stand-in sound server: the system menu, the
-sound's menu and the clock's Control Center are the stops. Control-Escape opens the first.
+menu under the app's name (T2537), the sound's menu and the clock's Control Center are the stops.
+Control-Escape opens the first. The app here has no menus of its own (app_menus.py walks through those).
 
 - `bar-walk.right`, `bar-walk.left`: each arrow closes the one before and opens the next, round at both
   ends: one is open at a time, the window has the keyboard at none, and the edge is in for the clock alone.
@@ -18,8 +19,9 @@ sound's menu and the clock's Control Center are the stops. Control-Escape opens 
 - `bar-walk.pointer`: opened by a press on the clock, the Control Center has the focus on its first tile.
 - `bar-walk.after-a-press`: the arrows go along the bar as before once something on it was pressed, whatever
   the pointer rests on. The grab of the next menu was asked for with that old press, and refused.
+- `bar-walk.no-window`: once the window is closed the app's menu is gone, and the walk goes round without it.
 - `bar-walk.reader`: what a screen reader is told over AT-SPI, at each: the menu's or the column's name, its
-  place ("2 of 3") and what has the focus; and the bar's item says that it opens something and that it is
+  place ("2 of 4") and what has the focus; and the bar's item says that it opens something and that it is
   open.
 
 The desktop is the column's check's (apps/shell-controls/test/column.py); without the compositor's binary all
@@ -34,15 +36,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "apps", "shell-controls", "test"))
 import column  # noqa: E402 (it sets the paths to the rest)
-from column import DOWN, ESC, LEFT, RIGHT, TAB, TILES, Column, check, failures, wait_for, writes  # noqa: E402
+from column import DOWN, ESC, LEFT, RIGHT, TAB, TILES, Column, ask_ok, check, failures, wait_for, writes  # noqa: E402
 from atspi import Client  # noqa: E402
 from kitapp import find  # noqa: E402
 from overlay_surfaces import assistive  # noqa: E402
 
 CTRL, KEY_A = 29, 30
 SYSTEM, SOUND, CLOCK = "menu-bar-system", "menu-bar-sound", "menu-bar-clock"
+NAME = "menu-bar-app-menu-name"
 CENTER = "control-center"
-STOPS = [SYSTEM, SOUND, CLOCK]
+STOPS = [SYSTEM, NAME, SOUND, CLOCK]
 # A person's two quick presses.
 QUICK_S = 0.08
 # States of AT-SPI (AtspiStateType).
@@ -57,7 +60,7 @@ class Walk:
     def open(self):
         """The stops that are open now."""
         tree = self.d.tree()
-        return [stop for stop, shown in ((SYSTEM, f"{SYSTEM}-menu"), (SOUND, f"{SOUND}-menu"), (CLOCK, CENTER)) if find(tree, shown)]
+        return [stop for stop, shown in ((SYSTEM, f"{SYSTEM}-menu"), (NAME, f"{NAME}-menu"), (SOUND, f"{SOUND}-menu"), (CLOCK, CENTER)) if find(tree, shown)]
 
     def comes(self, stop):
         """Waits until `stop` alone is open, and the edge is where it belongs. What there is instead, or None."""
@@ -136,13 +139,17 @@ def reader(w):
             return bool(wait_for(ok, 6, 0.1))
 
         wrong = w.start()
-        told = [tells(SYSTEM, "System menu", "1 of 3", "Sleep")]
+        told = [tells(SYSTEM, "System menu", "1 of 4", "Sleep")]
+        w.d.key(RIGHT)
+        wrong = wrong or w.comes(NAME)
+        app = (w.d.node(NAME) or {}).get("label")
+        told.append(tells(NAME, app, "2 of 4", f"Hide {app}"))
         w.d.key(RIGHT)
         wrong = wrong or w.comes(SOUND)
-        told.append(tells(SOUND, "Volume 100%", "2 of 3", "Volume 100%"))
+        told.append(tells(SOUND, "Volume 100%", "3 of 4", "Volume 100%"))
         w.d.key(RIGHT)
         wrong = wrong or w.comes(CLOCK)
-        told.append(tells(CLOCK, "Controls and Notifications", "3 of 3", "Controls and Notifications"))
+        told.append(tells(CLOCK, "Controls and Notifications", "4 of 4", "Controls and Notifications"))
         check("bar-walk.reader", not wrong and all(told), {"told": told, "said": said, "wrong": wrong, **({} if all(told) else {"tree": client.tree()[:70]})})
         w.escape()
     except (LookupError, RuntimeError) as e:
@@ -161,14 +168,14 @@ def run():
         c.opened[0].action("sh-field", "focus")
         w = Walk(c)
 
-        goes_round(w, "bar-walk.right", RIGHT, [SOUND, CLOCK, SYSTEM, SOUND])
-        goes_round(w, "bar-walk.left", LEFT, [CLOCK, SOUND, SYSTEM, CLOCK])
+        goes_round(w, "bar-walk.right", RIGHT, [NAME, SOUND, CLOCK, SYSTEM, NAME])
+        goes_round(w, "bar-walk.left", LEFT, [CLOCK, SOUND, NAME, SYSTEM, CLOCK])
 
         wrong = w.start()
         w.d.key(RIGHT, "press")
         time.sleep(1.2)  # Past the delay and some of the repeats of a held key.
         w.d.key(RIGHT, "release")
-        wrong = wrong or w.comes(SOUND)
+        wrong = wrong or w.comes(NAME)
         check("bar-walk.held", not wrong, {"wrong": wrong, **w.seen()})
         w.escape()
 
@@ -225,6 +232,13 @@ def run():
         w.escape()
 
         reader(w)
+
+        ask_ok(c.d.ctl, {"cmd": "close", "id": c.windows()[0]["id"]})
+        gone = bool(wait_for(lambda: c.d.node(NAME) is None, 5, 0.02))
+        w.window = c.d.focused()
+        check("bar-walk.no-window.set-up", gone and c.windows() == [], {"windows": c.windows()})
+        goes_round(w, "bar-walk.no-window.right", RIGHT, [SOUND, CLOCK, SYSTEM])
+        goes_round(w, "bar-walk.no-window.left", LEFT, [CLOCK, SOUND, SYSTEM])
     finally:
         if failures:
             print(c.d.text()[-3000:], flush=True)

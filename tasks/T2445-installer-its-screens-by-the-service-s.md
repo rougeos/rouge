@@ -2,10 +2,10 @@
 id: T2445
 title: Installer: its screens, by the service's fields
 status: in-progress
-owner: t2445-rejoin
+owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T06:49Z
+updated: 2026-12-29T10:59Z
 parent: T1558
 ---
 
@@ -72,3 +72,14 @@ They are the system's own screens, drawn before there is a desktop, from the sam
 - 2026-12-29T06:49Z kit/t2445-installer 4d8cf70777 (kit/joint-70 merged, no clashes): installer part 9/9 three times on arm64 (gh-52465674676) and once on x86_64 (gh-52465692563). The join fault is now caught; types pass. One unit test fails, in kit/packages/canvas (device scale), which the branch does not change. Handed to kit-coordinator.
 - 2026-12-29T06:49Z The one red case was in our own check, not in the installer: its relay did not pass on that a call had been closed, and the service ran out of places. 9 of 9 on both processors now (52465674676, 52465692563), and the joining fault is seen red.
   - Next, before it joins the 71st: a page that is not held for good when the word to start never reached the service.
+- 2026-12-29T08:01Z kit/t2445-installer 81d437a901: a Start that the service may never have had now gives the disk choice back after 10 s. 11/11 three times on arm64 (gh-52475208343) and once on x86_64 (gh-52475230937); three faults each caught by their own case; types pass. The canvas unit test passes on kit/joint-70 (gh-52467700875); its earlier failure was my job's ended sway session.
+- 2026-12-29T08:01Z assigned: kit-coordinator
+- 2026-12-29T08:01Z Ready for the 71st build: 11 of 11 cases on both processors, and each of the three newest faults is caught by its own case.
+  - Where the start of an installation is never confirmed, the pages go back to the choice of the disk with a sentence, and a new start asks the last question again.
+  - Not yet: the pages looked at on a screen, and a run against the real service. The owner has not seen them.
+- 2026-12-29T10:47Z The coordinator looked at the pictures of every page before the 71st build, and repaired what they showed (a2ac14fac6).
+  - The boxes had no words beside them, also the one that agrees to lose other disks. The two lists were empty, and three long sentences were cut off at the edge.
+  - The list of disks has a picture of its own now, and the pictures' job looks at all these pages. Its new check is red on the nine faults and green after the repair (gh-52503932761).
+  - Left: the pages on the stick with the real service, and the owner's look.
+- 2026-12-29T10:59Z The pages are on main with the desktop's 71st build (7fa4482bd6). The base confirms that the stick runs in English with a US keyboard, as the two lists show.
+- 2026-12-29T10:59Z assigned: kit-coordinator

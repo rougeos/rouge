@@ -6674,7 +6674,10 @@ def ac12(say):
     before, log = lists(), len(ops_log())
     say("on for the administrator and for an ordinary account", [ok, switches(before[ACA]["rows"])], switches(before[ACA]["rows"]) == {ACA: True, ACB: True, ACC: False})
     unknown = "0" * 36
-    for what, call in [("their own on", switch(ACB, ACB, True)), ("an administrator's off", switch(ACA, ACA, False)),
+    # Their own on is asked of an administrator at the desktop (T878), and what is so already stays.
+    same = asks(ACB, switch(ACB, ACB, True))["reply"]
+    say("no administrator: their own on, as it is, is done and stays", same, same == {"parameters": {"revision": before[ACB]["rows"][ACB]["revision"]}})
+    for what, call in [("an administrator's off", switch(ACA, ACA, False)),
                        ("another's on", switch(ACA, ACC, True)), ("another's off, as it is", switch(ACA, ACC, False)),
                        ("one that there is not", switch(ACA, ACC, False, account=unknown))]:
         got = asks(ACB, call)
@@ -6691,7 +6694,7 @@ def ac12(say):
         off["reply"] == {"parameters": {"revision": revision + 1}} and rows == [(ACB, False, OWN)]
         and now[ACA]["rows"][ACB]["app_data_changes"] is False and sorted(rewritten(before, now)) == sorted([ACA, ACB]))
     back = asks(ACB, switch(ACB, ACB, True))
-    say("and not on again", [back["reply"], switches(list_read(ACB)["rows"])], back["reply"] == refusal("not_allowed")
+    say("and not on again, with no desktop to ask an administrator at", [back["reply"], switches(list_read(ACB)["rows"])], back["reply"] == refusal("not_allowed")
         and switches(list_read(ACB)["rows"]) == {ACB: False})
 
     # With the right, and from the moment it is written down that it is taken.

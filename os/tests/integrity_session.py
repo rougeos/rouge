@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -857,6 +858,8 @@ def t_session():
             "of it is left, $XDG_RUNTIME_DIR/rouge-gtk-style names gtk-3.0 and gtk-4.0, and the account's two gtk.css hold our part between "
             "its marks; with `off` in a drop-in the switch and both files are gone, and on again they are back; a line of the person's own "
             "after our part is there, once, after an `on` and after an `off`. "
+            "Our colors (T482) are in GTK 4's gtk.css within 10 s of the person's asking for them in ~/config/desktop/appearance.json, "
+            "and gone within 10 s of their taking that back; they are not there before. "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
@@ -1514,7 +1517,7 @@ except (ValueError, KeyError, TypeError):
                 return dict(re.findall(r"^(\w+)=(.*?) *$", o, re.M))
             program = "/usr/libexec/rouge-portal/rouge-gtk-style"
             none = {"own3": "0,0", "own4": "0,0"}
-            run = {"state": "active exited success", "procs": "0"}
+            run = {"state": "inactive dead success", "procs": "0"}
             on = {**run, "does": f"{program} on", "switch": "gtk-3.0 gtk-4.0", "css3": "3", "css4": "3",
                   "file3": "yes", "file4": "yes", **none}
             off = {**run, "does": f"{program} off", "switch": "none", "css3": "0", "css4": "0",
@@ -1540,6 +1543,20 @@ except (ValueError, KeyError, TypeError):
             checks["a line of the person's own after our part is there, once, after an on and after an off"] = (
                 read[3:] == [on_own, off_own, on_own])
             ev.append(f"--- the larger text of GTK apps: as shipped, off, on; then with the person's line: on, off, on: {json.dumps(read)}")
+
+            # Our colors in the apps built on libadwaita (T482): the .path unit
+            # has the file written again at each change of the person's own.
+            lines = f"$(grep -c '@define-color window_bg_color' {styles}/gtk-4.0/gtk.css)"
+
+            def lines_once(more, awaited):
+                v.run(f"{U} sh -c 'printf \"{{\\\"colorScheme\\\":\\\"dark\\\"{more}}}\" > ~/config/desktop/.new && "
+                      "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
+                _, o = v.run(f"for n in $(seq 50); do c={lines}; [ \"$c\" = {awaited} ] && break; sleep 0.2; done; echo $c", timeout=60)
+                return o.strip()
+            # One line for light and one for dark. Then all is as it was.
+            told = [v.run(f"echo {lines}")[1].strip(), lines_once(',\\"isColoringOtherApps\\":true', 2), lines_once("", 0)]
+            checks["our colors are in GTK 4's style file soon after the person asks for them, and gone soon after they do not"] = told == ["0", "2", "0"]
+            ev.append(f"--- our colors for libadwaita, lines in gtk-4.0/gtk.css: before, asked for, taken back: {told}")
 
         # G4: what else the session has, recorded for spec 34's list.
         _, have = v.run(
@@ -2149,6 +2166,240 @@ def t_sign_in_look():
         v.stop()
     ev.insert(0, f"--- G44 took {time.time() - t0:.0f} s")
     record("G44", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
+def t_two_desktops():
+    """G45 (task T1940; D252; spec 26 section 18.4): two people, each with the
+    image's own desktop, and the ways from one to the other by the sign-in
+    screen (os/tests/two-desktops-guest.py). Only the hands are the test's."""
+    title = "From one person to another and back by the sign-in screen, with two real desktops: only one's own password opens each, and nothing else is seen"
+    crit = ("One person signs in at the sign-in screen with the machine's keyboard, though little memory is there and the second person is "
+            "signed in with no desktop, who then signs out. The first locks, and presses the button for somebody else with the machine's "
+            "pointer: the sign-in screen comes, started for this. With less memory than a second desktop needs the second person is "
+            "refused and nothing of theirs is opened; with enough they sign in, and their desktop opens by the account service's word. "
+            "Then twice a change between the two: button, sign-in screen, Return on the one who is signed in, with no password there and "
+            "the last time with that little memory. Their own locked screen has its first picture within 4 s, drawn by its program, "
+            "with the keyboard and the pointer; the other's password is refused there and their own opens it. After each change nothing of "
+            "the sign-in screen runs. The machine's screen is read all the time: from a lock until the next right password neither window is "
+            "on it, and after it that person's own alone. A picture that stands for less than the time between two readings can be missed; "
+            "the longest such time is written down. Written down too: the seconds from each press to the picture, the memory, and "
+            "pictures (G45-*.png)")
+    here = os.path.dirname(os.path.abspath(__file__))
+    folder = tempfile.mkdtemp(prefix="g45-")
+    qsock = os.path.join(folder, "qmp.sock")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off",
+            "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet", *smbios_cred("rouge.test.greeter", "1")]
+    # No account and no developer's key: it would show the first start's setup.
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service", "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g45", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    a, b = "g27a", "g27b"
+    password = {a: "g45first12345", b: "g45second6789"}
+    color = {a: "12e84f", b: "e812c4"}
+    ev, checks, seen, locked = [], {}, [], []
+    t0 = time.time()
+    # Room for a second desktop beside the first, by the service's own limit (os/accounts/src/room.rs).
+    v = vm(overlay("G45"), "G45", memory=4096, extra_args=args)
+    # One command at a time on QEMU's socket, and none of them for long: the screen is read between two of a press.
+    turn, over = threading.Lock(), threading.Event()
+
+    def qmp(f, what, **arguments):
+        with turn:
+            f.write(json.dumps({"execute": what, "arguments": arguments}) + "\n")
+            f.flush()
+            while not {"return", "error"} & (said := json.loads(f.readline())).keys():
+                pass
+        if "error" in said:
+            raise RuntimeError(f"QMP {what}: {said['error']}")
+
+    def picture(f):
+        ppm = os.path.join(folder, f"{threading.get_ident()}.ppm")
+        qmp(f, "screendump", filename=ppm)
+        with open(ppm, "rb") as x:
+            data = x.read()
+        w, h = map(int, data.split(None, 3)[1:3])
+        return w, h, data[-3 * w * h:]
+
+    def whose(px):
+        """Whose window is on it: 40 runs of 8 points in its color, which is a small part of it."""
+        return {u for u, c in color.items() if px.count(bytes.fromhex(c) * 8) >= 40}
+
+    def reads(f):
+        while not over.is_set():
+            try:
+                px = picture(f)[2]
+                seen.append((time.time(), whose(px), max(px[::301]) < 24))
+            except (OSError, RuntimeError, ValueError, IndexError):
+                pass
+            time.sleep(0.02)
+
+    def between(begin, end):
+        """What was read then: how many pictures, whose windows, how many all dark, and the longest time without one."""
+        then = [x for x in seen if begin <= x[0] <= end]
+        times = [begin, *(x[0] for x in then), end]
+        return (len(then), set().union(*(x[1] for x in then)), sum(x[2] for x in then),
+                max(y - x for x, y in zip(times, times[1:])))
+
+    def keep(f, name):
+        now = picture(f)
+        person_times.keep(now, A.out, f"G45-{name}")
+        return now
+
+    def button(px, w):
+        """The middle of the button for somebody else, beside the bar at the top right (kit/apps/lock/src/lockStatus.tsx): the bar is
+        the first long stretch of light points there, the button's ring is 32 wide and 8 before it."""
+        for x in range(w // 2, w - 24):
+            if min(px[3 * (40 * w + x):3 * (40 * w + x + 24)]) > 0x90:
+                return x - 24, 50
+        return None
+
+    def typed(f, keys):
+        for key in keys:
+            for down in (True, False):
+                qmp(f, "input-send-event", events=[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": key}}}])
+                time.sleep(0.05)
+
+    def pressed(f, x, y, w, h):
+        # First to the middle: each desktop has a pointer of its own, and a tablet that stands where it stood says nothing.
+        for place in ((w // 2, h // 2), (x, y)):
+            qmp(f, "input-send-event", events=[{"type": "abs", "data": {"axis": n, "value": round(at * 32767 / (size - 1))}}
+                                               for n, at, size in zip("xy", place, (w, h))])
+            time.sleep(0.2)
+        for down in (True, False):
+            qmp(f, "input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
+            time.sleep(0.05)
+
+    def phase(name, *more):
+        """Whether all of it was well."""
+        _, out = v.run(f"python3 -I /run/g27/two-desktops-guest.py {name} {' '.join(more)} 2>&1", timeout=300)
+        out = out.replace("\r", "")
+        got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
+        got[f"{name} {' '.join(more) if name not in ('setup', 'afar') else ''}".strip() + ": it ran to its end"] = bool(re.search(rf"^end {name}$", out, re.M))
+        checks.update(got)
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+        return all(got.values())
+
+    def own_window(f, user, name):
+        """USER's desktop is on the screen, with their window and nobody else's."""
+        end = time.time() + 10
+        while (now := whose(picture(f)[2])) != {user} and time.time() < end:
+            time.sleep(0.1)
+        keep(f, name)
+        checks[f"{name}: {user}'s own window is on the screen, and not the other's"] = now == {user}
+        return now == {user}
+
+    def picks(f, user):
+        """USER, at the sign-in screen: its list is in the order of `rouge-accounts list` and does not go
+        round, so to its left end and right from there. (A machine with a developer's key has a third account.)"""
+        names = [u["user"] for u in json.loads(v.run("rouge-accounts list", check=True)[1])["users"]]
+        typed(f, ["left"] * len(names) + ["right"] * names.index(user))
+        time.sleep(0.5)
+        keep(f, f"{user}-picked")
+
+    def to_the_sign_in_screen(f, user):
+        """From USER's open desktop. False: something is missing that the rest stands on."""
+        if not phase("lock", user):
+            return False
+        w, h, px = keep(f, f"{user}-locked")
+        at = button(px, w)
+        ev.append(f"--- the button on {user}'s locked screen: {at}")
+        checks[f"{user}'s locked screen has the bar that the button stands beside"] = at is not None
+        if at is None:
+            return False
+        locked.append(time.time())
+        pressed(f, *at, w, h)
+        came = phase("asked", user)
+        keep(f, f"{user}-to-the-sign-in-screen")
+        return came
+
+    def not_seen(user, right):
+        """Until USER's password, from the lock before it, nobody's window; after it only theirs."""
+        n, windows, dark, gap = between(locked[-1], right)
+        checks[f"way {len(locked)}: neither's window is on the screen from the lock until {user}'s password"] = n >= 20 and not windows
+        ev.append(f"--- way {len(locked)}, to {user}: {n} pictures read in {right - locked[-1]:.1f} s, the longest time without one "
+                  f"{gap:.2f} s, {dark} all dark; windows seen: {sorted(windows) or 'none'}")
+        is_own = own_window(f, user, f"{user}-open-{len(locked)}")
+        n, windows, _, gap = between(right, time.time())
+        checks[f"way {len(locked)}: after it no window but {user}'s is on the screen"] = n > 0 and not windows - {user}
+        ev.append(f"--- after the right password: {n} pictures, the longest time without one {gap:.2f} s; windows seen: {sorted(windows) or 'none'}")
+        return is_own
+
+    def signs_in(f, user):
+        """At the sign-in screen, USER picked."""
+        typed(f, password[user])
+        right = time.time()
+        typed(f, ["ret"])
+        return phase("signed_in", user, color[user]) and right
+
+    def second(f):
+        """B signs in beside A, refused once for the memory."""
+        if not to_the_sign_in_screen(f, a) or not phase("full"):
+            return False
+        picks(f, b)
+        typed(f, [*password[b], "ret"])
+        refused = phase("no_room", b)
+        keep(f, "no-room")
+        if not phase("free") or not refused:
+            return False
+        right = signs_in(f, b)
+        return right and not_seen(b, right)
+
+    def back(f, user, other, is_full=False):
+        """From USER's desktop to OTHER's, who is signed in."""
+        if not to_the_sign_in_screen(f, user) or is_full and not phase("full"):
+            return False
+        picks(f, other)
+        typed(f, ["ret"])
+        came = phase("came", other)
+        keep(f, f"{other}-comes")
+        if is_full:
+            phase("free")
+        if not came:
+            return False
+        typed(f, [*password[user], "ret"])
+        phase("refused", user, other)
+        keep(f, f"{other}-refused")
+        typed(f, password[other])
+        right = time.time()
+        typed(f, ["ret"])
+        return phase("opened", user, other) and not_seen(other, right)
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("two-desktops-guest.py", "two-people-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py", check=True)
+        with contextlib.closing(socket.socket(socket.AF_UNIX)) as s:
+            s.settimeout(30)
+            s.connect(qsock)
+            f = s.makefile("rw")
+            f.readline()
+            qmp(f, "qmp_capabilities")
+            reader = threading.Thread(target=reads, args=(f,), daemon=True)
+            try:
+                # Somebody with no desktop is no reason to refuse the first one for the memory.
+                if phase("setup", *(f"{u}:{password[u]}" for u in (a, b))) and phase("afar", b, password[b]) and phase("full"):
+                    picks(f, a)
+                    if signs_in(f, a) and own_window(f, a, "one-signed-in") and phase("free") and phase("leaves", b, a):
+                        reader.start()
+                        _ = second(f) and back(f, b, a) and back(f, a, b, is_full=True)
+            finally:
+                over.set()
+                if reader.is_alive():
+                    reader.join(30)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, OSError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        over.set()
+        v.stop()
+    last = f"way 3: after it no window but {b}'s is on the screen"
+    ev.insert(0, f"--- G45 took {time.time() - t0:.0f} s")
+    # Each step is tried only if the one before it was well, so the last ones have to be there.
+    record("G45", title, crit, last in checks and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
 def t_session_anvil():

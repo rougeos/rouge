@@ -21,6 +21,7 @@ await build({
       export { TaskManager } from "./src/taskManager.tsx";
       export { Running } from "./src/taskManager.canvas.tsx";
       export { useTaskManager } from "./src/useTaskManager.ts";
+      export { apps } from "@rouge-kit/system";
       export { fake, Fakes, native, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
       export { Button, Dialog, SearchField, Table, useAppIcons } from "@rouge-kit/components";`,
@@ -42,7 +43,7 @@ process.env.TZ = "Pacific/Honolulu";
 process.env.LC_ALL = "en_US.UTF-8";
 process.env.KIT_LANG = "en";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { Button, CommandWindow, Dialog, fake, Fakes, native, Running, SearchField, Table, TaskManager, useAppIcons, useTaskManager, Window } =
+const { apps, Button, CommandWindow, Dialog, fake, Fakes, native, Running, SearchField, Table, TaskManager, useAppIcons, useTaskManager, Window } =
   await import(pathToFileURL(bundle).href);
 
 async function mount(t, screen) {
@@ -66,11 +67,13 @@ async function mount(t, screen) {
     toggle: key => press(key, "button"),
     button: id => tree.root.findAllByType(Button).find(node => node.props.testID === "taskManager-" + id).props,
     dialogs: () => tree.root.findAllByType(Dialog),
+    status: () => tree.root.findAll(node => node.props.testID === "taskManager-status" && node.type === "text")
+      .map(node => node.children.join("")).join(""),
   };
 }
 
-const first = { id: "one", name: "Original", startedAt: 0, cpu: 0, memoryBytes: 0 };
-const second = { id: "two", name: "Studio", startedAt: undefined, cpu: undefined, memoryBytes: undefined };
+const first = { id: "one", starts: ["one"], name: "Original", startedAt: 0, cpu: 0, memoryBytes: 0 };
+const second = { id: "two", starts: ["two"], name: "Studio", startedAt: undefined, cpu: undefined, memoryBytes: undefined };
 const studio = { app: { id: "studio", name: "Studio" }, cpu: 1.2, memoryBytes: 20_000_000, launches: [first, second] };
 const other = { app: { id: "other", name: "Other" }, cpu: undefined, memoryBytes: 0 };
 const screen = (activity, saved) => createElement(Fakes, {
@@ -116,11 +119,6 @@ test("live activity keeps group totals, separate launches, local times and missi
   await act(() => ui.props(Table).onSort({ column: "memory", direction: "ascending" }));
   assert.deepEqual(ui.rows().map(row => row.key), ["other", "studio", "studio/one", "studio/two"]);
   assert.deepEqual(ui.props(Table).selected, ["studio/one"]);
-  for (const id of ["quit", "force"]) {
-    assert.equal(ui.button(id).isDisabled, true);
-    await act(() => ui.button(id).onPress());
-  }
-  assert.equal(ui.dialogs().length, 0);
   const { registry } = ui.props(CommandWindow);
   const commands = [];
   await act(() => {
@@ -131,12 +129,18 @@ test("live activity keeps group totals, separate launches, local times and missi
   });
   assert.deepEqual(commands, ["close", "quit"]);
   assert.deepEqual(ui.props(Table).selected, ["studio/one"]);
+  await ui.select("other");
+  for (const id of ["quit", "force"]) {
+    assert.equal(ui.button(id).isDisabled, true);
+    await act(() => ui.button(id).onPress());
+  }
+  assert.equal(ui.dialogs().length, 0);
 });
 
 test("a replacement with identical readings cannot inherit either selection", async t => {
   const ui = await mount(t, live([studio]));
   await ui.toggle("studio");
-  const replacement = { ...studio, launches: [{ ...first, id: "new" }, second] };
+  const replacement = { ...studio, launches: [{ ...first, id: "new", starts: ["new"] }, second] };
   for (const key of ["studio/one", "studio"]) {
     await ui.select(key);
     assert.deepEqual(ui.props(Table).selected, [key]);
@@ -196,4 +200,225 @@ test("the canvas clears a collapsed child and quits only the selected sample pro
   await act(() => ui.props(Dialog).onConfirm());
   assert.equal(ui.rows().some(row => row.key === "browser"), false);
   assert.equal(native.focusFirst.mock.callCount(), 2);
+});
+
+// The real window, table and controllers. All reads and both writers are
+// replaced before mounting, so a test can never reach the desktop.
+const one = { id: "studio", name: "Studio", start: "one", starts: ["one", "sandbox"], startedAt: 0 };
+const two = { ...one, start: "two", starts: ["two"], startedAt: 1_000_000 };
+
+async function withActions(t, ...copies) {
+  const sources = {};
+  for (const key of ["running", "names", "copies"]) {
+    const { family, name } = apps[key];
+    t.mock.property(apps, key, {
+      family, name,
+      observe(read, none) {
+        sources[key] = { read, none };
+        return () => { delete sources[key]; };
+      },
+    });
+  }
+  const quit = t.mock.fn(async group => group.map(() => "asked"));
+  const forceQuit = t.mock.fn(async () => ({ kind: "done" }));
+  const ui = await mount(t, createElement(TaskManager, {
+    isAppWindow: true, actions: { quit, forceQuit }, testID: "taskManager",
+  }));
+  await act(() => {
+    sources.names.read({ names: new Map([["studio", "Studio"]]), icons: new Map() });
+    sources.running.read([{ id: "studio", cpu: 1.2, memory: 20_000_000 }]);
+    sources.copies.read({ copies });
+  });
+  return {
+    ...ui, quit, forceQuit,
+    publish: (...copies) => sources.copies.read({ copies }),
+    refresh: (...copies) => act(() => sources.copies.read({ copies })),
+    disconnect: () => act(sources.copies.none),
+    forced: () => forceQuit.mock.calls.map(call => call.arguments[0]),
+    press: id => act(() => ui.button(id).onPress()),
+    enabled: () => ["quit", "force"].map(id => !ui.button(id).isDisabled),
+  };
+}
+
+test("Quit asks once for the selected copy, leaves unsaved work to it and never escalates", async t => {
+  const ui = await withActions(t, one, two);
+  assert.deepEqual(ui.enabled(), [false, false]);
+  await ui.toggle("studio");
+  await ui.select("studio/one");
+  assert.deepEqual(ui.enabled(), [true, true]);
+  const pending = Promise.withResolvers();
+  ui.quit.mock.mockImplementationOnce(() => pending.promise);
+  const press = ui.button("quit").onPress;
+  await act(() => { press(); press(); });
+  assert.equal(ui.quit.mock.callCount(), 1);
+  assert.deepEqual(ui.quit.mock.calls[0].arguments[0], [{ starts: ["one", "sandbox"] }]);
+  assert.deepEqual(ui.enabled(), [false, false]);
+  assert.match(ui.status(), /Asking.*Studio/);
+  await act(() => pending.resolve(["noWindow"]));
+  // A visible X11 window can belong to the display server's launch.
+  assert.match(ui.status(), /Couldn’t ask.*Studio.*to quit/);
+  assert.doesNotMatch(ui.status(), /no open window|Force Quit/);
+  assert.deepEqual(ui.props(Table).selected, ["studio/one"]);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  assert.equal(ui.dialogs().length, 0);
+  assert.deepEqual(ui.forced(), []);
+  await ui.press("quit");
+  assert.match(ui.status(), /Asked.*Studio/);
+  assert.equal(ui.rows().length, 3);
+  await ui.refresh(two);
+  assert.equal(ui.status(), "");
+  assert.deepEqual(ui.props(Table).selected, []);
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("a window that stays open after Quit cannot change the status of a later request", async t => {
+  const ui = await withActions(t, one);
+  await ui.select("studio");
+  await ui.press("quit");
+  const [copies, kept] = ui.quit.mock.calls[0].arguments;
+  await act(() => kept(copies[0]));
+  assert.match(ui.status(), /Studio.*still open.*saving/);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  await ui.press("quit");
+  await act(() => kept(copies[0]));
+  assert.match(ui.status(), /Asked.*Studio/);
+  const [next, stillOpen] = ui.quit.mock.calls[1].arguments;
+  await ui.refresh(two);
+  await act(() => stillOpen(next[0]));
+  assert.equal(ui.status(), "");
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("Force Quit requires a current warning and includes only the chosen copy’s live units", async t => {
+  const survivor = { ...one, starts: ["sandbox"] };
+  const ui = await withActions(t, survivor, two);
+  await ui.toggle("studio");
+  await ui.select("studio/one");
+  await ui.press("force");
+  assert.deepEqual(ui.forced(), []);
+  const firstWarning = ui.props(Dialog);
+  assert.equal(firstWarning.isDestructive, true);
+  assert.match(String(firstWarning.description), /Studio.*2:00 PM.*Unsaved work/);
+  await act(firstWarning.onCancel);
+  assert.deepEqual(ui.props(Table).selected, ["studio/one"]);
+  await ui.press("force");
+  await act(firstWarning.onConfirm);
+  assert.deepEqual(ui.forced(), []);
+  const confirm = ui.props(Dialog).onConfirm;
+  await act(() => { confirm(); confirm(); });
+  assert.deepEqual(ui.forced(), ["sandbox"]);
+  assert.equal(ui.quit.mock.callCount(), 0);
+  assert.equal(ui.dialogs().length, 0);
+  await ui.refresh(two);
+  assert.deepEqual(ui.props(Table).selected, []);
+  assert.deepEqual(ui.enabled(), [false, false]);
+});
+
+test("a group action excludes replacements, new units and choices lost with the feed", async t => {
+  const ui = await withActions(t, one, two);
+  for (const next of [{ ...one, start: "new", starts: ["new"] }, { ...one, starts: ["one", "other"] }]) {
+    await ui.select("studio");
+    await ui.press("force");
+    const warning = ui.props(Dialog);
+    assert.match(String(warning.description), /2 processes.*Studio/);
+    await ui.refresh(next, two);
+    assert.equal(ui.dialogs().length, 0);
+    assert.deepEqual(ui.props(Table).selected, []);
+    assert.match(ui.status(), /processes changed/);
+    await act(warning.onConfirm);
+    assert.deepEqual(ui.forced(), []);
+    await ui.refresh(one, two);
+  }
+  await ui.select("studio");
+  await ui.press("force");
+  const warning = ui.props(Dialog);
+  await ui.disconnect();
+  await act(warning.onConfirm);
+  assert.deepEqual(ui.forced(), []);
+  assert.deepEqual(ui.enabled(), [false, false]);
+  await ui.select("studio");
+  assert.deepEqual(ui.enabled(), [false, false]);
+});
+
+test("a group with uncertain helpers has no count or children but can quit all its original units", async t => {
+  const helper = { ...two, isLaunchUnsure: true };
+  const ui = await withActions(t, one, helper);
+  assert.equal(ui.rows()[0].isParent, false);
+  assert.doesNotMatch(ui.rows()[0].c0, /process/);
+  await ui.select("studio");
+  assert.deepEqual(ui.enabled(), [true, true]);
+  ui.quit.mock.mockImplementationOnce(async () => ["asked", "noWindow"]);
+  await ui.press("quit");
+  assert.deepEqual(ui.quit.mock.calls[0].arguments[0], [{ starts: ["one", "sandbox"] }, { starts: ["two"] }]);
+  assert.match(ui.status(), /Some processes.*Studio/);
+  assert.deepEqual(ui.forced(), []);
+  await ui.press("force");
+  assert.match(String(ui.props(Dialog).description), /Studio.*Unsaved work in this app/);
+  await ui.refresh(helper, { ...one, starts: ["sandbox", "one"] });
+  await act(ui.props(Dialog).onConfirm);
+  assert.deepEqual(ui.forced(), ["one", "sandbox", "two"]);
+});
+
+test("an update between the warning and its press can invalidate the choice before React redraws", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  await ui.press("force");
+  const confirm = ui.props(Dialog).onConfirm;
+  await act(() => {
+    ui.publish(one, two, { ...two, start: "helper", starts: ["helper"], isLaunchUnsure: true });
+    confirm();
+  });
+  assert.deepEqual(ui.forced(), []);
+  assert.deepEqual(ui.props(Table).selected, []);
+  assert.match(ui.status(), /processes changed/);
+});
+
+test("refused or uncertain requests show a reason and never trigger a retry", async t => {
+  const ui = await withActions(t, one);
+  await ui.select("studio");
+  for (const [result, reason] of [["refused", /refused/], ["refused", /refused/], ["gone", /no longer running/]]) {
+    ui.quit.mock.mockImplementationOnce(async () => [result]);
+    await ui.press("quit");
+    assert.match(ui.status(), reason);
+    assert.deepEqual(ui.forced(), []);
+  }
+  const pending = Promise.withResolvers();
+  ui.forceQuit.mock.mockImplementation(async start => {
+    if (start === "one") {
+      throw new Error("unconfirmed");
+    }
+    return pending.promise;
+  });
+  await ui.press("force");
+  await act(ui.props(Dialog).onConfirm);
+  assert.match(ui.status(), /Stopping.*Studio/);
+  assert.deepEqual(ui.enabled(), [false, false]);
+  await act(() => pending.resolve({ kind: "done" }));
+  assert.match(ui.status(), /didn’t confirm/);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  assert.deepEqual(ui.forced(), ["one", "sandbox"]);
+  assert.equal(ui.quit.mock.callCount(), 3);
+});
+
+test("a partial Force Quit never removes a running row or retries another unit", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  ui.forceQuit.mock.mockImplementation(async start => start === "two"
+    ? { kind: "refused", detail: "not stopped" } : { kind: "done" });
+  await ui.press("force");
+  await act(ui.props(Dialog).onConfirm);
+  assert.match(ui.status(), /Some processes.*Studio/);
+  assert.deepEqual(ui.forced(), ["one", "sandbox", "two"]);
+  assert.equal(ui.rows().length, 1);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  await ui.refresh(two);
+  assert.deepEqual(ui.enabled(), [false, false]);
+  await ui.select("studio");
+  assert.equal(ui.status(), "");
+  ui.forceQuit.mock.mockImplementation(async () => ({ kind: "unavailable" }));
+  await ui.press("force");
+  await act(ui.props(Dialog).onConfirm);
+  assert.match(ui.status(), /Couldn’t send.*Studio/);
+  assert.deepEqual(ui.forced(), ["one", "sandbox", "two", "two"]);
+  assert.equal(ui.quit.mock.callCount(), 0);
 });

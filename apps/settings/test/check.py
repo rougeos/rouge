@@ -1,9 +1,11 @@
-"""Exercise Settings in Kit's headless Linux session, with a disposable account for T2446."""
+"""Exercise Settings in Kit's headless Linux session with a disposable account and app permissions."""
 from base64 import b64encode
 import json
+import os
 from pathlib import Path
 import select
 import socket
+import subprocess
 import sys
 import tempfile
 
@@ -14,7 +16,7 @@ sys.path.insert(0, str(KIT / "packages/components/test"))
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures
 from driving import click, key, typed, wait_for
-from kitapp import App, find, run_folder, window_rect
+from kitapp import App, CLI, NODE, find, run_folder, window_rect
 from password import PLAIN, scan
 from reading import node
 
@@ -52,7 +54,7 @@ def capture(app, name):
     (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
 
 
-def launch(home, desktop, accounts_socket=None, *, device=None, language="en"):
+def launch(home, desktop, accounts_socket=None, *, device=None, language="en", page=None):
     data = home / "apps" / "com.rougeos.Settings" / "data"
     reserved = data.parent / "reserved"
     for folder in (data, reserved):
@@ -61,13 +63,20 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en"):
     if device is None:
         device = {"name": "Speakers"}
     plan.write_text(json.dumps({
+        "keyboard": reading("keyboard", "keyboard.settings", {
+            "methods": [{"typing": "korean"}, {"layout": "fr"}, {"typing": "pinyin"}],
+        } if desktop else None),
+        "computer": reading("computer", "computer.keyboard", None),
         "power": reading("power", "power.battery", {"isPresent": False} if desktop else None),
         "sound": reading("sound", "sound.output", {
             "isPresent": True, "volume": 0.4, "isMuted": False, **device,
         } if desktop else None),
     }))
     bundle = BUILD / "settings-password/app.mjs" if accounts_socket else APP / "dist/app.mjs"
-    return App(bundle=str(bundle), cwd=APP, size=None, env={
+    # A link exercises the real single-instance path on the test session’s bus.
+    args = ("--uris", "rouge-settings:" + page) if page else ()
+    return App(bundle=str(bundle), cwd=APP, size=None, args=args, env={
+        **({"KIT_NEW_INSTANCE": None} if page else {}),
         "HOME": str(home), "XDG_DATA_HOME": str(data), "KIT_LANG": language,
         "KIT_APP_ID": data.parent.name, "ROUGE_RESERVED_DIR": str(reserved),
         "KIT_SYSTEM_HELPER": str(KIT / "packages/system/test/fakeHelper.mjs"),
@@ -108,6 +117,39 @@ def exercise(home, desktop):
             expect(app, "desktop", "title", "Power")
             expect(app, "no-battery", "battery-status-label", "No battery detected")
             capture(app, "power")
+    finally:
+        app.stop()
+
+
+def status_menus(home):
+    # A previous visit saved Power. The first link must override it.
+    app = launch(home, desktop=True, page="wifi")
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        expect(app, "wifi.first", "title", "Wi-Fi")
+        expect(app, "wifi.unavailable", "wifi-status-label", "Network service unavailable")
+        capture(app, "wifi")
+        env = {k: v for k, v in os.environ.items() if k != "KIT_NEW_INSTANCE"}
+        for page, title in (("wifi", "Wi-Fi"), ("bluetooth", "Bluetooth"), ("keyboard", "Keyboard"),
+                            ("battery", "Power"), ("sound", "Sound")):
+            click(app, "settings-search")
+            typed("password")
+            check(f"settings.{page}.filtered", wait_for(lambda: not node(app, "settings-area-" + page)), page)
+            again = subprocess.run([NODE, CLI, "start", "--bundle", "dist/app.mjs", "--uris", "rouge-settings:" + page],
+                                   cwd=APP, env=env, capture_output=True, text=True, timeout=10)
+            check(f"settings.{page}.delivered", again.returncode == 0, again.stderr)
+            expect(app, page + ".existing", "title", title)
+            check(f"settings.{page}.visible", wait_for(lambda: node(app, "settings-area-" + page)
+                  and not node(app, "settings-search").get("value")), page)
+            if page == "bluetooth":
+                expect(app, "bluetooth.unavailable", "bluetooth-status-label", "Bluetooth service unavailable")
+                capture(app, "bluetooth")
+            if page == "keyboard":
+                expect(app, "keyboard.korean", "keyboard-korean-label", "Korean")
+                expect(app, "keyboard.pinyin", "keyboard-pinyin-label", "Pinyin")
+                expect(app, "keyboard.shortcut", "keyboard-key-value", "Control-Space")
+                capture(app, "keyboard")
     finally:
         app.stop()
 
@@ -219,6 +261,95 @@ def fill(app, current, new, repeat):
 def controller_states(logs):
     prefix = b"settings-password-state "
     return [line[len(prefix):] for line in logs.splitlines() if line.startswith(prefix)]
+
+
+def app_permissions(home, listener):
+    home.mkdir(mode=0o700)
+    reply = home / "reauthentication"
+    microphone_reply = home / "microphone"
+    reply.touch()
+    microphone_reply.touch()
+    app = launch(home, desktop=True, accounts_socket=listener.getsockname())
+    prefix = "settings-identity-org.example."
+    browser, calendar, mail = prefix + "Browser-switch", prefix + "Calendar-switch", prefix + "Mail-choice"
+    microphone = "settings-microphone-org.example."
+    browser_mic, recorder_mic = microphone + "Browser-switch", microphone + "Recorder-switch"
+
+    def controls(phase, *, calendar_allowed, mic_allowed, saving=None):
+        expected = ((browser, True, "org.example.Browser"), (calendar, calendar_allowed, "org.example.Calendar"),
+                    (mail, None, "org.example.Mail"), (browser_mic, mic_allowed, "org.example.Browser"),
+                    (recorder_mic, False, "org.example.Recorder"))
+
+        def matches():
+            tree = app.tree()
+            for item, checked, app_id in expected:
+                control = find(tree, item)
+                if not control or ("disabled" in control.get("states", [])) != (saving is not None):
+                    return False
+                if checked is not None and (control.get("role") != "switch"
+                                            or ("checked" in control.get("states", [])) != checked):
+                    return False
+                detail = find(tree, item.rsplit("-", 1)[0] + "-detail")
+                if not detail:
+                    return False
+                if item == saving:
+                    if (detail.get("role") != "status" or detail.get("label") != "Saving…"
+                            or "live-polite" not in detail.get("states", [])):
+                        return False
+                elif detail.get("label") != app_id:
+                    return False
+            return True
+
+        check("settings." + phase, wait_for(matches),
+              {item: node(app, item).get("states") for item, _, _ in expected})
+
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        click(app, "settings-area-permissions")
+        expect(app, "identity.title", "title", "App Permissions")
+        expect(app, "microphone.section", "microphone", "Microphone")
+        expect(app, "microphone.label", "microphone-org.example.Browser-switch", "Allow Browser to use the microphone")
+        expect(app, "identity.section", "identity", "Ask you to confirm it’s you")
+        expect(app, "identity.pending", "identity-org.example.Files-value", "Ask on Next Open")
+        expect(app, "identity.unavailable", "identity-org.example.Notes-value", "Unavailable")
+        expect(app, "permissions.incomplete", "permissions-status-label", "Some app permissions couldn’t be checked.")
+        extra = [name for name in ("Files", "Mail", "Notes") if node(app, prefix + name + "-switch")]
+        check("settings.identity.no-switch", not extra, extra)
+        extra = [name for name in ("Calendar", "Files", "Mail", "Notes") if node(app, microphone + name + "-switch")]
+        check("settings.microphone.no-switch", not extra, extra)
+        controls("identity.initial", calendar_allowed=False, mic_allowed=True)
+        capture(app, "permissions")
+        app.inspect.call("resize", width=720, height=480)
+        check("settings.identity.minimum", wait_for(lambda: app.inspect.call("layout")["window"] == [720, 480]),
+              app.inspect.call("layout")["window"])
+        capture(app, "permissions-small")
+
+        app.action(browser_mic, "focus")
+        check("settings.microphone.focus", wait_for(lambda: "focused" in node(app, browser_mic).get("states", [])),
+              node(app, browser_mic).get("states"))
+        key("space")
+        controls("microphone.saving", calendar_allowed=False, mic_allowed=True, saving=browser_mic)
+        capture(app, "microphone-saving")
+        microphone_reply.write_text("saved")
+        controls("microphone.saved", calendar_allowed=False, mic_allowed=False)
+
+        app.action(browser, "focus")
+        key("Tab")
+        check("settings.identity.tab", wait_for(lambda: "focused" in node(app, calendar).get("states", [])),
+              node(app, calendar).get("states"))
+        key("space")
+        controls("identity.saving", calendar_allowed=False, mic_allowed=False, saving=calendar)
+        capture(app, "permissions-saving")
+        reply.write_text("saved")
+        controls("identity.saved", calendar_allowed=True, mic_allowed=False)
+        click(app, "settings-search")
+        typed("microphone")
+        check("settings.microphone.search", wait_for(lambda: node(app, "settings-area-permissions")
+              and not node(app, "settings-area-password")), node(app, "settings-search").get("value"))
+    finally:
+        app.stop()
 
 
 def password(home, listener):
@@ -351,16 +482,19 @@ def password(home, listener):
 
 
 if __name__ == "__main__":
-    if any(Path(path).exists() for path in ("/run/rouge/accounts-list", "/run/rouge/accounts-ask", "/run/rouge-idle-guard/socket")):
+    if any(Path(path).exists() for path in ("/run/rouge/accounts-list", "/run/rouge/accounts-ask", "/run/rouge-idle-guard/socket",
+                                          "/run/rouge/network", "/run/rouge-bluetooth/socket")):
         sys.exit("Settings check requires an isolated Linux session without system accounts or sleep services.")
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix="settings-") as root:
         exercise(Path(root), desktop=False)
         exercise(Path(root), desktop=True)
+        status_menus(Path(root))
         sound_names(Path(root))
         with tempfile.TemporaryDirectory(dir=run_folder()) as run, socket.socket(socket.AF_UNIX) as listener:
             listener.bind(str(Path(run) / "accounts"))
             listener.listen()
             listener.settimeout(6)
             password(Path(root) / "account", listener)
+            app_permissions(Path(root) / "permissions", listener)
     sys.exit(len(failures))

@@ -134,3 +134,68 @@ test("a program is a row of its own, and the focus is found among all", () => {
   assert.deepEqual(states.map((s) => [s.appId, s.program, s.condition]), [[ID, undefined, "open"], [undefined, 3, "notAnswering"]]);
   assert.equal(states.find((s) => s.key === focused).claimed, claimed);
 });
+
+// A start from a desktop entry of a sandboxed app whose windows are told under another id (T2545): Flathub's
+// Calc is started as `….LibreOffice.calc` and its windows are `….LibreOffice`'s.
+const BOX = "org.example.Office";
+const CALC = `${BOX}.calc`;
+const box = (windows) => ({ id: BOX, windows, answers: true, opening: undefined });
+const calcRun = { id: CALC, start: "c", state: "running", sandbox: BOX };
+const writerRun = { id: `${BOX}.writer`, start: "w", state: "running", sandbox: BOX };
+const scope = { id: BOX, start: "s", state: "running" };
+const calcEnd = (how, status = 0) => ({ id: CALC, start: "c", how, status, sandbox: BOX });
+const pressed = [1000, [{ id: CALC, windows: 0, answers: true, opening: { since: 1000, isLate: false } }], [calcRun]];
+
+/** What it says of the entry that was pressed, at the last step. */
+function ofCalc(...steps) {
+  const joiner = appStatesJoiner();
+  return steps.map(([now, apps, runs, ends = []]) =>
+    joiner.join({ apps, programs: [], focus: undefined }, { runs, ends }, now).states.find((s) => s.appId === CALC)?.condition).at(-1);
+}
+
+test("a window of the start's sandbox is its window: no mark at a normal end, also with a status that is not 0", () => {
+  for (const status of [0, 1]) {
+    assert.equal(ofCalc(pressed, [2000, [box(1)], [calcRun, scope]], [9000, [], [calcRun, scope]], [9500, [], [], [calcEnd("exited", status)]]), undefined);
+  }
+});
+
+test("a start of one entry handed to the running start of another leaves no mark, also before that has a window", () => {
+  for (const windows of [[box(1)], []]) {
+    assert.equal(ofCalc([900, windows, [writerRun]], [1000, [...pressed[1], ...windows], [writerRun, calcRun]], [1500, windows, [writerRun], [calcEnd("exited")]]), undefined);
+  }
+});
+
+test("a crash keeps its mark, with another start of the sandbox or without", () => {
+  assert.equal(ofCalc(pressed, [2000, [box(1)], [calcRun]], [2500, [], [], [calcEnd("fault", 11)]]), "quitUnexpectedly");
+  assert.equal(ofCalc([1000, [...pressed[1], box(1)], [writerRun, calcRun]], [1500, [box(1)], [writerRun], [calcEnd("fault", 11)]]), "quitUnexpectedly");
+});
+
+test("a sandboxed start that never shows a window keeps its mark", () => {
+  assert.equal(ofCalc(pressed, [2000, [], [], [calcEnd("exited", 1)]]), "couldNotOpen");
+});
+
+test("a package's own icon goes by its own windows", () => {
+  const box = "org.example.Office";
+  const part = { id: `${box}.calc`, windows: 1, answers: true, opening: undefined, of: box };
+  const whole = (more) => ({ id: box, windows: 1, answers: true, opening: undefined, ...more });
+  const joiner = appStatesJoiner();
+  const shown = (apps) => joiner.join({ apps, programs: [], focus: undefined }, undefined, 1000).states.map((s) => `${s.appId} ${s.windows}`);
+  assert.deepEqual(shown([whole({ ownWindows: 0 }), part]), [`${part.id} 1`]);
+  // Between the last window and the program's end.
+  assert.deepEqual(shown([whole({ windows: 0 })]), []);
+  // One that is asked for itself shows until its window comes, and one with a window of its own.
+  assert.deepEqual(shown([whole({ ownWindows: 0, opening: { since: 900, isLate: false } }), part]), [`${box} 0`, `${part.id} 1`]);
+  assert.deepEqual(shown([whole({ windows: 3, ownWindows: 2 }), part]), [`${box} 2`, `${part.id} 1`]);
+  // Its parts gone, and its own windows still there.
+  assert.deepEqual(shown([whole({ windows: 1 })]), [`${box} 1`]);
+  assert.deepEqual(shown([whole({ windows: 0 })]), [`${box} 0`]);
+});
+
+test("a mark on a package does not say that it is open for its entries' windows", () => {
+  const box = "org.example.Office";
+  const joiner = appStatesJoiner();
+  joiner.notStarted(box, 1000);
+  const apps = [{ id: box, windows: 2, ownWindows: 0, answers: true, opening: undefined }];
+  const state = joiner.join({ apps, programs: [], focus: undefined }, undefined, 1100).states[0];
+  assert.deepEqual([state.condition, state.windows], ["couldNotOpen", 0]);
+});

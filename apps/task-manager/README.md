@@ -13,9 +13,17 @@ without a count. A dash means the reading is unavailable. CPU usage of
 times.
 
 The window saves the search text, sort order and size in its own database.
-It never saves a selection or resource history. Quit and Force Quit are
-disabled in the live table until the desktop can check the selected
-launches again. Only the canvas lets you try them with sample data.
+It never saves a selection or resource history.
+
+Select the app to act on the group, or expand it and select one copy.
+Quit asks the app to close its windows, so it can offer to save changes.
+Force Quit asks for confirmation first. It stops the selected copies and
+their helpers, which can lose unsaved changes. When the desktop cannot
+match a helper to one copy, only the group is available.
+
+The selection tracks the original launches. A sandbox may outlive the
+unit that started it, so both actions use the live units of those launches.
+A new copy opened while the warning is visible must survive.
 
 ## Checks
 
@@ -29,3 +37,10 @@ Open two copies of the same app, expand their group, then close one and
 check the selection. Repeat with a second account signed in. Each window
 should list its own account’s apps only. Close and reopen Task Manager to
 check its search, sort order and size.
+
+Use disposable documents to test Quit. Cancel a save prompt and check
+that the document stays open, then quit that copy and check that the
+other stays open. Cancel a Force Quit warning, then repeat and confirm.
+Check that the selected copy's helpers exit with it. Repeat on the group
+and open a replacement while the warning is visible. Check that the new
+copy and the other account's apps keep running.

@@ -2,10 +2,10 @@
 id: T2369
 title: Desktop — Show and invoke the focused Files window’s commands in the menu bar
 status: in-progress
-owner: t741-commands
+owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T06:04Z
+updated: 2026-12-29T07:44Z
 parent: T1709
 preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus
 ---
@@ -54,3 +54,4 @@ Use two Files windows in different folders. New Window should open another visit
   - Two cases (where-its-row-was, window-went) have not been seen to fail by a fault of their own: other cases catch it first, and that is written beside them.
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T07:44Z assigned: kit-coordinator

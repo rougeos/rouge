@@ -5,7 +5,7 @@ status: in-progress
 owner: t2556-state-drawn
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:35Z
+updated: 2026-12-29T09:03Z
 ---
 
 ## Goal
@@ -46,3 +46,9 @@ What is not known: whether the typing or the moving wallpaper is the cause, and 
 - 2026-12-29T07:35Z The cause is seen on the test computer itself. The program drew the new state and asked whether its picture had been handed over; the answer was no, because an earlier picture was still under way, and it never asked again. The picture was on its way in the same moment.
   - Tried there: with the program asking again a moment later, every state counted as drawn and it did not stall any more.
   - So the repair is not in the renderer but in the one function that asks, which the app switcher and the list of words use too. They could miss a picture in the same way.
+- 2026-12-29T09:01Z Hosted starts of the locked screen in the new check: with the repair 2 of 2 drawn whole on arm64 and 2 of 2 on x86_64; without it 1 of 2 on arm64 (the one-after-the-other way never answered its first state) and 2 of 2 on x86_64.
+  - The new check (lock-drawn) is red even with the repair and is not fit to land as it is: its background does not move on a hosted machine, and on x86_64 the renderer never said no.
+- 2026-12-29T09:03Z The repair stays in the 70th build. The new check of it (lock-drawn) is out again: its background did not move on the machines that run our checks, so it did not test what it says.
+  - The repair: on both processors every state of the locked screen was drawn, 80 of 80; without it, one start of two on arm64 showed nothing.
+  - The package's own tests hold the rule from now on: two of them fail without the repair.
+  - Still to be seen on the test computer with the 26th image.

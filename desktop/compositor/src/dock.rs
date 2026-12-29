@@ -149,7 +149,8 @@ impl Comp {
             if self.dock_move.as_ref().is_some_and(|m| m.window == w) {
                 one["moving"] = true.into();
             }
-            if self.is_minimized(&w) {
+            // (A hidden one has its app's icon alone: minimize.rs.)
+            if self.is_minimized(&w) && !self.is_hidden(&w) {
                 one["minimized"] = true.into();
                 if let Some((w, h)) = self.window_pictures.size_of(win_id(&w)) {
                     one["picture"] = json!([w, h]);
@@ -207,6 +208,8 @@ impl Comp {
             return;
         }
         // (The dock's own menu is open still as a line of it is chosen, and goes with this.)
+        // (A press that leads to a hidden app brings back all that hiding took.)
+        self.unhide_app_of(&w);
         if is_moved {
             self.dock_move_begin(&w);
         } else {

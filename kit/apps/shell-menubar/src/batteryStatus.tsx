@@ -10,8 +10,8 @@ import { t } from "@rouge-kit/intl";
 import { useBattery } from "@rouge-kit/shell-db/battery";
 import { batteryTime } from "@rouge-kit/shell-controls/batteryTime";
 import { menuNote } from "@rouge-kit/shell-controls/menuNote";
+import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
 import { StatusItem } from "./statusItem.tsx";
-import { useBatterySettings } from "./useBatterySettings.ts";
 
 //
 // Props.
@@ -29,7 +29,7 @@ interface BatteryStatusProps {
 export const BatteryStatus: FC<BatteryStatusProps> = props => {
   const { isMenuInitiallyOpen } = props;
   const { battery } = useBattery();
-  const settings = useBatterySettings();
+  const settings = useSettingsRow("battery");
   const { stroke } = useContext(IconContext);
   if (battery === undefined) {
     return undefined;

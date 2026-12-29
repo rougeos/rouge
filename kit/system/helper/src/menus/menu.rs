@@ -20,7 +20,7 @@ const ITEMS: usize = 2000;
 pub const DEPTH: usize = 5;
 const TITLE: usize = 255;
 /// The longest reply that is looked at.
-const REPLY: usize = 1 << 20;
+pub const REPLY: usize = 1 << 20;
 /// The longest that the items may be as they are told: JSON writes a quote as two letters.
 const LINE: usize = 1 << 20;
 /// The keys of a shortcut, and the letters of a key's name.

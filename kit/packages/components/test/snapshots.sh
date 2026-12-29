@@ -19,7 +19,7 @@ cd "$kit"
 # hides no other (T2415). Each step has a time limit, and one that does not end within it ends the
 # script loudly instead of holding the machine: the checks take seconds, a full snapshot run a few
 # minutes. A step that ends with an error and prints no FAIL line (it broke, or an entry did not
-# render) gets one here.
+# render) gets one here, an entry's with its name.
 red=()
 limited() {
   local secs=$1 code=0 said
@@ -32,7 +32,8 @@ limited() {
   fi
   if [ "$code" != 0 ]; then
     red+=("$*")
-    grep -q '^FAIL ' "$said" || echo "FAIL snapshots.step: ended with $code and no FAIL line of its own: $*"
+    # (An entry that did not render is named.)
+    grep -q '^FAIL ' "$said" || sed -n 's/^\[snapshot\] FAIL /FAIL snapshots.entry: /p' "$said" | grep . || echo "FAIL snapshots.step: ended with $code and no FAIL line of its own: $*"
   fi
   rm -f "$said"
 }
@@ -76,6 +77,10 @@ for scale in 1 2; do
     # Buttons and the segmented control on a window's material, against their tokens (T185).
     limited 60 node packages/components/test/material-buttons.mjs "$out/prototypes/scale-$scale" "$scale"
     # The locked screen as its program draws it, against the approved design in the prototypes (T2218).
+    # The installer's pages: every control has its words and no sentence is cut off (T2445).
+    limited 300 node packages/canvas/node/cli.mjs snapshot apps/installer --out "$out/installer/scale-$scale" --scale "$scale"
+    limited 120 node packages/components/test/checks.mjs "$out/installer/scale-$scale"
+    limited 60 node apps/installer/test/pictures.mjs "$out/installer/scale-$scale" "$scale"
     limited 300 node packages/canvas/node/cli.mjs snapshot apps/lock --out "$out/lock/scale-$scale" --scale "$scale"
     limited 120 node packages/components/test/checks.mjs "$out/lock/scale-$scale"
     limited 120 node apps/lock/test/pictures.mjs "$out/lock/scale-$scale" "$out/prototypes/scale-$scale" "$scale"

@@ -10,7 +10,8 @@ import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, Zoom,
 import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
-import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
+import { answerQuitCopies } from "./quitCopies.ts";
+import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, sentPaths, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { endRun, noteWindows } from "./runs.ts";
 import { currentInput, handling, type Input } from "./mayConfirm.ts";
@@ -23,7 +24,7 @@ import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
 import { forgetRecoveryKeys, type RecoveryKey } from "./recoveryKey.ts";
-import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
+import { elementOf, surfaceOf, type Surface, hasShellSurfaces } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
@@ -217,6 +218,11 @@ export function presentedIn(windowId: string, { signal }: { readonly signal?: Ab
 
 const handedAnswers = new Map<number, (isHanded: boolean) => void>();
 
+/** A no of the renderer's is asked again after this pause, for this long from the first ask: less than
+ *  the second the compositor waits for the locked screen (docs/shell-surfaces.md). */
+const HANDED_AGAIN_MS = 30;
+const HANDED_WITHIN_MS = 400;
+
 /**
  * Whether every `<ShellSurface>` that is shown has given the display server its picture with what this
  * turn changed. Unlike `presentedIn` and `notifyOnNextCommit` it says nothing of the screen: the display
@@ -226,7 +232,11 @@ const handedAnswers = new Map<number, (isHanded: boolean) => void>();
  * Call it in the turn that makes the change, before or after it, or in an effect of what is to be drawn.
  * With nothing left to change it is answered as soon as that is known.
  *
- * `isHanded` is false when a surface went before it had, and in an app that has none.
+ * The renderer can say no of a surface that is there and draws, for one while it still waits for the
+ * display server's word to draw again. So a no is asked again here, with a pause, until the answer is
+ * yes or 400 ms have gone by since the first ask. `isHanded` is false when it is still no then: a
+ * surface that cannot be drawn, or one that went. An app with no surface, or one that is taken down,
+ * is told no at once.
  */
 export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
   const { mounted } = thread;
@@ -234,9 +244,17 @@ export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
   return new Promise((resolve) => {
     // As in `presentedIn`: the question goes in the batch of what this turn changed.
     reconciler.updateContainer(mounted.element, mounted.root, null, () => {
-      handedAnswers.set(++lastAsk, (isHanded) => resolve({ isHanded }));
-      ops.push(["hd", lastAsk]);
-      scheduleFlush();
+      const since = performance.now();
+      const isTakenDown = () => thread.mounted !== mounted || mounted.down !== "no" || !hasShellSurfaces();
+      const ask = () => {
+        handedAnswers.set(++lastAsk, (isHanded) => {
+          if (isHanded || isTakenDown() || performance.now() - since + HANDED_AGAIN_MS > HANDED_WITHIN_MS) return resolve({ isHanded });
+          setTimeout(() => (isTakenDown() ? resolve({ isHanded: false }) : ask()), HANDED_AGAIN_MS);
+        });
+        ops.push(["hd", lastAsk]);
+        scheduleFlush();
+      };
+      ask();
     });
   });
 }
@@ -266,6 +284,24 @@ export function instantly<T>(fn: () => T): T {
   } finally {
     instantDepth--;
   }
+}
+
+/**
+ * Runs `fn` for a picture that is to stand as it is then. What `fn` changed is there at once, as with
+ * `instantly`, and what earlier changes set moving is at its end too: what was on its way out is gone. In
+ * everything the program draws, also when `fn` changes nothing.
+ *
+ * Which of the two: `instantly` for a change that is seen and should not move; `atRest` only for one of the
+ * desktop's own surfaces as it is covered or put to rest. The display server asks that one for no more frames,
+ * so what is half way then stays half way, and is the first thing that is seen again.
+ */
+export function atRest<T>(fn: () => T): T {
+  const result = instantly(fn);
+  if (thread.mounted?.down === "no") {
+    ops.push(["rs"]);
+    scheduleFlush();
+  }
+  return result;
 }
 
 // The lanes that React renders together with those of a synchronous update (getHighestPriorityLanes):
@@ -831,7 +867,7 @@ const EV: [string, number][] = [
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
-  ["onSelectionChange", 262144], ["onLongPress", 524288],
+  ["onSelectionChange", 262144], ["onLongPress", 524288], ["onDrop", 1048576], ["onAltKey", 2097152],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -935,6 +971,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.
   if (p.draggable) w.draggable = { grab: p.draggable.grab, constraints: p.draggable.constraints, drives: p.draggable.drives };
+  if (p.offer) w.offer = p.offer;
+  if (p.takes) w.takes = p.takes;
   if (p.image) w.image = wireImage(p.image);
   if (type === "tlist") {
     if (p.template) w.template = p.template;
@@ -1298,9 +1336,10 @@ function inputOf(m: any): Input | undefined {
   if (m.t === "system-menu-closed") return { early: m.early, window: "a menu of the system's" };
   let top = nodes.get(m.id ?? m.root);
   while (top?.parent) top = top.parent;
-  if (top?.type !== "window") return { early: m.early, began: m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat } };
+  const began = m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat };
+  if (top?.type !== "window") return { early: m.early, began };
   const id = top.props.window?.id;
-  return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}` };
+  return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}`, began };
 }
 
 /** The app's handler for a numbered pointer input has run: the batch its commit goes out in, in
@@ -1344,6 +1383,7 @@ function handle(m: any, traced = false) {
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
+  if (m.t === "quitcopies") return answerQuitCopies(m.req, m.said, m.copy);
   if (m.t === "copied") return answerCopy(m.req, m.taken);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
@@ -1489,8 +1529,10 @@ function handle(m: any, traced = false) {
       case "load": p.onLoad?.({ width: m.width, height: m.height }); break;
       case "loadfailed": p.onLoadFailed?.({ kind: m.kind, detail: m.detail }); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
+      case "drop": p.onDrop?.({ files: m.files && sentPaths(m.files), text: m.text }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
+      case "altkey": p.onAltKey?.(!!m.held); break;
       case "track":
         p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled, isActivating: !!m.activating });
         answerInput(m);

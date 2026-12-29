@@ -3383,6 +3383,27 @@ impl Comp {
         ok
     }
 
+    /// Render again after `delay`, unless a commit with damage asks before (`render`): a timer
+    /// of its own, so that such a commit still queues a pass.
+    fn render_after_empty(&mut self, screen: ScreenId, delay: Duration) {
+        if self.screens[screen].empty_timer {
+            return;
+        }
+        self.screens[screen].empty_timer = self
+            .handle
+            .insert_source(Timer::from_duration(delay), move |_, _, state| {
+                if !state.screens.has(screen) {
+                    return TimeoutAction::Drop;
+                }
+                state.screens[screen].empty_timer = false;
+                if state.screens[screen].dirty {
+                    state.pass_due(screen);
+                }
+                TimeoutAction::Drop
+            })
+            .is_ok();
+    }
+
     pub fn render(&mut self, screen: ScreenId) {
         if self.screens[screen].is_dark {
             return;
@@ -3396,13 +3417,18 @@ impl Comp {
             return self.answer_asleep(screen);
         }
         // Passes that draw nothing (commits without damage) at most one a
-        // refresh interval.
+        // refresh interval. A pass that drew nothing has put nothing on the
+        // screen, though: the first commit with damage after it is drawn at
+        // once (T2515: a press draws nothing, and the app's answer comes
+        // a moment later). Not after one that drew nothing for damage.
         let frame = self.frame_duration(screen);
-        if let Some(t) = self.screens[screen].last_empty_pass
+        let s = &self.screens[screen];
+        if let Some(t) = s.last_empty_pass
             && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
+            && !(s.is_damaged && !s.was_empty_for_damage)
         {
             self.screens[screen].dirty = true;
-            self.render_after(screen, wait);
+            self.render_after_empty(screen, wait);
             return;
         }
         self.take_finished_for_pass();
@@ -3562,7 +3588,10 @@ impl Comp {
         } else if turn.answer {
             self.send_frame_callbacks(screen);
         }
-        let Some(at) = turn.wait_until else { return true };
+        let Some(at) = turn.wait_until else {
+            self.screens[screen].was_damaged = std::mem::take(&mut self.screens[screen].is_damaged);
+            return true;
+        };
         if !self.screens[screen].pace_timer {
             // Its own timer: one for a later time (`render_after`) does not stand in its way.
             self.screens[screen].pace_timer = self
@@ -3735,6 +3764,9 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown(screen);
         self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
+        if !drawn {
+            self.screens[screen].was_empty_for_damage = self.screens[screen].was_damaged;
+        }
         // The desktop's edge on its way (edge.rs), a dock that hides (hiding.rs), a row of
         // desktops (row.rs), what leaves and what enters (leaving.rs, entering.rs), the cover that
         // comes or goes (lock.rs): the next frame, at the next refresh (on the screen, once this

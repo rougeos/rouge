@@ -36,7 +36,8 @@ export const DiskQuestion: FC = () => {
   const isAsking = question !== undefined;
   useEffect(() => {
     let isStanding = true;
-    // False is also said of another surface of the program that went meanwhile: ask again.
+    // A no comes after surfacesHanded's own asking: a surface that cannot be drawn for longer, or one that
+    // went meanwhile. The effect is not run again, so it is asked for as long as it stands.
     const ask = () => void surfacesHanded().then(({ isHanded }) => {
       if (!isStanding) {
         return;

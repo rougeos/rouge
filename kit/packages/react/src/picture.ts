@@ -2,6 +2,7 @@
 // into pixels, with no window. The tree is rendered once with React, its operations go to the
 // core in one batch, and the backend renders it on a thread of its own.
 import type { ReactNode } from "react";
+import { countPicture } from "./picturesAsked.ts";
 import { batchOf } from "./reconciler.ts";
 import { loadHost } from "./platform.ts";
 
@@ -38,7 +39,11 @@ export class PictureError extends Error {
 const KINDS: readonly string[] = ["tooLarge", "needsGpu", "busy", "failed"];
 
 /** Renders `element` off screen. Pictures render one at a time, in the order they are asked. */
-export async function renderPicture(element: ReactNode, spec: PictureSpec): Promise<Picture> {
+export function renderPicture(element: ReactNode, spec: PictureSpec): Promise<Picture> {
+  return countPicture(draw(element, spec));
+}
+
+async function draw(element: ReactNode, spec: PictureSpec): Promise<Picture> {
   const host = loadHost();
   if (!host.renderPicture) throw new PictureError("failed", "this native module cannot render pictures");
   // Asked from an effect, React is still committing: the tree is rendered once it has finished

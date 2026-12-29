@@ -2,10 +2,10 @@
 id: T2301
 title: Desktop: the status icons of apps from the store in our menu bar
 status: in-progress
-owner: t2301-status-icons
+owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T06:04Z
+updated: 2026-12-29T07:44Z
 ---
 
 ## Goal
@@ -215,3 +215,4 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
   - It waits longer now and says how long. With the same stall it is green, 106 passed and none failed (gh-52438454669). kit/t2301-shown-first, 5 lines of that check alone.
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T07:44Z assigned: kit-coordinator

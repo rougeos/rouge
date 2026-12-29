@@ -9,6 +9,16 @@
 {"name":"administrator-needed-one","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{"people":["marie"],"more":0}}}
 {"name":"administrator-needed-several","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{"people":["marie","jo","sam"],"more":0}}}
 {"name":"administrator-needed-more-than-ten","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{"people":["marie","jo","sam","ada","ben","eve","kim","lea","max","noa"],"more":2}}}
+{"name":"asking","callers":["person"],"answer":{"parameters":{"state":"asking"},"continues":true}}
+{"name":"ready-after-asking","callers":["person"],"after":"asking","answer":{"parameters":{"state":"ready"}}}
+{"name":"administrator-needed-after-asking","callers":["person"],"after":"asking","answer":{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{"people":["marie"],"more":0}}}
+{"name":"declined-by-the-person","callers":["person"],"after":"asking","answer":{"error":"com.rougeos.Leave.Declined","parameters":{"how":"declined"}}}
+{"name":"declined-locked","callers":["person"],"after":"asking","answer":{"error":"com.rougeos.Leave.Declined","parameters":{"how":"locked"}}}
+{"name":"declined-sleep","callers":["person"],"after":"asking","answer":{"error":"com.rougeos.Leave.Declined","parameters":{"how":"sleep"}}}
+{"name":"declined-behind","callers":["person"],"after":"asking","answer":{"error":"com.rougeos.Leave.Declined","parameters":{"how":"behind"}}}
+{"name":"declined-time","callers":["person"],"after":"asking","answer":{"error":"com.rougeos.Leave.Declined","parameters":{"how":"time"}}}
+{"name":"declined-failed","callers":["person"],"after":"asking","answer":{"error":"com.rougeos.Leave.Declined","parameters":{"how":"failed"}}}
+{"name":"failed-busy","callers":["person"],"after":"asking","answer":{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"busy"}}}
 {"name":"held","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"fwupd","why":"Writing the firmware"}]}}}
 {"name":"held-by-several","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"fwupd","why":"Writing the firmware"},{"who":"","why":""}]}}}
 {"name":"not-allowed","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.NotAllowed","parameters":{}}}

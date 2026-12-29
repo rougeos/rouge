@@ -18,6 +18,7 @@ use crate::memory_guard;
 use crate::mounts;
 use crate::pair::{self, Pair};
 use crate::procs;
+use crate::question;
 use crate::signin;
 use crate::slow;
 use crate::answer;
@@ -116,7 +117,8 @@ fn ctx() -> Ctx<'static> {
 /// `Ctx::ended`: the wrong tries were at a password that is gone.
 fn ended(name: &str, what: Ended) {
     tries::forget(name);
-    if let Ended::Gone(uid) = what {
+    if let Ended::Gone(uid, id) = what {
+        question::forget(&id);
         // Not of the account's existence: a name made again starts without it.
         if let Err(e) = svc().area.remove_note(name) {
             rouge_peer::log!("{name}: the note: {e}");
@@ -146,7 +148,7 @@ struct Requests {
 static REQUESTS: Requests = Requests { open: Mutex::new((0, BTreeSet::new())), over: Condvar::new() };
 
 /// One of them, until it is dropped.
-pub(crate) struct UnderWay<'a>(&'a Requests, u64);
+pub(crate) struct UnderWay<'a>(&'a Requests, pub(crate) u64);
 
 impl Requests {
     fn begin(&self) -> UnderWay<'_> {
@@ -259,9 +261,9 @@ static PEOPLE: Mutex<Option<people::Files>> = Mutex::new(None);
 
 /// Written from what is read under its lock, so that an older reading never
 /// replaces a newer one.
-fn tell_people() {
+pub(crate) fn tell_people() {
     if let Some(files) = PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        files.write(&people::look(&svc().area, &svc().key, state));
+        files.write(&people::look(&svc().area, &svc().key, state, question::can_be_put));
     }
 }
 
@@ -940,6 +942,18 @@ pub(crate) fn is_administrator(uid: u32, name: &str) -> Res<bool> {
     ask::is_administrator(&svc().area, uid, name)
 }
 
+/// Every account, for the desktop's question.
+pub(crate) fn accounts_to_be() -> Res<Vec<Record>> {
+    ask::accounts_to_be(&svc().area, |e| rouge_peer::log!("{e}"))
+}
+
+/// The password of the administrator `by`, typed into the desktop's question: the
+/// lock's check, and a look at their right before it and after it.
+pub(crate) fn check_administrator(by: (u32, &str), caller: &UnixStream, secret: &[u8]) -> Answer {
+    serving(caller);
+    check_password(by.1, caller, secret, Instant::now() + CHECK_WAIT, || still_administrator(by), |_, _| still_administrator(by))
+}
+
 /// A change that a person's program asks for, of the account `name`: their own, or
 /// another that an administrator asks about. By `make` under the account's lock,
 /// which calls what it is given before it first writes anything.
@@ -1399,6 +1413,21 @@ pub(crate) fn set_app_data_changes(caller: &UnixStream, by: (u32, &str), target:
     }
 }
 
+/// The same for `by`'s own, on, who is no administrator: the one who says yes at the
+/// desktop's question switches it. Nothing is asked for an old press, or for what is
+/// so already. With what a stop of the service waits for, until the call is answered.
+pub(crate) fn show_own_app_data(caller: &UnixStream, by: (u32, &str), target: &ask::Target) -> (ask::Said, UnderWay<'static>) {
+    let looked = ask::may_be_asked_for(&svc().area, by, target).map_err(|e| ask::not_begun("set-app-data-changes", by.1, &e));
+    let asked = looked.and_then(|own| match own.app_data_changes {
+        true => Err(ask::Said::Done(own.generation)),
+        false => question::for_app_data(by.0, caller).map_err(ask::Said::Refused),
+    });
+    match asked {
+        Ok(((uid, name), answering)) => (set_app_data_changes(caller, (uid, &name), target, true), answering),
+        Err(said) => (said, under_way()),
+    }
+}
+
 /// Dev mode of the caller's own account, an administrator's: `on` with their
 /// password, else off. Off takes the account's lock alone, and nothing that was
 /// forgotten or changed meanwhile keeps anybody from it.
@@ -1475,7 +1504,7 @@ pub(crate) fn screen_signin(caller: Option<&UnixStream>, name: &str, pw: signin:
     let is_wrong = matches!(kind, Answer::Wrong(_));
     let mut said = signin::answered(r, kind);
     if let Some(set) = is_wrong.then(|| password_set(&svc().area, name)).flatten() {
-        said["password_set"] = set;
+        said[check::PASSWORD_SET] = set;
     }
     said
 }
@@ -2121,6 +2150,11 @@ fn wipe_locked(name: &str, asked: bool) -> R {
     Ok(json!({"erased_keyslots": erased, "shrink": shrink, "seconds": t0.elapsed().as_secs_f64()}))
 }
 
+/// Whether there is an account of this name.
+pub fn is_account(name: &str) -> bool {
+    record(name).is_ok()
+}
+
 /// The account's folder, in one word, for `status` and `list`: "inactive"
 /// (closed, its key gone), "opening", "active", "closing" (on its way out: a
 /// sign-out from its first step to its last, or a close that was cut short) or
@@ -2683,12 +2717,15 @@ pub fn run() {
         // An unlock with the recovery key is written down before it is one.
         let right = |_, _| if tries::is_recovery_key(secret) { key_used(name) } else { Ok(()) };
         check_password(name, caller, secret, Instant::now() + CHECK_WAIT, || Ok(()), right)
-    }) {
+    }, |name| password_set(&svc().area, name)) {
         // Sign-in and the rest go on without it.
         rouge_peer::log!("password check: {e}");
     }
     if let Err(e) = ask::start() {
         rouge_peer::log!("accounts-ask: {e}");
+    }
+    if let Err(e) = question::start() {
+        rouge_peer::log!("question: {e}");
     }
     if let Err(e) = greet::start() {
         rouge_peer::log!("greet: {e}");
@@ -2710,8 +2747,13 @@ pub fn run() {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// Whether a stop of the service would wait for this one.
+    pub(crate) fn is_waited_for(number: u64) -> bool {
+        REQUESTS.open.lock().unwrap().1.contains(&number)
+    }
 
     // Task T1988: the log's reader goes away in the middle of a change, and the
     // change is finished. The service itself, built as the image builds it (a

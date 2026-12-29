@@ -1,11 +1,11 @@
 ---
 id: T2551
 title: Plates: one in the middle of the screen can stand on half a point and lose its tint
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:02Z
+updated: 2026-12-29T09:52Z
 parent: T2540
 ---
 
@@ -19,7 +19,7 @@ Found while the card was made movable (T2540). The repair is at the cause: eithe
 
 ## Done when
 
-- [ ] The first-start question has the wallpaper's tint on every screen size, seen by a check that is red today
+- [x] The first-start question has the wallpaper's tint on every screen size, seen by a check that is red today
 - [x] Any other plate of the desktop that is put in the middle is looked at for the same
 
 ## Log
@@ -39,3 +39,9 @@ Found while the card was made movable (T2540). The repair is at the cause: eithe
   - The check is red without the repair at three sizes of screen, and green with it on both processors.
   - The switcher's row was centered the same way and is mended too.
   - Left: the plate's border and shadow can lie up to half a point beside its background.
+- 2026-12-29T09:52Z checked: The first-start question has the wallpaper's tint on every screen size, seen by a check that is red today
+- 2026-12-29T09:52Z done
+
+## Result
+
+On main with the 70th build (321a7949e8). The first question has the wallpaper's tint on every screen size; the check is red without the repair.

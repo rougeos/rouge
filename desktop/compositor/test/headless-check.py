@@ -9977,7 +9977,9 @@ def server_frames(renderer, target, work):
         check(all(close(got[k], want[k], 3) for k in want), f"{name}: the bar is our own windows' material over the blur of the desktop, with the painter's three "
               f"buttons on the left and its title, minimize drawn disabled (its inactive piece) on the active window: {got}, want {want} (bar; D202 3, T828)")
         x2, y2 = w2["x"], w2["y"]
-        check(close(at(rows, scale, x2 + 150, y2 - 10), BACK), f"{name}: no bar above the client-side window (frame)")
+        # (What is there is its shadow, the styled painter's: it draws its own frame (T2535).)
+        above = at(rows, scale, x2 + 150, y2 - 10)
+        check(not close(above, GROUND, 3) and not close(above, TITLE, 3), f"{name}: no bar above the client-side window: {above} (frame)")
 
         # The shadow goes around the whole frame (bar and content), and the
         # frame is rounded: the bar's top corners, the content's bottom ones.
@@ -24887,8 +24889,8 @@ def launcher_edges(renderer, target, work):
     - whether it is open is in the feed's state line, and how often it was;
     - a key given up is none: the next is a new one;
     - kept, the feedback it asks for is `discarded`, a popup of its is
-      dismissed at once, and it is not told that it left the output as it is
-      drawn at another size; as it closes, a popup with no grab goes too;
+      dismissed at once, and it is told nothing of the output as it is drawn
+      at another size; as it closes, a popup with no grab goes too;
     - asked for no size, it has the output's, kept and open;
     - its picture taken away is answered with nothing, and it can come back;
     - a panel of a process that ended is let go, and nothing that a connection
@@ -25037,7 +25039,7 @@ def launcher_edges(renderer, target, work):
         check(r[1:] == (seen, not_seen + 1), f"{renderer}: kept, the feedback it asks for is discarded: {(seen, not_seen)}, then {r[1:]} (T972)")
         r = desk(f"popup-ask {PANEL}")
         check(r == "done 1 configured false", f"{renderer}: kept, a popup of its is dismissed at once: {r} (T972)")
-        was = desk("output-told")  # (it is on it, or there is nothing to be told)
+        was = desk("output-told")  # (it came on it and left it: steps/kept_panels.py)
         for size in ("260 150", "240 140"):
             desk(f"layer-draw {PANEL} {size} 22cc22")
         r = desk("output-told")
