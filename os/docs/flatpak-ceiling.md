@@ -565,9 +565,9 @@ declares that it talks to polkit:
 - **A running app keeps what it started with.** The proxy's rules are made at
   the start and cannot be changed. A no or a yes in Settings counts from the
   app's next start, as for `files`.
-- **No ceiling of a shipped image has the line yet.** The first dialog must
-  know the word first: one that does not leaves it out of its answer, and
-  that is kept as a no.
+- **The TEST image's ceiling has the line**, with the desktop whose first
+  dialog knows the word: a dialog that does not leaves it out of its answer,
+  and that is kept as a no.
 
 **Without an `ask` line** Flatpak asks neither service, and an app starts as
 if the patch were not there. A grant file with an `ask` line is refused, like
