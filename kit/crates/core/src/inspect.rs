@@ -11,6 +11,8 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::style::Color;
+
 /// One node of the accessibility tree as an assistive technology or an agent sees it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct InspectNode {
@@ -138,6 +140,12 @@ pub trait Inspector: Send + Sync {
     /// accessibility setting, which a test cannot change.
     fn reduced_motion(&self, _on: Option<bool>) -> Result<(), String> {
         Err("this backend cannot override reduced motion".into())
+    }
+    /// Tests only: `set` stands in for the desktop's word on the accent (`Some(None)` follows the
+    /// desktop again). Answers the accent in light as it is, and as it was in the program's first
+    /// frame.
+    fn accent(&self, _set: Option<Option<Color>>) -> Result<[Color; 2], String> {
+        Err("this backend follows no accent".into())
     }
     /// What is drawn now for each of these ids, all from the same frame, in order; `None` for
     /// an id with nothing drawn. Tests sample motion with it (docs/backend.md).
@@ -298,6 +306,15 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 };
                 ins.reduced_motion(on)?;
                 Ok(json!(true))
+            }
+            "accent" => {
+                let set = match v.get("color") {
+                    None => None,
+                    Some(Value::Null) => Some(None),
+                    Some(c) => Some(Some(c.as_str().and_then(Color::parse_hex).ok_or("accent: color is #rrggbb or null")?)),
+                };
+                let [now, first] = ins.accent(set)?.map(|c| format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b));
+                Ok(json!({ "now": now, "first": first }))
             }
             "idle" => {
                 ins.wait_idle(v.get("timeout").and_then(Value::as_f64).unwrap_or(5.0), surface)?;

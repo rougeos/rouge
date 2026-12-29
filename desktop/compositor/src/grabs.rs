@@ -90,6 +90,50 @@ macro_rules! pass_through {
     };
 }
 
+pub struct QuestionGrab {
+    pub start_data: GrabStartData<Comp>,
+    /// Which question's card: another, or none that may be shown, is not moved.
+    pub number: String,
+    /// How far it had been moved already.
+    pub from: Point<i32, Logical>,
+}
+
+impl PointerGrab<Comp> for QuestionGrab {
+    fn motion(
+        &mut self,
+        data: &mut Comp,
+        handle: &mut PointerInnerHandle<'_, Comp>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
+        event: &MotionEvent,
+    ) {
+        handle.motion(data, None, event);
+        data.grab_cursor = Some("default");
+        if !data.question_moves(&self.number) {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+            return;
+        }
+        data.question_place(self.from + (event.location - self.start_data.location).to_i32_round());
+    }
+
+    fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
+        handle.button(data, event);
+        if !handle.current_pressed().contains(&self.start_data.button) {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+        }
+    }
+
+    pass_through!();
+
+    fn start_data(&self) -> &GrabStartData<Comp> {
+        &self.start_data
+    }
+
+    fn unset(&mut self, data: &mut Comp) {
+        data.grab_cursor = None;
+        data.pointer_recheck = true;
+    }
+}
+
 pub struct MoveGrab {
     pub start_data: GrabStartData<Comp>,
     pub window: Window,
@@ -372,6 +416,35 @@ impl ResizeGrab {
         crate::mode::configure(tl, true);
         ResizeGrab { start_data, window, edges, initial, last_size: initial.size, align }
     }
+
+    /// The window's frame, its bar of `bar` points included, at a size: the edges that do not move are
+    /// where they were.
+    fn frame_at(&self, size: Size<i32, Logical>, bar: i32) -> Rectangle<i32, Logical> {
+        let i = self.initial;
+        let x = if self.edges & LEFT != 0 { i.loc.x.saturating_add(i.size.w).saturating_sub(size.w) } else { i.loc.x };
+        let y = if self.edges & TOP != 0 { i.loc.y.saturating_add(i.size.h).saturating_sub(size.h) } else { i.loc.y };
+        Rectangle::new((x, y.saturating_sub(bar)).into(), (size.w, size.h.saturating_add(bar)).into())
+    }
+}
+
+/// A frame that is resized by `edges`, on the screen `out` with the usable area `room`: the edges that move
+/// stop where a move would stop the window (`Comp::mode_reach`), so that its top can always be pressed
+/// (T122). The others stay.
+fn in_reach(edges: u32, frame: Rectangle<i32, Logical>, out: Rectangle<i32, Logical>, room: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    let ends = |at: i32, long: i32| (i64::from(at), i64::from(at) + i64::from(long));
+    let ((mut x0, mut x1), (mut y0, y1)) = (ends(frame.loc.x, frame.size.w), ends(frame.loc.y, frame.size.h));
+    let ((left, right), (top, bottom)) = (ends(out.loc.x, out.size.w), ends(room.loc.y, room.size.h));
+    if edges & LEFT != 0 {
+        x0 = x0.min(right - crate::mode::MOVE_REACH);
+    }
+    if edges & RIGHT != 0 {
+        x1 = x1.max(left + crate::mode::MOVE_REACH);
+    }
+    if edges & TOP != 0 {
+        y0 = y0.clamp(top, (bottom - crate::mode::MOVE_REACH).max(top));
+    }
+    let whole = |v: i64| v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    Rectangle::new((whole(x0), whole(y0)).into(), (whole(x1 - x0).max(0), whole(y1 - y0).max(0)).into())
 }
 
 impl PointerGrab<Comp> for ResizeGrab {
@@ -455,8 +528,13 @@ impl PointerGrab<Comp> for ResizeGrab {
             (c.min_size, c.max_size)
         });
         let (min, max) = crate::app_scale::limits(min, max, crate::app_scale::of(tl.wl_surface()));
-        let clamp = |v: i32, lo: i32, hi: i32| v.max(lo.max(1)).min(if hi == 0 { i32::MAX } else { hi });
-        self.last_size = (clamp(w, min.w, max.w), clamp(h, min.h, max.h)).into();
+        // (Never so small that nothing of it is left to press.)
+        let clamp = |v: i32, lo: i32, hi: i32| v.max(lo.max(crate::mode::MOVE_REACH as i32)).min(if hi == 0 { i32::MAX } else { hi });
+        let bar = Comp::bar_of(&self.window);
+        let mut frame = self.frame_at((clamp(w, min.w, max.w), clamp(h, min.h, max.h)).into(), bar);
+        let screen = data.screen_of(frame);
+        frame = in_reach(self.edges, frame, data.output_rect(screen), data.place_area(screen));
+        self.last_size = (clamp(frame.size.w, min.w, max.w), clamp(frame.size.h.saturating_sub(bar), min.h, max.h)).into();
         let own = crate::app_scale::ask_resized(&self.window, tl, self.last_size);
         tl.with_pending_state(|s| {
             s.states.set(xdg_toplevel::State::Resizing);
@@ -509,7 +587,8 @@ impl PointerGrab<Comp> for ResizeGrab {
 }
 
 /// On each commit of a toplevel being resized by its top or left edge, keep
-/// the opposite edge where it was.
+/// the opposite edge where it was. Once no resize is under way, whatever size
+/// it took, its top can still be pressed (`Comp::reach_again`).
 pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
     let Some(window) = state.windows().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface)).cloned()
     else {
@@ -525,7 +604,7 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
     let size = crate::shape::geometry(&window).size;
     let current = with_resize_state(surface, |s| *s);
     let (edges, initial) = match current {
-        ResizeState::Idle => return,
+        ResizeState::Idle => return state.reach_again(&window),
         ResizeState::Resizing { edges, initial } => (edges, initial),
         ResizeState::LastCommit { edges, initial, mut until } => {
             // Done once the last configure's state is committed.
@@ -546,6 +625,7 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
     if moved {
         state.space.relocate_element(&window, loc);
     }
+    state.reach_again(&window);
 }
 
 /// Test only (`test_keys_held`): a hold of the keyboard that is no menu's. The
@@ -575,4 +655,30 @@ impl KeyboardGrab<Comp> for HeldKeys {
         &self.0
     }
     fn unset(&mut self, _data: &mut Comp) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_resized_edge_stops_where_the_top_can_be_pressed() {
+        let rect = |x: i32, y: i32, w: i32, h: i32| Rectangle::<i32, Logical>::new((x, y).into(), (w, h).into());
+        // A screen to the right of another, with a bar and a dock.
+        let (out, room) = (rect(1000, 0, 800, 600), rect(1000, 28, 800, 500));
+        let at = |edges: u32, f| in_reach(edges, f, out, room);
+        // In reach: as it is.
+        assert_eq!(at(TOP | LEFT, rect(1100, 100, 300, 200)), rect(1100, 100, 300, 200));
+        // The top, pulled under the bar and pushed behind the dock: the bottom stays.
+        assert_eq!(at(TOP, rect(1100, -20, 300, 320)), rect(1100, 28, 300, 272));
+        assert_eq!(at(TOP, rect(1100, 510, 300, 190)), rect(1100, 488, 300, 212));
+        // The left edge, pushed to the right side: the right edge stays. And the other way round.
+        assert_eq!(at(LEFT, rect(1790, 100, 200, 200)), rect(1760, 100, 230, 200));
+        assert_eq!(at(RIGHT, rect(800, 100, 210, 200)), rect(800, 100, 240, 200));
+        // Edges that do not move are not touched.
+        assert_eq!(at(BOTTOM, rect(800, 510, 210, 200)), rect(800, 510, 210, 200));
+        // The furthest there is.
+        assert_eq!(at(TOP | LEFT, rect(i32::MAX, i32::MAX, i32::MAX, i32::MAX)).loc, Point::from((1760, 488)));
+        assert_eq!(at(TOP, rect(1100, i32::MIN, 300, i32::MAX)).loc.y, 28);
+    }
 }

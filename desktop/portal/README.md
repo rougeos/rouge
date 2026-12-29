@@ -31,6 +31,8 @@ The bus name is `org.freedesktop.impl.portal.desktop.rouge` on the session bus, 
 
 The fixed values are not decoration. Once the portal answers a single value, GTK 4 takes all of its settings from the portal, and has values of its own for what is missing. With the four appearance keys alone, a GTK 4 window's text grew from 10 to 11 pt and its minimize and maximize buttons went (seen, GTK 4.22.5).
 
+**KDE's names** (T2534): `org.kde.kdeglobals.` `General`, `WM`, `Icons` and seven `Colors:` groups, 93 values that Qt's and KDE's apps ask for, the same as in our `kdeglobals` ([gtk-style.md](docs/gtk-style.md#qts-and-kdes-apps)).
+
 ## Where the setting lives
 
 The key for shortcuts is in `keyboard.json`, beside the file below, `{"shortcutKey": "command"}` or
@@ -40,11 +42,12 @@ same rules as the appearance's file.
 `~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [kit/system](../../kit/system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it. The compositor reads `colorScheme` in it by the same rules, for the title bar of an app that it does not know to be light or dark yet (T1534); our own apps and the shell ask the portal like any other app.
 
 ```json
-{ "colorScheme": "dark", "accentColor": "#f0b100", "contrast": "high", "isMotionReduced": true }
+{ "colorScheme": "dark", "accentColor": "#f0b100", "contrast": "high", "isMotionReduced": true, "isColoringOtherApps": true }
 ```
 
 - `colorScheme`: `"dark"` or `"light"`. `accentColor`: `#rrggbb`. `contrast`: `"high"` or `"normal"`. `isMotionReduced`: `true` or `false`.
-- An absent key, or `null`, is the default: no preference, our light accent `#f0b100`, normal contrast, motion on.
+- `isColoringOtherApps`: `true` gives our colors to the apps built on libadwaita (T482, D223). No app is told: `rouge-gtk-style` reads it ([gtk-style.md](docs/gtk-style.md#our-colors)).
+- An absent key, or `null`, is the default: no preference, our light accent `#f0b100`, normal contrast, motion on, other apps in their own colors.
 - A key this version does not know is passed over, so that an older image still reads the file after a rollback. For the same reason a key never changes its meaning: a new meaning is a new key.
 
 What happens when the file is not as it should be:
@@ -70,7 +73,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `main.rs`: starts the rest, takes the name, and ends when the bus does.
 - `appearance.rs`: the file's text to values, and the values to the portal's keys. No input or output.
 - `store.rs`: reads and watches the file, on a thread of its own. At rest nothing wakes.
-- `lib.rs`: what `rouge-portal-notices` shares. `bus.rs` is the connection to the bus, which reads past what is too long before it is kept. `app.rs` is the form of an app's id.
+- `lib.rs`: what `rouge-portal-notices` shares. The connection to the bus, which reads past what is too long before it is kept, is `os/bus`. `app.rs` is the form of an app's id.
 - `ways.rs`: hands to each module what concerns it, in the bus's order.
 - `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. Where an id has an entry in several folders, the image's counts first, then an installed app's, then one of the person's own folder (T2164). The last two run on threads of their own, for a disk may never answer.
 - `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
@@ -83,7 +86,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 
 **It says that it is alive** (`alive.rs`), twice in the 30 seconds that the unit allows, from the one thread that answers. When it stands still, the service manager ends it and starts it again.
 
-**A third program**, `rouge-gtk-style` (`src/bin/`), shares the crate and nothing else: it raises the text of GTK apps at the session's start and ends ([docs/gtk-style.md](docs/gtk-style.md)).
+**A third program**, `rouge-gtk-style` (`src/bin/`), shares with it the reading of how the system looks and nothing else: it raises the text of GTK apps at the session's start, writes KDE's file of ours, and ends ([docs/gtk-style.md](docs/gtk-style.md)).
 
 **A new interface** is a module with its own state and its own task, served beside the others in `main.rs`:
 
@@ -119,6 +122,7 @@ An app of another maker that opens a file through the desktop has that file itse
 Between a press on "Open with" and the app's having the file, nothing may use the drive. So Kit, before it hands a file over, asks for a hold on the socket `$XDG_RUNTIME_DIR/rouge-portal/hold`, and our file dialog holds before it answers.
 
 - **Who may ask:** the person's own programs outside a sandbox (`rouge-peer`). An app in a sandbox cannot reach the socket.
+- **How many at once:** four of one process, 16 in all. One more is not answered, and its files go as they would without a hold.
 - **The words:** one line `{"app":"ID","uris":[…]}`, answered `{"paths":[…]}` with `held`, `closed` (on a volume that is not open any more) or `other` for each; without `app`, nothing is held and only what is closed is told. Then `{"handed":["UNIT",…]}`: the files went out, to an app that these units start; or `{"left":true}`: nothing did. A connection that ends without a word counts as `handed`, with no unit.
 - **How long:** while the caller is connected, ten minutes at most. Then while a unit that was asked to start the app has processes, and 60 s more. An app that is seen running has a hold of its own, by the rule above, beside this one. An app outside Flatpak is never seen: its hold ends with those limits. Only a unit named for the app counts.
 - **`held` is proof:** a handle on a volume that is mounted there.
@@ -142,7 +146,7 @@ Who can reach it: every program of the person, directly; every sandboxed app, th
 
 - **What it can do that its caller cannot:** nothing. It runs as the person, answers everyone the same and holds nothing private: how the desktop looks. It checks no caller because no answer depends on one.
 - **What a caller controls:** the list of namespaces of `ReadAll`, which the front end passes on uncut, and the two names of `Read`. The list is refused past 64 names or 255 bytes a name, and nothing of it is kept.
-- **A flood:** a message is measured by its first bytes. Past 511 KB, its header counted, it is read past and not kept, and its sender gets an error. (The bus library alone would hold up to 128 MB for one, and did: 259 MB at most in a flood of the largest.)
+- **A flood:** a message is measured by its first bytes. Past 511 KB, its header counted (8 MB for the answer to a question of the program's own, such as every document that the document portal has), it is read past and not kept, and its sender gets an error. (The bus library alone would hold up to 128 MB for one, and did: 259 MB at most in a flood of the largest.)
   - Now it holds 11 MB at most in a flood of messages just under that length, and less with longer ones. The longest answer of the file dialogs, 1,000 files with 11 MB of addresses, takes it to 32 MB for a moment. Other callers were answered within 1 ms in the median, and after some 0.2 s at the longest (hosted machines, both architectures).
   - Should it ever pass the unit's limit, the kernel ends it. The calls under way get an error, and the next call starts it again, however often that happens.
   - A program of the person's that never stops can keep the others waiting. It could as well end this program itself.
@@ -183,4 +187,4 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 
 ## Crates
 
-`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. `rouge-peer` (MIT) is ours (`os/peer`), by its path; it needs only `libc`, which was there already. The interface is written from its public description; no code of another backend is in it.
+`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. `rouge-peer` (MIT, `os/peer`) and `rouge-bus` (MIT, `os/bus`) are ours, by their paths; they need nothing that was not there already. The interface is written from its public description; no code of another backend is in it.

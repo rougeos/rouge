@@ -126,6 +126,19 @@ if (process.argv[2] === "area") {
   }).now ?? null);
   // Before any line: nothing is known of the compositor, so nothing is said to it.
   askToStayAwake(3600);
+} else if (process.argv[2] === "game") {
+  globalThis.__kitShellFeed = 3;
+  const { sayOfGameMode, watchGameMode } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchGameMode((game) => {
+    say(game ?? null);
+    if (game?.isOn) {
+      sayOfGameMode("stop", game.id);
+      sayOfGameMode("allow", game.id);
+    }
+  }).now ?? null);
+  // Before any line: nothing is said.
+  sayOfGameMode("stop", "org.example.Chess");
 } else if (process.argv[2] === "launcher") {
   globalThis.__kitShellFeed = 3;
   const { openLauncher, watchCapsLock } = await import("../src/index.ts");
@@ -156,6 +169,21 @@ if (process.argv[2] === "area") {
       askApps();
       askApps("com.example.Notes");
       endProgram(told.programs[0].program);
+    }
+  });
+} else if (process.argv[2] === "quit") {
+  globalThis.__kitShellFeed = 3;
+  const { quitApps, watchApps, watchQuit } = await import("../src/index.ts");
+  watchQuit((said) => process.stdout.write(`SAW ${JSON.stringify(said)}\n`));
+  let isAsked = false;
+  watchApps(() => {
+    if (!isAsked) {
+      isAsked = true;
+      const sent = (ids) => process.stdout.write(`SAW ${JSON.stringify(quitApps("disk", ids))}\n`);
+      sent(Array.from({ length: 40 }, (_, i) => `org.example.App${100 + i}`));
+      sent(["a".repeat(255), "b".repeat(255)]);
+      sent(Array.from({ length: 70 }, () => "a"));
+      quitApps("dock", []);
     }
   });
 } else if (process.argv[2] === "windows") {
@@ -335,6 +363,15 @@ if (process.argv[2] === "area") {
     assert.equal(back, '{"awake":"stop","id":"org.example.Film"}\n{"awake":"allow","id":"org.example.Film"}\n{"awake":"hold","seconds":3600}\n{"awake":"hold","seconds":0}\n');
   });
 
+  test("the game with game mode is told as the compositor says it, and it is turned off and on by its app's id (T1961)", async () => {
+    const chess = (on, stopped) => ({ focus: null, awake: [], game: { id: "org.example.Chess", on, stopped } });
+    const lines = [{ feed: 1 }, { focus: null, awake: [] }, chess(true, false), { ...chess(true, false), capsLock: true }, chess(false, true), { focus: null, awake: [] }].map((l) => `${JSON.stringify(l)}\n`);
+    const { saw, back } = await seen(lines, "game");
+    const id = "org.example.Chess";
+    assert.deepEqual(saw, [["at first", null], [{ id, isOn: true, isStopped: false }], [{ id, isOn: false, isStopped: true }], [null]]);
+    assert.equal(back, `{"game":"stop","id":"${id}"}\n{"game":"allow","id":"${id}"}\n`);
+  });
+
   test("the screen is ordered locked only while the compositor says it can be (T2200)", async () => {
     const lines = [{ feed: 1 }, { focus: null }, { focus: null, canLock: true }, { focus: null, canLock: false }].map((l) => `${JSON.stringify(l)}\n`);
     const { saw, back } = await seen(lines, "lock");
@@ -396,6 +433,19 @@ if (process.argv[2] === "area") {
     assert.equal(back, '{"apps":"ask"}\n{"apps":"ask","id":"com.example.Notes"}\n{"apps":"end","program":7}\n');
   });
 
+  test("an order to quit more apps than one line holds is cut, and says which are in it (T111)", async () => {
+    const lines = [{ feed: 1 }, { focus: null, apps: [], programs: [] }, { quit: "refused", by: "disk" }, { quit: "kept", by: "disk", id: "org.example.Draw" }];
+    const { saw, back } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "quit");
+    const [order, long, short, takenBack] = back.trimEnd().split("\n");
+    assert.equal(JSON.parse(long).ids.length, 1, "one id of 255 characters fits, the second is left out");
+    assert.equal(JSON.parse(short).ids.length, 64);
+    assert.deepEqual(saw.slice(3), [{ word: "refused", by: "disk" }, { word: "kept", by: "disk", appId: "org.example.Draw" }]);
+    assert.ok(Buffer.byteLength(order) <= 512 && Buffer.byteLength(order) > 512 - 24, `${Buffer.byteLength(order)} bytes`);
+    assert.deepEqual(JSON.parse(order).ids, saw[0]);
+    assert.equal(saw[0][0], "org.example.App100");
+    assert.equal(takenBack, '{"apps":"quit","by":"dock","ids":[]}');
+  });
+
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {
     const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true, picture: [48, 30] };
     const loose = { window: 9, program: 3, title: "Another private title", front: true, fullscreen: true, moving: true, picture: [0, "30"] };
@@ -418,11 +468,12 @@ if (process.argv[2] === "area") {
     assert.doesNotMatch(logged, /private/);
   });
 
-  test("64 windows of 64 programs, with the longest titles, are one line that is read (T2390)", async () => {
+  test("64 windows of 64 programs and 128 apps, with the longest titles and names, are one line that is read (T2390, T109)", async () => {
     const each = (of) => Array.from({ length: 64 }, (_, i) => of(i));
     const windows = each((i) => ({ window: i, program: i, title: "\u{1d54f}".repeat(128) }));
     const programs = each((i) => ({ program: i, app_id: "a".repeat(255), title: "\u{1d54f}".repeat(512), windows: 1, answers: true }));
-    const { saw } = await seen([`{"feed":1}\n${JSON.stringify({ focus: null, apps: [], programs, windows })}\n`], "windows");
+    const apps = Array.from({ length: 128 }, (_, i) => ({ id: `${"a".repeat(251)}.${100 + i}`, windows: 1, answers: true }));
+    const { saw } = await seen([`{"feed":1}\n${JSON.stringify({ focus: null, apps, programs, windows })}\n`], "windows");
     assert.equal(saw[0]?.length, 64);
   });
 

@@ -6,7 +6,8 @@ import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AdministratorQuestion } from "./administratorQuestion.tsx";
-import type { AdministratorQuestion as Question, NamedPerson } from "./lockLine.ts";
+import type { AdministratorQuestion as Question, LockLayouts, NamedPerson } from "./lockLine.ts";
+import { useLayoutNames } from "./useLayoutNames.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
 
@@ -21,7 +22,7 @@ const TOM = named("tom", "Tom Okafor");
 
 const RESTART: Question = {
   number: "1", screen: "eDP-1", what: "restart", thing: undefined, people: [MARIE], morePeople: 0, administrators: [ADA], moreAdministrators: 0, chosen: 0,
-  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined,
+  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined, layouts: undefined,
 };
 
 const noop = () => undefined;
@@ -57,7 +58,7 @@ const Asked: FC<AskedProps> = props => {
   const { question, isSlow = false } = props;
 
   return (
-    <Fakes fakes={[fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })), fake(useSlowCheck, () => ({ isSlow }))]}>
+    <Fakes fakes={[fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })), fake(useSlowCheck, () => ({ isSlow })), fake(useLayoutNames, (layouts: LockLayouts | undefined) => ({ names: layouts?.names ?? [] }))]}>
       <Behind role="none">
         <Dimmed role="none">
           <AdministratorQuestion question={{ ...RESTART, ...question }} onSubmit={noop} />
@@ -82,6 +83,7 @@ export const Wait = entry("Too many attempts", () => <Asked question={{ check: "
 export const NoMemory = entry("Not enough memory", () => <Asked question={{ check: "cannot", why: "memory" }} />, OPTIONS);
 export const NoAdministrator = entry("No longer an administrator", () => <Asked question={{ check: "cannot", why: "not_administrator" }} />, OPTIONS);
 export const Several = entry("Several administrators", () => <Asked question={{ administrators: [ADA, TOM], chosen: 1, moreAdministrators: 3 }} />, OPTIONS);
+export const Layouts = entry("Several keyboard layouts", () => <Asked question={{ layouts: { names: ["English (US)", "French"], on: 1 }, typed: 4 }} />, OPTIONS);
 export const ShutDown = entry("A shutdown, with many signed in", () => <Asked question={{ what: "shutDown", people: [MARIE, TOM], morePeople: 4 }} />, OPTIONS);
 export const Network = entry("Another person's network", () => <Asked question={{ what: "forgetNetwork", thing: "Costa Home" }} />, OPTIONS);
 export const Device = entry("A device that nobody is named for", () => <Asked question={{ what: "forgetDevice", thing: "Kitchen Speaker", people: [] }} />, OPTIONS);

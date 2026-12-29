@@ -30,20 +30,31 @@ export type LockStage = (typeof STAGES)[number];
 
 const STARTS = ["sleep", "restart", "shutDown"] as const;
 const JOINS = ["goes", "failed"] as const;
-const LEAVES = ["asks", "goes", "work", "people", "failed"] as const;
+const LEAVES = ["asks", "goes", "begun", "work", "people", "held", "failed"] as const;
 const WHATS = ["restart", "shutDown", "forgetNetwork", "forgetDevice", "appData"] as const;
 const WORDS = ["up", "down", "left", "right", "tab", "backtab", "return"] as const;
 
 /** What can be started here without the password: the compositor's whole list. */
 export type LockStart = (typeof STARTS)[number];
 
-/** What was started here. `asks`: the question before apps are closed; `goes`: it is being done; the others
- *  say why it came to nothing. */
+/** What was started here. `asks`: the question before apps are closed; `goes`: it is being done; `begun`, at the
+ *  sign-in screen alone: the computer goes, and nobody can take that back; the others say why it came to
+ *  nothing. */
 export interface LockLeave {
   readonly what: LockStart;
   readonly is: (typeof LEAVES)[number];
   /** Apps were asked to close before it came to nothing. */
   readonly hasClosed: boolean;
+  /** At the sign-in screen, where that is why it came to nothing. */
+  readonly signedIn: LockSignedIn | undefined;
+}
+
+/** Who is signed in. */
+export interface LockSignedIn {
+  /** Those who are on the screen, in the order of the service that says it. */
+  readonly people: readonly SignInPerson[];
+  /** How many there are beside them, whom the screen does not know. */
+  readonly others: number;
 }
 
 /** A key that is this program's, as it has a menu, a question or the bar; and that the menu, or the bar, has
@@ -53,6 +64,18 @@ export type LockKey = (typeof WORDS)[number] | "menuClosed" | "barClosed";
 /** How the password stands. `wait`: it was not checked, as `until` was still to come, or, with none, as
  *  the service is busy with another check; `cannot`: not now, by nothing the person did. */
 export type LockCheck = (typeof CHECKS)[number];
+
+const WAYS = { password_by_administrator: "administrator", password_by_recovery_key: "recoveryKey", password_by_repair: "repair" } as const;
+
+/** How the password that counts now was set, for somebody who still types the one before. */
+export interface PasswordSet {
+  /** `administrator`: `by` says who. `unknown`: in a way that has no word here. */
+  readonly how: (typeof WAYS)[keyof typeof WAYS] | "unknown";
+  /** Seconds since 1970, by the computer's clock of that moment; undefined for what no clock says. */
+  readonly time: number | undefined;
+  /** The administrator's name, as they were called then. */
+  readonly by: string | undefined;
+}
 
 /** Somebody in a list of people. */
 export interface NamedPerson {
@@ -85,6 +108,8 @@ export interface SignIn {
   readonly canContinue: boolean;
   /** The password was right, and the desktop starts. */
   readonly isStarting: boolean;
+  /** Somebody signs in, or goes to their own locked screen: the computer is not to restart now. */
+  readonly isBusy: boolean;
   /** The service's word for why the last try came to nothing, beside `cannot` and `wait`; `desktop`: it did
    *  not start. Any other word may come, and undefined where no reason was given. */
   readonly why: string | undefined;
@@ -130,6 +155,8 @@ export interface AdministratorQuestion {
   readonly until: number | undefined;
   /** Beside `cannot`, the service's word for why. */
   readonly why: string | undefined;
+  /** Those to type its password with. */
+  readonly layouts: LockLayouts | undefined;
 }
 
 /** The keyboard layouts to choose from (T2485), the account's own first, by the same names. */
@@ -164,6 +191,8 @@ export interface LockState {
   /** When the next password can be tried, in seconds since the computer started, its sleeps included. One
    *  that is past is a wait that is over: no line comes for that. */
   readonly until: number | undefined;
+  /** Beside `wrong` alone, and where the account service said it. */
+  readonly passwordSet: PasswordSet | undefined;
   readonly leave: LockLeave | undefined;
   /** A saved network that was chosen here is being joined, or could not be. */
   readonly join: (typeof JOINS)[number] | undefined;
@@ -201,11 +230,18 @@ let socket: Socket | undefined;
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 /** What a state says was started here; undefined for nothing, or what is not understood. */
-function leaveOf(value: unknown): LockLeave | undefined {
-  const { what, is, closed } = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
+function leaveOf(value: unknown, signIn: SignIn | undefined): LockLeave | undefined {
+  const { what, is, closed, people, others } = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const isWhat = STARTS.find(s => s === what);
   const isIs = LEAVES.find(l => l === is);
-  return isWhat !== undefined && isIs !== undefined ? { what: isWhat, is: isIs, hasClosed: closed === true } : undefined;
+  const signedIn = signIn && Array.isArray(people) && isCount(others) ? signedInOf(people, others, signIn) : undefined;
+  return isWhat !== undefined && isIs !== undefined ? { what: isWhat, is: isIs, hasClosed: closed === true, signedIn } : undefined;
+}
+
+/** `users`: by the sign-in name. Who has left the screen since then is one of the others. */
+function signedInOf(users: readonly unknown[], others: number, signIn: SignIn): LockSignedIn {
+  const people = users.flatMap(user => signIn.people.find(p => p.user === user) ?? []);
+  return { people, others: others + users.length - people.length };
 }
 
 /** Undefined for one alone, or what is not understood. */
@@ -229,6 +265,21 @@ export function nameOf(full: string | null | undefined, user: string): string {
 /** The same for two names that are read as one: in letters of either case or width, whatever cannot be seen in them. */
 const readAs = (name: string): string => name.normalize("NFKC").replace(/\p{DI}/gu, "").replace(/\s+/g, " ").toLowerCase();
 
+/** What a line tells, beside a wrong password, of the one that counts. Undefined where it does not tell that one was
+ *  set: the password was wrong all the same. */
+function passwordSetOf({ check, password_set: set }: Record<string, unknown>): PasswordSet | undefined {
+  const { what, time, by } = (set ?? {}) as Record<string, unknown>;
+  if (check !== "wrong" || typeof what !== "string") {
+    return undefined;
+  }
+  const { name, display_name: full } = (by ?? {}) as Record<string, unknown>;
+  const whose = typeof name === "string" ? nameOf(typeof full === "string" ? full : undefined, name) : undefined;
+  const way = Object.hasOwn(WAYS, what) ? WAYS[what as keyof typeof WAYS] : "unknown";
+  // One who is not named is not made up.
+  const how = way === "administrator" && whose === undefined ? "unknown" : way;
+  return { how, time: isCount(time) ? time : undefined, by: how === "administrator" ? whose : undefined };
+}
+
 /** Which of these names is read as another of them. */
 function sharedOf(people: readonly { readonly name: string }[]): readonly boolean[] {
   const names = new Map<string, number>();
@@ -239,7 +290,7 @@ function sharedOf(people: readonly { readonly name: string }[]): readonly boolea
 
 function personOf(v: unknown): SignInPerson | undefined {
   const { user, name, state: session, unsaved } = (v ?? {}) as Record<string, unknown>;
-  // (The service may say more of a session than the two that count here.)
+  // (The service may say more of a session than the two that count here: whoever it says that of has a password.)
   return typeof user === "string" && isTextOrNull(name) && typeof session === "string" && typeof unsaved === "boolean"
     ? { user, name: nameOf(name, user), isNameShared: false, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved }
     : undefined;
@@ -263,6 +314,7 @@ function signInOf({ people: all, chosen, step, why, check, field, change }: Reco
     hasField: field !== false && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
     canContinue: field === false && change !== true && person?.isSignedIn === true,
     isStarting: step === "starting" || step === "showing",
+    isBusy: check === "checking" || change === true,
     why: why ?? undefined,
   };
 }
@@ -289,7 +341,7 @@ function namedOf(all: unknown): readonly NamedPerson[] | undefined {
 
 /** What a line tells of a question for an administrator; undefined where it does not tell it whole. */
 function questionOf(value: unknown): AdministratorQuestion | undefined {
-  const { number, screen, what, thing, people: all, more, by, moreBy, chosen, typed, caps, check, until, why } = (value ?? {}) as Record<string, unknown>;
+  const { number, screen, what, thing, people: all, more, by, moreBy, chosen, typed, caps, check, until, why, layouts } = (value ?? {}) as Record<string, unknown>;
   const [people, administrators] = [namedOf(all), namedOf(by)];
   const [isWhat, isCheck] = [WHATS.find(w => w === what), CHECKS.find(c => c === check)];
   const isWhole = typeof number === "string" && typeof screen === "string" && isWhat !== undefined && isCheck !== undefined && isTextOrNull(thing)
@@ -297,7 +349,7 @@ function questionOf(value: unknown): AdministratorQuestion | undefined {
     && isCount(typed) && typed <= TYPED_MOST && typeof caps === "boolean" && (until === null || isCount(until)) && isTextOrNull(why);
   return isWhole ? {
     number, screen, what: isWhat, thing: thing === null ? undefined : cleaned(thing), people, morePeople: more, administrators, moreAdministrators: moreBy, chosen,
-    typed, isCapsLockOn: caps, check: isCheck, until: until ?? undefined, why: why ?? undefined,
+    typed, isCapsLockOn: caps, check: isCheck, until: until ?? undefined, why: why ?? undefined, layouts: layoutsOf(layouts),
   } : undefined;
 }
 
@@ -315,7 +367,7 @@ function stateOf(line: Record<string, unknown>): LockState | undefined {
     && "field" in line === (between !== undefined) && "question" in line === (question !== undefined)
     // The sign-in screen says who there is in each state, and nobody else in any: once told, it is that for good.
     && (signIn !== undefined || !(state?.signIn || SIGN_IN.some(word => word in line)));
-  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, leave: leaveOf(leave), join: JOINS.find(j => j === join), signIn, between, question } : undefined;
+  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question } : undefined;
 }
 
 /** What a line says; undefined where it is no object. */

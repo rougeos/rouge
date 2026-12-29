@@ -1779,6 +1779,7 @@ def blur_keep():
             places = []  # both windows' bounds at each shot, from the tree
             moving = []  # shots whose frame was not shown (the window hid, or no answer)
             frames = []  # the frame each shot shows, and the last batch it holds (present)
+            stuck = []  # drags that moved no window
 
             def shot():
                 # The compositor's picture of a frame drawn after everything the window had done
@@ -1807,8 +1808,9 @@ def blur_keep():
                 t = a.tree()
                 places.append([find(t, f"mat-desk-{w}")["bounds"] for w in ("files", "messages")])
             # The back window (Files) moves under nothing; the front one (Messages) stays still
-            # over the wallpaper and over Files, then moves itself.
-            for id, by in (("files", (60, 40)), ("files", (-30, 90)), ("messages", (-120, -50)), ("files", (200, 10)), ("messages", (90, 120))):
+            # over the wallpaper and over Files, then moves itself. The fourth drag leaves Messages'
+            # bar clear of Files, which is then in front: the fifth, and the long one, press it there.
+            for id, by in (("files", (60, 40)), ("files", (-30, 90)), ("messages", (-120, -50)), ("files", (200, 60)), ("messages", (90, 120))):
                 tree = a.tree()
                 other = find(tree, f"mat-desk-{'messages' if id == 'files' else 'files'}")["bounds"]
                 # Off the other window wherever it overlaps, in case it is in front.
@@ -1827,6 +1829,9 @@ def blur_keep():
                 raw("up")
                 shot()
                 k += 1
+                # A press that lands on something else moves nothing, and the rest would say little.
+                if places[-1][("files", "messages").index(id)][:2] == find(tree, f"mat-desk-{id}")["bounds"][:2]:
+                    stuck.append(f"{id} by {by}")
             o.stop()
             # The cost, on one long drag of Messages (in front, dragged last; over the still Files,
             # menu bar and dock): the drags above draw one or two frames each where a frame takes
@@ -1854,13 +1859,13 @@ def blur_keep():
             a.inspect.idle(5)
             costs = sorted(f["encode"] for f in drawn[1:] if f.get("encode") is not None)
             encode = round(costs[len(costs) // 2], 1) if costs else None
-            return k, encode, o, places, moving, frames
+            return k, encode, o, places, moving, frames, stuck
         finally:
             a.stop()
 
     tmp = tempfile.mkdtemp(prefix="blur-keep-")
-    n0, off, o0, p0, m0, f0 = run("0", os.path.join(tmp, "off"))
-    n1, on, o1, p1, m1, f1 = run("1", os.path.join(tmp, "on"))
+    n0, off, o0, p0, m0, f0, s0 = run("0", os.path.join(tmp, "off"))
+    n1, on, o1, p1, m1, f1, s1 = run("1", os.path.join(tmp, "on"))
     names = sorted(os.listdir(os.path.join(tmp, "off")))
     differ = [f for f in names if not filecmp.cmp(os.path.join(tmp, "off", f), os.path.join(tmp, "on", f), shallow=False)]
     seen = {"shots": len(names), "differ": differ}
@@ -1898,10 +1903,14 @@ def blur_keep():
         not_judged("blur-keep.same-pixels", "no frame was shown for those shots", seen)
     else:
         check("blur-keep.same-pixels", n0 == n1 == len(names) == 10 and not differ, seen)
+    check("blur-keep.every-drag-moves", not s0 and not s1, {"moved nothing": [s0, s1]})
     seen = {"encode_ms_off": off, "encode_ms_on": on, "other_cores": [o0.cores, o1.cores], "cpus": o0.cpus}
     busy = max(o0.cores or 0, o1.cores or 0) > o0.cpus - 2
-    if busy or off is None or on is None:
-        not_judged("blur-keep.cheaper", "the machine is busy" if busy else "no frames recorded", seen)
+    if busy:
+        not_judged("blur-keep.cheaper", "the machine is busy", seen)
+    elif off is None or on is None:
+        # Not the machine's doing: the long drag drew nothing, so the check does not do what it says.
+        check("blur-keep.cheaper", False, {"no frames recorded": seen})
     else:
         check("blur-keep.cheaper", on <= 0.9 * off, seen)
 

@@ -278,6 +278,17 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   await startFiles(home, db, undefined, identify, serveShowRequests);
   send({ t: "launch", kind: "restore", windows: ["unknown", last, last], ask: 1 });
   const row = name => ops.findLast(op => op[0] === "rd" && op[4].some(item => item.key === name));
+  // Read the action numbers from the rendered row. A context menu can precede its press.
+  const rowAction = (key, open = false) => {
+    const id = row(key)[1];
+    const op = ops.findLast(op => op[1] === id && (op[0] === "c" || (op[0] === "u" && op[2].template)));
+    const template = (op[0] === "c" ? op[3] : op[2]).template;
+    const handlers = node => node.props.role === "row" ? node.on : node.children?.map(handlers).find(Boolean);
+    const on = handlers(template);
+    const action = open ? on.actions[0] : on.press;
+    assert.ok(Number.isInteger(action));
+    send({ t: "row", id, key, action });
+  };
   const until = async ready => {
     for (let i = 0; !ready() && i < 200; i++) await delay(10);
     assert.ok(ready());
@@ -320,10 +331,10 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   assert.equal(active(), key);
   send({ t: "windowfocus", root: browser[1], on: false, ms: 2 });
   assert.equal(active(), key);
-  send({ t: "row", id, key: "Readme.txt", action: 0 });
+  rowAction("Readme.txt");
   await until(() => row("Readme.txt")[4].some(item => item.key === "Readme.txt" && item.isSelected));
-  // Table's named Open follows the press and selects before opening.
-  send({ t: "row", id, key: "Study", action: 1 });
+  // Table's named Open selects before opening.
+  rowAction("Study", true);
   assert.equal(windows.get(key).path, "Study");
   await until(() => row("Marker.txt"));
   assert.equal(title(browser[1]), "Study");
@@ -434,7 +445,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     const input = ops.find(op => op[0] === "c" && op[3].id?.startsWith("files-toolbar-search") && op[2] === "input");
     send({ t: "input", id: input[1], v: "Study", seq: 1 });
     await until(() => latest().length === 1 && latest()[0].key === "Study" && !latest()[0].isSelected);
-    send({ t: "row", id: row("Study")[1], key: "Study", action: 0 });
+    rowAction("Study");
     await until(() => windows.get(key).selected.length);
     const original = windows.get(key);
     ask(2, "Gone");
@@ -612,7 +623,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
       send({ t: "press", id: button[1] });
     };
     assert.equal(title(root), "Home");
-    send({ t: "row", id: row("Study")[1], key: "Study", action: 0 });
+    rowAction("Study");
     await until(() => row("Study")[4].some(item => item.key === "Study" && item.isSelected));
     view("columns");
     await until(() => title(root) === "Study");
@@ -633,7 +644,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     assert.deepEqual(replies[3], { op: "launched", ask: 4, root: study[1] });
     send({ t: "windowfocus", root: study[1], on: true, ms: 4 });
     assert.equal(active(), other);
-    send({ t: "row", id: row("Marker.txt")[1], key: "Marker.txt", action: 0 });
+    rowAction("Marker.txt");
     await until(() => windows.get(other).selected.includes("Marker.txt"));
     send({ t: "key", root: study[1], key: "n", cmd: true, ctrl: false });
     await until(() => created().length === count + 2);

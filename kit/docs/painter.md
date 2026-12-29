@@ -50,6 +50,11 @@ painter.serve("rouge", request => {
 - **Sets**: `painter.use(name)` names another set while serving (a set's name is 1 to 64 letters,
   digits, `.`, `_` or `-`). At most four names in ten seconds, the first included; a fifth throws
   here rather than reaching the compositor.
+- **The accent**: the pieces are in the accent the person chose, and the compositor asks for them
+  again when another is chosen, with nothing for `paint` to do. The name that reaches the
+  compositor then has the accent after it (`rouge-1-2b7fff`). When several are chosen in a row, a
+  new name waits until a third of those ten seconds has gone since the last; the last one chosen
+  is always named.
 - **Failures**: `onFailed` (option) gets each piece that was not handed over, as `{kind, detail}`:
   a picture's kinds (`needsGpu`, `busy`, `failed`, see [pictures.md](pictures.md)), and two of the
   painter's own, for a piece the compositor would refuse: `overBound` (larger than its kind may

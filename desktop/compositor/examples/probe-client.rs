@@ -15,6 +15,7 @@
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
 //!   decoration server                            the same, set_mode(server_side)
+//!   decoration either                            the same, unset_mode
 //!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N |
 //!     disable N | mark N                         (its raw bits: 1 close, 2 minimize; the window's own
 //!                                                mark: 0 none, 1 not answering)
@@ -40,6 +41,7 @@
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
+//!   toplevel ... either                          make the decoration object then, and name no mode
 //!   extra N W H RRGGBB [newbind] [child] [app=ID]         N more windows on this connection, mapped (newbind:
 //!                                                on a second xdg_wm_base; child: the window is their
 //!                                                parent); answers "extras N"
@@ -1434,6 +1436,9 @@ impl Dialogs {
                     Some(o) => o.destroy(),
                     None => {}
                 }
+                if let Some(o) = d.win.decoration {
+                    o.destroy();
+                }
                 d.win.toplevel.destroy();
                 d.win.xdg.destroy();
                 d.win.surface.destroy();
@@ -1721,10 +1726,12 @@ fn main() {
                 }
                 cx.state.bounds = None;
                 // A server frame asked for before the first commit.
-                if flags.contains(&"server") {
+                if flags.contains(&"server") || flags.contains(&"either") {
                     let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
                     let d = m.get_toplevel_decoration(&wn.toplevel, &cx.qh, ());
-                    d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+                    if flags.contains(&"server") {
+                        d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+                    }
                     wn.decoration = Some(d);
                 }
                 if flags.contains(&"nobuffer") {
@@ -1822,8 +1829,12 @@ fn main() {
                     cx.roundtrip();
                 }
                 let (before, dbefore) = (cx.state.configures, cx.state.decorations);
-                let mode = if mode == ["server"] { zxdg_toplevel_decoration_v1::Mode::ServerSide } else { zxdg_toplevel_decoration_v1::Mode::ClientSide };
-                wn.decoration.as_ref().unwrap().set_mode(mode);
+                let d = wn.decoration.as_ref().unwrap();
+                match mode {
+                    ["either"] => d.unset_mode(),
+                    ["server"] => d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide),
+                    _ => d.set_mode(zxdg_toplevel_decoration_v1::Mode::ClientSide),
+                }
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 // As a client does: the acknowledged state applies at a commit.
@@ -3632,6 +3643,56 @@ fn main() {
                 let took = start.elapsed().as_millis();
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("done {} presented {} ms {took}", cx.state.done - d0, cx.state.presented - p0)
+            }
+            ["press-answer", ms] => {
+                // What an app does with a press: at the button's, after MS, a new picture,
+                // committed; its frame callback and `presented`, in ms after the commit (T2515).
+                let ms: u64 = ms.parse().unwrap();
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let b0 = cx.state.buttons;
+                cx.dispatch_until(Instant::now() + Duration::from_secs(5), |st| st.buttons > b0);
+                let pressed = cx.state.buttons > b0;
+                cx.dispatch_for(Duration::from_millis(ms));
+                let d0 = cx.state.done;
+                cx.state.shown.clear();
+                let wn = win.as_mut().unwrap();
+                cx.draw(wn);
+                wn.surface.frame(&cx.qh, ());
+                p.feedback(&wn.surface, &cx.qh, ());
+                wn.surface.commit();
+                let (at, mono) = (Instant::now(), monotonic_ms());
+                cx.dispatch_until(at + Duration::from_secs(2), |st| st.done > d0 && !st.shown.is_empty());
+                let callback = cx.state.done_at.map_or(-1.0, |d| (d - at).as_secs_f64() * 1000.0);
+                format!("pressed {} callback {callback:.1} presented {:.1}", u8::from(pressed), cx.state.shown.first().map_or(-1.0, |s| s - mono))
+            }
+            ["callback-loop", how, ms] => {
+                // For MS, a frame callback asked and again each time one comes, with a commit:
+                // `none` brings nothing else, `damage` a new picture, `outside` a new picture
+                // whose damage is wholly outside it. Answers how many came (T2515).
+                let ms: u64 = ms.parse().unwrap();
+                // (A callback asked before, still on its way, is not counted.)
+                cx.dispatch_for(Duration::from_millis(50));
+                let (d0, end) = (cx.state.done, Instant::now() + Duration::from_millis(ms));
+                let mut asked = 0;
+                while Instant::now() < end {
+                    if cx.state.done - d0 == asked {
+                        let wn = win.as_mut().unwrap();
+                        wn.surface.frame(&cx.qh, ());
+                        match *how {
+                            "damage" => cx.draw(wn),
+                            "outside" => {
+                                let buf = cx.buffer(wn.w, wn.h, wn.rgb);
+                                wn.surface.attach(Some(&buf), 0, 0);
+                                wn.surface.damage_buffer(100_000, 100_000, 1, 1);
+                            }
+                            _ => {}
+                        }
+                        wn.surface.commit();
+                        asked += 1;
+                    }
+                    cx.dispatch_for(Duration::from_millis(1));
+                }
+                format!("done {}", cx.state.done - d0)
             }
             ["timed"] => {
                 cx.dispatch_for(Duration::from_millis(50));

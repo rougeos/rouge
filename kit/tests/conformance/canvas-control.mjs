@@ -375,7 +375,7 @@ try {
     await c.knobs({ wide: false });
     const THEME = join(KIT, "design", "theme.css");
     const orig = readFileSync(THEME, "utf8");
-    const ACCENT = "--color-accent: light-dark(#f0b100, #d08700);";
+    const ACCENT = "--color-accent: var(--chosen-accent, light-dark(#f0b100, #d08700));";
     const RADIUS = "--radius-lg: 10px;";
     if (!orig.includes(ACCENT) || !orig.includes(RADIUS)) throw new Error("theme.css no longer has the tokens this check edits");
     const pixels = async () => {
@@ -431,7 +431,7 @@ try {
     await c.state(btn, { press: false });
     const back = (await c.sample(edge)).color;
     // The pressed fill is the theme's accent-active token (light appearance), read from the theme.
-    const token = /--color-accent-active:\s*light-dark\((#[0-9a-fA-F]{6})/.exec(readFileSync(join(KIT, "design/theme.css"), "utf8"))?.[1]?.toLowerCase();
+    const token = /--color-accent-active:[^;]*?light-dark\((#[0-9a-fA-F]{6})/.exec(readFileSync(join(KIT, "design/theme.css"), "utf8"))?.[1]?.toLowerCase();
     check("motion.press-stays-put", moved.length === 0 && JSON.stringify(pressed.end.bounds) === JSON.stringify(rest.bounds) && heldColour === token && back === restColour,
       { rest: rest.bounds, moved: moved.slice(0, 3), colours: [restColour, heldColour, back], accentActive: token });
   });

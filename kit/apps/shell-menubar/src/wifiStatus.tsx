@@ -6,6 +6,7 @@ import { ethernetPort, wifiZero, type FilledIcon } from "@rouge-kit/icons";
 import { Menu } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { useWifi } from "@rouge-kit/shell-controls/useWifi";
+import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
 import { wifiEntries, wifiGlyph, wifiPick } from "@rouge-kit/shell-controls/wifiMenu";
 import { WifiPassword } from "@rouge-kit/shell-controls/wifiPassword";
 import { StatusItem } from "./statusItem.tsx";
@@ -35,6 +36,7 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
   const { isMenuInitiallyOpen } = props;
   const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   const controller = useWifi(isMenuOpen);
+  const settings = useSettingsRow("wifi");
   const { shown, isOn, question } = controller;
   if (shown.kind === "absent" || shown.kind === "unknown") {
     return undefined;
@@ -54,14 +56,14 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
     <>
       <Menu
         label={label}
-        entries={wifiEntries(controller)}
+        entries={wifiEntries(controller, settings)}
         align="end"
         isInitiallyOpen={isMenuInitiallyOpen}
         testID="menu-bar-wifi"
         trigger={
           <StatusItem label={label} icon={glyph} isFaint={isUnconnected} testID="menu-bar-wifi-item" />
         }
-        onAction={wifiPick(controller)}
+        onAction={wifiPick(controller, settings)}
         onOpenChange={setIsMenuOpen}
       />
       {question ? <WifiPassword question={question} anchor="menu-bar-wifi" testID="menu-bar-wifi-password" /> : undefined}

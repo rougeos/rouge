@@ -35,6 +35,8 @@ on:
       - '!desktop/compositor/**/*.md'
       # A file of the picture reader's that the compositor is built with too (T1922).
       - os/picture-helper/src/calls.rs
+      # What the account service says, as its own examples: a test of the compositor's reads them (T2499).
+      - os/accounts/first-account.jsonl
       # The touchpad library and its tools (T478): the touchpad job only, but for its glide/,
       # which is part of the compositor (T755).
       - desktop/touchpad/**
@@ -42,6 +44,8 @@ on:
       # The portal backend (T340): the portal job only.
       - desktop/portal/**
       - '!desktop/portal/**/*.md'
+      - os/bus/**
+      - '!os/bus/**/*.md'
       # The cursor theme and what it is made from (T106, D218).
       - desktop/cursor-theme/**
       - kit/design/cursors/ours/**
@@ -102,11 +106,11 @@ jobs:
           && n=$(head -1 <<<"$files") || n=error
         ours() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
-            desktop/compositor/*.md|desktop/touchpad/*.md|desktop/portal/*.md) return 1 ;;
+            desktop/compositor/*.md|desktop/touchpad/*.md|desktop/portal/*.md|os/bus/*.md) return 1 ;;
             desktop/touchpad/glide/*) return 0 ;; # the compositor is built with it (T755)
             desktop/touchpad/*) return 2 ;;
-            desktop/portal/*) return 3 ;;
-            desktop/compositor/*|os/picture-helper/src/calls.rs|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts) return 0 ;;
+            desktop/portal/*|os/bus/*) return 3 ;;
+            desktop/compositor/*|os/picture-helper/src/calls.rs|os/accounts/first-account.jsonl|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts) return 0 ;;
             .github/workflows/desktop.yml) return 4 ;;
           esac
           return 1
@@ -402,6 +406,10 @@ jobs:
     - name: Clippy
       timeout-minutes: 15
       run: cargo clippy --locked --release --all-targets --features test-hooks -- -D warnings
+    # A few seconds: one file of 80 KB is fetched, from where cargo fetches the others.
+    - name: The crate with a change of ours is its release and that change (T109)
+      timeout-minutes: 5
+      run: python3 -I test/crate-check.py
 
   unit-x86_64:
     name: unit tests and clippy (x86_64)

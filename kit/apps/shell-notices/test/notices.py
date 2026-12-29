@@ -19,6 +19,8 @@ And the apps' (T1832), given by a stand-in for the portal's receiver on its sock
 - one that is to be kept nowhere is in no file; the others are there after the program ended, also of an app
   that is not the image's, whose name comes later than the image's;
 - they come again after the receiver was away, and go as their app is removed;
+- while a game has game mode (T1961) an app's comes with no banner, and has it as the game leaves the full screen,
+  also where the desktop's program started again in between;
 - a screen reader is told of the first, whose surface comes with it, and of the next.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py). The services are the
@@ -29,7 +31,7 @@ without one all of it is UNJUDGED, except on arm64 in the workflow, where a miss
     python3 apps/shell-notices/test/notices.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import glob, json, os, re, select, shutil, signal, socket, sqlite3, subprocess, sys, tempfile, threading, time
+import glob, importlib.util, json, os, re, select, shutil, signal, socket, sqlite3, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -46,7 +48,8 @@ FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.pat
               if os.access(os.path.join(folder, "kit-system-fake-helper"), os.X_OK)), os.path.join(KIT, "system", "target", "release"))
 SCREEN_WIDTH, BAR_HEIGHT, COLUMN, SURFACE, CARD = 1200, 28, 392, 384, 360
 ESC, TAB, DOWN, DELETE, KEY_A, KEY_B = 1, 15, 108, 111, 30, 48
-FILES, CHAT, MAIL = "org.example.Files", "org.example.Chat", "org.example.Mail"
+FILES, CHAT, MAIL, GAME = "org.example.Files", "org.example.Chat", "org.example.Mail", "org.example.Chess"
+PROBE = next((path for path in (os.path.join(os.path.dirname(COMPOSITOR), *inside, "probe-client") for inside in ((), ("examples",))) if os.path.exists(path)), None)
 START = "0123456789abcdef0123456789abcdef"
 
 
@@ -168,10 +171,15 @@ class Notices:
             command, self.started_chat = desktop.marks(CHAT)
             desktop.install_flatpak("persons", CHAT, "Chat", command)
             self.mail = desktop.install_flatpak("persons", MAIL, "Mail", "/bin/true")
+            entry = desktop.install_flatpak("persons", GAME, "Chess", "/bin/true")
+            with open(entry, "a") as f:
+                f.write("Categories=Game;BoardGame;\n")
+            with open(os.path.join(os.path.dirname(os.path.realpath(entry)), *[".."] * 3, "metadata"), "w") as f:
+                f.write(f"[Application]\nname={GAME}\n")
             self.receiver = Receiver(desktop.at("rouge-portal", "notices"))
 
         self.put("notices", {"last_changes_lost": False})
-        self.d = Desktop(BUNDLE, env, prepare=prepare)
+        self.d = Desktop(BUNDLE, env, prepare=prepare, compositor_env={"DBUS_SESSION_BUS_ADDRESS": session})
         self.opened = []
 
     def bus(self, name):
@@ -681,6 +689,65 @@ def checks_of_apps(n):
     check("notices.no-words-of-an-apps-in-the-log", not any(word in d.text() for word in words), {"log": len(d.text())})
 
 
+class Game:
+    """A game of the person's in its sandbox, by the compositor's own stand-ins for both, its window in front."""
+
+    def __init__(self, d):
+        spec = importlib.util.spec_from_file_location("headless", os.path.join(KIT, "..", "desktop", "compositor", "test", "headless-check.py"))
+        headless = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(headless)
+        ask_ok(d.ctl, {"cmd": "test_units", "entries": d.at("image", "share", "applications"),
+                       "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-{GAME}-1.scope"})
+        self.box = headless.Sandbox(d.at(), "game", d.at("desktop"), engine="org.flatpak", app=GAME, instance="1")
+        self.p = subprocess.Popen([PROBE], env=dict(os.environ, **{**d.ours, "WAYLAND_DISPLAY": self.box.path, "PROBE_CONTROL": d.ctl}),
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.says("toplevel 400 300 aa5533")
+
+    def says(self, line):
+        self.p.stdin.write(line + "\n")
+        self.p.stdin.flush()
+        return self.p.stdout.readline().strip()
+
+    def fills(self, is_full):
+        self.says(f"fullscreen {'on' if is_full else 'off'}")
+
+    def quit(self):
+        self.p.kill()
+        self.p.wait()
+        self.box.close()
+
+
+def checks_of_a_game(n):
+    """An app's notice while a game has game mode (T1961)."""
+    d, r = n.d, n.receiver
+    sign = lambda: (d.node("menu-bar-game") or {}).get("label")
+    says = lambda words: bool(wait_for(lambda: sign() == words, 8))
+    wait_for(lambda: not n.banners(), 12, 0.2)
+    n.tell("units", {"leaves": False}, "fake-units: set")
+    game = Game(d)
+    try:
+        before = sign()
+        game.fills(True)
+        is_on = says("Game Mode is on")
+        r.send(CHAT, "10", "Zoe", "During the game")
+        stored = r.is_stored()
+        time.sleep(1.5)
+        held, kept = n.banners(), n.kept().get(f"{CHAT} 10")
+        check("notices.none-over-a-game", before is None and is_on and stored and not held and kept == "Zoe", {"sign": [before, sign()], "banners": held, "kept": kept})
+        pid = d.pid()
+        os.kill(pid, signal.SIGKILL)
+        again = wait_for(lambda: d.pid() != pid and sign() == "Game Mode is on", 30, 0.2)
+        time.sleep(1.5)
+        held = n.banners()
+        game.fills(False)
+        came = n.says("During the game")
+        is_off = says("Game Mode is off")
+        check("notices.what-waited-comes-after-the-game", bool(again and came) and not held and is_off, {"again": bool(again), "banners": held, "came": bool(came), "sign": sign()})
+    finally:
+        game.quit()
+    check("notices.the-games-sign-goes-with-it", bool(wait_for(lambda: sign() is None, 8)), {"sign": sign()})
+
+
 def heard():
     """What a screen reader is told of an app's notices."""
     n = Notices(is_read=True)
@@ -718,6 +785,7 @@ def main():
         try:
             checks(n)
             checks_of_apps(n)
+            checks_of_a_game(n)
         finally:
             if failures:
                 print(n.d.text()[-3000:], flush=True)

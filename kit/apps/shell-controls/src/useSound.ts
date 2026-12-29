@@ -1,12 +1,11 @@
 // The computer's sound as the bar's item and the column's tile show it, and what they ask of it: the
 // controller of both (kit/docs/app-structure.md).
 import { useCallback, useRef, useState } from "react";
-import { openSettings } from "@rouge-kit/apps";
-import { controller, log } from "@rouge-kit/react";
+import { controller } from "@rouge-kit/react";
 import { useSoundOutput } from "@rouge-kit/shell-db/soundOutput";
 import { sound, useSystemValue, useSystemWrite, type NamedSoundDevice } from "@rouge-kit/system";
 import { soundRows, type SoundRow } from "./soundModel.ts";
-import { useHasSettings } from "./useHasSettings.ts";
+import { useSettingsRow } from "./useSettingsRow.ts";
 import { useVolume } from "./useVolume.ts";
 
 //
@@ -24,7 +23,7 @@ export interface SoundController {
   readonly inputs: readonly SoundRow[];
   /** The device that could not be chosen at the last press. */
   readonly failure: SoundRow | undefined;
-  /** The computer has Settings, so that the menu can open its Sound page. */
+  /** The menu has its row to the Sound page of Settings. */
   readonly hasSettings: boolean;
   /** Ends the mute, as the volume's keys do. */
   readonly setLevel: (level: number) => void;
@@ -52,6 +51,7 @@ export const useSound = controller(function useSound(isMenuOpen: boolean): Sound
   shown.current = { outputs: soundRows(before.outputs, devices?.outputs ?? []), inputs: soundRows(before.inputs, devices?.inputs ?? []) };
   const [asked, setAsked] = useState<SoundRow | undefined>(undefined);
   const output = read.kind === "value" && read.value.isPresent ? read.value : undefined;
+  const settings = useSettingsRow("sound");
 
   const chooseOutput = useCallback((row: SoundRow) => {
     setAsked(row);
@@ -61,12 +61,6 @@ export const useSound = controller(function useSound(isMenuOpen: boolean): Sound
     setAsked(row);
     choose({ input: row.id });
   }, [choose]);
-  const openSoundSettings = useCallback(() => {
-    void openSettings({ page: "sound" }).then(({ kind }) => {
-      if (kind === "unconfirmed") log("[sound menu] Settings did not answer");
-    });
-  }, []);
-
   return {
     state: read.kind === "value" ? "there" : read.kind === "noService" ? "absent" : "unknown",
     output: output && { name: output.name, kind: output.kind, number: output.number, isMuted: output.isMuted === true },
@@ -74,11 +68,11 @@ export const useSound = controller(function useSound(isMenuOpen: boolean): Sound
     outputs: shown.current.outputs,
     inputs: shown.current.inputs,
     failure: refusal && asked,
-    hasSettings: useHasSettings(),
+    hasSettings: settings.isOffered,
     setLevel,
     setMuted: useCallback((isMuted: boolean) => setOutput({ isMuted }), [setOutput]),
     chooseOutput,
     chooseInput,
-    openSoundSettings,
+    openSoundSettings: settings.open,
   };
 });

@@ -407,7 +407,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`, in the pin from `904cb592`) | by hand on both processor types, until the framework follows the person's choice | T1796 |
 | A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`, in the pin from `9171de1b`): the window or surface pressed takes what is queued, and builds a changed view, before the press is read | behaviour `shell-menus.at-once`, which failed now and then without it; the measure is presses timed to the menu's close (none of 840 lost, 10 of 840 without it) | T1592 |
 | A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`, in the pin from `af924499`): in a runtime that borrows its state, the focus sync writes the runtime's focus over the fields' `focused` flags before it reads them | behaviour `overlay-surfaces`, `os.surface.field` (`secret`, `row`, `tab`, `plain`), red without it | T2043 |
-| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`, in the pin from `0c146d16`): `El::waits_on_activating_press`; on such an element no focus, caret, selection, arming or pressed look follows that press, and a link under it still acts | behaviour `first-click` (`first-click.*`), macOS `os.mac.activating-press.*`. Without the patch kit does not build (`view.rs`) | T2210 |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`, in the pin from `0c146d16`, and `activating-press-every-button.patch`, `135e97c8`, in the pin from `41ee00b6`): `El::waits_on_activating_press`; on such an element no focus, caret, selection, arming or pressed look follows that press, and a link under it still acts | behaviour `first-click` (`first-click.*`; of the last one, `first-click.late.secondary`), macOS `os.mac.activating-press.*`. Without the first three kit does not build (`view.rs`) | T2210, T2327 |
 | A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`, in the pin from `72a15706`): a Hangul letter breaks as a Latin letter does, so a line is broken inside a word only where the word alone is wider than it and the text may be cut anywhere | behaviour `korean-lines` (`korean-lines.words`, `.latin`, `.area-words` and more), red without it; `.chinese`, `.chinese-comma` and `.japanese` hold without and with it | T2236 |
 | A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`, in the pin from `d4f2f2dd`): a copy written after the pointer or the keyboard left the surface of the last press is not dropped | behaviour `edit-menu.surface.pointer-leaves`, red without it | T2293 |
 | Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`, in the pin from `f110fd92`): their next movement does not take the view back to where they took it | unit test `renderer_faults::fingers_go_on_from_where_an_app_scrolled`, and behaviour `zoom-jump` (`zoom.jump.scrolled …`, "jumped"), red without it | T1118 |
@@ -416,6 +416,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`, in the pin from `59caf08a`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
+| One text asks for a pretty wrap, in either direction (`pretty-wrap-of-one-text.patch`, `687f45ee`, in the pin from `5de192a3`) | behaviour `wrap-style` (`wrap-style.pretty`, `.pretty.right-to-left`), red without it, on Linux and in the macOS job | T1602 |
+| A text's lines may be of about equal length (`balanced-lines.patch`, `5de192a3`, in the pin from `5de192a3`): `El::wrap_balanced` | behaviour `wrap-style`, on Linux and in the macOS job, and unit test `wrap_style::many_texts_at_many_widths` | T1602 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
 | A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `f17fb003`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
@@ -468,6 +470,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`, in the pin from `f69051a1`) | behaviour `notices` (`notices.heard.the-first`), `questions` (`questions.heard.one-that-comes-by-itself`, `.nothing-of-one-that-goes-at-once`) and `several-surfaces` (`several.display.its-words-once`), red without it | T2431 |
 | With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`, in the pin from `91a69c6a`) | behaviour `place-keys`, red without it | T1797 |
 | A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`, in the pin from `04443baa`) | behaviour `row-menu` and `row-menu-sidebar` (`*.client.show-menu.*`), red without it | T2195 |
+| A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`, in the pin from `41ee00b6`) | behaviour `accent`, red without it | T1530 |
 
 ## Worth offering upstream
 
@@ -548,7 +551,7 @@ This is the renderer's part of the running list of patches that their own projec
 | The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`) | with `command-is-logo` | the switch has no other user today |
 | A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`) | yes | a press could be taken by what a change not yet drawn had already taken away; no change of interface |
 | A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`) | yes | a popup whose element is applied again as built takes focus back from a moved field, or drops it; `AppDriver` gains one method with a default |
-| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`) | yes | an option, off by default: any app that would not move a caret or delete something with the click that brings its window forward needs the renderer to hold that press back |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, `activating-press-order.patch`, `0c146d16`, and `activating-press-every-button.patch`, `135e97c8`) | yes | an option, off by default: any app that would not move a caret or delete something with the click that brings its window forward needs the renderer to hold that press back |
 | A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`) | yes | what Korean readers expect of any app; a tailoring UAX #14 names |
 | A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`) | yes | a plain fault: a menu's Copy loses what was copied when the pointer leaves the menu at once |
 | Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`) | with the free pan | it repairs our own `El::free_pan`; upstream has none |
@@ -557,6 +560,8 @@ This is the renderer's part of the running list of patches that their own projec
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
+| One text asks for a pretty wrap, in either direction (`pretty-wrap-of-one-text.patch`, `687f45ee`) | yes | the switch is for all of an app's text, and it leaves out any text with a run from right to left |
+| A text's lines may be of about equal length (`balanced-lines.patch`, `5de192a3`) | yes | CSS's `text-wrap-style: balance`, which every web engine has |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
 | A press under the last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`) | yes, with the rule stated | a choice of behaviour, as most text areas do |
@@ -610,6 +615,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`) | yes | a surface that is shown for what it says, as a notification is, is never heard |
 | With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`) | yes | Ctrl+Q was not Ctrl+Q in Greek, Hebrew or Bulgarian, whose Q key types an ASCII mark |
 | A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`) | yes | a plain gap: the action is on the node and no adapter offers it to the system |
+| A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`) | yes | a plain gap: the call leaves out every structure, so a program of layer surfaces hears of no other accent |
 
 ## The patches
 
@@ -3429,18 +3435,22 @@ size.
 
 ### A press that activates its window can wait (T2210)
 
-- **What**: `activating-press-waits.patch`, `activating-press-counts.patch` and `activating-press-order.patch`. `El::waits_on_activating_press(true)`: a mouse press that the
+- **What**: `activating-press-waits.patch`, `activating-press-counts.patch`, `activating-press-order.patch` and
+  `activating-press-every-button.patch`. `El::waits_on_activating_press(true)`: a mouse press that the
   renderer classifies as activating does nothing on that element or inside it. It moves no focus and no
   caret, drops no selection, arms no press or drag and draws no pressed look. It counts as the first of a run
   of quick presses, a link under it acts, and a control that holds such a text keeps its own press. On Wayland
-  a left press is activating when the keyboard came to the surface after it, in the order the compositor sent
-  them, whatever order the program hears them in.
+  a press is activating when the keyboard came to the surface after it, in the order the compositor sent
+  them, whatever order the program hears them in. The last patch says so of every button (T2327): it was
+  kept for the left one alone, so a busy app took a right press sent with its release for an ordinary one,
+  and a page got it. The order is kept for each button apart.
 - **Why**: the click that brings a window forward acts in a window as on a Mac (D213), but should not move a
   caret, drop a selection or destroy something.
 - **Unchanged**: every element that does not ask; touches, keys, secondary presses, hover and the wheel.
 - **Tests**: none in the renderer. `packages/components/test/first_click.py`, `first-click.*`.
 - **Upstream**: not reported.
 - **In the pin** since 2026-12-28: `0c146d16`, under `72a15706` (tag `pin-2026-12-28b`).
+  The last one since 2026-12-29: `135e97c8` (in `41ee00b6`, tag `pin-2026-12-29a`), on `04443baa`.
 
 ### A line of Korean breaks at its spaces (T2236)
 
@@ -3676,3 +3686,52 @@ size.
 - **Upstream**: a candidate, as a rule to agree on.
 - **In the pin** since 2026-12-28: `04443baa` (tag `pin-2026-12-28i`), on `00f47828`.
 
+### A followed desktop setting may be a color (T1530)
+
+- **What**: `desktop-setting-color.patch`, in `rune-host`'s `desktop_settings.rs`.
+  `DesktopSetting` has one more kind, `Color`, and the value of `accent-color` (a structure of three
+  doubles from 0 to 1) is handed over as it. It is read by the parser that `system_accent` has, so
+  what that one refuses is not delivered.
+- **Why**: `system_accent()` has the desktop's accent and its windows are drawn again when it
+  changes, but a layer surface is not, and a program with no window (the painter) hears nothing.
+  `desktop_setting` is the call for that, and left out every structure.
+- **Unchanged**: who follows no key, or another one. `DesktopSetting` is `#[non_exhaustive]`, so no
+  match on it stops compiling. The renderer matches on it nowhere but in its own accessors, which
+  answer None for a color as for any other kind. Its own reading of the accent is as before.
+- **What could notice**: a follower of a key whose value is a structure of three doubles in that
+  range, which was told nothing and is now told a color. The one such key of the portal is this one.
+- **To take it out**: `accent.rs` of the backend then hears of no change while an app runs.
+- **Tests**: none in the renderer. In the framework: behaviour `accent`, red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `41ee00b6` (tag `pin-2026-12-29a`), on `135e97c8`.
+
+### Text: one text asks for a pretty wrap, in either direction (T1602)
+
+- **What**: `pretty-wrap-of-one-text.patch`. `El::wrap_pretty()`, beside `set_pretty_wrap`, which is one
+  switch for all of an app's text. A text with a run from right to left kept its greedy lines; its breaks
+  are now looked up in the order the text is read in.
+- **Unchanged**: a text that does not ask, in an app that did not turn the switch on.
+- **Memory**: the setting is in the part of a text's record that only a text with something rare has.
+- **Tests**: a few in the renderer, not run by us. Behaviour `wrap-style`.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `687f45ee` (in `5de192a3`, tag `pin-2026-12-29b`), on `41ee00b6`.
+
+### Text: lines of about equal length (T1602)
+
+- **What**: `balanced-lines.patch`. `El::wrap_balanced()` gives a wrapped text the greedy lines of the
+  narrowest width that takes no more of them, each paragraph by itself. A box that takes its text's width
+  is as narrow as the longest of them, also where the text has a `max_w` of its own: such a text is
+  measured at that width (`balanced_room`), and not on one line that is cut to it afterwards.
+- **They stand still**: that width is found exactly, not to a pixel or so as in a web engine, so it hangs
+  on the text and its number of lines alone. While a box is resized the lines move only where there is one
+  more or one less.
+- **Left as they are**: a text of more than six lines (Chromium's limit; Firefox's is ten), one with a word
+  that had to be cut to fit, one that is cut to a number of lines or to one, a monospaced or justified one.
+  A text field never asks.
+- **Cost**: each width tried breaks the shaped text again, nothing is shaped twice. On a hosted arm64 runner a
+  text of two lines takes 13.0 us and 2.7 without, at a new width 11.3 and 1.3; one of 66 lines 91 and
+  83 (x86_64: 165 and 105). The result is kept as any layout is.
+- **Tests**: some in the renderer, not run by us. Ours: behaviour `wrap-style`, and
+  `crates/backend-rune/src/wrap_style.rs`, 100 texts at 70 widths each.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-29: `5de192a3` (tag `pin-2026-12-29b`), on `687f45ee`.

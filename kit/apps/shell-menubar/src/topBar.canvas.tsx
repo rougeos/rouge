@@ -11,9 +11,9 @@
 // yet. It is the set's filled twin; Wi-Fi's glyph is our own drawing, shaped by the owner over
 // several rounds here and now the set's (T676), and the bar's own item (T1897).
 import { useEffect, useRef, useState, type FC } from "react";
-import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { entry, knob, setKnobs, useKnobs, runNow } from "@rouge-kit/canvas";
 import { volume2 } from "@rouge-kit/icons";
-import { Button, Icon, SegmentedControl } from "@rouge-kit/components";
+import { Button, Icon, Preview, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BarCenter } from "./barCenter.tsx";
@@ -24,6 +24,7 @@ import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } fro
 import { TopBar } from "./topBar.tsx";
 import { useRecording, type RecordingController } from "./useRecording.ts";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
+import { useAppMenus, type OpenAppMenu } from "./useAppMenus.ts";
 import { useAppName } from "./useAppName.ts";
 import { useAppStatusIcons } from "./useAppStatusIcons.ts";
 import { useBarCenter } from "./useBarCenter.ts";
@@ -33,6 +34,7 @@ import { useClock } from "./useClock.ts";
 import { useDesktops } from "./useDesktops.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 import { useWifi } from "@rouge-kit/shell-controls/useWifi";
+import { readAppMenuRows } from "@rouge-kit/system";
 import { bluetoothFixture, fixtureHeadphones } from "@rouge-kit/shell-controls/bluetoothFixture";
 import { useBluetooth } from "@rouge-kit/shell-controls/useBluetooth";
 import { soundFixture } from "@rouge-kit/shell-controls/soundFixture";
@@ -67,6 +69,28 @@ interface State {
   readonly label: string;
   readonly app: FocusedApp | undefined;
   readonly battery: KnownBattery | undefined;
+  /** The titles of the app's menus, and the number of the first: another in each bar of an entry, as a menu hangs from its number. */
+  readonly menus?: readonly string[];
+  readonly firstMenu?: number;
+  readonly openMenu?: { readonly title: string; readonly state: OpenAppMenu["state"]; readonly rows?: OpenAppMenu["rows"] };
+}
+
+/** A case of the app's menus: which is open, if one is, and what is known of it. */
+interface MenusCase {
+  readonly label: string;
+  readonly app: "Files" | "Writer";
+  readonly menus: readonly string[];
+  readonly open?: string;
+  readonly state?: OpenAppMenu["state"];
+  readonly playing?: Playing;
+}
+
+/** A way to show the menus that have no room (T2516): what stands in the bar, and what is in the last menu if it is open. */
+interface RoomCase {
+  readonly label: string;
+  readonly menus: readonly string[];
+  readonly rest?: readonly string[];
+  readonly isPlayerSmall?: boolean;
 }
 
 //
@@ -100,11 +124,43 @@ const OUTLINES = [
 ];
 
 /** Thursday, January 15, 2026, 4:40 PM in UTC: the prototype's fixed clock. */
-const NOW = Date.UTC(2026, 0, 15, 16, 40);
+const NOW = runNow(Date.UTC(2026, 0, 15, 16, 40)).getTime();
 
 const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
-/** The one app installed here; any other id shows as itself. */
-const INSTALLED = new Map([[TASKS.appId, "Tasks"]]);
+/** The apps installed here; any other id shows as itself. */
+const INSTALLED = new Map([[TASKS.appId, "Tasks"], ["org.example.Files", "Files"], ["org.example.Writer", "Writer"]]);
+
+/** What Files has in its File menu, as the reader of the menus tells it, and some more kinds of rows. */
+const MENU_ROWS = readAppMenuRows([
+  { id: 11, title: "New Window", shortcut: ["Super", "N"] },
+  { id: 12, title: "New Folder", shortcut: ["Shift", "Super", "N"] },
+  { id: 13, title: "Rename", shortcut: ["Enter"], isDisabled: true },
+  { id: 14, isSeparator: true },
+  { id: 15, title: "Show Hidden Files", mark: "checkmark", isMarked: true },
+  { id: 16, title: "Open Recent", isMenu: true, items: [{ id: 17, title: "Harbor Plans" }, { id: 18, title: "Letters" }] },
+  { id: 19, isSeparator: true },
+  { id: 20, title: "Close Window", shortcut: ["Super", "W"] },
+]);
+const WRITER_MENUS = ["File", "Edit", "View", "Insert", "Format", "Styles", "Table", "Form", "Tools", "Window", "Help"];
+const MENUS_CASES: readonly MenusCase[] = [
+  { label: "Files: its one menu", app: "Files", menus: ["File"] },
+  { label: "Its menu open", app: "Files", menus: ["File"], open: "File", state: "ready" },
+  { label: "An app with many", app: "Writer", menus: WRITER_MENUS, open: "Insert", state: "ready" },
+  { label: "Many, and something plays", app: "Writer", menus: WRITER_MENUS, playing: "playing" },
+  { label: "An app that takes longer than a person takes for at once", app: "Writer", menus: WRITER_MENUS.slice(0, 4), open: "File", state: "late" },
+  { label: "An app that does not answer", app: "Writer", menus: WRITER_MENUS.slice(0, 4), open: "File", state: "silent" },
+];
+
+/** The menu for those that have no room, after the last one that has. */
+const MORE = "»";
+/** What plays without its title: its picture and its level, as around a camera housing, with no housing between them. */
+const SMALL_PLAYER: BarShape = { height: PLAIN_BAR.height, housing: 0 };
+const ROOM_CASES: readonly RoomCase[] = [
+  { label: "Now: the last ones are under what plays", menus: WRITER_MENUS },
+  { label: "A: those without room are in one last menu", menus: [...WRITER_MENUS.slice(0, 8), MORE] },
+  { label: "A, that menu open", menus: [...WRITER_MENUS.slice(0, 8), MORE], rest: WRITER_MENUS.slice(8) },
+  { label: "B: what plays gives up its title first, and the last menu comes only where that is not enough", menus: WRITER_MENUS, isPlayerSmall: true },
+];
 
 const charge = (percentage: number, state: KnownBattery["state"]): KnownBattery => ({ percentage, state, timeToEmpty: undefined, timeToFull: undefined });
 
@@ -219,6 +275,13 @@ const RECORDINGS: readonly (readonly [label: string, recording: RecordingControl
 const fakesOf = (state: State, center: Center, player: NowPlayingController, desktops = 1, inSight = 1, levels: readonly number[] = VISUALIZERS.middle, recording: RecordingController = QUIET): readonly Fake[] => [
   fake(useDesktops, () => ({ row: { all: Array.from({ length: desktops }, (_, i) => i + 1), inSight }, go: () => undefined })),
   fake(useFocusedApp, () => ({ app: state.app })),
+  fake(useAppMenus, () => ({
+    id: "canvas",
+    titles: readAppMenuRows((state.menus ?? []).map((title, i) => ({ id: (state.firstMenu ?? 1) + i, title, isMenu: true }))),
+    open: state.openMenu && { title: (state.firstMenu ?? 1) + (state.menus ?? []).indexOf(state.openMenu.title), state: state.openMenu.state, rows: state.openMenu.rows ?? MENU_ROWS },
+    onOpenChange: () => undefined,
+    choose: () => undefined,
+  })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
@@ -261,6 +324,8 @@ interface ScreenProps {
   readonly inSight?: number;
   /** Who uses the microphone; nobody if not said. */
   readonly recording?: RecordingController;
+  /** What plays has its picture and its level alone. */
+  readonly isPlayerSmall?: boolean;
 }
 
 //
@@ -465,7 +530,7 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, hasExtras, center, playing, desktops, inSight, recording } = props;
+  const { state, wallpaper, height, hasExtras, center, playing, desktops, inSight, recording, isPlayerSmall } = props;
   // The player's buttons work on the fake: next and previous go through the prototype's songs,
   // from the case's own.
   const [step, setStep] = useState(0);
@@ -499,9 +564,9 @@ const Screen: FC<ScreenProps> = props => {
   return (
     <ScreenBox role="none" style={{ h: height }}>
       <Fakes fakes={fakesOf(state, center, player, desktops, inSight, undefined, recording)}>
-        <TopBar shape={PLAIN_BAR} status={extras} />
+        <TopBar shape={PLAIN_BAR} status={extras} openAppMenu={state.openMenu?.title} />
         <Area role="none" $wallpaper={wallpaper} />
-        <BarCenter shape={PLAIN_BAR} />
+        <BarCenter shape={isPlayerSmall ? SMALL_PLAYER : PLAIN_BAR} />
       </Fakes>
     </ScreenBox>
   );
@@ -604,6 +669,60 @@ export const States = entry("Menu bar: every case", () => (
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
+
+export const AppMenus = entry("Menu bar: the app's menus", () => (
+  <Page>
+    {MENUS_CASES.map(({ label, app, menus, open, state = "ready", playing = "none" }, i) => (
+      <Preview key={label}>
+        <Label>{label}</Label>
+        <Screen
+          state={{ label, app: { appId: `org.example.${app}`, title: "" }, battery: CASES.tasks.battery, menus, firstMenu: 100 * i + 1, openMenu: open === undefined ? undefined : { title: open, state } }}
+          wallpaper="dark"
+          height={open === undefined ? 64 : state === "ready" ? 216 : 100}
+          hasExtras={false}
+          center="rest"
+          playing={playing}
+        />
+      </Preview>
+    ))}
+    <Note>
+      The menus of the app in front, after its name, as the Desktop prototype's black bar has them. An app with no menus has its name alone. The last titles have no place yet where something plays.
+    </Note>
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, 1080], padding: 24, background: "sunken" });
+
+export const MoreMenusThanFit = entry("Menu bar: more menus than fit", () => (
+  <Page>
+    {ROOM_CASES.map(({ label, menus, rest, isPlayerSmall }, i) => (
+      <Preview key={label}>
+        <Label>{label}</Label>
+        <Screen
+          state={{
+            label,
+            app: { appId: "org.example.Writer", title: "" },
+            battery: CASES.tasks.battery,
+            menus,
+            firstMenu: 100 * i + 1,
+            openMenu: rest && {
+              title: MORE,
+              state: "ready",
+              rows: readAppMenuRows(rest.map((title, k) => ({ id: 100 * i + 50 + k, title, isMenu: true, items: [{ id: 100 * i + 80 + k, title: `In ${title}` }] }))),
+            },
+          }}
+          wallpaper="dark"
+          height={rest ? 140 : 64}
+          hasExtras={false}
+          center="rest"
+          playing="playing"
+          isPlayerSmall={isPlayerSmall}
+        />
+      </Preview>
+    ))}
+    <Note>
+      An app may have more menus than there is room for before what plays, or before the status on a small display. The menus in the last one open to its side, and hold what they hold in the bar.
+    </Note>
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, 560], padding: 24, background: "sunken" });
 
 /** One desktop, which shows nothing; then the first, a middle one and the last of several. */
 const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];
@@ -962,3 +1081,18 @@ export const ClockStates = entry("Menu bar: the clock's states", () => (
     </Fakes>
   </Page>
 ), { group: GROUP, size: [220 + 48, 4 * (18 + 28) + 7 * 12 + 48], padding: 24, background: "sunken" });
+
+/** The hour and the minute, in the afternoon and as the hour gains a figure. */
+const MINUTES: readonly (readonly [hour: number, minute: number])[] = [[16, 9], [16, 10], [16, 11], [16, 12], [21, 59], [22, 0]];
+
+/** The clock keeps its width as the minute turns, so what is before it stands still (T2505). It moves as the
+ *  hour gains or loses a figure. */
+export const ClockMinutes = entry("Menu bar: the clock through the minutes", () => (
+  <Page>
+    {MINUTES.map(([hour, minute]) => (
+      <Fakes key={`${hour}:${minute}`} fakes={[fake(useClock, () => ({ now: Date.UTC(2026, 0, 15, hour, minute), offset: 0 })), fake(useBattery, () => ({ battery: CASES.tasks.battery }))]}>
+        <ClockCell testID={`clock-${hour}-${minute}`}><BatteryStatus /><Clock onPress={() => {}} /></ClockCell>
+      </Fakes>
+    ))}
+  </Page>
+), { group: GROUP, size: [220 + 48, MINUTES.length * 28 + (MINUTES.length - 1) * 12 + 48], padding: 24, background: "sunken" });

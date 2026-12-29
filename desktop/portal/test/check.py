@@ -37,6 +37,10 @@ DEFAULTS = {
 }
 CHOSEN = 5  # what the person's file sets; the rest is fixed
 ALL = {(namespace, key) for namespace, keys in DEFAULTS.items() for key in keys}
+# KDE's names (src/kde.rs) are some ninety values more, held to their colors by the unit tests. The
+# other checks leave them out; `kde_names` asks for them.
+KDE = "org.kde.kdeglobals."
+GENERAL, WINDOW = KDE + "General", KDE + "Colors:Window"
 # How soon a signal must come, an answer, and an answer that has to start the program. Measured on a
 # quiet machine: 5 ms, 1 ms and 6 ms; the limits leave room for a busy one. The last stays under the
 # half second the program itself may wait for a slow disk.
@@ -123,7 +127,11 @@ class Bus:
             elif self.is_portal_stuck:
                 pass
             elif name == "List":
-                asked.return_value(GLib.Variant("(a{say})", ({number: path.encode() + b"\0" for number, (path, _) in self.documents.items()},)))
+                # (One by one, for a long list: a dictionary's bytes would be made a variant each.)
+                listed = GLib.VariantBuilder(GLib.VariantType("a{say}"))
+                for number, (path, _) in self.documents.items():
+                    listed.add_value(GLib.Variant.new_dict_entry(GLib.Variant("s", number), GLib.Variant.new_bytestring(path.encode())))
+                asked.return_value(GLib.Variant.new_tuple(listed.end()))
             elif name == "Info":
                 path, apps = self.documents[arguments[0]]
                 asked.return_value(GLib.Variant("(aya{sas})", (path.encode() + b"\0", apps)))
@@ -146,7 +154,7 @@ class Bus:
         return (connection or self.connection).call_sync(name, path, interface, method, arguments, None, 0, timeout, None).unpack()
 
     def read_all(self, names=(), **more):
-        return self.call(NAME, SETTINGS, "ReadAll", GLib.Variant("(as)", (list(names),)), **more)[0]
+        return ours(self.call(NAME, SETTINGS, "ReadAll", GLib.Variant("(as)", (list(names),)), **more)[0])
 
     def read(self, namespace, key, **more):
         return self.call(NAME, SETTINGS, "Read", GLib.Variant("(ss)", (namespace, key)), **more)[0]
@@ -191,13 +199,21 @@ class Bus:
         self.daemon.wait()
 
 
+def ours(values):
+    return {namespace: keys for namespace, keys in values.items() if not namespace.startswith(KDE)}
+
+
 class Heard:
     """The SettingChanged signals that come while it is open."""
 
     def __init__(self, bus, name=NAME, interface=SETTINGS):
-        self.bus, self.signals = bus, []
-        self.id = bus.connection.signal_subscribe(name, interface, "SettingChanged", PATH, None, 0,
-                                                  lambda *signal: self.signals.append(signal[-1].unpack()))
+        self.bus, self.signals, self.kde = bus, [], []
+
+        def hear(*signal):
+            value = signal[-1].unpack()
+            (self.kde if value[0].startswith(KDE) else self.signals).append(value)
+
+        self.id = bus.connection.signal_subscribe(name, interface, "SettingChanged", PATH, None, 0, hear)
         # Answered after the subscription, by the same bus: from here on every signal is heard.
         bus.call("org.freedesktop.DBus", "org.freedesktop.DBus", "GetId", path="/org/freedesktop/DBus")
 
@@ -391,6 +407,54 @@ def rewritten(bus):
     check("and the last one is what counts", (seen := bus.read_all()[APPEARANCE])["color-scheme"] == 2 and seen["contrast"] == 1, seen)
 
 
+def kde_names(bus):
+    """What Qt's and KDE's apps are told."""
+    every = lambda names: bus.call(NAME, SETTINGS, "ReadAll", GLib.Variant("(as)", (names,)))[0]
+    theirs = every([KDE + "*"])
+    check("KDE's names: asked for together, those and no other", len(theirs) == 10 and sum(map(len, theirs.values())) == 93 and all(n.startswith(KDE) for n in theirs), sorted(theirs))
+    check("and everything asked for has them too", {n: v for n, v in every([]).items() if n.startswith(KDE)} == theirs)
+    check("light's window and the scheme's name", (bus.read(WINDOW, "BackgroundNormal"), bus.read(GENERAL, "ColorScheme")) == ("229,229,229", "RougeLight-f0b100"))
+    with Heard(bus) as heard:
+        bus.put({"colorScheme": "dark"})
+        until(lambda: any(key == "ColorScheme" for _, key, _ in heard.kde))
+        until(lambda: False, 0.25)
+        told = heard.kde[:]
+        check("turned dark: the changed ones are signaled, the scheme's name last", len(told) > 20 and told[-1] == (GENERAL, "ColorScheme", "RougeDark-f0b100"), told[-3:])
+        check("and the answer is dark", bus.read(WINDOW, "BackgroundNormal") == "24,24,24", bus.read(WINDOW, "BackgroundNormal"))
+        bus.put({"colorScheme": "light"})
+        until(lambda: heard.kde[-1:] == [(GENERAL, "ColorScheme", "RougeLight-f0b100")])
+        until(lambda: False, 0.3)
+
+        def written(what):
+            """The writer's file, put in its place with no change of the settings."""
+            heard.kde.clear()
+            heard.signals.clear()
+            (look / ".new").write_text(f"[General]\n# {what}\n")
+            (look / ".new").rename(look / "kdeglobals")
+            until(lambda: len(heard.kde) >= 93)
+            until(lambda: False, 0.25)
+            check(f"KDE's file of ours {what}: KDE's values told again, and no other", len(heard.kde) == 93 and heard.signals == [], (len(heard.kde), heard.signals))
+
+        # Not there as the program starts, nor the folders above it.
+        data = bus.work / "home/.local"
+        shutil.rmtree(data, ignore_errors=True)
+        look = data / "share/icons/rouge-look"
+        look.mkdir(parents=True)
+        written("in a folder made while it runs")
+        look.rename(look.with_name("gone"))
+        look.mkdir()
+        written("in a folder put in the old one's place")
+        shutil.rmtree(data / "share/icons")
+        look.mkdir(parents=True)
+        written("after the icons folder went and came")
+        shutil.rmtree(data)
+    bus.put({})
+    until(lambda: bus.read(APPEARANCE, "color-scheme") == 0)
+    for namespace, key in ((GENERAL, "secret-word"), (KDE + "secret-word", "font"), (KDE + "General", "")):
+        seen = refused(lambda: bus.read(namespace, key))
+        check(f"Read of {namespace!r} {key!r}: not found", seen is not None and seen[0].endswith("NotFound") and "secret-word" not in seen[1], seen)
+
+
 def asked(bus):
     """What a caller sends. An app's own words reach it through the front end."""
     bus.clear()
@@ -398,6 +462,7 @@ def asked(bus):
     check("*: everything", bus.read_all(["*"]) == DEFAULTS)
     check("org.gnome.*: the ones under it", set(bus.read_all(["org.gnome.*"])) == {INTERFACE, WINDOWS})
     check("a namespace it does not have: nothing", bus.read_all(["org.example"]) == {})
+    kde_names(bus)
     for namespace, key in ((APPEARANCE, "secret-word"), ("secret-word", "color-scheme"), ("", "")):
         seen = refused(lambda: bus.read(namespace, key))
         check(f"Read of {namespace!r} {key!r}: not found, without the caller's words",
@@ -527,7 +592,7 @@ def front_end(bus):
     seen = {namespace: {key: one(key, namespace) for key in keys} for namespace, keys in DEFAULTS.items()}
     check("every value one at a time, as the program has it", seen == DEFAULTS, seen)
     whole = bus.call(FRONT, FRONT_SETTINGS, "ReadAll", GLib.Variant("(as)", ([],)))[0]
-    check("and all at once", whole == DEFAULTS, whole)
+    check("and all at once", ours(whole) == DEFAULTS, whole)
     with Heard(bus, FRONT, FRONT_SETTINGS) as heard:
         bus.put({"colorScheme": "dark"})
         check("a change reaches the app as a signal", (seen := heard.take(1)) == {(APPEARANCE, "color-scheme"): 1}, seen)
@@ -653,6 +718,13 @@ def disks(bus):
     bus.stop()
     bus.read_all()
     check("the program started again while a disk is closing: once more", (seen := granted(len(ours))) == ours, seen)
+    few = dict(bus.documents)
+    bus.documents.update({f"n{i}": (f"/home/ann/user/{i:040}", {"org.example.One": ["read"]}) for i in range(30_000)})
+    seconds = timed(lambda: (write(10, "closing"), until(lambda: len(bus.granted) == len(ours))))
+    check("with 30,000 documents, a list of 2 MB: the same", (seen := granted(len(ours))) == ours, (seen, f"{seconds * 1000:.0f} ms"))
+    print(f"      after {seconds * 1000:.0f} ms, most of it to make the list", flush=True)
+    bus.documents.clear()
+    bus.documents.update(few)
     bus.is_portal_stuck = True
     write(11, "closing")
     time.sleep(0.2)

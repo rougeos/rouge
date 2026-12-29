@@ -234,8 +234,10 @@ pub struct SceneInput<'a> {
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
     pub material: bool,
-    /// The wallpaper's color, for the materials' fills (fill.rs).
+    /// The wallpaper's color, for the materials' fills, and whether clients are told that materials
+    /// are blurred (fill.rs, `Colors`).
     pub tint: crate::fill::Tint,
+    pub is_offered: bool,
     /// The window the compositor's own grab moves or resizes (blur.rs, the
     /// move rule).
     pub grabbed: Option<&'a Window>,
@@ -293,13 +295,19 @@ impl SceneInput<'_> {
     fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
         self.space.of(self.away).filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)) && self.carried.as_ref().is_none_or(|c| c.has(w)))
     }
+
+    /// What the materials' fills are colored by, in a pass at `scale`.
+    fn colors(&self, scale: f64) -> crate::fill::Colors<'_> {
+        let px = self.space.output_geometry(self.output).unwrap_or_default().size.to_physical_precise_round(scale);
+        crate::fill::Colors { tint: self.tint, ground: self.wallpaper.ground(px, scale), is_offered: self.is_offered }
+    }
 }
 
 /// What a window is drawn with beside its own (`window_framed`).
 pub struct Around<'a> {
     /// `SceneInput`'s.
     pub material: bool,
-    pub tint: crate::fill::Tint,
+    pub colors: crate::fill::Colors<'a>,
     pub is_grabbed: bool,
     pub is_focused: bool,
     pub gone: &'a [crate::leaving::Gone],
@@ -351,6 +359,7 @@ macro_rules! scene_input {
             // blur can be tried again on one (schedule.rs, `Health`).
             material: $c.material_global.drawn || $c.material_global.off_for_failure,
             tint: $c.tint,
+            is_offered: $c.material_global.drawn,
             grabbed: $c.grab_window.as_ref(),
             carried: $c.carried_over(screen),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
@@ -2623,7 +2632,7 @@ where
             tag(s, &out[before..], &format!("layer {}", l.namespace()));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
-            out.extend(crate::fill::FillElement::new(l.wl_surface(), crate::material::fill_of(l.wl_surface()), parts.clone(), None, s.tint).map(OutElems::Fill));
+            out.extend(crate::fill::FillElement::new(l.wl_surface(), crate::material::fill_of(l.wl_surface()), parts.clone(), None, &s.colors(scale)).map(OutElems::Fill));
             if s.material
                 && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), parts, None)
             {
@@ -2750,7 +2759,7 @@ where
                 tag(s, &out[before..], "window");
             }
             Some(f) => {
-                let around = Around { material: s.material, tint: s.tint, is_grabbed: s.grabbed == Some(w), is_focused: s.focused.as_ref() == Some(w), gone: s.gone, cost: s.cost };
+                let around = Around { material: s.material, colors: s.colors(scale), is_grabbed: s.grabbed == Some(w), is_focused: s.focused.as_ref() == Some(w), gone: s.gone, cost: s.cost };
                 window_framed(r, out, w, f, &at, scale, &around);
             }
         }
@@ -2847,7 +2856,7 @@ pub fn window_framed<R>(
 {
     let Some(tl) = w.toplevel() else { return };
     let surface = tl.wl_surface();
-    let (material, tint) = (s.material, s.tint);
+    let (material, colors) = (s.material, &s.colors);
     let (grabbed, focused) = (s.is_grabbed, s.is_focused);
     // (Its popups' too: a popup is of its parent's client.)
     let app = App::of(surface);
@@ -2868,7 +2877,7 @@ pub fn window_framed<R>(
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
         let parts = crate::blur::parts_px(popup.wl_surface(), place, drawn);
-        out.extend(crate::fill::FillElement::new(popup.wl_surface(), crate::material::fill_of(popup.wl_surface()), parts.clone(), None, tint).map(OutElems::Fill));
+        out.extend(crate::fill::FillElement::new(popup.wl_surface(), crate::material::fill_of(popup.wl_surface()), parts.clone(), None, colors).map(OutElems::Fill));
         if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), parts, None) {
             m.grabbed = grabbed;
             if focused {
@@ -2947,16 +2956,15 @@ pub fn window_framed<R>(
         let g = f.ground.as_ref()?;
         let outline = g.outline.map(|(rect, radius)| crate::blur::PxPart::new(placed(rect), [(radius as f64 * scale) as f32; 4]));
         let parts = vec![crate::blur::PxPart::new(placed(g.bar), [0.0; 4])];
-        let (over_blur, opaque) = crate::fill::bar_tones(g.is_dark);
-        let (tone, unblurred) = if material { (over_blur, Some(opaque)) } else { (opaque, None) };
-        out.extend(crate::fill::FillElement::new(surface, Some(tone), parts.clone(), outline, tint).map(|fill| OutElems::Fill(fill.of_bar(unblurred))));
+        let tone = crate::fill::bar_tone(g.is_dark, colors.is_offered);
+        out.extend(crate::fill::FillElement::new(surface, Some(tone), parts.clone(), outline, colors).map(|fill| OutElems::Fill(fill.of_bar())));
         let mut m = crate::blur::MaterialElement::new(surface, parts, outline).filter(|_| material)?.of_bar();
         m.grabbed = grabbed;
         out.push(OutElems::Material(m));
         Some(out.len() - 1)
     };
     let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>, ground: Option<usize>| {
-        out.extend(crate::fill::FillElement::new(surface, crate::material::fill_of(surface), parts(), outline, tint).map(OutElems::Fill));
+        out.extend(crate::fill::FillElement::new(surface, crate::material::fill_of(surface), parts(), outline, colors).map(OutElems::Fill));
         let at = m.map(|m| {
             out.push(OutElems::Material(m));
             out.len() - 1
@@ -3375,6 +3383,27 @@ impl Comp {
         ok
     }
 
+    /// Render again after `delay`, unless a commit with damage asks before (`render`): a timer
+    /// of its own, so that such a commit still queues a pass.
+    fn render_after_empty(&mut self, screen: ScreenId, delay: Duration) {
+        if self.screens[screen].empty_timer {
+            return;
+        }
+        self.screens[screen].empty_timer = self
+            .handle
+            .insert_source(Timer::from_duration(delay), move |_, _, state| {
+                if !state.screens.has(screen) {
+                    return TimeoutAction::Drop;
+                }
+                state.screens[screen].empty_timer = false;
+                if state.screens[screen].dirty {
+                    state.pass_due(screen);
+                }
+                TimeoutAction::Drop
+            })
+            .is_ok();
+    }
+
     pub fn render(&mut self, screen: ScreenId) {
         if self.screens[screen].is_dark {
             return;
@@ -3388,13 +3417,18 @@ impl Comp {
             return self.answer_asleep(screen);
         }
         // Passes that draw nothing (commits without damage) at most one a
-        // refresh interval.
+        // refresh interval. A pass that drew nothing has put nothing on the
+        // screen, though: the first commit with damage after it is drawn at
+        // once (T2515: a press draws nothing, and the app's answer comes
+        // a moment later). Not after one that drew nothing for damage.
         let frame = self.frame_duration(screen);
-        if let Some(t) = self.screens[screen].last_empty_pass
+        let s = &self.screens[screen];
+        if let Some(t) = s.last_empty_pass
             && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
+            && !(s.is_damaged && !s.was_empty_for_damage)
         {
             self.screens[screen].dirty = true;
-            self.render_after(screen, wait);
+            self.render_after_empty(screen, wait);
             return;
         }
         self.take_finished_for_pass();
@@ -3415,12 +3449,15 @@ impl Comp {
         // again a whole frame after a blur tried again is drawn (schedule.rs, `Health`), a
         // frame being drawn at each try's time.
         let failed = self.backend.material_failed();
+        // (Another frame then: the bars of the frames follow what clients are told; fill.rs, `bar_tone`.)
         if self.material_global.drawn && failed {
             self.material_global.set_drawn(false);
             self.material_global.off_for_failure = true;
+            self.schedule_redraw();
         } else if self.material_global.off_for_failure && !failed {
             self.material_global.off_for_failure = false;
             self.material_global.set_drawn(true);
+            self.schedule_redraw();
         }
         // On a timer of its own: `render_after`'s would hold back every frame asked for until then.
         // (None while it is locked, which draws no material: the desktop's return draws, and comes
@@ -3551,7 +3588,10 @@ impl Comp {
         } else if turn.answer {
             self.send_frame_callbacks(screen);
         }
-        let Some(at) = turn.wait_until else { return true };
+        let Some(at) = turn.wait_until else {
+            self.screens[screen].was_damaged = std::mem::take(&mut self.screens[screen].is_damaged);
+            return true;
+        };
         if !self.screens[screen].pace_timer {
             // Its own timer: one for a later time (`render_after`) does not stand in its way.
             self.screens[screen].pace_timer = self
@@ -3712,6 +3752,9 @@ impl Comp {
         if !drawn {
             self.screens[screen].pace.drew_nothing();
             self.lock.unchanged(screen);
+            // (The screen has it already: a window that another covers brings nothing new.)
+            self.ready_queued(screen);
+            self.ready_on_screen(screen);
             self.unused_shown();
         } else {
             self.hold_speed();
@@ -3721,6 +3764,9 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown(screen);
         self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
+        if !drawn {
+            self.screens[screen].was_empty_for_damage = self.screens[screen].was_damaged;
+        }
         // The desktop's edge on its way (edge.rs), a dock that hides (hiding.rs), a row of
         // desktops (row.rs), what leaves and what enters (leaving.rs, entering.rs), the cover that
         // comes or goes (lock.rs): the next frame, at the next refresh (on the screen, once this

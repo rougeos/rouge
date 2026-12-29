@@ -8,8 +8,9 @@
 //     clear     with no opacity of its own
 //     inside    in a box with no opacity
 //     early     entering with no ink for the first third of its way, as a rolling digit does
+//     rest      a plain one: ue-rest removes it, and lets the page come to rest 100 ms later (`atRest`, T2506)
 import { useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { atRest, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AnimatedNumber, Button, Column, Row } from "../../src/index.ts";
 
@@ -21,7 +22,9 @@ const SECOND_ADD_MS = 60;
 
 const EARLY_MS = 30;
 
-const LOOKS = ["seen", "clear", "inside", "early"] as const;
+const REST_MS = 100;
+
+const LOOKS = ["seen", "clear", "inside", "early", "rest"] as const;
 
 type Look = (typeof LOOKS)[number];
 
@@ -54,6 +57,7 @@ const Square = tiwi.view`
       clear: `opacity-0`,
       inside: ``,
       early: `enter-roll-up`,
+      rest: ``,
     },
   }}
 `;
@@ -64,7 +68,7 @@ const Square = tiwi.view`
 
 const App: FC = () => {
   const [value, setValue] = useState(1234);
-  const [shown, setShown] = useState<Record<Look, number>>({ seen: 0, clear: 0, inside: 0, early: 0 });
+  const [shown, setShown] = useState<Record<Look, number>>({ seen: 0, clear: 0, inside: 0, early: 0, rest: 0 });
   // An even count has no square: count n is square n / 2 once it is odd.
   const next = (look: Look) => setShown((s) => ({ ...s, [look]: s[look] + 1 }));
 
@@ -84,6 +88,7 @@ const App: FC = () => {
           <Button key={look} testID={`ue-swap-${look}`} onPress={() => next(look)}>{look}</Button>
         ))}
         <Button testID="ue-early" onPress={() => { next("early"); setTimeout(() => next("early"), EARLY_MS); }}>Early</Button>
+        <Button testID="ue-rest" onPress={() => { next("rest"); setTimeout(() => atRest(() => undefined), REST_MS); }}>Rest</Button>
       </Row>
     </Page>
   );

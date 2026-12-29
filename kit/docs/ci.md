@@ -98,9 +98,9 @@ And what a trial of your own does not say by itself:
 
 ## What the jobs run
 
-On `main`, thirty-seven jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
+On `main`, thirty-eight jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
 pictures, conformance in two, ten behaviour shards) and our compositor's build (below, "Our
-compositor"), on arm64 the behaviour check and the debug check, and one macOS job (below). On a `kit/` branch, nineteen:
+compositor"), on arm64 the behaviour check, the debug check and unit-first, and one macOS job (below). On a `kit/` branch, twenty:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -113,6 +113,7 @@ started from the prepared image when there is one.
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES='test-hooks kit-node-host/web'`, the hooks never in the image's build), `vinput` and the stand-in web engine, `kit-web-stand-in` (for the `web-view` part, T2054), `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), with the helper's three stand-ins installed beside it (`kit-system-fake-helper`, `-units`, `-power`, for the `notices` part, T1781; the same cargo build makes them, and the image installs none), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the seven files to the other jobs |
 | unit | what needs no cargo: `npm ci`, `npm run typecheck`, `npm test`, `kit-react intl check --all` (no translation file of the library or an app is broken; under a second), the Python tests of the checks' own tools (`tests/ci/*_test.py`; `run_folder_test.py`: importing the checks' library makes no folder on the machine; T1171), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network). The fast check in `npm test` (`tests/tools/lock-check.mjs`) and the image resolver both require a `package.json` in every visible folder under `apps/` (T257, T2114) |
+| unit-first (arm64 only) | the part of `unit` that needs nothing built, from the start of the run and beside the build (T1394): the types, the translations, the Python tests, the package resolver, and the tests of every package but those named in `needs_module` in `tests/ci/suite.sh` (`tests/ci/packages.py`, two minutes a package at most). `unit (arm64)` then runs the named ones alone; on x86_64 and on the short path `unit` runs all of it. A package whose tests come to need the native module is red here with "kit_node_host.node not found": add it to `needs_module` |
 | unit-rust | what needs cargo (the unit tests are two jobs side by side; T2140): `npm ci`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job (one job then) and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587). Then the two steps on the runner below |
 | behaviour-1 to -10 | the behaviour checks in ten shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
@@ -307,7 +308,8 @@ workflow's own token, not the agents' shared budget). Its lists:
   of its `blur-layers` (T1123): `packages/components/test/blur_layers.py`, `app/blurLayers.tsx`, `tests/lib/png.py`;
   and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`;
   and of its `os.mac.script-fonts` (T1364): `packages/components/test/script_fonts_mac.py`, `app/scriptFonts.tsx`,
-  `kit/fonts/files/RougeSystem*`.
+  `kit/fonts/files/RougeSystem*`;
+  and of its `wrap-style` (T1602): `packages/components/test/wrap_style.py`, `app/wrapStyle.tsx`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
   the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
@@ -421,7 +423,7 @@ judged by the jobs that read `apps/`, and nothing is built:
 | Job, on arm64 and on x86_64 at once | What reads `apps/` there |
 | --- | --- |
 | `apps unit` | the whole `unit` suite: the apps' own tests (`npm test`), their types against the framework (`npm run typecheck`, `tsc -p kit`, whose list holds `../apps/*/src`), their translations, the structure rules |
-| `apps apps-screens` | the behaviour parts `files-home` and `settings`, and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
+| `apps apps-screens` | the behaviour parts `files-home`, `settings` and `app-menus` (Files' commands in the desktop's bar; about half a minute), and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
 
 `kit/tests/ci/apps-readers` is the list of what reads `apps/`, and `tests/ci/plan_test.py` is red when
 a file under `kit/` or `tools/` begins to read it and is not there. `apps/` is the repository's
@@ -704,6 +706,10 @@ drawn from our own files (D232) and not from the Mac's: the app of
 and each is the same pixels as with our file given alone and unlike the line without it. The Linux check
 is `image-fonts`, whose probe asks fontconfig and so does not run on a Mac. It posts no input and is never
 UNJUDGED. About 3 s, the app's build included (run 51556933327).
+
+`wrap-style` (T1602) runs there too, the same script and app as the Linux part of that name: text that asks for
+balanced or pretty lines, drawn off screen beside the lines it must take, and at 81 widths. Its window's
+part is on Linux alone. It posts no input and is never UNJUDGED.
 
 `macos.web` (T2054) runs the tests of `crates/web`: what carries the messages to a web engine in a program of
 its own, and that program's start and end, with a stand-in for the engine. It opens no window and has no
@@ -1060,6 +1066,11 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   packages and versions (sway 1.11, Mesa's software renderers, Node 26.15.0 from nodejs.org,
   Rust 1.99.1), 4 vCPU and 16 GB, no GPU. The container needs the `SYS_NICE` capability, because
   Fedora's sway binary carries it as a file capability.
+- Without a GPU, what a program draws for the first time is compiled on the processor, by a thread of
+  the graphics driver. Meanwhile the program draws nothing and answers no reading of its tree: 0.3 s
+  as the desktop's first window opens on x86_64, up to 1.1 s at its first blur on arm64 (T2517). That
+  thread is called as the main one is, for on Linux a thread starts with the name of the one that made
+  it. So a profile tells threads apart by number (the main one has the process's), not by name.
 - Fonts: the same Fedora font packages as the build machine plus Inter and Fira Code from `kit/fonts/files`.
 - The session's `stop` prints "Permission denied" for the container's own processes, which run
   as another user; it is harmless.

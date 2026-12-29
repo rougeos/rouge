@@ -96,7 +96,11 @@ impl Resolver {
             }
             let inner = v[i + 4..j].to_string();
             let (nm, fb) = match inner.split_once(',') { Some((a, b)) => (a.trim().to_string(), Some(b.trim().to_string())), None => (inner.trim().to_string(), None) };
-            let val = self.theme.var(&nm).map(str::to_string).or(fb)?;
+            // The accent a person chose, which only the core knows: the name stays beside our own color.
+            let val = match (nm.strip_prefix("--chosen-"), fb) {
+                (Some(token), Some(own)) => format!("chosen({token}, {own})"),
+                (_, fb) => self.theme.var(&nm).map(str::to_string).or(fb)?,
+            };
             v = format!("{}{}{}", &v[..i], val, &v[j + 1..]);
         }
         Some(v)
@@ -301,6 +305,9 @@ impl Resolver {
             "select-text" | "select-all" | "select-auto" => Some(ok(vec![Set("select", json!(true))])),
             "whitespace-normal" => Some(ok(vec![Set("wrap_text", json!(true))])),
             "whitespace-nowrap" => Some(ok(vec![])),
+            "text-wrap" => Some(ok(vec![Set("wrap_style", json!("auto"))])),
+            "text-balance" => Some(ok(vec![Set("wrap_style", json!("balance"))])),
+            "text-pretty" => Some(ok(vec![Set("wrap_style", json!("pretty"))])),
             "group" => Some(ok(vec![Set("group", json!(true))])),
             "aspect-square" => Some(ok(vec![Set("aspect", json!(1.0))])),
             "aspect-video" => Some(ok(vec![Set("aspect", n(16.0 / 9.0))])),

@@ -516,6 +516,9 @@ export interface AppRun {
   /** It is Flatpak's sandbox that runs, by the name of its unit. A start from here has a unit of its own too,
    *  which ends with it. */
   readonly isSandboxed: boolean;
+  /** Of a start from a desktop entry: the Flatpak app whose sandbox it runs, whose windows are told under
+   *  this id, which may be another than the start's. Absent: none was seen. */
+  readonly sandbox?: string;
 }
 
 /** A start that ended by itself. One that somebody asked for is never told: a stop, or a signal
@@ -527,6 +530,8 @@ export interface AppEnd {
   readonly how: "fault" | "exited";
   /** What it exited with, or the number of its fault's signal. */
   readonly status: number;
+  /** As of its run. */
+  readonly sandbox?: string;
 }
 
 export interface AppRuns {
@@ -578,15 +583,19 @@ function readAppRuns(json: unknown): AppRuns {
     const state = RUN_STATES.find((s) => s === row?.state);
     if (typeof row?.id !== "string" || typeof row.start !== "string" || state === undefined) return [];
     // What `apps.copies` reads beside it.
-    const { unit, since, pid } = row;
+    const { unit, since, pid, sandbox } = row;
     return [{
       id: row.id, start: row.start, state, isSandboxed: typeof unit === "string" && isScope(unit),
+      ...(typeof sandbox === "string" && { sandbox }),
       ...(typeof unit === "string" && { unit }), ...(typeof since === "number" && { since }), ...(typeof pid === "number" && { pid }),
     }];
   });
   const ends = rows(o.ends).flatMap((row): AppEnd[] =>
     typeof row?.id === "string" && typeof row.start === "string" && typeof row.status === "number"
-      ? [{ id: row.id, start: row.start, how: row.how === "fault" ? "fault" : "exited", status: row.status }]
+      ? [{
+          id: row.id, start: row.start, how: row.how === "fault" ? "fault" : "exited", status: row.status,
+          ...(typeof row.sandbox === "string" && { sandbox: row.sandbox }),
+        }]
       : []);
   return { runs, ends };
 }
@@ -699,6 +708,8 @@ export interface AppearanceSettings {
   readonly accentColor: string | undefined;
   readonly contrast: "high" | "normal" | undefined;
   readonly isMotionReduced: boolean | undefined;
+  /** Our colors in the apps built on libadwaita. Those that run keep what they have. */
+  readonly isColoringOtherApps: boolean | undefined;
 }
 
 /** A write changes one setting; undefined puts it back to the default. */
@@ -706,7 +717,8 @@ export type AppearanceWrite =
   | { readonly colorScheme: AppearanceSettings["colorScheme"] }
   | { readonly accentColor: AppearanceSettings["accentColor"] }
   | { readonly contrast: AppearanceSettings["contrast"] }
-  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] };
+  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] }
+  | { readonly isColoringOtherApps: AppearanceSettings["isColoringOtherApps"] };
 
 function readAppearance(json: unknown): AppearanceSettings {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
@@ -715,6 +727,7 @@ function readAppearance(json: unknown): AppearanceSettings {
     accentColor: typeof o.accentColor === "string" ? o.accentColor : undefined,
     contrast: o.contrast === "high" || o.contrast === "normal" ? o.contrast : undefined,
     isMotionReduced: typeof o.isMotionReduced === "boolean" ? o.isMotionReduced : undefined,
+    isColoringOtherApps: typeof o.isColoringOtherApps === "boolean" ? o.isColoringOtherApps : undefined,
   };
 }
 

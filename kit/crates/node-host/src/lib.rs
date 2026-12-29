@@ -63,6 +63,14 @@ pub fn is_command_logo() -> bool {
     is_our_desktop() && !kit_core::backend::is_control_chosen()
 }
 
+/// JavaScript thread: the accent in light, `#rrggbb`: the person's, or ours where the desktop gives
+/// none (`accent` tells a change).
+#[napi]
+pub fn accent() -> String {
+    let c = kit_backend_rune::accent::now();
+    format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
+}
+
 /// Whether this is a desktop that has a key for shortcuts of the person's choice
 /// (`kit_core::backend::is_command_logo`). The environment is read once, for the window and for the
 /// app's code.

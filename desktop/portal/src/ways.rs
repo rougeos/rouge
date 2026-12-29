@@ -5,7 +5,7 @@
 //! then nothing more would be read.
 use std::sync::Arc;
 
-use rouge_portal::bus::{Takes, is_from_bus};
+use rouge_bus::{Takes, is_from_bus};
 use tokio::sync::{Notify, mpsc};
 use zbus::Message;
 use zbus::export::async_trait::async_trait;

@@ -1136,7 +1136,10 @@ impl Comp {
         std::thread::sleep(head.draw_time + std::mem::take(&mut head.draw_once));
         // Shown at the first refresh after it is done, counted from the pass's start.
         let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
-        head.next_refresh = head.flips.is_none().then(|| t + frame.mul_f64(refreshes));
+        // (A pass that drew nothing has put nothing on the screen, and uses up no refresh.)
+        if !matches!(result, Ok((None, _))) {
+            head.next_refresh = head.flips.is_none().then(|| t + frame.mul_f64(refreshes));
+        }
         // With flips, the first refresh of the screen's own after it is done.
         let flip = head.flips.as_ref().map(|f| f.epoch + frame.mul_f64((f.epoch.elapsed().as_secs_f64() / frame.as_secs_f64()).floor() + 1.0));
         if let Ok((Some(px), _)) = &result {
@@ -1171,12 +1174,14 @@ impl Comp {
                     self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
+                    self.ready_queued(screen);
                     match flip {
                         Some(at) => self.headless_queue(screen, at, fb, seq),
                         None => {
                             fb.presented(self.screens[screen].pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                             self.launcher.on_screen(std::time::Duration::from(self.screens[screen].pass_began) + frame.mul_f64(refreshes));
                             self.lock.on_screen(screen);
+                            self.ready_on_screen(screen);
                             self.unused_shown();
                         }
                     }
@@ -1220,6 +1225,7 @@ impl Comp {
         fb.presented(time, Refresh::fixed(self.frame_duration(screen)), seq, flags);
         self.launcher.on_screen(time.into());
         self.lock.on_screen(screen);
+        self.ready_on_screen(screen);
         self.unused_shown();
         self.refreshed(screen, at, true);
     }
@@ -1335,6 +1341,9 @@ impl Comp {
         let mut input = scene_input!(self, screen, pointer);
         if is_captured && let Some(cover) = self.lock.cover_captured(scale) {
             (input.cover, input.lock, input.moved, input.pointer) = (Some(cover), None, None, None);
+        }
+        if is_captured {
+            input.question = None;
         }
         match &mut self.backend {
             Backend::Headless(h) if is_captured => {

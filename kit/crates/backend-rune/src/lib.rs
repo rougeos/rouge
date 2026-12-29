@@ -18,6 +18,7 @@ macro_rules! eprintln {
     ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
 }
 
+pub mod accent;
 mod activation;
 mod app_size;
 mod arc;
@@ -45,6 +46,7 @@ mod graphics_drivers;
 mod group_focus;
 mod group_press;
 mod caret;
+mod carried;
 mod host;
 #[cfg(target_os = "linux")]
 mod hung;
@@ -94,6 +96,8 @@ mod resized;
 mod renderer_faults;
 #[cfg(test)]
 mod renderer_limits;
+#[cfg(test)]
+mod wrap_style;
 #[cfg(all(test, target_os = "linux"))]
 mod renderer_signals;
 mod restore;
@@ -583,6 +587,7 @@ fn run_loop(w: WindowSpec) {
     let _ = HANDLE.set(Handle { app: app.handle() });
     // Kept for the life of the program.
     let _shortcut_key = w.is_command_logo.then(|| shortcut_key::follow(app.handle()));
+    let _accent = accent::follow(accent::changed);
     // Before any launch is handed over (launches.rs).
     launches::ask_the_desktop(if shape::can_restore() { window_names::kept_session() } else { None });
     if !w.shell {

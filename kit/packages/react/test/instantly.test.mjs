@@ -36,7 +36,7 @@ globalThis.__kitHost = {
   request() { return "null"; },
   dropBytes() {},
 };
-const { render, instantly } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
+const { render, atRest, instantly } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
 
 const last = () => batches.at(-1);
 
@@ -105,4 +105,24 @@ test("an ordinary change and an instantly() one keep their own mark, in either o
     assert.equal(batches.length, pressed + 1, `${name}, in a press: one batch`);
     assert.deepEqual(said(last()), expected, `${name}, in a press`);
   }
+});
+
+test("atRest() lands its own change and says that all else ends, once, also when it changes nothing", async () => {
+  await settled(() => setX(1));
+  assert.ok(last().ops.every(([op]) => op !== "rs"), "an ordinary change says nothing of it");
+
+  let from = batches.length;
+  await settled(() => atRest(() => setX(2)));
+  assert.equal(batches.length, from + 1, "one batch");
+  assert.deepEqual(said(last()), ["x lands"]);
+  assert.deepEqual(last().ops.at(-1), ["rs"], "after its change");
+
+  from = batches.length;
+  await settled(() => atRest(() => setTick((n) => n + 1)));
+  assert.deepEqual(batches.slice(from).map((b) => b.ops), [[["rs"]]], "with nothing changed it is sent alone");
+
+  from = batches.length;
+  await settled(() => setX(3));
+  assert.deepEqual(batches.slice(from).flatMap(said), ["x moves"], "what comes after it moves");
+  assert.ok(batches.slice(from).every((b) => b.ops.every(([op]) => op !== "rs")));
 });

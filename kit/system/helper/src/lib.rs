@@ -18,6 +18,7 @@ mod computer;
 mod dump;
 mod entry;
 mod folders;
+mod holders;
 mod icons;
 pub mod input;
 mod kept_icons;
@@ -85,6 +86,10 @@ pub fn give_large_pieces_back() {
 pub fn run(outside: Outside) -> ExitCode {
     give_large_pieces_back();
     let family = std::env::args().nth(1).unwrap_or_default();
+    // Not a family: nothing is watched.
+    if family == "holders" {
+        return holders::run(&std::env::args_os().skip(2).map(PathBuf::from).collect::<Vec<_>>());
+    }
     if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "screen", "network", "wallpaper", "computer", "notices", "session", "statusIcons"].contains(&family.as_str()) {
         eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|keyboard|screen|network|wallpaper|computer|notices|session|statusIcons");
         return ExitCode::from(2);
@@ -140,7 +145,7 @@ pub fn run(outside: Outside) -> ExitCode {
     match family.as_str() {
         "computer" => return runtime.block_on(computer::run(&outside.computer, outside.computer_owner)),
         "power" => runtime.block_on(power::run()),
-        "units" => runtime.block_on(units::run()),
+        "units" => runtime.block_on(units::run(outside.group_of)),
         "session" => runtime.block_on(session::run(outside.group_of)),
         "statusIcons" => runtime.block_on(status_icons::run(outside.group_of)),
         _ => runtime.block_on(player::run(outside)),

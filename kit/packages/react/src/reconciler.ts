@@ -10,13 +10,14 @@ import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, Zoom,
 import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
-import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
+import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, sentPaths, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { endRun, noteWindows } from "./runs.ts";
 import { currentInput, handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { sayUnknownStyleKeys } from "./styleKeys.ts";
+import { accentChanged, PictureAccent } from "./accent.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
 import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
@@ -265,6 +266,24 @@ export function instantly<T>(fn: () => T): T {
   } finally {
     instantDepth--;
   }
+}
+
+/**
+ * Runs `fn` for a picture that is to stand as it is then. What `fn` changed is there at once, as with
+ * `instantly`, and what earlier changes set moving is at its end too: what was on its way out is gone. In
+ * everything the program draws, also when `fn` changes nothing.
+ *
+ * Which of the two: `instantly` for a change that is seen and should not move; `atRest` only for one of the
+ * desktop's own surfaces as it is covered or put to rest. The display server asks that one for no more frames,
+ * so what is half way then stays half way, and is the first thing that is seen again.
+ */
+export function atRest<T>(fn: () => T): T {
+  const result = instantly(fn);
+  if (thread.mounted?.down === "no") {
+    ops.push(["rs"]);
+    scheduleFlush();
+  }
+  return result;
 }
 
 // The lanes that React renders together with those of a synchronous update (getHighestPriorityLanes):
@@ -830,7 +849,7 @@ const EV: [string, number][] = [
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
-  ["onSelectionChange", 262144], ["onLongPress", 524288],
+  ["onSelectionChange", 262144], ["onLongPress", 524288], ["onDrop", 1048576],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -934,6 +953,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.
   if (p.draggable) w.draggable = { grab: p.draggable.grab, constraints: p.draggable.constraints, drives: p.draggable.drives };
+  if (p.offer) w.offer = p.offer;
+  if (p.takes) w.takes = p.takes;
   if (p.image) w.image = wireImage(p.image);
   if (type === "tlist") {
     if (p.template) w.template = p.template;
@@ -1297,9 +1318,10 @@ function inputOf(m: any): Input | undefined {
   if (m.t === "system-menu-closed") return { early: m.early, window: "a menu of the system's" };
   let top = nodes.get(m.id ?? m.root);
   while (top?.parent) top = top.parent;
-  if (top?.type !== "window") return { early: m.early, began: m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat } };
+  const began = m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat };
+  if (top?.type !== "window") return { early: m.early, began };
   const id = top.props.window?.id;
-  return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}` };
+  return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}`, began };
 }
 
 /** The app's handler for a numbered pointer input has run: the batch its commit goes out in, in
@@ -1347,6 +1369,7 @@ function handle(m: any, traced = false) {
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "commandkey") return commandLogoChanged();
+  if (m.t === "accent") return accentChanged();
   if (m.t === "motionreduced") return setMotionReduced(m.on);
   if (m.t === "edits") {
     const node = nodes.get(m.id);
@@ -1487,6 +1510,7 @@ function handle(m: any, traced = false) {
       case "load": p.onLoad?.({ width: m.width, height: m.height }); break;
       case "loadfailed": p.onLoadFailed?.({ kind: m.kind, detail: m.detail }); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
+      case "drop": p.onDrop?.({ files: m.files && sentPaths(m.files), text: m.text }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track":
@@ -2115,7 +2139,7 @@ function retry(mounted: Mounted) {
  * (displayScale.ts). `isRead`: the batch is only read, never sent to the backend (the painter's
  * shadow reach): its styles and glyphs are inline, not shared ids.
  */
-export function batchOf(element: ReactNode, options: { readonly scale?: number; readonly isRead?: boolean } = {}): string {
+export function batchOf(element: ReactNode, options: { readonly scale?: number; readonly accent?: string; readonly isRead?: boolean } = {}): string {
   // Inside another root's render or commit (an effect), React defers this root's work, and the
   // batch would come out empty: a blank picture, silently. renderPicture waits for that itself.
   if (reconciler.isAlreadyRendering()) {
@@ -2128,7 +2152,8 @@ export function batchOf(element: ReactNode, options: { readonly scale?: number; 
   try {
     const root = reconciler.createContainer({ id: 0 }, 0 /* LegacyRoot */, null, false, null, "picture",
       (e: unknown) => log("picture uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("picture caught", e), (e: unknown) => log("picture recoverable", e), null);
-    reconciler.updateContainerSync(createElement(PictureScale.Provider, { value: options.scale }, element), root, null, null);
+    const tree = createElement(PictureAccent.Provider, { value: options.accent }, element);
+    reconciler.updateContainerSync(createElement(PictureScale.Provider, { value: options.scale }, tree), root, null, null);
     reconciler.flushSyncWork();
     const batch = JSON.stringify({ seq: 0, notify: false, animate: false, ops });
     // Unmounted at once: its effects' cleanups run, and its nodes are forgotten here; the

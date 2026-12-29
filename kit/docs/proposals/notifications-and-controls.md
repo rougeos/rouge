@@ -222,6 +222,10 @@ kind of notice: no row, message or app can set it. There is one notice of a kind
 Banners show above a full-screen window; none show over the first-start setup or the sign-in screen, where the
 desktop's program does not run.
 
+**While a game has game mode** (T1961) only the critical ones have a banner. The others are in the column at once. As the
+mode ends the newest three have their banners, each once, also where the desktop's program started again meanwhile. None
+comes behind the lock, with Do Not Disturb, or once the column has been open. A passing one is dropped.
+
 ## 9. The steps
 
 | | Step | Needs from others | Checked by |

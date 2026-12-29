@@ -19,6 +19,7 @@
 //! - **What that name is worth** (D183): a sandboxed app cannot change it. A
 //!   program the person runs outside a sandbox can put itself in a unit named
 //!   after any app, and is then shown, and stopped, as that app.
+//! - **A game** that has game mode (game.rs) keeps it on as if it had asked, and is in the list.
 //! - **The person's own hour** (the Control Center's "For 1 hour") is said by the
 //!   same piece, and is kept here: it ends by itself though that piece has gone.
 //!   It names no app, so it needs no surface and nobody to show it; with the
@@ -86,6 +87,9 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
 const MAX_ASKS: usize = 1024;
 /// The surfaces of one app that may ask at once; one more is not counted.
 const MAX_PER_APP: usize = 64;
+/// The apps in the list a piece is told, at most: the first by name. One more is
+/// not counted, for the person could not stop it.
+const MOST_LISTED: usize = 128;
 /// The longest `/proc/PID/cgroup` that is read; a real one has a few hundred
 /// bytes. A longer one names nobody.
 const MAX_GROUP: usize = 4096;
@@ -202,7 +206,8 @@ fn decide(desktop: bool, apps: impl IntoIterator<Item = String>, told: bool, is_
         return (desktop, Vec::new());
     }
     let apps: BTreeMap<String, bool> = apps.into_iter().map(|id| (is_stopped(&id), id)).map(|(s, id)| (id, s)).collect();
-    (desktop || apps.values().any(|stopped| !stopped), apps.into_iter().collect())
+    let list: Vec<Listed> = apps.into_iter().take(MOST_LISTED).collect();
+    (desktop || list.iter().any(|(_, stopped)| !stopped), list)
 }
 
 /// An app's id: elements of letters, digits, `_` and `-`, two at the least,
@@ -231,7 +236,7 @@ fn app_of_group(path: &str) -> Option<String> {
 /// `app-ID.slice`, each with or without a launcher's name before the id
 /// (systemd's "Desktop Environments"). A `-` in a name is written `\x2d`
 /// there, so that one more is always between two names.
-fn app_of_unit(unit: &str) -> Option<String> {
+pub fn app_of_unit(unit: &str) -> Option<String> {
     let (names, kind) = unit.strip_prefix("app-")?.rsplit_once('.')?;
     let names = match kind {
         "scope" => names.rsplit_once('-')?.0,
@@ -313,7 +318,7 @@ pub struct SayHour {
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Word {
+pub enum Word {
     Stop,
     Allow,
 }
@@ -451,15 +456,18 @@ impl Comp {
     /// always comes while the desktop is in sight. (Not as the screens go dark:
     /// that waits until nothing keeps them on, or for the lock.)
     pub fn keep_awake_look(&mut self) {
+        self.game_look();
         if self.awake.hour.is_some_and(|h| h.end <= since_boot()) {
             self.awake.hour = None;
             self.feed_awake();
         }
-        if self.awake.keepers.is_empty() && self.awake.asks.is_empty() && self.awake.list.is_empty() && self.awake.hour.is_none() && !self.idle.is_kept_on() {
+        if self.awake.keepers.is_empty() && self.awake.asks.is_empty() && self.awake.list.is_empty() && self.awake.hour.is_none() && self.game.on().is_none() && !self.idle.is_kept_on() {
             return;
         }
         let is_seen = self.is_desktop_seen();
-        let (desktop, apps) = if is_seen { self.keepers_shown() } else { (false, Vec::new()) };
+        let (desktop, mut apps) = if is_seen { self.keepers_shown() } else { (false, Vec::new()) };
+        // Somebody who plays with a pad alone does nothing that we see (game.rs).
+        apps.extend(self.game.on().filter(|_| is_seen).map(str::to_string));
         let told = self.awake_is_told();
         let hour = self.awake.hour.is_some() && is_seen;
         let (on, list) = decide(desktop || hour, apps, told, |id| self.awake.stops.contains(id));
@@ -557,7 +565,7 @@ impl Comp {
         for (id, word) in apps {
             match word {
                 Word::Stop => {
-                    if self.awake.has_asked(&id) && !self.awake.stops.contains(&id) && !self.connected(|i| i == id).is_empty() {
+                    if (self.awake.has_asked(&id) || self.game.on() == Some(id.as_str())) && !self.awake.stops.contains(&id) && !self.connected(|i| i == id).is_empty() {
                         tracing::info!("an app is stopped from keeping the screen on");
                         self.awake.stops.insert(id);
                     }
@@ -589,7 +597,7 @@ impl Comp {
     }
 
     /// Those of the apps meant that have a connection.
-    fn connected(&self, is_meant: impl Fn(&str) -> bool) -> HashSet<String> {
+    pub fn connected(&self, is_meant: impl Fn(&str) -> bool) -> HashSet<String> {
         let handle = self.dh.backend_handle();
         let mut clients = Vec::new();
         handle.with_all_clients(|c| clients.push(c));
@@ -706,6 +714,16 @@ mod tests {
         assert_eq!(decide(true, apps(), false, |_| false), (true, vec![]));
         assert_eq!(decide(true, none.clone(), true, |_| false), (true, vec![]));
         assert_eq!(decide(false, none, true, |_| false), (false, vec![]));
+    }
+
+    #[test]
+    fn there_is_an_end_to_the_list_and_who_is_past_it_does_not_count() {
+        let apps = |count: usize| (0..count).map(|n| format!("org.a.A{n:04}"));
+        let (is_on, list) = decide(false, apps(1000), true, |_| false);
+        assert!(is_on && list.len() == MOST_LISTED);
+        // All in the list are stopped, and the one behind them is not.
+        let (is_on, list) = decide(false, apps(MOST_LISTED + 1), true, |id| id != format!("org.a.A{MOST_LISTED:04}"));
+        assert!(!is_on && list.len() == MOST_LISTED && list.iter().all(|(_, stopped)| *stopped));
     }
 
     #[test]

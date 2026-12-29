@@ -1,9 +1,11 @@
 """Exercise Settings in Kit's headless Linux session, with a disposable account for T2446."""
 from base64 import b64encode
 import json
+import os
 from pathlib import Path
 import select
 import socket
+import subprocess
 import sys
 import tempfile
 
@@ -14,7 +16,7 @@ sys.path.insert(0, str(KIT / "packages/components/test"))
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures
 from driving import click, key, typed, wait_for
-from kitapp import App, find, run_folder, window_rect
+from kitapp import App, CLI, NODE, find, run_folder, window_rect
 from password import PLAIN, scan
 from reading import node
 
@@ -52,7 +54,7 @@ def capture(app, name):
     (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
 
 
-def launch(home, desktop, accounts_socket=None, *, device=None, language="en"):
+def launch(home, desktop, accounts_socket=None, *, device=None, language="en", page=None):
     data = home / "apps" / "com.rougeos.Settings" / "data"
     reserved = data.parent / "reserved"
     for folder in (data, reserved):
@@ -61,13 +63,20 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en"):
     if device is None:
         device = {"name": "Speakers"}
     plan.write_text(json.dumps({
+        "keyboard": reading("keyboard", "keyboard.settings", {
+            "methods": [{"typing": "korean"}, {"layout": "fr"}, {"typing": "pinyin"}],
+        } if desktop else None),
+        "computer": reading("computer", "computer.keyboard", None),
         "power": reading("power", "power.battery", {"isPresent": False} if desktop else None),
         "sound": reading("sound", "sound.output", {
             "isPresent": True, "volume": 0.4, "isMuted": False, **device,
         } if desktop else None),
     }))
     bundle = BUILD / "settings-password/app.mjs" if accounts_socket else APP / "dist/app.mjs"
-    return App(bundle=str(bundle), cwd=APP, size=None, env={
+    # A link exercises the real single-instance path on the test session’s bus.
+    args = ("--uris", "rouge-settings:" + page) if page else ()
+    return App(bundle=str(bundle), cwd=APP, size=None, args=args, env={
+        **({"KIT_NEW_INSTANCE": None} if page else {}),
         "HOME": str(home), "XDG_DATA_HOME": str(data), "KIT_LANG": language,
         "KIT_APP_ID": data.parent.name, "ROUGE_RESERVED_DIR": str(reserved),
         "KIT_SYSTEM_HELPER": str(KIT / "packages/system/test/fakeHelper.mjs"),
@@ -108,6 +117,39 @@ def exercise(home, desktop):
             expect(app, "desktop", "title", "Power")
             expect(app, "no-battery", "battery-status-label", "No battery detected")
             capture(app, "power")
+    finally:
+        app.stop()
+
+
+def status_menus(home):
+    # A previous visit saved Power. The first link must override it.
+    app = launch(home, desktop=True, page="wifi")
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        expect(app, "wifi.first", "title", "Wi-Fi")
+        expect(app, "wifi.unavailable", "wifi-status-label", "Network service unavailable")
+        capture(app, "wifi")
+        env = {k: v for k, v in os.environ.items() if k != "KIT_NEW_INSTANCE"}
+        for page, title in (("wifi", "Wi-Fi"), ("bluetooth", "Bluetooth"), ("keyboard", "Keyboard"),
+                            ("battery", "Power"), ("sound", "Sound")):
+            click(app, "settings-search")
+            typed("password")
+            check(f"settings.{page}.filtered", wait_for(lambda: not node(app, "settings-area-" + page)), page)
+            again = subprocess.run([NODE, CLI, "start", "--bundle", "dist/app.mjs", "--uris", "rouge-settings:" + page],
+                                   cwd=APP, env=env, capture_output=True, text=True, timeout=10)
+            check(f"settings.{page}.delivered", again.returncode == 0, again.stderr)
+            expect(app, page + ".existing", "title", title)
+            check(f"settings.{page}.visible", wait_for(lambda: node(app, "settings-area-" + page)
+                  and not node(app, "settings-search").get("value")), page)
+            if page == "bluetooth":
+                expect(app, "bluetooth.unavailable", "bluetooth-status-label", "Bluetooth service unavailable")
+                capture(app, "bluetooth")
+            if page == "keyboard":
+                expect(app, "keyboard.korean", "keyboard-korean-label", "Korean")
+                expect(app, "keyboard.pinyin", "keyboard-pinyin-label", "Pinyin")
+                expect(app, "keyboard.shortcut", "keyboard-key-value", "Control-Space")
+                capture(app, "keyboard")
     finally:
         app.stop()
 
@@ -351,12 +393,14 @@ def password(home, listener):
 
 
 if __name__ == "__main__":
-    if any(Path(path).exists() for path in ("/run/rouge/accounts-list", "/run/rouge/accounts-ask", "/run/rouge-idle-guard/socket")):
+    if any(Path(path).exists() for path in ("/run/rouge/accounts-list", "/run/rouge/accounts-ask", "/run/rouge-idle-guard/socket",
+                                          "/run/rouge/network", "/run/rouge-bluetooth/socket")):
         sys.exit("Settings check requires an isolated Linux session without system accounts or sleep services.")
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix="settings-") as root:
         exercise(Path(root), desktop=False)
         exercise(Path(root), desktop=True)
+        status_menus(Path(root))
         sound_names(Path(root))
         with tempfile.TemporaryDirectory(dir=run_folder()) as run, socket.socket(socket.AF_UNIX) as listener:
             listener.bind(str(Path(run) / "accounts"))

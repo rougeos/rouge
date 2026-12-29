@@ -12,6 +12,7 @@
     "./app-folders": "./src/appFolders.ts",
     "./bluetooth": "./src/bluetooth.ts",
     "./bluetooth/testing": "./src/bluetoothTesting.ts",
+    "./disk-holders": "./src/diskHolders.ts",
     "./disks": "./src/disks.ts",
     "./dock-folders": "./src/dockFolders.ts",
     "./first-account": "./src/firstAccount.ts",

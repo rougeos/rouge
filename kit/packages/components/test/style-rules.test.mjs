@@ -108,13 +108,15 @@ test("every field shows a refused value the same way", () => {
 const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle", "OptionRow", "LabelledRow"]);
 // No ring of its own (focus.ts, NO_FOCUS_RING) only on a list, a table or a sidebar whose selection
 // shows the focus by itself, and on a menu's rows: anything else that takes the focus keeps its ring.
+// And on a dialog's row of buttons, where the focus of one with no default button rests: it presses
+// nothing (T2538).
 test("no element turns its focus ring off but the lists and the menus", () => {
   const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx", "menuList.tsx"]);
   const bad = [];
   for (const f of files(components)) {
     if (f.endsWith(".canvas.tsx")) continue;
     for (const t of templates(readFileSync(f, "utf8"))) {
-      if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop())) bad.push(`${relative(kit, f)}: ${t.name}`);
+      if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop()) && !(f.endsWith("/dialog.tsx") && t.name === "Actions")) bad.push(`${relative(kit, f)}: ${t.name}`);
     }
   }
   assert.deepEqual(bad, [], `outline-none outside the lists and the menus:\n${bad.join("\n")}`);

@@ -1,7 +1,7 @@
 # Settings
 
-Open Settings from the launcher to check power and sound or change your
-password. The app uses the current session’s services. A computer without
+Open Settings from the launcher to manage Wi-Fi, paired Bluetooth devices,
+keyboards, power, sound and your password. The app uses the current session’s services. A computer without
 a battery can still have sleep settings. When a service has no reading,
 Settings must not invent one or offer a write it cannot carry out.
 
@@ -50,11 +50,14 @@ folders. Include Kit’s icon notices as for Files.
 In a signed-in desktop session run
 `/usr/bin/kit-react start --app /usr/lib/rouge/apps/settings`, then open
 Settings from the launcher. Both actions should reach the same window.
-Closing the last window should end the app. It has no sign-in job.
+In the Wi-Fi, Bluetooth, Keyboard, Sound and Battery menus, choose the
+Settings item. Each should open its own page. Repeat with the window open
+and search set to “password”. Even a link to the current page should clear
+the search. Closing the last window should end the app. It has no sign-in job.
 
 Run `npm test` in this folder for the controller tests. The Kit behaviour
 part `settings` opens the production bundle on Linux in a temporary home,
-checks the three pages and records pictures and accessibility trees under
+checks the six pages and records pictures and accessibility trees under
 `build/ci-logs/settings`. A separate test entry opens the same window with
 a disposable account list and a stand-in service. It checks the password
 form without changing a real account.

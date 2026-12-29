@@ -966,6 +966,7 @@ try:
     big = Fake("big", sayReads=True)
     big.called(0.5); out.drain(); big.reads = 0
     was = anonymous(helper.pid)
+    was_most = forget_peak(helper.pid)
     big.tell({"title": "x" * 20_000_000, "status": "Playing"})
     beta.tell({"title": "beside it", "status": "Playing"})
     v, seen = until_value(out, lambda v: v["title"] == "beside it", 3.0)
@@ -978,6 +979,9 @@ try:
            f"{'another shown' if v else 'nobody shown'} beside it, {'seen' if is_seen else 'not seen'}, asked {asked} times and then {big.reads - asked}")
     grown = anonymous(helper.pid) - was
     report(grown <= 3072, "and-nothing-of-it-is-kept", f"{grown} kB more than the {was} before")
+    # Its signal and its answer are read past, never held whole.
+    most = peak(helper.pid) - was_most
+    report(most <= 8192, "and-it-is-never-held-whole", f"{most} kB more at the peak")
     big.quit()
     beta.tell({"status": "Paused"})
     out.drain(0.8)

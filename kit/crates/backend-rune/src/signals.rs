@@ -35,7 +35,7 @@ pub(crate) struct Signals {
     /// The pointer's last press in the window as it went down, and the one before it.
     down: Option<Down>,
     down_before: Option<Down>,
-    /// When Return or Space last went down on a shell surface, until its press is told.
+    /// When Return or Space last went down, until its press is told.
     key_down: std::cell::Cell<Option<Instant>>,
 }
 
@@ -160,18 +160,15 @@ pub(crate) fn early(h: &Host, tx: &Tx, presses: u32) -> Option<&'static str> {
 }
 
 /// When the input of a press being handled went down, in ms since 1970: the pointer's going down, or
-/// Return's or Space's for a press by a key. None for a press that no device made. Told on a shell
-/// surface alone, where `early` says nothing. `presses` as for [`early`].
+/// Return's or Space's for a press by a key. None for a press that no device made. `presses` as for
+/// [`early`].
 pub(crate) fn began(h: &Host, tx: &Tx, presses: u32) -> Option<u64> {
-    if !crate::shell::active() {
-        return None;
-    }
     h.signals.went_down(presses, tx.input_time()).map(|at| wall(at) as u64)
 }
 
 /// When a key that is being handled went down, as [`began`] tells of a press.
 pub(crate) fn key_began(tx: &Tx) -> Option<u64> {
-    crate::shell::active().then(|| wall(arrived(tx)) as u64)
+    Some(wall(arrived(tx)) as u64)
 }
 
 /// Notes when Return and Space go down, for [`began`]: a press by one may be told as it is let go.

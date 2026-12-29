@@ -1,0 +1,14 @@
+wayland-backend is not ours. It is a crate of wayland-rs (https://github.com/smithay/wayland-rs), under
+the MIT license: LICENSE.txt, Copyright (c) 2015 Elinor Berger.
+
+  version: 0.3.17
+  source: https://static.crates.io/crates/wayland-backend/wayland-backend-0.3.17.crate
+  sha256: 38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078
+
+This folder is that release with one change of ours, turns.patch, under the same license: a client's
+socket is read once in a call, and a call is one client's, so that each app has its turn (T109). What
+the compositor does not build is left out: src/sys (the half in C), the crate's own tests and its lock file.
+
+test/crate-check.py holds that the folder is the release with that patch and nothing else, and that the
+version is the one that Smithay asks for. When Smithay's pin moves to another version: the new release's
+files here, the patch made anew, and the version and the sum above.

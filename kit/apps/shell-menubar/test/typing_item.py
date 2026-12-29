@@ -285,9 +285,11 @@ def item(name):
         if row:
             click(dict(row, bounds=[x + row["bounds"][0] - px, y + row["bounds"][1] - py, *row["bounds"][2:]]))
         wait_for(lambda: typed() == old + "AAA3", 5)
-        gone = wait_for(lambda: not listed()["shown"], 5)
-        check("typing-item.word", marked == ["AAA2"] and typed() == old + "AAA3" and bool(gone) and has_keyboard() and not words(),
-              {"marked": marked, "field": typed(), "before": old, "the list": listed(), "the window has the keyboard": has_keyboard()})
+        # (The list goes from the screen first; its program hears of it and drops the words a moment later.)
+        gone = bool(wait_for(lambda: not listed()["shown"] and not words(), 5))
+        field, has = typed(), has_keyboard()
+        check("typing-item.word", marked == ["AAA2"] and field == old + "AAA3" and gone and has,
+              {"marked": marked, "field": field, "before": old, "the list": listed(), "it went": gone, "the window has the keyboard": has})
         key(KEY_W)
         wait_for(lambda: is_drawn() and len(words()) == 2, 5)
         rows, plate, at = words(), in_bar("word-list"), listed()["at"]

@@ -1,7 +1,7 @@
 import type { FC } from "react";
 import { Back, Forward, ShowQuickLook, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { CommandIconButton, IconButton, JoinedButtons, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
-import { chevronLeft, chevronRight, columns3, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft, penLine } from "@rouge-kit/icons";
+import { chevronLeft, chevronRight, columns3, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { EnclosingFolder, NewFolder, NewWindow, Rename } from "./commands.ts";
@@ -86,10 +86,7 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
       <ToolbarSpace />
       {actions && (
         <>
-          <JoinedButtons label={t`File Actions`} testID={`${testID}-actions`}>
-            <CommandIconButton command={NewFolder} icon={folderPlus} testID={`${testID}-new-folder`} />
-            <CommandIconButton command={Rename} icon={penLine} testID={`${testID}-rename`} />
-          </JoinedButtons>
+          <CommandIconButton command={NewFolder} icon={folderPlus} testID={`${testID}-new-folder`} />
           <SegmentedControl<FilesView>
             label={t`View`}
             value={actions.view}

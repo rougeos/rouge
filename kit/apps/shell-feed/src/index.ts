@@ -64,7 +64,8 @@
 //   `"question":{"mayShow":true,"hidden":0}`: false while no question may be seen (the lock), and
 //   `hidden` counts how often that began, so that one that was over before the line came is heard
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
-//   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
+//   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`,
+//   and `"move"` at a press on an empty part of the card.
 //
 // - For the piece that asks what to end when memory runs out (`memory`, T2487), the state line also
 //   says `"memory":{"enough":true,"units":[…]}` while everything is paused, whole at each change, and
@@ -83,6 +84,10 @@
 //   since 1970. The program says `{"awake":"stop","id":"…"}`, `{"awake":"allow","id":"…"}` and
 //   `{"awake":"hold","seconds":3600}` (0 ends the hour), and shows only what comes back. A compositor
 //   that says no `awake` is told nothing.
+//   While an app runs that has game mode, or had it (T1961), there is also
+//   `"game":{"id":"org.example.Chess","on":true,"stopped":false}`: whether it is on now, and whether the
+//   person has turned it off for that app, which holds until it quits. The program says
+//   `{"game":"stop","id":"…"}` or `{"game":"allow","id":"…"}`.
 //
 // - For the piece that has the row of apps (`switcherSurface`, `switcher = …`; T2208), the state
 //   line says `"switcher":null`, or while an app is chosen with the keys
@@ -196,6 +201,8 @@ export type QuestionLine =
   | { readonly question: "up"; readonly number: string; readonly app: string; readonly token: string | undefined }
   /** A button was pressed: does the person's press count? `press` is the piece's own number for it. */
   | { readonly question: "answered"; readonly number: string; readonly press: number }
+  /** The person pressed an empty part of the card: the compositor moves it while they hold. */
+  | { readonly question: "move"; readonly number: string }
   /** `saved`: the person's yes is kept, and the app opens. */
   | { readonly question: "down"; readonly number: string; readonly saved?: true };
 
@@ -225,6 +232,14 @@ export interface Awake {
   readonly apps: readonly AwakeApp[];
   /** When the person's own hour ends, in milliseconds since 1970; undefined while none runs. */
   readonly until: number | undefined;
+}
+
+/** The game that has game mode, or had it last and runs still. */
+export interface GameMode {
+  readonly id: string;
+  readonly isOn: boolean;
+  /** The person has turned it off for this app. */
+  readonly isStopped: boolean;
 }
 
 /** An app, or a program that is none, with a window still open before an end. */
@@ -402,9 +417,9 @@ const LEAVE_ORDERS = ["sleep", "restart", "shutDown", "back"] as const satisfies
 
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
  *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
- *  longest state line has 162 thousand, with 64 windows, 65 programs and 32 apps that ask for attention,
- *  and 320 at most for each app that runs beside them; and while memory has run out, 1200 for each of 512
- *  units at the most. */
+ *  longest state line has 203 thousand, with 64 windows, 65 programs, 32 apps that ask for attention and
+ *  128 apps that run beside them; and while memory has run out, 1200 more for each of 512 units at the
+ *  most. */
 const MOST_PENDING = 1024 * 1024;
 
 /** The longest line that the compositor takes, in bytes and without its end. At a longer one it hears
@@ -446,6 +461,8 @@ let canLock: boolean | undefined;
 let areLevelsWanted = false;
 const awakeListeners = new Set<(awake: Awake | undefined) => void>();
 let awake: Awake | undefined;
+const gameListeners = new Set<(game: GameMode | undefined) => void>();
+let game: GameMode | undefined;
 const appsListeners = new Set<(told: ToldApps | undefined) => void>();
 const questionListeners = new Set<(feed: QuestionFeed | undefined) => void>();
 let question: QuestionFeed | undefined;
@@ -455,6 +472,7 @@ let pausedMemory: PausedMemory | undefined;
 let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
+const quitListeners = new Set<(said: QuitSaid) => void>();
 const leaveListeners = new Set<(order: LeaveOrder, number: number) => void>();
 const joinListeners = new Set<(order: JoinOrder) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
@@ -746,6 +764,20 @@ function awakeOf(value: unknown, until: unknown): Awake | undefined {
   return { apps, until: typeof until === "number" ? until : undefined };
 }
 
+function publishGame(next: GameMode | undefined): void {
+  if (JSON.stringify(next) === JSON.stringify(game)) {
+    return;
+  }
+  game = next;
+  gameListeners.forEach((listener) => listener(next));
+}
+
+/** The game a line names, or undefined for one that names none. */
+function gameOf(value: unknown): GameMode | undefined {
+  const { id, on, stopped } = (value !== null && typeof value === "object" ? value : {}) as { id?: unknown; on?: unknown; stopped?: unknown };
+  return typeof id === "string" ? { id, isOn: on === true, isStopped: stopped === true } : undefined;
+}
+
 /** The area a line names, or undefined for one that is not understood. */
 function areaOf(value: unknown): DesktopArea | undefined {
   const { end, backs, why } = (value !== null && typeof value === "object" ? value : {}) as { end?: unknown; backs?: unknown; why?: unknown };
@@ -874,6 +906,8 @@ function openFeed(): void {
     // it has nothing of the column's to keep behind a lock. Before the area: what the lock closes is
     // not seen.
     if ("focus" in message) {
+      // (Before the lock too: as that ends, the notices that wait for a game to end would come.)
+      publishGame(gameOf(message.game));
       publishLocked(message.locked === true);
       publishBehind(message.behind === true);
       publishCanLock(message.canLock === true);
@@ -907,6 +941,10 @@ function openFeed(): void {
     }
     if (typeof message.app_menu === "string" && typeof message.n === "number") {
       endHandOver(message.n, message.app_menu === "now");
+    }
+    if (message.quit === "refused" || message.quit === "kept") {
+      const said = { word: message.quit, by: message.by as QuitSender, appId: typeof message.id === "string" ? message.id : undefined } as const;
+      quitListeners.forEach((listener) => listener(said));
     }
     if (message.end === "refused") {
       endRefusedListeners.forEach((listener) => listener());
@@ -979,6 +1017,7 @@ function openFeed(): void {
     publishDesktops(undefined);
     publishTyping(undefined);
     publishAwake(undefined);
+    publishGame(undefined);
     publishAppsToStart([]);
     publishCanLock(false);
     areLevelsWanted = false;
@@ -1136,6 +1175,43 @@ export function askApps(id?: string): void {
  *  alone. An app is ended by `forceQuit` (@rouge-kit/system). */
 export function endProgram(program: number): void {
   sayBack("a program could not be ended", { apps: "end", program });
+}
+
+/** The longest line that the compositor hears, in bytes (feed.rs, `HEARD_MAX`). At a longer one it
+ *  hears nothing more of this program. */
+const HEARD_MAX = 512;
+/** The most apps that the compositor takes in one order (apps.rs, `QUIT`). */
+const QUIT_MOST = 64;
+
+/** What gives an order to quit: none takes back another's. */
+export type QuitSender = "disk" | "dock";
+
+/** Has the compositor ask every window of these apps to close, at a press of the person's on this
+ *  program; with none, takes back every order of `by`. It takes the place of one of `by` for the same apps, and
+ *  stands beside the others. An app's unsaved question comes forward by itself.
+ *  Returns the apps of the order: those that fit in one line, as one press is one order. */
+export function quitApps(by: QuitSender, ids: readonly string[]): readonly string[] {
+  const sent = [...ids];
+  while (sent.length > QUIT_MOST || Buffer.byteLength(JSON.stringify({ apps: "quit", by, ids: sent })) > HEARD_MAX) {
+    sent.pop();
+  }
+  sayBack("the apps could not be asked to quit", { apps: "quit", by, ids: sent });
+  return sent;
+}
+
+/** What the compositor says of an order of `by`: it was not taken, or a window of the app `appId` stays
+ *  (its question was answered with no, or it did not close). */
+export interface QuitSaid {
+  readonly by: QuitSender;
+  readonly word: "refused" | "kept";
+  readonly appId: string | undefined;
+}
+
+/** Each of those lines; returns the way to stop. */
+export function watchQuit(listener: (said: QuitSaid) => void): () => void {
+  openFeed();
+  quitListeners.add(listener);
+  return () => quitListeners.delete(listener);
 }
 
 /** The person's windows, the one used last first (undefined: the compositor does not say, as behind the
@@ -1455,6 +1531,18 @@ export function sayOfAwakeApp(word: "stop" | "allow", id: string): void {
 /** Keeps the screen on for the person for `seconds`, an hour at most; 0 ends it. */
 export function askToStayAwake(seconds: number): void {
   sayOfAwake({ awake: "hold", seconds });
+}
+
+/** The game that has game mode, or had it last, and each change of it; returns the way to stop. */
+export function watchGameMode(listener: (game: GameMode | undefined) => void): { readonly now: GameMode | undefined; readonly stop: () => void } {
+  openFeed();
+  gameListeners.add(listener);
+  return { now: game, stop: () => gameListeners.delete(listener) };
+}
+
+/** The person turned game mode off for that app, or on again. */
+export function sayOfGameMode(word: "stop" | "allow", id: string): void {
+  sayOfAwake({ game: word, id });
 }
 
 /** Says a line to a compositor that has said `area`; to any other, nothing: a line it does not know

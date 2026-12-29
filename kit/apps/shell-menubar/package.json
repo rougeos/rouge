@@ -21,6 +21,7 @@
     "@rouge-kit/icons": "*",
     "@rouge-kit/intl": "*",
     "@rouge-kit/react": "*",
+    "@rouge-kit/shell-app-menus": "*",
     "@rouge-kit/shell-controls": "*",
     "@rouge-kit/shell-db": "*",
     "@rouge-kit/shell-feed": "*",

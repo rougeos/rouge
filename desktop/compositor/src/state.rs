@@ -44,7 +44,7 @@ use smithay::{
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_device_manager, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_device_manager, wl_data_source::WlDataSource, wl_output::WlOutput, wl_region, wl_seat::WlSeat, wl_subcompositor, wl_surface::{self, WlSurface}},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
@@ -52,7 +52,7 @@ use smithay::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, add_pre_commit_hook, get_children, get_parent, get_role, is_sync_subsurface, with_states,
+            BufferAssignment, CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes, add_pre_commit_hook, get_children, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
         dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
@@ -230,6 +230,10 @@ pub struct Comp {
     pub loop_signal: LoopSignal,
     /// Who has connections, and how many there may be (clients.rs).
     pub peers: crate::clients::Peers,
+    /// The regions' rectangles, and when every app's share was last looked at (shares.rs).
+    pub regions: crate::shares::Regions,
+    pub shares_looked: std::time::Instant,
+    pub weighed: crate::shares::Weighed,
     /// The sandboxes whose apps may connect (sandbox.rs).
     pub contexts: crate::sandbox::Contexts,
     /// Who is told that nobody is using the machine (idle.rs).
@@ -250,6 +254,8 @@ pub struct Comp {
     pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
     pub awake: crate::awake::Awake,
+    /// The game in front (game.rs).
+    pub game: crate::game::Game,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
@@ -395,10 +401,14 @@ pub struct Comp {
     pub menu_key: crate::menu_key::MenuKey,
     /// The order to close before an end (closing.rs).
     pub closing: Option<crate::closing::Closing>,
+    /// The order to quit apps (closing.rs).
+    pub quitting: Vec<crate::closing::Quitting>,
     /// A press taken for an end that is ordered later: whose, and on which feed.
     pub end_permit: Option<(usize, u64)>,
     /// What was started at the locked screen (leave.rs).
     pub leave: Option<crate::leave::Leave>,
+    /// The sign-in screen's connection to the service that does it.
+    pub leave_line: crate::accounts_line::AccountsLine,
     pub join: crate::leave::Join,
     /// How many times the desktop's program was told to do one of those: the last order's number.
     pub leave_n: u64,
@@ -641,6 +651,9 @@ impl Comp {
             loop_signal,
             // Room for nobody until main says the limit.
             peers: crate::clients::Peers::new(0),
+            regions: Default::default(),
+            shares_looked: std::time::Instant::now(),
+            weighed: Default::default(),
             contexts,
             idle,
             alive: Default::default(),
@@ -653,6 +666,7 @@ impl Comp {
             held_screens: Default::default(),
             manager: Default::default(),
             awake,
+            game: crate::game::Game::default(),
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
@@ -720,10 +734,12 @@ impl Comp {
             key_fates: Default::default(),
             launcher: Default::default(),
             closing: None,
+            quitting: Vec::new(),
             end_permit: None,
             leave: None,
             join: Default::default(),
             leave_n: 0,
+            leave_line: Default::default(),
             first_click: Default::default(),
             menu_key: Default::default(),
             lock_program: Default::default(),
@@ -1083,6 +1099,9 @@ impl Comp {
             let before = before.unwrap_or_else(|| self.output_rect(screen));
             if refit && before != u {
                 self.refit_to_usable(screen, before);
+                for w in self.windows().cloned().collect::<Vec<_>>() {
+                    self.reach_again(&w);
+                }
             }
         }
         // The keyboard: an exclusive layer surface takes it; when the layer
@@ -1537,7 +1556,7 @@ fn below_the_bar(output: Rectangle<i32, Logical>, usable: Rectangle<i32, Logical
 
 /// The most parents a surface has, its window's own counted: a program's
 /// subsurfaces are a few deep.
-const SURFACE_PARENTS_MAX: usize = 32;
+pub const SURFACE_PARENTS_MAX: usize = 32;
 
 /// Whether there is more than `levels` of subsurfaces below a surface.
 fn is_deeper(surface: &WlSurface, levels: usize) -> bool {
@@ -2183,7 +2202,7 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
-            } else if is_locked && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
+            } else if data.input_is_taken() && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
                 // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
                 data.lock_program.any_key(None);
                 turns = Some(true);
@@ -3466,7 +3485,11 @@ impl CompositorHandler for Comp {
     /// so that its first buffer can be drawn at it.
     fn new_surface(&mut self, surface: &WlSurface) {
         self.tell_scale_one(surface);
-        add_pre_commit_hook::<Self, _>(surface, |state, _, surface| state.hold_unfinished(surface));
+        self.surface_counts(surface);
+        add_pre_commit_hook::<Self, _>(surface, |state, _, surface| {
+            state.commit_asked(surface);
+            state.hold_unfinished(surface);
+        });
     }
 
     /// A surface's parents are walked by the compositor, at most
@@ -3508,7 +3531,10 @@ impl CompositorHandler for Comp {
         let screen = self.surface_screen(surface);
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
         let had_buffer = has_buffer(surface);
+        // (Read before the library takes them.)
+        let is_damaged = has_new_damage(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        self.commit_taken(surface);
         self.question_commit(surface, has_buffer(surface));
         self.memory_commit(surface);
         self.pictures_commit(surface);
@@ -3563,6 +3589,8 @@ impl CompositorHandler for Comp {
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         let hides = had_buffer && !has_buffer(surface);
+        // Before the arranging: a question the person moved stays where they put it.
+        self.question_place_commit(surface);
         if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.kept_commit(surface) {
             ensure_initial_configure(self, surface, hides);
         }
@@ -3573,6 +3601,11 @@ impl CompositorHandler for Comp {
         // for theirs.)
         let shown = self.screens_showing(&root);
         if shown != 0 {
+            if is_damaged {
+                for screen in self.screens.ids().filter(|s| (shown | shown_before) & s.bit() != 0) {
+                    self.screens[screen].is_damaged = true;
+                }
+            }
             self.schedule_redraw_on(shown | shown_before);
         } else if let Some(w) = self.window_of(surface).filter(|w| self.space.away(w).is_some()) {
             self.answer_away(Some(&w));
@@ -3583,6 +3616,7 @@ impl CompositorHandler for Comp {
         // The focused window's surface going (before its toplevel) is no
         // focus (feed.rs).
         self.feed_gone(surface);
+        self.surface_uncounts(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
         self.kept_gone(|l| l.wl_surface() == surface);
@@ -3603,6 +3637,15 @@ pub(crate) fn tree_root(surface: &WlSurface) -> WlSurface {
         root = parent;
     }
     root
+}
+
+/// Whether the commit under way brings a new picture and says where it differs.
+fn has_new_damage(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        let mut attributes = states.cached_state.get::<SurfaceAttributes>();
+        let new = attributes.current();
+        matches!(new.buffer, Some(BufferAssignment::NewBuffer(_))) && !new.damage.is_empty()
+    })
 }
 
 pub fn has_buffer(surface: &WlSurface) -> bool {
@@ -4680,11 +4723,11 @@ impl WlrLayerShellHandler for Comp {
 }
 
 impl XdgDecorationHandler for Comp {
-    // Client-side unless a client asks for server side (decorations.rs):
-    // our apps draw their own chrome.
+    // An app that has not said who draws its frame, or takes back what it said (`unset_mode`),
+    // leaves it to us, and gets ours (docs/window-frames.md, section 2): told to draw its own, it
+    // may have none (T1680). Our own apps say that they draw theirs.
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
-        self.frame_wanted(toplevel.wl_surface(), false);
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+        self.request_mode(toplevel, DecorationMode::ServerSide);
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
@@ -4718,7 +4761,7 @@ impl XdgDecorationHandler for Comp {
     }
 
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
-        self.request_mode(toplevel, DecorationMode::ClientSide);
+        self.request_mode(toplevel, DecorationMode::ServerSide);
     }
 
     fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
@@ -4900,14 +4943,15 @@ impl OutputHandler for Comp {
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
 // As Smithay's `delegate_dispatch2!` writes them, with `after_request`.
-impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp
+impl<I: Resource + 'static, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp
 where
     I::Request: 'static,
 {
     fn request(
-        state: &mut Self, client: &Client, resource: &I, request: I::Request, data: &U, dh: &DisplayHandle,
+        state: &mut Self, client: &Client, resource: &I, mut request: I::Request, data: &U, dh: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
+        crate::numbers::within(&mut request);
         if crate::copied::announces(&request).is_some_and(|bytes| !state.copied.add(resource.id(), bytes)) {
             return;
         }
@@ -4916,6 +4960,12 @@ where
         {
             return;
         }
+        if let Some(wl_region::Request::Add { .. } | wl_region::Request::Subtract { .. }) = (&request as &dyn std::any::Any).downcast_ref()
+            && !state.region_takes(client, resource.id())
+        {
+            return;
+        }
+        let damaged = matches!((&request as &dyn std::any::Any).downcast_ref(), Some(wl_surface::Request::Damage { .. } | wl_surface::Request::DamageBuffer { .. }));
         // The library is given a copy of ours in its place (pasted.rs).
         if let Some(wl_data_device::Request::SetSelection { source, .. }) = (&request as &dyn std::any::Any).downcast_ref() {
             state.copies(client, source.clone());
@@ -4937,9 +4987,16 @@ where
         if crate::clients::leaves_descriptors(I::interface().name) {
             crate::clients::after_request(state);
         }
+        if let Some(surface) = (resource as &dyn std::any::Any).downcast_ref().filter(|_| damaged) {
+            crate::damage::bound_asked(surface);
+        }
+        state.asked(client);
     }
 
     fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &U) {
+        if I::interface().name == "wl_region" {
+            state.regions.gone(&resource.id());
+        }
         if crate::copied::counted(I::interface().name) {
             state.copied.gone(&resource.id());
             state.copy_gone(&resource.id());
