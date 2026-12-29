@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T03:23Z
+updated: 2026-12-29T04:22Z
 ---
 
 ## Goal
@@ -285,3 +285,4 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-29T03:23Z Second stage, the third piece is being written: the leave service has an administrator asked at Prepare.
   - The question's own side has its review points repaired and is merged with the sign-in screen's step (local, 0e5f83abac).
   - The interface of the leave service is written down as com.rougeos.Leave.varlink; its tests are green, and each new rule is being taken out once.
+- 2026-12-29T04:22Z The red side of O37 did not come out red: part O passed whole on the image with the planted fault (52438909049). The agent looks for the reason before the branch goes further.

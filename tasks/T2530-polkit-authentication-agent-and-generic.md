@@ -1,11 +1,11 @@
 ---
 id: T2530
 title: Polkit: authentication agent and generic auth_self policy for sandboxed Flatpaks
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T04:09Z
+updated: 2026-12-29T04:17Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ Provide:
   - com.1password.1Password.authorizeSshAgent (auth_self + org.freedesktop.policykit.owner)
   - Ardia's action ID: dev.ardia.linux.reauthenticate (auth_self).
   - Both Flatpaks already grant --system-talk-name=org.freedesktop.PolicyKit1.
+- 2026-12-29T04:17Z started

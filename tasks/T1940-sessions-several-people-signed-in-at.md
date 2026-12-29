@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-29T03:07Z
+updated: 2026-12-29T04:17Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -231,3 +231,8 @@ What is missing:
   - G27: a session is told to open at its sign-in, so its first word is no longer its last; the test wanted the last.
   - G45: the sign-in screen's own lines were read by its unit, where only the system's are; now by the name it writes under.
   - Both repaired; the review points are written, each test seen red without its repair. Now both tests on a machine here.
+- 2026-12-29T04:17Z The two red rows of run 52432487496, settled: both are the tests' own way of asking. The service and the desktop said the right thing.
+  - G27: a session is now told to open as it comes forward at a sign-in, so its first word is no longer its last. The test looked at the last only.
+  - G45, two faults: the lines were asked for by the unit, which has only the system's own; and the desktop writes "get ready", where the test looked for "get_ready". The entry of 03:07Z named only the first.
+  - Tried on a machine here with the repaired G27 and this service: 75 of 77 rows green. One red row is always so on a developer's machine. The other pressed again while the change before was not yet over and was told busy, as it should be; the test waits for that now.
+  - Next: G27 and G45 once more with the repaired tests.

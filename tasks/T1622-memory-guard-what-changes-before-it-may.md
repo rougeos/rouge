@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T03:26Z
+updated: 2026-12-29T04:22Z
 parent: T1308
 ---
 
@@ -50,3 +50,7 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T03:11Z started
 - 2026-12-29T03:11Z Preparing the switch on base/guard-switch: the desktop's X server units first, then pausing as shipped.
 - 2026-12-29T03:26Z X server units count as their app (tests, red without). Pausing is installed by its own element, only beside the desktop (TEST/dev images); MG1 and M1 updated. Source checks pass; no image run yet.
+- 2026-12-29T04:18Z base/guard-switch is ready to read (3 commits, local). It must not land before the image's compositor and desktop pins carry the memory question: the pins on main do not yet.
+- 2026-12-29T04:18Z Correction to the pins: the twenty-fourth joint branch's compositor and desktop pins have the memory question, main's do not yet. The switch lands after it, never before.
+- 2026-12-29T04:22Z Read by the coordinator: base/guard-switch 288153f787 (three commits). Pausing goes only into images that have the desktop, for now TEST and dev.
+  - It lands after the twenty-fourth, whose desktop has the question. Both outside readers have the text now. Its first image run comes after their points.
