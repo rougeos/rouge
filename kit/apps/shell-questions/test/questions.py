@@ -17,7 +17,8 @@ for com.rougeos.Permissions:
   that takes the keyboard, nor one that goes sooner; and a reader that starts later is told nothing by itself;
 - a screen reader is told whose question it is, what the card says with the app's own words last, and of
   each control as it gets the keyboard;
-- one thing asked alone takes no keyboard, and Don't Allow is a no that is sent;
+- one thing asked alone takes no keyboard, and Don't Allow is a no that is sent; the desktop shows blurred
+  behind its card, and with the compositor's blur off the card is opaque;
 - the card goes when the service takes the question back, also while an answer is under way;
 - a Shown that is refused leaves the card to the next word of the watch; an answer with no reply says
   that nothing was saved;
@@ -33,7 +34,7 @@ import json, os, re, signal, socket, struct, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
+for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Announced, Client, said  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
@@ -41,6 +42,7 @@ from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
+from switcher import Window  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
 ENTER, ESC, TAB, SPACE = 28, 1, 15, 57
@@ -380,6 +382,13 @@ def switched_on():
         kept = not q.service.of("Close", "6")
         x, y, w, h = (q.d.node("question-card") or {"bounds": [0, 0, 0, 0]})["bounds"]
         check("questions.one-thing-alone-is-in-the-corner", w > 0 and x + w == WIDTH - 12 and y == 40, {"card": [x, y, w, h]})
+        # The desktop shows blurred behind it (T2491), here a window of blocks of color. Under its buttons is room.
+        client = Window(q.d, "behind", (WIDTH, 700), "02000000")
+        behind = wait_for(lambda: next((w for w in q.windows() if w["app_id"] == "behind" and w["mapped"]), None), 10)
+        is_behind = behind["x"] <= x and behind["x"] + behind["width"] >= x + w and behind["y"] + 8 <= y + h
+        is_blurred, how = launcher.blur_behind(q.d, "question", [x, y, w, h, 14], (x, y), round(h) - 6)
+        check("questions.desktop-blurred-behind", is_behind and is_blurred, {"window": behind, **how})
+        client.close()
         q.press("question-close")
         answers = bool(wait_for(lambda: q.service.of("Answer", "6"), 5))
         check("questions.one-thing-alone", came and shown and bool(had) and kept and answers and q.service.of("Answer", "6")[0][0]["answers"] == [{"word": "microphone", "yes": False}],
