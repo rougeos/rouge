@@ -46,7 +46,7 @@ build did not run, they draw the English as written.
 text, in the session's time zone or the one passed. The words and their order are the app's
 language's; the region and the 12- or 24-hour clock are those of the person's formats (`LC_ALL`,
 `LC_TIME`, `LANG`), so English with German formats reads "Thu 15 Jan" and "16:40". English is written
-without commas. No table of names and no "AM" or "PM" is written in an app's own code.
+without commas, but for the one the language puts before a year: "Thu Jan 15", "Thu Jan 15, 2026". No table of names and no "AM" or "PM" is written in an app's own code.
 
 ## Translations
 

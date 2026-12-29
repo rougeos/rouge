@@ -42,8 +42,15 @@ function words(own: string | undefined): string {
   return language.region || !region ? language.toString() : new Intl.Locale(language, { region }).toString();
 }
 
-/** English as our own texts write it: no commas in a date, and a plain space before AM and PM. */
-const asOurs = (language: string, text: string): string => (language.startsWith("en") ? text.replaceAll(",", "").replaceAll("\u202f", " ") : text);
+/** English as our own texts write it: no commas in a date but the one before a year ("Thu Jan 15",
+ *  "Thu Jan 15, 2026"), and a plain space before AM and PM. */
+function asOurs(language: string, parts: Intl.DateTimeFormatPart[]): string {
+  const isEnglish = language.startsWith("en");
+  const text = parts
+    .map(({ type, value }, i) => (isEnglish && type === "literal" && parts[i + 1]?.type !== "year" ? value.replaceAll(",", "") : value))
+    .join("");
+  return isEnglish ? text.replaceAll("\u202f", " ") : text;
+}
 
 //
 // Dates and times.
@@ -52,7 +59,7 @@ const asOurs = (language: string, text: string): string => (language.startsWith(
 /** `parts` of a date, in `timeZone` or the session's. */
 export function formatDate(date: Date, parts: DateParts, timeZone?: string): string {
   const language = words(formats());
-  return asOurs(language, formatterOf(language, { ...parts, timeZone }).format(date));
+  return asOurs(language, formatterOf(language, { ...parts, timeZone }).formatToParts(date));
 }
 
 /** The hour and the minute, in `timeZone` or the session's. */
@@ -60,5 +67,5 @@ export function formatTime(date: Date, timeZone?: string): string {
   const own = formats();
   const language = words(own);
   const { hourCycle } = formatterOf(own ?? language, { hour: "numeric" }).resolvedOptions();
-  return asOurs(language, formatterOf(language, { hour: "numeric", minute: "2-digit", hourCycle, timeZone }).format(date));
+  return asOurs(language, formatterOf(language, { hour: "numeric", minute: "2-digit", hourCycle, timeZone }).formatToParts(date));
 }
