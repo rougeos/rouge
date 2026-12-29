@@ -58,19 +58,261 @@
       "state": "draft",
       "translation": "« {$reason} »"
     },
+    "pjZpoiZn": {
+      "source": "{$app} was given a file on “{$disk}” and is still running. If you eject now, it may not be able to save that file.",
+      "where": [
+        "src/diskGivenDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "{$app} a reçu un fichier de « {$disk} » et est toujours ouvert. Si vous éjectez maintenant, il risque de ne pas pouvoir l’enregistrer."
+    },
+    "We8MCNZ4": {
+      "source": "Apps that are still running were given files on “{$disk}”. If you eject now, they may not be able to save those files.",
+      "where": [
+        "src/diskGivenDialog.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "Des apps toujours ouvertes ont reçu des fichiers de « {$disk} ». Si vous éjectez maintenant, elles risquent de ne pas pouvoir les enregistrer."
+    },
+    "G8bPMzeL": {
+      "source": "Eject Disk?",
+      "where": [
+        "src/diskGivenDialog.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "Éjecter le disque ?"
+    },
+    "9k1tT0uJ": {
+      "source": "Eject Anyway",
+      "where": [
+        "src/diskGivenDialog.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "Éjecter quand même"
+    },
+    "SdiDA-Pw": {
+      "source": "A program that calls itself “{$name}”",
+      "where": [
+        "src/diskHolderRow.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Un programme qui se nomme « {$name} »"
+    },
+    "nep_L9nZ": {
+      "source": "A development environment",
+      "where": [
+        "src/diskHolderRow.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Un environnement de développement"
+    },
+    "9ry9oYcG": {
+      "source": "Show {$name}",
+      "where": [
+        "src/diskHolderRow.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "Afficher {$name}"
+    },
+    "8vETh9N9": {
+      "source": "Show",
+      "where": [
+        "src/diskHolderRow.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "Afficher"
+    },
     "4M97H7Gj": {
       "source": "Go to it with Tab, then press Space.",
       "where": [
+        "src/diskQuestion.tsx:59",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:53"
+        "src/questions.tsx:54"
       ],
       "state": "draft",
       "translation": "Allez-y avec Tab, puis appuyez sur Espace."
     },
+    "U_uFds2M": {
+      "source": "Nothing is using “{$disk}” any more.",
+      "where": [
+        "src/diskQuestionDialog.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "Plus rien n’utilise « {$disk} »."
+    },
+    "kLwOkAxU": {
+      "source": "“{$disk}” can’t be ejected yet. {$app} is still open.",
+      "where": [
+        "src/diskQuestionDialog.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "« {$disk} » ne peut pas encore être éjecté. {$app} est toujours ouvert."
+    },
+    "r6-yXyYV": {
+      "source": "“{$disk}” can’t be ejected yet. It is still in use.",
+      "where": [
+        "src/diskQuestionDialog.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "« {$disk} » ne peut pas encore être éjecté. Il est toujours utilisé."
+    },
+    "DkD3DWsF": {
+      "source": "“{$disk}” can’t be ejected yet. It is in use by:",
+      "where": [
+        "src/diskQuestionDialog.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "« {$disk} » ne peut pas encore être éjecté. Il est utilisé par :"
+    },
+    "6ubckmfC": {
+      "source": "“{$disk}” can’t be ejected yet. {$person} is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "« {$disk} » ne peut pas encore être éjecté. {$person} l’utilise."
+    },
+    "l9V-1Z4_": {
+      "source": "“{$disk}” can’t be ejected yet. {$app} is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "« {$disk} » ne peut pas encore être éjecté. {$app} l’utilise."
+    },
+    "rX78VIg2": {
+      "source": "“{$disk}” can’t be ejected yet. A program that calls itself “{$program}” is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "« {$disk} » ne peut pas encore être éjecté. Un programme qui se nomme « {$program} » l’utilise."
+    },
+    "YY2nETNB": {
+      "source": "“{$disk}” can’t be ejected yet. A development environment is using it.",
+      "where": [
+        "src/diskQuestionDialog.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "« {$disk} » ne peut pas encore être éjecté. Un environnement de développement l’utilise."
+    },
+    "nuTiFt1M": {
+      "source": "“{$disk}” can’t be ejected yet. Something is using it, and it can’t be told what. Close what may be using it, then try again.",
+      "where": [
+        "src/diskQuestionDialog.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "« {$disk} » ne peut pas encore être éjecté. Quelque chose l’utilise, sans qu’on puisse savoir quoi. Fermez ce qui pourrait l’utiliser, puis réessayez."
+    },
+    "GqT6g1oN": {
+      "source": "Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "Éjecter"
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/diskQuestionDialog.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "Réessayer"
+    },
+    "LCs9xQxc": {
+      "source": "Quit and Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "Quitter et éjecter"
+    },
+    "u7YIwb2o": {
+      "source": "Quit All and Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "Tout quitter et éjecter"
+    },
+    "ocYQctFH": {
+      "source": "Quit Apps and Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "Quitter les apps et éjecter"
+    },
+    "edCqJmq7": {
+      "source": "Disk Not Ejected",
+      "where": [
+        "src/diskQuestionDialog.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "Disque non éjecté"
+    },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/diskQuestionDialog.tsx:96",
+        "src/questionCard.tsx:221"
+      ],
+      "state": "draft",
+      "translation": "Plus tard"
+    },
+    "pHgyxHhK": {
+      "source": "Show {$app}",
+      "where": [
+        "src/diskQuestionDialog.tsx:97"
+      ],
+      "state": "draft",
+      "translation": "Afficher {$app}"
+    },
+    "DHGNsPKp": {
+      "source": "There may be more than what is shown here.",
+      "where": [
+        "src/diskQuestionDialog.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "Il peut y en avoir plus que ce qui est affiché ici."
+    },
+    "JLijn-tY": {
+      "source": "Waiting for {$app} to quit",
+      "where": [
+        "src/diskWaitingNotice.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "En attente de la fermeture de {$app}"
+    },
+    "QNXzKkZG": {
+      "source": "Waiting for apps to quit",
+      "where": [
+        "src/diskWaitingNotice.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "En attente de la fermeture des apps"
+    },
+    "8yYdg9UK": {
+      "source": "“{$disk}” will then be ejected.",
+      "where": [
+        "src/diskWaitingNotice.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "« {$disk} » sera ensuite éjecté."
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/diskWaitingNotice.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Annuler"
+    },
     "rgmciOxW": {
       "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
       "where": [
-        "src/memoryQuestionDialog.tsx:58"
+        "src/memoryQuestionDialog.tsx:66"
       ],
       "state": "draft",
       "translation": "Tout est en pause et rien n’est perdu. Seules les autres personnes dont la session est ouverte peuvent quitter ce qui occupe la mémoire."
@@ -78,7 +320,7 @@
     "pkj3YOIX": {
       "source": "That was not enough. Force quit one more app to make room. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:60"
+        "src/memoryQuestionDialog.tsx:68"
       ],
       "state": "draft",
       "translation": "Cela n’a pas suffi. Forcez une autre app à quitter pour libérer de la mémoire. Ce que vous n’y avez pas enregistré sera perdu."
@@ -86,7 +328,7 @@
     "tNVCsSor": {
       "source": "There is room again. Resume, or force quit one more app. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:62"
+        "src/memoryQuestionDialog.tsx:70"
       ],
       "state": "draft",
       "translation": "Il y a de nouveau de la place. Reprenez, ou forcez une autre app à quitter. Ce que vous n’y avez pas enregistré sera perdu."
@@ -94,7 +336,7 @@
     "tclnygJU": {
       "source": "Everything is paused, and nothing is lost. Force quit an app to make room. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:64"
+        "src/memoryQuestionDialog.tsx:72"
       ],
       "state": "draft",
       "translation": "Tout est en pause et rien n’est perdu. Forcez une app à quitter pour libérer de la mémoire. Ce que vous n’y avez pas enregistré sera perdu."
@@ -102,7 +344,7 @@
     "2tZi7uqd": {
       "source": "Your Computer Is Out of Memory",
       "where": [
-        "src/memoryQuestionDialog.tsx:68"
+        "src/memoryQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "La mémoire de l’ordinateur est pleine"
@@ -110,15 +352,23 @@
     "v39wLoyT": {
       "source": "Resume",
       "where": [
-        "src/memoryQuestionDialog.tsx:68"
+        "src/memoryQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "Reprendre"
     },
+    "ewJdeArt": {
+      "source": "Quitting {$name}…",
+      "where": [
+        "src/memoryQuestionDialog.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "Fermeture de {$name}…"
+    },
     "wRGlSCzP": {
       "source": "Other People’s Apps",
       "where": [
-        "src/memoryQuestionDialog.tsx:77"
+        "src/memoryQuestionDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "Apps d’autres personnes"
@@ -126,7 +376,7 @@
     "FNg0Ra4j": {
       "source": "Only they can quit them.",
       "where": [
-        "src/memoryQuestionDialog.tsx:77"
+        "src/memoryQuestionDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "Elles seules peuvent les quitter."
@@ -134,7 +384,7 @@
     "OJhdWWEF": {
       "source": "That did not work. Try again.",
       "where": [
-        "src/memoryQuestionDialog.tsx:80"
+        "src/memoryQuestionDialog.tsx:90"
       ],
       "state": "draft",
       "translation": "Cela n’a pas fonctionné. Réessayez."
@@ -148,7 +398,7 @@
         "other": "{$windowCount} windows"
       },
       "where": [
-        "src/pausedAppRow.tsx:41"
+        "src/pausedAppRow.tsx:37"
       ],
       "state": "draft",
       "translation": {
@@ -163,7 +413,7 @@
     "Jsx3fZup": {
       "source": "In the background",
       "where": [
-        "src/pausedAppRow.tsx:41"
+        "src/pausedAppRow.tsx:37"
       ],
       "state": "draft",
       "translation": "En arrière-plan"
@@ -171,7 +421,7 @@
     "6rfFGff3": {
       "source": "Quitting…",
       "where": [
-        "src/pausedAppRow.tsx:42"
+        "src/pausedAppRow.tsx:38"
       ],
       "state": "draft",
       "translation": "Fermeture…"
@@ -179,15 +429,23 @@
     "5gOw-DZl": {
       "source": "Force Quit {$name}",
       "where": [
-        "src/pausedAppRow.tsx:47"
+        "src/pausedAppRow.tsx:49"
       ],
       "state": "draft",
       "translation": "Forcer {$name} à quitter"
     },
+    "wP70B1Vi": {
+      "source": "{$detail}, {$value}",
+      "where": [
+        "src/pausedAppRow.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "{$detail}, {$value}"
+    },
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/pausedAppRow.tsx:47"
+        "src/pausedAppRow.tsx:49"
       ],
       "state": "draft",
       "translation": "Forcer à quitter"
@@ -330,14 +588,6 @@
       "state": "draft",
       "translation": "Ne demande aucune autorisation"
     },
-    "3_XRacQ5": {
-      "source": "Not Now",
-      "where": [
-        "src/questionCard.tsx:221"
-      ],
-      "state": "draft",
-      "translation": "Plus tard"
-    },
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
@@ -413,7 +663,7 @@
     "Pd7ae_5z": {
       "source": "Control-Command-N goes to it.",
       "where": [
-        "src/questions.tsx:53"
+        "src/questions.tsx:54"
       ],
       "state": "draft",
       "translation": "Control-Command-N y mène."
@@ -421,7 +671,7 @@
     "S_KTj4jO": {
       "source": "A question is waiting. Control-Command-N goes to it.",
       "where": [
-        "src/questions.tsx:58"
+        "src/questions.tsx:60"
       ],
       "state": "draft",
       "translation": "Une question attend une réponse. Control-Command-N y mène."

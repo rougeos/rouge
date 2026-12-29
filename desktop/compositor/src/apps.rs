@@ -70,6 +70,8 @@ use crate::{
 pub const LATE: Duration = Duration::from_secs(10);
 /// How long a program that is ended has from the word to the kill.
 const KILL_AFTER: Duration = Duration::from_secs(2);
+/// The apps one line may name to quit: as many as a disk or anything else is held by.
+const QUIT: usize = 64;
 /// The launches known at once.
 const LAUNCHES: usize = 64;
 /// The programs by themselves that the piece is told of, the oldest first, and
@@ -211,13 +213,25 @@ fn gives_way(launches: &[bool], is_shells: bool) -> Room {
 }
 
 /// What the piece says back on its feed (feed.rs), one line each:
-/// `{"apps":"ask"}`, `{"apps":"ask","id":"…"}`, `{"apps":"end","program":3}`.
+/// `{"apps":"ask"}`, `{"apps":"ask","id":"…"}`, `{"apps":"end","program":3}`,
+/// `{"apps":"quit","by":"disk","ids":["…"]}` (closing.rs).
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
 #[serde(try_from = "Line")]
 pub enum Say {
     /// Whether that app answers; None: everyone in the list.
     Ask(Option<String>),
     End(u64),
+    /// The windows of these apps are to close; none: that one's order is taken back.
+    Quit(Asker, Vec<String>),
+}
+
+/// What in the desktop's program gives an order to quit: each has one of its own that stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Asker {
+    /// The dialog of a disk that cannot be ejected.
+    Disk,
+    Dock,
 }
 
 #[derive(serde::Deserialize)]
@@ -226,6 +240,8 @@ struct Line {
     apps: Word,
     id: Option<String>,
     program: Option<u64>,
+    ids: Option<Vec<String>>,
+    by: Option<Asker>,
 }
 
 #[derive(serde::Deserialize)]
@@ -233,15 +249,17 @@ struct Line {
 enum Word {
     Ask,
     End,
+    Quit,
 }
 
 impl TryFrom<Line> for Say {
     type Error = &'static str;
 
     fn try_from(l: Line) -> Result<Self, Self::Error> {
-        match (l.apps, l.id, l.program) {
-            (Word::Ask, id, None) => Ok(Say::Ask(id)),
-            (Word::End, None, Some(program)) => Ok(Say::End(program)),
+        match (l.apps, l.id, l.program, l.ids, l.by) {
+            (Word::Ask, id, None, None, None) => Ok(Say::Ask(id)),
+            (Word::End, None, Some(program), None, None) => Ok(Say::End(program)),
+            (Word::Quit, None, None, Some(ids), Some(by)) if ids.len() <= QUIT => Ok(Say::Quit(by, ids)),
             _ => Err("not a word on apps"),
         }
     }
@@ -423,6 +441,8 @@ impl Comp {
             match s {
                 Say::Ask(id) => self.apps_ask(id),
                 Say::End(program) => self.program_end(program),
+                // It counts only with a press, on a feed that stays (feed.rs).
+                Say::Quit(..) => {}
             }
         }
     }
@@ -781,17 +801,27 @@ mod tests {
     }
 
     #[test]
-    fn the_piece_has_three_words() {
+    fn the_piece_has_four_words() {
         let said = |line: &str| serde_json::from_str::<Say>(line).ok();
         assert_eq!(said(r#"{"apps":"ask"}"#), Some(Say::Ask(None)));
         assert_eq!(said(r#"{"apps":"ask","id":"org.example.Film"}"#), Some(Say::Ask(Some(FILM.into()))));
         assert_eq!(said(r#"{"apps":"end","program":3}"#), Some(Say::End(3)));
+        assert_eq!(said(r#"{"apps":"quit","by":"disk","ids":["org.example.Film"]}"#), Some(Say::Quit(Asker::Disk, vec![FILM.into()])));
+        assert_eq!(said(r#"{"apps":"quit","by":"dock","ids":[]}"#), Some(Say::Quit(Asker::Dock, Vec::new())));
+        let many = |n: usize| format!(r#"{{"apps":"quit","by":"disk","ids":[{}]}}"#, vec![r#""a""#; n].join(","));
+        assert!(said(&many(QUIT)).is_some() && said(&many(QUIT + 1)).is_none());
         for bad in [
             r#"{"apps":"end"}"#,
             r#"{"apps":"end","id":"org.example.Film"}"#,
             r#"{"apps":"end","id":"org.example.Film","program":3}"#,
             r#"{"apps":"end","program":-3}"#,
             r#"{"apps":"ask","program":3}"#,
+            r#"{"apps":"quit","by":"disk"}"#,
+            r#"{"apps":"quit","ids":[]}"#,
+            r#"{"apps":"quit","by":"panel","ids":[]}"#,
+            r#"{"apps":"quit","by":"disk","id":"org.example.Film"}"#,
+            r#"{"apps":"ask","by":"disk"}"#,
+            r#"{"apps":"end","program":3,"ids":[]}"#,
             r#"{"apps":"ask","pid":3}"#,
             r#"{"apps":"kill","program":3}"#,
             r#"{"id":"org.example.Film"}"#,

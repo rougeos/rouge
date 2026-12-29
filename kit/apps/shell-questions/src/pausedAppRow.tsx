@@ -34,17 +34,19 @@ const Glyph = tiwi(Row)`
 export const PausedAppRow: FC<PausedAppRowProps> = props => {
   const { app, onEnd } = props;
   const { id, name, icon, isEnvironment, windowCount, bytes, isEnding } = app;
+  const detail = windowCount > 0 ? t`${plural(windowCount, { one: "# window", other: "# windows" })}` : t`In the background`;
+  const value = isEnding ? t`Quitting…` : formatSize(bytes);
 
   return (
     <SectionRow
       label={name}
-      detail={windowCount > 0 ? t`${plural(windowCount, { one: "# window", other: "# windows" })}` : t`In the background`}
-      value={isEnding ? t`Quitting…` : formatSize(bytes)}
+      detail={detail}
+      value={value}
       isAlignedNumber
       picture={isEnvironment ? <Glyph role="none"><Icon icon={container} size={20} /></Glyph> : <AppIcon icon={icon} size={28} />}
       testID={`memory-app-${id}`}
     >
-      <Button label={t`Force Quit ${name}`} isDisabled={isEnding} testID={`memory-end-${id}`} onPress={() => onEnd(app)}>{t`Force Quit`}</Button>
+      <Button label={t`Force Quit ${name}`} description={t`${detail}, ${value}`} isDisabled={isEnding} testID={`memory-end-${id}`} onPress={() => onEnd(app)}>{t`Force Quit`}</Button>
     </SectionRow>
   );
 };
