@@ -5,8 +5,9 @@
 # artifact; eight `compositor` jobs side by side take them and each runs one part of the check's
 # steps. The check itself shares its (renderer, step) pairs out by their measured times
 # (`--shard K/N`, K the job's place in the matrix and N the matrix's size, so that every step runs
-# in exactly one job whatever the matrix holds). The unit tests, clippy and the theme's check are a
-# job of their own (`unit`), which no other waits for. arm64 runs on every run; x86_64 runs on
+# in exactly one job whatever the matrix holds), and runs its part in four slices at once
+# (`--slices 4`), for a step waits far more than it works (T1394). The unit tests, clippy and the
+# theme's check are a job of their own (`unit`), which no other waits for. arm64 runs on every run; x86_64 runs on
 # `main`, beside it, and on a branch only when a run started by hand asks for it (T990:
 # `kit/tests/tools/ci desktop`), so that no branch waits for it. Nothing is saved to the Actions
 # cache. On a branch, a first job (`plan`, a few seconds) ends the run when the branch changes
@@ -159,16 +160,19 @@ jobs:
       run:
         working-directory: desktop/compositor
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - &checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - name: Install the development packages
+    - &card-packages
+      name: Install the development packages
       run: |
         "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
           pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
           libxkbcommon-dev libpixman-1-dev libwayland-dev \
           libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri seatd
-    - name: Install the toolchain (rust-toolchain.toml)
+    - &toolchain
+      name: Install the toolchain (rust-toolchain.toml)
       run: |
         if ! command -v rustup >/dev/null; then
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
@@ -178,25 +182,11 @@ jobs:
         rustup show active-toolchain || rustup toolchain install
         rustc --version
         cargo clippy --version
-    # The program as it is for people, without the features: first, and put aside before the
-    # build below takes its place.
-    - name: The program for people holds nothing of the checks (T1995)
-      run: |
-        cargo build --locked --profile checked --bin rouge-compositor
-        mkdir -p target/plain && cp target/checked/rouge-compositor target/plain/
-        mkdir -p ../../build
-        python3 -I test/plain-check.py --target target/plain 2>&1 | tee ../../build/plain-check.log
-        rc=${PIPESTATUS[0]}
-        tail -1 ../../build/plain-check.log >> "$GITHUB_STEP_SUMMARY"
-        exit "$rc"
-    # (No unit tests of it: they are the same code, and the job `unit` runs them.)
-    - name: Clippy, for people
-      run: cargo clippy --locked --release --all-targets -- -D warnings
-    - name: Build, with the check's orders
+    - &scanout-build
+      name: Build, with the check's orders
       run: cargo build --locked --profile checked --features scanout-check --bins --examples
-    - name: Clippy, with the check's orders
-      run: cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings
-    - name: A virtual card (a kernel module), a seat, and the record of a session
+    - &virtual-card
+      name: A virtual card (a kernel module), a seat, and the record of a session
       # Three things, each needed by the compositor on a card with no one signed in: the module
       # vkms; seatd, as root, which hands the card to this user; and a file that says, in logind's
       # place, that session 1 is in front. A card that cannot be made leaves the check UNJUDGED.
@@ -244,6 +234,40 @@ jobs:
         tail -1 ../../build/screens-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/screens-check.log; then echo "::warning::screens: UNJUDGED"; fi
         exit "$rc"
+
+  # The program as it is for people, without the checks' features: what it holds, clippy with and without
+  # them, and the check that asks this program. And how a session starts on a card, which takes both
+  # builds. The other half of the job above, which took 650 s with it (T1394).
+  starts-arm64:
+    name: starts (arm64, virtual card)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.run == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop/compositor
+    steps:
+    - *checkout
+    - *card-packages
+    - *toolchain
+    - name: The program for people holds nothing of the checks (T1995)
+      run: |
+        cargo build --locked --profile checked --bin rouge-compositor
+        mkdir -p target/plain && cp target/checked/rouge-compositor target/plain/
+        mkdir -p ../../build
+        python3 -I test/plain-check.py --target target/plain 2>&1 | tee ../../build/plain-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/plain-check.log >> "$GITHUB_STEP_SUMMARY"
+        exit "$rc"
+    # (No unit tests of it: they are the same code, and the job `unit` runs them.)
+    - name: Clippy, for people
+      run: cargo clippy --locked --release --all-targets -- -D warnings
+    - name: Clippy, with the check's orders
+      run: cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings
+    # After the program for people was put aside: this takes its place.
+    - *scanout-build
+    - *virtual-card
     # The early start's picture until something finished is there (T1631), on virtual cards of its
     # own; and with it when a sign-in screen says that it is ready.
     - name: The picture from the early start to the first frame
@@ -480,7 +504,7 @@ jobs:
         # The part is the job's place in the matrix: the job's name must say the same.
         [ "$PART" = "$((INDEX + 1))" ] || { echo "matrix.part $PART is not the job's place $((INDEX + 1))"; exit 1; }
         mkdir -p ../../build
-        python3 -I test/headless-check.py --renderer all --shard "$PART/$TOTAL" --target target/checked --pictures ../../build/desktop-pictures 2>&1 | tee ../../build/headless-check.log
+        python3 -I test/headless-check.py --renderer all --shard "$PART/$TOTAL" --slices 4 --target target/checked --pictures ../../build/desktop-pictures 2>&1 | tee ../../build/headless-check.log
         # (Of the check and not of `tee`: a job's own defaults leave its steps without `pipefail`.)
         rc=${PIPESTATUS[0]}
         # UNJUDGED is not a pass: each is a warning on the run (T2411).

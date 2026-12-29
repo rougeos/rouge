@@ -110,6 +110,55 @@ def ending(ran, made, failed):
     return f"{'FAIL' if failed else 'PASS'}: {failed} failed", 1 if failed else 0
 
 
+def slice_ending(spec, log, status):
+    """(steps run, checks made, checks failed, a line or None) of one slice of a part, by its whole log and
+    its exit status. A slice that ended before its end (an exception, a signal, a step it had and did
+    not run) gets the line, which says so, and is counted as failed: its other steps were not checked."""
+    had = re.search(r"^--- shard \S+: (\d+) of \d+ steps", log, re.M)
+    had = int(had[1]) if had else 0
+    ran = re.findall(r"^--- step (\w+ \w+): [\d.]+ s \(fixed", log, re.M)
+    begun = re.findall(r"^--- step (\w+ \w+)$", log, re.M)
+    made, failed = len(re.findall(r"^(?:PASS|FAIL) \S", log, re.M)), len(re.findall(r"^FAIL \S", log, re.M))
+    last = log.rstrip().rpartition("\n")[2]
+    if had and len(ran) == had and (last == "PASS: 0 failed" and status == 0 or last.startswith("FAIL: ") and status == 1):
+        return len(ran), made, max(failed, status), None
+    where = f"in {begun[-1]}" if len(begun) > len(ran) else f"after {ran[-1]}" if ran else "before its first step"
+    return len(ran), made, failed + 1, (f"FAIL slice {spec} ended early, {where}: exit {status}, {len(ran)} of its {had or '?'} steps run, "
+                                        f"the others not checked; its last line: {last[-200:]!r}")
+
+
+def sliced(a):
+    """Runs the part in `a.slices` slices at once, each a run of this script of its own (its own folder,
+    compositors and sockets), and gives the exit status (T1394). A step waits far more than it works: four
+    slices keep a runner's four processors 15 to 45 % busy. Each log is printed whole when its slice ends."""
+    k, n = (int(v) for v in (a.shard or "1/1").split("/"))
+    begun, waiting = time.monotonic(), {}
+    with tempfile.TemporaryDirectory(prefix="rouge-compositor-slices-") as logs:
+        for i in range(a.slices):
+            spec = f"{(k - 1) * a.slices + i + 1}/{n * a.slices}"
+            command = [sys.executable, "-I", os.path.abspath(__file__), "--renderer", a.renderer, "--target", a.target, "--shard", spec]
+            for name, value in (("--only", a.only), ("--pictures", a.pictures), ("--touchpad-target", a.touchpad_target)):
+                command += [name, value] if value else []
+            with open(os.path.join(logs, str(i)), "w") as log:
+                waiting[subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)] = (spec, log.name)
+        ran = made = failed = 0
+        while waiting:
+            time.sleep(0.2)
+            for p in [p for p in waiting if p.poll() is not None]:
+                spec, path = waiting.pop(p)
+                with open(path, errors="replace") as f:
+                    log = f.read()
+                r, m, f, line = slice_ending(spec, log, p.returncode)
+                ran, made, failed = ran + r, made + m, failed + f
+                print(f"=== slice {spec}, {time.monotonic() - begun:.0f} s\n{log.rstrip()}", flush=True)
+                if line:
+                    print(line, flush=True)
+    print(f"=== {a.slices} slices at once: ran {ran} steps, {made} checks, in {time.monotonic() - begun:.0f} s", flush=True)
+    line, status = ending(ran, made, failed)
+    print(line, flush=True)
+    return status
+
+
 def watch_unseen():
     """A traceback that Python prints without raising, from a finalizer
     (`sys.unraisablehook`) or from a thread (`threading.excepthook`), is
@@ -9543,6 +9592,24 @@ def wrong_names(_target):
     ends = [ending(*n) for n in ((0, 0, 0), (2, 0, 0), (2, 9, 0), (2, 9, 1))]
     check([status for _, status in ends] == [1, 1, 0, 1] and [line.split(":")[0] for line, _ in ends] == ["FAIL", "FAIL", "PASS", "FAIL"],
           f"no step, or none that made a check, is no pass: {[(line.lower(), status) for line, status in ends]} (T2488)")
+
+
+def early_slices(_target):
+    """T1394: a slice of a part that ended before its end is red, whatever it had passed until then."""
+    head, step = "--- shard 3/32: 2 of 336 steps, about 9 s", "--- step gles {0}\nPASS gles: {0}\n--- step gles {0}: 1.0 s (fixed sleeps 0.0 s"
+    whole = "\n".join([head, step.format("one"), step.format("two")])
+    cases = {
+        "whole": (whole + "\nPASS: 0 failed\n", 0), "a check failed": (whole + "\nFAIL gles: x\nFAIL: 1 failed\n", 1),
+        "stopped in a step": (f"{head}\n{step.format('one')}\n--- step gles two\nAssertionError: no window\n", 1),
+        "killed": (f"{head}\n{step.format('one')}\n--- step gles two\n", -9), "a step left out": (f"{head}\n{step.format('one')}\nPASS: 0 failed\n", 0),
+        "stopped after its last": (whole + "\n", 0), "nothing said": ("", 0)}
+    got = {name: slice_ending("3/32", *case) for name, case in cases.items()}
+    check({name: (failed, bool(line)) for name, (_, _, failed, line) in got.items()} == {
+        "whole": (0, False), "a check failed": (1, False), "stopped in a step": (1, True), "killed": (1, True), "a step left out": (1, True),
+        "stopped after its last": (1, True), "nothing said": (1, True)},
+        f"a slice that ended before its end is red and says so: {[(n, g[2], (g[3] or '')[5:60]) for n, g in got.items()]} (T1394)")
+    check(got["killed"][3].startswith("FAIL slice 3/32 ended early, in gles two: exit -9, 1 of its 2 steps run"),
+          f"it names the step it ended in: {got['killed'][3][5:100]!r} (T1394)")
 
 
 def frame_rule(_target):
@@ -33593,7 +33660,7 @@ STEP_SECONDS = {
     "desktops_elsewhere": (2, 2), "layer_first": (2, 2), "own_size": (2, 2), "window_frames": (2, 2),
     "control_file": (1, 2), "frame_cost": (1, 2), "popup_parents": (1, 1), "surface_parents": (1, 1),
     "faults": (0, 1), "typed_log": (1, 0), "bad_options": (0, 0), "cascade": (0, 0), "copied_types": (0, 0),
-    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0), "wrong_names": (0, 0),
+    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0), "wrong_names": (0, 0), "early_slices": (0, 0),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -36207,11 +36274,14 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
+    ap.add_argument("--slices", type=int, default=1, help="run the part in so many slices at once, each a process of its own")
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
+    if a.slices > 1:
+        sys.exit(sliced(a))
     steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, menu_key, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, screen_held, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
-    files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule, wrong_names)})
+    files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule, wrong_names, early_slices)})
     steps += files
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
@@ -36223,7 +36293,7 @@ def main():
         only_known(names, [f.__name__ for f in steps], "step")
         steps = [f for f in steps if f.__name__ in names]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
-    units = ([] if a.only else [(None, bad_options), (None, frame_rule), (None, wrong_names)]) + [(r, s) for r in renderers for s in steps]
+    units = ([] if a.only else [(None, bad_options), (None, frame_rule), (None, wrong_names), (None, early_slices)]) + [(r, s) for r in renderers for s in steps]
     if a.shard:
         units = shard_of(units, a.shard)
     # Where each step's time goes (T365): its sleeps (fixed ones, and the
