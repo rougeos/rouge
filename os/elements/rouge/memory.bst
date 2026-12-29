@@ -11,6 +11,8 @@
 #   the only group systemd-oomd ends things in; each has a tasks limit.
 #   The desktop installs its compositor and shell as user services in
 #   session.slice (spec 32 section 2.1).
+# - rougeinstall.slice, where apps are downloaded and installed: between the
+#   two, with a limit on memory (T2605).
 #
 # Every number is a named setting in its file, with where it came from.
 # Listed by rouge/system.bst; enabled by files/presets/10-rouge.preset.
@@ -39,5 +41,6 @@ config:
   - install -Dm644 50-rouge-memory.conf "%{install-root}%{indep-libdir}/sysctl.d/50-rouge-memory.conf"
   - install -Dm644 session.slice.conf "%{install-root}%{userunitdir}/session.slice.d/50-rouge.conf"
   - install -Dm644 app.slice.conf "%{install-root}%{userunitdir}/app.slice.d/50-rouge.conf"
+  - install -Dm644 rougeinstall.slice "%{install-root}%{userunitdir}/rougeinstall.slice"
   - install -Dm644 app-scope.conf "%{install-root}%{userunitdir}/app-.scope.d/50-rouge.conf"
   - install -Dm644 app-service.conf "%{install-root}%{userunitdir}/app-.service.d/50-rouge.conf"

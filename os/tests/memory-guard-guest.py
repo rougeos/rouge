@@ -391,11 +391,18 @@ class Test:
         self.part("memory runs out")
         since = int(time.time())
         self.user("reset-failed")
+        # A stand-in for an app being installed (T2605).
+        run("systemd-run", "-q", "-M", f"{USER}@.host", "--user", "--unit=mg1-install", "--collect", "--slice=rougeinstall.slice", "sleep", "900")
         began = time.monotonic()
         hog = self.app("Hog", LOAD, "fill", "100000", "--rate", "500", "--seed", "1")
         got = self.wait(lambda: self.paused_with(hog), 90)
         self.check("paused-and-listed", got and got["yours"] and got["app"] == "com.rougeos.Hog" and got["kind"] == "app",
                    f"after {time.monotonic() - began:.1f} s: {got}; {self.state()}")
+        there = f"/sys/fs/cgroup/user.slice/user-{self.uid}.slice/user@{self.uid}.service/rougeinstall.slice/mg1-install.service"
+        listed = [u.get("name") for u in self.state().get("units", [])]
+        rc, froze = run("cat", f"{there}/cgroup.freeze")
+        self.check("install-not-paused", froze == "0" and "mg1-install.service" not in listed, f"freeze {froze}, listed {listed}")
+        self.user("stop", "mg1-install.service")
         self.check("frozen-not-ended", self.of(hog, "cgroup.freeze") == "1" and "populated 1" in self.of(hog, "cgroup.events"),
                    self.of(hog, "cgroup.events"))
         # Nothing has been tried yet when the desktop first hears of a pause.

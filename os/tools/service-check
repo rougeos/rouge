@@ -35,7 +35,7 @@ merges. So it keeps what a service may install small, and reads little.
         with its drop-ins: with PrivateNetwork= or PrivateIPC= it has one
         command (no other Exec...= that starts a program, no second
         ExecStart=), and its Slice= is session.slice or one of ours, not
-        app.slice (WITH_AN_APP names the exceptions). A service that the registry says runs as
+        app.slice (OUR_SLICES names our slices, WITH_AN_APP the exceptions). A service that the registry says runs as
         the person has no system unit and no sysusers.d file; only a service
         that runs as the person may install a shell piece
         (usr/share/rouge/shell.d/NAME.shell, a regular file with only command,
@@ -266,7 +266,9 @@ OWN_NAMESPACE = ("PrivateNetwork", "PrivateIPC")
 MORE_COMMANDS = ("ExecCondition", "ExecStartPre", "ExecStartPost", "ExecReload", "ExecStop", "ExecStopPost")
 # A person's unit without Slice= is in app.slice: it is taken for an app, so it is paused when
 # memory runs out and offered to the person to end (spec 32, T1622).
-APP_SLICES = ("app", "user", "background")
+# Our own slices: a name that is none of them would make a new slice, with no
+# settings. rougeinstall: os/files/memory (T2605); rougenet: os/person-net.
+OUR_SLICES = ("rougeinstall.slice", "rougenet.slice")
 # Units of ours that do belong with an app, by name, each with its reason.
 WITH_AN_APP = (
     "rouge-x11@.service",  # the X server of one app: paused and ended with it (T919, D196)
@@ -694,7 +696,7 @@ def check_person_unit(p, lines, bad):
     if name in WITH_AN_APP:
         return
     stem, dot, kind = chosen.rpartition(".")
-    if kind != "slice" or stem.split("-")[0] in APP_SLICES or not (stem.split("-")[0] == "session" or stem.startswith("rouge")):
+    if not (chosen in OUR_SLICES or kind == "slice" and stem.split("-")[0] == "session"):
         bad.append(f"{p}: Slice={chosen or ' (not set, so app.slice)'}: a service of ours in a person's manager is not "
                    "an app; say Slice=session.slice (or name it in WITH_AN_APP, os/tools/service-check, with the reason)")
 
