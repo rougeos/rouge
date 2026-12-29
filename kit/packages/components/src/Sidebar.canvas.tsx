@@ -145,6 +145,20 @@ function awaySections(words: (typeof BADGE_WORDS)[number]): SidebarSection[] {
   ] }];
 }
 
+// Two volumes of one drive, and two disks under one name: the whole word where it fits, else the
+// shorter one, else none (T2631).
+const SHORT_WIDTHS = [296, 320] as const;
+const EJECT_VOLUME: SidebarAction[] = [{ id: "eject", label: (item: SidebarItem) => t`Eject ${item.label}`, icon: eject }];
+const VOLUMES: SidebarSection[] = [{ id: "volumes", title: "Disks", items: [
+  { id: "studio", label: "Studio", icon: hardDrive, badge: "QEMU HARDDISK · Safe to unplug", shortBadge: "Safe to unplug" },
+  { id: "archive", label: "Archive", icon: hardDrive, badge: "QEMU HARDDISK · Safe to unplug", shortBadge: "Safe to unplug" },
+  { id: "first", label: "Untitled", icon: hardDrive, badge: "SanDisk Ultra USB 3.0 · Disk 1", shortBadge: "Disk 1" },
+  { id: "second", label: "Untitled", icon: hardDrive, badge: "SanDisk Ultra USB 3.0 · Disk 2", shortBadge: "Disk 2" },
+  { id: "photos", label: "Fotos", icon: hardDrive, badge: "Kann jetzt sicher entfernt werden, alle Dateien sind geschrieben", shortBadge: "Sicher entfernbar" },
+  { id: "long", label: "Quarterly Reports and Budgets", icon: hardDrive, badge: "QEMU HARDDISK · Safe to unplug", shortBadge: "Safe to unplug" },
+  { id: "none", label: "Scratch", icon: hardDrive, badge: "QEMU HARDDISK · Safe to unplug", shortBadge: "Safe to unplug", actions: [] },
+] }];
+
 //
 // Style.
 //
@@ -166,6 +180,10 @@ const AwayPane = tiwi.view`
   h-[220px]
   border-hairline
   border-line-1
+`;
+
+const ShortPane = tiwi(AwayPane)`
+  h-[228px]
 `;
 
 const Note = tiwi.text`
@@ -427,6 +445,13 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
           ))}
         </Widths>
       ))}
+      <Widths>
+        {SHORT_WIDTHS.map(width => (
+          <ShortPane key={width} style={{ w: width }}>
+            <Sidebar label="Disks" sections={VOLUMES} selected="studio" actions={EJECT_VOLUME} actionsShown="always" testID={`badge-short-${width}`} />
+          </ShortPane>
+        ))}
+      </Widths>
     </Sheet>
   </Preview>
-), { group: "Components/Sidebar", size: [700, 784] });
+), { group: "Components/Sidebar", size: [700, 1036] });
