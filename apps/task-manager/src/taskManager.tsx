@@ -1,5 +1,5 @@
-// Task Manager (T506). The live list is read-only. Only the canvas can remove its generated rows.
-import { useEffect, useMemo, useRef, useState, type FC } from "react";
+// Task Manager (T506, T2544). The live list changes only when the desktop reports a change.
+import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import {
   CloseWindow, CommandWindow, defineShortcuts, Quit, role, STANDARD_SHORTCUTS, useCommandRegistry, type MenuBarMenu,
 } from "@rouge-kit/commands";
@@ -13,7 +13,7 @@ import { native, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
 import { type RunningApp } from "./useRunningApps.ts";
-import { useTaskManager, type Launch } from "./useTaskManager.ts";
+import { sameLaunches, useTaskManager, type Launch, type TaskManagerActions } from "./useTaskManager.ts";
 import { useTaskManagerWindow, type WindowState } from "./useTaskManagerWindow.ts";
 
 //
@@ -23,6 +23,7 @@ import { useTaskManagerWindow, type WindowState } from "./useTaskManagerWindow.t
 interface ActivityRow extends RunningApp {
   readonly key: string;
   readonly launches: readonly Launch[];
+  readonly isLaunchUnsure?: boolean;
   readonly started?: string;
   readonly children?: readonly ActivityRow[];
 }
@@ -55,7 +56,7 @@ const COLUMNS: readonly TableColumn<ActivityRow>[] = [
     value: row => {
       const { name } = row.app;
       const { started } = row;
-      const count = row.launches.length;
+      const count = row.isLaunchUnsure ? 0 : row.launches.length;
       if (started !== undefined) {
         return t.string`${name} · ${started}`;
       }
@@ -80,6 +81,7 @@ const COLUMNS: readonly TableColumn<ActivityRow>[] = [
 
 export interface TaskManagerProps {
   readonly saved?: WindowState;
+  readonly actions?: TaskManagerActions;
   readonly isAppWindow?: boolean;
   readonly testID: string;
 }
@@ -105,13 +107,21 @@ const Activity = tiwi(Column)`
   min-h-0
 `;
 
+const Notice = tiwi.text`
+  px-3
+  py-2
+  text-xs
+  text-secondary
+  whitespace-normal
+`;
+
 //
 // Component.
 //
 
 export const TaskManager: FC<TaskManagerProps> = props => {
-  const { saved, isAppWindow, testID } = props;
-  const { activity, isSample, quitSample } = useTaskManager();
+  const { saved, actions, isAppWindow, testID } = props;
+  const { activity, isSample, request, onQuit, clearRequest } = useTaskManager(isAppWindow ? actions : undefined);
   const { search, sort, size, setSearch, setSort, keep } = useTaskManagerWindow(saved);
   const registry = useCommandRegistry(KEYMAP, isAppWindow ? MENUS : undefined);
   const table = useRef<HostNode>(null);
@@ -120,6 +130,8 @@ export const TaskManager: FC<TaskManagerProps> = props => {
       .slice(0, 1).map(row => row.app.id) : []);
   const [selection, setSelection] = useState<ActivityRow>();
   const [confirmation, setConfirmation] = useState<ActivityRow>();
+  const active = useRef<() => void>(undefined);
+  const [hasChanged, setHasChanged] = useState(false);
   const query = search.trim().toLocaleLowerCase(LANGUAGE);
   const rows = useMemo(() => {
     if (activity.kind !== "value") {
@@ -144,10 +156,10 @@ export const TaskManager: FC<TaskManagerProps> = props => {
     };
 
     const matches = (name: string) => name.toLocaleLowerCase(LANGUAGE).includes(query);
-    return activity.value.filter(row => matches(row.app.name) || row.launches?.some(launch => matches(launch.name)))
-      .map(({ app, cpu, memoryBytes, launches = [] }): ActivityRow => ({
-        app, cpu, memoryBytes, key: app.id, launches,
-        children: launches.length > 1 ? launches.map(launch => {
+    return activity.value.filter(row => matches(row.app.name) || (!row.isLaunchUnsure && row.launches?.some(launch => matches(launch.name))))
+      .map(({ app, cpu, memoryBytes, launches = [], isLaunchUnsure }): ActivityRow => ({
+        app, cpu, memoryBytes, key: app.id, launches, isLaunchUnsure,
+        children: !isLaunchUnsure && launches.length > 1 ? launches.map(launch => {
           const date = launch.startedAt === undefined ? undefined : new Date(launch.startedAt);
           return {
             app: { id: app.id, name: launch.name, icon: undefined },
@@ -175,28 +187,32 @@ export const TaskManager: FC<TaskManagerProps> = props => {
 
   // Revalidate the original launch IDs even when the app name and totals are unchanged.
   const shown = selection && findRow(selection.key);
-  const selected = selection && shown && shown.launches.length === selection.launches.length &&
-    shown.launches.every(launch => selection.launches.some(chosen => chosen.id === launch.id)) ? selection : undefined;
-  const target = !isAppWindow && isSample && quitSample && selected?.launches.length ? selected : undefined;
-  useEffect(() => {
+  const selected = selection && shown && shown.isLaunchUnsure === selection.isLaunchUnsure
+    && sameLaunches(shown.launches, selection.launches) ? selection : undefined;
+  const isPending = request?.status === "asking" || request?.status === "forcing";
+  const target = !isPending && onQuit && selected?.launches.length ? selected : undefined;
+  const quit = () => {
+    // A queued press from a canceled dialog cannot confirm a later one.
+    if (!target || !onQuit || active.current !== quit) {
+      return;
+    }
+    active.current = undefined;
+    onQuit({ app: target.app, launches: target.launches, isGroup: target.key === target.app.id }, confirmation ? "force" : "quit");
+    setConfirmation(undefined);
+    // Keep the selection for a refusal. An exit clears it through the live list.
+    void native.focusFirst(table);
+  };
+  useLayoutEffect(() => {
+    active.current = quit;
     if (selection && !selected) {
       setSelection(undefined);
     }
     if (confirmation && confirmation !== target) {
       setConfirmation(undefined);
+      setHasChanged(true);
     }
-  }, [selection, selected, confirmation, target]);
-
-  const quit = (chosen: ActivityRow) => {
-    if (chosen !== target || !quitSample) {
-      return;
-    }
-    quitSample(chosen.app.id, chosen.launches);
-    setConfirmation(undefined);
-    setSelection(undefined);
-    // Both buttons become disabled. Give the table focus in this same update.
-    void native.focusFirst(table);
-  };
+    return () => { active.current = undefined; };
+  });
 
   const title = t`Task Manager`;
   const count = rows.length;
@@ -207,7 +223,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
   const emptyText = activity.kind === "unknown" ? t`Reading app activity…`
     : activity.kind === "noService" ? t`App activity is unavailable`
     : query ? t`No matching apps` : t`No running apps`;
-  const processes = target?.launches.length ?? 0;
+  const processes = target?.isLaunchUnsure ? 0 : target?.launches.length ?? 0;
   const name = target?.app.name;
   const started = target?.started;
   const quitLabel = started ? t`Quit the ${name} process started at ${started}`
@@ -216,6 +232,18 @@ export const TaskManager: FC<TaskManagerProps> = props => {
   const forceLabel = started ? t`Force Quit the ${name} process started at ${started}…`
     : processes > 1 ? t`Force Quit ${plural(processes, { one: "# process", other: "# processes" })} of ${name}…`
     : name ? t`Force Quit ${name}…` : t`Force Quit…`;
+  const status = hasChanged || request?.status === "changed" ? t`The selected processes changed. Select the app again.`
+    : request?.status === "asking" ? t`Asking “${request.name}” to quit…`
+    : request?.status === "forcing" ? t`Stopping “${request.name}”…`
+    : request?.status === "asked" ? t`Asked “${request.name}” to quit. It may need you to save your work.`
+    : request?.status === "kept" ? t`“${request.name}” is still open. It may be saving your work.`
+    : request?.status === "noWindow" ? t`“${request.name}” has no open window. Use Force Quit to stop it.`
+    : request?.status === "gone" ? t`The selected processes of “${request.name}” are no longer running.`
+    : request?.status === "refused" ? t`The desktop refused to quit “${request.name}”.`
+    : request?.status === "unavailable" ? t`Couldn’t send the quit request for “${request.name}”.`
+    : request?.status === "unknown" ? t`The desktop didn’t confirm whether “${request.name}” quit.`
+    : request?.status === "partial" ? t`Some processes of “${request.name}” may still be running.`
+    : undefined;
 
   const frame = (
     <WindowFrame
@@ -234,13 +262,18 @@ export const TaskManager: FC<TaskManagerProps> = props => {
             <Button variant="light" label={quitLabel} isDisabled={!target} testID={`${testID}-quit`}
               onPress={() => {
                 if (target && !confirmation) {
-                  quit(target);
+                  quit();
                 }
               }}>
               <Tr>Quit</Tr>
             </Button>
             <Button variant="light" label={forceLabel} isDisabled={!target} testID={`${testID}-force`}
-              onPress={() => setConfirmation(target)}>
+              onPress={() => {
+                if (target && active.current === quit && !confirmation) {
+                  active.current = undefined;
+                  setConfirmation(target);
+                }
+              }}>
               <Tr>Force Quit…</Tr>
             </Button>
           </ToolbarGroup>
@@ -275,7 +308,11 @@ export const TaskManager: FC<TaskManagerProps> = props => {
             shouldAutoFocus
             contentKey={query}
             testID={`${testID}-table`}
-            onSelectionChange={([key]) => setSelection(findRow(key))}
+            onSelectionChange={([key]) => {
+              setHasChanged(false);
+              clearRequest?.();
+              setSelection(findRow(key));
+            }}
             onExpandedChange={keys => {
               setExpanded(keys);
               // Table first selects the closing parent. Never widen Quit from a hidden process to its group.
@@ -286,6 +323,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
             onSort={setSort}
           />
         </Activity>
+        {status && <Notice role="status" testID={`${testID}-status`}>{status}</Notice>}
       </WindowContent>
       {confirmation && confirmation === target ? (
         <Dialog
@@ -298,8 +336,11 @@ export const TaskManager: FC<TaskManagerProps> = props => {
           confirmLabel={t`Force Quit`}
           isDestructive
           testID={`${testID}-confirm`}
-          onConfirm={() => quit(confirmation)}
-          onCancel={() => setConfirmation(undefined)}
+          onConfirm={quit}
+          onCancel={() => {
+            active.current = undefined;
+            setConfirmation(undefined);
+          }}
         />
       ) : undefined}
     </WindowFrame>
