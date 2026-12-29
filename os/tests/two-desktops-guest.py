@@ -69,8 +69,11 @@ def tty(user):
 
 
 def lines(user, since=0.0):
-    """What USER's compositor has said from SINCE on: (seconds since the start, text)."""
-    by = f"-u {SCREEN}.service" if user == SCREEN else f"-t rouge-compositor _UID={p.uid(user)}"
+    """What USER's compositor has said from SINCE on: (seconds since the start, text).
+    For the sign-in screen also what systemd says of its unit. Its compositor is in the
+    login session's scope: read by the name the unit gives its log, never by the unit."""
+    by = (f"SYSLOG_IDENTIFIER={SCREEN} + _PID=1 UNIT={SCREEN}.service" if user == SCREEN
+          else f"-t rouge-compositor _UID={p.uid(user)}")
     said = p.out(f"journalctl -b {by} -o short-monotonic --no-pager")
     found = (re.match(r"\[ *([0-9.]+)\] \S+ \S+?: (.*)", x) for x in said.splitlines())
     return [(float(m[1]), m[2]) for m in found if m and float(m[1]) >= since]
@@ -133,7 +136,7 @@ def setup(*people):
     p.sh(f"systemctl restart {SCREEN}")
     screen_is_ready("with nobody signed in")
     p.check("the account service has told it whether it was picked",
-            p.wait(lambda: says(SCREEN, "the account service: get_ready")[0], 10), [x for _, x in lines(SCREEN)[-8:]])
+            p.wait(lambda: says(SCREEN, "the account service: get ready", came_at(SCREEN))[0], 10), [x for _, x in lines(SCREEN)[-8:]])
     memory("with nobody signed in")
 
 
@@ -193,7 +196,10 @@ def asked(user):
     p.fact(f"from the press on {user}'s screen to the sign-in screen's first picture", f"{took} s")
     screen_is_ready(f"from {user}'s locked screen")
     p.check(f"{user}'s desktop is behind it, locked by the login service's word", stage(user) == "locked" and is_marked(user), p.where())
-    p.check("it was started for this, with the list of both", p.wait(lambda: "the accounts: 2" in " ".join(x for _, x in lines(SCREEN, t)), 5),
+    # Both, and the development account of the TEST image.
+    everybody = len(json.loads(p.out("rouge-accounts list")).get("users", []))
+    p.check("it was started for this, with the list of all", everybody >= len(PEOPLE)
+            and p.wait(lambda: (says(SCREEN, "the accounts: ", t)[1] or "").endswith(f"the accounts: {everybody}"), 5),
             [x for _, x in lines(SCREEN, t)])
     memory(f"with the sign-in screen over {user}'s desktop")
 

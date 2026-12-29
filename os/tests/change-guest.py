@@ -142,6 +142,7 @@ def stand(name):
     p = helpers()
     mine = os.environ["XDG_SESSION_ID"]
     s = Stand(p.g.RUN, name, lambda: p.out(f"loginctl show-session {mine} -p Active --value") == "yes")
+    s.note(began=True)
     p.g.notify("READY=1")
     while True:
         s.turn()
@@ -197,7 +198,7 @@ def words(entries):
     for x in entries:
         h, s = x.get("heard"), x.get("said")
         out.append(("<" + str(h.get("say") or h.get("answer") or h.get("step")) + (f" {h['reason']}" if "reason" in h else "")) if h
-                   else ">" + s["op"] if s else "lost")
+                   else ">" + s["op"] if s else "began" if "began" in x else "lost")
     return " ".join(out)
 
 
@@ -226,8 +227,14 @@ def change():
         wait(lambda: out(f"systemctl is-active rouge-screen@{user}") in ("inactive", "failed"), 20)
 
     def connected(x):
-        """Whether X's session has said on the connection it has now that it knows the words."""
-        return x.log()[-1:] and x.log()[-1].get("said", {}).get("op") == "people"
+        """Whether X's session has said on the connection it has now that it knows the
+        words. More may have been said on it since: a sign-in's `open` comes at once."""
+        for e in reversed(x.log()):
+            if "began" in e or "lost" in e:
+                return False
+            if e.get("said", {}).get("op") == "people":
+                return True
+        return False
 
     for x in (a, b):
         sh(f"rouge-accounts signout {x.name}")
@@ -255,6 +262,11 @@ def change():
     for x in (a, b):
         check(f"change: {x.name}'s session was told to open as it came forward, with no file for it",
               x.hears(0, say="open").get("heard", {}).get("change") and not os.path.exists(f"/run/rouge-session/{x.name}.permit"), words(x.log()))
+
+    def given_up():
+        """How many changes the service has said it has given up. It says so as the
+        change is over; until then a new one is told "busy"."""
+        return out("journalctl -b -u rouge-accounts -o cat --no-pager | grep -c 'a change was given up'")
 
     def asks(who, other):
         """WHO asks for OTHER: where both logs stood, the time, and the number."""
@@ -299,6 +311,9 @@ def change():
     check("change: a sign-in screen that is started and does not draw is given up after 10 s and stopped, and the one who asked stays in front",
           came and noted and back and 9 < back["t"] - t < 13 and all(x["front"] for x in b.log()[n:]) and gone and front() == b.tty()
           and not os.path.exists("/run/rouge/accounts/changing"), f"after {seconds(t, back)} s, {words(b.log()[n:])} {where()}")
+    # Its place is free once the rules, which have stopped the screen, have ended.
+    wait(lambda: out("systemctl is-active rouge-screen") != "activating", 10)
+    time.sleep(0.5)
 
     # The other draws nothing.
     a.mode("draws nothing")
@@ -326,14 +341,17 @@ def change():
           back and back["front"] and back["t"] - t < 7 and front() == b.tty() and a.hears(m, say="lock", change=number)
           and any(x["front"] for x in a.log()[m:]), said(b, n, a, m))
 
-    # The same, and the one who asked crashes meanwhile: their session is a new one.
+    # The same, and the one who asked crashes meanwhile: their session is a new one,
+    # which hears nothing of the end.
+    ups = given_up()
     n, m, _, number = asks(b, a)
     came, was = number and wait(lambda: front() == a.tty(), 10), p.session(p.B).get("Id")
     sh(f"systemctl kill -s KILL {p.unit(p.B)}")
     back = wait(lambda: front() == b.tty() and p.session(p.B).get("Id") not in (None, "", was), 15)
     check("change: the one who asked crashes while the other shows nothing: they are in front again, with a new session",
           came and back and p.greeter_starts() == before, f"{was} then {p.session(p.B).get('Id')}, {said(b, n, a, m)}")
-    need("change: that session knows the words again", wait(lambda: p.running(p.B) and connected(b), 30), words(b.log()))
+    need("change: that session knows the words again, and the change is over",
+         wait(lambda: p.running(p.B) and connected(b), 30) and wait(lambda: given_up() != ups, 5), words(b.log()))
 
     # The other's session ends once it is in front: killed, then stopped.
     for how, cmd in (("is killed", "systemctl kill -s KILL"), ("ends for good", "systemctl stop")):
