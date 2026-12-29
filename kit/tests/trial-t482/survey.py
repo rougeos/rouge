@@ -298,7 +298,32 @@ def colors():
         comp.stop()
 
 
-part = {"today": today, "start": start, "qt": qt, "colors": colors}[sys.argv[1]]
+def accent():
+    """Our colors with an accent of the person's own: from the app's start, and chosen while it runs."""
+    serve("ours")
+    style = lambda: subprocess.run(["/src/desktop/portal/target/checked/rouge-gtk-style", "on"], check=True)
+    comp = Compositor("wl-accent")
+    blue = {"accentColor": "#2b7fff", **COLORED}
+    try:
+        for word, first, then in (("blue", {"colorScheme": "light", **blue}, {"colorScheme": "dark", **blue}), ("yellow", {"colorScheme": "light", **COLORED}, {"colorScheme": "light", **blue})):
+            choose(first)
+            style()
+            run(comp, "org.gnome.gedit", str(HERE / "probe_adw.py"), "plain", options=["--command=python3", f"--filesystem={HERE}:ro", "--socket=wayland"], log="probe.log")
+            if not until(comp.windows, 60, 0.05):
+                said("ACCENT", what=word, result="no window", last=(W / "probe.log").read_text(errors="replace")[-600:])
+                continue
+            time.sleep(5)
+            said("ACCENT", what=word, state=first, **look(comp, f"accent-{word}"))
+            choose(then)
+            style()
+            time.sleep(3)
+            said("ACCENT", what=f"{word}-then", state=then, **look(comp, f"accent-{word}-then"))
+            close(comp, "org.gnome.gedit")
+    finally:
+        comp.stop()
+
+
+part = {"today": today, "start": start, "qt": qt, "colors": colors, "accent": accent}[sys.argv[1]]
 try:
     part()
 except Exception:

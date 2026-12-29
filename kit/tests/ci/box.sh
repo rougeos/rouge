@@ -103,8 +103,10 @@ start)
   # file capability, and exec fails when the container's bounding set lacks it.
   # A TRIAL, never to land (T482): Flatpak makes its own sandboxes inside the container.
   sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-  docker run -d --name "$name" --shm-size=2g --privileged "${card[@]}" \
-    -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" sleep infinity >/dev/null
+  # Its first process is the service manager, as in kept-app.sh: the job's user has one of their own.
+  docker run -d --name "$name" --shm-size=2g --privileged --cgroupns=private --tmpfs /run -e container=docker "${card[@]}" \
+    -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" /usr/lib/systemd/systemd --unit=basic.target >/dev/null
+  docker exec "$name" bash -c 'for _ in $(seq 300); do case "$(systemctl is-system-running 2>/dev/null)" in running|degraded) break ;; esac; sleep 0.1; done; systemctl is-system-running; findmnt -n /tmp' || true
   docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "${setup[@]}"
   # The trial's packages and folders, by root from outside: the job's own user has no way to root (T655).
   docker exec "$name" bash /src/kit/tests/trial-t482/prepare.sh

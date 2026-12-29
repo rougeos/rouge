@@ -11,6 +11,7 @@ if [ "${1:-}" = in ]; then
   # An app on an older GNOME, whose GTK has no @media: the first of the store's with that runtime.
   old=$(flatpak --user remote-ls flathub --app --columns=application,runtime 2>/dev/null | grep -E "org.gnome.Platform/$(uname -m)/48$" | grep -E "^(io.github|dev|com.github|org.gnome)" | sort | head -1 | cut -f1); echo "$old" >"$O/old"
   [[ " ${PARTS:-today} " == *" today "* ]] || only="org.gnome.Calculator org.gnome.TextEditor org.gnome.gedit org.pulseaudio.pavucontrol $old"
+  [ "${PARTS:-}" != "rust accent" ] || only=org.gnome.gedit
   for app in ${only:-$(python3 -B "$here/survey.py" names) $base}; do
     flatpak --user install -y --noninteractive flathub "$app" >"$O/install.log" 2>&1 || { echo "not installed: $app: $(tail -1 "$O/install.log")"; continue; }
     flatpak --user info "$app" | grep -E "^ *(ID|Version|Runtime):" | tr -s ' ' | tr '\n' ' '; echo
@@ -44,7 +45,7 @@ if [[ " ${PARTS:-} " == *" rust "* ]]; then
   check "the helper's unit tests" /src/kit/system "cargo test --locked --release"
   check "the helper's clippy" /src/kit/system "cargo clippy --locked --release --all-targets -- -D warnings"
   check "the helper's appearance" /src/kit/system "cargo build --locked --release && python3 tests/appearance.py target/release"
-  systemctl --user is-system-running; tail -3 /tmp/manager.log
+  systemctl --user is-system-running
   check "the style unit" /src/desktop/portal "python3 -I test/style.py --program target/checked/rouge-gtk-style"
   # The faults: each is put in, its line is seen red, and the file is as it was again.
   cd /src/desktop/portal
@@ -59,10 +60,11 @@ PUT
   S=src/bin/rouge-gtk-style.rs; T="cargo test --locked --profile checked --bin rouge-gtk-style"
   fault "colors whatever the person says" $S 'Some(&true.into())' 'Some(&true.into()) || true' "$T" our_colors_are_there
   fault "the switch is taken away at each run" $S 'if !is_on {' 'if true {' "$T" a_run_that_changes_the_colors
+  fault "an accent of their own is not looked at" $S '.is_none_or(is_ours)' '.is_none_or(|a| is_ours(a) || true)' "$T" our_colors_are_there
   fault "a limit on how often" units/rouge-portal-gtk-style.service 'StartLimitIntervalSec=0' '' "python3 -I test/style.py --program target/checked/rouge-gtk-style" "however often"
   fault "nobody watches" units/rouge-portal-gtk-style.path 'config/desktop/appearance.json' 'config/desktop/other.json' "python3 -I test/style.py --program target/checked/rouge-gtk-style" "while the session runs"
   (cd /src/desktop/portal && cargo build -q --locked --profile checked)
-  echo "PART rust: exit $([ "$seen" = 10 ] && echo 0 || echo 1)"; echo "WHOLE rust: $seen"
+  echo "PART rust: exit $([ "$seen" = 11 ] && echo 0 || echo 1)"; echo "WHOLE rust: $seen"
 fi 2>&1 | tee "$O/rust.log"
 dbus-run-session -- bash "$0" in >"$O/out.log" 2>&1; cat "$O/rust.log" >>"$O/out.log" 2>/dev/null; cat "$O/out.log" | cut -c1-1500
 # It ran whole, or it says so.
