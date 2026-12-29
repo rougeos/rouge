@@ -33,7 +33,7 @@ use kit_style_resolve::Resolver;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
-use syn::{Attribute, Ident, LitBool, LitStr, Token, Visibility, braced, bracketed};
+use syn::{Attribute, Ident, LitBool, LitInt, LitStr, Token, Visibility, braced, bracketed};
 
 thread_local! {
     static RESOLVER: OnceCell<(Resolver, bool)> = const { OnceCell::new() };
@@ -84,13 +84,22 @@ struct Input {
     items: Vec<Item>,
 }
 
+/// A variant's or an option's name. A number is refused as the JavaScript side does.
+fn parse_name(input: ParseStream) -> syn::Result<Ident> {
+    if input.peek(LitInt) {
+        let n: LitInt = input.parse()?;
+        return Err(syn::Error::new(n.span(), format!("a variant's key is a name, and {n} is a number: write a word for it")));
+    }
+    input.parse()
+}
+
 fn parse_entries(ts: TokenStream) -> syn::Result<Vec<Entry>> {
     struct Entries(Vec<Entry>);
     impl Parse for Entries {
         fn parse(input: ParseStream) -> syn::Result<Self> {
             let mut out = Vec::new();
             while !input.is_empty() {
-                let name: Ident = input.parse()?;
+                let name = parse_name(input)?;
                 input.parse::<Token![:]>()?;
                 if input.peek(LitStr) {
                     out.push(Entry::Bool { name, classes: input.parse()? });
@@ -112,7 +121,7 @@ fn parse_entries(ts: TokenStream) -> syn::Result<Vec<Entry>> {
                     } else {
                         let mut options = Vec::new();
                         while !inner.is_empty() {
-                            let k: Ident = inner.parse()?;
+                            let k = parse_name(&inner)?;
                             inner.parse::<Token![:]>()?;
                             options.push((k, inner.parse()?));
                             if !inner.is_empty() {
