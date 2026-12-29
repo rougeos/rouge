@@ -73,6 +73,8 @@ The menu closes the windows before it restarts, and each may ask whether to save
 - when another program of the same user's prepares a call;
 - with an administrator's yes, also when the screen locks or the computer sleeps, however short.
 
+A call that has already arrived when the service sees the second or, with a yes, the last of these is answered instead: `Failed` with `unknown`, and nothing was begun.
+
 What the menu does then depends on whether it has sent the call:
 
 - **Before it has sent it,** nothing was begun. It prepares again.

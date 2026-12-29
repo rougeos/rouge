@@ -29,7 +29,8 @@ method ShutDown() -> (state: string)
 # After ready the connection is closed without a word when somebody else may have
 # been in front, when another program of the person's prepares, and at the end of the
 # ten minutes. After asking also when the screen was locked or the computer slept,
-# from the question on.
+# from the question on. A call that has arrived when a change in front, a lock or a
+# sleep of these is seen is answered Failed with unknown instead.
 # A state that you do not know means: wait for the next reply.
 method Prepare(what: string) -> (state: string)
 

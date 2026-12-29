@@ -7,6 +7,8 @@ use crate::messages::{Answer, How, Reason, Why};
 use rouge_peer::screen::{Moment, Written};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::cell::Cell;
+use std::os::fd::{AsRawFd, RawFd};
 
 /// The longest reply; a real one is under 100 bytes.
 pub const REPLY_MAX: usize = 4096;
@@ -45,6 +47,8 @@ pub struct Yes {
     /// The seat's file and the session's, from before the question on. A lock that is
     /// over again ends the yes too.
     pub written: Written,
+    /// What was seen there stays seen: the events are gone once they are read.
+    pub was_written: Cell<bool>,
     /// From before the question too.
     pub begun: Moment,
 }
@@ -52,6 +56,22 @@ pub struct Yes {
 impl Yes {
     /// Not good any more: the screen was locked or left, or the computer slept.
     pub fn is_over(&self, now: Moment) -> bool {
-        self.written.is_written() || now.has_slept_since(&self.begun)
+        self.is_written() || now.has_slept_since(&self.begun)
+    }
+
+    /// Reads what has happened there, so that the queue does not fill up.
+    pub fn is_written(&self) -> bool {
+        self.was_written.set(self.was_written.get() || self.written.is_written());
+        self.was_written.get()
+    }
+
+    /// What to wait on beside other things; -1, which poll passes over, once
+    /// nothing more has to be read there.
+    pub fn events(&self) -> RawFd {
+        if self.was_written.get() {
+            -1
+        } else {
+            self.written.as_raw_fd()
+        }
     }
 }

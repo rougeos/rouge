@@ -41,6 +41,7 @@ use messages::{Answer, Call, How, Reason, ASKING, BEGUN, CALL_MAX, READY};
 use rouge_peer::screen::{timer, Moment, Written, SEATS, SESSIONS};
 use rouge_peer::{read_message, session, write_message, Caller, ReadError, Slots};
 use rule::Decision;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
@@ -226,8 +227,10 @@ impl Service {
             if !(self.is_theirs)(s, uid) {
                 return Some(Answer::NotAllowed {});
             }
+            // Said: the call has arrived, and a closed connection would leave open
+            // whether it was carried out.
             if p.seat.is_written() {
-                return None;
+                return Some(unknown(Fault::new("somebody else may have been in front")));
             }
             yes = p.yes;
         }
@@ -313,21 +316,26 @@ impl Service {
         p.seat.is_written() || p.yes.as_ref().is_some_and(|y| y.is_over((self.now)()))
     }
 
-    /// True once the caller says something. Any event of the seat's folder ends it.
+    /// True once the caller says something, which then has an answer whatever else
+    /// happened. Before that any event of the seat's folder ends it.
     fn wait(&self, s: &UnixStream, p: &Prepared, timer: &File) -> bool {
         // Nothing tells of a sleep, and other sessions' files are written too: with a
         // yes it is looked at each second, and once more before the order.
         let most = if p.yes.is_some() { 1000 } else { -1 };
         loop {
-            let fds = [timer.as_raw_fd(), s.as_raw_fd(), p.seat.as_raw_fd()].map(|fd| (fd, libc::POLLIN));
-            let Ok([timer, caller, _]) = poll(fds, most) else { return false };
+            let yes = p.yes.as_ref().map_or(-1, Yes::events);
+            let fds = [timer.as_raw_fd(), s.as_raw_fd(), p.seat.as_raw_fd(), yes].map(|fd| (fd, libc::POLLIN));
+            let Ok([timer, caller, ..]) = poll(fds, most) else { return false };
             // A caller that closed shows more than POLLIN, one that only sends no
             // more does not.
-            if timer != 0 || caller & !libc::POLLIN != 0 || self.is_over(p) {
+            if timer != 0 || caller & !libc::POLLIN != 0 {
                 return false;
             }
             if caller != 0 {
                 return true;
+            }
+            if self.is_over(p) {
+                return false;
             }
         }
     }
@@ -349,23 +357,35 @@ impl Service {
         let begun = (self.now)();
         let watched = Written::watch(&[(&self.seats, Some("seat0")), (&self.sessions, Some(session))]).and_then(|w| Ok((w, timer(self.question_time)?)));
         let (written, timer) = watched.map_err(|e| Some(not_prepared(e)))?;
+        let yes = Yes { people, written, was_written: Cell::new(false), begun };
         write_message(s, ASKING, WRITE_TIME).map_err(|_| None)?;
         rouge_peer::log!("rouge-leave: uid {uid}: an administrator is asked");
         let failed = |e: io::Error| Some(unknown(Fault::new(format!("the question to an administrator: {e}"))));
-        write_message(&mut asked, &asking::call(how, uid, &people), WRITE_TIME).map_err(failed)?;
+        write_message(&mut asked, &asking::call(how, uid, &yes.people), WRITE_TIME).map_err(failed)?;
         // Of the caller only that it is gone: it has nothing to say before "ready".
         // With this end of the connection closed the question is taken back.
-        let [is_late, is_gone, _] = poll([(timer.as_raw_fd(), libc::POLLIN), (s.as_raw_fd(), 0), (asked.as_raw_fd(), libc::POLLIN)], -1).map_err(failed)?;
-        if is_gone != 0 {
-            return Err(None);
-        }
-        if is_late != 0 {
-            return Err(failed(io::ErrorKind::TimedOut.into()));
+        loop {
+            let fds = [timer.as_raw_fd(), s.as_raw_fd(), asked.as_raw_fd(), yes.events()];
+            let [is_late, is_gone, is_replied, _] = poll([(fds[0], libc::POLLIN), (fds[1], 0), (fds[2], libc::POLLIN), (fds[3], libc::POLLIN)], -1).map_err(failed)?;
+            if is_gone != 0 {
+                return Err(None);
+            }
+            if is_late != 0 {
+                return Err(failed(io::ErrorKind::TimedOut.into()));
+            }
+            if is_replied != 0 {
+                break;
+            }
+            // Read as it comes: a full queue would read as a change of our own.
+            yes.is_written();
         }
         let reply = read_message(&mut asked, asking::REPLY_MAX, READ_TIME).unwrap_or_default();
         asking::read(&reply, needed).map_err(Some)?;
         rouge_peer::log!("rouge-leave: uid {uid}: an administrator said yes");
-        let yes = Yes { people, written, begun };
+        // Before anybody is looked up: the names are not for whoever is in front now.
+        if yes.is_over((self.now)()) {
+            return Err(None);
+        }
         // Anew: the system may have begun something meanwhile, and somebody may have
         // signed in. Who is in front the seat's file tells.
         self.look(uid, &yes.people, Instant::now() + self.ask_time).map_err(Some)?;

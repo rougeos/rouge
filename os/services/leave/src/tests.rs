@@ -6,6 +6,7 @@ use super::*;
 use messages::Why;
 use std::cell::Cell;
 use std::os::fd::OwnedFd;
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::sync::atomic::Ordering;
@@ -856,6 +857,11 @@ fn a_prepared_caller_that_is_gone_is_the_end_of_it() {
     // A program that another test starts holds a copy of it until it runs.
     while !is_gone(&its, Duration::from_millis(5)) {}
     assert!(!svc.wait(&its, &it, &timer));
+    // What has arrived is for serve() to answer, whatever else happened.
+    let seat = Written::watch(&[(&svc.seats, None)]).unwrap();
+    let (_mine, its) = sent(&message(&RESTART));
+    f.writes_the_seat();
+    assert!(svc.wait(&its, &Prepared { what: RESTART, seat, yes: None }, &timer));
     // One that only sends no more is there, and hears its answer.
     let mut mine = prepared(&svc, &RESTART);
     write_message(&mut mine, &message(&Call::SignOut), WRITE_TIME).unwrap();
@@ -884,7 +890,7 @@ fn a_change_of_who_is_in_front_ends_what_was_prepared() {
         std::thread::sleep(Duration::from_millis(5));
     }
     f.writes_the_seat();
-    assert!(then(mine, &message(&RESTART)).is_empty());
+    assert_eq!(then(mine, &message(&RESTART)), [failed("unknown")]);
     // While the login service is asked, before anything is ready.
     f.says(LINES, &[&[&format!("{SLOW}{{}}")]]);
     f.asked.lock().unwrap().clear();
@@ -1213,6 +1219,113 @@ fn a_yes_ends_when_its_session_cannot_be_watched_any_more() {
     assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
 }
 
+/// Has the service read everything that happened in `folder`? Waits until it has,
+/// by the descriptors of this process that watch it.
+fn is_read(folder: &Path) {
+    let watches = format!("ino:{:x} ", std::fs::metadata(folder).unwrap().ino());
+    let waiting = |fd: RawFd| {
+        let mut bytes: libc::c_int = 0;
+        // SAFETY: one int of ours to fill.
+        unsafe { libc::ioctl(fd, libc::FIONREAD, &mut bytes) };
+        bytes
+    };
+    let end = Instant::now() + Duration::from_secs(30);
+    loop {
+        let all: Vec<RawFd> = std::fs::read_dir("/proc/self/fdinfo")
+            .unwrap()
+            .filter_map(|e| {
+                let e = e.unwrap();
+                std::fs::read_to_string(e.path()).ok()?.contains(&watches).then(|| e.file_name().to_str().unwrap().parse().unwrap())
+            })
+            .collect();
+        assert!(!all.is_empty(), "nothing watches it");
+        if all.iter().all(|fd| waiting(*fd) == 0) {
+            return;
+        }
+        assert!(Instant::now() < end, "events wait there: {:?}", all.iter().map(|fd| waiting(*fd)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Two other sessions, in turns, as no two alike events become one.
+fn others_are_written(f: &Fake) {
+    for file in ["sessions/c7", "sessions/c8"].iter().cycle().take(40) {
+        f.writes(file);
+    }
+}
+
+/// Unread they would fill the queue in time, and a full one reads as a change of ours.
+#[test]
+fn what_others_write_is_read_while_a_yes_is_waited_for_and_kept() {
+    let f = Fake::new().with_marie().ends_soon();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let (mut mine, question) = accounts.asked(&svc, &RESTART);
+    others_are_written(&f);
+    is_read(&svc.sessions);
+    says(question, YES);
+    assert_eq!(read_message(&mut mine, 4096, Duration::from_secs(60)).unwrap(), READY);
+    others_are_written(&f);
+    is_read(&svc.sessions);
+    assert_eq!(then(mine, &message(&RESTART)), [begun(), failed("takenBack")]);
+}
+
+/// Seen once it stays seen, though what is read after it is all of others.
+#[test]
+fn a_change_of_ours_that_was_read_during_the_question_ends_the_yes() {
+    for ours in ["sessions/4", "seats/seat0"] {
+        let f = Fake::new().with_marie();
+        let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+        let (mine, question) = accounts.asked(&svc, &RESTART);
+        f.writes(ours);
+        is_read(&svc.sessions);
+        others_are_written(&f);
+        says(question, YES);
+        assert!(rest(mine).is_empty(), "{ours}");
+        assert!(f.orders().is_empty());
+    }
+}
+
+/// Jo came too, and somebody else was in front: who is signed in is not told.
+#[test]
+fn a_change_in_front_at_the_yes_tells_no_names() {
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    f.says(SESSIONS, &[&[&more(PAUL), &more(&session(1001, "user", "online")), &session(1002, "user", "online")]]);
+    let marie = more(&PAUL_USER.replace("1000", "1001").replace("paul", "marie"));
+    f.says("io.systemd.Login.ListUsers", &[&[&more(PAUL_USER), &marie, &PAUL_USER.replace("1000", "1002").replace("paul", "jo")]]);
+    f.writes_the_seat();
+    says(question, YES);
+    assert!(rest(mine).is_empty());
+}
+
+/// A watch that is gone while the question stands: the thread does not turn in circles.
+#[test]
+fn a_lost_watch_makes_no_loop_that_spins() {
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let (mut mine, mut its) = sent(&preparing(&RESTART));
+    let serving = {
+        let svc = svc.clone();
+        std::thread::spawn(move || {
+            svc.attend(&mut its, 1000, true);
+            let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            // SAFETY: one struct of ours to fill.
+            unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+            Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+        })
+    };
+    assert_eq!(read_message(&mut mine, 4096, Duration::from_secs(60)).unwrap(), ASKING);
+    let question = accounts.waits();
+    std::fs::remove_dir(&svc.sessions).unwrap();
+    // The time in which it would spin.
+    std::thread::sleep(Duration::from_secs(1));
+    says(question, YES);
+    assert!(rest(mine).is_empty());
+    let busy = serving.join().unwrap();
+    assert!(busy < Duration::from_millis(300), "{busy:?}");
+}
+
 /// Once the call has arrived, what another program prepares does not end it.
 #[test]
 fn a_second_prepare_after_the_call_does_not_end_the_yes() {
@@ -1500,10 +1613,8 @@ fn what_the_sign_in_screen_prepared_ends_when_it_goes_behind() {
     f.says(SESSIONS, &[&[PAUL]]);
     assert_eq!(then(mine, &message(&RESTART)), [NOT_ALLOWED]);
     f.says(SESSIONS, &[&[SIGN_IN]]);
-    let mut mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
+    let mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
     f.writes_the_seat();
-    // Or it is closed already.
-    let _ = write_message(&mut mine, &message(&RESTART), WRITE_TIME);
     assert!(rest(mine).is_empty());
     // Signed in since, and not in front yet.
     let mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
