@@ -2,6 +2,9 @@
 # rouge/xdg-desktop-portal.bst, which changes one line of one of them. In no
 # image itself.
 #
+# Patched (patches/xdg-desktop-portal, T2055, D255): of what an app may
+# open, web links alone, and the desktop's backend is asked for each.
+#
 # 1.22.2: the front end's newest release, with its project's repairs, before
 # the base brings it. At the next freedesktop-sdk release, compare with what it
 # brings (T1693).
@@ -30,6 +33,7 @@ build-depends:
 - freedesktop-sdk.bst:components/git.bst
 - freedesktop-sdk.bst:components/glib.bst
 - freedesktop-sdk.bst:components/libgudev.bst
+- freedesktop-sdk.bst:components/patch.bst
 - freedesktop-sdk.bst:components/pipewire.bst
 - freedesktop-sdk.bst:components/sed.bst
 
@@ -47,6 +51,9 @@ sources:
   url: gnome:gvdb.git
   ref: c6f2359cc1d00f16e0a0e2527fa0bc1882b8b5ab
   directory: subprojects/gvdb
+- kind: local
+  path: patches/xdg-desktop-portal
+  directory: .rouge-patches
 
 environment:
   JOBS: '%{max-jobs}'
@@ -76,6 +83,12 @@ variables:
 
 config:
   configure-commands:
+  - |
+    set -eu
+    for p in .rouge-patches/*.patch; do
+      patch -p1 --no-backup-if-mismatch -i "$p"
+    done
+    rm -r .rouge-patches
   # freedesktop-sdk's check that libglnx is the one the project asks for.
   - |
     set -eu

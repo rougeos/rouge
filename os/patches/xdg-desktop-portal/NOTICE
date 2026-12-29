@@ -1,0 +1,12 @@
+The patches in this folder are not under the repository's MIT licence.
+
+They change xdg-desktop-portal (https://github.com/flatpak/xdg-desktop-portal, version 1.22.2),
+which is under the GNU Lesser General Public License, version 2.1 or, at your option, any later
+version. Our changes are under the same licence. Its text is in COPYING, as the project ships it.
+
+What each patch changes, and why, is written at its head. In short:
+
+  0001  an app may open web links alone, and the desktop judges each one
+
+They are applied when the image is built (os/elements/rouge/xdg-desktop-portal-files.bst), so the
+source of the portal's front end in the image is that version with these files.
