@@ -1,8 +1,9 @@
 // One thing the app wants now, which nobody asked for by opening it: a notice with two buttons and no
 // switch. It never takes the keyboard by itself.
-import type { FC } from "react";
+import { useEffect, useRef, type FC } from "react";
 import { AppIcon, Button, Column, Row } from "@rouge-kit/components";
 import { Tr, t } from "@rouge-kit/intl";
+import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { apps, useSystemValue } from "@rouge-kit/system";
 import { plain, quoted } from "./plainText.ts";
@@ -33,8 +34,8 @@ const Card = tiwi(Row)`
   p-3
   rounded-2xl
   corner-continuous
-  bg-material
-  backdrop-material
+  bg-chrome
+  translucent:bg-material
   border-hairline
   border-line-2
   shadow-dialog
@@ -80,9 +81,15 @@ const Actions = tiwi(Row)`
 
 export const QuestionNotice: FC<QuestionNoticeProps> = props => {
   const { view, onAnswer, onRefuse, onClose } = props;
-  const { question, isFailed } = view;
+  const { question, reached, isFailed } = view;
   const { id, name: givenName, risks, permissions } = question;
   const installed = useSystemValue(apps.names);
+  const buttons = useRef<HostNode>(null);
+  useEffect(() => {
+    if (reached > 0 && buttons.current) {
+      void native.focusFirst(buttons.current);
+    }
+  }, [reached]);
   const name = plain(givenName);
   const given = permissions[0]?.reason;
   const reason = given === undefined ? undefined : quoted(given);
@@ -99,14 +106,14 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
   ].join(" ").replace(/[\u2068\u2069]/g, "");
 
   return (
-    <Card role="dialog" aria-label={t`Allow the Microphone?`} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Card isWindowMaterial role="dialog" aria-label={t`Allow the Microphone?`} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
       <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={32} />
       <Words role="none">
         <Title>{title}</Title>
         {reason !== undefined ? <Reason><Tr>“{reason}”</Tr></Reason> : undefined}
         <RiskWarning risks={risks} isAlone isInset={false} />
         {isFailed ? <Failed role="alert" testID="question-failed">{failure}</Failed> : undefined}
-        <Actions role="none">
+        <Actions ref={buttons} role="none">
           <Button size="small" testID="question-close" onPress={onRefuse}>{t`Don’t Allow`}</Button>
           <Button size="small" testID="question-answer" onPress={onAnswer}>{t`Allow`}</Button>
         </Actions>

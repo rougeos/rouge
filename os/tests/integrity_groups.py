@@ -205,6 +205,9 @@ GROUPS = {
         # The same with the setup's own operation in the stand-in's place, and
         # the account service killed under it (T1817): four starts.
         "G30",
+        # The sign-in screen's look over its plain cover, and that all works without
+        # the program that draws it (T2398): one start, three sign-ins.
+        "G44",
     ],
     # External disks, plugged in and pulled out (T2034): a trial, one boot.
     "disks": [
@@ -219,11 +222,15 @@ GROUPS = {
         "G28",
         # The network of a person's apps and containers (T2143): one boot.
         "G35",
+        # What an app finds on the home network (T2333): one boot.
+        "G41",
         # A desktop that hangs is ended by its unit's watch and starts again, locked
         # (T2442): one start, about three minutes, most of them waiting for the watch.
         # Here and not in graphics, which took 14.1 minutes against this group's 9.2 in
         # run 52310576446.
         "G42",
+        # The system menu by the keys and by the pointer, and Restart in it (T2200): two starts.
+        "G43",
     ],
     # The question that an app's first start waits for (T1733): two starts and
     # three sessions.
@@ -268,6 +275,39 @@ GROUPS = {
         # account: two starts, 97 s in run 52134773152.
         "NW18",
     ],
+    "network-cable": [
+        # A cable under systemd-networkd, which the image does not start yet
+        # (T2345): one start.
+        "NC1",
+    ],
+    "network-cable-slow": [
+        # The same with a switch and a server that are slow: mostly waiting,
+        # one start.
+        "NC2",
+    ],
+    "network-cable-odd": [
+        # The same with odd and damaged answers, and with networkd killed under
+        # load (records NC4, NC10b and NC11): one start.
+        "NC4",
+    ],
+    "network-cable-away": [
+        # A router away for 3 minutes, with the service's own units: one start.
+        "NC12",
+    ],
+    # C1 asks for 20 late ports before the cable is the default: four starts of
+    # five, side by side (T2345). By name only, as [integrity:C1A,C1B,C1C,C1D].
+    "network-cable-late-a": [
+        "C1A",
+    ],
+    "network-cable-late-b": [
+        "C1B",
+    ],
+    "network-cable-late-c": [
+        "C1C",
+    ],
+    "network-cable-late-d": [
+        "C1D",
+    ],
     "network-online": [
         # Whether a network wants a sign-in page (T751), against a network of
         # the test's own (records NW19 to NW23, NW25): one start.
@@ -307,8 +347,9 @@ GROUPS = {
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo", "DL6": "apprepo webrepo"}
 
 # Tests that run only when they are asked for by their name or their group's:
-# they measure and judge nothing, so a full run has no use for them.
-BY_NAME = {"NW0"}
+# NW0 measures and judges nothing, and C1A to C1D are made once, not at every
+# build.
+BY_NAME = {"NW0", "C1A", "C1B", "C1C", "C1D"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).

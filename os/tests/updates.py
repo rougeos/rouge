@@ -527,8 +527,10 @@ def control(machine, ctl, stop):
 
 # What each image that does not boot says on its console: the F tests judge
 # the way back only when it was really tried.
+# The initrd's systemd writes no status line (T2452): an initrd that fails says
+# the line of our hook.
 FAILS_WITH = {"hang": "update test: this image hangs on purpose",
-              "noroot": "Failed to mount Root Partition"}
+              "noroot": "This computer could not finish starting"}
 
 
 def console_text(path):
@@ -599,7 +601,7 @@ def t_fail(tag):
                  "typed_lines": m.typed, "typed_before_power_cycle": m.typed_before_cycle}
         ev.append(f"lines typed on the console through LAB_TYPE: {m.typed} on image A (the dev image takes the key "
                   f"itself), {m.typed_before_cycle} at the machine hung on the new image, before the power cycle")
-        tried = FAILS_WITH[tag] in console_text(m.log)
+        tried = FAILS_WITH[tag] in without_kernel(console_text(m.log))
         ev.append(f"the new image's own line on the console ({FAILS_WITH[tag]!r}): {'there' if tried else 'NOT THERE'}")
         ok = (tried and r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a and m.typed == 0)
         m.vm.poweroff()
@@ -2352,6 +2354,228 @@ while True:
 _, st = os.waitpid(pid, 0)
 print("LOST-RC=%d" % os.waitstatus_to_exitcode(st), flush=True)
 """
+
+
+CUT_AT_PK = """#!/usr/bin/python3
+# rouge-enroll, whose firmware stops for good at the platform key's write: db
+# and KEK are in by then, and the test takes the power away.
+import importlib.machinery, importlib.util, os, sys, time
+loader = importlib.machinery.SourceFileLoader("enroll", "/run/rouge-enroll.kept")
+E = importlib.util.module_from_spec(importlib.util.spec_from_loader("enroll", loader))
+loader.exec_module(E)
+class Cut(E.Firmware):
+    def write(self, name, attributes, payload):
+        if name == "PK":
+            os.sync()
+            with open("/dev/console", "w") as f:
+                print("CUT-BEFORE-PK", file=f, flush=True)
+            time.sleep(3600)
+        super().write(name, attributes, payload)
+sys.exit(E.main(sys.argv[1:], firmware=Cut()))
+"""
+
+
+CUT_BEFORE_CALL = """#!/usr/bin/python3
+# rouge-enroll, which stops for good where the installation asks it to write:
+# the system is installed, no list is written yet, and the test takes the power
+# away. It only looks as it does.
+import os, sys, time
+if sys.argv[1] != "write":
+    os.execv("/usr/bin/python3", ["python3", "/run/rouge-enroll.kept", *sys.argv[1:]])
+os.sync()
+with open("/dev/console", "w") as f:
+    print("CUT-BEFORE-CALL", file=f, flush=True)
+time.sleep(3600)
+"""
+
+
+def t_enroll_install():
+    """I20 (task T2361): rouge-install --protect from the TEST image A, onto a
+    blank disk; then the installed disk alone, with the firmware variables the
+    installation left. A carries the job's own public certificates in
+    /usr/lib/rouge/firmware-keys (the workflow adds them)."""
+    ev, ok = [], []
+
+    def note(good, what):
+        ok.append(bool(good))
+        ev.append(f"[{'ok' if good else 'FAIL'}] {what}")
+        print(f"[I20] {ev[-1]}", flush=True)
+
+    follow = f"{REGISTRY}/rouge-test:follow"
+    empty = vmtest.firmware_x86(True)[1]
+    # Keys of somebody else, under which this system still starts: their PK and
+    # KEK, and in db their certificate beside ours.
+    stranger = os.path.join(A.work, "stranger")
+    subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-batch",
+                    "-subj", "/CN=THROWAWAY TEST somebody else/", "-keyout", stranger + ".key", "-out",
+                    stranger + ".crt"], check=True, capture_output=True)
+    theirs = os.path.join(A.work, "vars-theirs.fd")
+    guid = open(os.path.join(A.keys, "guid")).read().strip()
+    subprocess.run(["virt-fw-vars", "--input", empty, "--output", theirs,
+                    "--set-pk", guid, stranger + ".crt", "--add-kek", guid, stranger + ".crt",
+                    "--add-db", guid, stranger + ".crt", "--add-db", guid, os.path.join(A.keys, "offline-1.crt"),
+                    "--sb"], check=True)
+
+    def installer(tid, variables, extra=()):
+        """A started with these variables beside a blank disk: (machine, the
+        disk's file, the VM, the disk's name in it)."""
+        disk = os.path.join(A.work, f"{tid}.raw")
+        with open(disk, "wb") as f:
+            f.truncate(24 << 30)
+        m = Machine(tid, overlay(tid), extra_args=["-drive", f"file={disk},format=raw,if=none,id=t",
+                                                   "-device", "nvme,serial=rouge-k,drive=t", *extra])
+        shutil.copyfile(variables, m.vars)
+        v = m.start()
+        v.login(300)
+        _, out = v.run("for d in /sys/block/nvme*; do echo DISK ${d##*/}; done")
+        return m, disk, v, re.findall(r"^DISK (nvme\w+)", out.replace("\r", ""), re.M)[0]
+
+    def install(v, name):
+        rc, out = typed(v, f"rouge-install --follow {follow} --from-self --protect /dev/{name}", name)
+        said = re.search(r"start-up protection: (\{.*\})", out)
+        return rc, out, json.loads(said.group(1)) if said else {}
+
+    def cut_at(v, name, program, mark_said):
+        """The installation on v with program in rouge-enroll's place, run until
+        program says mark_said on the console: whether it did."""
+        data = base64.b64encode(program.encode()).decode()
+        v.run("cp /usr/bin/rouge-enroll /run/rouge-enroll.kept", check=True)
+        v.run(f"echo {data} | base64 -d > /var/tmp/cut && chmod 755 /var/tmp/cut && "
+              "mount --bind /var/tmp/cut /usr/bin/rouge-enroll", check=True)
+        mark = v.mark()
+        v.send(f"rouge-install --follow {follow} --from-self --protect /dev/{name}\n")
+        v.wait([r"Type the disk's name"], 300, since=mark)
+        v.send(name + "\n")
+        return v.wait([mark_said], 1800, since=mark)[0] is not None
+
+    def alone(tid, disk, variables):
+        """The installed disk as the only one, with those variables. The disk
+        is asked first: the variables come from a machine that had it at
+        another place, so the network would be, for four minutes."""
+        m = Machine(tid, disk, extra_args=["-global", "virtio-blk-pci.bootindex=0"])
+        shutil.copyfile(variables, m.vars)
+        return m
+
+    def secure_boot(v):
+        return v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")[1].strip()
+
+    m = None
+    try:
+        # Setup mode: protected.
+        m, disk, v, name = installer("I20-setup", empty)
+        rc, out, said = install(v, name)
+        note(rc == 0 and said.get("why") is None and "PK" in said.get("wrote", []) and said.get("setup_mode") is False,
+             f"onto a blank disk, firmware in setup mode: status {rc}, {out.strip()[-700:]}")
+        _, size = v.run("journalctl -b -t rouge-install -o cat --no-pager | grep -E 'top layer|start-up protection'")
+        ev.append(size.strip()[-600:])
+        v.poweroff()
+        m.stop()
+        after = m.vars
+        m = alone("I20-own", disk, after)
+        v = m.start()
+        v.login(300)
+        sb = secure_boot(v)
+        rc, out = v.run("rouge-enroll check")
+        note(sb.startswith("enabled") and rc == 0 and '"state": "protected"' in out,
+             f"the installed system starts: Secure Boot {sb}; check: {out[:400]}")
+        # A loader that somebody else signed.
+        bare = os.path.join(A.work, "loader.efi")
+        _, out = v.run("echo B64; base64 /usr/lib/systemd/boot/efi/systemd-bootx64.efi; echo END")
+        with open(bare, "wb") as f:
+            f.write(base64.b64decode(re.search(r"^B64\n(.*?)^END$", out.replace("\r", ""), re.M | re.S).group(1)))
+        subprocess.run(["sbsign", "--key", stranger + ".key", "--cert", stranger + ".crt", "--output",
+                        bare + ".signed", bare], check=True, capture_output=True)
+        with open(bare + ".signed", "rb") as f:
+            data, unpack = vmtest.packed(f.read(), "/var/tmp/theirs.efi")
+        v.run(": > /var/tmp/theirs.efi.b64", check=True)
+        for i in range(0, len(data), 3000):
+            v.run(f"printf '%s' '{data[i:i + 3000]}' >> /var/tmp/theirs.efi.b64", check=True)
+        v.run(unpack, check=True)
+        v.run("cp /var/tmp/theirs.efi /boot/EFI/BOOT/BOOTX64.EFI && "
+              "cp /var/tmp/theirs.efi /boot/EFI/systemd/systemd-bootx64.efi && sync", check=True)
+        v.poweroff()
+        m.stop()
+        v = m.start()
+        p, _ = v.wait([r"BdsDxe: failed to (?:load|start) Boot[0-9A-F]{4} [^\r\n]*(?:Access Denied|Security Violation)"],
+                      240)
+        later, _ = v.wait([vmtest.LOGIN], 60)
+        note(p is not None and later is None, "with a loader that somebody else signed it does not start: "
+             + "; ".join(x.strip() for x in v.text().splitlines() if "Boot" in x)[-500:])
+        m.stop()
+
+        # Again, onto a blank disk, on firmware that holds our keys by now.
+        # The installer's disk is asked first, as alone() does.
+        m, disk, v, name = installer("I20-again", after, ("-global", "virtio-blk-pci.bootindex=0"))
+        _, before = v.run("rouge-enroll look")
+        rc, out, said = install(v, name)
+        _, now = v.run("rouge-enroll look")
+        note(rc == 0 and said.get("state") == "protected" and said.get("why") is None and said.get("wrote") == []
+             and before == now,
+             f"a second installation, our keys in place: status {rc}, {said}, and the firmware as before: {before == now}")
+        v.poweroff()
+        m.stop()
+
+        # The power goes when the system is installed and before any list is
+        # written.
+        m, disk, v, name = installer("I20-early", empty)
+        note(cut_at(v, name, CUT_BEFORE_CALL, r"CUT-BEFORE-CALL"), "the installation reached the call that writes")
+        person_times.cut(v, "I20: the power goes before the keys are written")
+        v.power_cut()
+        after_early = m.vars
+        m = alone("I20-after-early", disk, after_early)
+        v = m.start()
+        v.login(300)
+        rc, out = v.run("rouge-enroll look")
+        note(rc == 0 and '"state": "setup"' in out and '"lists": {}' in out,
+             f"after that cut the installed system starts, in setup mode, with nothing written: {out[:400]}")
+        v.poweroff()
+        m.stop()
+
+        # Somebody else's keys: nothing written.
+        m, disk, v, name = installer("I20-theirs", theirs)
+        _, before = v.run("rouge-enroll look")
+        rc, out, said = install(v, name)
+        _, now = v.run("rouge-enroll look")
+        note(rc == 0 and said.get("why") == "not_ours" and said.get("wrote") == [] and before == now
+             and '"state": "foreign_on"' in now,
+             f"with somebody else's keys: status {rc}, {said}, and the firmware as before: {before == now}")
+        v.poweroff()
+        m.stop()
+
+        # The power goes between two of the writes.
+        m, disk, v, name = installer("I20-cut", empty)
+        note(cut_at(v, name, CUT_AT_PK, r"CUT-BEFORE-PK"), "the installation reached the platform key's write")
+        person_times.cut(v, "I20: the power goes between the writes of the keys")
+        v.power_cut()
+        after = m.vars
+        m = alone("I20-after-cut", disk, after)
+        v = m.start()
+        v.login(300)
+        rc, out = v.run("rouge-enroll look")
+        note(rc == 0 and '"state": "setup"' in out and out.count('"kind": "ours"') == 3,
+             f"after the cut the installed system starts, in setup mode, with db and KEK written: {out[:600]}")
+        v.run("cp -r /boot/EFI/Linux /var/tmp/esp-ours", check=True)
+        rc, out = v.run("rouge-enroll write --esp /boot --like /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed "
+                        "$(find /var/tmp/esp-ours -iname '*.efi')", timeout=300)
+        note(rc == 0 and '"wrote": ["PK"]' in out, f"the next run: {out[:400]}")
+        v.poweroff()
+        m.stop()
+        v = m.start()
+        v.login(300)
+        sb = secure_boot(v)
+        note(sb.startswith("enabled"), f"and the start after it: Secure Boot {sb}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        note(False, f"harness error: {e!r}")
+    finally:
+        if m:
+            m.stop()
+    record("I20", "rouge-install --protect writes our start-up keys, and the installed system starts under them",
+           "On virtual firmware in setup mode the installation writes the keys, the installed system starts with "
+           "Secure Boot on and a loader somebody else signed does not; a second installation writes nothing, nor does one "
+           "with somebody else's keys; after a power cut before the writes, or between two of them, the installed system "
+           "starts, and the next run ends well",
+           "pass" if ok and all(ok) else "fail", "\n".join(ev))
 
 
 def t_enroll():
@@ -4368,9 +4592,12 @@ def t_trial_failed(tid="G4", where="B"):
 
 def t_trial_no_screen():
     """G6: a good version whose sign-in screen never comes (made to fail by
-    this test's drop-in, for one start) is counted and restarted after two
-    minutes, with no text login; the next start shows the screen, is good, and
-    the counter and what was written down are gone."""
+    this test's drop-in, for one start) says after 25 s that it is still
+    starting (T2452), and is counted and restarted after two minutes, with no
+    text login; the next start shows the screen with no word, is good, and
+    the counter and what was written down are gone. In a last start the first
+    attempt fails and the second comes late: the word, then the screen, and
+    nothing of the word on terminal 1."""
     tid = "G6"
     ev, ok = [], True
     m = Machine(tid, overlay(tid))
@@ -4400,6 +4627,8 @@ def t_trial_no_screen():
         began = time.time()
         v.login(300)
         v.send("\n(until [ -e /run/rouge-text-login ]; do sleep 1; done; echo TEXT-LOGIN''-SHOWN >/dev/console) &\n")
+        word = "(until grep -q 'still starting' /dev/vcs1; do sleep 1; done; echo WORD''-SHOWN >/dev/console) &"
+        v.send(f"\n{word}\n")
         # "said: nothing": look for a kernel line in the middle of the sentence first.
         q, _ = v.wait([r"could not finish starting"], 260)
         after = time.time() - began
@@ -4410,6 +4639,8 @@ def t_trial_no_screen():
         ev.append(f"without a screen: said {'so' if q else 'nothing'} {after:.0f} s after the kernel's first line; "
                   f"restarted: {restarted}; text login shown: {'TEXT-LOGIN-SHOWN' in text}")
         ok &= bool(p and q) and restarted and 118 <= after < 240 and "TEXT-LOGIN-SHOWN" not in text
+        ev.append(f"the word of a slow start: {'shown' if 'WORD-SHOWN' in text else 'not shown'}")
+        ok &= "WORD-SHOWN" in text
         m.stop()
         m.extra_args = screen
         v = m.start()
@@ -4420,19 +4651,40 @@ def t_trial_no_screen():
                     "'^RougeStart'", r"inactive\s+0$", 200)
         noted = v.run("journalctl -b -o cat --no-pager -u rouge-boot-clear.service")[1]
         _, state = v.run("systemctl is-active rouge-greeter.service; ls /sys/firmware/efi/efivars/ | grep -c '^RougeStart'")
+        # A usual start: no word, past the 25 s too.
+        _, usual = v.run("until [ $(cut -d. -f1 /proc/uptime) -ge 30 ]; do sleep 1; done; "
+                         "ls /run/rouge-screen.word 2>/dev/null; grep -c 'still starting' /dev/vcs1")
+        ev.append(f"a usual start's word mark and lines with the word: {usual.split()}")
+        ok &= usual.split() == ["0"]
         good, names = uncounted(v)
         ev.append(f"the start after it was counted as {entry}; noted: {noted.strip()}; the greeter and our variables: "
                   f"{state.split()}; entries {names}")
         ok &= "+1-2" in entry and re.search(r"RougeStartFailed = C \S+ rouge-greeter\.service", noted) is not None
         ok &= state.split() == ["active", "0"] and good
         v.poweroff()
+        m.stop()
+        m.extra_args = screen + credential(
+            "systemd.unit-dropin.rouge-greeter.service~70-rouge-test",
+            "[Service]\nExecStartPre=\nExecStartPre=/bin/sh -c 'test -e /tmp/g6 && exec sleep 12; touch /tmp/g6; "
+            "exec sleep 600'\n")
+        v = m.start()
+        v.login(300)
+        v.send(f"\n{word}\n")
+        q, _ = v.wait([r"WORD-SHOWN"], 120)
+        _, late = v.run("until journalctl -b -o cat --no-pager | grep -q 'rouge-greeter.service is in front'; do "
+                        "sleep 1; done; journalctl -b -o cat --no-pager | grep -o 'is in front.*'; "
+                        "grep -c 'still starting' /dev/vcs1", timeout=200)
+        ev.append(f"first attempt failed, second late: the word {'shown' if q else 'not shown'}; then: {late.split()}")
+        ok &= bool(q) and late.split()[-1:] == ["0"]
+        v.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
         ev.append(f"harness error: {e!r}")
     finally:
         m.stop()
-    record(tid, "A start with no sign-in screen is counted and restarted after two minutes; a good one clears it",
-           "With the greeter made to fail: the restart comes not before 120 s and within 240 s, with no text login; the "
+    record(tid, "A slow start says so; one with no sign-in screen is counted and restarted; a good one clears it",
+           "With the greeter made to fail: the restart comes not before 120 s and within 240 s, with no text login; a "
+           "word is on terminal 1 meanwhile, none in a usual start, and none is left behind a screen that came late; the "
            "next start is counted as +1-2 (the failed one left +2-1), shows the greeter and is good; what was written "
            "down (C, the version, the greeter's unit) is noted and removed, and no entry keeps a counter",
            "pass" if ok else "fail", "\n".join(ev))
@@ -5079,6 +5331,7 @@ def main():
             t_install()
         if A.enroll:
             t_enroll()
+            t_enroll_install()
         if A.install_cuts:
             t_install_cut()
         if A.install_beside:

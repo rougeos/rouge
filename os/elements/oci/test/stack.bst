@@ -17,6 +17,8 @@ depends:
 - test/install.bst
 - test/sleep-evidence.bst
 - test/memory-tests.bst
+# A made-up sound card, for integrity G24 (task T2477).
+- test/sound-card.bst
 # Virtual Bluetooth controllers, to pair with (task T896).
 - test/btvirt.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).
@@ -104,7 +106,8 @@ depends:
 - kit/lock.bst
 # The framework's helper for system values, kit-system (task T571, D228),
 # beside the native module: what an app reads the battery and the sound
-# output through. dev/TEST image only, with the framework.
+# output through; and rouge-menus (T2454), the desktop's reader of the apps'
+# menus. dev/TEST image only, with the framework.
 - kit/system.bst
 # The picture helper (task T675, os/docs/picture-helper.md): how the
 # framework, Files and Quick Look get the pixels of a picture or a PDF page

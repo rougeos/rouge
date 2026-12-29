@@ -30,6 +30,7 @@ text = [
     "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
+    "os/services/cable-write/LICENSE",
     "os/services/disks/LICENSE",
     "os/services/bluetooth/LICENSE",
     "os/services/environments/LICENSE",
@@ -291,6 +292,14 @@ used = "updates"
 keeper = "os"
 text = ["os/files/bootc/patches/NOTICE"]
 elsewhere = "/usr/share/licenses/rouge/bootc on the image"
+
+[[notice]]
+name = "WirePlumber, with our patch"
+license = "MIT"
+used = "sound"
+keeper = "os"
+text = ["os/files/sound/patches/NOTICE"]
+elsewhere = "/usr/share/licenses/freedesktop-sdk/wireplumber on the image"
 
 [[notice]]
 name = "Flatpak, with our patches"

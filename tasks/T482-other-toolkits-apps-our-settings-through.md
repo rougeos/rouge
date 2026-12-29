@@ -1,11 +1,11 @@
 ---
 id: T482
 title: Other toolkits' apps: our settings through the portal, and our colors in libadwaita apps behind a switch
-status: queued
-owner: coordinator
+status: in-progress
+owner: t2395-grid-frame
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T23:30Z
+updated: 2026-12-29T03:19Z
 ---
 
 ## Goal
@@ -42,3 +42,26 @@ Queued behind the size study, whose answer may change how settings such as the f
   - Qt apps take no font from the portal at all: KCalc draws in DejaVu Sans in its sandbox. That needs the file that Qt reads.
 - 2026-12-26T23:30Z Seen by the base's side on a real machine, with a sound recorder from Flathub built on GTK 3 (through wxWidgets): its closed drop-down lists cut their text at the bottom, and everything else in the window looks right.
   - Not known whether it is ours. Its bars give the lists a height of their own, and our font or its size may need more than they give. First step: the same app with the toolkit's own font, and with ours.
+- 2026-12-29T02:29Z assigned: t2395-grid-frame
+- 2026-12-29T02:29Z Handed to t2395-grid-frame. The settings portal's backend is on main (desktop/portal); what is left is Qt's font and colors, the switch for our colors in libadwaita apps, the lists cut in a GTK 3 app, and pictures of real apps.
+- 2026-12-29T02:31Z started
+- 2026-12-29T02:36Z Begun: what is there today is looked at first, with real apps (hosted job gh-52434357857, arm64, kit/t482-trial, which never lands)
+  - Ten apps from Flathub on libadwaita, GTK 4, GTK 3 and Qt 6, under our compositor, with our portal and the two style files as on the image.
+  - Each is started in light, turned to dark while it runs, and started again in dark with another accent: pictures, the fonts it has open, its colors, who draws its frame.
+  - A GTK app's time to its first window, with nobody behind the settings portal and with ours.
+  - Read in KDE's and Qt's public sources: the platform theme in KDE's runtime takes font and colors through the settings portal (org.kde.kdeglobals.*), so Qt may need no file and no permission, only two variables in the session. The same job tries it, with a stand-in for our portal.
+  - The cut lists of GTK 3 (the entry of 2026-12-26) were repaired in T1844, on main.
+- 2026-12-29T03:04Z The colors for libadwaita's apps were seen in real apps from the store (gh-52435239313, arm64), under our compositor with our portal.
+  - A small libadwaita app and GNOME's Calculator show our white, chrome and yellow; they turn dark while they run, give way to high contrast, and come back.
+  - An app that is always dark gets our dark ones. An app with an accent of its own keeps it.
+  - Unchanged, as expected: a plain GTK 4 app (pavucontrol), a GTK 3 one (gedit) and an app on GNOME's runtime 48.
+  - The text editor's page keeps the colors of its own scheme, between bars in ours.
+  - Found while looking: our file would have put our yellow over an accent that a person chose (T1530). The lines of the accent are now left out then, and libadwaita shows its nearest (54431eb96e). Its check runs in gh-52438022231.
+  - Not judged there: the unit that writes the file again on a change (test/style.py), since the job had no service manager of a user. The same job now has one.
+- 2026-12-29T03:19Z Our colors for libadwaita's apps are handed in (kit/t482-toolkits, b2e7d3d824), off at first.
+  - The unit that writes the file again on a change is green in a real user manager, 9 lines, and its two faults are red (gh-52438022231). Portal and helper unit tests and clippy are green there too.
+  - A person's own accent is libadwaita's to show: seen with blue, in light and in dark.
+  - The row for Settings is a canvas entry, looked at in light and dark (gh-52437947262). It is not asked of the owner yet.
+  - Not judged: npm test as a whole (my job ran it before the native module was built), x86_64, and the units in an image.
+  - Asked of the base's coordinator: whether a service may have a user unit of kind .path, which its check does not allow today. Without it the colors change at the next sign-in.
+  - The survey's first run (gh-52434357857) broke on its own script, except for the start times: a GTK app opens in 0.25 to 0.5 s with our settings portal and as fast with none, three starts each, twice. The rest runs again in gh-52439514331.

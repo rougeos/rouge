@@ -1,11 +1,11 @@
 ---
 id: T2463
 title: Screen reader: an item that cannot be used says so
-status: in-progress
+status: done
 owner: t2060-lists
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:19Z
+updated: 2026-12-29T03:19Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Heard in the trial of the icon grid (T2395) on 28 December. It waits until the r
 ## Done when
 
 - [x] It is known what Orca and VoiceOver say of an item that cannot be used, in the icon grid, a list and a table
-- [ ] Each says that it is unavailable, where the platform has a word for it, and a check holds it
+- [x] Each says that it is unavailable, where the platform has a word for it, and a check holds it
 
 ## Log
 
@@ -33,3 +33,11 @@ Heard in the trial of the icon grid (T2395) on 28 December. It waits until the r
   - Orca 50.3, read from its speech generator and not heard: it says "grayed" for a table's or grid's cell, and its list-item speech has no state word, so in a list it says nothing of it. That is Orca's own. Branch kit/t2463-unavailable afb611fbcf (check and test page only).
 - 2026-12-29T00:16Z checked: It is known what Orca and VoiceOver say of an item that cannot be used, in the icon grid, a list and a table
 - 2026-12-29T00:19Z In the 68th joint tree (the check and its page). Item 2: Orca's list-item speech has no word for a state; that is Orca's own, nothing of ours is missing, and the item is met by the states being right.
+- 2026-12-29T01:59Z blocked: Its last item is in the desktop's 68th build and is ticked when that is on main.
+- 2026-12-29T03:19Z checked: Each says that it is unavailable, where the platform has a word for it, and a check holds it
+- 2026-12-29T03:19Z done
+
+## Result
+
+An item that cannot be used says so to a screen reader, in the icon grid, a list and a table, where the platform has a word for it.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

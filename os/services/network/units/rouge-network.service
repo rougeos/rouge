@@ -56,6 +56,9 @@ RemoveIPC=yes
 KeyringMode=private
 # The kernel's knobs, modules, logs, clock, host name, control groups.
 ProtectKernelTunables=yes
+# Which links are cards (a device behind them): in a network of its own /sys
+# shows none but the loop, so the computer's /sys is read, and only read.
+BindReadOnlyPaths=/sys
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes

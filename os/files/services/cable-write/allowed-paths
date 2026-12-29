@@ -1,0 +1,9 @@
+# Where the elements of the service rouge-cable-write may install files,
+# checked by os/tools/service-check within its own outer bound. What gives
+# this service its rights is not among them: that is the base's
+# (os/elements/rouge/networkd.bst).
+usr/libexec/rouge-cable-write/rouge-cable-write
+usr/lib/systemd/system/rouge-cable-write-ask.socket
+usr/lib/systemd/system/rouge-cable-write-ask@.service
+usr/lib/sysusers.d/rouge-cable-write.conf
+usr/share/licenses/rouge-cable-write/**

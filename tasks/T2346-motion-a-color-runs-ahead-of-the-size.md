@@ -1,11 +1,11 @@
 ---
 id: T2346
 title: Motion: a color runs ahead of the size that moves with it
-status: in-progress
+status: done
 owner: t160-cursors
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:57Z
+updated: 2026-12-29T03:19Z
 parent: T1893
 ---
 
@@ -23,7 +23,7 @@ It is repaired at its root, and no control borrows a slower class to hide it.
 
 - [x] The cause is named, with a check that measures a color and a size that move with the same class and sees them apart on today's build
 - [x] Both are in step within a few points, light and dark, and nothing that was at rest looks different
-- [ ] The segmented control's letters keep step with its pill, seen on screen frames
+- [x] The segmented control's letters keep step with its pill, seen on screen frames
 
 ## Log
 
@@ -35,3 +35,13 @@ It is repaired at its root, and no control borrows a slower class to hide it.
 - 2026-12-28T23:57Z checked: The cause is named, with a check that measures a color and a size that move with the same class and sees them apart on today's build
 - 2026-12-28T23:57Z checked: Both are in step within a few points, light and dark, and nothing that was at rest looks different
 - 2026-12-28T23:57Z Read: the renderer's one commit and its reason are right. It goes into the last pin of the sixty-eighth build, with T2195's. Open: the letters against the pill on screen frames.
+- 2026-12-29T00:25Z Screen frames (grim, scale 2, six presses, light and dark), the segmented control's letters against its pill's leading edge. Before (kit/joint-68 e345cfa5de): pill 0.30, letters 0.63 to 0.66; pill 0.61, letters 0.91. New pin (kit/t2346-color 8f15533267): letters within 0.04 of the pill in every frame (0.30/0.30, 0.61/0.62, 0.82/0.81). Runs gh-52414996957 and gh-52414969266, arm64. macOS comes with the joint run.
+- 2026-12-29T00:25Z checked: The segmented control's letters keep step with its pill, seen on screen frames
+- 2026-12-29T00:31Z Read by the coordinator, in the 68th joint tree with the renderer's pin pin-2026-12-28i.
+- 2026-12-29T00:31Z blocked: Done; waits for the landing of the 68th alone.
+- 2026-12-29T03:19Z done
+
+## Result
+
+A text's color moves at its own element's pace.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

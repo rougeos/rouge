@@ -23,7 +23,8 @@ const STAND_INS = {
   "@rouge-kit/react": `export const controller = (hook) => hook;`,
   "@rouge-kit/shell-feed": `
     export const askForDesktopEdge = (width) => globalThis.edge.asked.push(width);
-    export const watchDesktopArea = () => ({ now: { end: 0, backs: 0 } });`,
+    export const watchDesktopArea = () => ({ now: { end: 0, backs: 0 } });
+    export const watchWaitingKey = (listener) => (globalThis.edge.key = listener);`,
 };
 await build({
   entryPoints: [join(app, "src/useDesktopEdge.ts")],
@@ -60,6 +61,7 @@ function edge(t) {
     steps, row, asked: globalThis.edge.asked,
     state: () => ({ isWanted: now.isWanted, row: now.row?.place }),
     do: (name, ...given) => act(() => now[name](...given)),
+    key: (place) => act(() => globalThis.edge.key(place)),
     tick: (ms) => act(() => t.mock.timers.tick(ms)),
   };
 }
@@ -116,4 +118,14 @@ test("opened with the pointer, the arrows are the column's from the start", (t) 
   e.do("toggle");
   e.do("hear", { key: "ArrowRight" });
   assert.deepEqual([e.steps, e.state()], [[], { isWanted: true, row: undefined }]);
+});
+
+test("the key that goes to what waits opens it where nothing does, once", (t) => {
+  const e = edge(t);
+  e.key("question");
+  e.key("banner");
+  assert.deepEqual([e.asked, e.state().isWanted], [[], false]);
+  e.key("nothing");
+  e.key("nothing");
+  assert.deepEqual([e.asked, e.state()], [[WIDTH], { isWanted: true, row: undefined }]);
 });

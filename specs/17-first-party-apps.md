@@ -98,7 +98,9 @@ Today the engine refuses site questions. Camera and microphone withdrawal and a 
 
 [D255](../decisions/D255-web-pages-inside-apps.md) calls for camera and microphone support in the first Cosmos release. Its Flatpak must declare both under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). The system’s answer applies to Cosmos. A site still needs permission in the profile and tab that asked. Check that withdrawing access in Settings stops capture while playback continues (T503).
 
-**Microphone trial (T503, T2299).** On the test and development branch for image 23, start a call on a site allowed by the current profile. The recording should receive silence until the person approves the system question. Check that the same recording then picks up speech. After a refusal, silence can also mean the system denied access. When the person turns the microphone back on in Settings, check whether the page must ask again or the browser needs to look for devices again.
+**Microphone trial (T503, T2299).** On the test and development branch planned for image 24, start with no saved microphone answer for Cosmos. Start a call on a site allowed by the current profile. Check for silence until the person approves the system question for the first time. The same recording should then pick up speech without restarting the call.
+
+After a refusal, silence can also mean the system denied access. When the person turns the microphone back on in Settings, check whether the page must ask again or the browser needs to look for devices again.
 
 The following reasons are proposed for translation with the app.
 
@@ -336,6 +338,14 @@ The system can turn its automatic update into a manual one with the same job ID.
 
 An app can close while its Software page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
 
+## Opening Settings from status menus
+
+Each desktop status menu should offer a direct route to its page in Settings (T2533, T498, owner feedback on 28 December 2026). Under [D234](../decisions/D234-an-app-invites-to-a-page-of-settings.md), a press opens the page. Changing a setting takes another action inside Settings.
+
+Use `wifi` for Wi-Fi, `bluetooth` for Bluetooth, `keyboard` for the input menu, `sound` for Sound and `battery` for Battery or Power. Kit and Settings share the [list of available pages](../kit/packages/apps/src/settingsLink.ts). Offer a menu item only with a working destination. Delivery of a link confirms receipt alone.
+
+A link takes precedence over the last saved page at launch. With the window already open, raise it and clear the search, even if it hid the current page. Keep the size. Ordinary starts restore the saved page. Ignore unknown or unavailable destinations without disturbing the current view. Password remains available only from inside Settings.
+
 ## Wi-Fi and Bluetooth in Settings
 
 Follow the Wi-Fi choice of the account at the screen, including when people switch accounts. Only the person at the screen can change networks. Show a hardware address, if needed, as belonging to the current network ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)). The preference for automatic sign-in checks is separate (T2159).
@@ -360,9 +370,11 @@ For each installed app, use [Access](../os/docs/apps-service.md#accessid) to fin
 
 If `first_start` is true and `asks` contains permissions, explain the first launch question in place of those switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md).
 
-**Package explanations (T2299).** On the trial branch for image 23, `About(id)` includes an optional `reasons` list. Each entry pairs a permission (`word`) with one line of up to 120 characters (`text`) in a preferred language or English. Attribute it to the app. The system has not verified it. A missing reason leaves the request visible, and an explanation alone never adds a switch.
+**Image 23 (T2299).** An app can record without a system microphone question. `About(id)` omits `reasons`, and trying to save an answer for `microphone` returns `UnknownWord`. Keep the microphone switch hidden on this image.
 
-**First use in the trial (T498, T2299).** [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) calls for asking about a declared microphone at first launch. On the test and development branch for image 23, Flatpak reports only files and notifications for the launch question. The microphone question comes when recording starts, even if the package gives a reason. Its switch starts off.
+**Package explanations (T2299).** In the trial planned for image 24, `About(id)` includes an optional `reasons` list. Each entry pairs a permission (`word`) with one line of up to 120 characters (`text`) in a preferred language or English. Attribute it to the app. The system has not verified it. A missing reason leaves the request visible, and an explanation alone never adds a switch.
+
+**First use in the trial (T498, T2299).** [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) calls for asking about a declared microphone at first launch. On the test and development branch planned for image 24, Flatpak reports only files and notifications for the launch question. The microphone question comes when recording starts, even if the package gives a reason. The app receives silence until the person allows access.
 
 Read `microphone` from `Answers.Read(app)` even when it is absent from `Access.asks`. Show the switch on for `yes`, off for `no`, and hide it for `unanswered`. After removing and reinstalling the app, check that the switch stays hidden until the person answers again.
 

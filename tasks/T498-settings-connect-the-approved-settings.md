@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T00:07Z
-blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
+updated: 2026-12-29T05:22Z
+blocked: Waiting for the Kit 70 menu and page integration, an installed check with live services and the T372 design review.
 parent: T118
 ---
 
@@ -287,3 +287,49 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - The command took 460 seconds, including 345 building the native module and 61 running Settings. Sent both results to Kit for desktop 68. The simulated output does not verify a live change on a real device.
 - 2026-12-28T23:16Z blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
 - 2026-12-29T00:07Z Desktop 67 landed in d3b0f05777. For a network indicator without a name, Kit provides network.connection (T2219). Use keyboardLayouts and layoutName for the computer and account layouts (T2481). A saved layout that is unavailable needs fallback wording. T2492 sound names remain in desktop 68.
+- 2026-12-29T01:04Z OS moved the T2299 microphone and package explanation trial from image 23 to image 24. The first approval left an app recording silence on the test image. OS is investigating why the microphone rule missed that answer.
+  - Image 23 allows recording without a system microphone question. About omits reasons and saving microphone returns UnknownWord. Keep the unsupported switch hidden. In the trial check the first approval on the active recording before testing a later change in Settings.
+- 2026-12-29T02:54Z Gave Kit examples for T1630 from the current designs. The Storage gauge needs one section part (T802). Update Apps Automatically needs a changed status announced once while focus stays on the switch (T852).
+  - Check Again is an example of an action. Show All Files navigates and keeps its chevron. Neither design has been changed.
+- 2026-12-29T03:11Z Desktop 68 landed the shared sound names in c768688d63 (T2492). Compared Settings and the formatter on main at fbf812412d with fd87a58477. They match, including the output checks. The displayed name uses soundDeviceName, and the slider still uses the device name as its key.
+  - On an image with T2477 and desktop 68, compare the menu and Settings with two outputs of the same kind and a device named Speakers.
+- 2026-12-29T03:11Z blocked: Waiting for an installed image with both T2477 and desktop 68 to compare sound outputs and change a live setting on a clean install. T372 design review is still open.
+- 2026-12-29T04:18Z Reviewed Kit’s T1630 handoff at b8c1c9b5a5. The section changes are still on a branch. Sound already uses the Output section note for pending and failed changes. After landing, give that section isStatus and keep the changing volume percentage in the row’s value.
+  - Kit’s Linux accessibility checks cover a note appearing, repeating, changing and clearing. Verify those transitions with a screen reader in Settings. Keep the current installed image check separate.
+- 2026-12-29T04:40Z unblocked: T2533 provides the Settings page names. Add the destinations while the installed Sound comparison and T372 review stay open.
+- 2026-12-29T04:40Z The lead coordinator relayed the owner’s request on 28 December. Every menu bar status menu should open the matching page in Settings.
+  - Kit and Apps agreed on wifi, bluetooth and keyboard alongside battery and sound. Kit owns the menu actions and link definitions in T2533. Apps owns the running pages, the list of pages that exist, and checks at launch and with an existing window.
+  - Start from Kit’s 437ce70c0d on kit/t498-menu-pages. Keep the T372, T1922 and T2485 design rounds separate. Verify that a menu request can reveal a page hidden by a search, including when that page is already open.
+- 2026-12-29T04:41Z Checked Kit’s Wi-Fi sources and private field for the menu destination. Nearby results carry the network name bytes, security type and saved ID. The separate saved list has no display names.
+  - Offer saved and new networks in range. Bind a password request to the chosen network and discard it if that target changes.
+- 2026-12-29T04:41Z Starting Bluetooth with Kit’s live device list and pairing client. The service reports which actions are allowed and whether a keyboard or pointer would be lost.
+  - Only Add Device will open a search. Checks will use Kit’s in-memory stand-in.
+- 2026-12-29T04:42Z The window currently accepts only Sound and Battery links. It clears search only for sidebar presses. A repeated link must also clear the filter without saving the same page again.
+  - At the 480 pt minimum height, the toolbar takes 44 pt. The search box, six rows and their gaps take 212 of the 436 pt left.
+- 2026-12-29T04:43Z The Wi-Fi page now follows the radio and nearby list while selected. It separates unavailable, unknown, no device and hardware off, shows the current connection, and offers Join and Leave.
+  - A protected network uses Kit’s private field. The display follows the service through changes, refusals and unconfirmed replies. Preparing generated controller checks.
+- 2026-12-29T04:44Z Settings now derives its sidebar and restored pages from Kit’s built pages plus Password. Only built pages accept menu links. The new rows use the blue wireless and graphite keyboard colors from T372.
+- 2026-12-29T04:44Z The Bluetooth page now follows power and paired devices, with Cancel as the default before losing the only keyboard or pointer.
+  - Pairing stays out of this change. Kit’s Dialog requires a default action and mayConfirm guards a window opening, while pairing needs Return to do nothing and a guard from the moment the question appears.
+- 2026-12-29T04:45Z Added controller checks using the launch dispatcher for all five links at startup, while running and on a repeated request. The cases also cover restoring all six pages and ignoring unrelated launches.
+  - Node syntax checks for the controller, link definition and test passed. The package still declares a 720 by 480 minimum. The diff passed its whitespace check. The Apps coordinator will run the tests.
+- 2026-12-29T04:45Z Added five checks using Kit’s in-memory Bluetooth service and a simulated window. They cover unavailable hardware and service, stale and repeated presses, lost replies, permissions and the input warnings.
+  - The Apps coordinator will run the checks. No radio or installed device was used.
+- 2026-12-29T04:46Z Handed off the Wi-Fi page, controller and three generated checks for the Apps coordinator to run. The checks cover scan lifetime, duplicate names, stale choices, uncertain results and protected joins.
+  - No build, app or network service was started. The installed check and T372 design review stay open.
+- 2026-12-29T04:46Z Kit confirmed T2485’s full Keyboard page for the joint build if its checks pass. The ordered list, account layout and changes use the same helper as the desktop. Its design review remains open.
+  - Bluetooth pairing waits for T2538. The confirmation must have no default and its guard must start when the question is shown. Test power and paired device actions first.
+- 2026-12-29T04:47Z The imported Keyboard controller could accept two edits against one list and show an earlier success after a refused Forget. I am guarding both cases and adding controller checks.
+- 2026-12-29T04:49Z Keyboard edits now wait for the current layout list and for a fresh reading after saving. Forget requires a current confirmation and only reports deletion after the desktop clears the request.
+  - Added tests for unknown readings, stale or repeated presses, refused writes and keeping other layouts intact. Syntax checks passed.
+- 2026-12-29T04:50Z Keyboard now reads the same account source as Password, including the disposable fixture. The four page and controller files and the checks in settings.test.mjs are ready for the integration run.
+- 2026-12-29T04:53Z Signed a30cd54453 on kit/t498-menu-pages adds the three pages and enables their links. All 93 Settings tests, six Kit link tests, types, structure, localization and bundling passed locally.
+  - The first menu fixture assumed Settings still lacked the pages. Kit separated that case in cdfae0bed5. The combined branch with Files is at 7cdda0fc6d. Checking it on arm64 (52452020359) and x86_64 (52452041883). Neither job found prebuilt modules.
+- 2026-12-29T04:59Z Arm64 passed all 93 Settings and six link tests. The first Files failure stopped the run before the menu trials. Rechecking the combined branch at b9db2a3b53 in 52452858110 and 52452885009.
+- 2026-12-29T05:07Z Arm64 52452858110 passed 93 Settings and six link tests. Starting on Wi-Fi and routing all five links into a filtered window worked. Checked the Wi-Fi, Bluetooth and Keyboard pictures.
+  - The menu fixture found no installed Settings because this hosted job lacked kit-system. Retrying Kit’s fix 3805cc1908 at 4266e8b6f2 with the helper, in 52453974343 and 52453985837.
+- 2026-12-29T05:14Z On x86_64 52452885009 the same 97 Settings behavior checks passed as on arm64. The captures of all three new pages match. The desktop menu fixture also lacked kit-system. Both reruns include it.
+- 2026-12-29T05:19Z Arm64 52453974343 passed at 4266e8b6f2, including all seven desktop menu checks. Each menu sent the matching address and the missing-page fixture hid the corresponding actions. The Settings pictures agree with the prior run.
+- 2026-12-29T05:22Z x86_64 52453985837 passed all seven menu checks, 97 Settings checks and two Sound checks. The Wi-Fi, Bluetooth and Keyboard pictures are identical on both architectures. Each of the five addresses opened the intended page even with a search active.
+  - Handed a30cd54453 to Kit for desktop 70 after T2533. The live services, launching from the installed menus and the T372 design review remain open.
+- 2026-12-29T05:22Z blocked: Waiting for the Kit 70 menu and page integration, an installed check with live services and the T372 design review.

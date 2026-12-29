@@ -62,4 +62,6 @@ org_kde_kwin_appmenu_manager            | programs | not ruled (T741)  | always 
 
 zwlr_layer_shell_v1                     | shell    | not ruled         | always   | -
 rouge_painter_manager_v1                | shell    | not ruled         | always   | -
+# Where the dock has the pictures of the minimized windows.
+rouge_window_pictures_manager_v1        | shell    | not ruled (T2393) | always   | -
 ext_idle_notifier_v1                    | shell    | D184              | always   | -

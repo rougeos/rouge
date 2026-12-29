@@ -311,6 +311,7 @@ name = "kit-system-fake-status-app"
 version = "0.0.1"
 dependencies = [
  "futures-lite",
+ "kit-system-fake-menus",
  "serde_json",
  "tokio",
  "zbus",
@@ -432,6 +433,7 @@ dependencies = [
  "futures-lite",
  "kit-artwork",
  "kit-system",
+ "rustix",
  "serde_json",
  "tokio",
  "zbus",

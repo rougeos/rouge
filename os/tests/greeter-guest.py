@@ -531,10 +531,11 @@ def said():
     """What the sign-in screen's compositor of now, or the last one, has written."""
     # Its processes are in the login session's scope: read by the name the unit
     # gives its log, never by the unit. A stopped unit is forgotten at once, and
-    # ExecMainPID with it: then it is the process that wrote last.
+    # ExecMainPID with it: then it is the compositor that wrote last (the program
+    # that draws the look can write there too).
     pid = out("systemctl show -P MainPID rouge-greeter")
     if pid == "0":
-        last = out("journalctl -b -o json --output-fields=_PID --no-pager -n 1 -t rouge-greeter")
+        last = out("journalctl -b -o json --output-fields=_PID --no-pager -n 1 -t rouge-greeter _COMM=rouge-composito")
         pid = json.loads(last)["_PID"] if last else pid
     return out(f"journalctl -b -o cat --no-pager -t rouge-greeter _PID={pid}")
 

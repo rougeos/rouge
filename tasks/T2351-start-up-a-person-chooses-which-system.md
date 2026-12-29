@@ -2,10 +2,10 @@
 id: T2351
 title: Start-up: a person chooses which system starts, and how long the list stays
 status: in-progress
-owner: os-coordinator
+owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-28T23:50Z
+updated: 2026-12-29T05:32Z
 parent: T1619
 ---
 
@@ -61,3 +61,14 @@ The list is there at every start, whichever system is chosen. It shows the other
   - Our loader on the shared partition was replaced with a power cut before and after every step: it was there whole after all 175 cuts and 468 partial writes, and the other system's files were as before.
   - Next: read, then the parts IW, IG and I on a new image.
 - 2026-12-28T23:50Z reworded item 2 of 'Done when'; it was: The list shows a Windows on the same disk and one on another disk, and each starts from it
+- 2026-12-29T00:33Z One commit on top, with T1619's last piece: the look before our loader on a shared partition is replaced, and the check at a start. This branch now holds both tasks.
+  - Next: read, then an image and the update tests' parts IW, IG and I. I19 has one row more, which has not run on an image yet.
+- 2026-12-29T00:51Z Main, with the twenty-second joint branch, is merged in; two lists were in conflict. Source checks: 37 passed on the Mac, 41 on Linux, 0 failed; the installer's and the updater's own tests pass on both. Not pushed: the coordinator reads it and pushes once main's image is saved.
+  - The page now says how a person has Windows check its start-up partition, which has no drive letter. A real Windows has to show whether it does so by itself.
+- 2026-12-29T02:02Z Main is merged (c10fb5201a) and the review points are repaired on top, ending at e192769c7f; not pushed. After the image: parts IW, IG and I by hand.
+- 2026-12-29T02:50Z The branch ends at 0b19ac1d86 now (merge c10fb5201a, three commits on top); not pushed.
+- 2026-12-29T04:30Z The image with our boot loader is green (52437851829), and the installer's tests run on it now (52448088538). Review points are being repaired; the branch waits for that and for the twenty-third.
+- 2026-12-29T04:40Z Review points repaired: the seven small ones and the check of a label on real volumes are one local commit on the work branch, not pushed. Source checks: 41 passed on Linux, 37 on the Mac, 0 failed. Not run on it yet: the runs with power cuts and the virtual machine's cases. The work goes on with a new agent.
+- 2026-12-29T04:44Z Review points repaired: running the source checks, the runs with power cuts and the virtual machine's cases on the local commit.
+- 2026-12-29T04:44Z assigned: t1619-beside
+- 2026-12-29T05:32Z Run on the local commit with the review points repaired, all right: each repair taken out is seen red (94) and the controls are green; the virtual machine's four cases; the start-up partition's cuts; source checks, 37 on the Mac and 41 on Linux, 0 failed. The installer's engine with cuts is still running.

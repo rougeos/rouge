@@ -533,7 +533,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 | `source` | there exactly when `id` is |
 | `by` | who asked: `person`, or `itself` for the service's own updates. More values may come: read one you do not know as `person` |
 | `step` | `waiting`, `preparing` (asks the source what is needed), `downloading` (with `percent`, which never goes down unless the job waited again in between), `installing`, `removing`, then `done`, `failed` or `cancelled` |
-| `waits_for` | with `preparing`, while another source is asked: its name. Only when the app needs a runtime that is not here and that the app's own source does not have. Say that the job waits for that source: one that is silent holds it for up to five minutes, and `Cancel` ends it at once |
+| `waits_for` | with `preparing`, while another source is asked: its name. Only when the app needs a runtime that is not here and that the app's own source does not have. Say that the job waits for that source: one that is silent is passed over for another after five seconds, but when no other has the runtime it holds the job for up to five minutes. `Cancel` ends it at once |
 | `changed` | with `done`: whether anything is different now |
 | `restart` | with `done`: the app is open with the build from before, its own or that of an extension it declares |
 | `error` | with `failed`: one of the [errors](#errors), by its name alone |
@@ -581,6 +581,15 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 - An app, its runtime and its extensions come together, what is needed before the app that needs it. If the app, its runtime or its framework fails, nothing is changed after it. Another extension that fails, a translation for one, does not stop the app: the journal names it, and the next update tries again.
 - **A first install writes a few settings** into the app's own `config` folder (D446), after the app is in place: the lines of `os/files/flatpak/settings` for this computer's graphics card. Only a file that is not there is written, so a person's own file, and one kept from before a removal, stay as they are. An update writes nothing. A write that fails is a line in the journal.
 - **Our apps and the framework** (T427). An app names the step of the framework it was built for, and the framework the steps it serves. They are compared before anything is downloaded, also for the installed apps when an update brings another framework. If they do not fit, the job ends with `NoFramework`, and `too_old` says which has to be made anew: `app`, or `framework` (a later try can help). One that does not say its step yet is not checked.
+
+### Where the runtime comes from
+
+A runtime that an app needs and that is not here comes from the app's own source. When that one does not have it, the other sources are asked, one that gives [apps only](#a-source-that-gives-apps-only) never. Those that had it the last time go first, the rest in the order of the image.
+
+- The next is asked when the one before has answered, or after five seconds. Nobody waits for a silent source when another has the runtime (T1987).
+- A source that is late still counts when it answers. **The first that answers with the runtime is taken,** so a slow source that has it too can lose to one later in the order. What comes with the runtime comes from the same source.
+- The app itself comes from the source that was asked for, and an installed app or runtime stays with its own.
+- While none that answered has it, the call waits for the rest. `NoRuntime` says that all of them answered without it. A silent one ends a `Look` after 28 seconds and a job after five minutes, with `SourceDown` or `Offline`.
 
 ### A source that gives apps only
 

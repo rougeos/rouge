@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T17:27Z
-blocked: Waiting for Kit 65 to land T2440 and cbf99d74b together, then for the installed Files check at minimum size in both appearances.
+updated: 2026-12-29T02:50Z
+blocked: Waiting for the installed 680 × 360 dark empty folder and both appearances of no matches and a failed read. Check keyboard focus, Go Up, Clear Search and Retry against a real folder.
 parent: T854
 preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
@@ -110,3 +110,13 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
   - Reviewed the focus rings and both actions at minimum size, including the narrow second column. Clear Search returns to the matching directory and Go Up selects its child. The tests run against real directories on hosted Linux.
   - Sent Kit the Files commit cbf99d74b alone to follow T2440. The trial copy of the shared controls stays out. Production Open and Save remain disabled.
 - 2026-12-28T17:27Z blocked: Waiting for Kit 65 to land T2440 and cbf99d74b together, then for the installed Files check at minimum size in both appearances.
+- 2026-12-28T17:28Z Kit accepted cbf99d74b for build 65 after T2440 at 1695c6552, subject to the Kit checks. Compared that revision with the Linux trial base e7118ef16. Both the entire Kit tree and the starting Files tree match.
+- 2026-12-28T17:30Z Verified Kit 65’s follow-up 997c276b0. The separate website example now supplies the retry callback for its folder data. It was outside the Files typecheck. The joined tree has the same Files code as cbf99d74b and needs the full Kit typecheck.
+- 2026-12-28T19:24Z Checked the Files sources in Kit 65 at 946c8bc84. List, Large Icons and Columns all keep their controls mounted and pass the folder message through emptyContent.
+  - On the T2451 branch, both 52364435827 and 52364675220 passed the keyboard checks for Clear Search, Go Up and Retry, including a second denial and successful retry. The installed check still needs the image carrying Kit 65.
+- 2026-12-28T19:59Z Kit 65 landed on main at 3d698d72c. Its Files sources match the reviewed combined branch, including emptyContent in all three views.
+- 2026-12-28T19:59Z blocked: Waiting for installed Files on image 22. Check empty, no-match and failed folders at minimum size in light and dark appearances.
+- 2026-12-29T02:49Z I inspected the 680 × 360 Downloads window on the test PC with image 22 (1.20261229.8505). In light appearance, Columns kept the adjacent listing visible and showed the complete “This Folder Is Empty” message and Go Up button.
+  - The picture covers layout only. Check the dark appearance and exercise the actions on the installed system.
+- 2026-12-29T02:49Z blocked: Waiting for the installed 680 × 360 dark empty folder and both appearances of no matches and a failed read. Check keyboard focus, Go Up, Clear Search and Retry against a real folder.
+- 2026-12-29T02:50Z Asked OS to include the dark empty folder and keyboard recovery with the next planned Files trial. A denied folder needs a suitable test directory.

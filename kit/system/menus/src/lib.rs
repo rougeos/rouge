@@ -13,17 +13,17 @@
 //! - `{"front":{"window":12,"isOnly":true,"client":{…},"menus":{"service":"…","path":"…"}}}`: the window in
 //!   front, as the compositor's feed has it, or `null`.
 //! - `{"window":12,"binding":3,"open":5}` and `"close":5`: the person opened or closed that menu;
-//!   `"all":true`: the whole menu is wanted, for the launcher; `"press":5`: the person chose that item,
-//!   and the compositor has said that the app has the keyboard. Of a window that is not in front, or
-//!   another binding than its present one: nothing is done.
+//!   `"all":7`: the whole menu is wanted, for the launcher, by a number that the answer has: only the last
+//!   one asked for is answered; `"press":5`: the person chose that item, and the compositor has said that the app
+//!   has the keyboard. Of a window that is not in front, or another binding than its present one: nothing is done.
 //!
 //! Out:
-//! - `{"protocol":1}` first.
+//! - `{"family":"menus","protocol":1}` first, as the desktop's helper says it.
 //! - `{"registrar":"owned"}`, or `"taken"`: another program has the name.
 //! - `{"registered":{…}}`, as above: the menus of that connection now, for the shell to keep; none when
 //!   it has gone.
 //! - `{"window":12,"binding":3,"state":"ready","items":[…]}`: its top menus, again at each change; with
-//!   `"menu":5`, the items of that open menu; with `"all":true`, everything. The state is `none` for
+//!   `"menu":5`, the items of that open menu; with `"all":7`, everything. The state is `none` for
 //!   a window with no menu to show, and `silent` for an app that did not answer in time.
 //! - `{"window":12,"binding":3,"press":5,"state":"refused"}`: that press was not sent.
 //!
@@ -51,6 +51,7 @@ use futures_lite::StreamExt;
 use futures_lite::future::or;
 use kit_system::menus::{ANSWER, Address, Ask, Begins, Menu, PAUSES, Task};
 use kit_system::{input, lines};
+use rustix::process::{Resource, Rlimit, setrlimit};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Sender, channel};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
@@ -71,6 +72,9 @@ const TELL: Duration = Duration::from_secs(1);
 const REASONS: usize = 100;
 /// What waits to be heard.
 const WAITING: usize = 64;
+/// The most memory of its own that it may have: past it the program ends, and the shell starts it again. All that
+/// tests/menus.py has it read, up to each limit of a menu, passes with a fifth of it.
+const MOST_MEMORY: u64 = 64 << 20;
 /// The desktop's name for our own apps: whoever has it may read and press their menus.
 const READER: &str = "com.rougeos.Menus";
 const BUS: &str = "org.freedesktop.DBus";
@@ -93,6 +97,10 @@ enum Heard {
 /// `group_of`: a process's control group, which the checks stand in for.
 pub fn run(group_of: GroupOf) -> ExitCode {
     kit_system::give_large_pieces_back();
+    if let Err(why) = setrlimit(Resource::Data, Rlimit { current: Some(MOST_MEMORY), maximum: Some(MOST_MEMORY) }) {
+        eprintln!("rouge-menus: no limit of its own memory: {why}");
+        return ExitCode::FAILURE;
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .thread_keep_alive(Duration::from_millis(1))
@@ -116,7 +124,7 @@ async fn serve(group_of: GroupOf) -> ExitCode {
             }
         });
     }
-    lines::send(&json!({ "protocol": PROTOCOL }));
+    lines::send(&json!({ "family": "menus", "protocol": PROTOCOL }));
     let lines_to = tx.clone();
     input::spawn(
         move |line| serde_json::from_slice(&line).map_or(true, |line| lines_to.blocking_send(Heard::Line(line)).is_ok()),
@@ -315,8 +323,9 @@ impl Desk {
                 menu.ask(Ask::Open(id));
             } else if let Some(id) = id("close") {
                 menu.ask(Ask::Close(id));
-            } else if line["all"] == true {
-                menu.ask(Ask::All);
+            } else if let Some(n) = line["all"].as_u64() {
+                // (A number since T741's launcher: one that says `true` is not heard, so both land together.)
+                menu.ask(Ask::All(n));
             }
         }
     }

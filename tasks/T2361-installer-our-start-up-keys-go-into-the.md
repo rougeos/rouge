@@ -5,7 +5,8 @@ status: in-progress
 owner: t2361-enroll
 area: os
 created: 2026-12-28
-updated: 2026-12-28T22:43Z
+updated: 2026-12-29T05:19Z
+blocked: In the twenty-third joint branch, whose first full run is under way.
 parent: T1558
 ---
 
@@ -24,7 +25,7 @@ The real keys do not exist yet. It is built and tested with test keys.
 - [ ] A page says what is written, in which order, what each power cut leaves, and how a person gets back
 - [x] On virtual firmware the installer writes the keys, and the computer then starts our system and refuses another one
 - [ ] With Windows beside it, both start
-- [ ] Read by both outside readers before it lands
+- [x] Read by both outside readers before it lands
 
 ## Log
 
@@ -87,3 +88,6 @@ The real keys do not exist yet. It is built and tested with test keys.
 - 2026-12-28T22:28Z Committed, not pushed: what an installation erases decides which systems stay, so into given partitions none is offered; a test for a system that arrives between the plan and the start. Both red with their lines taken out; check-sources 37 passed, 4 not run on the Mac.
 - 2026-12-28T22:43Z Updates run 52398479437 (ec3c68ee58, virtual x86_64 firmware, throwaway keys) green. A second installation over our keys wrote nothing (84 s after the row before it). A cut before the writes: the installed system starts, in setup mode, nothing written (102 s).
 - 2026-12-28T22:43Z Same run: I20 passes whole, about 10 minutes; I10 passes, about 2 minutes after its first check line. Nothing new to tick: item 2 already is, Windows beside it is not shown.
+- 2026-12-29T00:18Z blocked: In the twenty-third joint branch, whose first full run is under way.
+- 2026-12-29T00:18Z checked: Read by both outside readers before it lands
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.

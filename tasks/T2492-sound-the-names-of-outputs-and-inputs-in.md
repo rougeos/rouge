@@ -1,11 +1,11 @@
 ---
 id: T2492
 title: Sound: the names of outputs and inputs in the person's language
-status: in-progress
+status: done
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:24Z
+updated: 2026-12-29T03:19Z
 parent: T2477
 ---
 
@@ -45,3 +45,10 @@ It is done once, in `@rouge-kit/system`, for the menu bar's sound menu and for t
 - 2026-12-28T23:16Z checked: One function of the package gives the name to show, in the person's language: from the kind and the number, and the device's own name where there is no kind; the menu bar's sound menu and Settings use it
 - 2026-12-28T23:16Z checked: A kind that is not known yet shows the name as it came; checks for each kind, for a number, and for a device without a kind
 - 2026-12-28T23:24Z Read by the coordinator and in the 68th's joint tree (kit/joint-68).
+- 2026-12-29T03:17Z On main with the 68th (c768688d63, fbf812412d); each file of its own is the same there. Its scratch and its node_modules are deleted; tools/folders keeps the worktree while the task is in progress.
+- 2026-12-29T03:19Z done
+
+## Result
+
+A sound output or input has its name in the person's language.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

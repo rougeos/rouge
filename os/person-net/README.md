@@ -10,6 +10,7 @@ outside it can be reached.
 | `hold` (`rouge-person-net.service` and `.socket`, the person's) | Makes the network, keeps it and gives it to who asks; answers names inside on `127.0.0.53` by passing each question to the computer's resolver. |
 | `helper` (`rouge-apps-net@UID.service`, the system's, as the person) | Runs `pasta`, which joins the network to the computer's. |
 | `enter` | Flatpak's launcher (`/usr/share/flatpak/network-launcher`, patch 0017): puts a sandbox into the network before it is built. |
+| `relay` (`rouge-apps-relay@UID.service`, the system's, as the person) | Asks the home network for an app which devices are there, and brings the answers in (task T2333). |
 | `podman` | Runs Podman's service inside (`podman.service.d`). |
 
 ## The namespaces
@@ -31,6 +32,11 @@ of the holder, in the network that was kept.
 
 No process of Podman's holds any of this: `podman system migrate` and the end
 of Podman's pause process leave the network as it is.
+
+The holder's unit has no call filter (`SystemCallFilter=`), and
+`os/tools/service-check` excepts it by name: in a unit of a person's manager a filter takes new rights from all that
+the unit starts, and `newuidmap` needs its own to give the person's containers
+their numbers.
 
 ## The helper
 
@@ -63,6 +69,55 @@ it, and `pasta` drops the pieces.
 
 It starts beside the person's service manager and ends with it. It has limits
 of its own (memory, tasks, open files), as it runs outside the person's slice.
+
+## The relay
+
+An app that looks for a player, a TV or a printer asks everything on the home
+network at once, and that question does not leave its own network. The relay asks
+instead. It knows three ways: mDNS (names under `.local`), SSDP and
+WS-Discovery.
+
+- **Out goes only a question of ours.** Of the app's, what it looks for and the
+  number by which it knows the answer are read, checked and written into a new
+  one; for WS-Discovery only the number, as we ask for any device. An app cannot
+  announce anything.
+- **An answer goes in as it came**, to the port that asked, for 6 seconds. What
+  devices say to all goes to all inside. Inside, it has the device's address and
+  the port of its kind (5353, 1900 or 3702), not the device's port. An mDNS answer
+  is taken only from port 5353.
+- **It asks on a cable or Wi-Fi only**, not on a VPN or a bridge. An answer has to
+  come in there, from an address of that network, and not from this computer.
+- **A network that goes** ends the questions that are open on it. What was asked
+  on one is not asked on the next.
+- **There are limits**, for all apps of the person together; relay.rs has them and
+  where each number is from. The journal has how many were dropped, and nothing
+  of who asked what.
+
+It runs as the person and has no right over anything. Its sockets inside, which
+may send under a device's address, are opened by a child that ends at once.
+It asks only for the addresses that apps have inside. It reads them when it
+starts, and again when a question comes from another one, at most once a second.
+
+It starts with the helper and ends with it, as the interface inside is made anew
+at each start of the helper; the helper's unit is ready only once `pasta` has that
+interface. A relay that ends by itself is started again and the helper stays. Its
+unit cannot keep it off the loopback interface, as the helper's does: an answer to
+an app goes through the one inside. It keeps it off `127.0.0.1` and `::1`.
+
+What it does not do:
+
+- A device that gives only an `fe80::` address is found and cannot be reached:
+  that address means nothing inside.
+- A computer with two cards in the same network hears our question by the other
+  one, and so may a program on it that listens there.
+- An app that takes one of the three ports for itself alone does not get it: the
+  relay listens there. Those that share it, as they have to beside any other
+  program that searches, do.
+- A firewall, which this system does not have, would have to let the answers in:
+  the kernel does not take one for the reply to a question that was sent to all.
+- A network that gives each computer a single IPv6 address (DHCPv6 without a
+  prefix) does not say who else is in it: an answer over IPv6 from such an
+  address is dropped. The same device is found over IPv4.
 
 ## Addresses
 
@@ -99,9 +154,8 @@ of its own (memory, tasks, open files), as it runs outside the person's slice.
 ## Not covered
 
 - `flatpak enter` and `flatpak build` do not go through the launcher.
-- Multicast and broadcast: an app cannot search the home network (casting,
-  finding a printer or a player by itself). What it is given by name or address
-  it reaches.
+- Multicast and broadcast, but for the three ways that the relay knows. What an app
+  is given by name or address it reaches.
 - A datagram that is larger than the computer's own line takes (1500 bytes on
   most, less on some VPNs) is split there, also when the program marks it as not
   to be split; a program outside gets an error at once. It arrives where the

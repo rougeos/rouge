@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:07Z
+updated: 2026-12-29T02:44Z
 parent: T1709
 preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus
 ---
@@ -37,3 +37,18 @@ Use two Files windows in different folders. New Window should open another visit
   - Three checks were red on both, each for what the check did itself: it asked for a window in a way that an open menu holds back, it read a mark that menus do not have, and Files' folder was outside Home
   - Corrected in 9871215d5e, which runs now with the faults: gh-52413231779, gh-52413255120, gh-52413276553
 - 2026-12-29T00:07Z preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus
+- 2026-12-29T00:40Z Files with two windows, on the hosted desktop of both processors (gh-52415912949 on arm64, gh-52415937426 on x86_64)
+  - New Window in the bar's File menu opens the folder of the window in front, whichever it is, as the shortcut does. While Files asks a question it is gray, and with the window closed the menu is the other one's
+  - A row chosen as another window comes to the front, or as its window goes, runs nowhere
+  - Both outside readings of the change in the menus' reader were received and judged. What they asked for is in 75a2c607f8, and nine faults of it were each seen caught
+  - The entry for the owner, 'Menu bar: the app's menus', is named on this task and not asked. It shows Files' menu, an app with eleven menus, and one that does not answer. Two things are left open in it: a place for titles that have no room, and menus that another maker's app fills only as they open
+- 2026-12-29T01:34Z Head b273ddf16b: kit/joint-68 and the icons' menu (T2301) are merged in, and the entry of the bar has its own menu in each case
+  - The menus' reader is green three times on both processors with that merge, 109 PASS each (gh-52419138764, gh-52419163999), and so are the parts of the bar's row, the launcher's commands and the bar's menus (gh-52419190094, gh-52419213211)
+  - One line of the icons' part was red once, as the clock's minute turned inside it. It is repaired in T2301 and taken over
+  - A change to Files alone now runs this part too (the apps' short path)
+  - The last faults waited 14 minutes for a hosted runner, from 01:11Z to 01:26Z
+- 2026-12-29T02:20Z The reader of the menus and the bar's half are read by the coordinator, right (branch head 5587857870). For the desktop's 69th build, once the whole run and the last faults are read.
+- 2026-12-29T02:44Z The head for the desktop's 69th build is ad2faaa537 on kit/t2369-bar-menus.
+  - The whole run 52431770176 was red on arm64, so it did not go on to x86_64. None of its red lines is of this piece: the lock's pictures, two of the administrator's question and one of a field's surface came with the build it stands on and are repaired there since, and one of the icons of apps is told to its author.
+  - Its own checks passed: app-menus 15 (27 s), bar-walk 11, app-icons 23, menus.py 109. On x86_64 only the hosted parts ran, green.
+  - Two cases (where-its-row-was, window-went) have not been seen to fail by a fault of their own: other cases catch it first, and that is written beside them.

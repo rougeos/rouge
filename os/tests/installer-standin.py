@@ -141,7 +141,8 @@ def pretend(ending, seconds):
         if FAILS_IN.get(ending) == step:
             break
     events.send(result={"failed": ending != "installed", "nothing_written": early,
-                        "stopped": ending == "stopped", "code": CODES.get(ending)})
+                        "stopped": ending == "stopped", "code": CODES.get(ending),
+                        "protection": ri.protection("ours_off", wrote=["db", "KEK", "PK"])})
 
 
 def serve(path, ending, seconds, slow):
@@ -150,9 +151,12 @@ def serve(path, ending, seconds, slow):
     s.disk_names, s.sequence = lambda: sorted(DISKS), lambda name: DISKS[name]["diskseq"]
     s.smallest_disk = lambda: 64 * 10 ** 9
     s.system_for_here = lambda: (None, "ghcr.io/example/stand-in:test")
+    # Its other disks are not counted as systems that stay, or no plan would
+    # offer the start-up keys and the screens' words for them never show.
+    s.another_stays = lambda found, t: False
     ri.windows_on = lambda name: DISKS[name].get("windows", [])
     s.computer = lambda windows: {"uefi": True, "memory_bytes": 16 << 30, "secure_boot": "off", "chip": "works",
-                                  "refusal": None, "start_windows": "paused" in windows}
+                                  "refusal": None, "protection": "can", "start_windows": "paused" in windows}
     for old in (path, path + ".state", started(path)):
         if os.path.exists(old):
             os.unlink(old)

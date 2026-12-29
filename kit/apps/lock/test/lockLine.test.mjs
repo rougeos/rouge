@@ -19,7 +19,7 @@ if (process.argv[2] === "program") {
     }
     return wasHeard;
   };
-  const { askForCheck, askForPerson, sayDrawn, watchKeys, watchLevel, watchLock } = await import("../src/lockLine.ts");
+  const { askForCheck, askForPerson, askToType, sayDrawn, watchKeys, watchLevel, watchLock } = await import("../src/lockLine.ts");
   const heard = state => {
     if (state.typed === 4) {
       // More than the socket holds, while nobody reads it.
@@ -36,12 +36,15 @@ if (process.argv[2] === "program") {
     if (state.typed === 3) {
       askForPerson("tom");
     }
+    if (state.layouts?.on === 1) {
+      askToType(0);
+    }
   };
   watchLevel(change => process.stdout.write(`LEVEL ${JSON.stringify(change)}\n`));
   watchKeys(key => process.stdout.write(`KEY ${JSON.stringify(key)}\n`));
   process.stdout.write(`NOW ${JSON.stringify(watchLock(heard).now ?? null)}\n`);
 } else {
-  const STATE = { n: 1, stage: "locked", rests: false, screens: ["eDP-1", "DP-2"], typed: 0, caps: false, layout: "English (US)", check: "ready", until: null };
+  const STATE = { n: 1, stage: "locked", rests: false, moves: true, screens: ["eDP-1", "DP-2"], typed: 0, caps: false, layout: "English (US)", check: "ready", until: null };
 
   /** What the program says on its output and on the line for these pieces of text, each written by itself. The line
    *  is read once all of them are written, where it is `late`. */
@@ -81,10 +84,19 @@ if (process.argv[2] === "program") {
     const { first, saw, said } = await run([one.slice(0, 5), one.slice(5, 60), one.slice(60) + two.slice(0, 9), two.slice(9)]);
     assert.equal(first, "NOW null");
     assert.deepEqual(saw, [
-      { number: 1, stage: "locked", isResting: false, screens: ["eDP-1", "DP-2"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready" },
-      { number: 2, stage: "locked", isResting: false, screens: ["eDP-1", "DP-2"], typed: 2, typings: 1, isCapsLockOn: true, layout: "English (US)", check: "wait", until: 90 },
+      { number: 1, stage: "locked", isResting: false, hasMoves: true, screens: ["eDP-1", "DP-2"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready" },
+      { number: 2, stage: "locked", isResting: false, hasMoves: true, screens: ["eDP-1", "DP-2"], typed: 2, typings: 1, isCapsLockOn: true, layout: "English (US)", check: "wait", until: 90 },
     ]);
     assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"submit":"now"}\n');
+  });
+
+  test("the keyboard layouts to choose from are told as they are, and one is asked for by its place (T2485)", async () => {
+    const names = ["English (US)", "French"];
+    const told = [{ names, on: 0 }, { names, on: 1 }, { names, on: 2 }, { names: ["French", 7], on: 0 }, { names: "French", on: 0 }, { on: 0 }, null];
+    const { saw, said } = await run([line({ lock: 1 }), ...told.map((layouts, i) => line({ ...STATE, n: i + 1, layouts }))]);
+    // (What is not understood is one alone: the lock itself does not hang on it.)
+    assert.deepEqual(saw.map(s => s.layouts), [{ names, on: 0 }, { names, on: 1 }, undefined, undefined, undefined, undefined, undefined]);
+    assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"layout":0}\n' + [3, 4, 5, 6, 7].map(n => `{"drawn":${n}}\n`).join(""));
   });
 
   test("the way to another person is told whole, or the line is left out", async () => {
@@ -94,6 +106,29 @@ if (process.argv[2] === "program") {
     assert.deepEqual(saw.map(({ number, between }) => ({ number, between })), [
       { number: 2, between: { hasField: false, hasOthers: true, isChanging: false } },
       { number: 3, between: { hasField: true, hasOthers: true, isChanging: false, why: "silent" } },
+    ]);
+    assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
+  });
+
+  test("a question for an administrator is told whole, or the line is left out (T2380)", async () => {
+    const question = {
+      number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Ho\u202eme", people: [{ name: "Marie", user: "marie", own: false }], more: 2,
+      by: [{ name: "Tom", user: "tom", own: false }, { name: " TOM", user: "tom2", own: false }], moreBy: 1, chosen: 1, typed: 3, caps: true, check: "cannot", until: null, why: "memory",
+    };
+    const open = { ...STATE, stage: "open" };
+    const wrong = [
+      { number: 8 }, { screen: null }, { what: "else" }, { thing: 7 }, { people: null }, { people: [{ name: "Marie" }] }, { more: -1 }, { by: [] }, { by: [7, 7] }, { moreBy: "1" },
+      { chosen: 2 }, { chosen: -1 }, { typed: 14 }, { caps: undefined }, { check: "right" }, { until: "soon" }, { why: 7 },
+    ];
+    const bad = [line({ ...open, question: null }), ...wrong.map(w => line({ ...open, question: { ...question, ...w } }))];
+    const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...open, n: 2, question }), line({ ...open, n: 3 })]);
+    assert.deepEqual(saw.map(s => [s.number, s.question]), [
+      [2, {
+        number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Home", people: [{ user: "marie", name: "Marie", isNameShared: false }], morePeople: 2,
+        administrators: [{ user: "tom", name: "Tom", isNameShared: true }, { user: "tom2", name: "TOM", isNameShared: true }], moreAdministrators: 1, chosen: 1,
+        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory",
+      }],
+      [3, undefined],
     ]);
     assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
   });
@@ -113,7 +148,7 @@ if (process.argv[2] === "program") {
   test("a line that is not understood is left out, and is not answered", async () => {
     const bad = [
       "rubbish\n", "7\n", "null\n", line({ key: "down" }), line({ ...STATE, stage: "ajar" }), line({ ...STATE, check: "maybe" }), line({ ...STATE, screens: [] }),
-      line({ ...STATE, typed: "4" }), line({ ...STATE, layout: undefined }), line({ ...STATE, typed: -1 }), line({ ...STATE, rests: undefined }), line({ ...STATE, until: "soon" }),
+      line({ ...STATE, typed: "4" }), line({ ...STATE, layout: undefined }), line({ ...STATE, typed: -1 }), line({ ...STATE, rests: undefined }), line({ ...STATE, moves: undefined }), line({ ...STATE, until: "soon" }),
       line({ ...STATE, typed: 14 }), line({ ...STATE, screens: ["eDP-1", "eDP-1"] }),
     ];
     const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...STATE, n: 9 })]);

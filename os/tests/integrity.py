@@ -35,6 +35,7 @@ The tests and what they share are in integrity_*.py beside this file, which keep
     signed UKI.
 """
 import argparse
+import functools
 import os
 import shutil
 import sys
@@ -98,6 +99,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G42"] = t_desktop_watch  # a desktop that hangs is ended by its unit's watch and starts again locked (task T2442)
+TESTS["G44"] = t_sign_in_look  # the sign-in screen's look over its plain cover (task T2398)
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G29"] = t_external_disks  # external disks through the service rouge-disks (task T2034)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
@@ -106,9 +108,11 @@ TESTS["G30"] = t_first_account  # the setup's own operation against the account 
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)
 TESTS["G35"] = t_person_net  # the network of a person's apps and containers (task T2143)
+TESTS["G41"] = t_home_devices  # what an app finds on the home network (task T2333)
 TESTS["G33"] = t_start_places  # the places a sign-in starts things from (task T2150)
 TESTS["G38"] = t_first_question  # the question at an app's first start, on the desktop (task T1733)
 TESTS["G37"] = t_typing  # what the image holds of fcitx5, and Korean typed with it (task T2308)
+TESTS["G43"] = t_system_menu  # the system menu, by the keys and by the pointer (task T2200)
 TESTS["IW1"] = t_idle_wakes  # services that look for a missing folder every 4 s (task T2279)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) G22 (our services' locks, T1692) and G34 (the image's own apps, T515)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
@@ -143,6 +147,12 @@ TESTS["NW24"] = t_network_helper  # the Wi-Fi helper under its own user (task T2
 TESTS["NW26"] = t_network_rules  # whose the saved networks and the switch are, and the address a network sees (task T2344)
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account
+TESTS["NC1"] = t_cable  # a cable under systemd-networkd, which the image does not start yet (task T2345); records NC1, NC5 to NC10
+TESTS["NC2"] = t_cable_slow  # the same with a switch and an address server that are slow
+TESTS["NC4"] = t_cable_odd  # the same with odd and damaged answers, and networkd killed under load; records NC4, NC10b and NC11
+TESTS["NC12"] = t_cable_away  # the service's half on a cable whose router is away for 3 minutes, beside a second computer
+for _t in ("C1A", "C1B", "C1C", "C1D"):  # five each of the 20 late ports of C1, by name only (task T2345)
+    TESTS[_t] = functools.partial(t_cable_late, _t)
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
 
 

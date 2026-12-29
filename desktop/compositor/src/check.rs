@@ -16,7 +16,8 @@
 //! - **The sign-in screen** has nothing of this: what the lock asks here goes on to
 //!   greet.rs there.
 //! - **The service's words of a change between two people** come on this connection too,
-//!   at any moment, and are between.rs's.
+//!   at any moment, and are between.rs's. So do those of a question for an administrator
+//!   (administrator.rs), whose answers have its number: no such answer opens the lock.
 //!
 //! The log has what was answered, and never what was asked.
 
@@ -24,9 +25,11 @@ use std::{fmt::Display, path::PathBuf, time::Duration};
 
 use crate::{
     accounts_line::{AccountsLine, Holder},
+    administrator,
     between::{Step, Word},
     greet::Greet,
     lock::{Event, Sign, since_boot},
+    password::For,
     state::Comp,
 };
 
@@ -38,7 +41,9 @@ pub const SOCKET: &str = "/run/rouge/accounts-check";
 /// (30 s), and 5 s to spare. A sign-in has it until its first step, which comes after
 /// 5 s for the try before it, and then a limit for each (greet.rs, `Step::limit`).
 pub const LIMIT: Duration = Duration::from_secs(45);
-pub const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: 256, said: Comp::check_said, lost: Comp::check_lost };
+/// The longest line of the service's, without its end: a question's, with all its names.
+pub const LONGEST: usize = 8 * 1024 - 1;
+pub const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: LONGEST, said: Comp::check_said, lost: Comp::check_lost };
 
 pub const ELSE: &str = "the service said something else";
 
@@ -47,8 +52,19 @@ pub const ELSE: &str = "the service said something else";
 #[serde(untagged)]
 pub enum Said {
     Word(Word),
+    Question(administrator::Word),
     Step(Step),
-    Answer(Answer),
+    Answer(Answered),
+}
+
+/// An answer, and the number of the question that the password was for: none for the lock's check
+/// and for a change.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+pub struct Answered {
+    #[serde(default)]
+    pub question: Option<u64>,
+    #[serde(flatten)]
+    pub answer: Answer,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -91,9 +107,14 @@ impl Checks {
         self.line.is_ready()
     }
 
-    /// Whether a check runs, or a sign-in.
+    /// Whether a check runs, or a sign-in. (Not a password for a question.)
     pub fn runs(&self) -> bool {
-        self.line.runs() || self.greet.runs()
+        self.line.runs() == Some(For::Lock) || self.greet.runs()
+    }
+
+    /// Whether any request with a password runs, a question's too.
+    pub fn is_busy(&self) -> bool {
+        self.line.runs().is_some() || self.greet.runs()
     }
 
     pub fn limit(&self, of: Duration) -> Duration {
@@ -125,8 +146,10 @@ impl Comp {
     fn check_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
         let answer = match serde_json::from_slice(line).map_err(|_| ELSE)? {
             Said::Word(word) => return self.between_word(word),
+            Said::Question(word) => return self.asking_word(word),
             Said::Step(step) => return self.between_step(step),
-            Said::Answer(answer) => answer,
+            Said::Answer(Answered { question: None, answer }) => answer,
+            Said::Answer(Answered { question: Some(question), answer }) => return self.asking_answered(question, answer),
         };
         if let Answer::Ready { people, others } = answer {
             self.check.line.answers()?;
@@ -141,7 +164,7 @@ impl Comp {
         if self.between.changes() || matches!(answer, Answer::Done { .. } | Answer::Back { .. }) {
             return self.between_answered(answer);
         }
-        let (took, is_in_time) = self.accounts_answered(HOLDER)?;
+        let (took, is_in_time) = self.accounts_answered(HOLDER, None)?;
         tracing::info!("the password check: {answer:?} after {:.1} s", took.as_secs_f64());
         self.lock.until = match answer {
             Answer::Wrong { seconds } | Answer::Early { seconds } => until(seconds),
@@ -173,7 +196,7 @@ impl Comp {
             state.check_ends("there was no answer in time");
             state.lock_says(Sign::Cannot);
         };
-        let is_asked = if self.lock.is_greeter { self.greet_ask() } else { self.accounts_ask(HOLDER, "{\"op\":\"check\"".into(), self.check.limit(LIMIT), late) };
+        let is_asked = if self.lock.is_greeter { self.greet_ask() } else { self.accounts_ask(HOLDER, For::Lock, "{\"op\":\"check\"".into(), self.check.limit(LIMIT), late) };
         if !is_asked {
             self.lock_says(Sign::Cannot);
         }
@@ -186,9 +209,13 @@ impl Comp {
         if self.lock.is_greeter {
             return self.greet_ends(why);
         }
-        if !self.accounts_over(HOLDER) {
-            return;
+        if self.accounts_over(HOLDER).is_some() {
+            self.check_closes(why);
         }
+    }
+
+    /// The connection ends, and with it whatever it would still say. The next is opened.
+    pub fn check_closes(&mut self, why: &str) {
         tracing::info!("the password check is given up: {why}");
         self.check.line.close();
         self.between_line_ends();
@@ -201,7 +228,7 @@ impl Comp {
         if self.accounts_lost(HOLDER) {
             tracing::warn!("the password cannot be checked now, and the screen is not locked by hand meanwhile: {why}");
         }
-        let was_asked = self.accounts_over(HOLDER);
+        let was_asked = self.accounts_over(HOLDER) == Some(For::Lock);
         self.between_line_ends();
         self.feed_can_lock();
         // The person sees what came of the try, also once there is another connection.
@@ -233,6 +260,21 @@ mod tests {
         assert_eq!(read("{\"answer\":\"unavailable\",\"reason\":\"memory\"}\n").unwrap(), Answer::Unavailable { reason: "memory".into() });
         for other in ["", "right", "\"right\"", "{}", "{\"answer\":\"Right\"}", "{\"answer\":\"yes\"}", "{\"answer\":\"wrong\"}", "{\"answer\":true}"] {
             assert!(read(other).is_err(), "{other}");
+        }
+    }
+
+    #[test]
+    fn an_answer_to_a_question_is_no_check() {
+        let question = |line: &str| match serde_json::from_str(line) {
+            Ok(Said::Answer(Answered { question, answer: Answer::Right })) => Some(question),
+            Ok(other) => panic!("{line}: {other:?}"),
+            Err(_) => None,
+        };
+        assert_eq!(question(r#"{"answer":"right"}"#), Some(None));
+        assert_eq!(question(r#"{"answer":"right","question":18446744073709551615}"#), Some(Some(u64::MAX)));
+        // Nor is one whose number cannot be read.
+        for other in [r#"{"answer":"right","question":"7"}"#, r#"{"answer":"right","question":-7}"#, r#"{"question":7.5,"answer":"right"}"#, r#"{"answer":"right","question":{}}"#] {
+            assert_eq!(question(other), None, "{other}");
         }
     }
 }

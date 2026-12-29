@@ -6,6 +6,7 @@
 # crosses folders): `os/tools/product-absent image`, in the lint job (T1915),
 # which also looks for test options in units, environment files and scripts.
 rouge/nodejs.bst      # Node (T231): whether the product carries it is the desktop's question
+test/sound-card.bst   # a made-up sound card for G24 (T2477): TEST image only, for good
 rouge/typing.bst      # fcitx5 and its typing methods (T2308): TEST/dev image only, with the compositor that starts them
 # Taking it out of this list adds about 52 MB to /usr and 38,000,000 bytes packed to every product image
 # (Korean and pinyin): the same change raises the four pairs of lines in files/image-size-limits.
@@ -32,7 +33,7 @@ services/disks/disks.bst  # external disks (T2034): TEST/dev image only until bo
 rouge/disks-rights.bst  # what the base gives rouge-disks and takes from everybody else (T2034): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
-kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework
+kit/system.bst        # the framework's helper for system values, kit-system (T571), and the reader of the apps' menus (T2454): TEST/dev image only, with the framework
 services/now-playing/now-playing.bst  # the socket and unit of the song's picture (T882): TEST/dev image only, with the framework
 services/x11/x11.bst  # the units of an app's own X server (T919): TEST/dev image only until both outside readings
 rouge/picture-helper.bst  # the picture helper (T675): TEST/dev image only for now, with the framework and Files, which use it

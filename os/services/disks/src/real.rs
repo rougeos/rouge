@@ -3,6 +3,7 @@
 //! and the files (file.rs), as the rules ask for them.
 
 use std::fs::File;
+use std::os::unix::fs::FileExt;
 use std::rc::Rc;
 
 use rouge_peer::log;
@@ -10,6 +11,7 @@ use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
+use crate::asleep::{self, Sleep};
 use crate::base::{Base, Disk, Fault, NotOut, People, Still, Volume};
 use crate::bus::{self, Bus};
 use crate::device::{self, Device};
@@ -68,6 +70,14 @@ impl Base for Real {
 
     fn seq(&self, device: &str) -> Option<u64> {
         self.device.seq(device)
+    }
+
+    async fn sleep(&self, disk: &Disk) -> Sleep {
+        // (One that is open for writing was found awake.)
+        let is_to_look = |v: &&Volume| v.is_ntfs() && v.mount.as_ref().is_none_or(|m| m.is_read_only);
+        let of: Vec<String> = disk.volumes.iter().filter(is_to_look).filter_map(|v| Some(v.path.rsplit('/').next()?.to_owned())).collect();
+        let look = |device: &String| device::reader(device).map_or(Sleep::NotKnown, |file| asleep::look(&|at, into| file.read_exact_at(into, at)));
+        spawn_blocking(move || of.iter().map(look).max()).await.ok().flatten().unwrap_or(Sleep::NotKnown)
     }
 
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault> {

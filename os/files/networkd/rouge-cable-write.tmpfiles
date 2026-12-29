@@ -1,0 +1,14 @@
+# The eight folders of networkd's that rouge-cable-write alone writes in, and
+# the folder where it keeps when it last acted. networkd only reads the eight.
+# The folder of its socket is root's.
+d /run/rouge-cable-write 0755 root root -
+d /run/rouge-cable-write/times 0755 rouge-cable-write rouge-cable-write -
+d /run/systemd/network 0755 root root -
+d /run/systemd/network/50-rouge-cable-1.network.d 0755 rouge-cable-write rouge-cable-write -
+d /run/systemd/network/50-rouge-cable-2.network.d 0755 rouge-cable-write rouge-cable-write -
+d /run/systemd/network/50-rouge-cable-3.network.d 0755 rouge-cable-write rouge-cable-write -
+d /run/systemd/network/50-rouge-cable-4.network.d 0755 rouge-cable-write rouge-cable-write -
+d /run/systemd/network/50-rouge-cable-5.network.d 0755 rouge-cable-write rouge-cable-write -
+d /run/systemd/network/50-rouge-cable-6.network.d 0755 rouge-cable-write rouge-cable-write -
+d /run/systemd/network/50-rouge-cable-7.network.d 0755 rouge-cable-write rouge-cable-write -
+d /run/systemd/network/50-rouge-cable-8.network.d 0755 rouge-cable-write rouge-cable-write -

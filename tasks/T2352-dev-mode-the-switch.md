@@ -1,11 +1,11 @@
 ---
 id: T2352
 title: Dev mode: the switch
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:04Z
+updated: 2026-12-29T05:19Z
 parent: T826
 ---
 
@@ -17,7 +17,7 @@ It is the first piece of the dev environments (T826, D432, D457).
 
 ## Done when
 
-- [ ] The mark belongs to the system and is written by the account service; no program of the person can set it
+- [x] The mark belongs to the system and is written by the account service; no program of the person can set it
 - [x] The words of the call are with Apps and Kit before it is built
 - [x] An account that stops being an administrator loses it
 
@@ -54,3 +54,6 @@ It is the first piece of the dev environments (T826, D432, D457).
 - 2026-12-28T23:43Z The three red checks were the tests' own, and the service does what its interface says: from the moment a change of the right is written down it refuses that person.
   - Repaired (a5f20d52f3), and the account rows (AC) run by hand on the same image.
 - 2026-12-29T00:04Z Dev mode's rows are green on an image (run 52410689808), the part after a restart of the computer too. It goes in with the twenty-third.
+- 2026-12-29T01:42Z checked: The mark belongs to the system and is written by the account service; no program of the person can set it
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589: every row passed. main's own full run is 52455504048.
+- 2026-12-29T05:19Z done

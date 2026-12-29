@@ -1,11 +1,11 @@
 ---
 id: T1683
 title: LibreOffice Writer: its Paste button on a window behind pastes nothing
-status: in-progress
+status: done
 owner: t614-notch-title
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T00:19Z
+updated: 2026-12-29T03:19Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ The trial's script is kept by t448-resize-corners.
 
 - [x] Known why its Paste button on a window behind pastes nothing, from its own log and the compositor's
 - [x] If the order in which the desktop hands over the clipboard is the reason, a trial shows Writer pasting with the other order, and the rule of T781 (D247) still holds in that order
-- [ ] Repaired on main with a check, or written down with its reason
+- [x] Repaired on main with a check, or written down with its reason
 
 ## Log
 
@@ -87,3 +87,11 @@ The trial's script is kept by t448-resize-corners.
   - x86_64 is green on it too (gh-52413863801): 649 unit tests, clippy and the steps `first_click_paste`, `first_click`, `pasted` and `toolkits`.
   - Not tried: LibreOffice as a Flatpak, a real mouse or touchpad on the test PC, the real apps on x86_64. Not in a check: a session that is paused on a real card sends the release first.
 - 2026-12-29T00:19Z In the 68th joint tree. The exception in the order is written into D213's record.
+- 2026-12-29T01:59Z blocked: Its last item is in the desktop's 68th build and is ticked when that is on main.
+- 2026-12-29T03:19Z checked: Repaired on main with a check, or written down with its reason
+- 2026-12-29T03:19Z done
+
+## Result
+
+Paste works in LibreOffice's window from behind, with a check.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

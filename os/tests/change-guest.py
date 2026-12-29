@@ -256,6 +256,10 @@ def change():
         number = who.hears(n, step="changing").get("heard", {}).get("change")
         return n, m, t, number
 
+    def given_up():
+        """How many changes the service has given up. It says so when one is over."""
+        return out("journalctl -b -u rouge-accounts -o cat --no-pager").count("a change was given up")
+
     def said(who, n, other, m):
         return f"{who.name}: {words(who.log()[n:])} | {other.name}: {words(other.log()[m:])} | {where()}"
 
@@ -307,6 +311,7 @@ def change():
           and any(x["front"] for x in a.log()[m:]), said(b, n, a, m))
 
     # The same, and the one who asked crashes meanwhile: their session is a new one.
+    ended = given_up()
     n, m, _, number = asks(b, a)
     came, was = number and wait(lambda: front() == a.tty(), 10), p.session(p.B).get("Id")
     sh(f"systemctl kill -s KILL {p.unit(p.B)}")
@@ -314,6 +319,11 @@ def change():
     check("change: the one who asked crashes while the other shows nothing: they are in front again, with a new session",
           came and back and p.greeter_starts() == before, f"{was} then {p.session(p.B).get('Id')}, {said(b, n, a, m)}")
     need("change: that session knows the words again", wait(lambda: p.running(p.B) and connected(b), 30), words(b.log()))
+    # Their new session can be in front before that change is over: the service watches for 2 s more whether the switch
+    # still comes, and answers `busy` meanwhile.
+    t = clock()
+    need("change: and that change is over within 10 s", wait(lambda: given_up() > ended, 10), f"{ended} then {given_up()}")
+    fact("change: it was over so long after that session knew the words", f"{clock() - t:.1f} s")
 
     # The other's session ends once it is in front: killed, then stopped.
     for how, cmd in (("is killed", "systemctl kill -s KILL"), ("ends for good", "systemctl stop")):

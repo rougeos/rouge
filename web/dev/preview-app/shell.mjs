@@ -14,6 +14,7 @@ const threadCountBadge = document.getElementById("thread-count");
 const previewStage = document.getElementById("preview-stage");
 const serverBanner = document.getElementById("server-banner");
 const webview = document.getElementById("preview-webview");
+const linkTarget = document.getElementById("link-target");
 const threadPane = document.getElementById("thread-pane");
 const threadIteration = document.getElementById("thread-iteration");
 const threadList = document.getElementById("thread-list");
@@ -330,7 +331,23 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
+// Electron resolves relative links in the guest, including links inside frames.
+function clearLinkTarget() {
+  linkTarget.textContent = "";
+}
+
+webview.addEventListener("update-target-url", (event) => {
+  linkTarget.textContent = event.url || "";
+});
+webview.addEventListener("mouseleave", clearLinkTarget);
+webview.addEventListener("render-process-gone", clearLinkTarget);
+window.addEventListener("blur", clearLinkTarget);
+
 // Webview lifecycle
+webview.addEventListener("did-start-navigation", (event) => {
+  if (event.isMainFrame) clearLinkTarget();
+});
+
 webview.addEventListener("dom-ready", () => {
   webviewReady = true;
   showBanner("");

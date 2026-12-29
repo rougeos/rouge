@@ -1,11 +1,11 @@
 ---
 id: T2436
 title: Updates: a version marked with d in the start list does not keep later updates from starting
-status: in-progress
+status: done
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-28T22:51Z
+updated: 2026-12-29T05:19Z
 ---
 
 ## Goal
@@ -47,3 +47,6 @@ It holds on every computer, with another system beside ours or without.
   - In this run too a line of the kernel stood in the middle of one of the six sentences. Counted without the kernel's lines there are six, so the repair of the test was needed here.
   - Its neighbours: G4 and G5 (three failed starts, then the version before runs, and what failed is noted and removed), G6 (no sign-in screen: said after 128 s, restarted and counted), G7 (off after 300 s, no restart). No start, restart or shut-down was slow.
   - Not shown on an image: a second disk with the same ids attached. That is in the updater's self-test and was tried on made-up disks.
+- 2026-12-29T00:18Z blocked: In the twenty-third joint branch, whose first full run is under way.
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589: every row passed. main's own full run is 52455504048.
+- 2026-12-29T05:19Z done

@@ -2,10 +2,10 @@
 id: T2477
 title: Sound: outputs have names that people know, and the one with something connected is chosen
 status: in-progress
-owner: t2299-microphone
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T05:19Z
 parent: T498
 ---
 
@@ -44,3 +44,9 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
 - 2026-12-28T22:47Z The names are a commit of their own, not pushed. Inside the session manager, with the build machine's sound card, the output reads Built-in Audio with the change and Built-in Audio Stereo without it. The test machine gets a card with a line out for that row of G24. The element builds; not run in an image yet.
 - 2026-12-28T22:48Z Known: an input whose socket is of no known kind reads Built-in Audio, not Microphone. It is true of it, and left so.
 - 2026-12-29T00:02Z The first run of the choice in an image is red in G24: the check compared the answer with pactl's error line joined to it. The reading is being repaired.
+- 2026-12-29T00:28Z On an image (run 52414390223): alone the digital output is taken, a connected screen comes before it, also after it was unplugged and plugged in again, and the person's own choice wins.
+  - The names that people know are in the twenty-third joint branch; its full run is their first image.
+- 2026-12-29T01:58Z In the twenty-third joint branch's second full run (52427324947); its rows were green in the first one.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.

@@ -111,7 +111,7 @@ impl File {
                 state,
                 opening: open.map(|o| o.number),
                 folder: open.map(|o| o.folder.clone()),
-                read_only: open.and_then(|o| o.read_only(v)),
+                read_only: open.and_then(|o| o.read_only(v, d.is_hibernated)),
                 rest: match state {
                     VolumeState::Open => open.filter(|o| o.is_resting_soon()).map(|_| Rest::Soon),
                     VolumeState::Closed => d.rested.get(&v.place).filter(|r| r.person == me.name).map(|_| Rest::Closed),

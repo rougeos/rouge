@@ -15,6 +15,9 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 /// How long all the sources together may take to say what they have.
 const ALL_SOURCES: Duration = Duration::from_secs(100);
+/// How long one source is waited for, when a runtime is looked for, before the
+/// next is asked beside it.
+const PATIENCE: Duration = Duration::from_secs(5);
 /// The installation that comes with the system (T515), the only one read beside
 /// the account's. Flatpak's own list of them is not asked (T1142): a setting
 /// can change it, and /var/lib/flatpak is always in it, where we install
@@ -567,9 +570,14 @@ impl Apps {
 
     /// Looks for a runtime in the sources other than the app's own: the one
     /// where `has_it` finds it. One that gives apps only is not asked. `on_ask`
-    /// hears of each before it is asked. One that fails has nothing to do with
-    /// the app as long as another has the runtime; when none has, its failure is
-    /// the answer.
+    /// hears of the one that is waited for. One that fails has nothing to do
+    /// with the app as long as another has the runtime; when none has, its
+    /// failure is the answer.
+    ///
+    /// They are asked in order, the next one when the last has answered or
+    /// after `PATIENCE`. One that is late still counts when it answers, and
+    /// the first that has the runtime is taken, so a slow one can lose to a
+    /// later one (T1987). The answer "none has it" waits for all.
     pub fn in_another(
         &self,
         installation: &Installation,
@@ -579,23 +587,49 @@ impl Apps {
         has_it: &mut HasIt,
     ) -> Result<Option<String>, Error> {
         // First those that had it when they were last asked: a silent source
-        // takes all the time there is, and need not be asked at all. They
-        // are asked again all the same. What comes with the runtime needs
-        // the source, and there the library takes one that fails for one
-        // that has nothing (flatpak_dir_get_remote_state_optional).
+        // need not be waited for at all. They are asked again all the same.
+        // What comes with the runtime needs the source, and there the library
+        // takes one that fails for one that has nothing
+        // (flatpak_dir_get_remote_state_optional).
         let had_it = |name: &str| installation.offered(name, false).is_ok_and(|all| all.iter().any(|o| o.piece == *runtime));
         let mut others = sources::of_image(&self.folders);
         others.retain(|o| o.name != own && !o.is_apps_only && self.source(&o.name).is_ok());
         others.sort_by_cached_key(|o| !had_it(&o.name));
-        let mut failure = None;
-        for other in others {
+        // A thread for each: nothing ends the library's wait for a source
+        // that says nothing, so it is left behind, and ends with the process.
+        let (say, heard) = mpsc::channel();
+        let (mut open, mut failure) = (Vec::new(), None);
+        for (at, other) in others.iter().enumerate() {
             on_ask(&other.name);
-            match installation.offered(&other.name, true).and_then(|all| has_it(&other.name, &all)) {
-                Ok(true) => return Ok(Some(other.name)),
-                Ok(false) => {}
-                Err(e) => {
-                    rouge_peer::log!("rouge-apps: {} could not be asked for {runtime}: {}", other.name, plain(&e));
-                    failure.get_or_insert(e);
+            let (say, name, account) = (say.clone(), other.name.clone(), self.account.clone());
+            std::thread::spawn(move || {
+                let result = Installation::at(&account).and_then(|i| i.offered(&name, true)).map(drop);
+                let _ = say.send((at, result));
+            });
+            open.push(at);
+            let is_last = at + 1 == others.len();
+            let end = Instant::now() + PATIENCE;
+            // The last one: all that are still open, however long.
+            while if is_last { !open.is_empty() } else { open.contains(&at) } {
+                let got = if is_last {
+                    if !open.contains(&at) {
+                        on_ask(&others[open[0]].name);
+                    }
+                    heard.recv().ok()
+                } else {
+                    heard.recv_timeout(end.saturating_duration_since(Instant::now())).ok()
+                };
+                let Some((who, said)) = got else { break };
+                open.retain(|o| *o != who);
+                let name = &others[who].name;
+                // Asked again on this handle, for what comes with it.
+                match said.and_then(|()| installation.offered(name, true)).and_then(|all| has_it(name, &all)) {
+                    Ok(true) => return Ok(Some(name.clone())),
+                    Ok(false) => {}
+                    Err(e) => {
+                        rouge_peer::log!("rouge-apps: {name} could not be asked for {runtime}: {}", plain(&e));
+                        failure.get_or_insert(e);
+                    }
                 }
             }
         }

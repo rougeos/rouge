@@ -50,6 +50,14 @@ long time, check `build/preview/<task>/preview.log` for the time to connect to
 Vite and the time to receive its first response. Both are measured from the
 start of the readiness check.
 
+Hover over a link in the page to see its destination in the lower-left corner.
+Long addresses end in an ellipsis. The label disappears when you leave the link.
+With the preview runtime already set up, run the offline link check from the repository root.
+
+```sh
+node web/dev/test-preview-links.cjs
+```
+
 ## Architecture & Conventions
 
 - **Brand config (`src/brand.ts`):** Centralizes the product name, repository URL, placeholder domain, worker name, and navigation link structure so renaming under Q79 is a single-file change.

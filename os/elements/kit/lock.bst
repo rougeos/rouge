@@ -15,8 +15,9 @@
 # What the session offers it: its display connection and its line from the
 # compositor, the session bus (the accessibility bus, light or dark, reduced
 # motion), files that it only reads (the person's name, whether there is a
-# network, the battery) and a Vulkan device (lavapipe is enough). The sign-in
-# screen's compositor starts without the shell's folders and keeps the cover.
+# network, the battery) and a Vulkan device (lavapipe is enough). At the
+# sign-in screen it is the only piece that runs, as that screen's user, and
+# draws the people and who is chosen (T2398).
 # License texts: none. Our app; the framework's npm packages and the icons its bundle holds have their texts from kit/launcher.bst, which it needs.
 kind: manual
 
@@ -24,7 +25,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: a9c965b0422a0284e0ef98885ebad8d110f6de03
+  ref: d3b0f05777c7bc0a0d18bb4c3854416834a9716c
 - kind: local
   path: files/kit-launcher
   directory: os-launcher

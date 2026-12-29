@@ -105,7 +105,7 @@ try:
     first = out.next()
     report(first == {"protocol": 1, "family": "sound"}, "first-line", json.dumps(first))
     v = output(out.next())
-    report(v == {"isPresent": True, "name": "Speakers", "volume": 1.0, "isMuted": False}, "value", json.dumps(v))
+    report(v == {"isPresent": True, "name": "Speakers", "kind": None, "number": None, "volume": 1.0, "isMuted": False}, "value", json.dumps(v))
 
     # A write: the tool is called with the output's id and the value, and the value shown is the
     # one read back from the monitor.
@@ -184,6 +184,26 @@ try:
     send(helper, {"watch": ["sound.devices"]})
     v = devices(out.next())
     report(v and [d["id"] for d in v["inputs"]] == [60], "watched-again", json.dumps(listed(v)))
+
+    # The base system's words for a socket (T2492): the kind and the number of each, for the output in
+    # use too, and none for what has a name of its own.
+    control("kinds")
+    v = devices(out.next())
+    said = v and {d["id"]: (d["name"], d["kind"], d["number"]) for d in v["outputs"] + v["inputs"] if 70 <= d["id"] < 90}
+    report(said == {
+        70: ("Headphones", "headphones", None), 71: ("Line Out", "line-out", None), 72: ("Speakers", "speakers", None),
+        73: ("Digital Output", "digital-output", None), 74: ("Digital Input", "digital-input", None),
+        75: ("Microphone", "microphone", None), 76: ("Headset Microphone", "headset-microphone", None),
+        77: ("Line In", "line-in", None), 78: ("Screen", "screen", None), 79: ("Built-in Audio", "built-in", None),
+        80: ("Headphones 2", "headphones", 2), 81: ("Speakers", None, None),
+        82: ("DELL U2720Q", None, None), 83: ("DELL U2720Q 2", None, 2),
+        84: ("Rear Panel", "a-kind-of-later", None), 85: ("Microphone 3", "microphone", 3),
+    }, "kinds-and-numbers", json.dumps(said))
+    control("default 80")
+    v = output(out.next())
+    report(v and (v["name"], v["kind"], v["number"]) == ("Headphones 2", "headphones", 2), "output-kind-and-number", json.dumps(v))
+    for n in range(70, 86):
+        control(f"gone {n}")
     send(helper, {"watch": []})
     # As the checks below have it: the speakers the default, no input.
     control("gone 60")
@@ -194,7 +214,7 @@ try:
     # Changed elsewhere: another output made the default; then the first one back, amplified.
     control("default-headphones")
     v = output(out.next())
-    report(v == {"isPresent": True, "name": "Headphones", "volume": 1.0, "isMuted": False}, "default-changed", json.dumps(v))
+    report(v == {"isPresent": True, "name": "Headphones", "kind": None, "number": None, "volume": 1.0, "isMuted": False}, "default-changed", json.dumps(v))
     control("default-back")
     v = output(out.next())
     report(v and v["name"] == "Speakers" and v["isMuted"] is True, "default-back", json.dumps(v))

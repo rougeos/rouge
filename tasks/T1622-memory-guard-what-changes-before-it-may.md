@@ -2,11 +2,10 @@
 id: T1622
 title: Memory guard: what changes before it may pause apps
 status: in-progress
-owner: t1308-guard
+owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-28T22:20Z
-blocked: On main with the fifteenth joint branch, pausing switched off. Before it is switched on: the desktop's dialog, and both outside readers once more.
+updated: 2026-12-29T04:44Z
 parent: T1308
 ---
 
@@ -46,3 +45,15 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-28T01:45Z blocked: On main with the fifteenth joint branch, pausing switched off. Before it is switched on: the desktop's dialog, and both outside readers once more.
 - 2026-12-28T22:20Z To do before pausing is switched on, asked for by the desktop (T1485):
   - the guard reads an app's id also from the unit of its X server (rouge-x11@ID-N.service), so that the question has one line for the app and End ends both.
+- 2026-12-29T03:10Z unblocked
+- 2026-12-29T03:10Z The desktop's question for memory is on main with its sixty-eighth version. The last piece begins: the app's X server counts as the app, and the switch. It lands after the twenty-fourth joint branch, once both outside readers have read it.
+- 2026-12-29T03:11Z started
+- 2026-12-29T03:11Z Preparing the switch on base/guard-switch: the desktop's X server units first, then pausing as shipped.
+- 2026-12-29T03:26Z X server units count as their app (tests, red without). Pausing is installed by its own element, only beside the desktop (TEST/dev images); MG1 and M1 updated. Source checks pass; no image run yet.
+- 2026-12-29T04:18Z base/guard-switch is ready to read (3 commits, local). It must not land before the image's compositor and desktop pins carry the memory question: the pins on main do not yet.
+- 2026-12-29T04:18Z Correction to the pins: the twenty-fourth joint branch's compositor and desktop pins have the memory question, main's do not yet. The switch lands after it, never before.
+- 2026-12-29T04:22Z Read by the coordinator: base/guard-switch 288153f787 (three commits). Pausing goes only into images that have the desktop, for now TEST and dev.
+  - It lands after the twenty-fourth, whose desktop has the question. Both outside readers have the text now. Its first image run comes after their points.
+- 2026-12-29T04:29Z The first outside reading is in. The coordinator's decision from it: a person's apps are paused only while that person has a desktop that is connected and can ask. With nobody to ask, the guard only watches.
+  - That also settles what was open for an image for people: somebody signed in without a desktop. Review points are being sorted; the second reading is still running.
+- 2026-12-29T04:44Z assigned: t1622-guard

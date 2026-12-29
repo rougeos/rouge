@@ -5,7 +5,7 @@ status: in-progress
 owner: t1503-homed-out
 area: os
 created: 2026-12-24
-updated: 2026-12-28T06:46Z
+updated: 2026-12-29T03:30Z
 blocked: On main with the sixteenth joint branch. Left: main's first run must restore our elements under the new cache names.
 parent: T1389
 ---
@@ -54,3 +54,4 @@ When: after T1305 and T803 have landed, which work in the same crate.
   - Why: the name for freedesktop-sdk's parts comes from project.conf, and this removal changed that file. So six branches found no entry under the new name and each saved 6 GB that main's older entry already held. The cache's limit is 50 GB, and what was used longest ago went first.
   - Done: the merged branch's 11.8 GB deleted. A branch now saves such a copy only when the one it restored lacks some of the parts (on the seventeenth joint branch, twelve cases tried).
   - Main's run builds the aarch64 side again and saves it. This item is ticked when the run after it restores both sides.
+- 2026-12-29T03:30Z Repaired on base/os-plan-short (a78628784a, T2527), not yet on main: os/README.md no longer names the removed option and folder. Until it lands, the ticked item about 'homed' is not quite true.

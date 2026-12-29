@@ -4,6 +4,7 @@ import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { panelLeft, share, plus } from "@rouge-kit/icons";
+import { Column } from "./column.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { ToolbarGroup } from "./toolbarGroup.tsx";
@@ -28,6 +29,12 @@ interface SampleToolbarProps {
 interface AfterProps {
   readonly title: string;
   readonly hasToolbar?: boolean;
+}
+
+interface OtherAppProps {
+  readonly title: string;
+  /** What the app itself is drawn in, whatever the desktop's appearance. */
+  readonly isDark: boolean;
 }
 
 interface ShadowCaseProps {
@@ -124,6 +131,47 @@ const Stack = tiwi.view`
   flex-col
   gap-6
   p-6
+`;
+
+// An app of another maker under the desktop's bar: its menus on a ground of its own, in the colors
+// that such apps really have at their top edge.
+const OtherMenus = tiwi.view`
+  h-6
+  px-3
+  flex
+  flex-row
+  items-center
+  gap-4
+
+  ${{
+    dark: "bg-[#2a2e32]",
+    light: "bg-[#efefef]",
+  }}
+`;
+
+const OtherGround = tiwi.view`
+  flex-1
+
+  ${{
+    dark: "bg-[#141618]",
+    light: "bg-white",
+  }}
+`;
+
+const Desktops = tiwi.view`
+  flex
+  flex-row
+  gap-6
+  p-6
+`;
+
+const DesktopPlate = tiwi.view`
+  flex
+  flex-col
+  gap-10
+  p-10
+  overflow-hidden
+  bg-surface-3
 `;
 
 const Corner = tiwi.view`
@@ -262,6 +310,20 @@ const SampleToolbar: FC<SampleToolbarProps> = props => {
 };
 
 
+const OtherApp: FC<OtherAppProps> = props => {
+  const { title, isDark } = props;
+  return (
+    <WindowFrame title={title} layout="unified" titleBarSize="short" width={360} height={150}>
+      <OtherMenus $dark={isDark} $light={!isDark}>
+        <Text>File</Text>
+        <Text>Edit</Text>
+        <Text>View</Text>
+      </OtherMenus>
+      <OtherGround $dark={isDark} $light={!isDark} />
+    </WindowFrame>
+  );
+};
+
 const After: FC<AfterProps> = props => {
   const { hasToolbar, title } = props;
   return (
@@ -364,6 +426,19 @@ export const TitleBars = entry("Window title bars", () => (
     <WindowFrame title="A window of another app" layout="unified" titleBarSize="short" width={420} height={110} />
     <WindowFrame title="A window of another app" layout="unified" titleBarSize="short" isActive={false} width={420} height={110} />
   </Stack>
+), { group: "Components/Window frame", size: "content", background: "sunken" });
+
+// The desktop's bar follows the app under it, not the person's setting (T1534): an app that stays
+// light in dark keeps the light bar, and a dark one has the dark bar in light too.
+export const TitleBarsOverApps = entry("Window title bars over apps, light and dark", () => (
+  <Desktops>
+    {(["light", "dark"] as const).map(desktop => (
+      <DesktopPlate key={desktop} appearance={desktop}>
+        <Column appearance="light"><OtherApp title="A light app" isDark={false} /></Column>
+        <Column appearance="dark"><OtherApp title="A dark app" isDark /></Column>
+      </DesktopPlate>
+    ))}
+  </Desktops>
 ), { group: "Components/Window frame", size: "content", background: "sunken" });
 
 export const Corners = entry("Window corners", () => (

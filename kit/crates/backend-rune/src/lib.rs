@@ -61,6 +61,8 @@ mod min_size;
 mod motion;
 mod motion_reduced;
 mod multiline;
+#[cfg(target_os = "linux")]
+mod opaque;
 mod overlay;
 mod own_svg;
 mod paint;
@@ -469,6 +471,7 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
         scroll_record::encoded(f);
         drags::frame_encoded(f);
         present::frame_ended(f);
+        closing::frame_drawn();
         if records_first_rows {
             first_rows::encoded(slot, f);
         }
@@ -912,8 +915,8 @@ impl Backend for RuneBackend {
                 });
                 json!(true)
             }
-            Request::ActivationToken { req } => {
-                launches::give_token(req);
+            Request::ActivationToken { req, can_open_nothing } => {
+                launches::give_token(req, can_open_nothing);
                 json!(true)
             }
             Request::HeldWindows { req } => {

@@ -131,6 +131,8 @@ CHECKS = [
     # The screen of a computer that cannot start; the lint job asks it again
     # beside the images.
     check("self-test of the cannot-start screen (test_rouge_screen.py)", PY + ["os/tests/test_rouge_screen.py"]),
+    # What rouge-cable-write writes for a card, and what it refuses (T2345).
+    check("self-test of rouge-cable-write (test_cable_write.py)", PY + ["os/tests/test_cable_write.py"]),
     # GitHub refuses a workflow with a step's script over 21,000 characters.
     check("no step of base.yml is too long for GitHub",
           PY + ["os/tools/workflow-step-length", ".github/workflows/base.yml"]),
