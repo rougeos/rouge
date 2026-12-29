@@ -180,7 +180,7 @@ mod tests {
     /// they have on the darkest button.
     #[test]
     fn every_word_can_be_read_on_its_ground() {
-        let steps = [0, 51, 102, 153, 204, 255];
+        let steps: &[u8] = &[0, 51, 102, 153, 204, 255];
         let grid = steps.iter().flat_map(|&r| steps.iter().flat_map(move |&g| steps.iter().map(move |&b| [r, g, b])));
         let mut low = Vec::new();
         for accent in grid.chain([ACCENT, [0x77, 0x77, 0x77]]) {
