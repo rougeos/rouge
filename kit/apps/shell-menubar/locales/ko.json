@@ -1120,6 +1120,14 @@
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"
+    },
+    "Yl0ACEo0": {
+      "source": "{$time} of {$total}",
+      "where": [
+        "src/nowPlayingPosition.tsx:199"
+      ],
+      "state": "draft",
+      "translation": "{$total} 중 {$time}"
     }
   }
 }

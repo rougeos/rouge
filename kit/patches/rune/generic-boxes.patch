@@ -5,6 +5,21 @@ index 00000000..d6cda59a
 +++ b/changelog/unreleased/2026-12-29-generic-boxes.md
 @@ -0,0 +1 @@
 +- **Accessibility:** an element with no role, name, description or help that the keyboard does not reach is a generic container, which screen readers skip, no longer a group they read as a panel. It stays in the tree's dump.
+diff --git a/crates/rune-el/src/a11y/roles.rs b/crates/rune-el/src/a11y/roles.rs
+index ca6a4347..19d49ca3 100644
+--- a/crates/rune-el/src/a11y/roles.rs
++++ b/crates/rune-el/src/a11y/roles.rs
+@@ -399,7 +399,9 @@ const fn ak_meta(role: Role) -> AkRoleMeta {
+         | Role::RadioButton
+         | Role::Tab
+         | Role::TreeItem => true,
+-        Role::Row => ordered_set(container),
++        // A box that only arranges holds rows as a group does. The size of the set is not said on it,
++        // which readers skip: each row carries its own.
++        Role::Row => ordered_set(container) || container == Role::GenericContainer,
+         _ => false,
+     }
+ }
 diff --git a/crates/rune-runtime-a11y/src/a11y/node.rs b/crates/rune-runtime-a11y/src/a11y/node.rs
 index 5f81a96d..6840d9e2 100644
 --- a/crates/rune-runtime-a11y/src/a11y/node.rs
@@ -44,7 +59,7 @@ index 5f81a96d..6840d9e2 100644
  }
  
 diff --git a/crates/rune-runtime-a11y/src/a11y/tree/walk/build.rs b/crates/rune-runtime-a11y/src/a11y/tree/walk/build.rs
-index b456899e..07e7a394 100644
+index b456899e..f4b10f99 100644
 --- a/crates/rune-runtime-a11y/src/a11y/tree/walk/build.rs
 +++ b/crates/rune-runtime-a11y/src/a11y/tree/walk/build.rs
 @@ -434,7 +434,7 @@ fn virtual_row(
@@ -56,6 +71,15 @@ index b456899e..07e7a394 100644
              return None;
          }
          cur = parent;
+@@ -471,7 +471,7 @@ pub fn virtual_set_pos(
+         return Some((pos, size, true));
+     }
+     if let Some(eager) = &list.eager_set_items {
+-        let (ord, total) = eager.pos_of(index, roles::ordered_set(parent_role))?;
++        let (ord, total) = eager.pos_of(index, roles::ordered_set(parent_role) || parent_role == Role::GenericContainer)?;
+         return Some((ord + 1, Some(total), false));
+     }
+     Some((index + 1, Some(list.logical_item_count()), false))
 diff --git a/crates/rune-runtime-a11y/src/runtime/web/a11y/focus.rs b/crates/rune-runtime-a11y/src/runtime/web/a11y/focus.rs
 index fcb6166a..8462aea9 100644
 --- a/crates/rune-runtime-a11y/src/runtime/web/a11y/focus.rs

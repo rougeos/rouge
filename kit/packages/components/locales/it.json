@@ -243,6 +243,15 @@
       ],
       "state": "draft",
       "translation": "Controlli della finestra"
+    },
+    "ryZum8eM": {
+      "source": "{$percent}%",
+      "where": [
+        "src/menuList.tsx:704",
+        "src/slider.tsx:300"
+      ],
+      "state": "draft",
+      "translation": "{$percent}%"
     }
   }
 }
