@@ -5,7 +5,9 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T12:42Z
+updated: 2026-12-29T12:56Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T246
 ---
 
@@ -16,6 +18,28 @@ The small encrypted area that holds the computer's accounts and networks opens o
 Today the security chip gives its key to any system that is started on the computer. That is written in spec 26, section 18.3.
 
 An administrator will be able to give a new password (D464), and the key for that lies in this area. So this comes before the first release that has it.
+
+## Choice
+
+Should a computer keep its saved networks and accounts from other systems that are started on it, if that costs an extra sign-in now and then?
+
+The computer has a small encrypted area of its own. It holds the accounts, the saved Wi-Fi passwords and the paired devices. Today it opens for any system that somebody starts on this computer. We can have it open for ours alone.
+
+What a person would notice: after some changes, such as a firmware update or a new docking station, the start stops once with this:
+
+"How this computer starts has changed. An administrator needs to sign in once."
+
+They type their name and password as every day, the computer restarts once, and that's it. No recovery key, and nothing is lost. Until then there is no Wi-Fi, and a Bluetooth keyboard doesn't work, so a keyboard with a cable is needed.
+
+How often this happens we don't know yet. We would measure it on real computers for two weeks before the first release. The computer remembers up to three states, so a laptop with and without its dock asks only the first time.
+
+Who may sign in at that moment is the second half of the question. In a family, with "administrators only", somebody else has to wait for one. With "anybody", nobody waits, but then everyone with an account holds a key to all saved passwords and to the accounts.
+
+1. Yes, and an administrator signs in (Recommended)
+2. Yes, and anybody with an account may sign in
+3. No, never ask: it opens for any system, as today
+
+Lean: 1
 
 ## Done when
 
@@ -34,3 +58,8 @@ An administrator will be able to give a new password (D464), and the key for tha
   - Both outside readers read the design now; then the choices go to the owner.
 - 2026-12-29T12:42Z Both outside readers have read the design. What the key is bound to holds. A temporary key for planned changes is dropped.
   - They warn that everyday things, such as a docking station, can already change what the chip checks. So the second version of the page first asks how a person gets in with their name and password alone, so that a refusal harms nobody.
+- 2026-12-29T12:55Z Second draft of the page after both outside readings: a refusal becomes one administrator sign-in and a restart, with no recovery key; that way back is the first piece to build. More trials on virtual firmware; two questions for the owner are with the coordinator.
+- 2026-12-29T12:56Z asked: Should a computer keep its saved networks and accounts from other systems that are started on it, if that costs an extra sign-in now and then? The computer has a small encrypted area of its own. It holds the accounts, the saved Wi-Fi passwords and the paired devices. Today it opens for any system that somebody starts on this computer. We can have it open for ours alone. What a person would notice: after some changes, such as a firmware update or a new docking station, the start stops once with this: "How this computer starts has changed. An administrator needs to sign in once." They type their name and password as every day, the computer restarts once, and that's it. No recovery key, and nothing is lost. Until then there is no Wi-Fi, and a Bluetooth keyboard doesn't work, so a keyboard with a cable is needed. How often this happens we don't know yet. We would measure it on real computers for two weeks before the first release. The computer remembers up to three states, so a laptop with and without its dock asks only the first time. Who may sign in at that moment is the second half of the question. In a family, with "administrators only", somebody else has to wait for one. With "anybody", nobody waits, but then everyone with an account holds a key to all saved passwords and to the accounts. (1: Yes, and an administrator signs in (Recommended); 2: Yes, and anybody with an account may sign in; 3: No, never ask: it opens for any system, as today)
+- 2026-12-29T12:56Z The second version of the page is written and read, with 14 more trials on a virtual computer. When the chip says no, an administrator signs in once with their normal password, and the computer restarts: no recovery key, and no account is lost.
+  - That way back is built first, and it helps in any case: today a cleared chip or a new board loses the accounts. The question to the owner is in the inbox.
+- 2026-12-29T12:56Z started

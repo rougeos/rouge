@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T11:44Z
+updated: 2026-12-29T13:16Z
 parent: T2034
 ---
 
@@ -219,3 +219,4 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-29T11:43Z An agent now writes the rows for the other file systems and measures what the rule costs in speed. The dialog that names the app is looked at by hand on image 25 or later.
 - 2026-12-29T11:44Z started
 - 2026-12-29T11:44Z Rows for a drive that comes to rest and is pulled out, on more file systems, and the measurement of its cost, are being written
+- 2026-12-29T13:16Z Rows for FAT, exFAT, ext4 and NTFS pass in trials and fail without the rest; the speed figures are being measured on hosted machines

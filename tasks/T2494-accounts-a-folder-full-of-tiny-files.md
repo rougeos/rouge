@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T12:18Z
+updated: 2026-12-29T13:14Z
 parent: T2479
 ---
 
@@ -34,3 +34,6 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
 - 2026-12-29T12:11Z Read, and right. Settings and the warning now say that nothing is free when a folder can take no new file. It goes with the image after 27.
   - Next, by the same agent: such a folder is given more room before it comes to that, where the disk has any.
 - 2026-12-29T12:18Z Next piece: the space manager gives a folder that is short of bookkeeping room more, through the growth that exists. Unit tests pass; the tests on real file systems run on a hosted runner.
+- 2026-12-29T13:13Z A folder short of bookkeeping room is now given more before it runs out: new files go on past where they were refused, and with a full disk nothing moves. The test on real file systems passes with the change and fails without it. On a work branch, not on main.
+- 2026-12-29T13:14Z The second piece is written and read. A folder that nears the end of its room for small files now grows before it is full, as long as the disk has room. On a real file system it then took 10,000 more files where it had refused before. It goes with image 28.
+  - One case is still silent: two people signed in, the disk given out whole, and nobody over their share. An agent repairs that now.

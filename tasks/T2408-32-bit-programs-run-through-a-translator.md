@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T12:49Z
+updated: 2026-12-29T13:26Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -111,3 +111,11 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
 - 2026-12-29T12:49Z Outside reading, third part: an agent judges the points on controllers, sockets, queues and clocks against the kernel's source and repairs what is right.
 - 2026-12-29T12:49Z All three parts have been read by the first outside reader, two of three by the second. They found many places where the translator answers differently from the kernel: with memory, folders, game controllers and sockets. Three agents check each point and repair what is right, each with a small program that must give the same result both ways.
   - Until that is done, it stays switched off, in the test image only.
+- 2026-12-29T12:56Z The second outside reader has read all three parts as well. Many points are the same in both readings, which makes them the ones to repair first. Neither found anything that would let a program out of its sandbox.
+- 2026-12-29T13:19Z Outside reading, third part: the points on controllers and on sockets are repaired on a branch, each with a small program that gives the same result with and without the translator. The points on old queues, waiting and processes are left for the next piece.
+- 2026-12-29T13:21Z The memory, file and folder points of the second part of the reading are repaired on a branch, each with a test; the programs show the same natively and translated on a hosted runner. The rest of that part is next.
+- 2026-12-29T13:23Z Controllers and messages between programs are repaired after the two outside readings, with every test program giving the same result from the kernel and through the translator on an Intel runner.
+  - Signals, and memory with files, are still being repaired by two other agents. Then the three come together.
+- 2026-12-29T13:23Z First eight review points of part 1 repaired on base/translate-signals (4816546239): every test program behaves the same natively and translated on a hosted runner, the new one failed before the repairs. Coordinator to read.
+- 2026-12-29T13:25Z started
+- 2026-12-29T13:26Z Signals and a thread's own memory area are repaired too. Both halves are joined and are being tested together; a program that starts with certain signals held back comes next.
