@@ -9,12 +9,14 @@ ours whose windows say what has run in them (packages/components/test/app/export
 - `.runs`: a press on a row runs it once, in the window that has the keyboard again, and the menu is away.
   `.a-menu-in-it`: so does a row of a menu in the menu. `.cannot-run`: one that cannot run now does nothing, and the menu stays.
 - `.changes-while-open`: what the app changes meanwhile is there at once.
-- `.keys`: from the system menu Right goes on to the app's, title by title, and to what is after them; Return runs the
+- `.keys`: from the system menu Right goes on to the app's name and its menus, title by title, and to what is after them; Return runs the
   row that is chosen. `.escape`: the window has the keyboard again, and nothing ran.
 - `.of-the-window-in-front`: with two windows the menus are of the one in front, and run in it.
 - `.another-in-front`: another window comes to the front while a menu is open: it closes, and nothing runs.
   `.where-its-row-was`: nor by a press on that place at once. `.window-went`: so too where the window itself goes.
 - `.none`: a window without menus has its app's name alone.
+- `name-menu.*` (T2537): the menu under the name, for apps without menus. Hide takes the app's windows away and no
+  other, one minimized before stays so, the dock gets no item; Show All, Command-H, the switcher, Hide Others, Quit.
 - `.slow`: the app does not answer: the menu that was open stays for a moment, then the next one says so, and it is
   whole at its next opening.
 - `files.new-window`: Files with two windows in two folders. New Window in the bar's File menu opens the folder of the
@@ -34,13 +36,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 FILES = os.path.join(KIT, "..", "apps", "files")
 sys.path.insert(0, os.path.join(KIT, "apps", "shell-launcher", "test"))
-from commands import QUIET_S, Commands, Writer, missing_for_commands, settled  # noqa: E402 (it sets the paths to the rest)
+from commands import ONCE, QUIET_S, WRITER, Commands, Writer, missing_for_commands, settled  # noqa: E402 (it sets the paths to the rest)
 from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
 from launcher import ENTER, ESC, LOGO, ask_ok  # noqa: E402
 from painter import ask, wait_for  # noqa: E402
 
 CTRL, KEY_N, GRAVE, LEFT, RIGHT, UP = 29, 49, 41, 105, 106, 103
+TAB, KEY_H, KEY_M = 15, 35, 50
+WINDOW_ITEM = re.compile(r"^dock-window-\d+$")
 SYSTEM = "menu-bar-system"
 TITLE = re.compile(r"^menu-bar-app-menu-(-?\d+)$")
 MENU = re.compile(r"^menu-bar-app-menu--?\d+-menu$")
@@ -112,7 +116,7 @@ def an_app(d):
     try:
         ready = d.opened(2) and d.front("Window a") and d.has("Text", "Edit", timeout=30)
         tree = d.tree()
-        name = find(tree, "menu-bar-app-name") or {}
+        name = find(tree, "menu-bar-app-menu-name") or {}
         places = [find(tree, id)["bounds"] for _, id in d.titles(tree)]
         after = name.get("bounds", [0, 0, 0, 0])
         check("app-menus.titles", ready and name.get("label") == "Writer" and after[0] + after[2] <= places[0][0] < places[1][0],
@@ -130,7 +134,7 @@ def an_app(d):
         check("app-menus.opens", came and [r[0] for r in rows] == ["Bold", "Recent"] and "checked" in rows[0][1] and "disabled" not in rows[0][1]
               and bold["bounds"][1] >= at[1] + at[3] and abs(bold["bounds"][0] - at[0]) < 16, {"rows": rows, "row": bold, "title": at, "ms": took})
         print(f"MEASURE app-menus: from the press to its rows in the tree: {took} ms", flush=True)
-        check("app-menus.keeps-the-front", d.has("Text", "Edit", timeout=0.1) and d.node("menu-bar-app-name").get("label") == "Writer", {"titles": d.titles()})
+        check("app-menus.keeps-the-front", d.has("Text", "Edit", timeout=0.1) and d.node("menu-bar-app-menu-name").get("label") == "Writer", {"titles": d.titles()})
         d.click(d.row("Bold"))
         shut = d.is_shut("Window a")
         wait_for(w.ran, 5, 0.02)
@@ -160,6 +164,9 @@ def an_app(d):
 
         # The keys.
         walked, chosen = [d.from_the_keys()], []
+        # (The menu under the app's name is the first of them.)
+        d.key(RIGHT)
+        walked.append(bool(wait_for(lambda: d.node("menu-bar-app-menu-name-menu"), 5, 0.01)))
         for name in ("Text", "Edit"):
             d.key(RIGHT)
             walked.append(bool(wait_for(lambda: d.open() == [name] and not d.node(f"{SYSTEM}-menu"), 5, 0.01)))
@@ -171,6 +178,8 @@ def an_app(d):
         wait_for(lambda: len(w.ran()) == 4, 5, 0.02)
         check("app-menus.keys", all(walked) and shut and w.ran()[3:] == ["a bold"], {"walked": walked, "rows": chosen, "shut": shut, "ran": w.ran()})
         d.from_the_keys()
+        d.key(RIGHT)
+        wait_for(lambda: d.node("menu-bar-app-menu-name-menu"), 5, 0.01)
         d.key(RIGHT)
         wait_for(lambda: d.open() == ["Text"], 5, 0.01)
         d.key(ESC)
@@ -251,9 +260,108 @@ def an_app(d):
 
         w.set({"key": "none", "hasMenus": False})
         wait_for(lambda: d.in_front() == "Window none", 5, 0.02) or d.front("Window none")
-        check("app-menus.none", d.has() and (d.node("menu-bar-app-name") or {}).get("label") == "Writer", {"titles": d.titles(), "name": d.node("menu-bar-app-name")})
+        check("app-menus.none", d.has() and (d.node("menu-bar-app-menu-name") or {}).get("label") == "Writer", {"titles": d.titles(), "name": d.node("menu-bar-app-menu-name")})
     finally:
         w.a.stop()
+
+
+def name_menu(d):
+    """The menu under the app's name, for apps that have no menus (T2537). `Writer` runs in the unit of its app,
+    and so can be asked to quit; `Once`, started in the same unit, says that it is another and is a program by
+    itself."""
+    entries = tempfile.mkdtemp(prefix="entries-", dir=d.stand)
+    for app in (WRITER, ONCE):
+        Path(entries, app + ".desktop").touch()
+    ask_ok(d.ctl, {"cmd": "test_units", "entries": entries, "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{WRITER}@1.service"})
+    apps = []
+
+    def window(title):
+        return next((w for w in d.windows() if w["title"] == title), None)
+
+    def state():
+        """For each window: `hidden`, `minimized` or `there`."""
+        return {w["title"]: "hidden" if w["hidden"] else "minimized" if w["minimized"] else "there" for w in d.windows()}
+
+    def becomes(**windows):
+        want = {f"Window {key}": how for key, how in windows.items()}
+        return bool(wait_for(lambda: state() == want, 5, 0.02))
+
+    def front(title):
+        d.front(title)
+        settled(d)
+
+    def opens(name):
+        """A press on the name: its menu's rows."""
+        if not wait_for(lambda: (d.node("menu-bar-app-menu-name") or {}).get("label") == name, 5, 0.02):
+            return []
+        d.click(d.node("menu-bar-app-menu-name"))
+        wait_for(lambda: d.node("menu-bar-app-menu-name-menu"), 5, 0.01)
+        return [label for label, _ in d.rows()]
+
+    def chooses(name, row):
+        rows = opens(name)
+        node = next((n for n in walk(d.tree()) if n.get("label") == row and "menu-bar-app-menu-name-menu" in (n.get("id") or "")), None)
+        if node:
+            d.click(node)
+        return bool(node)
+
+    def dock_windows():
+        return len([n for n in walk(d.tree()) if WINDOW_ITEM.match(n.get("id") or "")])
+
+    try:
+        apps.append(Writer(d, d.address, {"key": "a", "hasMenus": False}, {"key": "b", "hasMenus": False}, n=3))
+        d.opened(2)
+        apps.append(Writer(d, d.address, {"key": "c", "hasMenus": False}, n=4, app=ONCE))
+        d.opened(3)
+        front("Window a")
+        rows = opens("Writer")
+        d.key(ESC)
+        time.sleep(QUIET_S)
+        check("name-menu.rows", rows == ["Hide Writer", "Hide Others", "Show All", "Quit Writer"] and d.titles() == []
+              and becomes(a="there", b="there", c="there"), {"rows": rows, "windows": state()})
+
+        front("Window b")
+        d.hold(LOGO, KEY_M)
+        minimized = becomes(a="there", b="minimized", c="there")
+        front("Window a")
+        chosen = chooses("Writer", "Hide Writer")
+        hidden = becomes(a="hidden", b="minimized", c="there")
+        next_in_front = bool(wait_for(lambda: d.in_front() == "Window c", 5, 0.02))
+        check("name-menu.hide", minimized and chosen and hidden and next_in_front, {"windows": state(), "in front": d.in_front()})
+        time.sleep(QUIET_S)
+        check("name-menu.no-dock-item", dock_windows() == 1, {"items of minimized windows": dock_windows()})
+
+        rows = opens("Once")
+        d.key(ESC)
+        check("name-menu.no-quit-for-a-program", rows == ["Hide Once", "Hide Others", "Show All"], {"rows": rows})
+        settled(d)
+        chooses("Once", "Show All")
+        # (The menu keeps the keyboard until it is shut, and then gives it back to the window that had it.)
+        check("name-menu.show-all", becomes(a="there", b="minimized", c="there") and bool(wait_for(lambda: d.in_front() == "Window c", 5, 0.02)),
+              {"windows": state(), "in front": d.in_front()})
+
+        front("Window a")
+        d.hold(LOGO, KEY_H)
+        by_key = becomes(a="hidden", b="minimized", c="there")
+        settled(d)
+        d.hold(LOGO, TAB)
+        check("name-menu.key-and-switcher", by_key and becomes(a="there", b="minimized", c="there")
+              and bool(wait_for(lambda: d.in_front() == "Window a", 5, 0.02)), {"by the key": by_key, "windows": state(), "in front": d.in_front()})
+
+        settled(d)
+        chooses("Writer", "Hide Others")
+        others = becomes(a="there", b="minimized", c="hidden") and bool(wait_for(lambda: d.in_front() == "Window a", 5, 0.02))
+        settled(d)
+        chooses("Writer", "Show All")
+        check("name-menu.hide-others", others and becomes(a="there", b="minimized", c="there"), {"others": others, "windows": state()})
+
+        settled(d)
+        chosen = chooses("Writer", "Quit Writer")
+        gone = bool(wait_for(lambda: [w["title"] for w in d.windows()] == ["Window c"], 10, 0.05))
+        check("name-menu.quit", chosen and gone, {"windows": state()})
+    finally:
+        for app in apps:
+            app.a.stop()
 
 
 def folders(root):
@@ -342,7 +450,7 @@ def files_itself(d):
 def main():
     if missing_for_commands("app-menus"):
         return len(failures)
-    for name, step in (("an-app", an_app), ("files", files_itself)):
+    for name, step in (("an-app", an_app), ("files", files_itself), ("name-menu", name_menu)):
         d = Bar()
         try:
             wait_for(lambda: d.node("menu-bar"), 30, 0.05)

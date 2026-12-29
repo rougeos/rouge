@@ -28,14 +28,22 @@ One test decides what comes next: **does it unblock someone who builds on top of
 
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | The kernel's options, on a branch alone (T1917) | Routes on the PC, which VPN needs (T1114); the test radio leaves the product. |
-| 2 | The twenty-fourth joint branch (T2513), with the desktop's sixty-eighth version | The microphone's yes (T2299), a full folder (T2479), Restart and Shut Down on the sign-in screen (T2455), two people at one disk (T2305), the installer's screen (T2512). |
-| 3 | The twenty-fifth, with the desktop's sixty-ninth | Which app holds a disk (T113), our colors in GTK apps (T482). As they are ready: changing between two people (T1940), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878). |
-| 4 | Our boot loader, and installing beside another system (T2351, T1619, D463) | A person with Windows. Offered to nobody before a trial on a real PC. |
-| 5 | A web link from a sandboxed app opens in the browser, right after a press (T2055, D255) | Signing in through the browser, in every app from a store. Seen missing with a real app. |
-| 6 | A password or a fingerprint for apps in a sandbox (T2530; owner, 2026-12-28) | Password managers and browsers can ask that it is you. Designed beside the administrator's question (T878), which needs the same prompt. |
-| 7 | Folders on a server (T104) | Files on a NAS. |
-| 8 | New keys for the development image (T2294, the owner) | Trust in what a test machine follows. |
+| 1 | The twenty-fifth joint branch, with the desktop's sixty-ninth version | Which app holds a disk (T113), our colors in GTK apps (T482), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878), changing between two people (T1940), and our boot loader beside another system (T2351, T1619, D463; offered to nobody before a trial on a real PC). |
+| 2 | The twenty-sixth, with the desktop's seventieth | A password or a fingerprint for apps in a sandbox (T2530, D475), one folder for temporary files on the disk (T2546, D474), a disk that is still in use is not ejected (T2321), outputs with names that people know (T2477). |
+| 3 | The twenty-seventh, with the desktop's seventy-first | The installer's own screens (T2512). |
+| 4 | New keys for the development image (T2294, D476) | Trust in what a test machine follows. Then the names (T2577; owner, 2026-12-29: "Naming is a problem here clearly. Please clean that up."): "dev" for what makes and signs the development version, "lab" for the test bench alone. Then the drill below, which also moves the keys to their new place at GitHub. |
+| 5 | A web link from a sandboxed app opens in the browser, right after a press (T2055, D255) | Signing in through the browser, in every app from a store. In the twenty-fifth; left is a trial with a real app. |
+| 6 | Folders on a server (T104) | Files on a NAS. |
+
+## Before the first release
+
+What has to have happened once, for real, before anybody outside installs the system. The coordinator ticks a line with the run or the task that shows it.
+
+- [ ] The development image has moved to its new keys, and the old ones are gone (T2294).
+- [ ] **A change of the signing keys, from the first generation to the second, on the test PC** (T2576; owner, 2026-12-29: "Add to pre-release tasks: do a key rotation test."). It updates and starts under Secure Boot with its accounts and data, and what the old key signed is refused.
+  - After T2294, and not in the same days as another change to how the computer starts.
+  - The owner has one step: the root that issues new keys is in their password manager only.
+- [ ] What the drill taught is in the instructions for the release keys, before those are made (D440).
 
 ## In work or open, by area
 

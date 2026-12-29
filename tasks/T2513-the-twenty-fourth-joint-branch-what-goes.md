@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T06:43Z
+updated: 2026-12-29T08:51Z
 ---
 
 ## Goal
@@ -32,9 +32,9 @@ A piece whose own run is red comes out again.
 
 ## Done when
 
-- [ ] The accepted pieces are merged, one merge each, and every local check is green
-- [ ] The desktop's pin is moved, with what the base has to do for it
-- [ ] Every piece that needs an image run of its own has a green one, or is out again
+- [x] The accepted pieces are merged, one merge each, and every local check is green
+- [x] The desktop's pin is moved, with what the base has to do for it
+- [x] Every piece that needs an image run of its own has a green one, or is out again
 - [ ] A full run on the branch's head is green, and the branch is on main
 
 ## Log
@@ -69,3 +69,6 @@ A piece whose own run is red comes out again.
 - 2026-12-29T06:43Z The first full run of the twenty-fourth: 64 jobs right, 4 test jobs wrong (run 52449855772).
   - Three were the tests' own: two lists that did not know the desktop's newest version, a held sign-in counted as slow, and a listener that began too early. Repaired.
   - The fourth, a text on the installer's stick, is being looked into. Then a second full run.
+- 2026-12-29T08:51Z checked: The accepted pieces are merged, one merge each, and every local check is green
+- 2026-12-29T08:51Z checked: The desktop's pin is moved, with what the base has to do for it
+- 2026-12-29T08:51Z checked: Every piece that needs an image run of its own has a green one, or is out again

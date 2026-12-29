@@ -122,7 +122,8 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
 
 - **Only for a press by the person,** first thing in its handler: a button such as "Choose the app for PDF
   files…". Never by itself, at start or on a timer. Nothing checks this yet, so it is yours to keep.
-- **`page`** is one of a short list: `apps.defaults`, Default Apps; `battery`; `sound`. `kind` is for
+- **`page`** is one of a short list: `apps.defaults`, Default Apps; `battery`; `sound`; `wifi`; `bluetooth`;
+  `keyboard`. `BUILT_SETTINGS_PAGES` says which of them Settings has, for a row that offers one. `kind` is for
   `apps.defaults`: the kind of file it is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail. The links of
   Settings itself (`x-scheme-handler/rouge-settings`) have no app to choose, and reject.
 - **It answers `delivered` or `unconfirmed`,** and no more: not whether the page has that kind, which app is

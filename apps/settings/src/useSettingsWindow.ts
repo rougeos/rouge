@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { readSettingsLink } from "@rouge-kit/apps";
+import { BUILT_SETTINGS_PAGES, readSettingsLink } from "@rouge-kit/apps";
 import { LiveDb } from "@rouge-kit/live-query";
 import { controller, log, onLaunch, type WindowSize } from "@rouge-kit/react";
 
-export type Area = "battery" | "sound" | "password";
+// Password and App Permissions are available only inside Settings.
+export const AREAS = [...BUILT_SETTINGS_PAGES, "password", "permissions"] as const;
+export type Area = (typeof AREAS)[number];
 
 export interface SettingsWindowController {
   readonly area: Area;
@@ -37,7 +39,7 @@ export async function openWindowState() {
     const size = saved?.width && saved.height && saved.width > 0 && saved.height > 0
       ? { width: saved.width, height: saved.height }
       : undefined;
-    const area = saved?.area === "sound" || saved?.area === "password" ? saved.area : "battery";
+    const area = AREAS.find(id => id === saved?.area) ?? "battery";
     return { db, area, size } as const;
   } catch {
     db?.raw.close();
@@ -48,7 +50,9 @@ export async function openWindowState() {
 
 export type WindowState = Awaited<ReturnType<typeof openWindowState>>;
 
-export const useSettingsWindow = controller(function useSettingsWindow(saved: WindowState): SettingsWindowController {
+export const useSettingsWindow = controller(function useSettingsWindow(
+  saved: WindowState, onOpen: () => void,
+): SettingsWindowController {
   const [area, setArea] = useState<Area>(saved?.area ?? "battery");
   const size = useRef(saved?.size);
   const page = useRef(area);
@@ -70,6 +74,8 @@ export const useSettingsWindow = controller(function useSettingsWindow(saved: Wi
   }
 
   const open = (next: Area) => {
+    // Even the current page may be hidden by a search.
+    onOpen();
     if (page.current !== next) {
       page.current = next;
       setArea(next);
@@ -77,14 +83,17 @@ export const useSettingsWindow = controller(function useSettingsWindow(saved: Wi
     }
   };
 
-  // A link names a page: the menu bar's "Sound Settings…" and "Battery Settings…".
   useEffect(() => onLaunch(launch => {
-    if (launch.kind !== "link") return;
-    const to = readSettingsLink(launch.uri)?.page;
-    if (to === "battery" || to === "sound") {
-      open(to);
+    if (launch.kind !== "link") {
+      return;
     }
-  }), []);
+    const requested = readSettingsLink(launch.uri)?.page;
+    const to = BUILT_SETTINGS_PAGES.find(id => id === requested);
+    if (to === undefined) {
+      return false;
+    }
+    open(to);
+  }), [saved, onOpen]);
 
   return {
     area, size: saved?.size,

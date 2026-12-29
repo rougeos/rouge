@@ -1,0 +1,35 @@
+# Checks rouge-bus (os/bus): the linter and the tests. What uses it is checked by its own workflows.
+name: bus
+
+on:
+  push:
+    branches: [main, 'base/**']
+    paths: [os/bus/**, '!os/bus/**/*.md', .github/workflows/bus.yml]
+  workflow_dispatch:
+  pull_request:
+    paths: [os/bus/**, '!os/bus/**/*.md', .github/workflows/bus.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bus-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: os/bus
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests and linter
+        run: |
+          rustc --version
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked

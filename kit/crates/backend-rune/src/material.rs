@@ -44,8 +44,10 @@
 //! by the wallpaper's color. Nothing of that color comes back to us, and a picture an app makes of
 //! its own window does not have the background in it. The element paints its own, as it does
 //! everywhere else, when the compositor could not paint the same: a background that is not one
-//! plain color, that changes or arrives on a curve, or that lies between whole points; two marked
-//! elements with two backgrounds; and any frame in which it moves on a curve ([`fill_of`]).
+//! plain color, or that changes or arrives on a curve; two marked elements with two backgrounds;
+//! any frame in which it moves on a curve; and, in a window, a rectangle between whole points, which
+//! our background beside it would not meet ([`fill_of`]). In a shell surface nothing of ours is
+//! beside it: there such a rectangle, as of a plate centered in an odd room, is told rounded.
 //!
 //! From the first frame. The frame being built that first has a marked element opens our objects
 //! ([`before_build`]), so the compositor's answer is known before that frame is painted: the
@@ -343,11 +345,12 @@ fn corner_of(st: &Style) -> Option<i32> {
 }
 
 /// The background the compositor is told to paint for the marked elements: theirs, when they have
-/// one and the same, and it is put exactly where they would paint it.
+/// one and the same. In a window it is put exactly where they would paint it, or not at all. In a
+/// shell surface it is where the blur is, on the rounded rectangle, at most half a point off.
 fn fill_of(marks: &[Mark]) -> Option<u32> {
     let first = marks.first()?.fill?;
     // Past the bound the compositor is not told where all of them are.
-    (marks.len() <= RECTS_MAX && marks.iter().all(|m| m.fill == Some(first) && is_on_points(&m.to))).then_some(first)
+    (marks.len() <= RECTS_MAX && marks.iter().all(|m| m.fill == Some(first) && (crate::shell::active() || is_on_points(&m.to)))).then_some(first)
 }
 
 /// The opacity of the tint that the blur is to follow: some marked element comes and goes, and each

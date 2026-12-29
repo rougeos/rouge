@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T02:00Z
+updated: 2026-12-29T08:51Z
 parent: T178
 ---
 
@@ -26,7 +26,7 @@ Nothing that is in use today is known to have lost a file.
 
 - [ ] A person is told in time that their disk is nearly full, in our own words, with the way to Settings' page on disk space
 - [ ] In a person's folder on our image a save keeps the old file where a copy fills the disk and stops when it is refused, also with the ways of saving that lost it before; seen red without the change. (A spare handed over at the last moment was built and measured on 2026-12-29 and does not keep this: see the log. It waits for GLib's repair, the last item, or for a better idea.)
-- [ ] The same question is answered for external disks: what Files does before it replaces a file on a volume with no room left
+- [x] The same question is answered for external disks: what Files does before it replaces a file on a volume with no room left
 - [ ] GLib's release with the repair is in our base and in the runtime that apps use, or a note says when it is expected
 
 ## Log
@@ -99,3 +99,4 @@ Nothing that is in use today is known to have lost a file.
   - The answer today is the desktop's warning under 10 GiB and under 2 GiB. The rule that gives a full folder the disk's last room stays, and its root tests are green (run 52426617711).
 - 2026-12-29T02:00Z Spec 26 says what was tried and why it was left out: in 17 of 18 rounds no save after the spare arrived lost its file, in one the copy took it. The rounds with a copy that tries again gave no figure, and one save a second was never tried.
   - Pushed with the rule on base/full-folder, for the twenty-fourth.
+- 2026-12-29T08:51Z checked: The same question is answered for external disks: what Files does before it replaces a file on a volume with no room left

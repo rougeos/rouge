@@ -18,6 +18,10 @@ enum Rule {
     NotApps,
     /// The shell's own pieces.
     Shell,
+    /// The desktop's portal service, known by its unit.
+    Portal,
+    /// The image's Task Manager, by the unit it connected from (quit_orders.rs).
+    TaskManager,
     /// Whose toolkit was tried with it, for a person who has added a typing method (toolkit.rs, `comes`).
     TakesText,
 }
@@ -31,6 +35,8 @@ const TABLE: &[(&str, Rule)] = &[
     ("wl_seat", All),
     ("xdg_wm_base", All),
     ("zwp_linux_dmabuf_v1", All),
+    // T1151, D541: it quits running copies of apps.
+    ("rouge_quit_manager_v1", TaskManager),
     // The owner, T511: every app may ask to come forward, and only the
     // person's last press lets it (activation.rs).
     ("xdg_activation_v1", All),
@@ -77,6 +83,9 @@ const TABLE: &[(&str, Rule)] = &[
     ("zwp_idle_inhibit_manager_v1", All),
     // The same, asked through the portal: what its service says (T1119).
     ("rouge_awake_manager_v1", NotApps),
+    // Whether the person just pressed something in an app, asked by the portal service for a web
+    // link (press_asked.rs).
+    ("rouge_press_manager_v1", Portal),
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),
@@ -121,6 +130,8 @@ pub fn offered(interface: &str, client: &Client) -> bool {
         All => true,
         NotApps => clients::app_of(client).is_none(),
         Shell => shell::is_shell(client),
+        Portal => client.get_data::<ClientState>().is_some_and(|c| c.is_portal),
+        TaskManager => client.get_data::<ClientState>().is_some_and(|c| c.app.is_none() && c.app_by_unit.as_deref() == Some(crate::quit_orders::TASK_MANAGER)),
         TakesText => client.get_data::<ClientState>().is_some_and(|c| c.takes_text),
     }
 }
@@ -139,5 +150,6 @@ mod tests {
         }
         assert_eq!(rule("not_a_global_of_ours"), Shell);
         assert_eq!(rule("zwlr_layer_shell_v1"), Shell);
+        assert_eq!(rule("rouge_quit_manager_v1"), TaskManager);
     }
 }

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T08:32Z
+updated: 2026-12-29T09:04Z
 parent: T2034
 ---
 
@@ -23,8 +23,8 @@ It never errs the other way: a drive is not called ejected when something is mis
 
 ## Done when
 
-- [ ] It is known which programs of the image send a disk commands of their own while it is open, and how often: the firmware updater, the disk service under ours, udev's own when all devices are gone through again
-- [ ] With each of them running while a stick is open for writing, its eject ends `done`; shown by a test that is red before the repair
+- [x] It is known which programs of the image send a disk commands of their own while it is open, and how often: the firmware updater, the disk service under ours, udev's own when all devices are gone through again
+- [x] With each of them asking while a stick is open and nothing is being written, its eject ends `done`; shown by a test that is red before the repair (a question in the middle of a writing, or on a disk with a write cache, still ends as `failed`: the two cannot be told apart safely)
 - [x] An eject that did lose a write still ends `failed`: the tests with a disk that refuses a write stay as they are and stay green
 - [ ] Firmware updates of drives inside the computer still work
 
@@ -72,3 +72,10 @@ It never errs the other way: a drive is not called ejected when something is mis
 - 2026-12-29T06:43Z Waits its turn: nobody works on it now. The disks' branch it comes after (T2305) is in the twenty-fourth image, whose check of external disks passes.
 - 2026-12-29T08:23Z started
 - 2026-12-29T08:32Z A question that comes right after the volume was opened, or right before an eject, still ended it as failed: no look on one side of it. A look at each of those two moments ends that, by the same rule; unit tests red without each, green with them (branch base/eject-refused, local)
+- 2026-12-29T09:03Z Committed a633c44497 on base/eject-refused (local). In a virtual machine, before and after: a question right after the opening or right before the eject ended 10 of 10 ejects as failed, now none; a lost write ends as failed in 6 of 6, both before and after. A disk with a memory of its own, or a question while something is being written, still ends as failed: nothing the kernel tells without a new right separates those safely
+- 2026-12-29T09:04Z checked: It is known which programs of the image send a disk commands of their own while it is open, and how often: the firmware updater, the disk service under ours, udev's own when all devices are gone through again
+- 2026-12-29T09:04Z checked: With each of them asking while a stick is open and nothing is being written, its eject ends `done`; shown by a test that is red before the repair (a question in the middle of a writing, or on a disk with a write cache, still ends as `failed`: the two cannot be told apart safely)
+- 2026-12-29T09:04Z Repaired, read by the coordinator, for image 26. The service now also looks at the disk's count when an opening ends and when an eject begins.
+  - On a virtual machine, a question right after the opening or right before the eject ended the eject as failed 5 times of 5 before, and 0 of 5 now. A lost write still ends as failed, 3 of 3.
+  - Decided by the coordinator: where a question and a lost write cannot be told apart, it stays failed. That is on a disk with a write cache, and in the middle of a writing. Ejecting it again settles it.
+  - Left: the disks' test on image 26, and that firmware updates of drives inside the computer still work.

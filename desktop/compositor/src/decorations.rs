@@ -207,6 +207,16 @@ fn is_fullscreen(w: &Window) -> bool {
     matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. })
 }
 
+/// Whether a window draws a frame of its own: its client says so, through either protocol, or it
+/// draws outside its geometry (a shadow, a border's margin). It has no frame of ours.
+fn draws_own_frame(w: &Window) -> bool {
+    w.toplevel().is_some_and(|tl| {
+        !decorated(tl)
+            && (w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().says_own_frame)
+                || crate::shape::sane_rect(w.bbox()) != crate::shape::sane_rect(w.geometry()))
+    })
+}
+
 /// The bar's rectangle above a content rectangle.
 fn bar_rect(content: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
     Rectangle::new((content.loc.x, content.loc.y - BAR).into(), (content.size.w, BAR).into())
@@ -224,6 +234,11 @@ fn inside(r: Rectangle<i32, Logical>, p: Point<f64, Logical>) -> bool {
 
 /// What a surface asked for through KDE's protocol: server side or not.
 struct KdeWish(std::cell::Cell<bool>);
+
+/// Whether it asked through that protocol to draw its own.
+pub fn kde_wants_own(surface: &WlSurface) -> bool {
+    with_states(surface, |s| s.data_map.get::<KdeWish>().is_some_and(|w| !w.0.get()))
+}
 
 /// Whether a surface asked for a server frame through KDE's protocol.
 pub fn kde_wants_server(surface: &WlSurface) -> bool {
@@ -271,7 +286,8 @@ impl Comp {
     /// counts.
     pub fn frame_wanted(&self, surface: &WlSurface, is_wanted: bool) {
         if let Some(d) = self.window_for_surface(surface).as_ref().and_then(|w| w.user_data().get::<RefCell<WinData>>()) {
-            d.borrow_mut().wants_frame = is_wanted;
+            let mut d = d.borrow_mut();
+            (d.wants_frame, d.says_own_frame) = (is_wanted, !is_wanted);
         }
     }
 
@@ -353,6 +369,14 @@ impl Comp {
         // (0 when maximized) for a shaped window. grips.rs decides.
         let (bar, radius) = if deco { (Some(bar_rect(content)), FRAME_RADIUS) } else { (None, self.shape_radius(w).unwrap_or(0)) };
         Some(Outline { rect, radius: radius as f64, bar, resizable: !is_maximized(w) })
+    }
+
+    /// The radius of a window that draws its own frame and declared no shape (T2535): ours, as for
+    /// a window we frame. Its corners are cut and our shadow goes around its geometry, in place of
+    /// what it draws outside it. Not one maximized or fullscreen; one that neither says it draws a
+    /// frame nor draws outside its geometry (a game, a picture viewer) stays as it draws.
+    pub fn own_frame_radius(&self, w: &Window) -> Option<u32> {
+        (crate::mode::mode_of(w) == crate::mode::Mode::Normal && !self.is_shaped(w) && draws_own_frame(w)).then_some(FRAME_RADIUS)
     }
 
     /// The button that a press at a point is for.

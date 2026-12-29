@@ -384,7 +384,21 @@ enum Request {
     /// wheel's clicks in 120ths (`v120_x`, `v120_y`).
     /// `time_us`: the event's time, in microseconds (default: now), so that
     /// a check can give a stroke an exact speed.
-    TestScroll { source: String, dx: Option<f64>, dy: Option<f64>, v120_x: Option<f64>, v120_y: Option<f64>, time_us: Option<u64> },
+    TestScroll {
+        source: String,
+        dx: Option<f64>,
+        dy: Option<f64>,
+        v120_x: Option<f64>,
+        v120_y: Option<f64>,
+        time_us: Option<u64>,
+        /// Where the fingers of a finger's scroll were (edge_swipe.rs): the
+        /// rightmost, in millimeters from the touchpad's right edge.
+        edge_mm: Option<f64>,
+        /// Natural scrolling on that touchpad, and which of the check's
+        /// touchpads it is (default 0).
+        natural: Option<bool>,
+        device: Option<u32>,
+    },
     /// One axis frame sent to the client under the pointer as given, with
     /// no feel and no rule of a device's: a value of 0 stays a value; a stop
     /// goes on each axis named (`stop_x`, `stop_y`), in the same frame. For
@@ -439,7 +453,7 @@ enum Request {
     TestFront { shift: bool },
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
-    TestUnits { entries: std::path::PathBuf, group: Option<String> },
+    TestUnits { entries: std::path::PathBuf, group: Option<String>, cgroups: Option<std::path::PathBuf> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
@@ -1336,8 +1350,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.restore_in_front();
             json!({"ok": true})
         }
-        Request::TestUnits { entries, group } => {
-            state.awake.places = crate::awake::Places { entries, group };
+        Request::TestUnits { entries, group, cgroups } => {
+            let cgroups = cgroups.unwrap_or_else(|| state.awake.places.cgroups.clone());
+            state.awake.places = crate::awake::Places { entries, group, cgroups };
             json!({"ok": true})
         }
         Request::TestLookup { step } => {
@@ -1460,7 +1475,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             json!({"ok": true})
         }
-        Request::TestScroll { source, dx, dy, v120_x, v120_y, time_us } => {
+        Request::TestScroll { source, dx, dy, v120_x, v120_y, time_us, edge_mm, natural, device } => {
             use smithay::backend::input::{AxisSource, InputTime};
             let source = match source.as_str() {
                 "finger" => AxisSource::Finger,
@@ -1474,7 +1489,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 return (json!({"ok": false, "error": "amounts are numbers within a million"}), None);
             }
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
-            state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time });
+            let pad = (edge_mm.is_some() || device.is_some()).then(|| crate::edge_swipe::Pad {
+                device: format!("test:{}", device.unwrap_or(0)),
+                is_natural: natural.unwrap_or(false),
+                said: edge_mm,
+            });
+            state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time, pad });
             json!({"ok": true})
         }
         Request::TestAxis { source, dx, dy, stop_x, stop_y, v120_y, time_us } => {
@@ -1894,6 +1914,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "in_sight": state.space.is_in_sight(w),
                 // It is in the dock, and `desktop` is where it goes back to (minimize.rs).
                 "minimized": state.is_minimized(w),
+                // By hiding its app: it is no item of the dock's.
+                "hidden": state.is_hidden(w),
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "factor": factor, "own": [own.w, own.h],

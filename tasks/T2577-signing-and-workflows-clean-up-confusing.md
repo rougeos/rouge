@@ -1,0 +1,41 @@
+---
+id: T2577
+title: Signing and workflows: clean up confusing lab vs dev channel naming
+status: queued
+owner: os coordinator
+area: os
+created: 2026-12-29
+updated: 2026-12-29T09:49Z
+parent: T2294
+---
+
+## Goal
+
+The owner (2026-12-29), after seeing `lab-signing` hold `DEV_DB_KEY`/`DEV_MODULE_KEY` and `lab.yml` produce the `rouge-dev` x86_64 image: "Ok. Naming is a problem here clearly. Please clean that up."
+
+Right now "lab" (the hardware test bench) and "dev" (`rouge-dev` development OS channel) are tangled across workflows, GitHub Actions environments, secret names, and key paths:
+
+- `lab-signing` holds `DEV_DB_KEY` and `DEV_MODULE_KEY` alongside legacy `LAB_DB_KEY` and `LAB_MODULE_KEY`.
+- `lab.yml` seals the x86_64 `rouge-dev` channel image (which `dev-x86_64` then copies), while `dev-image-signing` holds `DEV_SIGN_KEY`.
+- Public dev channel keys are split across `lab/keys/` and `os/files/image-policy/TEST-dev-*`.
+
+Clean up the naming consistently across workflows, environments, scripts (`os/tools/dev-keys`), paths, and docs right after T2294 finishes moving the test PC onto the new keys (note: if renaming the GitHub Actions environment requires re-uploading `DEV_DB_KEY`/`DEV_MODULE_KEY`, coordinate with the owner or align it cleanly with the T2576 key rotation drill so the owner only touches keys once).
+
+## Done when
+
+- [ ] Clear, consistent naming separates the development release channel (rouge-dev: boot/module/image signing, workflows, and key paths) from bench-specific lab tooling (lab disk / LAB_SSH_AUTHORIZED_KEYS)
+- [ ] GitHub Actions environments and workflows no longer use 'lab' / 'lab-signing' for the rouge-dev x86_64 channel's boot and module signing (for example, dev-boot-signing beside dev-image-signing, and clear workflow job names)
+- [ ] Legacy LAB_DB_KEY, LAB_MODULE_KEY, DEV_IMAGE_KEY, and DEV_IMAGE_KEY_PASSPHRASE secrets and outdated references in os/docs/ and workflows are removed after T2294 completes
+- [ ] os/tools/dev-keys, workflows, and docs all match the cleaned-up names and pass CI
+
+## Log
+
+- 2026-12-29T09:49Z Looked through; placed in the plan behind T2294. The names proposed: "dev" for all that makes and signs the development version, "lab" only for the bench (its scripts, its disk's SSH keys).
+  - (1) The environment lab-signing becomes dev-boot-signing, beside dev-image-signing.
+  - (2) The workflow lab.yml and its tools lab-keys, lab-seal and lab-tag get names with dev.
+  - (3) The public boot and module certificates move out of lab/keys to one folder with the image's.
+  - In what order, so that the owner has no step of their own for it:
+  - (1) After T2294: files, workflows, tools and pages, with the environment as it is. One image, with its full run.
+  - (2) With the drill (T2576): os/tools/dev-keys next writes the second generation into the new environment. GitHub does not give a stored secret back, so a new one is the way to move it.
+  - (3) Then the old environment goes, with the four secrets from before T2294.
+  - Needed first: next renews the boot key and the image key today; it must renew the module key too. An image carries the certificate for its own modules, so that key can change with any image.

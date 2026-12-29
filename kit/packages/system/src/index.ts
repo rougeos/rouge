@@ -10,6 +10,8 @@ export type { AppMenuRow } from "./appMenuRows.ts";
 export { startMenusReader } from "./menusReader.ts";
 export type { MenusReader, MenusReaderOptions } from "./menusReader.ts";
 export { forceQuit } from "./forceQuit.ts";
+export { quit } from "./quit.ts";
+export type { QuitAnswer } from "./quit.ts";
 export { openStatusMenu } from "./statusMenu.ts";
 export type { OpenedStatusMenu } from "./statusMenu.ts";
 export { suspendComputer } from "./suspendComputer.ts";

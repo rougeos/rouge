@@ -7,6 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Open } from "./commands.ts";
 import { fileGlyph } from "./fileIcon.ts";
 import { FilesColumn } from "./filesColumn.tsx";
+import { FilesMenu } from "./filesMenu.tsx";
 import { FilesNeighbor } from "./filesNeighbor.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -41,6 +42,8 @@ export interface FilesColumnsProps {
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
   readonly onOpen: (name: string) => void;
+  readonly onRename: ((keys: readonly string[]) => void) | undefined;
+  readonly onRenameSelection: (() => void) | undefined;
   readonly onVisit: NavigationController["go"];
 }
 
@@ -99,7 +102,7 @@ const Name = tiwi.text`
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, byName, selected, entry, sort, edit, isBusy, emptyContent,
-    activePaneRef, testID, onSelect, onOpen, onVisit,
+    activePaneRef, testID, onSelect, onOpen, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
   const strip = useRef<HostNode>(null);
@@ -205,17 +208,24 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
               }}
             >
               {place === path ? (
-                <FilesColumn
-                  contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
-                  title={title}
-                  rows={rows}
-                  selected={selected}
-                  edit={edit}
-                  shouldAutoFocus
-                  emptyContent={emptyContent}
-                  testID={`${testID}-${index}`}
-                  onSelect={isBusy ? undefined : onSelect}
-                />
+                <FilesMenu
+                  byName={byName}
+                  testID={`${testID}-${index}-context`}
+                  onRename={onRename}
+                  onRenameSelection={onRenameSelection}
+                >
+                  <FilesColumn
+                    contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
+                    title={title}
+                    rows={rows}
+                    selected={selected}
+                    edit={edit}
+                    shouldAutoFocus
+                    emptyContent={emptyContent}
+                    testID={`${testID}-${index}`}
+                    onSelect={isBusy ? undefined : onSelect}
+                  />
+                </FilesMenu>
               ) : (
                 <FilesNeighbor
                   ref={enter => {

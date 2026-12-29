@@ -1,11 +1,11 @@
 ---
 id: T2553
 title: Word list: after a word is chosen, its program now and then keeps the old words
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:40Z
+updated: 2026-12-29T09:52Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ What it may mean for a person: the next letter's list comes late or not at all, 
 
 ## Done when
 
-- [ ] The cause is found and shown by a check that fails without the repair
-- [ ] After a word is chosen, the program draws the empty list, in 200 rounds on both processors
+- [x] The cause is found and shown by a check that fails without the repair
+- [x] After a word is chosen, the program draws the empty list, in 200 rounds on both processors
 
 ## Log
 
@@ -33,3 +33,10 @@ What it may mean for a person: the next letter's list comes late or not at all, 
   - Parts launcher and switcher: gh-52471734774, gh-52471758805, 77 pass 0 fail. (In the first pair launcher.system-helper failed: the job had not built the helper.)
 - 2026-12-29T07:40Z assigned: kit-coordinator
 - 2026-12-29T07:40Z Joined into the 70th build. The list left the screen while it still waited for its turn to draw, and that turn never came, so it kept the old words. The new check is red without the repair on both processors, and with it 260 of 260 choices were right.
+- 2026-12-29T09:52Z checked: The cause is found and shown by a check that fails without the repair
+- 2026-12-29T09:52Z checked: After a word is chosen, the program draws the empty list, in 200 rounds on both processors
+- 2026-12-29T09:52Z done
+
+## Result
+
+On main with the 70th build. The word list no longer keeps old words after a choice: 260 of 260 right, and the check is red without the repair.

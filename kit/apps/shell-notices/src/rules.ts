@@ -18,6 +18,10 @@
 // An app's (T1832) come from the portal's receiver (appNotices.ts), which has counted them, cut their
 // texts and asked whether the app may send any. One of an app that is not installed is not shown. One is
 // told from another by the app and the app's id for it: a second one of both takes the first one's place.
+//
+// While a game has game mode (T1961), only the critical ones have a banner. The others are in the list
+// at once, and as the mode ends the newest of them have their banners, each once. Which ones wait is in the
+// file, so that a start of the program meanwhile loses none. The lock takes them as it takes a banner.
 import type { AppEnd, AppNoticeEntry, Battery, SessionNotices, StorageReport, StoredNotices } from "@rouge-kit/system";
 import type { Row, Store, Table } from "@rouge-kit/shell-db";
 
@@ -83,7 +87,7 @@ export interface Notices {
   readonly storage: (report: StorageReport) => void;
   readonly battery: (battery: Battery) => void;
   /** A join that was asked for failed. A banner alone, kept nowhere, since a network's name says where the
-   *  computer is. While the column is open it waits until the column closes. */
+   *  computer is. While the column is open, or a game has game mode, it waits until that is over. */
   readonly joinFailed: (network: string) => void;
   /** The apps of the last session that the compositor offers; none: there is no offer any more. */
   readonly offer: (apps: readonly string[], isInstalled: (id: string) => boolean) => void;
@@ -97,6 +101,8 @@ export interface Notices {
   readonly installed: (isInstalled: (id: string) => boolean) => void;
   readonly setLocked: (isLocked: boolean) => void;
   readonly setColumnOpen: (isOpen: boolean) => void;
+  /** Whether a game has game mode. At a start it is said before the lock is, for with neither what waited comes. */
+  readonly setGameMode: (isOn: boolean) => void;
   readonly setDoNotDisturb: (isOn: boolean) => void;
   readonly isDoNotDisturb: () => boolean;
   /** The person cleared these, or pressed one. */
@@ -172,10 +178,12 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
   let banners: readonly number[] = [];
   // The critical notices whose banner the lock took or held back: it comes once the screen is open.
   let waiting: readonly number[] = [];
-  // The network of the last join that failed while the column was open.
+  // The network of the last join that failed while the column was open, or a game had game mode.
   let missed: string | undefined;
-  let isLocked = false;
+  // Undefined until it is said.
+  let isLocked: boolean | undefined;
   let isColumnOpen = false;
+  let isGameMode = false;
   // The person has answered the offer: a line of the feed that was on its way may still name it.
   let isOfferAnswered = false;
 
@@ -185,6 +193,15 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
   let lastId = Math.max(Number(store.get("told", "lastId")?.value ?? 0), ...rows().map(row => row.id));
   const find = (kind: NoticeKind, app: string) => rows().find(row => row.kind === kind && row.app === app);
   const doNotDisturb = () => store.get("settings", "doNotDisturb") !== undefined;
+  /** The notices whose banner waits for a game to end, the first held back first. */
+  const held = () => `${store.get("told", "held")?.value ?? ""}`.split(" ").filter(id => id !== "").map(Number);
+  const hold = (ids: readonly number[]) => {
+    if (ids.length > 0) {
+      store.put("told", { id: "held", value: ids.join(" ") });
+    } else if (held().length > 0) {
+      store.remove("told", "held");
+    }
+  };
 
   const show = (next: readonly number[]) => {
     if (next.length !== banners.length || next.some((id, i) => id !== banners[i])) {
@@ -249,6 +266,10 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
     if (isColumnOpen || (doNotDisturb() && !CRITICAL.has(row.kind))) {
       return;
     }
+    if (isGameMode && !CRITICAL.has(row.kind)) {
+      hold([...held().filter(id => id !== row.id), row.id]);
+      return;
+    }
     const all = new Map(rows().map(r => [r.id, r]));
     // An app has one banner: its newest takes the place of the one before.
     const isOfTheSame = (other: NoticeRow | undefined) => row.kind === null && other?.kind === null && other.app === row.app;
@@ -259,6 +280,21 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
       next.splice(next.indexOf(oldest!), 1);
     }
     show(next);
+  };
+
+  /** The banners that waited come, if nothing holds them back any more. */
+  const release = () => {
+    if (isLocked || isGameMode || isColumnOpen) {
+      return;
+    }
+    const ids = held();
+    hold([]);
+    // (One that was cleared, or that its app took back, is no row any more.)
+    ids.flatMap(id => rows().find(row => row.id === id) ?? []).forEach(banner);
+    if (missed !== undefined) {
+      tellJoinFailed(missed);
+      missed = undefined;
+    }
   };
 
   const newId = () => {
@@ -434,7 +470,7 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
       }
     }),
     joinFailed: whole(network => {
-      if (isColumnOpen && !isLocked) {
+      if ((isColumnOpen || isGameMode) && !isLocked) {
         missed = network;
       } else {
         tellJoinFailed(network);
@@ -469,11 +505,16 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
       isLocked = locked;
       if (locked) {
         missed = undefined;
+        // (Not at the start, where the lock is not known: that says nothing of a game yet.)
+        if (isGameMode) {
+          hold([]);
+        }
         waiting = banners.filter(id => isHeldForUnlock(rows().find(row => row.id === id)?.kind, false));
         show([]);
       } else {
         show(isColumnOpen ? [] : waiting.slice(0, BANNERS_AT_ONCE));
         waiting = [];
+        release();
       }
     }),
     setColumnOpen: whole(isOpen => {
@@ -485,15 +526,18 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
         show([]);
         // Behind a lock the column shows nobody anything.
         waiting = isLocked ? waiting : [];
+        // What the list shows needs no banner.
+        hold(isLocked ? held() : []);
         prune();
       } else {
         // What the column showed has been seen. Nothing is shown, or seen, behind a lock.
         rows().filter(row => row.isSeen === 0 && !isLocked).forEach(row => keep({ ...row, isSeen: 1 }));
-        if (missed !== undefined) {
-          tellJoinFailed(missed);
-          missed = undefined;
-        }
+        release();
       }
+    }),
+    setGameMode: whole(isOn => {
+      isGameMode = isOn;
+      release();
     }),
     setDoNotDisturb: whole(isOn => {
       if (isOn) {

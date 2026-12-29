@@ -20,7 +20,7 @@
     "GPcEIckz": {
       "source": "Moving a window of {$movingApp}. The arrow keys move it, Return puts it down, and Escape puts it back.",
       "where": [
-        "src/dockBar.tsx:168"
+        "src/dockBar.tsx:169"
       ],
       "state": "draft",
       "translation": "Movendo uma janela de {$movingApp}. As teclas de seta a movem, Retorno a solta e Escape a devolve ao lugar."
@@ -29,8 +29,8 @@
       "source": "Open Folder",
       "where": [
         "src/dockFolderCard.tsx:138",
-        "src/dockMenus.ts:66",
-        "src/dockMenus.ts:81"
+        "src/dockMenus.ts:70",
+        "src/dockMenus.ts:85"
       ],
       "state": "draft",
       "translation": "Abrir pasta"
@@ -70,7 +70,7 @@
     "NSqvPvTA": {
       "source": "Keep in Dock",
       "where": [
-        "src/dockMenus.ts:35"
+        "src/dockMenus.ts:38"
       ],
       "state": "draft",
       "translation": "Manter no Dock"
@@ -78,16 +78,33 @@
     "xAqSyvSW": {
       "source": "Move Window",
       "where": [
-        "src/dockMenus.ts:36"
+        "src/dockMenus.ts:39"
       ],
       "state": "draft",
       "translation": "Mover janela"
     },
+    "sQoLn0Hf": {
+      "source": "Quit",
+      "where": [
+        "src/dockMenus.ts:40"
+      ],
+      "state": "new",
+      "translation": "Sair"
+    },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/dockMenus.ts:40",
+        "src/dockMenus.ts:52"
+      ],
+      "state": "draft",
+      "translation": "Forçar encerramento"
+    },
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/dockMenus.ts:42",
-        "src/dockMenus.ts:46"
+        "src/dockMenus.ts:46",
+        "src/dockMenus.ts:50"
       ],
       "state": "draft",
       "translation": "Abrir"
@@ -95,23 +112,15 @@
     "1QfxQTOc": {
       "source": "Dismiss",
       "where": [
-        "src/dockMenus.ts:46"
+        "src/dockMenus.ts:50"
       ],
       "state": "draft",
       "translation": "Dispensar"
     },
-    "h3wZdcxK": {
-      "source": "Force Quit",
-      "where": [
-        "src/dockMenus.ts:48"
-      ],
-      "state": "draft",
-      "translation": "Forçar encerramento"
-    },
     "Q2hV5BCK": {
       "source": "Hide the Dock Automatically",
       "where": [
-        "src/dockMenus.ts:52"
+        "src/dockMenus.ts:56"
       ],
       "state": "draft",
       "translation": "Ocultar o Dock automaticamente"
@@ -119,7 +128,7 @@
     "_EQ7lQHm": {
       "source": "Bring Back",
       "where": [
-        "src/dockMenus.ts:55"
+        "src/dockMenus.ts:59"
       ],
       "state": "draft",
       "translation": "Restaurar"
@@ -127,7 +136,7 @@
     "xU9tEIPL": {
       "source": "{$label} (minimized)",
       "where": [
-        "src/dockMenus.ts:59"
+        "src/dockMenus.ts:63"
       ],
       "state": "draft",
       "translation": "{$label} (minimizada)"
@@ -135,7 +144,7 @@
     "gWWY24NX": {
       "source": "Show as Grid",
       "where": [
-        "src/dockMenus.ts:68"
+        "src/dockMenus.ts:72"
       ],
       "state": "draft",
       "translation": "Mostrar como grade"
@@ -143,7 +152,7 @@
     "koUQ4fFg": {
       "source": "Show as List",
       "where": [
-        "src/dockMenus.ts:69"
+        "src/dockMenus.ts:73"
       ],
       "state": "draft",
       "translation": "Mostrar como lista"
@@ -157,7 +166,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/dockMenus.ts:85"
+        "src/dockMenus.ts:89"
       ],
       "state": "draft",
       "translation": {
@@ -172,7 +181,7 @@
     "DSaSG94T": {
       "source": "This folder is missing",
       "where": [
-        "src/dockMenus.ts:91"
+        "src/dockMenus.ts:95"
       ],
       "state": "draft",
       "translation": "Esta pasta não existe mais"
@@ -180,7 +189,7 @@
     "28dV1lOj": {
       "source": "This folder cannot be read",
       "where": [
-        "src/dockMenus.ts:93"
+        "src/dockMenus.ts:97"
       ],
       "state": "draft",
       "translation": "Não é possível ler esta pasta"
@@ -188,7 +197,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/dockMenus.ts:95"
+        "src/dockMenus.ts:99"
       ],
       "state": "draft",
       "translation": "Esta pasta está vazia"
@@ -196,7 +205,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:116"
+        "src/dockMenus.ts:120"
       ],
       "state": "draft",
       "translation": "Em execução"
@@ -204,7 +213,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:122"
+        "src/dockMenus.ts:126"
       ],
       "state": "draft",
       "translation": "{$name} está abrindo"
@@ -212,7 +221,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:124"
+        "src/dockMenus.ts:128"
       ],
       "state": "draft",
       "translation": "{$name} está demorando para abrir"
@@ -220,7 +229,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:126"
+        "src/dockMenus.ts:130"
       ],
       "state": "draft",
       "translation": "{$name} não está respondendo"
@@ -228,7 +237,7 @@
     "TBhnmq5Z": {
       "source": "{$name} quit unexpectedly",
       "where": [
-        "src/dockMenus.ts:128"
+        "src/dockMenus.ts:132"
       ],
       "state": "draft",
       "translation": "{$name} fechou inesperadamente"
@@ -236,7 +245,7 @@
     "C2y5hEFC": {
       "source": "{$name} could not open",
       "where": [
-        "src/dockMenus.ts:130"
+        "src/dockMenus.ts:134"
       ],
       "state": "draft",
       "translation": "Não foi possível abrir {$name}"
@@ -244,7 +253,7 @@
     "eYxSSCA6": {
       "source": "{$name} could not ask what it may do",
       "where": [
-        "src/dockMenus.ts:132"
+        "src/dockMenus.ts:136"
       ],
       "state": "draft",
       "translation": "{$name} não conseguiu perguntar o que pode fazer"
@@ -252,7 +261,7 @@
     "gDo2rqVZ": {
       "source": "{$name} changed while you were asked about it",
       "where": [
-        "src/dockMenus.ts:134"
+        "src/dockMenus.ts:138"
       ],
       "state": "draft",
       "translation": "{$name} mudou enquanto a pergunta era feita"
@@ -260,7 +269,7 @@
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/dockRow.ts:99"
+        "src/dockRow.ts:102"
       ],
       "state": "draft",
       "translation": "Janela"

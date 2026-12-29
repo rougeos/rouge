@@ -233,6 +233,8 @@
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
 //!   keylog                                       "keylog K+M K-M ...": each key press and release since the last
 //!                                                `keylog`, as evdev code and the modifiers told before it
+//!   syms                                         "syms NAME@LAYOUT ...": the sign of each key press since the last
+//!                                                `syms`, by the keymap and the modifiers as then told, and the layout
 //!   groups                                       "groups NAME|NAME on G": the layouts in its keymap, and which
 //!                                                of them it was told to type with, from 0
 //!   typed                                        "keymaps N locked L typed TEXT name NAME": the keymaps it was
@@ -272,6 +274,7 @@
 //!   awake-ask ID [N]                             rouge_awake_v1: N more objects (1 if not said) that say
 //!                                                this app asks
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
+//!   press-ask ID                                 rouge_press_v1: "pressed TOKEN" or "not"
 //!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
 //!   app-menus give SERVICE PATH [extra]          org_kde_kwin_appmenu: one more object that gives the
 //!                                                window's surface this address (extra: the newest of the
@@ -525,6 +528,22 @@ const _MENUS_PROTOCOL: &[u8] = include_bytes!("../protocols/kde-appmenu.xml");
 
 const _AWAKE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
 
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod press_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-press-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-press-v1.xml");
+}
+use press_proto::{rouge_press_manager_v1::RougePressManagerV1, rouge_press_v1, rouge_press_v1::RougePressV1};
+
+const _PRESS_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-press-v1.xml");
+
 const _EXIT_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-popup-exit-v1.xml");
 
 const _MATERIAL_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-material-v1.xml");
@@ -610,6 +629,8 @@ use wayland_protocols::{
 
 #[derive(Default)]
 struct State {
+    /// What `press-ask` was answered.
+    press_answer: Option<String>,
     /// Configure events of the toplevel's xdg_surface, and the last size.
     configures: u32,
     configured: bool,
@@ -747,6 +768,8 @@ struct State {
     /// The modifiers held, as last told.
     mods_held: u32,
     keylog: Vec<String>,
+    /// The sign that each key press was, and in which layout (`syms`).
+    syms: Vec<String>,
     /// What it makes of its keys by the keymap it was given (`typed`).
     xkb: Option<xkb::State>,
     keymaps: u32,
@@ -933,6 +956,87 @@ use restore_proto::{
 };
 
 const _RESTORE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-restore-v1.xml");
+
+/// Task Manager's orders (`q ...`, rouge_quit_v1), each program's on a connection of its own, as the
+/// framework has it. `q order COPY...`, a copy its units' starts with commas between: one order, and
+/// what it was told (`asked0 no_window1`); `q told`: what the last one was told by now. `none`: the compositor offers this program no manager.
+mod quits {
+    use wayland_client::globals::{GlobalListContents, registry_queue_init};
+    use wayland_client::protocol::wl_registry;
+    use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, delegate_noop};
+
+    #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+    mod proto {
+        use wayland_client;
+        use wayland_client::protocol::*;
+        pub mod __interfaces {
+            use wayland_client::backend as wayland_backend;
+            use wayland_client::protocol::__interfaces::*;
+            wayland_scanner::generate_interfaces!("protocols/rouge-quit-v1.xml");
+        }
+        use self::__interfaces::*;
+        wayland_scanner::generate_client_code!("protocols/rouge-quit-v1.xml");
+    }
+    use proto::rouge_quit_manager_v1::RougeQuitManagerV1;
+    use proto::rouge_quit_order_v1::{self, RougeQuitOrderV1};
+
+    const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-quit-v1.xml");
+
+    #[derive(Default)]
+    struct Heard(Vec<String>);
+
+    impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Heard {
+        fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+
+    delegate_noop!(Heard: ignore RougeQuitManagerV1);
+
+    impl Dispatch<RougeQuitOrderV1, ()> for Heard {
+        fn event(s: &mut Self, _: &RougeQuitOrderV1, e: rouge_quit_order_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            s.0.push(match e {
+                rouge_quit_order_v1::Event::Asked { copy } => format!("asked{copy}"),
+                rouge_quit_order_v1::Event::NoWindow { copy } => format!("no_window{copy}"),
+                rouge_quit_order_v1::Event::Refused => "refused".into(),
+                rouge_quit_order_v1::Event::Kept { copy } => format!("kept{copy}"),
+                rouge_quit_order_v1::Event::Done => "done".into(),
+            });
+        }
+    }
+
+    #[derive(Default)]
+    pub struct Quits(Vec<(Connection, EventQueue<Heard>, Heard)>);
+
+    impl Quits {
+        pub fn command(&mut self, a: &[&str]) -> String {
+            match a {
+                ["order", copies @ ..] => {
+                    let conn = Connection::connect_to_env().expect("a connection");
+                    let (globals, mut queue) = registry_queue_init::<Heard>(&conn).expect("globals");
+                    let Ok(manager) = globals.bind::<RougeQuitManagerV1, _, _>(&queue.handle(), 1..=1, ()) else { return "none".into() };
+                    let order = manager.get_order(&queue.handle(), ());
+                    for (copy, starts) in (0..).zip(copies) {
+                        starts.split(',').for_each(|start| order.add(copy, start.to_string()));
+                    }
+                    order.commit();
+                    let mut heard = Heard::default();
+                    queue.roundtrip(&mut heard).expect("answered");
+                    self.0.push((conn, queue, heard));
+                }
+                ["told"] => {}
+                // What one before the last was told: `q told 1` for the one before it.
+                ["told", back] => return self.told(back.parse().expect("a number")),
+                _ => return "?".into(),
+            }
+            self.told(0)
+        }
+
+        fn told(&mut self, back: usize) -> String {
+            let (_, queue, heard) = self.0.iter_mut().rev().nth(back).expect("an order");
+            queue.roundtrip(heard).expect("answered");
+            heard.0.join(" ")
+        }
+    }
+}
 
 /// Sessions of an app, and windows with names in them (`s ...`). What a
 /// request that the protocol forbids is answered with ends the connection:
@@ -1632,6 +1736,7 @@ fn main() {
     // Windows by name, and windows' handles (`d ...`).
     let mut dialogs = Dialogs::default();
     let mut sessions = Sessions::default();
+    let mut quits = quits::Quits::default();
     let mut texts = text::Texts::default();
     // The card, once opened for drawing (`card`).
     let mut card: Option<card::Card> = None;
@@ -1770,6 +1875,7 @@ fn main() {
             }
             ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
             ["s", rest @ ..] => sessions.command(&mut cx, rest),
+            ["q", rest @ ..] => quits.command(rest),
             ["t", rest @ ..] => texts.command(&mut cx, win.as_ref(), rest),
             ["drag-left"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -3644,6 +3750,56 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("done {} presented {} ms {took}", cx.state.done - d0, cx.state.presented - p0)
             }
+            ["press-answer", ms] => {
+                // What an app does with a press: at the button's, after MS, a new picture,
+                // committed; its frame callback and `presented`, in ms after the commit (T2515).
+                let ms: u64 = ms.parse().unwrap();
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let b0 = cx.state.buttons;
+                cx.dispatch_until(Instant::now() + Duration::from_secs(5), |st| st.buttons > b0);
+                let pressed = cx.state.buttons > b0;
+                cx.dispatch_for(Duration::from_millis(ms));
+                let d0 = cx.state.done;
+                cx.state.shown.clear();
+                let wn = win.as_mut().unwrap();
+                cx.draw(wn);
+                wn.surface.frame(&cx.qh, ());
+                p.feedback(&wn.surface, &cx.qh, ());
+                wn.surface.commit();
+                let (at, mono) = (Instant::now(), monotonic_ms());
+                cx.dispatch_until(at + Duration::from_secs(2), |st| st.done > d0 && !st.shown.is_empty());
+                let callback = cx.state.done_at.map_or(-1.0, |d| (d - at).as_secs_f64() * 1000.0);
+                format!("pressed {} callback {callback:.1} presented {:.1}", u8::from(pressed), cx.state.shown.first().map_or(-1.0, |s| s - mono))
+            }
+            ["callback-loop", how, ms] => {
+                // For MS, a frame callback asked and again each time one comes, with a commit:
+                // `none` brings nothing else, `damage` a new picture, `outside` a new picture
+                // whose damage is wholly outside it. Answers how many came (T2515).
+                let ms: u64 = ms.parse().unwrap();
+                // (A callback asked before, still on its way, is not counted.)
+                cx.dispatch_for(Duration::from_millis(50));
+                let (d0, end) = (cx.state.done, Instant::now() + Duration::from_millis(ms));
+                let mut asked = 0;
+                while Instant::now() < end {
+                    if cx.state.done - d0 == asked {
+                        let wn = win.as_mut().unwrap();
+                        wn.surface.frame(&cx.qh, ());
+                        match *how {
+                            "damage" => cx.draw(wn),
+                            "outside" => {
+                                let buf = cx.buffer(wn.w, wn.h, wn.rgb);
+                                wn.surface.attach(Some(&buf), 0, 0);
+                                wn.surface.damage_buffer(100_000, 100_000, 1, 1);
+                            }
+                            _ => {}
+                        }
+                        wn.surface.commit();
+                        asked += 1;
+                    }
+                    cx.dispatch_for(Duration::from_millis(1));
+                }
+                format!("done {}", cx.state.done - d0)
+            }
             ["timed"] => {
                 cx.dispatch_for(Duration::from_millis(50));
                 let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
@@ -3887,6 +4043,16 @@ fn main() {
                     m.destroy();
                     cx.roundtrip();
                     "ok".into()
+                }
+                Err(e) => format!("refused: {e}"),
+            },
+            ["press-ask", app] => match cx.globals.bind::<RougePressManagerV1, _, _>(&cx.qh, 1..=1, ()) {
+                Ok(m) => {
+                    let one = m.ask(app.to_string(), &cx.qh, ());
+                    cx.roundtrip();
+                    one.destroy();
+                    m.destroy();
+                    cx.state.press_answer.take().unwrap_or_else(|| "no answer".into())
                 }
                 Err(e) => format!("refused: {e}"),
             },
@@ -4494,6 +4660,10 @@ fn main() {
             ["mods"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("mods {}", cx.state.mods_held)
+            }
+            ["syms"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("syms {}", std::mem::take(&mut cx.state.syms).join(" "))
             }
             ["keylog"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -5278,6 +5448,10 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.heard.push(text::Heard::Other(format!("{sign}{key}")));
                 if is_press {
                     if let Some(x) = &st.xkb {
+                        let sym = xkb::keysym_get_name(x.key_get_one_sym((key + 8).into()));
+                        st.syms.push(format!("{sym}@{}", x.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE)));
+                    }
+                    if let Some(x) = &st.xkb {
                         st.typed.extend(x.key_get_utf8((key + 8).into()).chars().filter(|c| !c.is_control() && *c != ' '));
                     }
                     st.keys += 1;
@@ -5547,6 +5721,16 @@ delegate_noop!(State: RougeMaterialV1);
 delegate_noop!(State: RougePopupExitManagerV1);
 delegate_noop!(State: RougeAwakeManagerV1);
 delegate_noop!(State: RougeAwakeAskV1);
+delegate_noop!(State: RougePressManagerV1);
+
+impl Dispatch<RougePressV1, ()> for State {
+    fn event(st: &mut Self, _: &RougePressV1, ev: rouge_press_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        st.press_answer = Some(match ev {
+            rouge_press_v1::Event::Pressed { token } => format!("pressed {token}"),
+            rouge_press_v1::Event::NotPressed => "not".into(),
+        });
+    }
+}
 delegate_noop!(State: OrgKdeKwinAppmenuManager);
 delegate_noop!(State: OrgKdeKwinAppmenu);
 impl Dispatch<RougeMaterialManagerV1, ()> for State {

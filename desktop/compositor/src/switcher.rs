@@ -242,7 +242,7 @@ impl Comp {
     }
 
     /// The window that has the keyboard, or had it before a panel took it.
-    fn switch_front(&self) -> Option<Window> {
+    pub fn switch_front(&self) -> Option<Window> {
         Some(root_of(&self.window_of(&self.keyboard_had()?)?))
     }
 
@@ -337,6 +337,7 @@ impl Comp {
         let Some(mut gesture) = self.switcher.gesture.take() else { return };
         self.feed_area();
         let Some(app) = gesture.order.get(gesture.at) else { return self.switcher_keyboard_back(gesture.had.take()) };
+        self.unhide_app(app);
         let its: Vec<&Window> = windows.iter().filter(|(a, _)| a == app).map(|(_, w)| w).collect();
         // (A minimized one comes back only for an app that has no other.)
         let Some(top) = its.iter().find(|w| !self.is_minimized(w)).or(its.first()) else { return self.switcher_keyboard_back(gesture.had) };
@@ -390,14 +391,19 @@ impl Comp {
         self.show_desktop(desktop, Some(w), Going::Seen).is_ok()
     }
 
-    /// The window that the key above Tab goes to, or the dock, comes forward with the keyboard. A menu that is
-    /// open goes first: ended later, it would give the keyboard back to who had it before.
-    pub fn switcher_to(&mut self, w: &Window) {
-        // (It may be another client's.)
-        self.copy_late_noted();
+    /// The menu that is open goes, before a window is given the keyboard: ended later, it would give it back to who
+    /// had it before.
+    pub fn menu_goes(&mut self) {
         if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
             self.end_menus(serial, grab);
         }
+    }
+
+    /// The window that the key above Tab goes to, or the dock, comes forward with the keyboard.
+    pub fn switcher_to(&mut self, w: &Window) {
+        // (It may be another client's.)
+        self.copy_late_noted();
+        self.menu_goes();
         if self.switcher_bring(w) {
             self.focus_window(w);
             self.ping_window(w);

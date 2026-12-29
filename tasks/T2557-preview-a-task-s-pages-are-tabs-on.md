@@ -1,11 +1,11 @@
 ---
 id: T2557
 title: Preview: a task's pages are tabs on several lines, not a dropdown
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:40Z
+updated: 2026-12-29T09:52Z
 ---
 
 ## Goal
@@ -32,3 +32,8 @@ So every page a task names is a tab that is always seen, on as many lines as the
 - 2026-12-29T07:25Z Head e9fc2a81e1 on kit/t2557-preview-tabs. Hosted job gh-52471712102: clean 8 PASS, 0 FAIL; without focusFollows the arrow line is red; without the tabs six-are-tabs is red. In the T372 preview's branch and told in its thread. Not landed.
 - 2026-12-29T07:40Z assigned: kit-coordinator
 - 2026-12-29T07:40Z Joined into the 70th build. The Settings preview (T372) has the tabs already; pictures with its twelve pages were looked at.
+- 2026-12-29T09:52Z done
+
+## Result
+
+On main with the 70th build. A task's preview pages are tabs on several lines.

@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T08:36Z
+updated: 2026-12-29T08:55Z
 ---
 
 ## Goal
@@ -34,3 +34,8 @@ Nothing is decided about sync yet (Q148), and nothing in the system reads the fi
 ## Log
 
 - 2026-12-29T08:36Z The draft has one list now, as the owner prefers: what is on it syncs, everything else does not. The Flatpak coordinator has it.
+- 2026-12-29T08:54Z Tried on paper with eight games that keep their saves on the computer: one list of files and folders is enough for all of them.
+  - Three rules come out of it. A file with a sign-in in it is never listed. Neither is one that points into files that are not listed. And a game's world is a database that the running game writes to, so a later sync takes it only when the game is closed, or from a snapshot.
+  - Four entries are being checked again by the Flatpak coordinator.
+- 2026-12-29T08:55Z The four entries are checked in the games' own sources by the Flatpak coordinator. Three files did hold a sign-in and are off the lists; one was missing from a list and is on it now.
+  - One case that a list of files cannot solve: a racing game keeps its story progress and its online sign-in in the same file, so that progress stays on one computer.

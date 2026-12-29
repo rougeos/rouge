@@ -7,6 +7,7 @@ import { deviceName, type BluetoothDevice, type DeviceKind } from "@rouge-kit/sy
 import { connectedDevices, lostInput, type LostInput } from "./bluetoothModel.ts";
 import { menuNote } from "./menuNote.ts";
 import type { BluetoothController } from "./useBluetooth.ts";
+import type { SettingsRowController } from "./useSettingsRow.ts";
 
 //
 // Constants.
@@ -64,10 +65,12 @@ function rowOf(device: BluetoothDevice, i: number, failure: BluetoothController[
   return { ...row, isChecked: device.link === "connected", isDisabled: !mayToggle(device) };
 }
 
-export function bluetoothEntries(controller: BluetoothController): MenuEntry[] {
+export function bluetoothEntries(controller: BluetoothController, settings: SettingsRowController): MenuEntry[] {
   const { shown, isOn, details, rows, leaving, failure } = controller;
+  // The way to Settings ends the menu in every state of it.
+  const end: MenuEntry[] = settings.isOffered ? [{ separator: true }, { value: "settings", label: t`Bluetooth Settings…` }] : [];
   if (shown.kind === "unknown") {
-    return [menuNote("unknown", t.string`Bluetooth Status Not Available`)];
+    return [menuNote("unknown", t.string`Bluetooth Status Not Available`), ...end];
   }
   // A switch in the computer's own hardware holds Bluetooth off, whatever was chosen here.
   const isHeldOff = details?.power === "offBySwitch";
@@ -90,11 +93,14 @@ export function bluetoothEntries(controller: BluetoothController): MenuEntry[] {
     ...(rows.length > 0 ? [{ separator: true } as const, { group: t.string`Devices` }] : []),
     // A row's place stands for it: nothing of a device's name is in an id.
     ...rows.map((device, i) => rowOf(device, i, failure)),
+    ...end,
   ];
 }
 
-export const bluetoothPick = (controller: BluetoothController) => (value: string): void => {
-  if (value === "switch") {
+export const bluetoothPick = (controller: BluetoothController, settings: SettingsRowController) => (value: string): void => {
+  if (value === "settings") {
+    settings.open();
+  } else if (value === "switch") {
     controller.setOn(!controller.isOn);
   } else if (value === "off") {
     controller.setOn(false);

@@ -151,6 +151,10 @@ struct Marks {
     web_engine: bool,
     /// KDE's desktop style for Quick's controls.
     kde_style: bool,
+    /// KDE's platform theme, which loads the library of Quick's controls into every app.
+    kde_theme: bool,
+    /// Quick's controls as a program in QML takes them in, by their module.
+    controls_module: bool,
     firefox: bool,
     chromium: bool,
     embedded: bool,
@@ -180,6 +184,8 @@ impl Marks {
             n if n.starts_with("libQt6QuickControls2.so") => self.controls = true,
             n if n.starts_with("libQt6WebEngineCore.so") => self.web_engine = true,
             n if n.starts_with("libqqc2desktopstyleplugin.so") => self.kde_style = true,
+            n if n.starts_with("KDEPlasmaPlatformTheme") => self.kde_theme = true,
+            n if n.starts_with("libqtquickcontrols2plugin.so") => self.controls_module = true,
             n if n.starts_with("libxul.so") => self.firefox = true,
             n if n.starts_with("chrome_100_percent.pak") => self.chromium = true,
             n if n.starts_with("libcef.so") => self.embedded = true,
@@ -237,7 +243,9 @@ impl Marks {
         match (self.widgets, self.quick) {
             // Which of the two draws what is under the pointer cannot be
             // told, and a wrong division makes a page six times too slow.
-            (true, true) if self.controls => return Toolkit::Unknown,
+            // Under KDE's theme that library says nothing by itself (T2534): an app of widgets was
+            // taken for unknown, and a finger scrolled it six times too far.
+            (true, true) if self.controls && (!self.kde_theme || self.controls_module) => return Toolkit::Unknown,
             // Quick's library beside widgets is mostly KDE's style for them
             // (Breeze), which asks for it: every app of widgets that wears
             // it maps both. The programs in QML that were looked at map
@@ -535,6 +543,8 @@ mod tests {
         const WEB_ENGINE: &str = "/usr/lib/libQt6WebEngineCore.so.6.11.3";
         const KIRIGAMI: &str = "/usr/lib/libKirigami.so.6.33.0";
         const KDE_STYLE: &str = "/usr/lib/qml/org/kde/desktop/private/libqqc2desktopstyleplugin.so";
+        const THEME: &str = "/usr/lib/plugins/platformthemes/KDEPlasmaPlatformTheme6.so";
+        const MODULE: &str = "/usr/lib/qml/QtQuick/Controls/libqtquickcontrols2plugin.so";
         for (apps, files, toolkit) in [
             ("KCalc, Kate, Okular, Gwenview", &[WIDGETS, QUICK, QML, BREEZE][..], Toolkit::QtWidgets),
             ("Ark, qBittorrent", &[WIDGETS], Toolkit::QtWidgets),
@@ -546,6 +556,10 @@ mod tests {
             ("Kirigami without KDE's style", &[WIDGETS, QUICK, QML, CONTROLS, KIRIGAMI], Toolkit::Unknown),
             ("KClock", &[WIDGETS, QUICK, QML, BREEZE, CONTROLS], Toolkit::Unknown),
             ("Filelight, Elisa", &[WIDGETS, QUICK, QML, CONTROLS], Toolkit::Unknown),
+            // With KDE's platform theme (T2534).
+            ("KCalc, Dolphin with the theme", &[WIDGETS, QUICK, QML, BREEZE, CONTROLS, THEME], Toolkit::QtWidgets),
+            ("A program in QML with its own style, with the theme", &[WIDGETS, QUICK, QML, CONTROLS, THEME, MODULE], Toolkit::Unknown),
+            ("A program in QML with KDE's style, with the theme", &[WIDGETS, QUICK, QML, CONTROLS, THEME, MODULE, KDE_STYLE], Toolkit::QtKde),
         ] {
             assert_eq!(of_list(&list(files)), toolkit, "{apps}");
             let backwards: Vec<_> = files.iter().rev().copied().collect();

@@ -233,7 +233,8 @@ A package with `"isListedInCanvas": false` in its `kit` block stays out of a sea
 
 - It bundles the canvas with the entry files, starts a headless sway of its own (nothing is shown on any screen), and drives the canvas through the inspect interface.
 - It writes `<group>--<title>.light.png` and `.dark.png` for each entry, at the entry's preferred size (800×600 for free entries), plus `index.json` (entries, errors, times) and `index.html` (a contact sheet).
-- It exits 1 when an entry throws or a file fails to load.
+- An entry that draws pictures of its own (`renderPicture`) is pictured once it has them (T2523).
+- It exits 1 when an entry throws, when a picture it draws itself fails or is not there after 10 s, or when a file fails to load.
 
 `--only` takes a comma-separated list of case-insensitive patterns, with `*` as a wildcard. They are matched against `group/title` or the entry's id (`file#Export`).
 
@@ -323,8 +324,8 @@ kit/apps/canvas/dev/preview-mac --task T232 --close
   number has since gone to another program is closed too (`test/preview-record.test.mjs`). The window's log is
   `build/kit-mac/preview-<ID>-<worktree>.log`.
 - The window is the canvas in focus mode (`KIT_CANVAS_MODE=focus`, `src/focusCanvas.tsx`): no
-  sidebar, no size or background (the entries' own), light or dark, the zoom, a switch between the
-  entries when there are several. Its state, inspect socket and control session are its own
+  sidebar, no size or background (the entries' own), light or dark, the zoom, a tab for each
+  entry when there are several, on as many lines as they need. Its state, inspect socket and control session are its own
   (`preview-<ID>` in the worktree's run and state folders), so it runs beside that worktree's
   canvas and the main checkout's.
 - **The native module.** The build stamps beside each module the files it was built from

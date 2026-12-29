@@ -288,7 +288,7 @@ async fn take_sleep(login: &Proxy<'_>, tell: &Sender<Told>, held: &mut Held) {
 }
 
 /// What it does in time, or an error that says it did not.
-async fn in_time<T>(work: impl Future<Output = T>) -> zbus::Result<T> {
+pub async fn in_time<T>(work: impl Future<Output = T>) -> zbus::Result<T> {
     tokio::time::timeout(LIMIT, work).await.map_err(|e| io::Error::from(e).into())
 }
 
@@ -368,7 +368,7 @@ async fn hint(ours: &Proxy<'_>, say: Say, held: &mut Held) {
     }
 }
 
-fn next_of(stream: &mut MessageStream, cx: &mut Context<'_>) -> Poll<zbus::Result<Message>> {
+pub fn next_of(stream: &mut MessageStream, cx: &mut Context<'_>) -> Poll<zbus::Result<Message>> {
     let gone = || zbus::Error::Failure("the bus is gone".into());
     Pin::new(stream).poll_next(cx).map(|next| next.ok_or_else(gone)?)
 }

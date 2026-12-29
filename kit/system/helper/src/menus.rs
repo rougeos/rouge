@@ -8,7 +8,7 @@ mod reader;
 
 use std::time::Duration;
 
-pub(crate) use menu::unfilled;
+pub(crate) use menu::{REPLY, unfilled};
 pub use reader::{Address, App, Ask, Begins, Menu, Task, Tell};
 
 /// How long an app has to answer, and the bus.

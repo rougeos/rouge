@@ -1,4 +1,4 @@
-import { useState, type FC } from "react";
+import { useCallback, useState, type FC } from "react";
 import {
   CloseWindow, CommandWindow, defineShortcuts, Quit, role, STANDARD_SHORTCUTS, useCommandRegistry, type MenuBarMenu,
 } from "@rouge-kit/commands";
@@ -8,16 +8,21 @@ import {
 import { t, Tr } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { Accounts, AccountsService, ServiceAddress } from "@rouge-kit/system";
+import type { Accounts, AccountsService, AnswersService, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
+import type { Bluetooth } from "@rouge-kit/system/bluetooth";
 import { AreaTile } from "./areaTile.tsx";
+import { BluetoothPage } from "./bluetoothPage.tsx";
+import { KeyboardPage } from "./keyboardPage.tsx";
 import { PasswordPage } from "./passwordPage.tsx";
+import { PermissionsPage } from "./permissionsPage.tsx";
 import { PowerPage } from "./powerPage.tsx";
 import { SoundPage } from "./soundPage.tsx";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useChangePassword } from "./useChangePassword.ts";
-import { useSettingsWindow, type Area, type WindowState } from "./useSettingsWindow.ts";
+import { AREAS, useSettingsWindow, type WindowState } from "./useSettingsWindow.ts";
 import { useSleepTimes } from "./useSleepTimes.ts";
 import type { Output } from "./useSoundOutput.ts";
+import { WifiPage } from "./wifiPage.tsx";
 
 //
 // Constants.
@@ -45,6 +50,10 @@ export interface SettingsProps {
   readonly sleep: ServiceAddress;
   readonly accounts: Accounts;
   readonly accountsService: Pick<AccountsService, "setPassword">;
+  readonly answersService: Pick<AnswersService, "save">;
+  readonly network: Network;
+  readonly bluetooth: Bluetooth;
+  readonly keyboardSettings: typeof keyboard.settings;
 }
 
 //
@@ -150,30 +159,31 @@ const Page = tiwi(Column)`
 //
 
 export const Settings: FC<SettingsProps> = props => {
-  const { saved, output, sleep, accounts, accountsService } = props;
-  const { size, area, open, keep } = useSettingsWindow(saved);
+  const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth, keyboardSettings } = props;
+  const [query, setQuery] = useState("");
+  const clearSearch = useCallback(() => setQuery(""), []);
+  const { size, area, open, keep } = useSettingsWindow(saved, clearSearch);
   const registry = useCommandRegistry(KEYMAP, MENUS);
   const bar = barMetrics(useMetrics("large").height);
   const battery = useBatteryStatus();
   const times = useSleepTimes(sleep);
   const change = useChangePassword(accounts, accountsService, area === "password");
-  const [query, setQuery] = useState("");
   const hasNoBattery = battery.status === "noBattery";
-  const powerTitle = hasNoBattery ? t`Power` : t`Battery`;
-  const soundTitle = t`Sound`;
-  const passwordTitle = t`Password`;
-  const title = area === "battery" ? powerTitle : area === "sound" ? soundTitle : passwordTitle;
+  const areas = {
+    battery: { name: hasNoBattery ? t`Power` : t`Battery`, terms: [t`Power`, t`Battery`, t`Sleep`, t`Health`, t`Charge`] },
+    sound: { name: t`Sound`, terms: [t`Output`, t`Volume`, t`Mute`] },
+    wifi: { name: t`Wi-Fi`, terms: [t`WiFi`, t`Wireless`, t`Network`, t`Internet`] },
+    bluetooth: { name: t`Bluetooth`, terms: [t`Devices`, t`Paired Devices`] },
+    keyboard: { name: t`Keyboard`, terms: [t`Layout`, t`Typing`, t`Input Methods`, t`Language`] },
+    password: { name: t`Password`, terms: [t`Change My Password`, t`Change Password`, t`Account`, t`Sign In`] },
+    permissions: { name: t`App Permissions`, terms: [t`Privacy`, t`Confirm Identity`, t`Ask you to confirm it’s you`] },
+  };
+  const title = areas[area].name;
   const term = query.trim().toLocaleLowerCase();
-  const results = ([
-    { id: "battery", name: powerTitle, terms: [t`Power`, t`Battery`, t`Sleep`, t`Health`, t`Charge`] },
-    { id: "sound", name: soundTitle, terms: [soundTitle, t`Output`, t`Volume`, t`Mute`] },
-    { id: "password", name: passwordTitle, terms: [passwordTitle, t`Change My Password`, t`Change Password`, t`Account`, t`Sign In`] },
-  ] as const).filter(entry => entry.terms.some(label => String(label).toLocaleLowerCase().includes(term)));
-
-  function show(next: Area) {
-    setQuery("");
-    open(next);
-  }
+  const results = AREAS.filter(id => {
+    const { name, terms } = areas[id];
+    return [name, ...terms].some(label => String(label).toLocaleLowerCase().includes(term));
+  });
 
   return (
     <Window title={t`Settings`} initialSize={size} onClose={onClose} onResizeEnd={keep}>
@@ -185,15 +195,15 @@ export const Settings: FC<SettingsProps> = props => {
                 <SearchField value={query} size="large" label={t`Search Settings`} placeholder={t`Search`} testID="settings-search"
                   onChange={setQuery} onSubmit={() => {
                     if (results[0]) {
-                      show(results[0].id);
+                      open(results[0]);
                     }
                   }} />
               </SearchBox>
-              {results.map(entry => (
-                <AreaRow key={entry.id} label={entry.name} isSelected={area === entry.id} $selected={area === entry.id}
-                  testID={`settings-area-${entry.id}`} onPress={() => show(entry.id)}>
-                  <AreaTile area={entry.id} hasNoBattery={hasNoBattery} />
-                  <AreaName>{entry.name}</AreaName>
+              {results.map(id => (
+                <AreaRow key={id} label={areas[id].name} isSelected={area === id} $selected={area === id}
+                  testID={`settings-area-${id}`} onPress={() => open(id)}>
+                  <AreaTile area={id} hasNoBattery={hasNoBattery} />
+                  <AreaName>{areas[id].name}</AreaName>
                 </AreaRow>
               ))}
               {results.length === 0 && <NoResults><Tr>No settings found</Tr></NoResults>}
@@ -207,6 +217,10 @@ export const Settings: FC<SettingsProps> = props => {
                   <Page role="group" aria-label={title}>
                     {area === "battery" && <PowerPage battery={battery} times={times} />}
                     {area === "sound" && <SoundPage output={output} />}
+                    {area === "wifi" && <WifiPage network={network} />}
+                    {area === "bluetooth" && <BluetoothPage bluetooth={bluetooth} />}
+                    {area === "keyboard" && <KeyboardPage accounts={accounts} keyboardSettings={keyboardSettings} />}
+                    {area === "permissions" && <PermissionsPage answersService={answersService} />}
                     {area === "password" && (
                       <PasswordPage status={change.status} isKnownToAdministrator={change.isKnownToAdministrator}
                         password={change.password} newPassword={change.newPassword} repeat={change.repeat}

@@ -2,10 +2,10 @@
 id: T2535
 title: Compositor: Rouge window decorations and rounded corners for Chromium and CSD apps
 status: queued
-owner: t2535-own-frames
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:43Z
+updated: 2026-12-29T07:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -62,3 +62,8 @@ Lean: 1
 - 2026-12-29T07:43Z Compositor part done at 04ec1fc23b (kit/t2535-own-frames): whole suite green on arm64 in parts, neighbors and unit tests on x86_64, four faults seen red.
   - Chrome and Chromium take our title bar when a new profile's Default/Preferences holds browser.custom_chrome_frame false (tried with the real browsers, gh-52455999976).
   - Handed to kit-coordinator; not on main, not seen on the test PC.
+- 2026-12-29T07:44Z assigned: kit-coordinator
+- 2026-12-29T07:44Z Our corners and our shadow around a window that draws its own frame are joined into the 70th build.
+  - Looked at in pictures of the real Chrome, light: round corners, one shadow, its buttons on the left. Seen the same with two GTK apps, an Electron app and a window without a frame.
+  - Full screen and filled windows are not cut. A window that says nothing about its frame and draws nothing outside itself stays square.
+  - Our own title bar on Chrome and Firefox waits for the owner's answer; both can be given it for a new profile, without changing anyone's settings.

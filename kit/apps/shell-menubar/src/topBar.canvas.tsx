@@ -26,6 +26,7 @@ import { useRecording, type RecordingController } from "./useRecording.ts";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppMenus, type OpenAppMenu } from "./useAppMenus.ts";
 import { useAppName } from "./useAppName.ts";
+import { useAppNameMenu } from "./useAppNameMenu.ts";
 import { useAppStatusIcons } from "./useAppStatusIcons.ts";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type KnownBattery } from "@rouge-kit/shell-db/battery";
@@ -72,7 +73,7 @@ interface State {
   /** The titles of the app's menus, and the number of the first: another in each bar of an entry, as a menu hangs from its number. */
   readonly menus?: readonly string[];
   readonly firstMenu?: number;
-  readonly openMenu?: { readonly title: string; readonly state: OpenAppMenu["state"] };
+  readonly openMenu?: { readonly title: string; readonly state: OpenAppMenu["state"]; readonly rows?: OpenAppMenu["rows"] };
 }
 
 /** A case of the app's menus: which is open, if one is, and what is known of it. */
@@ -83,6 +84,14 @@ interface MenusCase {
   readonly open?: string;
   readonly state?: OpenAppMenu["state"];
   readonly playing?: Playing;
+}
+
+/** A way to show the menus that have no room (T2516): what stands in the bar, and what is in the last menu if it is open. */
+interface RoomCase {
+  readonly label: string;
+  readonly menus: readonly string[];
+  readonly rest?: readonly string[];
+  readonly isPlayerSmall?: boolean;
 }
 
 //
@@ -141,6 +150,17 @@ const MENUS_CASES: readonly MenusCase[] = [
   { label: "Many, and something plays", app: "Writer", menus: WRITER_MENUS, playing: "playing" },
   { label: "An app that takes longer than a person takes for at once", app: "Writer", menus: WRITER_MENUS.slice(0, 4), open: "File", state: "late" },
   { label: "An app that does not answer", app: "Writer", menus: WRITER_MENUS.slice(0, 4), open: "File", state: "silent" },
+];
+
+/** The menu for those that have no room, after the last one that has. */
+const MORE = "»";
+/** What plays without its title: its picture and its level, as around a camera housing, with no housing between them. */
+const SMALL_PLAYER: BarShape = { height: PLAIN_BAR.height, housing: 0 };
+const ROOM_CASES: readonly RoomCase[] = [
+  { label: "Now: the last ones are under what plays", menus: WRITER_MENUS },
+  { label: "A: those without room are in one last menu", menus: [...WRITER_MENUS.slice(0, 8), MORE] },
+  { label: "A, that menu open", menus: [...WRITER_MENUS.slice(0, 8), MORE], rest: WRITER_MENUS.slice(8) },
+  { label: "B: what plays gives up its title first, and the last menu comes only where that is not enough", menus: WRITER_MENUS, isPlayerSmall: true },
 ];
 
 const charge = (percentage: number, state: KnownBattery["state"]): KnownBattery => ({ percentage, state, timeToEmpty: undefined, timeToFull: undefined });
@@ -259,11 +279,12 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
   fake(useAppMenus, () => ({
     id: "canvas",
     titles: readAppMenuRows((state.menus ?? []).map((title, i) => ({ id: (state.firstMenu ?? 1) + i, title, isMenu: true }))),
-    open: state.openMenu && { title: (state.firstMenu ?? 1) + (state.menus ?? []).indexOf(state.openMenu.title), state: state.openMenu.state, rows: MENU_ROWS },
+    open: state.openMenu && { title: (state.firstMenu ?? 1) + (state.menus ?? []).indexOf(state.openMenu.title), state: state.openMenu.state, rows: state.openMenu.rows ?? MENU_ROWS },
     onOpenChange: () => undefined,
     choose: () => undefined,
   })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
+  fake(useAppNameMenu, () => ({ window: 1, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
   fake(useWifi, () => ({
@@ -305,6 +326,8 @@ interface ScreenProps {
   readonly inSight?: number;
   /** Who uses the microphone; nobody if not said. */
   readonly recording?: RecordingController;
+  /** What plays has its picture and its level alone. */
+  readonly isPlayerSmall?: boolean;
 }
 
 //
@@ -509,7 +532,7 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, hasExtras, center, playing, desktops, inSight, recording } = props;
+  const { state, wallpaper, height, hasExtras, center, playing, desktops, inSight, recording, isPlayerSmall } = props;
   // The player's buttons work on the fake: next and previous go through the prototype's songs,
   // from the case's own.
   const [step, setStep] = useState(0);
@@ -545,7 +568,7 @@ const Screen: FC<ScreenProps> = props => {
       <Fakes fakes={fakesOf(state, center, player, desktops, inSight, undefined, recording)}>
         <TopBar shape={PLAIN_BAR} status={extras} openAppMenu={state.openMenu?.title} />
         <Area role="none" $wallpaper={wallpaper} />
-        <BarCenter shape={PLAIN_BAR} />
+        <BarCenter shape={isPlayerSmall ? SMALL_PLAYER : PLAIN_BAR} />
       </Fakes>
     </ScreenBox>
   );
@@ -669,6 +692,63 @@ export const AppMenus = entry("Menu bar: the app's menus", () => (
     </Note>
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, 1080], padding: 24, background: "sunken" });
+
+export const MoreMenusThanFit = entry("Menu bar: more menus than fit", () => (
+  <Page>
+    {ROOM_CASES.map(({ label, menus, rest, isPlayerSmall }, i) => (
+      <Preview key={label}>
+        <Label>{label}</Label>
+        <Screen
+          state={{
+            label,
+            app: { appId: "org.example.Writer", title: "" },
+            battery: CASES.tasks.battery,
+            menus,
+            firstMenu: 100 * i + 1,
+            openMenu: rest && {
+              title: MORE,
+              state: "ready",
+              rows: readAppMenuRows(rest.map((title, k) => ({ id: 100 * i + 50 + k, title, isMenu: true, items: [{ id: 100 * i + 80 + k, title: `In ${title}` }] }))),
+            },
+          }}
+          wallpaper="dark"
+          height={rest ? 140 : 64}
+          hasExtras={false}
+          center="rest"
+          playing="playing"
+          isPlayerSmall={isPlayerSmall}
+        />
+      </Preview>
+    ))}
+    <Note>
+      An app may have more menus than there is room for before what plays, or before the status on a small display. The menus in the last one open to its side, and hold what they hold in the bar.
+    </Note>
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, 560], padding: 24, background: "sunken" });
+
+/** The menu under the app's name, open. An entry each: in one, the menus of all screens would hang from one title. */
+const nameMenu = (label: string, appId: string, name: string, menus: readonly string[]) =>
+  entry(`Menu bar: the menu under the app's name, ${label}`, () => (
+    <Page>
+      {/* (In a `Preview`, an open menu leaves the rest of the canvas to be read and pressed.) */}
+      <Preview>
+        <Screen
+          state={{ label, app: { appId, title: "" }, battery: CASES.tasks.battery, menus, openMenu: { title: name, state: "ready" } }}
+          wallpaper="dark"
+          height={180}
+          hasExtras={false}
+          center="rest"
+          playing="none"
+        />
+      </Preview>
+    </Page>
+  ), { group: GROUP, size: [SCREEN[0] + 48, 228], padding: 24, background: "sunken" });
+
+const LONG_NAME = "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt";
+
+export const NameMenuAlone = nameMenu("an app without menus", "org.example.Writer", "Writer", []);
+export const NameMenuBeside = nameMenu("an app with menus", "org.example.Files", "Files", ["File"]);
+export const NameMenuLong = nameMenu("a long name", LONG_NAME, LONG_NAME, WRITER_MENUS);
 
 /** One desktop, which shows nothing; then the first, a middle one and the last of several. */
 const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];

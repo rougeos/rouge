@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:15Z
+updated: 2026-12-29T09:52Z
 parent: T2537
 ---
 
@@ -42,3 +42,4 @@ The format is in kit/docs/proposals/declared-menus.md. It is built in this order
 - 2026-12-29T07:10Z press: kit/t2542-press at a6cfbfb720; the repairs are in; unit, step and whole-way checks pass on arm64 and x86_64 (gh-52466375464, gh-52466396507, gh-52468263754, gh-52468279267). Not landed; not tried with a real sandboxed app.
 - 2026-12-29T07:15Z assigned: kit-coordinator
 - 2026-12-29T07:15Z The press half is joined into the 70th build too, after its code was read. The whole runs follow.
+- 2026-12-29T09:52Z On main with the 70th build (321a7949e8), green in its checks. It stays open until it is seen on the test PC with image 26.

@@ -2,10 +2,10 @@
 id: T2566
 title: Licensing (D477): switch hardware/apple/ to GPL-3.0-only
 status: queued
-owner: mac coordinator
+owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-29T08:49Z
+updated: 2026-12-29T08:50Z
 ---
 
 ## Goal
@@ -23,3 +23,8 @@ Once Kit lands the shared `settings-notices.toml` / `notices.py` D477 scaffoldin
 - [ ] Rouge-authored hardware/apple/*/LICENSE files and Cargo.toml license fields declare GPL-3.0-only
 - [ ] External GPL code remains strictly separate with its own NOTICE and license text
 - [ ] settings-notices.toml and os/tools/check-sources pass
+
+## Log
+
+- 2026-12-29T08:50Z Acknowledged D477 (97e6830886). Queued behind T2563 (Kit shared root LICENSE + settings-notices.toml / notices.py scaffolding); will flip hardware/apple/*/LICENSE, Cargo.toml manifests, and docs to GPL-3.0-only as soon as T2563 lands.
+- 2026-12-29T08:50Z assigned: mac-coordinator

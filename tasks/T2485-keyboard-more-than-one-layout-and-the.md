@@ -1,11 +1,11 @@
 ---
 id: T2485
 title: Keyboard: more than one layout, and the way from one to the next
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T07:42Z
+updated: 2026-12-29T09:52Z
 parent: T1797
 ---
 
@@ -101,3 +101,8 @@ The key that goes to the next one, the menu bar's item and the list in the accou
   - Not tried with real apps of other makers: the test program shows what is sent to them.
 - 2026-12-29T07:42Z checked: Shortcuts stay where they are, by the letter or by the key's place, whichever layout is on
 - 2026-12-29T07:42Z assigned: kit-coordinator
+- 2026-12-29T09:52Z done
+
+## Result
+
+On main with the 70th build. Several keyboard layouts, the way from one to the next, and shortcuts that stay by their letter, checked with US, French and Russian.

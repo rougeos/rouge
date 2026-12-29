@@ -222,12 +222,12 @@ test("launch IDs survive unit changes, equal times and replacement under the sam
   assert.equal(manager.state.activity.kind, "unknown");
   await totals({ id, cpu: 1.25, memory: 1000 });
   assert.equal(manager.state.isSample, false);
-  assert.equal(manager.state.quitSample, undefined);
+  assert.equal(manager.state.onQuit, undefined);
   assert.deepEqual(row(), {
     app: { id, name: "Studio", icon }, cpu: 1.25, memoryBytes: 1000,
     launches: [
-      { id: "first", name: "Studio", startedAt: 0, cpu: 0, memoryBytes: undefined },
-      { id: "second", name: "Studio", startedAt: 0, cpu: undefined, memoryBytes: 0 },
+      { id: "first", starts: ["first", "sandbox"], name: "Studio", startedAt: 0, cpu: 0, memoryBytes: undefined },
+      { id: "second", starts: ["second"], name: "Studio", startedAt: 0, cpu: undefined, memoryBytes: 0 },
     ],
   });
 
@@ -242,8 +242,8 @@ test("launch IDs survive unit changes, equal times and replacement under the sam
   await copies(remaining, replacement);
   assert.deepEqual(row().app, { id, name: "New Studio", icon: { ...icon, stamp: "two" } });
   assert.deepEqual(row().launches, [
-    { id: "first", name: "Studio", startedAt: 0, cpu: 0, memoryBytes: undefined },
-    { id: "third", name: id, startedAt: undefined, cpu: undefined, memoryBytes: 0 },
+    { id: "first", starts: ["sandbox"], name: "Studio", startedAt: 0, cpu: 0, memoryBytes: undefined },
+    { id: "third", starts: ["third"], name: id, startedAt: undefined, cpu: undefined, memoryBytes: 0 },
   ]);
   await copies(replacement);
   assert.equal(row().app.name, id);
@@ -256,7 +256,7 @@ test("launch IDs survive unit changes, equal times and replacement under the sam
   assert.deepEqual(sources, {});
 });
 
-test("missing or uncertain copies hide just the affected details and preserve app totals", async t => {
+test("missing copies preserve totals and uncertain groups keep their unit IDs for group actions", async t => {
   const manager = await loadController(t);
   const { copies, totals, labels, sources } = manager;
   await manager.mount();
@@ -274,9 +274,21 @@ test("missing or uncertain copies hide just the affected details and preserve ap
     [second.id, undefined, 0, undefined],
   ]);
 
-  for (const partial of [[], [a, { ...b, isLaunchUnsure: true }], [{ ...a, isLaunchUnsure: true }, b], [a, a]]) {
+  for (const partial of [[], [a, a], [a, { ...b, starts: ["a"] }], [a, { ...b, starts: [] }], [{ ...a, starts: [""] }]]) {
     await copies(...partial, other);
     assert.deepEqual(rows()[0], groups[0]);
+    assert.deepEqual(rows()[1].launches.map(copy => copy.id), ["c"]);
+  }
+  for (const partial of [
+    [a, { ...b, isLaunchUnsure: true }],
+    [{ ...a, isLaunchUnsure: true }, b],
+    [{ ...a, start: "original" }, { ...b, start: "original" }],
+  ]) {
+    await copies(...partial, other);
+    const { launches, isLaunchUnsure, ...total } = rows()[0];
+    assert.deepEqual(total, groups[0]);
+    assert.equal(isLaunchUnsure, true);
+    assert.deepEqual(launches.flatMap(copy => copy.starts), ["a", "b"]);
     assert.deepEqual(rows()[1].launches.map(copy => copy.id), ["c"]);
   }
   await copies(a, other, b);

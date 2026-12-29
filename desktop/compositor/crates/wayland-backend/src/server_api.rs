@@ -582,6 +582,14 @@ impl<D> Backend<D> {
         self.backend.poll_fd()
     }
 
+    /// Past `time` in one call, what a client has left waits for a later call of
+    /// [`Backend::dispatch_all_clients`]. At least one request is done.
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
+    #[inline]
+    pub fn turn_lasts(&mut self, time: std::time::Duration) {
+        self.backend.turn_lasts(time)
+    }
+
     /// Dispatches all pending messages from the specified client.
     ///
     /// This method will not block if there are no pending messages.

@@ -1323,7 +1323,7 @@ const SETTINGS_SCHEME: &str = "rouge-settings";
 const SETTINGS_LINKS: &str = "x-scheme-handler/rouge-settings";
 
 /// The pages of Settings that a link may name (packages/apps/src/settingsLink.ts has the same).
-const SETTINGS_PAGES: [&str; 3] = ["apps.defaults", "battery", "sound"];
+const SETTINGS_PAGES: [&str; 6] = ["apps.defaults", "battery", "sound", "wifi", "bluetooth", "keyboard"];
 
 /// Whether `link` is one to a page of Settings, within the bounds of a link. What else it says, it is
 /// Settings that reads.

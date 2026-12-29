@@ -359,6 +359,7 @@ export const PROPS = {
   "caret-color": color("caret"),
   "text-overflow": (v) => (v.trim() === "ellipsis" ? r({ truncate: true }) : v.trim() === "clip" ? r({ truncate: false }) : no(`text-overflow ${v.trim()}`)),
   "white-space": (v) => (v.trim() === "nowrap" ? IGNORE : v.trim() === "normal" ? r({ wrap_text: true }) : no(`white-space ${v.trim()}`)),
+  "text-wrap": (v) => { const m = { wrap: "auto", balance: "balance", pretty: "pretty" }[v.trim()]; return m ? r({ wrap_style: m }) : no(`text-wrap ${v.trim()}`); },
   "overflow-wrap": () => no("breaking inside words is not mapped"),
   "word-break": () => no("breaking inside words is not mapped"),
   "-webkit-line-clamp": (v) => r({ lines: v.trim() === "unset" ? 0 : parseInt(v) }),

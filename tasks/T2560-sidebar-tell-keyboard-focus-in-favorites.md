@@ -1,11 +1,11 @@
 ---
 id: T2560
 title: Sidebar — Tell keyboard focus in Favorites apart from focus on the divider
-status: queued
+status: in-progress
 owner: t2560-sidebar-focus
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:50Z
+updated: 2026-12-29T08:56Z
 parent: T776
 ---
 
@@ -19,8 +19,15 @@ Check Sidebar beside SplitView with no matching selection. Keep this in the shar
 
 ## Done when
 
-- [ ] Make keyboard focus in the sidebar easy to distinguish from focus on the divider when no row matches. Check both states side by side and preserve the selected-row cue.
+- [x] Make keyboard focus in the sidebar easy to distinguish from focus on the divider when no row matches. Check both states side by side and preserve the selected-row cue.
 
 ## Log
 
 - 2026-12-29T07:50Z assigned: t2560-sidebar-focus
+- 2026-12-29T07:51Z started
+- 2026-12-29T07:53Z e916ad1e30 on kit/t2560-sidebar-focus: with no row selected the keyboard stands on the first row that can be chosen; hosted jobs gh-52476615996 (arm64) and gh-52476629721 (x86_64) running. List and Table with nothing selected have the same fault by reading (their default ring around the list), in their own code: not changed.
+- 2026-12-29T08:55Z checked: Make keyboard focus in the sidebar easy to distinguish from focus on the divider when no row matches. Check both states side by side and preserve the selected-row cue.
+- 2026-12-29T08:55Z a695858663: hosted gh-52481339958 (arm64) and gh-52481355145 (x86_64) both JOB PASS: 711 PASS lines, no FAIL or UNJUDGED in main, menus, desktop, tables, lists, assistive, sidebar-rows, row-menu, row-menu-sidebar, row-reorder-sidebar, sidebar-badge, split-view, split-view-keys, kept-focus; node tests 288/0; tsc 0; sidebar.tsx as at the base turns 5 new lines red. Ready for the coordinator.
+- 2026-12-29T08:56Z Ready for the 71st build: kit/t2560-sidebar-focus a695858663, read and its light picture looked at.
+  - With no row chosen, the first row has the ring, never the whole sidebar; Down, Return and Space choose it.
+  - 711 checks on each processor, none failed.

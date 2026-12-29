@@ -64,7 +64,8 @@
 //   `"question":{"mayShow":true,"hidden":0}`: false while no question may be seen (the lock), and
 //   `hidden` counts how often that began, so that one that was over before the line came is heard
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
-//   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
+//   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`,
+//   and `"move"` at a press on an empty part of the card.
 //
 // - For the piece that asks what to end when memory runs out (`memory`, T2487), the state line also
 //   says `"memory":{"enough":true,"units":[…]}` while everything is paused, whole at each change, and
@@ -83,6 +84,10 @@
 //   since 1970. The program says `{"awake":"stop","id":"…"}`, `{"awake":"allow","id":"…"}` and
 //   `{"awake":"hold","seconds":3600}` (0 ends the hour), and shows only what comes back. A compositor
 //   that says no `awake` is told nothing.
+//   While an app runs that has game mode, or had it (T1961), there is also
+//   `"game":{"id":"org.example.Chess","on":true,"stopped":false}`: whether it is on now, and whether the
+//   person has turned it off for that app, which holds until it quits. The program says
+//   `{"game":"stop","id":"…"}` or `{"game":"allow","id":"…"}`.
 //
 // - For the piece that has the row of apps (`switcherSurface`, `switcher = …`; T2208), the state
 //   line says `"switcher":null`, or while an app is chosen with the keys
@@ -111,7 +116,8 @@
 //   which window it is, whose, and where its menus are: `"window":12,"isOnly":true,"client":{…},"menus":{…}`.
 //   That goes to the program that reads them (@rouge-kit/shell-app-menus), as it is. The program says
 //   `{"app_menu":"press","window":12,"n":5}` for an item that the person chose, and is answered on a line of its
-//   own, `{"app_menu":"now","n":5}` or `"refused"`: only after `now` may the item go to the app.
+//   own, `{"app_menu":"now","n":5}` or `"refused"`: only after `now` may the item go to the app. With `keys` (a row
+//   of a declared menu, T2542) the compositor presses them in the window, and `now` says that it has.
 //
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
 //   also says `"canEnd":true`, and while an order stands `"ending":{"left":[{"id":"…","answers":true}]}`
@@ -124,7 +130,7 @@
 //
 // The app id of a sandboxed app is its sandbox's (T2065). What else the feed says of a window (its
 // title, and the app id of a program in no sandbox) is that window's claim, set by its client: shown,
-// never trusted (focusedAppName.tsx). An empty app id is no app, and nothing is shown: a window mapped
+// never trusted (shell-menubar/src/appMenus.tsx). An empty app id is no app, and nothing is shown: a window mapped
 // again has it until its client sets one, and an app whose sandbox gave none has it for good.
 //
 // Without a feed (the canvas, macOS, a process the compositor did not start), there is no focused
@@ -196,6 +202,8 @@ export type QuestionLine =
   | { readonly question: "up"; readonly number: string; readonly app: string; readonly token: string | undefined }
   /** A button was pressed: does the person's press count? `press` is the piece's own number for it. */
   | { readonly question: "answered"; readonly number: string; readonly press: number }
+  /** The person pressed an empty part of the card: the compositor moves it while they hold. */
+  | { readonly question: "move"; readonly number: string }
   /** `saved`: the person's yes is kept, and the app opens. */
   | { readonly question: "down"; readonly number: string; readonly saved?: true };
 
@@ -225,6 +233,14 @@ export interface Awake {
   readonly apps: readonly AwakeApp[];
   /** When the person's own hour ends, in milliseconds since 1970; undefined while none runs. */
   readonly until: number | undefined;
+}
+
+/** The game that has game mode, or had it last and runs still. */
+export interface GameMode {
+  readonly id: string;
+  readonly isOn: boolean;
+  /** The person has turned it off for this app. */
+  readonly isStopped: boolean;
 }
 
 /** An app, or a program that is none, with a window still open before an end. */
@@ -313,6 +329,10 @@ export interface FrontWindow {
   readonly window: number;
   /** Its program has no other main window. */
   readonly isOnly: boolean;
+  /** It is a dialog of its app: no shortcut of a declared menu is pressed in it. */
+  readonly isDialog: boolean;
+  /** The keys of such shortcuts that none of the person's layouts gives. */
+  readonly noKeys: unknown;
   /** Whose window it is, and where it says that its menus are, in the compositor's words. Undefined: it has none. */
   readonly client: unknown;
   readonly menus: unknown;
@@ -446,6 +466,8 @@ let canLock: boolean | undefined;
 let areLevelsWanted = false;
 const awakeListeners = new Set<(awake: Awake | undefined) => void>();
 let awake: Awake | undefined;
+const gameListeners = new Set<(game: GameMode | undefined) => void>();
+let game: GameMode | undefined;
 const appsListeners = new Set<(told: ToldApps | undefined) => void>();
 const questionListeners = new Set<(feed: QuestionFeed | undefined) => void>();
 let question: QuestionFeed | undefined;
@@ -494,8 +516,11 @@ function publishFront(next: FrontWindow | undefined): void {
 
 /** The window in front that a line names, for a piece that is told whose it is. */
 function frontOf(value: unknown): FrontWindow | undefined {
-  const { app_id: appId, window, isOnly, client, menus } = (value ?? {}) as Record<string, unknown>;
-  return typeof window === "number" && client !== undefined ? { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, client, menus } : undefined;
+  const { app_id: appId, window, isOnly, isDialog, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
+  if (typeof window !== "number" || client === undefined) {
+    return undefined;
+  }
+  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, noKeys, client, menus };
 }
 
 function endHandOver(n: number, mayRun: boolean): void {
@@ -747,6 +772,20 @@ function awakeOf(value: unknown, until: unknown): Awake | undefined {
   return { apps, until: typeof until === "number" ? until : undefined };
 }
 
+function publishGame(next: GameMode | undefined): void {
+  if (JSON.stringify(next) === JSON.stringify(game)) {
+    return;
+  }
+  game = next;
+  gameListeners.forEach((listener) => listener(next));
+}
+
+/** The game a line names, or undefined for one that names none. */
+function gameOf(value: unknown): GameMode | undefined {
+  const { id, on, stopped } = (value !== null && typeof value === "object" ? value : {}) as { id?: unknown; on?: unknown; stopped?: unknown };
+  return typeof id === "string" ? { id, isOn: on === true, isStopped: stopped === true } : undefined;
+}
+
 /** The area a line names, or undefined for one that is not understood. */
 function areaOf(value: unknown): DesktopArea | undefined {
   const { end, backs, why } = (value !== null && typeof value === "object" ? value : {}) as { end?: unknown; backs?: unknown; why?: unknown };
@@ -875,6 +914,8 @@ function openFeed(): void {
     // it has nothing of the column's to keep behind a lock. Before the area: what the lock closes is
     // not seen.
     if ("focus" in message) {
+      // (Before the lock too: as that ends, the notices that wait for a game to end would come.)
+      publishGame(gameOf(message.game));
       publishLocked(message.locked === true);
       publishBehind(message.behind === true);
       publishCanLock(message.canLock === true);
@@ -984,6 +1025,7 @@ function openFeed(): void {
     publishDesktops(undefined);
     publishTyping(undefined);
     publishAwake(undefined);
+    publishGame(undefined);
     publishAppsToStart([]);
     publishCanLock(false);
     areLevelsWanted = false;
@@ -1018,8 +1060,9 @@ export function watchFrontWindow(listener: (front: FrontWindow | undefined) => v
 
 /** Hands over to a window (`FrontWindow.window`), for an item of its menus that the person chose with a press on
  *  this program: what is open of this program goes, and the window has the keyboard. Whether the item may run in
- *  it now: only in the window that is in front, once a press, and only if it is so within a second. */
-export function handOverTo(window: number): Promise<boolean> {
+ *  it now: only in the window that is in front, once a press, and only if it is so within a second. `keys`: the shortcut of a
+ *  declared menu's row, which the compositor presses there itself; true once it has. */
+export function handOverTo(window: number, keys?: readonly string[]): Promise<boolean> {
   // (To a compositor that told of no such window it is no word, and it would hear nothing more.)
   if (front === undefined || !Number.isSafeInteger(window) || window < 0) {
     return Promise.resolve(false);
@@ -1027,7 +1070,7 @@ export function handOverTo(window: number): Promise<boolean> {
   const n = ++lastHandOver;
   return new Promise((resolve) => {
     handOvers.set(n, resolve);
-    if (!sayBack("an item of an app's menus could not be told", { app_menu: "press", window, n })) {
+    if (!sayBack("an item of an app's menus could not be told", { app_menu: "press", window, n, keys })) {
       endHandOver(n, false);
     }
   });
@@ -1149,11 +1192,12 @@ const HEARD_MAX = 512;
 /** The most apps that the compositor takes in one order (apps.rs, `QUIT`). */
 const QUIT_MOST = 64;
 
-/** What gives an order to quit: each has one of its own that stands. */
-export type QuitSender = "disk" | "dock";
+/** What gives an order to quit: none takes back another's. */
+export type QuitSender = "disk" | "dock" | "bar";
 
 /** Has the compositor ask every window of these apps to close, at a press of the person's on this
- *  program; with none, takes that order back. An app's unsaved question comes forward by itself.
+ *  program; with none, takes back every order of `by`. It takes the place of one of `by` for the same apps, and
+ *  stands beside the others. An app's unsaved question comes forward by itself.
  *  Returns the apps of the order: those that fit in one line, as one press is one order. */
 export function quitApps(by: QuitSender, ids: readonly string[]): readonly string[] {
   const sent = [...ids];
@@ -1162,6 +1206,17 @@ export function quitApps(by: QuitSender, ids: readonly string[]): readonly strin
   }
   sayBack("the apps could not be asked to quit", { apps: "quit", by, ids: sent });
   return sent;
+}
+
+/** Hides the app whose window `window` is (`FrontWindow.window`), or with "others" every other app, at a press
+ *  of the person's on this program: its windows leave the screen until it is chosen again. */
+export function hideApps(which: "app" | "others", window: number): void {
+  sayBack("the apps could not be hidden", { hide: which, window });
+}
+
+/** Brings back every window that hiding took, at a press of the person's on this program. */
+export function showHiddenApps(): void {
+  sayBack("the hidden apps could not be shown", { hide: "none" });
 }
 
 /** What the compositor says of an order of `by`: it was not taken, or a window of the app `appId` stays
@@ -1496,6 +1551,18 @@ export function sayOfAwakeApp(word: "stop" | "allow", id: string): void {
 /** Keeps the screen on for the person for `seconds`, an hour at most; 0 ends it. */
 export function askToStayAwake(seconds: number): void {
   sayOfAwake({ awake: "hold", seconds });
+}
+
+/** The game that has game mode, or had it last, and each change of it; returns the way to stop. */
+export function watchGameMode(listener: (game: GameMode | undefined) => void): { readonly now: GameMode | undefined; readonly stop: () => void } {
+  openFeed();
+  gameListeners.add(listener);
+  return { now: game, stop: () => gameListeners.delete(listener) };
+}
+
+/** The person turned game mode off for that app, or on again. */
+export function sayOfGameMode(word: "stop" | "allow", id: string): void {
+  sayOfAwake({ game: word, id });
 }
 
 /** Says a line to a compositor that has said `area`; to any other, nothing: a line it does not know

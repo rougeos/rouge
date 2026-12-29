@@ -148,6 +148,10 @@
 //!   No app keeps the screen on either until the piece has read its first
 //!   state, nor once something sent has waited `TAKEN_WITHIN` for it to read,
 //!   until it has read all: what it shows is not what is.
+//! - **The game in front** (T1961, game.rs): the same piece has, from the first time that game mode
+//!   is on for an app until that app has quit, `"game":{"id":"org.example.Game","on":true,"stopped":false}`:
+//!   whether it is on now, and whether the person has turned it off for that app. It says
+//!   `{"game":"stop","id":"…"}` or `{"game":"allow","id":"…"}`, for one act of the person's.
 //! - **How each app is** (T662, apps.rs): for a piece whose file also says
 //!   `apps = yes`, the state line carries two lists, whole at each change:
 //!   `"apps":[{"id":"org.example.Mail","windows":2,"answers":true}]`, every app
@@ -550,7 +554,7 @@ impl Conn {
                 // What another piece may say is no word of this one's.
                 let is_its = |s: &Said| match s {
                     Said::Level(_) => self.keys,
-                    Said::Awake(_) => self.awake,
+                    Said::Awake(_) | Said::Game(_) => self.awake,
                     Said::Launcher(_) | Said::LauncherDrawn(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
                     Said::Words(_) => self.words,
@@ -558,6 +562,7 @@ impl Conn {
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
+                    Said::Hide(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
                     Said::End(_) | Said::Leaves(_) | Said::Joins(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
@@ -762,6 +767,8 @@ enum Said {
     Level(LevelIs),
     /// Of a piece with `awake = yes` (awake.rs).
     Awake(Say),
+    /// Of the same (game.rs).
+    Game(crate::game::Say),
     /// Of the piece that has the launcher (launcher.rs).
     Launcher(Ask),
     LauncherDrawn(LauncherDrawn),
@@ -773,6 +780,8 @@ enum Said {
     Dock(crate::dock::Say),
     /// Of a piece with `apps = yes` (apps.rs).
     Apps(apps::Say),
+    /// Of the piece that shows the apps' menus: an app to hide, or all to show (minimize.rs).
+    Hide(crate::minimize::Say),
     /// Of a piece with `restores = yes` (restore.rs).
     Restore(restore::Say),
     /// Of the piece that shows the apps' menus (app_menus.rs).
@@ -1086,6 +1095,7 @@ impl Comp {
                     match s {
                         Said::Level(l) => self.lock_program_level(&l),
                         Said::Awake(s) => awake.push(s),
+                        Said::Game(s) => self.game_said(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
                         Said::Launcher(Ask { view, .. }) => self.feed_launcher_opens(i, view),
                         Said::LauncherDrawn(LauncherDrawn { n, .. }) => self.launcher_says_drawn(n),
@@ -1101,6 +1111,7 @@ impl Comp {
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
                         Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
+                        Said::Hide(s) => self.hide_said(i, s),
                         Said::Lock(_) => locks = true,
                         Said::End(o) => ends.push(o),
                         Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
@@ -1256,7 +1267,8 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
+                Said::Game(s) => self.game_said(s),
+                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Hide(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1765,6 +1777,13 @@ impl Comp {
         if app_menus && let Some(s) = self.feed_focused() {
             let (window, client) = (self.window_for_surface(s), crate::app_menus::client_told(s));
             v["focus"]["window"] = window.as_ref().map(win_id).into();
+            // A declared menu's shortcuts are gray with a dialog in front, and where no layout gives the key.
+            if window.as_ref().is_some_and(|w| self.takes_no_chord(w)) {
+                v["focus"]["isDialog"] = true.into();
+            }
+            if !self.layouts.has().lacks.is_empty() {
+                v["focus"]["noKeys"] = serde_json::json!(self.layouts.has().lacks);
+            }
             v["focus"]["isOnly"] = window.is_some_and(|w| self.is_only_main(&w, &client)).into();
             v["focus"]["client"] = client;
             if let Some(menus) = crate::app_menus::menus_of(s) {
@@ -1787,6 +1806,9 @@ impl Comp {
             v["awake"] = self.awake.list();
             if let Some(until) = self.awake.until() {
                 v["awakeUntil"] = until.into();
+            }
+            if let Some(told) = self.game.told() {
+                v["game"] = told;
             }
         }
         if launcher {

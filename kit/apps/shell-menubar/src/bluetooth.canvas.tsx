@@ -8,6 +8,7 @@ import { fake, Fakes } from "@rouge-kit/react";
 import { bluetoothFixture, fixtureDevice, fixtureHeadphones, NO_BLUETOOTH } from "@rouge-kit/shell-controls/bluetoothFixture";
 import { BluetoothTile } from "@rouge-kit/shell-controls/bluetoothTile";
 import { useBluetooth, type BluetoothController } from "@rouge-kit/shell-controls/useBluetooth";
+import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
 import { tiwi } from "@rouge-kit/style";
 import { BluetoothStatus } from "./bluetoothStatus.tsx";
 
@@ -99,7 +100,7 @@ const Case: FC<CaseProps> = props => {
   const { controller, submenu } = props;
   return (
     <Preview>
-      <Fakes fakes={[fake(useBluetooth, () => useTurnable(controller))]}>
+      <Fakes fakes={[fake(useBluetooth, () => useTurnable(controller)), fake(useSettingsRow, () => ({ isOffered: true, open: () => undefined }))]}>
         <Page role="none">
           <Bar role="none">
             <BluetoothStatus isMenuInitiallyOpen initialSubmenu={submenu} />

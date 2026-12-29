@@ -621,11 +621,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     selected: new Set(cursor === null || disabled.has(cursor) ? [] : [cursor]),
     elementOf: (row) => `${testID}-${row}`,
     isFocused: isFocusedOwn,
-    focus: () => {
-      if (wrapRef.current) {
-        native.focus(wrapRef.current);
-      }
-    },
+    holder: wrapRef,
     keep,
     // Closed with nothing chosen, or not opened at all: the row is not about to be moved.
     onNothingChosen: () => {

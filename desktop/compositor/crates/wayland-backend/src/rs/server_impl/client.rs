@@ -52,6 +52,8 @@ pub(crate) struct Client<D: 'static> {
     last_serial: u32,
     pub(crate) id: InnerClientId,
     pub(crate) killed: bool,
+    /// The turns it has used up since its other end was seen closed.
+    pub(crate) gone_turns: std::time::Duration,
     pub(crate) data: Arc<dyn ClientData>,
 }
 
@@ -84,7 +86,7 @@ impl<D> Client<D> {
 
         data.initialized(ClientId { id: id.clone() });
 
-        Self { socket, map, debug, id, killed: false, last_serial: 0, data }
+        Self { socket, map, debug, id, killed: false, gone_turns: Default::default(), last_serial: 0, data }
     }
 
     pub(crate) fn create_object(

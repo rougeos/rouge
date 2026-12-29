@@ -234,13 +234,15 @@ pub enum Say {
     Quit(Asker, Vec<String>),
 }
 
-/// What in the desktop's program gives an order to quit: each has one of its own that stands.
+/// What in the desktop's program gives an order to quit (closing.rs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Asker {
     /// The dialog of a disk that cannot be ejected.
     Disk,
     Dock,
+    /// The menu under the app's name in the bar.
+    Bar,
 }
 
 #[derive(serde::Deserialize)]

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2055-links
 area: os
 created: 2026-12-27
-updated: 2026-12-29T07:12Z
+updated: 2026-12-29T08:52Z
 parent: T1733
 ---
 
@@ -53,3 +53,4 @@ The system's part is the request an app makes for this. It is refused today.
   - It passed a trial on a build in a container. It has not been built into an image yet.
   - Decided by the lead coordinator: a browser is the system's own, or an app that the person has chosen for web links (added to D473).
 - 2026-12-29T07:12Z The build for links opened right after a press waits for image 25; nothing is asked of its agent. Image 25's first run is green, its full run follows once image 24 is on main.
+- 2026-12-29T08:52Z The system's half is in the twenty-fifth image, whose full run is under way (run 52484854570). The question which app opens a link comes with the desktop's seventieth build, in the twenty-sixth.

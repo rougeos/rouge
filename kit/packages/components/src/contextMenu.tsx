@@ -14,10 +14,11 @@ import type { Text } from "@rouge-kit/intl";
 
 export interface ContextMenuProps {
   readonly label: Text;
-  /** A function makes them for the rows of a table inside, by their keys: every selected row for a
+  /** A function makes them for the rows of a table, list, sidebar or grid of icons inside (the grid's
+   *  items), by their keys: every selected row for a
    *  press on one of them or for the menu key, the pressed row alone for one that is not selected (the
    *  selection stays), and `[]` for a press beside the rows. With no entries, no menu opens. Neither
-   *  does one on the table's header or on a disabled row, where it is not called. A list or a function,
+   *  does one on a table's header or on a disabled row, where it is not called. A list or a function,
    *  for as long as the menu is there. */
   readonly entries: MenuEntry[] | ((rows: readonly string[]) => MenuEntry[]);
   /** Over the children and in their middle, not at the pointer: an icon's in the dock. */

@@ -60,7 +60,7 @@ pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
     let m = tx.mods();
     // A shell surface is no window that a press brings forward.
     let activating = crate::signals::is_activating(tx) && !crate::shell::active();
-    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating, began: crate::signals::began(h, tx, presses), repeat: crate::shell::active() && tx.key_repeat() }
+    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating, began: crate::signals::began(h, tx, presses), repeat: tx.key_repeat() }
 }
 
 /// The environment a node resolves in and the curve its size and place follow, as `build` works
@@ -699,7 +699,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Escape presses the cancel button, unless an open popup or a field uses Escape first.
     if p.cancel_action && p.listens(listen::PRESS) && !p.disabled {
         e = e.on_escape(move |h: &mut Host, tx: &mut Tx| {
-            emit(Event::Press { id, mods: PressMods { early: crate::signals::early(h, tx, 0), began: crate::signals::key_began(tx), repeat: crate::shell::active() && tx.key_repeat(), ..Default::default() } });
+            emit(Event::Press { id, mods: PressMods { early: crate::signals::early(h, tx, 0), began: crate::signals::key_began(tx), repeat: tx.key_repeat(), ..Default::default() } });
             tx.live_only();
         });
     }
@@ -795,6 +795,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
     let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
     let listens_focus = p.listens(listen::FOCUS);
+    // A modifier pressed by itself is no key press: it is heard as hardware input, by what has the focus.
+    // (No focus handler beside it: one that asks for the host panics in the runtime a popup is measured in.)
+    if p.listens(listen::ALT_KEY) {
+        e = e.on_physical_input(move |_: &mut Host, input: &rune::PhysicalInput, tx: &mut Tx| {
+            let held = match input {
+                rune::PhysicalInput::Modifiers(mods) => mods.alt,
+                rune::PhysicalInput::FocusLost => false,
+                rune::PhysicalInput::Key { .. } => return false,
+            };
+            emit(Event::AltKey { id, held });
+            tx.live_only();
+            false
+        });
+    }
     // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
     if listens_focus || n.kind == Kind::Input || is_kept {
@@ -873,6 +887,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             emit(Event::Context { id, x: at.x, y: at.y });
             tx.live_only();
         });
+    }
+    if !p.disabled {
+        e = crate::carried::offered(e, p);
+        e = crate::carried::taken(e, id, p);
     }
     e = crate::range::range_control(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
@@ -1186,9 +1204,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // leaving the window closes what a press outside would close (activation.rs, T560).
         .on_window_focus(crate::activation::keyboard);
     root = crate::signals::notes_pointer(crate::signals::notes_presses(crate::pointer::back_and_forward(root), true));
-    if crate::shell::active() {
-        root = crate::signals::notes_keys(root);
-    }
+    root = crate::signals::notes_keys(root);
     root = content(h, root, env);
     // The window's edge, over the content and under what opens over it (shape.rs).
     let is_busy = crate::busy::shown();

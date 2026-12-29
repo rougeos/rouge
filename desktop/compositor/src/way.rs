@@ -213,7 +213,7 @@ mod tests {
         // How far it goes in a tenth of a millisecond.
         let goes = |w: &Way| {
             let (a, b) = (w.body(), w.after(Duration::from_micros(100)).body());
-            r(b.loc.x - a.loc.x, b.loc.y - a.loc.y, b.size.w - a.size.w, b.size.h - a.size.h)
+            [b.loc.x - a.loc.x, b.loc.y - a.loc.y, b.size.w - a.size.w, b.size.h - a.size.h]
         };
         for t in [30, 120, 300] {
             let now = way.after(ms(t));
@@ -221,7 +221,8 @@ mod tests {
                 let mut turned = now;
                 if is_back { turned.back(place) } else { turned.away(place, slot, W) }
                 assert!(apart(turned.body(), now.body()) < 1e-9, "{t}: {turned:?}");
-                assert!(apart(goes(&turned), goes(&now)) < 0.02, "{t}: {:?} {:?}", goes(&turned), goes(&now));
+                let (is, was) = (goes(&turned), goes(&now));
+                assert!(is.iter().zip(was).all(|(is, was)| (is - was).abs() < 0.02), "{t}: {is:?} {was:?}");
             }
         }
     }

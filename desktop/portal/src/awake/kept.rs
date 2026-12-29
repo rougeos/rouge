@@ -2,7 +2,7 @@
 //! no app is told that it went, so none would ask again. The folder outlasts a restart and not the session.
 use std::path::PathBuf;
 
-use rouge_portal::bus::BUS;
+use rouge_bus::BUS;
 use rouge_portal::files;
 use zbus::{Connection, Message};
 

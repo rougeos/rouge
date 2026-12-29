@@ -5,7 +5,7 @@ status: in-progress
 owner: t515-signin
 area: os
 created: 2026-12-22
-updated: 2026-12-29T07:55Z
+updated: 2026-12-29T09:35Z
 ---
 
 ## Goal
@@ -100,3 +100,4 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-29T06:15Z The step at sign-in is smaller now, read whole by the coordinator and in the branch of the twenty-fifth image. An older copy of one of our apps in an account goes before the session starts, and the image's runs; the person's data stays.
   - Tried in a virtual machine: ten copies gone in 0.15 seconds. A sign-in waits 5 seconds for it at most. Still to see: the same on a real image.
 - 2026-12-29T07:55Z Its work is in image 25, which waits for image 24 to land and then for its own full run. No agent is at work on it until then.
+- 2026-12-29T09:35Z In the twenty-fifth image; its rows run in that image's full run (52484854570), which is building.

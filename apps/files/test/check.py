@@ -285,6 +285,41 @@ def exercise(app, home):
         check(f"files-home.selected-{index}", "selected" in states, states)
 
 
+def rename_from_menu(app, view, pane, previous, original):
+    """T2536. The menu belongs to the file under the pointer, even with another file selected."""
+    def states(item):
+        return node(app, item).get("states", [])
+
+    before = f"{pane}-{previous}"
+    target = f"{pane}-{original}"
+    segment = "files-toolbar-view-" + view
+    click(app, before)
+    check(f"files-home.{view}-before-menu", wait_for(lambda: "selected" in states(before)
+          and "selected" not in states(target)), {before: states(before), target: states(target)})
+    buttons = [n.get("label") for n in walk(node(app, "files-toolbar")) if n.get("role") == "button"]
+    check(f"files-home.{view}-toolbar", "New Folder" in buttons and "Rename" not in buttons, buttons)
+
+    x, y = centre(app, target)
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    rename = pane + "-context-menu-rename"
+    item = wait_for(lambda: node(app, rename))
+    check(f"files-home.{view}-menu", item.get("role") == "menuitem" and item.get("label") == "Rename", item)
+    capture(app, view + "-menu")
+    if not item:
+        key("Escape")
+        return False
+    click(app, rename)
+    editing = wait_for(lambda: focused(app) == [pane + "-edit"] and "selected" in states(target)
+                       and "selected" not in states(before) and "checked" in states(segment))
+    check(f"files-home.{view}-menu-edit", editing,
+          {"focused": focused(app), target: states(target), before: states(before), segment: states(segment)})
+    capture(app, view + "-menu-edit")
+    if not editing:
+        key("Escape")
+    return editing
+
+
 def edits(app, home):
     """Drive the Home window and check both the selected row and the actual directory."""
     def selected(name):
@@ -314,13 +349,15 @@ def edits(app, home):
     key("Escape")
     check("files-home.cancel", wait_for(lambda: draft() is None and selected("A.txt")), rows(app))
 
-    click(app, "files-toolbar-rename")
-    check("files-home.rename-button", wait_for(lambda: draft() == "A"), draft())
+    if not rename_from_menu(app, "list", "files-table", "Z.txt", "A.txt"):
+        return
+    check("files-home.list-menu-draft", draft() == "A", draft())
     typed("Lake")
     key("Return")
     renamed = home / "Lake.txt"
-    check("files-home.renamed", wait_for(lambda: selected("Lake.txt") and draft() is None)
-          and not source.exists() and renamed.read_bytes() == b"first", rows(app))
+    check("files-home.renamed", wait_for(lambda: selected("Lake.txt") and draft() is None
+          and focused(app) == ["files-table"]) and not source.exists() and renamed.read_bytes() == b"first"
+          and taken.read_bytes() == b"last", rows(app))
     key("Down")
     check("files-home.after-rename", wait_for(lambda: selected("Z.txt")), focused(app))
 
@@ -345,7 +382,7 @@ def edits(app, home):
 
 
 def sidebar_focus(app):
-    """Down selects the next file in Documents after the focused divider closes (T2426)."""
+    """Return in the sidebar leaves the selection intact. On the divider it closes the sidebar."""
     divider = "files-split-divider-sidebar"
     first, second = "files-columns-1-.private", "files-columns-1-Guide.md"
     click(app, "files-toolbar-view-columns")
@@ -357,7 +394,14 @@ def sidebar_focus(app):
     click(app, first)
     check("files-home.sidebar-start", wait_for(lambda: "selected" in node(app, first).get("states", [])
           and focused(app) == ["files-columns-1"]), focused(app))
-    app.action(divider, "focus")
+    key("shift+Tab")
+    check("files-home.sidebar-ancestor", wait_for(lambda: focused(app) == ["files-columns-0"]), focused(app))
+    key("shift+Tab")
+    check("files-home.sidebar-places", wait_for(lambda: focused(app) == ["files-sidebar"]), focused(app))
+    key("Return")
+    check("files-home.sidebar-no-rename", focused(app) == ["files-sidebar"] and not node(app, "files-columns-1-edit")
+          and "selected" in node(app, first).get("states", []), focused(app))
+    key("shift+Tab")
     check("files-home.sidebar-divider", wait_for(lambda: focused(app) == [divider]), focused(app))
     key("Return")
     check("files-home.sidebar-focus", wait_for(lambda: not node(app, divider)
@@ -404,12 +448,15 @@ def inline_edits(app, home):
         key("Left", "Escape")
         check(f"files-home.{view}-cancel", wait_for(lambda: draft() is None and selected(original)
               and focused(app) == [pane]) and (folder / original).is_file(), focused(app))
-        key("Return")
+        if not rename_from_menu(app, view, pane, "Guide.md", original):
+            return
+        check(f"files-home.{view}-menu-draft", draft() == original, draft())
         typed(stem)
         key("Return")
         check(f"files-home.{view}-renamed", wait_for(lambda: selected(target) and draft() is None
               and focused(app) == [pane]) and not (folder / original).exists()
-              and (folder / target).read_bytes() == b"notes", [draft(), focused(app)])
+              and (folder / target).read_bytes() == b"notes" and (folder / "Guide.md").read_bytes() == b"",
+              [draft(), focused(app)])
         key("Up" if view == "columns" else "Left")
         check(f"files-home.{view}-after-rename", wait_for(lambda: selected("Guide.md")), focused(app))
 

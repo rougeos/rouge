@@ -52,7 +52,7 @@ use smithay::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, add_pre_commit_hook, get_children, get_parent, get_role, is_sync_subsurface, with_states,
+            BufferAssignment, CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes, add_pre_commit_hook, get_children, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
         dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
@@ -96,6 +96,9 @@ pub struct WinData {
     pub mapped: bool,
     /// Its client wants a server frame (decorations.rs, `frame_wanted`).
     pub wants_frame: bool,
+    /// Its client has said that it draws its frame itself. Not the mode in its
+    /// configure, which is client-side for a window that says nothing too.
+    pub says_own_frame: bool,
     /// It never has been, since then (apps.rs, `now`).
     pub waiting: Option<std::time::Duration>,
     /// When it last got the keyboard, by the switcher's count (switcher.rs); 0: never, and below 0:
@@ -143,6 +146,8 @@ pub struct WinData {
     /// It is minimized: the desktop that it goes back to, and the number of the person's last press by then
     /// (minimize.rs).
     pub minimized_from: Option<(crate::desktops::DesktopId, u64)>,
+    /// Hiding its app was what last took it off the screen (minimize.rs).
+    pub is_hidden: bool,
     /// It asks for attention: its app wanted it forward and the person did
     /// not ask for it (activation.rs). Until it has the keyboard, or is no
     /// longer shown.
@@ -254,6 +259,8 @@ pub struct Comp {
     pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
     pub awake: crate::awake::Awake,
+    /// The game in front (game.rs).
+    pub game: crate::game::Game,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
@@ -462,6 +469,8 @@ pub struct Comp {
     pub scroll_speed: crate::scroll::Speed,
     /// The fingers on a row of desktops.
     pub swipe: Option<crate::swipe::Swipe>,
+    /// The finger scroll in progress, for the swipe from the edge (edge_swipe.rs).
+    pub edge_swipe: Option<crate::edge_swipe::Held>,
     /// What the protocol's steps left out of the last scroll sent (scroll.rs).
     pub scroll_rest: crate::scroll::Rest,
     /// The glide after a flick for apps of other toolkits, and whose it is
@@ -608,6 +617,7 @@ impl Comp {
         crate::app_menus::offer(&dh);
         let sessions = crate::sessions::Sessions::new(&dh);
         let waiting = crate::waiting::global(&dh);
+        crate::quit_orders::global(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let leaving = crate::leaving::Leaving::new(&dh);
         let window_pictures = crate::pictures::WindowPictures::new(&dh);
@@ -615,6 +625,7 @@ impl Comp {
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
         let awake = crate::awake::Awake::new(&dh);
+        crate::press_asked::create(&dh);
         let text = crate::text_input::TextInputs::new(&dh);
 
         let mut seat_state = SeatState::new();
@@ -664,6 +675,7 @@ impl Comp {
             held_screens: Default::default(),
             manager: Default::default(),
             awake,
+            game: crate::game::Game::default(),
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
@@ -764,6 +776,7 @@ impl Comp {
             grips_show: false,
             scroll_speed: Default::default(),
             swipe: None,
+            edge_swipe: None,
             scroll_rest: Default::default(),
             glides: Default::default(),
             glide_of: Default::default(),
@@ -2150,6 +2163,8 @@ impl Comp {
         let mut closes = None;
         // The one that Command-M minimizes (minimize.rs).
         let mut minimizes = None;
+        // The window whose app Command-H hides, or with Option every other one (minimize.rs).
+        let mut hides = None;
         // Where the key that goes to what waits leads (waiting_key.rs).
         let mut waiting = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
@@ -2236,6 +2251,11 @@ impl Comp {
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 minimizes = Some(w);
+                KeyFate::Dropped
+            } else if let Some(others) = crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held)
+                && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
+            {
+                hides = Some((w, others));
                 KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
@@ -2393,6 +2413,9 @@ impl Comp {
         }
         if let Some(w) = minimizes {
             self.minimize(&w);
+        }
+        if let Some((w, others)) = hides {
+            self.hide_app(&w, others);
         }
         if let Some(goes) = waiting {
             self.waiting_key(goes);
@@ -3415,6 +3438,11 @@ pub struct ClientState {
     /// The app of the image that the unit it ran in when it connected is named
     /// after, for a program of the person's (awake.rs).
     pub app_by_unit: Option<String>,
+    /// It runs in the unit of the desktop's portal service (globals.rs).
+    pub is_portal: bool,
+    /// The control group of the unit it ran in when it connected, and the service manager's id of
+    /// that unit's start (awake.rs).
+    pub unit_start: Option<(String, String)>,
     /// The unit that the guard may pause it with, as it was when it connected; and whether it has
     /// (paused.rs).
     pub unit: Option<String>,
@@ -3528,6 +3556,8 @@ impl CompositorHandler for Comp {
         let screen = self.surface_screen(surface);
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
         let had_buffer = has_buffer(surface);
+        // (Read before the library takes them.)
+        let is_damaged = has_new_damage(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.commit_taken(surface);
         self.question_commit(surface, has_buffer(surface));
@@ -3584,6 +3614,8 @@ impl CompositorHandler for Comp {
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         let hides = had_buffer && !has_buffer(surface);
+        // Before the arranging: a question the person moved stays where they put it.
+        self.question_place_commit(surface);
         if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.kept_commit(surface) {
             ensure_initial_configure(self, surface, hides);
         }
@@ -3594,6 +3626,11 @@ impl CompositorHandler for Comp {
         // for theirs.)
         let shown = self.screens_showing(&root);
         if shown != 0 {
+            if is_damaged {
+                for screen in self.screens.ids().filter(|s| (shown | shown_before) & s.bit() != 0) {
+                    self.screens[screen].is_damaged = true;
+                }
+            }
             self.schedule_redraw_on(shown | shown_before);
         } else if let Some(w) = self.window_of(surface).filter(|w| self.space.away(w).is_some()) {
             self.answer_away(Some(&w));
@@ -3625,6 +3662,15 @@ pub(crate) fn tree_root(surface: &WlSurface) -> WlSurface {
         root = parent;
     }
     root
+}
+
+/// Whether the commit under way brings a new picture and says where it differs.
+fn has_new_damage(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        let mut attributes = states.cached_state.get::<SurfaceAttributes>();
+        let new = attributes.current();
+        matches!(new.buffer, Some(BufferAssignment::NewBuffer(_))) && !new.damage.is_empty()
+    })
 }
 
 pub fn has_buffer(surface: &WlSurface) -> bool {
@@ -4346,11 +4392,12 @@ impl XdgShellHandler for Comp {
         if wants_frame {
             surface.with_pending_state(|s| s.decoration_mode = Some(DecorationMode::ServerSide));
         }
+        let says_own_frame = crate::decorations::kde_wants_own(surface.wl_surface());
         crate::leaving::watch(surface.wl_surface());
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, says_own_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, is_hidden: false, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 
@@ -4917,6 +4964,7 @@ impl WaylandDndGrabHandler for Comp {
 impl OutputHandler for Comp {
     fn output_bound(&mut self, output: Output, bound: WlOutput) {
         self.hiding_bound(&output, &bound);
+        self.kept_bound(&output, &bound);
     }
 }
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}

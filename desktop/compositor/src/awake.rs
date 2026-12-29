@@ -19,6 +19,7 @@
 //! - **What that name is worth** (D183): a sandboxed app cannot change it. A
 //!   program the person runs outside a sandbox can put itself in a unit named
 //!   after any app, and is then shown, and stopped, as that app.
+//! - **A game** that has game mode (game.rs) keeps it on as if it had asked, and is in the list.
 //! - **The person's own hour** (the Control Center's "For 1 hour") is said by the
 //!   same piece, and is kept here: it ends by itself though that piece has gone.
 //!   It names no app, so it needs no surface and nobody to show it; with the
@@ -34,7 +35,7 @@ use std::{
     io::Read,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::net::UnixStream,
+        unix::{ffi::OsStringExt, net::UnixStream},
     },
     path::PathBuf,
     sync::atomic::Ordering,
@@ -107,11 +108,13 @@ pub struct Places {
     pub entries: PathBuf,
     /// The control group every program that connects is taken to be in.
     pub group: Option<String>,
+    /// Where the control groups are.
+    pub cgroups: PathBuf,
 }
 
 impl Default for Places {
     fn default() -> Self {
-        Places { entries: "/usr/share/applications".into(), group: None }
+        Places { entries: "/usr/share/applications".into(), group: None, cgroups: "/sys/fs/cgroup".into() }
     }
 }
 
@@ -235,7 +238,7 @@ fn app_of_group(path: &str) -> Option<String> {
 /// `app-ID.slice`, each with or without a launcher's name before the id
 /// (systemd's "Desktop Environments"). A `-` in a name is written `\x2d`
 /// there, so that one more is always between two names.
-fn app_of_unit(unit: &str) -> Option<String> {
+pub fn app_of_unit(unit: &str) -> Option<String> {
     let (names, kind) = unit.strip_prefix("app-")?.rsplit_once('.')?;
     let names = match kind {
         "scope" => names.rsplit_once('-')?.0,
@@ -247,9 +250,30 @@ fn app_of_unit(unit: &str) -> Option<String> {
     is_app_id(&id).then_some(id)
 }
 
+/// Whether the control group is that of the portal service's unit, in a person's own manager
+/// (desktop/portal/units/rouge-portal.service).
+pub fn is_portal_unit(group: &str) -> bool {
+    let below = group.split_once("/user@").and_then(|(_, rest)| rest.split_once('/'));
+    below.is_some_and(|(_, unit)| unit == "session.slice/rouge-portal.service")
+}
+
 /// The app that the unit of a control group is named after; None too if the image has no such app.
 pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
     app_of_group(group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
+}
+
+/// The service manager's id of the start of the unit that the control group `group` is, or is in, 32
+/// hex digits: what it writes on the unit's folder. None where it wrote none.
+pub fn start_of(group: &str, places: &Places) -> Option<String> {
+    // A program may run in a group below its unit, which has no id of its own.
+    let folder = crate::paused::unit_of(group).map_or(group, |unit| &group[..unit.as_ptr() as usize - group.as_ptr() as usize + unit.len()]);
+    let path = places.cgroups.join(folder.trim_start_matches('/'));
+    let path = std::ffi::CString::new(path.into_os_string().into_vec()).ok()?;
+    let mut id = [0u8; 33];
+    // SAFETY: two C strings and a buffer of the length given.
+    let n = unsafe { libc::getxattr(path.as_ptr(), c"user.invocation_id".as_ptr(), id.as_mut_ptr().cast(), id.len()) };
+    let id = std::str::from_utf8(id.get(..usize::try_from(n).ok()?)?).ok()?;
+    (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| id.to_string())
 }
 
 /// The control group of who connects, whose number is `pid`, read when it does. The process is held
@@ -317,7 +341,7 @@ pub struct SayHour {
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Word {
+pub enum Word {
     Stop,
     Allow,
 }
@@ -414,6 +438,12 @@ pub fn id_of(client: &ClientState) -> Option<&str> {
     }
 }
 
+/// Whether the client is in Flatpak's sandbox and `id` is the one the sandbox gave. A unit's name
+/// says nothing here: a program in no sandbox may run in a unit of any name.
+pub fn is_flatpak_app(client: &ClientState, id: &str) -> bool {
+    client.app.as_ref().is_some_and(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK) && app.id.as_deref() == Some(id))
+}
+
 impl Comp {
     /// None: nobody the person could be told of.
     fn who_asks(&self, surface: &WlSurface) -> Option<Who> {
@@ -455,15 +485,18 @@ impl Comp {
     /// always comes while the desktop is in sight. (Not as the screens go dark:
     /// that waits until nothing keeps them on, or for the lock.)
     pub fn keep_awake_look(&mut self) {
+        self.game_look();
         if self.awake.hour.is_some_and(|h| h.end <= since_boot()) {
             self.awake.hour = None;
             self.feed_awake();
         }
-        if self.awake.keepers.is_empty() && self.awake.asks.is_empty() && self.awake.list.is_empty() && self.awake.hour.is_none() && !self.idle.is_kept_on() {
+        if self.awake.keepers.is_empty() && self.awake.asks.is_empty() && self.awake.list.is_empty() && self.awake.hour.is_none() && self.game.on().is_none() && !self.idle.is_kept_on() {
             return;
         }
         let is_seen = self.is_desktop_seen();
-        let (desktop, apps) = if is_seen { self.keepers_shown() } else { (false, Vec::new()) };
+        let (desktop, mut apps) = if is_seen { self.keepers_shown() } else { (false, Vec::new()) };
+        // Somebody who plays with a pad alone does nothing that we see (game.rs).
+        apps.extend(self.game.on().filter(|_| is_seen).map(str::to_string));
         let told = self.awake_is_told();
         let hour = self.awake.hour.is_some() && is_seen;
         let (on, list) = decide(desktop || hour, apps, told, |id| self.awake.stops.contains(id));
@@ -561,7 +594,7 @@ impl Comp {
         for (id, word) in apps {
             match word {
                 Word::Stop => {
-                    if self.awake.has_asked(&id) && !self.awake.stops.contains(&id) && !self.connected(|i| i == id).is_empty() {
+                    if (self.awake.has_asked(&id) || self.game.on() == Some(id.as_str())) && !self.awake.stops.contains(&id) && !self.connected(|i| i == id).is_empty() {
                         tracing::info!("an app is stopped from keeping the screen on");
                         self.awake.stops.insert(id);
                     }
@@ -593,7 +626,7 @@ impl Comp {
     }
 
     /// Those of the apps meant that have a connection.
-    fn connected(&self, is_meant: impl Fn(&str) -> bool) -> HashSet<String> {
+    pub fn connected(&self, is_meant: impl Fn(&str) -> bool) -> HashSet<String> {
         let handle = self.dh.backend_handle();
         let mut clients = Vec::new();
         handle.with_all_clients(|c| clients.push(c));
@@ -616,6 +649,46 @@ mod tests {
     use super::*;
 
     const SLICE: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice";
+
+    #[test]
+    fn the_portal_service_is_known_by_its_unit() {
+        const MANAGER: &str = "/user.slice/user-1000.slice/user@1000.service";
+        assert!(is_portal_unit(&format!("{MANAGER}/session.slice/rouge-portal.service")));
+        for other in ["app.slice/rouge-portal.service", "session.slice/rouge-portal-notices.service", "session.slice/rouge-portal.service/child"] {
+            assert!(!is_portal_unit(&format!("{MANAGER}/{other}")), "{other}");
+        }
+        assert!(!is_portal_unit("/system.slice/rouge-portal.service"));
+    }
+
+    #[test]
+    fn a_start_is_what_the_service_manager_wrote_on_the_units_group() {
+        let root = std::env::temp_dir().join(format!("rouge-start-{}", std::process::id()));
+        let places = Places { cgroups: root.clone(), ..Places::default() };
+        std::fs::create_dir_all(root.join("app.slice/app-a@1.service")).unwrap();
+        let folder = std::ffi::CString::new(root.join("app.slice/app-a@1.service").into_os_string().into_vec()).unwrap();
+        let write = |value: &str| {
+            // SAFETY: two C strings and a buffer of the length given.
+            let done = unsafe { libc::setxattr(folder.as_ptr(), c"user.invocation_id".as_ptr(), value.as_ptr().cast(), value.len(), 0) };
+            assert_eq!(done, 0, "no extended attributes here: {}", std::io::Error::last_os_error());
+        };
+        let read = || start_of("/app.slice/app-a@1.service", &places);
+        assert_eq!(read(), None);
+        write("0123456789abcdef0123456789abcdef");
+        assert_eq!(read().as_deref(), Some("0123456789abcdef0123456789abcdef"));
+        for bad in ["0123", "0123456789abcdef0123456789abcdeg", "0123456789abcdef0123456789abcdef0"] {
+            write(bad);
+            assert_eq!(read(), None, "{bad}");
+        }
+        // A group below a unit has the unit's start.
+        let unit = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-a@2.service";
+        std::fs::create_dir_all(root.join(&unit[1..]).join("below")).unwrap();
+        let folder = std::ffi::CString::new(root.join(&unit[1..]).into_os_string().into_vec()).unwrap();
+        let id = "fedcba9876543210fedcba9876543210";
+        // SAFETY: two C strings and a buffer of the length given.
+        assert_eq!(unsafe { libc::setxattr(folder.as_ptr(), c"user.invocation_id".as_ptr(), id.as_ptr().cast(), id.len(), 0) }, 0);
+        assert_eq!(start_of(&format!("{unit}/below"), &places).as_deref(), Some(id));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn an_app_is_named_by_its_unit() {

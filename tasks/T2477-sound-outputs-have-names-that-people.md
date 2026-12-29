@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T07:22Z
+updated: 2026-12-29T09:20Z
 parent: T498
 ---
 
@@ -23,7 +23,7 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
 
 - [ ] Each output and input has a short name made from what is connected or where it is: the screen's own name, Headphones, Line Out, Digital Output, Microphone
 - [ ] Two of the same kind can be told apart, and the identifier that apps keep does not change
-- [ ] With nothing else plugged in, a connected screen with sound is chosen before a digital output of which nobody knows whether anything is connected
+- [x] With nothing else plugged in, a connected screen with sound is chosen before a digital output of which nobody knows whether anything is connected
 - [ ] Settings, the sound menu and an app show the same name, on an image and on the test PC
 
 ## Log
@@ -51,3 +51,10 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
 - 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
 - 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.
 - 2026-12-29T07:22Z On the test PC with image 23, sound goes to the connected screen by itself and Settings names it. Before, it went to an output with nothing attached.
+- 2026-12-29T08:51Z checked: With nothing else plugged in, a connected screen with sound is chosen before a digital output of which nobody knows whether anything is connected
+- 2026-12-29T08:55Z A second agent adds the missing rows in G24: inputs, a screen's own name, headphones and line out, two of a kind, the unchanged identifier. Tried first in a small virtual machine on the Mac.
+- 2026-12-29T09:19Z G24 has five more rows, on branch base/sound-name-rows: inputs read Line In and Microphone, two line outs are numbered, identifiers are the same without our names, a screen reads its own name, headphones and a digital output read so.
+  - Green in a virtual machine of the main build of image 23, and each row red with its rule taken out. About 3 s more in G24. Not run as the whole group yet.
+  - Still for the test PC: the names of its real outputs, the screen's own name from the screen, and headphones when one is plugged in.
+- 2026-12-29T09:20Z The missing rows are written and read, for image 26: the names of inputs, two outputs of one kind, a screen's own name, headphones and a digital output, and that the identifiers which apps keep do not change. Each was seen red without our rules, in a virtual machine.
+  - Left: these rows on image 26, and a look at the real outputs on the test computer, in the sound menu, Settings and an app.

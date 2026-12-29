@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:16Z
+updated: 2026-12-29T09:52Z
 preview: canvas kit/t2540-first-start: App’s first dialog
 priority: high
 ---
@@ -66,3 +66,4 @@ Lean: 2
 - 2026-12-29T06:49Z checked: Cold-read question with concrete wording/framing options for the permission dialog is placed in the owner's inbox (tools/task ask) and answered
 - 2026-12-29T06:49Z assigned: kit-coordinator
 - 2026-12-29T07:16Z The dialog with the owner's words was drawn on hosted machines over light and dark windows, in both appearances, and looked at: "Open New App", then "App permissions:" above the rows. All 58 checks of the dialogs passed on the joined tree of the 70th build.
+- 2026-12-29T09:52Z On main with the 70th build (321a7949e8), green in its checks. It stays open until it is seen on the test PC with image 26.

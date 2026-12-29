@@ -337,6 +337,7 @@ impl Comp {
         if self.is_minimized_since(w, press) {
             return false;
         }
+        self.unhide_app_of(w);
         self.unminimize(w, false);
         let Some(desktop) = self.space.away(w) else { return true };
         let screen = self.screens.ids().find(|s| self.screens[*s].row.position(desktop).is_some());

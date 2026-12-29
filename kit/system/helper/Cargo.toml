@@ -11,6 +11,8 @@ publish.workspace = true
 kit-artwork = { path = "../artwork" }
 # Who holds a disk, for the desktop's dialog (T113, T111): the base's crate.
 rouge-who = { path = "../../../os/who" }
+# The session's bus, each message measured before it is kept: the base's crate too.
+rouge-bus = { path = "../../../os/bus" }
 # The watches of the apps' folders (inotify), with no unsafe code.
 rustix.workspace = true
 zbus.workspace = true
