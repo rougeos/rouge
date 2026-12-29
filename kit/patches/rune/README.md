@@ -3443,7 +3443,8 @@ size.
 - **Unchanged**: every element that does not ask; touches, keys, secondary presses, hover and the wheel.
 - **Tests**: none in the renderer. `packages/components/test/first_click.py`, `first-click.*`.
 - **Upstream**: not reported.
-- **In the pin** since 2026-12-28: `0c146d16`, under `72a15706` (tag `pin-2026-12-28b`). The last one: not yet.
+- **In the pin** since 2026-12-28: `0c146d16`, under `72a15706` (tag `pin-2026-12-28b`). The last one: not yet; `135e97c8` on `04443baa`, the fork's
+  branch `t2327-right-press`.
 
 ### A line of Korean breaks at its spaces (T2236)
 
