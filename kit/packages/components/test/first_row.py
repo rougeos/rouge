@@ -88,7 +88,7 @@ def main():
         check("first-row.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         print(f"\n{len(failures)} failures: {', '.join(failures)}")
         return len(failures)
-    a = App(["node", BUNDLE], env={"KIT_APPEARANCE": "light", "KIT_APP_ID": "kit.check.firstrow"})
+    a = App(bundle=BUNDLE, size="720x460", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
         a.wait_sockets()

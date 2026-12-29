@@ -77,15 +77,15 @@ const App: FC = () => {
     <Page>
       <Boxes>
         <Box>
-          <TextInput testID="before-list" aria-label="Before the list" />
+          <TextInput testID="before-list" label="Before the list" />
           <List testID="list" label="List" items={ITEMS} selected={list} onSelectionChange={setList} />
         </Box>
         <Box>
-          <TextInput testID="before-table" aria-label="Before the table" />
+          <TextInput testID="before-table" label="Before the table" />
           <Table testID="table" label="Table" rows={ROWS} rowKey={keyOf} isDisabled={row => OFF.has(row.id)} columns={COLUMNS} selected={table} onSelectionChange={setTable} />
         </Box>
         <Box>
-          <TextInput testID="before-side" aria-label="Before the sidebar" />
+          <TextInput testID="before-side" label="Before the sidebar" />
           <Sidebar testID="side" label="Sidebar" sections={SECTIONS} selected={side} onSelect={setSide} />
         </Box>
       </Boxes>
