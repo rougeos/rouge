@@ -412,6 +412,7 @@ says of an app that it quit unexpectedly or could not open.
 | `start` | the manager's own id of this start, which no other ever has |
 | `state` (in `runs`) | `starting`, `running` or `ending` |
 | `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
+| `sandbox` (in both) | of a start from a desktop entry: the Flatpak app whose sandbox it runs, whose windows are told under that id |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
 | `status` (in `ends`) | what it exited with, or the number of the fault's signal |
 
@@ -419,6 +420,8 @@ says of an app that it quit unexpectedly or could not open.
 - **An end stays until the app's next start.** Only those seen while something watched are there: what failed
   before is not told, nor what fails while the helper is away.
 - **An app may have several runs:** a copy beside it, or a sandbox with a unit of its own.
+- **A start's `id` is its entry's, which may not be its windows'.** Flathub's LibreOffice Calc is started as
+  `org.libreoffice.LibreOffice.calc`, and its windows are `org.libreoffice.LibreOffice`'s: `sandbox` says so.
 - **`exited` says little alone.** Many programs end with a status that is not 0 when all is well. What it means
   goes by whether a window of the app came, which is not known here.
 - `noService` in a sandbox and on a Mac. For showing only, as `apps.running` is.

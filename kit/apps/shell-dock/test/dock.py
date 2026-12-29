@@ -953,12 +953,18 @@ def with_a_manager():
         check("dock.force-quit", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
         return
     manager, d = Manager(FAKE_UNITS), None
+    # The helper that asks a file for a process's control group (kit/system/fake-helper): a check cannot
+    # put one into a scope of its choosing.
+    groups = f"/tmp/kit-dock-groups-{os.getpid()}"
+    open(groups, "w").close()
+    helper = os.path.join(os.path.dirname(FAKE_UNITS), "kit-system-fake-helper")
     fault = lambda id: bool(wait_for(lambda: d.is_marked(id), 1, 0.05))  # noqa: E731
     try:
         manager.tells(NOTES, STARTED)
         # An app has its 10 s to open: in the 1.2 s of the other parts a launch could be over before a busy
         # machine had read that it opens, or before its start was told.
-        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
+        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"},
+                 env={"KIT_SYSTEM_HELPER": helper, "KIT_FAKE_UNITS": "/nonexistent", "KIT_FAKE_GROUPS": groups})
         d.is_there()
         wait_for(lambda: d.row() == KEPT, 10)
         notes = d.open(NOTES)
@@ -1028,10 +1034,51 @@ def with_a_manager():
         d.press(FILES)
         told = d.comes(FILES, "Files could not open")
         check("dock.one-that-was-not-started", before is None and told and fault(FILES), {"before": before, "said": d.said(FILES), "marked": fault(FILES)})
+        manager.step({"refuses": None})
+        another_id(manager, d, groups)
     finally:
         if d is not None:
             d.stop("with-a-manager")
         manager.stop()
+        os.remove(groups)
+
+
+def another_id(manager, d, groups):
+    """Starts whose windows are told under another id (T2545): the unit is named after the entry that was
+    pressed, and `flatpak run`, its main process, is in the scope of the sandbox, whose id the windows
+    have. Here Notes' start runs Mail's sandbox."""
+    scope = f"app-flatpak-{MAIL}-1.scope"
+    with open(groups, "w") as f:
+        f.write(f"4242 /user.slice/user-1000.slice/user@1000.service/app.slice/{scope}\n")
+    step = {"job": 0, "result": "success", "code": 0, "status": 0}
+    for name, start, has_window, result, code, status, says in (
+            ("a-window-under-another-id", "a" * 32, True, "exit-code", 1, 1, None),
+            ("a-crash-under-another-id", "b" * 32, True, "core-dump", 3, 11, "Notes quit unexpectedly"),
+            ("no-window-under-another-id", "c" * 32, False, "exit-code", 1, 1, "Notes could not open")):
+        d.press(NOTES)
+        asked = manager.hears(f'"app-{NOTES}@')
+        manager.called = [line for line in manager.called if NOTES not in line]
+        manager.step({**step, "unit": f"app-{NOTES}@1.service", "active": "active", "sub": "running", "start": start, "pid": 4242})
+        manager.step({**step, "unit": scope, "active": "active", "sub": "running", "start": "d" + start[1:]})
+        is_counted = True
+        if has_window:
+            window = d.open(MAIL)
+            is_counted = d.comes(MAIL, "Running")
+            time.sleep(0.3)
+            window.close()
+            d.windows.remove(window)
+            d.comes(MAIL, None)
+        else:
+            time.sleep(0.3)
+        manager.step({"removed": scope})
+        manager.tells(NOTES, start, "inactive" if says is None else "failed", result, code, status)
+        # (Its launch may be told for 10 s yet: a mark takes its place at once, and none leaves it.)
+        told = d.comes(NOTES, says, 12) if says else not wait_for(lambda: d.is_marked(NOTES), 2, 0.05)
+        marked = d.is_marked(NOTES)
+        check(f"dock.{name}", asked and is_counted and bool(told) and marked == (says is not None),
+              {"asked": asked, "window_counted": is_counted, "said": d.said(NOTES), "marked": marked})
+        if says is None:
+            wait_for(lambda: d.said(NOTES) is None, 12)
 
 
 def main():
