@@ -105,6 +105,10 @@ const LINE_GAP = 8;
 const NAME_LINES = 2;
 /** The grid's inset around its lines (the Scroller's `p-2`). */
 const INSET = 8;
+// What assistive technology takes the grid and an item for. On Linux a list of options: a reader is told that
+// another option is selected, and says its name. Of another cell it is told nothing, and with the focus on a cell
+// Orca read its whole line at each arrow up or down (T2607). VoiceOver keeps the grid.
+const ROLES = process.platform === "darwin" ? { items: "grid", item: "gridcell" } as const : { items: "listbox", item: "option" } as const;
 
 //
 // Props.
@@ -563,7 +567,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       <Tile role="none" style={{ h: lineHeight }}>
         <ItemFrame role="none" style={{ h: itemHeight }} onContextMenu={onContextMenu}>
           <Item
-            role="gridcell"
+            role={ROLES.item}
             aria-label={r.title}
             aria-selected={r.isSelected}
             aria-disabled={r.isFaded}
@@ -647,12 +651,9 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       ref={s.wrapRef}
       $ring={menu?.isOpen || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : "item"}
       className={className}
-      role="grid"
+      role={ROLES.items}
       aria-label={label}
       aria-multiselectable={selectionMode === "multiple"}
-      // The keyboard's item has the reader's focus, so that it is said as the grid is entered and at each
-      // arrow: on Linux nothing tells a reader that another cell is selected (T2607).
-      aria-activedescendant={s.state.cursor !== null ? `${testID}-${s.state.cursor}` : undefined}
       testID={testID}
       focusable
       autoFocus={shouldAutoFocus}

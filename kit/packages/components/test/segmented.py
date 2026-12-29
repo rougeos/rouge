@@ -170,8 +170,8 @@ def chosen():
                     time.sleep(0.3)
             check(f"segmented.chosen.{name}", said(heard.lines) == want, {"said": said(heard.lines), "want": want})
 
-        told("a-pick", ["Month"], "eq-month")
-        told("each-pick", ["Week", "Month"], "eq-week", "eq-month")
+        told("a-pick", ["month"], "eq-month")
+        told("each-pick", ["week", "month"], "eq-week", "eq-month")
         told("not-the-apps", [], "choose")
         told("not-a-refused-one", [], "refuse-two")
     finally:
