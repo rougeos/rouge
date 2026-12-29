@@ -3021,6 +3021,7 @@ def cmd_stopanswers(user):
 
     cmd_prep(user, "out")
     at = len(ops_log())
+    t0 = time.time_ns()
     req, got, res["held_opening"] = held("signin", user, at_step=f"signin {user} 1", env={"PASSWORD": S["users"][user]["pw"]})
     res["left_while_held"] = left()
     stopping, took = stop()
@@ -3030,6 +3031,7 @@ def cmd_stopanswers(user):
     if os.path.exists(PAUSED):
         os.unlink(PAUSED)
     req.join(120)
+    note(t0, op="signin", user=user, what="held by the test")
     stopping.join(330)
     res["opening_answer"] = got.get("r", (False, {}, 0))[:2]
     res["left_after"] = left()

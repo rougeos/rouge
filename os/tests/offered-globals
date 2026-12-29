@@ -29,7 +29,7 @@ zwp_linux_dmabuf_v1                     | all      | D190              | optiona
 
 xdg_activation_v1                       | all      | D240              | always   | 1
 wl_data_device_manager                  | all      | D247              | always   | 3
-rouge_material_manager_v1               | all      | D240              | always   | 2
+rouge_material_manager_v1               | all      | D240              | always   | 3
 zwp_pointer_gestures_v1                 | all      | D240              | always   | 3
 wp_presentation                         | all      | D240              | always   | 2
 wl_output                               | all      | D240              | always   | 4
