@@ -193,12 +193,12 @@ def copies(hc, renderer, target, work):
         os.setxattr(cgroups + group, "user.invocation_id", start_of(n).encode())
         hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group, "cgroups": cgroups})
 
-    def program(name, n, color="3355aa"):
+    def program(name, n, color="3355aa", flags=""):
         unit(name, n)
         p = hc.Probe(target, cenv)
         probes.append(p)
         size = "200 150" if name.startswith(f"app-{NOTES}") else "500 400" if name.startswith(f"app-{MANAGER}") else "260 150"
-        p(f"toplevel {size} {color}")
+        p(f"toplevel {size} {color}{flags}")
         p.unit = (name, n)
         time.sleep(0.3)
         return p
@@ -298,7 +298,8 @@ def copies(hc, renderer, target, work):
 
         # Two orders of one window, the dock's and Task Manager's, and its program paused as memory runs
         # out: the first to give the window up must not take back what the other has sent it.
-        paint = program(f"app-{PAINT}@6.service", 6, "887722")
+        # (The dock names an app by its id: its window says the one its unit is named after.)
+        paint = program(f"app-{PAINT}@6.service", 6, "887722", f" app={PAINT}")
         guard.tell((6, f"app-{PAINT}@6.service", PAINT, 100 << 20))
         time.sleep(1)
         for state in ("press", "release"):
