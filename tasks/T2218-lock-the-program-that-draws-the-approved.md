@@ -5,8 +5,8 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T07:14Z
-blocked: The program is on main (651375f88 and before it, whole run 52242316933). Waiting for an image that has its element (T2296): then one look on the test computer.
+updated: 2026-12-29T18:53Z
+blocked: The test computer: one look at the lock screen there, beside the approved pictures. The program is on main and in the images.
 parent: T1276
 ---
 
@@ -151,3 +151,4 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
 - 2026-12-28T07:14Z checked: No letter of the password ever reaches it, and it has no word for "unlock"; a letter typed while one of its menus is open is in the field
 - 2026-12-28T07:14Z checked: What it may say to the compositor is read by both outside readers before it lands
 - 2026-12-28T07:14Z blocked: The program is on main (651375f88 and before it, whole run 52242316933). Waiting for an image that has its element (T2296): then one look on the test computer.
+- 2026-12-29T18:53Z blocked: The test computer: one look at the lock screen there, beside the approved pictures. The program is on main and in the images.

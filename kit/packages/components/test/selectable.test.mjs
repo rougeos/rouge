@@ -361,3 +361,59 @@ test("a list that holds its own selection moves even when its app's handler thro
   assert.deepEqual([...s.state.selected], ["c"]);
   assert.equal(s.state.anchor, "c");
 });
+
+/** A list over rows a to e holding its own selection on a `platform`; `said` is what a screen reader
+ *  was told of the choice (T2623), without the marks that nobody hears. */
+function heard(t, { platform = "linux", mode = "multiple", takes = true } = {}) {
+  const real = process.platform;
+  Object.defineProperty(process, "platform", { value: platform, configurable: true });
+  t.after(() => Object.defineProperty(process, "platform", { value: real, configurable: true }));
+  const said = [];
+  t.mock.method(m.native, "say", (_, words) => said.push(words.replace(/[\u2068\u2069]/g, "")));
+  // A press gives the list the focus: there is no window here to give it in.
+  t.mock.method(m.native, "focus", () => {});
+  let s;
+  const Probe = () => {
+    s = m.useSelectable({
+      order: ROWS, disabled: new Set(), text: (k) => k.toUpperCase(), rowHeight: 24, mode,
+      ...(takes ? {} : { selected: ["a"] }),
+    });
+    s.wrapRef.current = {};
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  const does = (run) => { said.length = 0; act(run); return [...said]; };
+  return {
+    key: (key, mods = {}) => does(() => s.onKey({ key, shift: false, cmd: false, alt: false, ctrl: false, ...mods })),
+    press: (k, mods = {}) => does(() => s.live.current(k, mods)),
+    empty: () => does(() => s.pressEmpty({})),
+  };
+}
+
+test("a choice that grows or shrinks is said, with the row and how many are chosen", (t) => {
+  const l = heard(t);
+  assert.deepEqual(l.press("a"), [], "the reader says the row it goes to");
+  assert.deepEqual(l.key("ArrowDown", { shift: true }), ["B added, 2 chosen"]);
+  assert.deepEqual(l.key("ArrowDown", { shift: true }), ["C added, 3 chosen"]);
+  assert.deepEqual(l.key("ArrowUp", { shift: true }), ["C removed, 2 chosen"]);
+  assert.deepEqual(l.press("a", { cmd: true }), ["A removed, 1 chosen"]);
+  assert.deepEqual(l.press("a", { cmd: true }), ["A added, 2 chosen"]);
+  assert.deepEqual(l.press("a", { cmd: true }), ["A removed, 1 chosen"], "the same words are said again");
+  assert.deepEqual(l.key("a", { cmd: true }), ["5 chosen"]);
+  assert.deepEqual(l.key("a", { cmd: true }), [], "nothing changed");
+  assert.deepEqual(l.press("d"), ["1 chosen"], "down to a row that was chosen, where the reader may be already");
+  assert.deepEqual(l.press("e"), [], "another row alone");
+  assert.deepEqual(l.key("ArrowUp"), []);
+  assert.deepEqual(l.press("b", { shift: true }), ["3 chosen"]);
+  assert.deepEqual(l.empty(), ["Nothing chosen"]);
+});
+
+test("a choice is not said where the reader says it, where one row is all there is, or before the app takes it", (t) => {
+  for (const options of [{ platform: "darwin" }, { mode: "single" }, { takes: false }]) {
+    const l = heard(t, options);
+    l.press("a");
+    assert.deepEqual([...l.key("ArrowDown", { shift: true }), ...l.press("c", { cmd: true })], [], JSON.stringify(options));
+  }
+});

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T16:23Z
+updated: 2026-12-29T17:15Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T246
@@ -70,3 +70,6 @@ Lean: 1
 - 2026-12-29T15:34Z The points of both outside readings are judged and the review points repaired. It goes into image 30, after two more tests and another trial in a virtual machine.
 - 2026-12-29T16:23Z Work committed locally on the work branch; one virtual machine check is left for the next agent. Not pushed.
 - 2026-12-29T16:23Z The first half is built and proven on a virtual machine with a test image: the whole way for an administrator, and a restart. Taking an administrator's rights away and erasing an account are handled too. The second half waits for the owner's answer.
+- 2026-12-29T17:02Z Started the missing virtual machine run: the machine area made by the current script, and an older area with the new programs.
+- 2026-12-29T17:14Z Virtual machine run done on the current head: new and older machine areas pass the administrator flow across restarts; an older area takes 12 administrators, and says so for a 13th. No code change.
+- 2026-12-29T17:15Z The last run of the first half is done: a new installation and an older one both work, with accounts made, changed, erased and signed in to before and after a restart. It goes into image 30.

@@ -447,14 +447,22 @@ fn a_folder_full_of_tiny_files_is_not_told_as_free() {
     let before = (told(), statfs_says());
     assert!(before.0 == before.1 && before.0 > 100 * M, "{before:?}");
     let mut made = 0u32;
-    let stopped = loop {
-        match std::fs::write(format!("{at}/t{made}"), [7u8; 1500]) {
-            Ok(()) => made += 1,
-            Err(e) => break e,
+    // One refusal is not the end: see the next test.
+    loop {
+        let before = made;
+        let stopped = loop {
+            match std::fs::write(format!("{at}/t{made}"), [7u8; 1500]) {
+                Ok(()) => made += 1,
+                Err(e) => break e,
+            }
+        };
+        assert_eq!(stopped.raw_os_error(), Some(libc::ENOSPC), "after {made} files");
+        sh("sync");
+        if made == before {
+            break;
         }
-    };
-    assert_eq!(stopped.raw_os_error(), Some(libc::ENOSPC), "after {made} files");
-    sh("sync");
+        rouge_peer::log!("refused after {made} files, told {} MiB", told() >> 20);
+    }
     let (now, raw) = (told(), statfs_says());
     rouge_peer::log!("refused after {made} files: statfs {} MiB free, told {} MiB", raw >> 20, now >> 20);
     // If btrfs says 0 itself one day, this shows nothing and may go.
@@ -513,8 +521,18 @@ fn a_folder_full_of_tiny_files_is_given_room_before_others_read_short() {
             Err(e) => break e.raw_os_error(),
         }
     };
-    assert_eq!(more(&mut made, u32::MAX), Some(libc::ENOSPC), "after {made} files");
-    sh("sync");
+    // btrfs may refuse a file before its last chunk for bookkeeping is made,
+    // and after a commit take over a thousand more. The folder is full when
+    // none can be made after a sync.
+    loop {
+        let before = made;
+        assert_eq!(more(&mut made, u32::MAX), Some(libc::ENOSPC), "after {made} files");
+        sh("sync");
+        if made == before {
+            break;
+        }
+        rouge_peer::log!("refused after {made} files, told {} MiB", told() >> 20);
+    }
     let raw = free("ty");
     rouge_peer::log!("refused after {made} files: statfs {} MiB free, told {} MiB", raw >> 20, told() >> 20);
     assert!(size() == was && raw > 256 * M, "{} {was} {raw}", size());

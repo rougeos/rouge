@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T14:58Z
+updated: 2026-12-29T19:57Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -128,3 +128,19 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
 - 2026-12-29T14:45Z Translator: review points on queues, semaphores, shared memory, a graphics request, waiting for files and six smaller ones repaired on base/translate-queues, each seen failing first; still off in every image.
 - 2026-12-29T14:58Z All points of both outside readers on the translator are judged and, where they were right, repaired; each repair failed first against the kernel's own way. Two rare cases stay: more than 1,024 threads with lock lists at once, and one overflow without a test of its own.
   - Next: a 32-bit program in an app's sandbox on image 28. It stays off in every image.
+- 2026-12-29T17:03Z Started the trial inside a Flatpak sandbox on a built test image.
+- 2026-12-29T18:39Z In a signed-in person's Flatpak app on a built test image, a 32-bit program is stopped with the switch off and runs with it on. The test programs are being compared there now.
+- 2026-12-29T18:57Z Trial in a Flatpak sandbox on the test image: 32-bit programs are stopped with the switch off; with it on, the plain, threaded, program-starting, shared-memory and signal programs work.
+  - One gap: very old programs that run code from their own data cannot do so inside a sandbox. No display program was tried.
+- 2026-12-29T18:58Z Tried in a real app sandbox on our own image: with the switch off every 32-bit program is ended, with it on 20 of 34 test programs behave as on the kernel itself.
+  - The largest gap: very old programs that run code from their data. The sandbox refuses the kernel's mode for that, so the translator does it itself; being built.
+  - Then a real window by a 32-bit program. The translator stays off in every image.
+- 2026-12-29T18:59Z Going on with the old-program gap, the unsteady test programs and a real window.
+- 2026-12-29T19:04Z The gap of old programs that run code from their data is closed in the translator. A hosted run checks it, and another builds a small 32-bit program with a window.
+- 2026-12-29T19:26Z Old programs: all 30 test programs and the 6 built with a loader match natively and translated on a hosted runner. 200 runs each of three unsteady ones: only the terminal test varied, natively too, and now waits.
+- 2026-12-29T19:43Z On the built test image, in an app's sandbox, 24 of 34 test programs now behave as on the kernel, up from 20; the old programs that run code from their data match. The window's trial is running.
+- 2026-12-29T19:57Z The window of a 32-bit program is not seen yet: a fault of the trial's script, corrected, and it runs again. One test program still ends now and then on the built image when translated; cause not found.
+- 2026-12-29T19:57Z Coordinator: old 32-bit programs run now, and 24 of 34 test programs behave in an app's sandbox as they do natively (20 before). The translator stays off everywhere.
+  - Next: a 32-bit window seen on a picture (gh-52601663418 runs).
+  - Then the test program that still crashes now and then, whose cause is not known.
+  - Real programs come after both.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T14:21Z
+updated: 2026-12-29T18:47Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ A second case is needed, with a whole memory file and the last lines of the log.
   - Green on both processors; each rule seen red when taken out.
   - Left: a real crash of the real shell on an image, and the cause of the crash itself, which needs a second case.
 - 2026-12-29T14:21Z assigned: kit-coordinator
+- 2026-12-29T18:47Z On main (6e252fc20d): a piece of the desktop that ended badly may finish its report, and the next one starts beside it. Left: the cause, from the next such report, and an image test without it.

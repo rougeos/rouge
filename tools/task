@@ -1663,6 +1663,37 @@ def needs_coordinator(t):
     return None
 
 
+# A task id written in a `blocked` line. Not the 't1007' of a branch's name, nor one inside a path.
+NAMED_ID_RE = re.compile(r"(?<![A-Za-z0-9_/])T(\d+)(?![A-Za-z0-9_])")
+
+
+def named_ids(t):
+    """The numbers of the tasks that the task's `blocked` line names, in the order written."""
+    return list(dict.fromkeys(int(n) for n in NAMED_ID_RE.findall(t.get("blocked") or "")))
+
+
+def task_num(t):
+    tid = t.get("id") or ""
+    return int(tid[1:]) if ID_RE.match(tid) else None
+
+
+def closed_waits(t, done):
+    """What an open task waited for, when every task it names is done (`done`: their numbers),
+    else []. Naming itself does not count; a task that names nothing else, or only its parent, is
+    left alone."""
+    if t.get("status") == "done":
+        return []
+    parent = ID_RE.match(t.get("parent") or "")
+    named = [n for n in named_ids(t) if n != task_num(t)]
+    if not named or (parent and named == [int(parent.group()[1:])]):
+        return []
+    return named if all(n in done for n in named) else []
+
+
+def task_id(num):
+    return f"T{num:03d}"
+
+
 def refresh_cache(folder, cache, only=None, *, drop_done_body=False):
     """Brings `cache` up to date with the folder. It maps a file name to (its stat, the task read
     from it): a file is read again only when its size or time changed, and one that cannot be read
@@ -1993,13 +2024,19 @@ def cmd_status(folder, args):
     import json
     check_areas(folder, args.area)
     now = _dt.datetime.now(_dt.timezone.utc)
-    out = []
-    for t in read_all(folder):
-        if t.get("status") != "in-progress":
-            continue
+    out, gone = [], []
+    tasks = read_all(folder)
+    done = {task_num(t) for t in tasks if t.get("status") == "done"}
+    for t in tasks:
         if args.area and t.get("area") not in args.area:
             continue
         if args.owner and (t.get("owner") or "").strip().lower() != args.owner.strip().lower():
+            continue
+        named = closed_waits(t, done)
+        if named:
+            gone.append((t.get("id"), t.get("owner") or "", t.get("status") or "",
+                         f"waited for {', '.join(map(task_id, named))}", t.get("title") or ""))
+        if t.get("status") != "in-progress":
             continue
         s = summary(t, now, args.quiet_after)
         if args.stale and not any(f in STALE_FLAGS for f in s["flags"]):
@@ -2014,6 +2051,9 @@ def cmd_status(folder, args):
         rows.append((s["id"], s["owner"], f"items {s['items']['checked']}/{s['items']['total']}",
                      f"last entry {age_text(s['minutes_since'])} ago", "; ".join(flags) or "-", s["title"]))
     print_table(rows)
+    if gone:
+        print("\ntheir reason to wait is gone:")
+        print_table(gone)
     return 0
 
 
@@ -2309,6 +2349,37 @@ def quiet_eligible(t, named):
     return named or (owner.lower() != UNASSIGNED and not is_coordinators(owner))
 
 
+def wait_events(tasks, closed, areas, task_ids):
+    """What became of the tasks that others wait for: (events, the closed tasks now known).
+    `closed` is the numbers of the tasks the name has seen done, or None when it has never looked:
+    then one event says which open tasks wait only for closed ones. After that, each open task in
+    scope that names a task not seen done before is told once. The record only grows, so a task
+    reopened, or put back by a pull, is not told again."""
+    done = {task_num(t): t for t in tasks if t.get("status") == "done" and task_num(t) is not None}
+    mine = [t for t in tasks if t.get("status") != "done" and task_num(t) is not None
+            and (t.get("area") in areas or t.get("id") in task_ids)]
+    events = []
+    if closed is None:
+        ids = [t.get("id") for t in sorted(mine, key=task_num) if closed_waits(t, done)]
+        if ids:
+            events.append({"id": "", "kind": "waited", "title": "", "area": "", "owner": "", "at": None,
+                           "text": f"{len(ids)} open task(s) wait only for closed ones: {' '.join(ids)}",
+                           "ids": ids})
+    else:
+        for t in sorted(mine, key=task_num):
+            named = [n for n in named_ids(t) if n != task_num(t)]
+            news = [n for n in named if n in done and n not in closed]
+            if not news:
+                continue
+            left = [task_id(n) for n in named if n not in done]
+            text = f"{', '.join(map(task_id, news))} done; " + \
+                (f"still not done: {', '.join(left)}" if left else "nothing else it names is open")
+            events.append({"id": t.get("id"), "kind": "waited", "title": t.get("title") or "",
+                           "area": t.get("area") or "", "owner": t.get("owner") or "", "at": None,
+                           "text": text})
+    return events, sorted(set(closed or []) | set(done))
+
+
 def listen_events(tasks, told, areas, task_ids, now, quiet_after, unread_after):
     """The events for one pass: (events, new told, number of tasks seen for the first time and not
     reported). `tasks` are the tasks read; `told` the name's record, which is not changed.
@@ -2418,7 +2489,9 @@ def listen_events(tasks, told, areas, task_ids, now, quiet_after, unread_after):
 def event_text(e):
     """An event as the lines a caller reads: the id and the kind first, then what it is about."""
     kind, title, text = e["kind"], e["title"], e["text"]
-    if kind == "new":
+    if kind == "waited" and not e["id"]:
+        head = f"waited: {text}"
+    elif kind == "new":
         head = f"{e['id']} new: {title} (unassigned, nobody has it yet)"
     elif kind == "thread":
         lines = text.split("\n")
@@ -2515,6 +2588,9 @@ def cmd_listen(folder, args):
     deadline = None if args.timeout is None else time.monotonic() + args.timeout
     cache = {}
     only = None if areas else {normalize_id(tid) for tid in task_ids}
+    # A listener of named tasks has read only those and what they name, so its record of closed
+    # tasks is its own: a name that starts to listen to an area starts that one afresh.
+    closed_key = "closed" if areas else "closed_named"
     key, ok, last_pass = None, True, 0.0
 
     def folder_key():
@@ -2539,6 +2615,13 @@ def cmd_listen(folder, args):
                     key = now_key
                     try:
                         ok = refresh_cache(folder, cache, only, drop_done_body=True)
+                        if only is not None:
+                            # also the tasks that the named ones wait for
+                            more = {n for e in cache.values() if e[1] is not None and task_num(e[1]) is not None
+                                    and task_id(task_num(e[1])) in task_ids for n in named_ids(e[1])} - only
+                            if more:
+                                only |= more
+                                ok = refresh_cache(folder, cache, only, drop_done_body=True) and ok
                     except OSError:
                         ok = False
                 last_pass = time.monotonic()
@@ -2554,14 +2637,25 @@ def cmd_listen(folder, args):
                     told = state.get("told", {})
                     events, new_told, first = listen_events(tasks, told, set(areas), task_ids, now,
                                                             args.quiet_after, args.unread_after)
+                    # Not judged over a board that could not be read whole: a file missed now
+                    # would read as news at the next pass.
+                    closed, waits = state.get(closed_key), []
+                    if ok:
+                        waits, now_closed = wait_events(tasks, None if closed is None else set(closed),
+                                                        set(areas), task_ids)
+                    else:
+                        now_closed = closed
+                    events = waits + events if closed is None else events + waits
                     if not existed:
                         print(f"task: first run for {name!r}: {first} task(s) in scope taken as already told, "
-                              f"{len({e['id'] for e in events})} reported", file=sys.stderr, flush=True)
+                              f"{len({e['id'] for e in events if e['id']})} reported", file=sys.stderr, flush=True)
                     for e in events:
                         print(json.dumps(e) if args.json else event_text(e), flush=True)
-                    if new_told != told or not existed:
-                        write_json(state_path, {"name": name, "listened": state.get("listened") or now_stamp(),
-                                                "told": new_told})
+                    if new_told != told or not existed or now_closed != closed:
+                        state.update(name=name, listened=state.get("listened") or now_stamp(), told=new_told)
+                        if now_closed is not None:
+                            state[closed_key] = now_closed
+                        write_json(state_path, state)
                 if events:
                     # Nothing is written to a task file: the listener only reads. (A design round's
                     # agent uses `thread wait`, which posts 'seen'.)
@@ -2805,6 +2899,9 @@ What it prints, the task's id first:
                                                                the 'seen' of `thread wait`
   T295 thread: owner: <message>  (further lines indented)      --task: the owner's thread messages
   T366 done: <title>                                           --task: the coordinator marked it done
+  T055 waited: <title>: T044 done; still not done: T046        --area, --task: a task that this one's
+                                                               `blocked` line names is done
+  waited: 2 open task(s) wait only for closed ones: T010 T011  once, at a name's first look
 
 What NAME has been told is kept in build/task-listen/ of the main checkout (gitignored), so an event
 that came while nobody listened is printed at the next run, once; two names never share anything.

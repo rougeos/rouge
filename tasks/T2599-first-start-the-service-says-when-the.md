@@ -1,11 +1,11 @@
 ---
 id: T2599
 title: First start: the service says when the store made the package itself, so that the dialog names no maker who did not
-status: in-progress
+status: done
 owner: first-start-label
 area: os
 created: 2026-12-29
-updated: 2026-12-29T15:38Z
+updated: 2026-12-29T18:12Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ The dialog is the desktop's (T2598). The base has to tell it which of the two an
 - 2026-12-29T13:50Z Written and checked. It lands as soon as the published list of apps is rebuilt; the rebuild runs today.
 - 2026-12-29T13:58Z The published list is rebuilt and clean on both processors. The change is in the twenty-eighth joint branch, and the desktop's coordinator knows the word to read.
 - 2026-12-29T15:38Z Built and in image 28, whose full run is going. It closes when that image is on main.
+- 2026-12-29T17:18Z Built and in image 28, whose second full run is in its tests. It closes when that image is on main.
+- 2026-12-29T18:12Z On main with images 27 and 28 (5388602ded), after a green full run on both architectures.
+- 2026-12-29T18:12Z done

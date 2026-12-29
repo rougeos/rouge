@@ -54,8 +54,8 @@ use crate::{
     state::Comp,
 };
 
-/// The version of the page that is spoken here.
-const VERSION: u32 = 1;
+/// The version of the page that is spoken here: with the question for an administrator (administrator.rs).
+const VERSION: u32 = 2;
 /// How long the lock's program has for its new picture.
 const DRAWS: Duration = Duration::from_millis(1500);
 /// How long a sign-in screen in front waits to be told who was picked, from its `people`,

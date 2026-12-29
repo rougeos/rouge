@@ -119,6 +119,10 @@
 //!   without `keys = system` has neither. The names, and that `repeat`
 //!   comes on every key line, are the version's: a reader ignores a line
 //!   with keys it does not know.
+//! - **The dock's keyboard** (T2613, dock_keys.rs): the dock's line says `"dockKeys":2` while it has it,
+//!   and the piece with the launcher can say `{"toDock":true}` to give it to the dock.
+//! - **The screen reader** (T2603, reader_switch.rs): that piece's state line says `"reader": true` or
+//!   `false`, whether it is on, and it can say `{"reader":"on"}` or `{"reader":"off"}`.
 //! - **Another session in front** (T2489): the state line of that piece carries
 //!   `"behind":true` meanwhile, so that it can pause what plays (D265). It is not
 //!   there while the session is in front, locked or not.
@@ -557,12 +561,13 @@ impl Conn {
                 let said = hear(&mut self.heard, &chunk[..n])?;
                 // What another piece may say is no word of this one's.
                 let is_its = |s: &Said| match s {
-                    Said::Level(_) => self.keys,
+                    Said::Level(_) | Said::Reader(_) => self.keys,
                     Said::Awake(_) | Said::Game(_) => self.awake,
                     Said::Launcher(_) | Said::LauncherDrawn(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
                     Said::Words(_) => self.words,
                     Said::Dock(_) => self.dock,
+                    Said::ToDock(_) => self.launcher,
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
@@ -763,12 +768,28 @@ fn is_unread(stream: &UnixStream) -> bool {
 /// Why a piece is heard no more: it said what is none of its words.
 const NOT_KNOWN: &str = "a line that is not known";
 
+/// `{"reader":"on"}`, `{"reader":"off"}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReaderSay {
+    reader: OnOff,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum OnOff {
+    On,
+    Off,
+}
+
 /// One line of what a piece says back.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(untagged)]
 enum Said {
     /// Of the piece with `keys = system` (lock_program.rs).
     Level(LevelIs),
+    /// Of the same: the screen reader on or off (reader_switch.rs).
+    Reader(ReaderSay),
     /// Of a piece with `awake = yes` (awake.rs).
     Awake(Say),
     /// Of the same (game.rs).
@@ -782,6 +803,9 @@ enum Said {
     Words(WordsSaid),
     /// Of the piece that shows the person's windows (dock.rs).
     Dock(crate::dock::Say),
+    /// Of the piece that has the launcher: the keyboard to the dock, from its list of shortcuts
+    /// (dock_keys.rs).
+    ToDock(ToDock),
     /// Of a piece with `apps = yes` (apps.rs).
     Apps(apps::Say),
     /// Of the piece that shows the apps' menus: an app to hide, or all to show (minimize.rs).
@@ -808,6 +832,14 @@ enum Said {
     Question(crate::questions::Say),
     /// Of the piece that asks about the paused apps (paused.rs).
     Memory(crate::paused::Say),
+}
+
+/// `{"toDock":true}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToDock {
+    #[serde(rename = "toDock")]
+    _to_dock: bool,
 }
 
 /// `{"motion":"reduced"}`, `{"motion":"full"}`: whether the person wants less of it.
@@ -1108,6 +1140,7 @@ impl Comp {
                 for s in said {
                     match s {
                         Said::Level(l) => self.lock_program_level(&l),
+                        Said::Reader(s) => self.reader_switch_set(s.reader == OnOff::On),
                         Said::Awake(s) => awake.push(s),
                         Said::Game(s) => self.game_said(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
@@ -1120,6 +1153,7 @@ impl Comp {
                         // (A word with what it does not take says nothing.)
                         Said::Switcher(_) | Said::Words(_) => {}
                         Said::Dock(s) => self.dock_said(i, s),
+                        Said::ToDock(_) => self.feed_to_dock(i),
                         // In the order said, as it is judged by the last press.
                         Said::Apps(crate::apps::Say::Quit(by, ids)) => self.quit_said(i, generation, by, &ids),
                         Said::Apps(s) => _ = apps.insert(s),
@@ -1282,7 +1316,8 @@ impl Comp {
             match s {
                 Said::Awake(s) => awake.push(s),
                 Said::Game(s) => self.game_said(s),
-                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Hide(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
+                Said::Reader(s) => self.reader_switch_set(s.reader == OnOff::On),
+                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::ToDock(_) | Said::AppMenu(_) | Said::Hide(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1324,6 +1359,15 @@ impl Comp {
                 Some(view) => self.launcher_goes_to(view, InputTime::now()),
                 None => self.launcher_key(View::Apps, InputTime::now()),
             }
+        }
+    }
+
+    /// The piece's order for the keyboard to go to the dock (the row in the list of shortcuts).
+    fn feed_to_dock(&mut self, i: usize) {
+        if self.feed_is_pressed(i, "the dock") {
+            // The panel's row was pressed: the panel goes first, and the keyboard with it.
+            self.launcher_close("the keyboard to the dock");
+            self.dock_keys_take();
         }
     }
 
@@ -1821,6 +1865,9 @@ impl Comp {
         if keys {
             v["capsLock"] = self.feed.caps_lock.into();
         }
+        if keys && self.reader_switch.is_enabled() {
+            v["reader"] = self.reader_switch.is_on().into();
+        }
         if keys && self.lock.is_shut() {
             v["levels"] = true.into();
         }
@@ -1851,6 +1898,9 @@ impl Comp {
         // What the person's windows are called stays behind the lock.
         if dock && !self.lock.is_shut() && let Some(windows) = self.dock.told() {
             v["windows"] = windows;
+        }
+        if dock && !self.lock.is_shut() && let Some(times) = self.dock_keys.told() {
+            v["dockKeys"] = times.into();
         }
         if restores {
             v["restore"] = self.restore_told();

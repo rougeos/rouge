@@ -51,13 +51,19 @@ def bus_with(hc):
             body = head + bytes(-len(head) % 8) + entry
             body += bytes(-len(body) % 4) + struct.pack("<I", 0)
             for conn in list(self.conns):
-                self.message(4, [(1, "o", self.path(name)), (2, "s", "org.freedesktop.DBus.Properties"), (3, "s", "PropertiesChanged"), (7, "s", ":1.2")],
-                             "sa{sv}as", body, conn=conn)
+                try:
+                    self.message(4, [(1, "o", self.path(name)), (2, "s", "org.freedesktop.DBus.Properties"), (3, "s", "PropertiesChanged"), (7, "s", ":1.2")],
+                                 "sa{sv}as", body, conn=conn)
+                except OSError:  # one that has left, as the screen reader's, which finds no reader's unit here
+                    self.conns = [c for c in self.conns if c is not conn]
 
         def cut(self):
             """The connections end, and what was started runs on."""
             for conn in self.conns:
-                conn.shutdown(socket.SHUT_RDWR)
+                try:
+                    conn.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
             self.conns = []
 
         def rows(self):
@@ -90,7 +96,7 @@ def bus_with(hc):
                 back = [(5, "u", serial), (7, "s", ":1.2")]
                 reply = lambda *more: self.message(2, back, *more, conn=conn)
                 first = body[4:4 + struct.unpack("<I", body[:4])[0]].decode(errors="replace") if len(body) > 4 else ""
-                if member in ("Subscribe", "ListUnitsByPatterns", "LoadUnit", "StartUnit", "StopUnit"):
+                if member in ("ListUnitsByPatterns", "LoadUnit", "StartUnit", "StopUnit"):
                     self.calls.append((time.monotonic(), member, first))
                 if member == "Hello":
                     reply("s", string(self.US))

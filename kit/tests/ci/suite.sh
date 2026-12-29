@@ -45,6 +45,8 @@ unit_first() {
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
   stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
+  # What the judged job names (T2600).
+  stage judged "python3 tests/ci/unittest-lines.py ci.judged tests/ci/judged_test.py" || failed=1
   # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
   stage plan "python3 tests/ci/unittest-lines.py ci.plan tests/ci/plan_test.py" || failed=1
   # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
@@ -123,6 +125,9 @@ unit-rust)
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
   stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web" || failed=1
+  # The video player (crates/video): generated clips through play, pause, seek and the end, and what it
+  # refuses. It needs the GStreamer of the container (setup-fedora.sh) and nothing built.
+  stage video "${offline}cargo test -p kit-video --features test-hooks" || failed=1
   # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
   stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
@@ -196,7 +201,7 @@ debug-check)
   # Not the web engine's program (a prototype): it downloads the engine and compiles a TLS
   # library, 330 s and not 22. It sees the Linux code: the macOS code is read by no job.
   # A finding has a line that begins FAIL, which is what `tests/tools/ci status` and the summary show.
-  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --all-targets --keep-going -- -D warnings 2>&1 \
+  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --all-targets --features kit-video/test-hooks --keep-going -- -D warnings 2>&1 \
     | awk '/^error/ { e = \$0 } e && /^ *--> / { print \"FAIL clippy kit/\" \$2 \": \" e; e = \"\" } { print }'" || failed=1
   # The same for the system helper's workspace (T1374), whose crates nothing else here has fetched.
   stage clippy-system "cd ../desktop/system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \

@@ -4,7 +4,7 @@
 //!
 //! The words go over the connection for password checks (check.rs), beside those of a change between two people
 //! (between.rs), and are version 2 of those. test/administrator-lines.jsonl has each of them, and whole
-//! conversations. (The service is still told version 1, with which it puts none.)
+//! conversations.
 //!
 //! - **`ask`** puts a question, by a number that every other word of it has. The next one never comes before the
 //!   service has said `ended`, which it does once for each, however it went.

@@ -85,6 +85,24 @@ class ParsingAndValidationTests(unittest.TestCase):
         self.assertNotIn("Ignore", msg)
         self.assertNotIn("approve", msg)
 
+    def test_waited_events_at_start_and_after_a_closure(self):
+        lines = "\n".join(map(json.dumps, [
+            {"id": "", "kind": "waited", "ids": ["T503", "T659", "T503", None, "invalid"]},
+            {"id": "T1105", "kind": "waited", "text": "T2423 done"},
+            {"id": "T503", "kind": "waited"},
+            {"id": "", "kind": "waited", "ids": "T123"},
+            {"id": "", "kind": "answered", "ids": ["T456"]},
+            {"id": "T789", "kind": "thread"},
+        ]))
+        events = cw.parse_task_events(lines)
+        self.assertEqual(events, [
+            ("T503", "waited"), ("T659", "waited"), ("T1105", "waited"), ("T789", "thread"),
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "pending.json")
+            cw.PendingStore(path).add_tasks(events)
+            self.assertEqual(cw.PendingStore(path).snapshot()[1], sorted(events))
+
     def test_pending_store_durability(self):
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "state.json")
