@@ -1242,10 +1242,11 @@ def select_checks(root):
 
         # From one text into the next, down and up, and over a block between (T2575).
         def across(name, start, end, want):
-            first, second = labelled(start), labelled(end)
-            points = [(first[0] + 0.5, first[1] + 3), (second[0] + second[2] - 1, second[1] + second[3] - 3)]
-            for way, (down, up) in (("down", points), ("up", points[::-1])):
-                drag(down, up)
+            for way in ("down", "up"):
+                # (Read each time: the answer field, where a copy is pasted, grows with it and moves the text.)
+                first, second = labelled(start), labelled(end)
+                points = [(first[0] + 0.5, first[1] + 3), (second[0] + second[2] - 1, second[1] + second[3] - 3)]
+                drag(*(points if way == "down" else points[::-1]))
                 got = copy()
                 check(f"select.across-{name}.{way}", want(got), {"copied": got})
 
