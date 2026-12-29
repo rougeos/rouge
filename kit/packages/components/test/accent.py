@@ -20,7 +20,8 @@ each with its left half in the class `bg-accent` and its right in the color that
 - `accent.painter.*`: the desktop's painter under our compositor, with a window's close control shown:
   its set is named by the accent and the control is in it (`first`); another one chosen comes in
   (`follows`); of six chosen in a row the last one does, by the same painter, with no more names than the
-  protocol lets it say (`many`). UNJUDGED without the compositor's binary (painter.py).
+  protocol lets it say (`many`), and one chosen after them waits for its own pause alone (`after`).
+  UNJUDGED without the compositor's binary (painter.py).
 
 Linux, in the headless session:
 
@@ -166,8 +167,6 @@ def first_frame(work):
         w = window(env={"DBUS_SESSION_BUS_ADDRESS": "unix:path=" + path})
         try:
             drawn("sandboxed", w, [BLUE])
-            # (The first may come while the program still reads its other settings one by one, from a stand-in
-            # that answers every 50 ms.)
             for color in (RED, GREEN):
                 write_state({"scheme": 2, "accent": color})
                 is_in, told = settled(lambda: in_window(w), [color, color], 5)
@@ -226,10 +225,13 @@ def painter(work):
         shown("first", BLUE, 10)
         write_state({"scheme": 2, "accent": RED})
         shown("follows", RED, 10)
-        for color in (GREEN, BLUE, RED, BLUE, RED, GREEN):
+        # (The last is none of those that there was room to say at once.)
+        for color in (GREEN, RED, GREEN, RED, GREEN, BLUE):
             write_state({"scheme": 2, "accent": color})
             time.sleep(0.4)
-        shown("many", GREEN, 15)
+        shown("many", BLUE, 15)
+        write_state({"scheme": 2, "accent": RED})
+        shown("after", RED, 8)
     finally:
         stop(comp, log, log_path, "compositor-accent.log")
 

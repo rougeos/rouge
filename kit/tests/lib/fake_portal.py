@@ -6,7 +6,7 @@ shortcuts (com.rougeos.desktop.keyboard shortcut-key).
 
     python3 tests/lib/fake_portal.py STATE
 
-STATE is a JSON file, read again every 50 ms:
+STATE is a JSON file, read again every 50 ms (a question is answered as it comes):
 
     {"scheme": 2, "delay": 0}
 
@@ -58,6 +58,8 @@ glib.g_variant_get_string.argtypes = [P, P]
 glib.g_variant_get_uint32.restype = ctypes.c_uint32
 glib.g_variant_get_uint32.argtypes = [P]
 glib.g_main_context_iteration.argtypes = [P, ctypes.c_int]
+Tick = ctypes.CFUNCTYPE(ctypes.c_int, P)
+glib.g_timeout_add.argtypes = [ctypes.c_uint, Tick, P]
 
 PATH = b"/org/freedesktop/portal/desktop"
 IFACE = b"org.freedesktop.portal.Settings"
@@ -159,10 +161,12 @@ def main():
 
     if state.get("tells"):
         tell("color-scheme")
+    # Ends a wait for a question every 50 ms, for the state.
+    tick = Tick(lambda _data: 1)
+    glib.g_timeout_add(50, tick, None)
     print("fake-portal: ready", flush=True)
     while True:
-        while glib.g_main_context_iteration(None, 0):
-            pass
+        glib.g_main_context_iteration(None, 1)
         now = read_state(state_path)
         if now is not None and shortcut[0] is not None and now.get("shortcut") not in (None, shortcut[0]):
             shortcut[0] = now["shortcut"]
@@ -176,7 +180,6 @@ def main():
             current[key] = now[field]
             tell(key)
             print("fake-portal: %s %s" % (key, current[key]), flush=True)
-        time.sleep(0.05)
 
 
 if __name__ == "__main__":
