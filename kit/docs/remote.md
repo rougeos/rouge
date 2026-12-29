@@ -315,9 +315,6 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   - The check of it, `tests/ci/remote_disk_test.py`, runs the script on a copy of the folders, with
     stand-ins for docker and the free disk.
 
-  On 2026-12-29, before this, the machine stood still with 13 GB free and 3 to 4 GB of leftovers in each
-  slot, all within the bounds, until two folders were removed by hand.
-
   Measured on 2026-12-22, before these bounds: kit used 62 GB. Each slot held 14 to 25 GB, most
   of it leftovers (12.5 GB in one slot, 60 and more entries under its `build/`, of which only
   about 0.5 GB was unwritten for three days, so an age rule alone bounds little), and cargo's home

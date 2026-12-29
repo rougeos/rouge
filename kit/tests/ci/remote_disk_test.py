@@ -115,7 +115,7 @@ class FullDisk(unittest.TestCase):
         self.assertEqual([p for p in paths if os.path.lexists(p)], [])
 
     def test_the_largest_leftovers_go_until_there_is_room_and_the_run_starts(self):
-        # As it stood on 2026-12-29: 13 GB free, 3 to 4 GB of leftovers in each slot, all within the bounds.
+        # A disk short of room, with the leftovers of every slot within the bounds.
         self.hold(self.slot(1, "build/small/x"), 500 * MB)
         self.hold(self.slot(1, "build/larger/x"), 1200 * MB)
         self.hold(self.slot(1, "kit/build/x"), 1000 * MB)

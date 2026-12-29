@@ -326,8 +326,8 @@ free_gb() { echo $(( $(free_kb) / 1048576 )); }
 slot() { echo "$root/build/worktrees/kit-remote-$1"; }
 
 # Room for a run (T2498). A run keeps its own slot within the bounds as it starts (job-ci.sh), but
-# none starts under KR_MIN_FREE_GB: on 2026-12-29, with 13 GB free and 3 to 4 GB of leftovers in each
-# slot, nothing could start and so nothing cleaned. A start that finds the disk short therefore cleans
+# none starts under KR_MIN_FREE_GB, so with every slot within its bounds and the disk still short nothing
+# could start and nothing cleaned. A start that finds the disk short therefore cleans
 # first, when no run is up: what the bounds allow, in every slot, then the largest leftovers until
 # there is room. Starts come one at a time (`start` below), so no run begins under a cleaning.
 kb() { local k; k=$(du -sk "$1" 2>/dev/null | cut -f1); echo "${k:-0}"; }
