@@ -103,7 +103,7 @@ const Tile: FC<TileProps> = props => {
 const Levels: FC = () => (
   <Figure role="group" aria-label="Battery level">
     <Heading role="heading">Battery Level</Heading>
-    <Bars role="img" aria-label="62% falling to 30%, then rising to 79%">
+    <Bars role="image" aria-label="62% falling to 30%, then rising to 79%">
       {LEVELS.map((level, at) => <Bar key={at} role="none" style={{ h: (level / 100) * 64 }} />)}
     </Bars>
   </Figure>
