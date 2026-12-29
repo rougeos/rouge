@@ -325,9 +325,9 @@ class Walker {
       const m = metaOf(v);
       if (m) {
         const target = k === "testID" || k === "id" ? "id" : k === "aria-label" ? "label" : k === "aria-checked" || k === "checked" ? "checked"
-          : k === "aria-selected" ? "selected" : k === "aria-expanded" ? "expanded" : k === "aria-disabled" ? "disabled"
+          : k === "aria-selected" ? "selected" : k === "aria-expanded" ? "expanded" : k === "aria-disabled" ? "disabled" : k === "offer" ? "offer"
           : type === "icon" && (k === "glyph" || k === "filled") ? k : undefined;
-        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked, selected, expanded, disabled, an icon's glyph and filled, and variants)`);
+        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked, selected, expanded, disabled, offer, an icon's glyph and filled, and variants)`);
         bind[target] = m.expr;
         continue;
       }

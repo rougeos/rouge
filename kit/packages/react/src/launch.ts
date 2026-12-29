@@ -102,7 +102,12 @@ export type SentLaunch =
 export function readLaunch(sent: SentLaunch): Launch {
   if (sent.kind === "activate") return { kind: "activate", isByPress: sent.isByPress === true };
   if (sent.kind !== "open") return sent;
-  return { kind: "open", paths: sent.paths.map(path => (typeof path === "string" ? path : Buffer.from(path.bytes, "hex"))) };
+  return { kind: "open", paths: sentPaths(sent.paths) };
+}
+
+/** The paths of a launch or of a drop as the app is given them. */
+export function sentPaths(paths: readonly (string | { readonly bytes: string })[]): (string | Buffer)[] {
+  return paths.map(path => (typeof path === "string" ? path : Buffer.from(path.bytes, "hex")));
 }
 
 /** The backend's `launch`: every handler is called, or it waits for the first. `answer` is told what they
