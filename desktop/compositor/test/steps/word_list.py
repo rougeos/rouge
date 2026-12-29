@@ -183,6 +183,31 @@ def step(hc, renderer, target, work):
         took = time.monotonic() - t
         say(at_once and gone and took < 0.4, f"an old list goes after a while: after {took * 1000:.0f} ms")
         say(draws() and report()["shows"] == n + 1, "and is there again once it is drawn")
+
+        # It goes while a frame callback that it asked for on the screen still waits: the callback comes all the same
+        # (T2553). A program that waits for it would draw neither the empty list nor the next one.
+        main = ask("scale")["outputs"][0]["name"]
+        ask("test_screen_set", output=main, refresh=10)
+        done = lambda: int(piece("layer-first 20 999999 0").split()[1])
+        for _ in range(10):
+            types(ESCAPE)
+            types(N)
+            draws()
+            want = done() + 2
+            # (The first may be answered at once; the second waits for the next refresh.)
+            piece(f"layer-commit {NS} damage")
+            piece(f"layer-commit {NS} damage")
+            waits = done() < want
+            types(ESCAPE)
+            if waits:
+                break
+        piece(f"layer-first 2000 {want} 0")
+        came = done()
+        say(waits and not shown() and came >= want, f"a callback asked for on the screen comes after the list has gone: waited {waits}, {came} of {want}")
+        ask("test_screen_set", output=main, refresh=60)
+        types(N)
+        draws()
+        types(I)
         written()
         click(left + 5, top + 5)
         r = written()
