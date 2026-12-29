@@ -57,10 +57,20 @@ merges. So it keeps what a service may install small, and reads little.
         installed and given to `paths`: every file of units/ must have one
         place there, sysusers.conf too, X.conf is X.d/rouge-NAME.conf, and a
         program under usr/libexec/ is stood in for. A service built from a
-        pinned commit is not judged. Then the registry, and of os/files the
-        sysusers.d files and the names of the rouge-* units, as `users` reads
-        them in an image. And every `u` line of any .conf file under os/files
-        and os/services has a number.
+        pinned commit is not judged by `paths`. Then the registry, and of
+        os/files the sysusers.d files, as `users` reads them in an image.
+        Every rouge-* unit file under os/, desktop/ and hardware/ (folders
+        named tests, target and node_modules aside), a variant's under
+        os/files/variants/ among them, is read as `users` reads an image's:
+        its name is covered and its text refuses what every unit of ours
+        refuses. Also covered: the names of rouge-* drop-in folders, and the
+        rouge-* names that an element's commands put under a unit folder.
+        And every `u` line of any .conf file under os/files and os/services
+        has a number. NOT judged, only the image's lint sees it: a unit that
+        an element writes or changes while it builds (or a program writes,
+        such as a generator), one taken from a pinned commit where that
+        differs from the files here, and a name built from a variable. A
+        drop-in's content is read by neither.
     os/tools/service-check users [ROOT]
         The registry os/files/services/users on its own: names rouge-NAME,
         none another's name with more after a dash, none a name the base
@@ -210,6 +220,10 @@ AREA_LIMIT_MAX = 4 * 1024 * 1024
 # A person's socket is theirs alone.
 USER_SOCKET = {"SocketMode": "0600", "DirectoryMode": "0700"}
 UNIT_KINDS = (".service", ".socket", ".timer", ".path")
+# Every kind of unit file.
+ALL_UNIT_KINDS = UNIT_KINDS + (".mount", ".automount", ".target", ".slice", ".swap", ".scope")
+# Where an element puts a unit of ours, as its commands write it: the name after a unit folder.
+ELEMENT_UNIT = re.compile(r"(?:%\{(?:unitdir|userunitdir|userunits)\}|systemd/(?:system|user))/(rouge-[A-Za-z0-9_.@-]+)")
 # What a .path unit may say of what it watches (task T482). The others, such as
 # PathExists=, start the service again for as long as they hold.
 PATH_KEYS = ("PathChanged", "Unit")
@@ -1172,6 +1186,24 @@ def check_module_uids(root, users, bad):
             bad.append(f"{where}: {option} gives a power to {owner}, whose unit is not in the image")
 
 
+def check_covered(where, file_name, names, bad):
+    """A rouge-* name under a unit folder is a registered service's or a
+    reserved one's, or starts with one and a dash."""
+    stem = file_name.split(".", 1)[0].split("@", 1)[0]
+    if not any(stem == n or stem.startswith(n + "-") for n in names):
+        bad.append(f"{where}: a unit of the base that the reserved list does not cover "
+                   "(add its name to os/files/services/users)")
+
+
+def check_base_unit(where, path, names, bad):
+    """One rouge-* unit, of an image or of the repository: its name, and by
+    its text what every unit of ours refuses."""
+    check_covered(where, os.path.basename(path), names, bad)
+    # A link is another file's unit, or a masked one.
+    if os.path.isfile(path) and not os.path.islink(path):
+        check_refused(where, unit_lines(path, bad, where), bad)
+
+
 def check_base_units(root, users, reserved, bad):
     """Every rouge-* unit in the image is a registered service's or a
     reserved name's, so the reserved list cannot fall behind; and each one
@@ -1179,13 +1211,7 @@ def check_base_units(root, users, reserved, bad):
     names = list(users) + reserved
     for d in ("usr/lib/systemd/system", "usr/lib/systemd/user", "etc/systemd/system", "etc/systemd/user"):
         for path in sorted(glob.glob(os.path.join(root, d, "rouge-*"))):
-            stem = os.path.basename(path).split(".", 1)[0].split("@", 1)[0]
-            if not any(stem == n or stem.startswith(n + "-") for n in names):
-                bad.append(f"{d}/{os.path.basename(path)}: a unit of the base that the reserved list does not cover "
-                           "(add its name to os/files/services/users)")
-            # A link is another file's unit, or a masked one.
-            if os.path.isfile(path) and not os.path.islink(path):
-                check_refused(f"{d}/{os.path.basename(path)}", unit_lines(path, bad, path), bad)
+            check_base_unit(f"{d}/{os.path.basename(path)}", path, names, bad)
 
 
 def check_sysusers_folder(root, users, bad):
@@ -1310,24 +1336,19 @@ def check_service_source(name, element, top, notes, bad):
     print(f"  {name}: {len(sources)} files of os/services/{d}/ read")
 
 
-def check_base_sources(users, reserved, top, bad):
-    """os/files: the sysusers.d files and the names of the rouge-* units."""
+def check_base_sources(users, top, bad):
+    """os/files: the sysusers.d files."""
     sources = {}
     for root, dirs, files in os.walk(os.path.join(REPO, "os", "files")):
         dirs.sort()
         for f in sorted(files):
-            source = os.path.join(root, f)
             if os.path.basename(root) in ("sysusers", "sysusers.d") and f.endswith(".conf"):
+                source = os.path.join(root, f)
                 rel = f"usr/lib/sysusers.d/{f}"
-            elif f.startswith("rouge-") and f.endswith(UNIT_KINDS + (".mount", ".target", ".slice")):
-                rel = f"usr/lib/systemd/system/{f}"
-            else:
-                continue
-            stage(top, rel, source)
-            sources[rel] = os.path.relpath(source, REPO)
+                stage(top, rel, source)
+                sources[rel] = os.path.relpath(source, REPO)
     said = []
     check_sysusers_folder(top, users, said)
-    check_base_units(top, users, reserved, said)
     bad += [as_in_repository(m, top, sources) for m in said]
 
 
@@ -1354,19 +1375,49 @@ def check_numbered(bad):
                                    "has no number; every user of ours has a fixed one")
 
 
-def check_unit_sources(bad):
+def check_unit_sources(names, bad):
     """Every unit file of the repository's, wherever its element takes it
-    from: those the two checks above read by name say it again, once."""
+    from. A rouge-* one is read as the image's lint reads it (its name and
+    check_refused); the name of a rouge-* drop-in folder is judged too, and,
+    as in the image, not what is in it. Any other .service is held to the
+    lines about the run folder and the kernel's settings."""
     for top in ("os", "desktop", "hardware"):
         for root, dirs, files in os.walk(os.path.join(REPO, top)):
             dirs[:] = sorted(d for d in dirs if d not in ("target", "node_modules", "tests"))
+            for d in dirs:
+                if d.startswith("rouge-") and d.endswith(".d") and d[:-2].endswith(ALL_UNIT_KINDS):
+                    check_covered(os.path.relpath(os.path.join(root, d), REPO), d, names, bad)
             for f in sorted(files):
                 path = os.path.join(root, f)
-                if f.endswith(".service") and not os.path.islink(path):
-                    rel = os.path.relpath(path, REPO)
+                rel = os.path.relpath(path, REPO)
+                if not f.endswith(ALL_UNIT_KINDS):
+                    continue
+                if f.startswith("rouge-"):
+                    check_base_unit(rel, path, names, bad)
+                elif f.endswith(".service") and not os.path.islink(path):
                     lines = unit_lines(path, bad, rel)
                     check_run_folder(rel, lines, bad)
                     check_kernel_settings(rel, lines, bad)
+
+
+def check_element_units(names, bad):
+    """The rouge-* names that an element's commands put under a unit folder:
+    a unit that it installs under another name or writes itself has no file
+    of that name here, and only its name can be judged."""
+    for root, dirs, files in os.walk(ELEMENTS):
+        dirs.sort()
+        for f in sorted(files):
+            if not f.endswith(".bst"):
+                continue
+            path = os.path.join(root, f)
+            with open(path, encoding="utf-8", errors="replace") as text:
+                for n, line in enumerate(text, 1):
+                    if line.lstrip().startswith("#"):
+                        continue
+                    for m in ELEMENT_UNIT.finditer(line):
+                        unit = m.group(1).rstrip(".")
+                        if unit.removesuffix(".d").endswith(ALL_UNIT_KINDS):
+                            check_covered(f"{os.path.relpath(path, REPO)}:{n}: {unit}", unit, names, bad)
 
 
 def cmd_sources():
@@ -1378,8 +1429,9 @@ def cmd_sources():
             name = "rouge-" + os.path.basename(os.path.dirname(path))
             if name in users:
                 check_service_source(name, users[name][1], os.path.join(tmp, name), notes, bad)
-        check_base_sources(users, reserved, os.path.join(tmp, "base"), bad)
-        check_unit_sources(bad)
+        check_base_sources(users, os.path.join(tmp, "base"), bad)
+        check_unit_sources(list(users) + reserved, bad)
+        check_element_units(list(users) + reserved, bad)
     check_numbered(bad)
     # Each `paths` reads the registry again, and says its faults again.
     return report(list(dict.fromkeys(bad)))
