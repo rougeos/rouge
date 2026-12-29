@@ -250,7 +250,9 @@ URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
 # The desktop's own units: a filter there reaches every program that the desktop starts.
 # rouge-person-net.service: a filter in a unit of a person's manager takes new rights from what it
 # starts, and newuidmap needs its own to give the person's containers their numbers (T2143).
-NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service", "rouge-person-net.service")
+# rouge-environments-engine@.service: the same filter would reach every container of an environment (T2353).
+NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service", "rouge-person-net.service",
+            "rouge-environments-engine@.service")
 # Task T2592. A person's service manager makes a private network or IPC namespace in the user
 # namespace of the command that asks first. Another command of the same unit cannot join it: systemd
 # runs it without the network's, with only a warning, or it fails for IPC's (seen, T919, G22). Each
@@ -265,6 +267,7 @@ APP_SLICES = ("app", "user", "background")
 # Units of ours that do belong with an app, by name, each with its reason.
 WITH_AN_APP = (
     "rouge-x11@.service",  # the X server of one app: paused and ended with it (T919, D196)
+    "rouge-environments-engine@.service",  # an environment's containers, the person's own programs (T2353)
 )
 
 
