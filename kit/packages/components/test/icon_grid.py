@@ -564,9 +564,8 @@ def reader(p):
     grid = cell("Files")
     one, two, locked = cell("Item 1"), cell("Item 2"), cell("Locked")
     said = [n and {k: n[k] for k in ("role", "name", "states")} for n in (grid, one, two, locked)]
-    def kind(n):
-        return n and re.findall(r"'([^']*)'", c.call(n["path"], "org.a11y.atspi.Accessible.GetRoleName"))
-    check("icon-grid.reader.a-list-of-named-options", [kind(grid), kind(one)] == [["list box"], ["list item"]], [said, kind(grid), kind(one)])
+    # AT-SPI's numbers for a list box and a list's item.
+    check("icon-grid.reader.a-list-of-named-options", bool(grid and one and two) and [grid["role"], one["role"]] == ["98", "32"], said)
     # "13 of 38", from the options themselves, also of those a list of ten thousand never builds.
     def places(n=13, of=38):
         item = cell(p.app_name(n))
