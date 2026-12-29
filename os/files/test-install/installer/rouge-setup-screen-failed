@@ -44,12 +44,16 @@ def said(state):
 
 
 def ask(*more, timeout=200):
-    """The states the service tells, as they come."""
+    """The states the service tells, as they come. A call that fails or loses
+    its service prints a record too (`{}` or the error's own fields): that is
+    no state."""
     child = subprocess.Popen(CALL[:3] + list(more) + CALL[3:], stdout=subprocess.PIPE, text=True)
     try:
         for line in child.stdout:
             if line := line.strip("\x1e \n"):
-                yield json.loads(line)
+                got = json.loads(line)
+                if "state" in got:
+                    yield got
     finally:
         child.kill()
         child.wait()
