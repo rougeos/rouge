@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-29T14:00Z
+updated: 2026-12-29T14:29Z
 parent: T605
 ---
 
@@ -27,3 +27,9 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
 - 2026-12-29T13:52Z Owner direction (2026-12-29): add repeatable performance comparison tooling so we can measure compile time, inference latency, real-time factor, memory, and power against macOS (goal: match or beat macOS). Sent updated requirement to the background clean-room subagent (all local measurements kept untracked under build/t2621/bench/).
 - 2026-12-29T13:52Z Scope updated: folded repeatable performance benchmarking and macOS parity comparison harness (JSONL schema, compile/load/latency/RTFx/RSS/power/parity metrics, and cross-backend comparator under build/t2621/bench/) into Phase 1 spec and Phase 3 implementation.
 - 2026-12-29T14:00Z Phase 1 & Phase 2 complete: Team A authored 5 clean-room specification documents under untracked build/t2621/spec/ and profiled public Apache-2.0 Cohere Transcribe ONNX graphs (98.9%–99.7% encoder compute-node eligibility after static chunk specialization). Clean-room gate passed. Launching Phase 3: isolated Team B to implement the clean-room Rust compiler, progressive small-model test suite, and benchmark/parity harness under build/t2621/.
+- 2026-12-29T14:29Z Phase 3 complete (all artifacts strictly under untracked build/t2621/, ~35 MB total, zero tracked repo edits):
+  - Team A clean-room spec complete (5 docs under build/t2621/spec/): open-source ANE survey & licenses, local kernel accel UAPI inventory, Cohere Transcribe 03-2026 & 2.0 ONNX profiles (Apache-2.0), target compilation spec, progressive test ladder spec, and repeatable benchmark/parity harness spec.
+  - Team B clean-room pure-Rust compiler workspace complete (build/t2621/compiler/, zero external crate deps, MIT OR Apache-2.0): onnx-frontend, ane-ir, ane-h13, ane-verify, and ane-bench CLI + 3 public-API benchmark adapters under build/t2621/bench/adapters/.
+  - Verification: cargo test --release --workspace passes 17/17 tests with zero warnings (all 14 Level 0 single ops + all 4 Level 1 fused blocks pass golden parity with cosine_sim >= 0.999989 and zero non-finites; 5/5 negative structural validation tests pass).
+  - Level 2 real Cohere Transcribe ONNX compilation & partitioning: Transcribe 2.0 encoder reaches 98.81% ANE compute-node coverage (conservative) / 99.61% (decomposed) with 0 structural validation errors; Transcribe 03-2026 FP16 encoder reaches 99.93%; Transcribe 2.0 merged decoder routes 100% cleanly to GPU/CPU fallback.
+  - Benchmark & parity harness verified end-to-end (20/20 parity pass across Levels 0–2 locally); ready for os-coordinator confinement/service review and bare-metal M1 + macOS parity benchmarking once the M1 matrix release window opens.

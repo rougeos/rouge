@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T14:03Z
+updated: 2026-12-29T14:28Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ A place of its own, between the two, is one way: normal weight, a limit on memor
 ## Done when
 
 - [ ] Measured on an image: what an install of a large app does to the app in front, and how much memory it takes, before and after
-- [ ] Such work has normal weight or less, and a limit; the memory guard may pause it first and never offers it to the person
+- [ ] Such work has normal weight or less, and a limit; the memory guard never offers it to the person, nor pauses it in the middle of a write
 - [ ] A row on an image holds both
 
 ## Log
@@ -27,3 +27,6 @@ A place of its own, between the two, is one way: normal weight, a limit on memor
 - 2026-12-29T12:20Z started
 - 2026-12-29T14:03Z Downloading and installing now have a slice of their own, rougeinstall.slice, on branch base/install-slice; the service that answers the desktop stays where it was.
 - 2026-12-29T14:03Z Trial on a hosted VM with a 1.4 GiB install: its memory peak went from about 1.45 GiB to 0.78 GiB and the install was no slower; the slowest app openings during it were shorter, the middle ones about the same.
+- 2026-12-29T14:24Z Image rows added and seen failing without the change, then holding with it; the memory guard neither pauses nor lists what is in the slice. For the coordinator to read on base/install-slice.
+- 2026-12-29T14:28Z Read and in the twenty-ninth joint branch. Measured with an app of 1.4 GB: at its peak an installation takes 0.8 GB of memory and not 1.5, in the same time, and apps opened meanwhile wait less at worst.
+  - The coordinator reworded the first point: a paused download would be ended by its own time limit, so it has a limit on memory and is not paused.
