@@ -212,7 +212,7 @@ fn is_fullscreen(w: &Window) -> bool {
 fn draws_own_frame(w: &Window) -> bool {
     w.toplevel().is_some_and(|tl| {
         !decorated(tl)
-            && (tl.with_committed_state(|s| s.is_some_and(|s| s.decoration_mode == Some(Mode::ClientSide)))
+            && (w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().says_own_frame)
                 || crate::shape::sane_rect(w.bbox()) != crate::shape::sane_rect(w.geometry()))
     })
 }
@@ -234,6 +234,11 @@ fn inside(r: Rectangle<i32, Logical>, p: Point<f64, Logical>) -> bool {
 
 /// What a surface asked for through KDE's protocol: server side or not.
 struct KdeWish(std::cell::Cell<bool>);
+
+/// Whether it asked through that protocol to draw its own.
+pub fn kde_wants_own(surface: &WlSurface) -> bool {
+    with_states(surface, |s| s.data_map.get::<KdeWish>().is_some_and(|w| !w.0.get()))
+}
 
 /// Whether a surface asked for a server frame through KDE's protocol.
 pub fn kde_wants_server(surface: &WlSurface) -> bool {
@@ -281,7 +286,8 @@ impl Comp {
     /// counts.
     pub fn frame_wanted(&self, surface: &WlSurface, is_wanted: bool) {
         if let Some(d) = self.window_for_surface(surface).as_ref().and_then(|w| w.user_data().get::<RefCell<WinData>>()) {
-            d.borrow_mut().wants_frame = is_wanted;
+            let mut d = d.borrow_mut();
+            (d.wants_frame, d.says_own_frame) = (is_wanted, !is_wanted);
         }
     }
 
