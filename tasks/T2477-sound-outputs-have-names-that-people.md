@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:19Z
+updated: 2026-12-29T07:22Z
 parent: T498
 ---
 
@@ -50,3 +50,4 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
 - 2026-12-29T05:03Z assigned: os-coordinator
 - 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
 - 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.
+- 2026-12-29T07:22Z On the test PC with image 23, sound goes to the connected screen by itself and Settings names it. Before, it went to an output with nothing attached.

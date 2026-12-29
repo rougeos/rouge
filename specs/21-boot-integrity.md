@@ -983,7 +983,7 @@ A downloaded update is to be checked four times before it can affect the machine
    - Each architecture's image is signed, and the index over them: `rouge-update` pulls an architecture's image by digest.
    - A hardware variant's development image has a name of its own, `ghcr.io/rougeos/rouge-apple-dev` (D449), with its own entry in the same file: the signature covers the name, so a computer refuses another kind's image.
    - The workflow signs after the index is written and before a tag that a computer follows moves, and reads back with the policy inside the images (`base.yml`, jobs `dev sign` and `dev tag`; `os/tools/dev-publish`). The first key signs; its private half is a secret that only runs of `main` may use. The second is the owner's spare.
-   - Both are to be replaced by D440's layout, with two offline root keys of the development image's own ([D447](../decisions/D447-the-development-image-has-offline-root-keys-of-its-own.md), T2294; not built).
+   - Both are to be replaced by D440's layout, with two offline root keys of the development image's own ([D447](../decisions/D447-the-development-image-has-offline-root-keys-of-its-own.md), T2294; not built). The owner keeps them in a password manager ([D476](../decisions/D476-the-development-images-roots-are-kept-in-a-password-manager.md)).
    - `rouge-update` says a refused image in one sentence and exits 4.
    - Root can change the policy until the next start: the check is against the registry and the network, not against the computer's administrator.
    - A version that no computer may skip (`os/files/update/steps`) has to be a signed one.

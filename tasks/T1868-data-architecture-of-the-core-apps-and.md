@@ -1,13 +1,11 @@
 ---
 id: T1868
 title: Data architecture of the core apps and services: who keeps what, and where
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T05:42Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-29T06:55Z
 priority: high
 ---
 
@@ -78,17 +76,27 @@ Two things are left on how data is kept.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-29T06:50Z option 1: Yes to both; What format are these files in? Is it all files that we've designed? And yes, it's cheap to keep db backups on migration.
+
 ## Thread
 
 - 2026-12-27T13:58Z agent: Your three questions, answered. What you decided is being recorded now.
   - **Why is the compositor separate? Is that the library?** No, the library does not ask for it. The compositor is a program of ours, built with that library, and keeping it apart is our choice. Every window on the screen goes through it: when it ends, all apps lose their windows. So it holds as little as possible that can crash or wait, and no database. The menu bar, the dock and the launcher are another program. That one can crash and be back a moment later while your windows stay. The compositor tells it which windows and desktops there are, and it keeps a copy in the one database, so all that these parts draw still comes from one place.
   - **Why must a database stay readable for an older version?** It does not have to, and my reason was wrong. I wrote that the computer may go back to an earlier version by itself. It does that only while nobody has signed in on the new one, and until then no app has run. So the rule goes: an app may change its database as it needs. What is left is a person who goes back by choice after using the new version. For that I will propose something small, with the list below.
   - **Which services are these?** The computer's own programs that run without a window: sign-in and accounts, network, power and sleep, permissions, updates, Bluetooth and a few more. The base system's coordinator is making the full list, with what each keeps, where and how much. It comes back to your inbox for your review, and nothing about it is decided until then.
+- 2026-12-29T06:54Z agent: On your question: about half of them are our own design, most of those in JSON, and the rest belong to other projects. Both your choices are written down as decisions (D281 and D282).
+  - **Ours, in JSON:** accounts and wrong-password counts, app permissions, system updates, apps being installed or updated, screen and keyboard light, and who saved a network or paired a device.
+  - **Ours, simpler still:** sleep (lines of name=value), power mode (one word), app secrets (64 random bytes for each app), crash records (a folder of plain text for each crash).
+  - **Other projects' own formats:** networks and their passwords (NetworkManager), paired devices (BlueZ), name, language, keyboard and time zone (systemd), battery history and charge limit (UPower), and the sandbox's list such as the camera (Flatpak).
+  - **Not looked up to the end:** how the first setup notes how far you got. Its place is set, its format I did not find.
+  - Where another project's program keeps the file, we leave its format alone, as that program reads it too.
 
 ## Done when
 
-- [ ] The owner has decided each of the five choices
-- [ ] Each choice that is decided has its decision record, and specs 04, 10 and 19 say the same
+- [x] The owner has decided each of the five choices
+- [x] Each choice that is decided has its decision record, and specs 04, 10 and 19 say the same
 - [x] The coordinators of the base system and of the apps have read the five choices, and what they correct is in the thread
 
 ## Log
@@ -148,3 +156,14 @@ Lean: 1
   - **The other way:** settings in a database. Safer against a bad edit, but not something a person can open.
 - 2026-12-27T14:15Z asked: Two things are left on how data is kept. (1) The list of the computer's own services that you asked for is in the text above: what each one does, what it keeps and how much at most. Shall they go on keeping small files, and no database? I lean yes: each holds little, and none searches. (2) Before an app changes the shape of its database, shall it keep the one it had until the next such change? You could then go back to an older version of the app without losing everything. I lean yes: it takes little room. (1: Yes to both; 2: Yes to the small files, but no copy of the old database; 3: The copy yes, but I want to change something in the list of services; 4: Explain more)
 - 2026-12-29T05:42Z priority: high
+- 2026-12-29T06:50Z answered: option 1 (Yes to both); What format are these files in? Is it all files that we've designed? And yes, it's cheap to keep db backups on migration.
+- 2026-12-29T06:51Z The owner decided the last two choices: the computer's own services keep small files and no database, and an app keeps its last database before it changes its shape ("it's cheap to keep db backups on migration").
+  - The owner asks which format these files have and whether they are all of our design. Each one is being looked up in the code; the answer goes in the thread.
+- 2026-12-29T06:54Z checked: The owner has decided each of the five choices
+- 2026-12-29T06:54Z checked: Each choice that is decided has its decision record, and specs 04, 10 and 19 say the same
+- 2026-12-29T06:55Z done
+
+## Result
+
+The owner has decided all five choices: one database for the desktop (D258), an app's database is its own (D259) and is kept before a change of its shape (D282), online accounts belong to the system (D260), a person's settings are one readable file (D261), and the computer's services keep small files (D281).
+The owner's question on the formats is answered in the thread. Building the copy of a database is a task of its own.

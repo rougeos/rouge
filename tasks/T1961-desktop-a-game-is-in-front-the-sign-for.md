@@ -2,10 +2,10 @@
 id: T1961
 title: Desktop: a game is in front, the sign for it, and what waits meanwhile
 status: in-progress
-owner: t2414-reader-press
+owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T04:24Z
+updated: 2026-12-29T06:12Z
 parent: T1668
 ---
 
@@ -56,3 +56,5 @@ It comes after the desktop's first pieces. A game that holds the pointer (T1672)
   - The notices during a game are written on kit/t1961-notices: critical ones come, the others are in the list at once, and the newest three have their banners as the game ends. Eight faults put back were each caught by the unit tests.
   - Running now: the check with its six named faults, and the bar's and the notices' parts in the running desktop.
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T06:08Z In the desktop's 70th build (kit/joint-70). Nothing is asked of its author; it waits for that build's whole runs.
+- 2026-12-29T06:12Z assigned: kit-coordinator

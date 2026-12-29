@@ -1,12 +1,11 @@
 ---
 id: T1631
 title: Compositor: the early start's picture stays until the first frame, with no black in between
-status: in-progress
+status: done
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T22:39Z
-blocked: Only item 3 is left: os-coordinator looks at it in a boot, with the first image that has kit/joint-66 in it and starts as the product images do. The code is finished and its checks are green.
+updated: 2026-12-29T07:42Z
 parent: T217
 ---
 
@@ -22,7 +21,7 @@ What was read in the library for it is in specs/35, section 3. It belongs beside
 
 - [x] A start on a virtual card whose screen is already lit in the right mode sets no mode, and its first frame is the early start's picture
 - [x] No empty frame is shown at a start, seen in the pictures of a check
-- [ ] The base's coordinator is told, and has seen it in a boot
+- [x] The base's coordinator is told, and has seen it in a boot
 
 ## Log
 
@@ -73,3 +72,11 @@ What was read in the library for it is in specs/35, section 3. It belongs beside
   - Whether a real card sets a mode at the first commit is said in the journal of the first image that has this in it.
 - 2026-12-28T22:39Z On the tree of the 66th build. Its whole run on the desktop's side is green on both processors; it lands when the last check of the framework's run is read.
 - 2026-12-28T22:39Z blocked: Only item 3 is left: os-coordinator looks at it in a boot, with the first image that has kit/joint-66 in it and starts as the product images do. The code is finished and its checks are green.
+- 2026-12-29T07:22Z Image 23 on the test PC: the first picture is put on the screen without a change of mode, in 1.9 ms; the whole start takes 18.2 s. Kit has the lines.
+- 2026-12-29T07:42Z unblocked
+- 2026-12-29T07:42Z checked: The base's coordinator is told, and has seen it in a boot
+- 2026-12-29T07:42Z done
+
+## Result
+
+The base's coordinator saw it in a boot on the test computer: the first commit sets no mode, and it is on the screen with the early start's picture, so nothing flashes between the start and the sign-in screen.

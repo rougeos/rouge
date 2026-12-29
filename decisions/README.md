@@ -317,6 +317,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D473](D473-a-browser-may-lead-back-into-an-app.md) | A browser may lead back into an app by the app's own link | decided | 2026-12-28 |
 | [D474](D474-temporary-files-in-one-folder-for-ten-days.md) | An app's temporary files are in one folder, until a restart or for ten days | decided | 2026-12-29 |
 | [D475](D475-apps-may-ask-whether-it-is-you.md) | Every app may ask the computer whether it is really you, as one of its permissions | decided | 2026-12-29 |
+| [D476](D476-the-development-images-roots-are-kept-in-a-password-manager.md) | The development image's root keys are kept in a password manager, and one command makes them | decided | 2026-12-29 |
 
 ### App state and integrations
 

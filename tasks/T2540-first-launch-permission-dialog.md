@@ -2,12 +2,10 @@
 id: T2540
 title: First-launch permission dialog: translucent material, movable window, and clearer permission wording
 status: in-progress
-owner: t2540-first-start
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:03Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-29T07:16Z
 preview: canvas kit/t2540-first-start: App’s first dialog
 priority: high
 ---
@@ -38,9 +36,13 @@ Being done in any case: the dialog can be dragged, and it gets the see-through m
 
 Lean: 2
 
+## Answer
+
+- 2026-12-29T06:45Z option 1: Title "Open This App?", as today, and right above the switches: "This app asks for permission to:"; I'm not sure dialog titles should be a question. What does macOS do as convention for their dialogs? It could just be "Open New App", and then "App permissions:" as section title.
+
 ## Done when
 
-- [ ] Cold-read question with concrete wording/framing options for the permission dialog is placed in the owner's inbox (tools/task ask) and answered
+- [x] Cold-read question with concrete wording/framing options for the permission dialog is placed in the owner's inbox (tools/task ask) and answered
 - [ ] The first-launch permission dialog window is movable by dragging
 - [ ] The dialog uses the translucent/frosted material with blur behind it
 - [ ] Updated dialog verified in tests and on the desktop
@@ -54,3 +56,13 @@ Lean: 2
 - 2026-12-29T04:56Z Branch 4e6050543f: the card has the material; it is moved by its empty parts (the compositor moves it). The canvas entry draws as before. Hosted runs started on both processors.
 - 2026-12-29T05:42Z priority: high
 - 2026-12-29T06:03Z Material and moving done at 74b26ac154, checked on arm64 and x86_64 (gh-52456380998, gh-52456399180, gh-52459841075, gh-52459859193). Three faults seen red. The canvas entry's Words choice is unchanged since the first push but for the card's new move prop. Reported to kit-coordinator for landing; the words wait for the owner.
+- 2026-12-29T06:08Z Read and joined into kit/joint-70: the card can be moved, is frosted, and a press that moves it never answers.
+  - Left: on some screen sizes the card stands on half a point and is without the wallpaper's tint (a task of its own). The words wait for the owner's answer.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-29T06:45Z answered: option 1 (Title "Open This App?", as today, and right above the switches: "This app asks for permission to:"); I'm not sure dialog titles should be a question. What does macOS do as convention for their dialogs? It could just be "Open New App", and then "App permissions:" as section title.
+- 2026-12-29T06:49Z The owner chose the words: the title "Open New App", and "App permissions:" over the switches. They are on kit/joint-70, with drafts in seven languages.
+  - On the owner's question about macOS: its alerts do ask questions where a choice is to be confirmed ("Do you want to keep this new document?", "Are you sure you want to shut down your computer now?"), and its requests for a permission are statements (an app "would like to access the camera"). The title here is a statement now, as that of the card for a new version is ("This App Asks for More").
+- 2026-12-29T06:49Z checked: Cold-read question with concrete wording/framing options for the permission dialog is placed in the owner's inbox (tools/task ask) and answered
+- 2026-12-29T06:49Z assigned: kit-coordinator
+- 2026-12-29T07:16Z The dialog with the owner's words was drawn on hosted machines over light and dark windows, in both appearances, and looked at: "Open New App", then "App permissions:" above the rows. All 58 checks of the dialogs passed on the joined tree of the 70th build.

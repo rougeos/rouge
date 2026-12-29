@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T06:43Z
+updated: 2026-12-29T08:26Z
 parent: T741
 ---
 
@@ -51,3 +51,7 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
 - 2026-12-28T19:13Z On main (c679471ad, run 52346729081): G36 shows on an image that only the desktop reaches an app's menu.
 - 2026-12-29T05:03Z assigned: os-coordinator
 - 2026-12-29T06:43Z Still right on the twenty-fourth image (G36). Left: the written page on what a permission to talk with another app means for its menu.
+- 2026-12-29T08:24Z Writing the page on what a permission to talk with another app gives over its menu (branch base/menu-page).
+- 2026-12-29T08:26Z The page is written (os/docs/flatpak-ceiling.md, 'Talking with another app, and its menu'), committed on base/menu-page, not pushed. Waiting for the OS coordinator to read it.
+- 2026-12-29T08:26Z The page is written and read: 'Talking with another app, and its menu' in os/docs/flatpak-ceiling.md. It lands with the twenty-fifth image; then this task is done.
+  - What it says of other makers' apps is as accepted before: an app that is given the right to talk with one of them also reaches its menu.

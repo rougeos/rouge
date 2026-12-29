@@ -5,8 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T21:06Z
-blocked: Verify interrupted reads and focus in a nested folder on the installed desktop with T775. Include keyboard movement after hiding the sidebar and after inline Rename.
+updated: 2026-12-29T08:16Z
+blocked: Waiting for an installed image with desktop 70. Verify Return in Favorites and on the divider, folder replacement and an interrupted read in Columns. Check the focus mark separately when T2560 ships.
 parent: T775
 ---
 
@@ -78,3 +78,28 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-28T21:06Z On the installed desktop with Kit 64, OS confirmed Up and Down changed the selection in Columns. Right on a file left it in place. I checked the selected Trip Plan.md row, the selection count and the matching detail pane before and after toggling the sidebar.
   - The next installed check should press Down immediately after hiding the sidebar from the keyboard. T875 records that sequence in the Linux trial.
 - 2026-12-28T21:06Z blocked: Verify interrupted reads and focus in a nested folder on the installed desktop with T775. Include keyboard movement after hiding the sidebar and after inline Rename.
+- 2026-12-29T07:24Z On image 23 OS confirmed Return and Escape in Columns. After hiding the sidebar with the toolbar button, focus remained on the button and Down did not select another file.
+  - The T2426 check hides the sidebar with Return on its focused divider. That control disappears, so the current column should take focus. Sent the precise steps to OS.
+- 2026-12-29T07:24Z blocked: Check Down after Return on the divider and after inline Rename in a nested folder. Check an interrupted folder read on the installed desktop.
+- 2026-12-29T07:36Z OS clarified that the pointer pressed the toolbar button in List with nothing selected. This is expected focus behavior. OS will check the focused divider in Columns when the test PC is available again.
+- 2026-12-29T07:41Z unblocked: OS reproduced a failure with Return in nested Columns twice on image 23.
+- 2026-12-29T07:41Z started: Identify why Return opened Rename while the divider appeared focused. Compare the keyboard event and focus ring with the earlier Linux trial.
+- 2026-12-29T07:41Z OS saw Return start Rename twice after Shift-Tab twice from a folder selected in Projects. The focus mark appeared by Favorites. Down moved the sidebar to Home. Check the actual target and command scopes against the combined desktop 70 code.
+- 2026-12-29T07:42Z In SplitView the focus order is divider, sidebar, then the columns. From the second column Shift-Tab twice reaches the sidebar. With Projects open it has no selected favorite, so the ring shows at its edge. Down selects Home, matching the test PC pictures.
+  - The Files toolbar registers Return for the whole window. That lets the sidebar start Rename on the selected folder. Checking the command scope and one more Shift-Tab to reach the divider.
+- 2026-12-29T07:45Z Reproduced with real Kit command scopes and a selected item on desktop 70 sources. Before the change, all three test cases ran Rename with focus in the sidebar, in List, Large Icons and Columns.
+  - Desktop 67 and 70 use the same window-wide handler. The older T2426 trial focused the divider directly, skipping both the sidebar and keyboard traversal.
+- 2026-12-29T07:45Z The installed check now passes. From column two in Projects, Shift-Tab three times draws a narrow ring around the divider. Return hides the sidebar and returns focus to Read Me.md. Down selects Second.txt in the same folder. I checked all three pictures.
+  - Shift-Tab twice reaches Favorites. Return should not start Rename there. The different focus indicators are hard to tell apart.
+- 2026-12-29T07:47Z Moved Rename into the existing file listing’s focus scope, leaving the item menu free to rename its own row. All three new regressions now pass. The Linux check walks backward by keyboard to the first column, Favorites and the divider, then checks Return and Down.
+  - All 58 focused Files tests, TypeScript and six Kit structure checks passed under the shared Apps lock. Python syntax and git diff checks passed. The Linux keyboard sequence and installed check of the fix remain for integration.
+- 2026-12-29T07:49Z I checked the command change and moved the seven Files changes onto the Settings branch for the next pair of Linux trials. T2560 covers the shared Sidebar focus cue when no favorite matches.
+- 2026-12-29T07:53Z Signed c36bb889b2 on kit/t2559-permissions. The Linux checks exercise Return in Favorites, hiding the divider and Down in the same folder, followed by Rename in all three views. Running alongside Settings on arm64 (52476494841) and x86_64 (52476507233).
+  - Kit expects T2560 in desktop 71. Where nothing matches, Return will choose the first available favorite. This test has Documents selected.
+- 2026-12-29T08:03Z The arm64 run passed the Files keyboard sequence and all three context menu checks. It had 847 Files tests pass and one conditional skip. The combined run failed on a separate Settings status assertion.
+- 2026-12-29T08:06Z Both Linux trials passed 159 Files behavior checks and 847 Files unit tests each. The one skipped test is specific to macOS. I ran it on the Mac alongside the editing and columns checks, with 56 passes and no skips.
+  - Sent c36bb889b2 to Kit for desktop 71 alongside T2560. Both combined trials failed on the same Settings test. No Files sources changed after the two trials.
+- 2026-12-29T08:06Z blocked: Waiting for desktop 71 with T2560. On the installed image, verify Return in Favorites, Return on the divider, folder replacement and an interrupted read in Columns.
+- 2026-12-29T08:16Z Kit included the Files change in desktop 70 at 25384f9e63. I compared the Files tree at a19c4d6dc9 with the tested Apps branch at 0ef87a333e. They match.
+  - The installed check for unintended Rename can proceed on the image with desktop 70. The focus indicator when no favorite matches is separate in T2560.
+- 2026-12-29T08:16Z blocked: Waiting for an installed image with desktop 70. Verify Return in Favorites and on the divider, folder replacement and an interrupted read in Columns. Check the focus mark separately when T2560 ships.

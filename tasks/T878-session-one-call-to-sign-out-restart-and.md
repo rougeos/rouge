@@ -5,7 +5,7 @@ status: in-progress
 owner: t878-question
 area: os
 created: 2026-12-23
-updated: 2026-12-29T06:43Z
+updated: 2026-12-29T08:23Z
 ---
 
 ## Goal
@@ -300,3 +300,4 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-29T06:16Z Review points repaired, each with a test that fails without the repair, and read by the coordinator.
   - Next it is joined with the twenty-fifth image and tried there.
 - 2026-12-29T06:43Z base/joint-25 merged into base/admin-question (a37761fda8, local, not pushed): accounts, leave and peer suites and check-sources pass.
+- 2026-12-29T08:23Z In the twenty-fifth image, which gets its full run once the twenty-fourth is on main.

@@ -2,10 +2,10 @@
 id: T2531
 title: Styles: a variant with a number as its key is ignored without a word
 status: in-progress
-owner: t1118-zoom
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T04:24Z
+updated: 2026-12-29T06:12Z
 parent: T1602
 ---
 
@@ -28,3 +28,5 @@ Found while lines of equal length were built (T1602). Whoever writes it sees onl
   - On kit/t2531-number-keys (690b716c9b, on kit/joint-69): a test on each side, the rule in component-style.md, a change note. No component or app of ours has such a key.
   - Running: gh-52448172558 (arm64), the two tests, the types, the components' tests, and both tests again without the repair.
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T06:08Z In the desktop's 70th build (kit/joint-70). Nothing is asked of its author; it waits for that build's whole runs.
+- 2026-12-29T06:12Z assigned: kit-coordinator

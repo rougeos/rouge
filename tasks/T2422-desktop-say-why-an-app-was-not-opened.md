@@ -2,10 +2,10 @@
 id: T2422
 title: Desktop: say why an app was not opened when its first question could not be asked, and ask only after a press
 status: in-progress
-owner: t2414-reader-press
+owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T04:31Z
+updated: 2026-12-29T06:12Z
 parent: T1733
 ---
 
@@ -97,3 +97,5 @@ The base's side is on its way (test G38). Nothing here holds the switch for the 
 - 2026-12-29T04:17Z What this waits for: the base's test G38 on an image, for the fourth item (an app that comes back at a session's return shows no question by itself). Nothing is left to write or to run on the desktop's side.
   - A real flatpak run for items 2 and 3 waits for the same image.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-29T06:12Z assigned: kit-coordinator
+- 2026-12-29T06:12Z Nobody works on it now; the coordinator holds it.

@@ -370,6 +370,10 @@ For each installed app, use [Access](../os/docs/apps-service.md#accessid) to fin
 
 If `first_start` is true and `asks` contains permissions, explain the first launch question in place of those switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md).
 
+**Confirming your identity ([D475](../decisions/D475-apps-may-ask-whether-it-is-you.md), T2559).** An app can ask the computer to check that it’s you. The computer handles the password and tells the app only whether the check passed. The switch starts on in the first permission dialog. In Settings, list an installed app if it declares `reauthentication` or has a saved answer for it. A saved choice applies to the app on its next launch.
+
+Use the saved answer for the switch. When the app has already had its first launch and this question is still unanswered, let the person make a choice. Keep an unreadable answer distinct from a refusal. After a lost reply, check the saved answer before offering a new change. Never repeat a write automatically.
+
 **Image 23 (T2299).** An app can record without a system microphone question. `About(id)` omits `reasons`, and trying to save an answer for `microphone` returns `UnknownWord`. Keep the microphone switch hidden on this image.
 
 **Package explanations (T2299).** In the trial planned for image 24, `About(id)` includes an optional `reasons` list. Each entry pairs a permission (`word`) with one line of up to 120 characters (`text`) in a preferred language or English. Attribute it to the app. The system has not verified it. A missing reason leaves the request visible, and an explanation alone never adds a switch.

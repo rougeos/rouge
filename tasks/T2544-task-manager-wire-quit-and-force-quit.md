@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T05:25Z
-blocked: Waiting for Kit to verify and integrate the desktop Quit protocol (T1151) with the app, then OS to test actual exits, helpers and two accounts on a containing image (T853).
+updated: 2026-12-29T07:41Z
+blocked: Waiting for the full desktop 70 results and the installed app and helper checks with OS T853. Include an X11 window and a second signed-in person.
 ---
 
 ## Goal
@@ -56,3 +56,17 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T05:25Z checked: No button in Task Manager is permanently disabled for a valid selected app
 - 2026-12-29T05:25Z blocked: Waiting for Kit to verify and integrate the desktop Quit protocol (T1151) with the app, then OS to test actual exits, helpers and two accounts on a containing image (T853).
 - 2026-12-29T05:25Z OS confirmed T853 will cover Quit with a helper, Force Quit on an unresponsive app and a second signed-in person whose apps must stay untouched. The installed check follows the image that includes both T1151 and T2544.
+- 2026-12-29T06:16Z Reviewed Kit’s revised quit interface at 2d85fc9b65 against ff2b21834d. It still accepts the live unit IDs and keeps replies separate for each request.
+  - The existing tests cover a late reply and an app with no open window. Neither triggers Force Quit. That action requires a separate press and confirmation.
+  - The combined desktop check and the installed exits in T853 are still pending.
+- 2026-12-29T07:15Z Joined into the 70th build behind T1151, unchanged. Its 19 tests pass on the joined tree.
+- 2026-12-29T07:36Z Compared the entire Task Manager tree from ff2b21834d with Kit 70 at be59a1056f. They match. Kit reports 19 passing app tests. Full checks and installed exits are pending.
+  - T1151 found that an X11 window can be visible while Quit returns noWindow. The current message claims the app has no window and suggests Force Quit. Report that Task Manager could not ask the app to quit. Preserve the separate confirmation for Force Quit.
+- 2026-12-29T07:36Z unblocked: The X11 trial in T1151 gives a concrete case for the Quit message while the joint runs proceed.
+- 2026-12-29T07:36Z started: Correcting the message and its regression test without changing the desktop action or the running Kit 70 build.
+- 2026-12-29T07:37Z The new regression failed on the existing noWindow message. The other 18 tests passed. It checks the named app, rules out a claim about open windows and a Force Quit suggestion, and keeps the existing checks for zero forced requests and no automatic dialog.
+- 2026-12-29T07:38Z Sent 1f8995f809 on kit/t2544-app-actions to Kit for the next joint batch. Task Manager now reports that it couldn’t ask the app to quit. The message no longer recommends Force Quit. The actions and confirmation are unchanged.
+  - The regression now passes. All 19 Task Manager tests, types, six structure checks and the production bundle passed locally. Both catalogs have 45 draft messages with none missing, broken or stale. This correction is separate from the running desktop 70 checks.
+- 2026-12-29T07:38Z blocked: Waiting for the combined desktop checks, the wording correction in the next batch and installed tests with OS T853. Verify actual app and helper exits, a visible X11 window and isolation between accounts.
+- 2026-12-29T07:41Z Kit included 1f8995f809 in the desktop 70 candidate sooner than expected. Compared the Task Manager tree at fa5251d687. It matches the checked correction exactly.
+- 2026-12-29T07:41Z blocked: Waiting for the full desktop 70 results and the installed app and helper checks with OS T853. Include an X11 window and a second signed-in person.

@@ -2,10 +2,10 @@
 id: T2456
 title: Dock: a window can be moved from it
 status: in-progress
-owner: t2395-grid-frame
+owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T04:31Z
+updated: 2026-12-29T06:12Z
 parent: T780
 ---
 
@@ -71,3 +71,5 @@ To be proposed first: which line of the menu begins it, and how the window then 
 - 2026-12-29T03:13Z checked: A window can be moved from the dock, also when its app has stopped answering
 - 2026-12-29T03:13Z The first item is on main with the desktop's 68th build (fbf812412d). The second is the owner's look.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-29T06:12Z assigned: kit-coordinator
+- 2026-12-29T06:12Z Nobody works on it now: what is left waits for an image on the test computer. The coordinator holds it.

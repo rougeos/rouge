@@ -2,10 +2,10 @@
 id: T1394
 title: Checks: the desktop's workflow gives its verdict in about 14 minutes, twice what our notes say
 status: in-progress
-owner: t061-frost
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T04:59Z
+updated: 2026-12-29T06:39Z
 ---
 
 ## Goal
@@ -183,3 +183,5 @@ More parts mean more machines at once, and each pays for its own start. So measu
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
 - 2026-12-29T04:59Z The five jobs on the parts are read (ff116c5ed3). Four are green on both processors; the first arm64 one had one red line: a menu bar check asked for a small window that was not open yet.
   - Round 8 in slices never got a machine and is stopped. It starts again when the desktop's 69th build has its results.
+- 2026-12-29T06:39Z assigned: kit-coordinator
+- 2026-12-29T06:39Z Both parts are built on their branches; no agent is at work on it now. Waiting for free runners: a last round of the slices on top of the 69th build, which is on main, and one repair of a menu bar line that asks for a window before it has opened. The 70th build goes first.

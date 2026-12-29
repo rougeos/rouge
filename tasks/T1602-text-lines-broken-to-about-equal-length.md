@@ -2,10 +2,10 @@
 id: T1602
 title: Text: lines broken to about equal length, and no lone short last word
 status: in-progress
-owner: t1118-zoom
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T05:22Z
+updated: 2026-12-29T06:30Z
 parent: T951
 ---
 
@@ -86,3 +86,5 @@ First users: the empty state (T951), dialogs and tooltips. Until this exists, th
   - Trial tree kit/t1602-pin-trial (56ee99fe4c): the 69th's joint branch, this branch and kit/t1627-drag-out together. Running on arm64 as gh-52447916159: the core's and the backend's tests, wrap-style, drag-out, lists, sidebar-rows, table-rows and row-menu. The tag is pushed when it is green.
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
 - 2026-12-29T05:22Z The two ways of breaking lines are in the desktop's 70th build, with the renderer's version of the 29th. The joint trial with dragging out of a window was green (gh-52452247384, 235 behavior lines).
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

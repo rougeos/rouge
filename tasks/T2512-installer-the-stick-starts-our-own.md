@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T06:41Z
+updated: 2026-12-29T07:02Z
 parent: T1558
 ---
 
@@ -51,3 +51,4 @@ It blocks the first installation that a person can do with our own pages. Nothin
 - 2026-12-29T02:59Z Tried by the base system in a virtual machine with the real units: the screen starts with no service manager of its own, the program fills it, and the program and the compositor each come back after a kill. One small thing is left on the desktop's side, ready is said late: T2522.
 - 2026-12-29T03:01Z Two small repairs in the new checks, committed. The branch waits for the desktop's next version; the new checks run on the joint image.
 - 2026-12-29T06:41Z Looking at the two text rows that are red on the joint image. Reproducing in a small virtual machine.
+- 2026-12-29T07:02Z The two red text rows are explained and repaired on a work branch, shown red and then green in a small virtual machine. One was the test reading a terminal that shows a picture. The other was the text program ending early when the installer's service goes away; now it goes on. Not yet run on an image.

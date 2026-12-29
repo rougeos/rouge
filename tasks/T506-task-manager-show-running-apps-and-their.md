@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T05:25Z
+updated: 2026-12-29T07:25Z
 blocked: Waiting for T2544 and T1151 in an installed image for the T853 checks with child processes, helpers and two accounts. Also verify reopening, search and sorting.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
@@ -286,3 +286,5 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T02:50Z Kit T2519 sets a consistent form of address. The two Korean confirmation questions for Force Quit use 까요. Bring both into the formal style when the catalog next changes. This does not enable either command.
 - 2026-12-29T05:25Z Task Manager on image 22 still has disabled buttons. The change in T2544 passed selection, confirmation and refusal checks on arm64 and x86_64. Actual exits and account separation remain open in T853.
 - 2026-12-29T05:25Z blocked: Waiting for T2544 and T1151 in an installed image for the T853 checks with child processes, helpers and two accounts. Also verify reopening, search and sorting.
+- 2026-12-29T07:24Z Image 23 cannot sign in two people at once. The account separation check in T853 stays open for a supporting image. Quit and Force Quit require T1151 and T2544.
+- 2026-12-29T07:25Z OS T1940 reports switching between two desktops in run 52461192748. Check that each person sees only their own apps with T853 on an installed image carrying that change, planned for image 25.

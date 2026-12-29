@@ -1,5 +1,25 @@
 # The development image's keys: what the owner does
 
+Once, about a minute, on your Mac (D476). From a checkout of the repository, with `gh` signed in as an owner of it:
+
+    os/tools/dev-keys simple ~/rouge-dev-keys
+
+It asks nothing. Then:
+
+1. Add `~/rouge-dev-keys/PRIVATE-rouge-dev-keys.txt` to your password manager.
+2. Delete that file. The last line that the command prints does it.
+3. Tell the coordinator, who takes `~/rouge-dev-keys/public`: certificates and fingerprints, no private key.
+
+It also puts three secrets into GitHub (`DEV_DB_KEY`, `DEV_MODULE_KEY`, `DEV_SIGN_KEY`). The old ones have other names and stay until the test PC has moved.
+
+**If it says NOT FINISHED**, delete what it lists and run it again.
+
+**Later, to replace the signing key**, save the file from the password manager into a folder, and name that folder instead of the stick in `next` below. Delete the file again afterwards.
+
+## The longer way: two sticks, two passphrases
+
+The same set, with each root locked on a stick of its own. Not needed for the development image.
+
 Once, about 10 minutes, on your Mac, in Terminal with no agent in it.
 
 **Have ready**

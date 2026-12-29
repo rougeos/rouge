@@ -2,10 +2,10 @@
 id: T2489
 title: Several people: the music of the person who goes behind is paused
 status: in-progress
-owner: t2315-between-people
+owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T04:31Z
+updated: 2026-12-29T06:12Z
 ---
 
 ## Goal
@@ -43,3 +43,5 @@ It is needed before a second sign-in is offered to people.
 - 2026-12-28T23:39Z checked: Coming back to the front starts nothing
 - 2026-12-28T23:39Z checked: A player that does not answer holds nothing up
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-29T06:12Z assigned: kit-coordinator
+- 2026-12-29T06:12Z Nobody works on it now: what is left waits for an image on the test computer. The coordinator holds it.

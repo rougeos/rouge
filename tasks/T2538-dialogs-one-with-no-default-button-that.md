@@ -2,10 +2,10 @@
 id: T2538
 title: Dialogs: one with no default button, that takes no press meant for something else
 status: in-progress
-owner: t2538-no-default
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:48Z
+updated: 2026-12-29T06:30Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ The desktop's own questions have the same guard already (the question when memor
 - 2026-12-29T05:46Z checked: Its buttons take a press only a moment after the dialog is on the screen, counted from when it is shown and not from when it was made
 - 2026-12-29T05:46Z checked: Seen in a check: a Return and a click that were on their way as the dialog came do nothing
 - 2026-12-29T05:48Z Read and joined into kit/joint-70. For apps: isUnasked and hasNoDefaultButton of Dialog; checked on both processors, three faults red.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

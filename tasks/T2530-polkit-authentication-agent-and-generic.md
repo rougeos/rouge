@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T06:46Z
+updated: 2026-12-29T07:38Z
 priority: high
 ---
 
@@ -99,3 +99,9 @@ Lean: 1
 - 2026-12-29T06:46Z The owner chose: every app may ask, as one of the ordinary permissions in the dialog at its first start, with the switch on. Written as D475.
   - It is no portal, and the store's description file does not hold it. But an app has to declare in its package that it talks to polkit, so the dialog can list it before the app runs.
   - Next: the base's half, so that a no is really a no.
+- 2026-12-29T07:04Z Base half of the permission is written on base/reauth-permission (not pushed): the word reauthentication, the narrowed bus rules in our Flatpak. Proxy tried against a real polkit: only the asking calls pass. Flatpak builds; unit tests pass for the two services. A real run is being set up.
+- 2026-12-29T07:25Z The permission's base half is committed locally (0a2a0dad99, not pushed). A real run of the patched Flatpak with a real polkit: after a yes an app can ask and nothing else; after a no it cannot reach polkit; a running app keeps what it started with. No shipped ceiling asks yet: the dialog must know the word first.
+- 2026-12-29T07:38Z The permission is built and read by the coordinator: an app that declares it gets one more line in the first dialog, switched on for every app.
+  - After a yes it can ask whether it is you and nothing else of that service; after a no it cannot reach it.
+  - Tests on the elements pass, and it was tried with the real programs in a container. Not run on an image yet: it goes into image 26.
+  - The dialog and Settings need the new word first (Kit), then the image switches it on. Left after that: the prompt itself.

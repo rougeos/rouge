@@ -5,7 +5,9 @@ status: queued
 owner: t2535-own-frames
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:02Z
+updated: 2026-12-29T07:43Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -15,6 +17,27 @@ Owner feedback from testing Station01 (2026-12-28): 'Chrome window doesn't have 
 Investigate why Chromium on Station01 renders without Rouge's server-side window decorations and without our rounded window corners (e.g. Chromium choosing CSD over xdg-decoration SSD, or compositor not applying rounded-corner clipping to CSD/third-party windows).
 
 Fix in compositor (and coordinate with os-coordinator if any Chromium/browser default flag or policy is needed) so Chromium windows show Rouge window decorations and rounded corners cleanly on Station01.
+
+## Choice
+
+Should Chrome and Firefox get our title bar above their tabs, or keep their tabs at the very top of the window?
+
+You said on December 28: "Chrome window doesn't have our window decorations, nor our rounded corners." And: "Same for Firefox: not showing our standard window controls."
+
+Settled in any case: both browsers get our rounded corners and our shadow, and the close, minimize and maximize buttons are on the left, as in every other window.
+
+Today both browsers draw the top of their window themselves. The tabs are in the first row, and the three buttons beside them are the browser's own gray ones. We tried, and neither browser lets us change how those buttons look. So our buttons come only together with our title bar.
+
+With our title bar, the three buttons are the same as in our own apps, in your accent color, and you can drag the window by the bar or double-click it, as with every other window. It is one more row above the tabs: in both browsers the page loses 32 points of height, about 4% on a small laptop screen.
+
+With the tabs at the very top, the page keeps that room, and the browsers look as people know them from other computers. The buttons stay gray and look different from those of every other window.
+
+One answer holds for both browsers. It is only how they start out: a person can switch to the other one in the browser's own settings. Until you answer, we build the first.
+
+1. Our title bar above the tabs, with our own buttons. The page is 32 points shorter.
+2. Tabs at the very top, with the browser's own gray buttons. The page keeps its full height.
+
+Lean: 1
 
 ## Done when
 
@@ -30,3 +53,12 @@ Fix in compositor (and coordinate with os-coordinator if any Chromium/browser de
 - 2026-12-29T05:02Z Owner feedback from Station01 (2026-12-28): 'Same for Firefox: not showing our standard window controls.' Check both Chromium and Firefox so standard Rouge window decorations/controls and rounded corners are handled cleanly.
 - 2026-12-29T05:02Z The owner on the same day: 'Same for Firefox: not showing our standard window controls.' A second agent looks at Firefox: what it takes for our title bar and buttons, and what it looks like with its own.
   - Both browsers come to the owner in one question, with pictures.
+- 2026-12-29T06:22Z Firefox (the Flathub build, 162.0.2), tried under our compositor on a hosted runner, scale 2, light and dark.
+  - Today it draws its own frame with its own buttons, on our side; our corners and shadow (46c9d50047) cover it. A person's gtk.css cannot restyle the buttons.
+  - With browser.tabs.inTitlebar 0 as a default it takes our bar: buttons, double press, full screen, menu. It costs 32 points of height.
+  - Recommended: our bar, by a default file in Firefox's systemconfig extension; a person can switch back in Firefox. Exact image lines are in the report.
+- 2026-12-29T06:23Z asked: Should Chrome and Firefox get our title bar above their tabs, or keep their tabs at the very top of the window? You said on December 28: "Chrome window doesn't have our window decorations, nor our rounded corners." And: "Same for Firefox: not showing our standard window controls." Settled in any case: both browsers get our rounded corners and our shadow, and the close, minimize and maximize buttons are on the left, as in every other window. Today both browsers draw the top of their window themselves. The tabs are in the first row, and the three buttons beside them are the browser's own gray ones. We tried, and neither browser lets us change how those buttons look. So our buttons come only together with our title bar. With our title bar, the three buttons are the same as in our own apps, in your accent color, and you can drag the window by the bar or double-click it, as with every other window. It is one more row above the tabs: in both browsers the page loses 32 points of height, about 4% on a small laptop screen. With the tabs at the very top, the page keeps that room, and the browsers look as people know them from other computers. The buttons stay gray and look different from those of every other window. One answer holds for both browsers. It is only how they start out: a person can switch to the other one in the browser's own settings. Until you answer, we build the first. (1: Our title bar above the tabs, with our own buttons. The page is 32 points shorter.; 2: Tabs at the very top, with the browser's own gray buttons. The page keeps its full height.)
+- 2026-12-29T06:23Z The owner is asked, one question for both browsers. The work goes on with our title bar as the default meanwhile.
+- 2026-12-29T07:43Z Compositor part done at 04ec1fc23b (kit/t2535-own-frames): whole suite green on arm64 in parts, neighbors and unit tests on x86_64, four faults seen red.
+  - Chrome and Chromium take our title bar when a new profile's Default/Preferences holds browser.custom_chrome_frame false (tried with the real browsers, gh-52455999976).
+  - Handed to kit-coordinator; not on main, not seen on the test PC.

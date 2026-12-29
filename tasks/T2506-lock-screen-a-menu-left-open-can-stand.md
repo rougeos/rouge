@@ -2,10 +2,10 @@
 id: T2506
 title: Lock screen: a menu left open can stand in the first picture after a rest
 status: in-progress
-owner: t614-notch-title
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T04:24Z
+updated: 2026-12-29T06:12Z
 parent: T2219
 ---
 
@@ -70,3 +70,5 @@ Not found yet: why. A likely line of search is that the menu leaves with its exi
   - gh-52447578999 (arm64) and gh-52447612731 (x86_64): the core's and the backend's tests, clippy, the interface, six parts of motion and exits.
   - gh-52447596426 (arm64) and gh-52447627705 (x86_64): nine parts of the lock, questions and surfaces, and 40 rounds under load.
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T06:08Z In the desktop's 70th build (kit/joint-70). Nothing is asked of its author; it waits for that build's whole runs.
+- 2026-12-29T06:12Z assigned: kit-coordinator

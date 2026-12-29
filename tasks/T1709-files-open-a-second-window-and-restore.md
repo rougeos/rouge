@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-29T06:05Z
-blocked: At the next installed sign-in, verify the selection in Home and which of the two Files windows is in front before activating either. Documents retained its selection on image 22.
+updated: 2026-12-29T07:36Z
+blocked: Check New Window from the launcher and the shortcut list with overlapping Files windows once desktop 68 is installed (T741). Check the menu bar on desktop 69 (T2369).
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -151,3 +151,8 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-29T03:23Z Removed the idle macOS compilation cache for the approved New Window preview under the shared build lock. The preview module and its inputs remain available. No change to Files or the installed sign-in trial.
   - The cache measured 26 GiB including shared blocks. Free space rose by about 85 MiB during removal.
 - 2026-12-29T06:05Z The menu bar now follows the front window on main with desktop 69 (T2369). Kit expects image 25 to include it. With two Files windows open, check that New Window acts on the front folder and that Rename follows its selection.
+- 2026-12-29T07:24Z On image 23 (1.20261229.8824), OS minimized the test windows after sign-in without activating Files. Documents returned in front in List and Home behind it in Columns with Trip Plan.md still selected. Both kept their size of 680 × 360 and their position.
+  - Image 22 showed the selection in Documents. The launcher command with two overlapping windows is a separate check.
+- 2026-12-29T07:24Z blocked: Check New Window from the launcher and the shortcut list with overlapping Files windows once desktop 68 is installed (T741). Check the menu bar on desktop 69 (T2369).
+- 2026-12-29T07:36Z Correction after inspecting the sign-in picture from image 23. I previously recorded both windows at 680 × 360. Only Documents was that size. Home was larger.
+  - Documents is in front in List. Home behind it has Trip Plan.md selected in Columns. OS will check New Window with two windows during a later test PC session.

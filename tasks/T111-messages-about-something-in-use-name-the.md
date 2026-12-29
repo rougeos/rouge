@@ -2,10 +2,10 @@
 id: T111
 title: An app's "in use" error: the shell draws the message and names the holder (D88)
 status: in-progress
-owner: t111-copy-case
+owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T06:04Z
+updated: 2026-12-29T06:30Z
 ---
 
 ## Goal
@@ -122,3 +122,5 @@ The dialog's look goes to the owner (its pictures are of 2026-12-29).
   - Three faults put back turn the lines red.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
 - 2026-12-29T06:04Z checked: How the holder is found is there to build on (T113).
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

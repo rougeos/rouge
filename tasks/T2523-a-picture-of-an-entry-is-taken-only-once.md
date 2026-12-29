@@ -2,10 +2,10 @@
 id: T2523
 title: A picture of an entry is taken only once the entry's own pictures are there
 status: in-progress
-owner: t2386-drawn-icons
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T04:24Z
+updated: 2026-12-29T06:12Z
 ---
 
 ## Goal
@@ -39,3 +39,5 @@ Found in T1530, while every entry was drawn before and after (gh-52420094337). T
   - The canvas's checks were green three times of five. Twice the tool ended with an error after the entry that asks for pictures without end, and wrote no index. My job cut off the error's text, so the cause is still not known.
   - What I expect: the press for the next entry is refused while the page keeps changing, and the page changed with each picture. It now says only whether pictures are due (a7ce37631a). The next job runs both pages ten times in turns and prints the whole error.
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T06:08Z In the desktop's 70th build (kit/joint-70). Nothing is asked of its author; it waits for that build's whole runs.
+- 2026-12-29T06:12Z assigned: kit-coordinator

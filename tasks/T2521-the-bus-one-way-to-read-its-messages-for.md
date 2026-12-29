@@ -2,10 +2,10 @@
 id: T2521
 title: The bus: one way to read its messages for the portal and the shell's helper, measured before they are kept
 status: in-progress
-owner: t2521-bus
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:48Z
+updated: 2026-12-29T06:30Z
 parent: T109
 ---
 
@@ -38,3 +38,5 @@ After the sixty-ninth joint branch.
 - 2026-12-29T05:46Z Checked on kit/t2521-bus at 17c0ece7b1: hosted jobs gh-52449082264 and gh-52453423690 (players, status icons, menus green; faults seen red), desktop run 52456221632 green. Memory of the helper at rest is no more than before. Ready for the coordinator; lines for os/elements are in the agent's report.
 - 2026-12-29T05:48Z Read and joined into kit/joint-70: os/bus, used by the portal, the notices' service, the players and the status icons. The desktop's checks were green at its head (613 of the portal's).
   - Left for later: the menus' reader on the same crate.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

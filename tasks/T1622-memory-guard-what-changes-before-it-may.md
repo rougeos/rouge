@@ -5,7 +5,7 @@ status: in-progress
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T06:47Z
+updated: 2026-12-29T07:52Z
 parent: T1308
 ---
 
@@ -65,3 +65,7 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T05:59Z The rules for pausing were shown to work on a machine. They need no new right for the guard. The code is changed now.
 - 2026-12-29T06:21Z Memory guard, local commits: units are frozen and thawed by their file alone (the helper is gone), and a unit that its manager is busy with is not left frozen. Unit tests pass. Trying the binary on a test machine next.
 - 2026-12-29T06:47Z Memory guard checked on a test machine: the memory test's parts pass but one line that the way of installing explains, and a paused app now sees its end signal at a sign-out. Two local commits wait for the coordinator's reading; nothing is pushed.
+- 2026-12-29T07:11Z Review points repaired in code, unit tests pass; now checking them on a test machine.
+- 2026-12-29T07:47Z Review points are repaired on a local commit: unit tests pass and the memory test's parts pass on a test machine. It waits for the coordinator's reading; nothing is pushed.
+- 2026-12-29T07:52Z The review points are repaired and read. Apps are paused only while a desktop is there that can ask.
+  - In image 25; two last readings are under way.

@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D476]
 refines: [D429, D440]
 specs:
   - specs/21-boot-integrity.md
@@ -32,7 +32,7 @@ A day later [D440](D440-computers-trust-two-offline-keys.md) decided another lay
 ## What it means
 
 - The development image's two root keys are not those of people's images, and no product image trusts them ([D107](D107-separate-debug-key.md)).
-- The owner makes them with a script of ours, in a terminal without an agent. Agents write the script and try it with throwaway keys.
+- The owner makes them with a script of ours, in a terminal without an agent. Agents write the script and try it with throwaway keys. How they are kept is [D476](D476-the-development-images-roots-are-kept-in-a-password-manager.md).
 - The first signing key is new as well. The two keys of D429 are deleted once an image signed by the new one runs on the test PC.
 - The test PC is moved by hand, once.
 

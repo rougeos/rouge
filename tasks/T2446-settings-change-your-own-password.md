@@ -1,12 +1,11 @@
 ---
 id: T2446
 title: Settings — Change your own password
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-29T05:24Z
-blocked: Waiting for OS T2447 to verify the installed Settings page, sign-out and sign-in with a disposable account on image 23.
+updated: 2026-12-29T07:36Z
 parent: T498
 ---
 
@@ -20,9 +19,9 @@ Only change your own password. Adding people, replacing a recovery key and switc
 
 ## Done when
 
-- [ ] The signed-in person can change their password from Settings when their account allows it. Return and the button apply the same checks.
+- [x] The signed-in person can change their password from Settings when their account allows it. Return and the button apply the same checks.
 - [x] Kit keeps the three inputs private. Tests with synthetic text check the app state, saved data and logs and show the checks would catch ordinary text.
-- [ ] Review the running page, both Linux architectures and an installed trial with a disposable account. Land through the shared Kit build.
+- [x] Review the running page, both Linux architectures and an installed trial with a disposable account. Land through the shared Kit build.
 
 ## Log
 
@@ -89,3 +88,16 @@ Only change your own password. Adding people, replacing a recovery key and switc
   - Combined Kit run 52393886715 passed unit tests but failed the screen-reader sequence on both architectures. Desktop run 52393956948 passed all eight parts on each. Verified the T2431 test fix on main and read trials 52396877366 and 52396886453. Both repeated the affected sequence twice with 164 passes and no failures or unjudged results each time.
 - 2026-12-29T05:24Z Image 23 reached main at 145881156f with desktop 67 and the T2447 test. OS still has the installed sign-in and wrong-password checks open.
 - 2026-12-29T05:24Z blocked: Waiting for OS T2447 to verify the installed Settings page, sign-out and sign-in with a disposable account on image 23.
+- 2026-12-29T07:24Z unblocked: OS completed the disposable account trial on the test PC with image 23.
+- 2026-12-29T07:24Z OS verified Settings on installed image 23 (1.20261229.8824) under a disposable account without administrator rights. A mismatched repeat and a wrong current password each gave the error at the right field. The remaining fields kept their values.
+  - Settings confirmed the change. After sign-out the old password was refused and the new one opened the account and its folder. OS removed the test account. T2447 still tracks automating this check.
+- 2026-12-29T07:24Z checked: The signed-in person can change their password from Settings when their account allows it. Return and the button apply the same checks.
+- 2026-12-29T07:25Z Rechecked the saved results from 52373975631 and 52375685179. Each has 77 passing unit tests and 161 passing behavior checks, including Return and the button. I reviewed the cleared form and success message. The page and controller on main match d010e7873.
+- 2026-12-29T07:25Z checked: Review the running page, both Linux architectures and an installed trial with a disposable account. Land through the shared Kit build.
+- 2026-12-29T07:25Z done
+- 2026-12-29T07:36Z I reviewed the installed image 23 pictures. On a mismatch, the repeat field cleared and took focus. On a wrong current password, that field cleared and took focus. The other two fields stayed masked in each case. Success cleared all three. Kit closed T1825.
+
+## Result
+
+Settings lets a person change their own password. The installed check on image 23 confirmed both field errors and a successful sign-in with the new password after the old one was refused.
+The page reached main in desktop 66. OS tracks the automated image test separately in T2447.

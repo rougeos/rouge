@@ -2,10 +2,10 @@
 id: T2520
 title: Turns: each app has its turn at the desktop, whatever number of connections it has
 status: queued
-owner: t2520-rests
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:53Z
+updated: 2026-12-29T06:24Z
 parent: T109
 ---
 
@@ -39,3 +39,7 @@ After the sixty-ninth joint branch.
 - 2026-12-29T05:53Z assigned: t2520-rests
 - 2026-12-29T05:53Z The whole desktop run (52457084332) is red in the task's own step, on both processors: after a program that closes with requests left, the compositor does not rest within 30 s; and with a window of many parts, another app draws a little slower than the limit.
   - An agent looks for the cause of the first.
+- 2026-12-29T06:23Z A long read of one connection is taken in parts: kit/t2520-one-connection at fe073e3fa4, its checks run on hosted jobs gh-52461920455 and gh-52461944208. The whole desktop run is still to be started.
+- 2026-12-29T06:24Z A long read of one connection is taken in parts: joined into kit/joint-70. Its step is green on both processors (five rounds and one); the whole desktop run goes on the joined tree.
+  - What stays open: turns by app, and the start of real apps before and after.
+- 2026-12-29T06:24Z assigned: kit-coordinator

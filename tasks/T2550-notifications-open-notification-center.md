@@ -2,10 +2,10 @@
 id: T2550
 title: Notifications: open Notification Center with two-finger swipe from right trackpad edge
 status: in-progress
-owner: t2550-edge-swipe
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:58Z
+updated: 2026-12-29T06:42Z
 ---
 
 ## Goal
@@ -28,3 +28,8 @@ Match macOS trackpad behavior:
 - 2026-12-29T05:53Z assigned: t2550-edge-swipe
 - 2026-12-29T05:58Z started
 - 2026-12-29T05:58Z Built on kit/t2550-edge-swipe (6fc7f6714c): src/edge_swipe.rs. The kernel idea holds (EVIOCGMTSLOTS on libinput's fd, read once at a scroll's first event). Hosted jobs running on both processors.
+- 2026-12-29T06:41Z Hosted, arm64 and x86_64, branch kit/t2550-edge-swipe (a92e9274ec): units 706 passed, clippy clean; edge_swipe step 25 PASS 0 FAIL; neighbor steps 339 PASS; faults (edge left out, app gets the scroll, opens at lock) each seen red; behavior part column 37 PASS 0 FAIL, open and close by two fingers included. A real trackpad is not tried yet.
+- 2026-12-29T06:42Z Joined into kit/joint-70. Two fingers in from the right edge open Notification Center after 1 cm, two back to the right close it. Green on both processors: 25 lines of its own, 339 of its neighbors, and the column's part with the real shell; three faults seen red.
+  - Not tried yet: a real touchpad. How near the edge the fingers begin (8 mm) and how far they go (10 mm) are settled there.
+  - It leaves a full-screen window, a game, the locked screen and an open menu alone, and a resting thumb turns it off.
+- 2026-12-29T06:42Z assigned: kit-coordinator
