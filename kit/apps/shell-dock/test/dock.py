@@ -922,7 +922,9 @@ def with_a_manager():
     fault = lambda id: bool(wait_for(lambda: d.is_marked(id), 1, 0.05))  # noqa: E731
     try:
         manager.tells(NOTES, STARTED)
-        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
+        # An app has its 10 s to open: in the 1.2 s of the other parts a launch could be over before a busy
+        # machine had read that it opens, or before its start was told.
+        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
         d.is_there()
         wait_for(lambda: d.row() == KEPT, 10)
         notes = d.open(NOTES)
@@ -954,10 +956,10 @@ def with_a_manager():
         gone = wait_for(lambda: d.row() == KEPT, 5)
         check("dock.dismiss-takes-the-mark-away", labels == ["Open", "Dismiss", "Keep in Dock"] and picked and bool(gone), {"rows": labels, "row": d.row()})
 
-        # One that ends before its window.
+        # One that ends before its window. (Its start is told at once, as of any app: it opens until its end.)
         d.press(MAIL)
-        opening = d.comes(MAIL, "Mail is opening", 1)
         manager.tells(MAIL, "7" * 32)
+        opening = d.comes(MAIL, "Mail is opening")
         time.sleep(0.3)
         manager.tells(MAIL, "7" * 32, "failed", "exit-code", 1, 1)
         told = d.comes(MAIL, "Mail could not open")
@@ -969,9 +971,9 @@ def with_a_manager():
                                                ("one-that-changed-meanwhile", MAIL, "Mail", 195, "Mail changed while you were asked about it"),
                                                ("closed-by-the-person", NOTES, "Notes", 193, None)):
             d.press(id)
-            opening = d.comes(id, f"{called} is opening", 1)
             start = str(status) * 10 + "00"
             manager.tells(id, start)
+            opening = d.comes(id, f"{called} is opening")
             time.sleep(0.3)
             manager.tells(id, start, "failed", "exit-code", 1, status)
             told = d.comes(id, says)
