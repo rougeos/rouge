@@ -564,6 +564,8 @@ impl Comp {
         self.layouts.has = keymap;
         let now = keyboard.modifier_state().serialized;
         keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, group));
+        // (The new keymap came with the true modifiers, also to an app that is told others (translate.rs).)
+        self.translate_sync();
         tracing::info!("the keyboard's layout has changed");
     }
 }
