@@ -535,6 +535,117 @@ def main(d):
     status, said = run(fw, command="check")
     check("check: lists without what the caller kept are not this set", (status, said["state"]), (1, "older_off"))
 
+    # What the firmware holds stays (--keep-held, --beside; T2625).
+    def der(path):
+        return openssl("x509", "-in", path, "-outform", "DER")
+
+    ms, mk = der(microsoft), der(maker)
+    ours_db = {der(os.path.join(keys, f"offline-{n}.crt")) for n in (1, 2)}
+    ours_kek = der(os.path.join(keys, "KEK.crt"))
+    forbidden = S.made_list(bytes([7]) * 32)
+    a_hash = listed(E.SHA256, bytes([9]) * 32)
+
+    class Holding(Made):
+        """A firmware in setup mode with the maker's and Microsoft's keys."""
+
+        def __init__(self, *args, **kw):
+            super().__init__(*args, **kw)
+            self.kept.update(db=E.signature_list([mk, ms]) + a_hash, KEK=E.signature_list([ms]), dbx=forbidden)
+
+    def lists_of(fw):
+        return {n: E.contents(fw, n) for n in ("db", "KEK", "dbx")}
+
+    before = lists_of(Holding())
+    fw = Holding()
+    status, said = run(fw, "--keep-held")
+    check("kept: db, KEK, then the platform key, the two appended to",
+          (status, said.get("state"), fw.writes), (0, "ours_off", [("db", True), ("KEK", True), ("PK", False)]))
+    check("kept: everything that was there is there, bytes and all",
+          [fw.kept["db"].startswith(Holding().kept["db"]), fw.kept["KEK"].startswith(Holding().kept["KEK"]),
+           fw.kept["dbx"]], [True, True, forbidden])
+    check("kept: and ours are added",
+          [ours_db | {mk, ms} == E.certificates(fw.kept["db"]), {ms, ours_kek} == E.certificates(fw.kept["KEK"])],
+          [True, True])
+    status, said = run(fw, "--keep-held")
+    check("kept: a second run writes nothing", (status, said["wrote"]), (0, []))
+    fw.kept["SecureBoot"] = b"\x01"
+    check("kept: protected, where it is asked so", run(fw, "--keep-held", command="check")[1]["state"], "protected")
+    check("kept: without it these lists are not this set", run(fw, command="check")[1]["state"], "older_on")
+    for cut in range(3):
+        fw = Holding(cut=cut)
+        try:
+            run(fw, "--beside")
+        except Cut:
+            pass
+        now = lists_of(fw)
+        check(f"beside, a cut after {cut} writes: setup mode, and nothing that was there is gone",
+              (fw.kept["SetupMode"], all(before[n] <= now[n] for n in before)), (b"\x01", True))
+        fw.cut, done = None, len(fw.writes)
+        status, said = run(fw, "--beside")
+        check(f"beside, a new run after a cut at {cut} writes the rest",
+              (status, said.get("state"), names(fw)[done:]), (0, "ours_off", ["db", "KEK", "PK"][cut:]))
+    fw = Holding()
+    fw.kept["db"] += E.signature_list([der(os.path.join(keys, "offline-1.crt"))])
+    run(fw, "--keep-held")
+    check("kept: one of ours that is there is not added again",
+          [e for _, _, e in E.entries(fw.kept["db"])].count(der(os.path.join(keys, "offline-1.crt"))), 1)
+
+    class Replaces(Holding):
+        """An append to the list `of` replaces what was there."""
+        of = "db"
+
+        def write(self, name, attributes, payload):
+            if name == self.of:
+                self.kept.pop(name, None)
+            super().write(name, attributes, payload)
+
+    for of in ("db", "KEK"):
+        fw = Replaces()
+        fw.of = of
+        status, said = run(fw, "--keep-held")
+        check(f"a firmware that loses what {of} held: no platform key",
+              (status, said.get("why"), "PK" in names(fw)), (2, "read_back", False))
+    fw = Replaces()
+    fw.of = "dbx"
+    fw.kept["dbx"] = a_hash + listed(bytes(range(16)), bytes(48))
+    put(os.path.join(notices, "20270101-old.auth"), S.made_notice(bytes(32)))
+    status, said = run(fw, "--keep-held")
+    check("nor one that loses an entry of dbx of a kind that is not read", (status, said.get("why"), "PK" in names(fw)),
+          (2, "read_back", False))
+    os.remove(os.path.join(notices, "20270101-old.auth"))
+
+    for what, db in (("emptied", None), ("holding ours alone", E.signature_list(sorted(ours_db))),
+                     ("holding a program's digest alone", a_hash)):
+        fw = Made()
+        if db:
+            fw.kept["db"] = db
+        status, said = run(fw, "--beside", command="look")
+        check(f"beside, db {what}: keys gone", (status, said["state"], fw.writes), (0, "keys_gone", []))
+        status, said = run(fw, "--beside")
+        check(f"beside, db {what}: nothing is written", (status, said.get("why"), fw.writes, said.get("setup_mode")),
+              (1, "nothing_to_keep", [], True))
+    check("alone, an emptied firmware is setup mode as ever", run(Made(), "--keep-held", command="look")[1]["state"],
+          "setup")
+    status, said = run(Made(), "--keep-held")
+    check("alone, on an emptied firmware: written whole, nothing appended", (status, said.get("state")), (0, "ours_off"))
+
+    # Another system's start-up partition, with our loader in our folder.
+    theirs, boot = os.path.join(d, "theirs"), os.path.join(d, "boot")
+    put(os.path.join(theirs, "EFI", "BOOT", "BOOTX64.EFI"), b"Windows' own")
+    put(os.path.join(theirs, "EFI", "Microsoft", "Boot", "bootmgfw.efi"), b"Windows' own")
+    ours_there = put(os.path.join(theirs, "EFI", "ROUGE", "BOOTX64.EFI"), good)
+    put(os.path.join(boot, "EFI", "Linux", "bootc", "k.efi"), kernel)
+    status, said = run(Holding(), "--beside", "--beside-esp", theirs, esps=(boot,))
+    check("beside a start-up partition of another system: its programs are not judged",
+          (status, said.get("state")), (0, "ours_off"))
+    put(ours_there, loader_program(keys, "stranger"))
+    refused("our folder there holds another loader than ours", "not_ours", "--beside-esp", theirs,
+            firmware=Holding(), esps=(boot,))
+    put(ours_there, good)
+    driver = put(os.path.join(theirs, "EFI", "systemd", "drivers", "x.efi"), b"x")
+    refused("a driver on the other system's partition", "unwanted", "--beside-esp", theirs, firmware=Holding(), esps=(boot,))
+    os.remove(driver)
+
     # A set of ours that other roots signed: the lists differ, the platform
     # key has the name that `write` gives it. Under another name it is not ours.
     def held(platform):

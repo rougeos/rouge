@@ -52,6 +52,14 @@ type Note (code: string, names: [string]string, sentence: string)
 #     than suggested (100 GB: 100000000000). left_bytes is about what is left for
 #     the person's own files once the system, its next version, the core apps and
 #     InstallPlan.swap_bytes are there.
+#   keys_delete_platform_only (): Windows stays, and the computer holds keys
+#     that are not ours (protection needs_cleared_keys): to delete in the
+#     firmware's settings is the platform key alone, or Windows would not
+#     start under Secure Boot.
+#   keys_gone (): Windows stays, and the computer's list of trusted keys was
+#     emptied: no keys are written (protection not_offered). The factory keys
+#     are restored in the firmware's settings, then the platform key alone is
+#     deleted.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where
@@ -138,9 +146,10 @@ type InstallPlan (
   # names the disk; without it Start is refused.
   windows: []Note,
   # Computer.protection for this installation, and what the screens go by:
-  # not_offered too where another system stays on this computer (a disk that
-  # is not erased may hold one), so nobody is told to delete the keys that it
-  # starts with.
+  # not_offered too where another system than Windows may stay on this
+  # computer (a disk that is not erased may hold one). Beside Windows ours are
+  # written beside the keys that are there, and nobody is told to delete more
+  # than the platform key (warnings).
   protection: (can, needs_cleared_keys, already, turned_off, not_offered, unknown),
   # Whether this installation writes the computer's start-up keys once the
   # system is installed (protection is can): only then is it said before

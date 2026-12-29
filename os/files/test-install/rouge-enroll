@@ -7,6 +7,18 @@
     rouge-enroll write [--keys DIR] [--keep-db CERT]... [--keep-kek CERT]...
                        [--notices DIR] --esp DIR... --like FILE...
 
+All three take --keep-held and --beside.
+
+--keep-held keeps what db and KEK hold, whoever put it there: ours are
+appended where they are missing, no list is written anew, and `write` reads
+back that everything held before is there. An installer always gives it.
+--beside says that another system stays on this computer. It does what
+--keep-held does, and where db holds no certificate but ours (the keys were
+all deleted), that system would not start under Secure Boot: `look` says
+"keys_gone" and `write` writes nothing ("nothing_to_keep"). --beside-esp is
+that system's start-up partition where our loader is on it: only our folder's
+programs are judged there.
+
 --esp is where a start-up partition is mounted (/boot), and may be given more
 than once; --like names files of the system that runs this. One line of JSON
 is printed, but for a wrong call. Exit: 0 done; 1 refused, nothing written; 2
@@ -19,7 +31,7 @@ it has them, with whose it is: "ours", "maker", "microsoft" or "other_system"
 (by the certificate's own words, which prove nothing). `check` says what the
 firmware holds against what it should. Neither writes. What stays beside our
 certificates is not decided here: it is the --keep-db and --keep-kek
-certificates (PEM or DER), and nothing else.
+certificates (PEM or DER), and with --keep-held all that is there.
 
 `write` puts in the firmware, in this order: our offline certificates into db,
 our key-exchange certificates into KEK, the withdrawal notices the system
@@ -441,9 +453,27 @@ def flag(firmware, name):
     return value == b"\x01"
 
 
-def as_wanted(firmware, keys):
-    return {name: same(firmware.read(name), once(wanted))
+def certificates(data):
+    """The certificates (DER) that signature lists hold."""
+    return {e for kind, _, e in entries(data or b"") if kind == X509}
+
+
+def as_wanted(firmware, keys, held=False):
+    """Whether db and KEK hold exactly what `write` would give them, or, where
+    what they held stays (held), at least that."""
+    return {name: set(once(wanted)) <= certificates(firmware.read(name)) if held
+            else same(firmware.read(name), once(wanted))
             for name, wanted in (("db", keys.db + keys.keep_db), ("KEK", keys.kek + keys.keep_kek))}
+
+
+def others_in_db(firmware, keys):
+    """Whether db holds a certificate that is not one of ours."""
+    return bool(certificates(firmware.read("db")) - set(once(keys.db + keys.kek)))
+
+
+def contents(firmware, name):
+    """(list's type, what it holds) of every entry of a list."""
+    return {(kind, entry) for kind, _, entry in entries(firmware.read(name) or b"")}
 
 
 def made_here(firmware, crypto):
@@ -454,14 +484,17 @@ def made_here(firmware, crypto):
     return len(certificates) == 1 and crypto.names(certificates[0][2])[0] == PLATFORM_NAME
 
 
-def state(firmware, crypto, keys):
+def state(firmware, crypto, keys, held=False, beside=False):
     """What the firmware is, as one word."""
     setup, secure = flag(firmware, "SetupMode"), flag(firmware, "SecureBoot")
-    ours = all(as_wanted(firmware, keys).values())
+    ours = all(as_wanted(firmware, keys, held).values())
     if setup:
         # A platform key over our lists, and the firmware says setup mode
         # until it starts again.
-        word = "after_restart" if ours and firmware.read("PK") else "setup"
+        if ours and firmware.read("PK"):
+            word = "after_restart"
+        else:
+            word = "keys_gone" if beside and not others_in_db(firmware, keys) else "setup"
     elif ours and made_here(firmware, crypto):
         word = "protected" if secure else "ours_off"
     elif made_here(firmware, crypto):
@@ -603,15 +636,17 @@ def signed_content(signature):
     return signature[start:stop], signature[said[1][2]:said[1][3]]
 
 
-def judge_programs(crypto, keys, esps, likes, withdrawn, refused):
+def judge_programs(crypto, keys, esps, likes, withdrawn, refused, beside_esps=()):
     """Raises unless everything a start goes through is one of ours as it is
     here, and would start under the lists about to be written. `likes`: the
     hashes of the files that are ours; `withdrawn`: certificates; `refused`:
-    programs' digests."""
+    programs' digests. `beside_esps`: another system's start-up partitions,
+    where only the programs of our own folder are ours to judge."""
     issuers = [c for c, _, _ in keys.db]
     loaders = kernels = 0
-    for esp in esps:
-        found = programs(esp)
+    for esp, shared in [(e, False) for e in esps] + [(e, True) for e in beside_esps]:
+        found = [p for p in files_under(inside(esp, "EFI/ROUGE")) if p.lower().endswith(".efi")] if shared \
+            else programs(esp)
         if not found:
             raise Refused("nothing_to_start", f"no program on {esp}")
         extra = unwanted(esp)
@@ -654,27 +689,32 @@ def judge_programs(crypto, keys, esps, likes, withdrawn, refused):
 
 # -- the writes ----------------------------------------------------------------
 
-def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=None, done=None):
+def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=None, done=None, held=False,
+          beside=False, beside_esps=()):
     """Everything, in order; `done` collects the names of what was written."""
     done = [] if done is None else done
     # Both read before anything is written: a flag that cannot be read stops it.
     setup, _ = flag(firmware, "SetupMode"), flag(firmware, "SecureBoot")
-    held = firmware.read("dbx") or b""
+    was_dbx = firmware.read("dbx") or b""
 
     def lists_dbx():
         listed, _ = refusals(firmware.read("dbx") or b"")
         return all(n["hashes"] <= listed for n in notices)
 
     # Everything in place already: success, and nothing to do.
-    if firmware.read("PK") and all(as_wanted(firmware, keys).values()) and lists_dbx():
+    if firmware.read("PK") and all(as_wanted(firmware, keys, held).values()) and lists_dbx():
         return done
     if not setup:
         raise Refused("not_setup", "the firmware holds keys: delete them in its settings first")
-    withdrawn, refused = refusals(held)
+    if beside and not others_in_db(firmware, keys):
+        raise Refused("nothing_to_keep", "db holds no certificate for the other system, which would not start under "
+                      "Secure Boot: restore the factory keys in the firmware's settings, then delete the platform key alone")
+    before = {name: contents(firmware, name) for name in ("db", "KEK", "dbx")} if held else {}
+    withdrawn, refused = refusals(was_dbx)
     withdrawn = withdrawn.union(*(n["hashes"] for n in notices))
     if withdrawn & (hashes(keys.db + keys.keep_db) | hashes(keys.kek + keys.keep_kek)):
         raise Refused("withdrawn", "a certificate that would be trusted is withdrawn")
-    judge_programs(crypto, keys, esps, likes, withdrawn, refused)
+    judge_programs(crypto, keys, esps, likes, withdrawn, refused, beside_esps)
 
     lock()
     key, cert = crypto.platform_key()
@@ -689,18 +729,32 @@ def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=No
 
     try:
         wanted = {"db": once(keys.db + keys.keep_db), "KEK": once(keys.kek + keys.keep_kek)}
-        for name, certificates in wanted.items():
-            if not same(firmware.read(name), certificates):
-                put(name, authenticated(crypto, key, cert, name, ATTRIBUTES, signature_list(certificates), now))
+
+        def there(name, ders):
+            return set(ders) <= certificates(firmware.read(name)) if held else same(firmware.read(name), ders)
+
+        for name, ders in wanted.items():
+            if there(name, ders):
+                continue
+            # What is held stays by being appended to; an empty list is
+            # written as ever.
+            append = held and bool(firmware.read(name))
+            if append:
+                ders = [c for c in ders if c not in certificates(firmware.read(name))]
+            attributes = ATTRIBUTES | (APPEND if append else 0)
+            put(name, authenticated(crypto, key, cert, name, attributes, signature_list(ders), now), append=append)
         # After KEK, which a firmware may hold a notice against even now.
         for notice in notices:
             if not notice["hashes"] <= refusals(firmware.read("dbx") or b"")[0]:
                 put("dbx", notice["data"], append=True)
-        for name, certificates in wanted.items():
-            if not same(firmware.read(name), certificates):
+        for name, ders in wanted.items():
+            if not there(name, ders):
                 raise Failed("read_back", f"{name} does not read back as written")
+        for name, was in before.items():
+            if not was <= contents(firmware, name):
+                raise Failed("read_back", f"{name} no longer holds all it held")
         # What dbx refused before is refused still, however it is grouped now.
-        if not all(was <= now_ for was, now_ in zip(refusals(held), refusals(firmware.read("dbx") or b""))):
+        if not all(was <= now_ for was, now_ in zip(refusals(was_dbx), refusals(firmware.read("dbx") or b""))):
             raise Failed("read_back", "dbx no longer holds all it held")
         if not lists_dbx():
             raise Failed("read_back", "dbx does not list every notice")
@@ -721,6 +775,9 @@ def main(argv=None, firmware=None, lock=lock_memory, efivars=EFIVARS):
     parser.add_argument("--notices", default=NOTICES)
     parser.add_argument("--keep-db", action="append", default=[])
     parser.add_argument("--keep-kek", action="append", default=[])
+    parser.add_argument("--keep-held", action="store_true")
+    parser.add_argument("--beside", action="store_true")
+    parser.add_argument("--beside-esp", action="append", default=[])
     parser.add_argument("--esp", action="append", default=[])
     parser.add_argument("--like", action="append", default=[], nargs="+")
     try:
@@ -731,6 +788,7 @@ def main(argv=None, firmware=None, lock=lock_memory, efivars=EFIVARS):
     if a.command == "write" and not (a.esp and paths):
         print("rouge-enroll: write needs --esp and --like", file=sys.stderr)
         return 64
+    held = a.keep_held or a.beside
     firmware = firmware or Firmware(efivars)
     done = []
     try:
@@ -743,8 +801,9 @@ def main(argv=None, firmware=None, lock=lock_memory, efivars=EFIVARS):
                 if data is None:
                     raise Refused("like", f"{path} is not there")
                 likes.add(hashlib.sha256(data).digest())
-            write(firmware, crypto, keys, rouge_signer.notices(a.notices), a.esp, likes, lock=lock, done=done)
-        out, status = dict(state(firmware, crypto, keys), wrote=done), 0
+            write(firmware, crypto, keys, rouge_signer.notices(a.notices), a.esp, likes, lock=lock, done=done,
+                  held=held, beside=a.beside, beside_esps=a.beside_esp)
+        out, status = dict(state(firmware, crypto, keys, held, a.beside), wrote=done), 0
         if a.command == "look":
             out["lists"] = lists(firmware, crypto, keys)
         if a.command == "check" and out["state"] != "protected":

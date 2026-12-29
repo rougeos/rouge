@@ -175,38 +175,64 @@ def secure_boot():
 # turning Secure Boot on there could stop the computer.
 LOOKED = {"setup": "can", "foreign_on": "needs_cleared_keys", "foreign_off": "needs_cleared_keys",
           "protected": "already", "older_on": "already", "after_restart": "already", "ours_off": "turned_off",
-          "older_off": "not_offered"}
-
-
-def protection():
-    """What protecting this computer's start would take (task T2361)."""
+          "older_off": "not_offered", "keys_gone": "keys_gone"}
+def protection(beside=False):
+    """What protecting this computer's start would take (task T2361). beside:
+    Windows stays on this computer; "keys_gone" is then one answer more."""
     if not ri.protection_offered(False):
         return "not_offered"
     try:
-        said = ri.enroll("look")[1]
+        said = ri.enroll("look", "--keep-held", *(["--beside"] if beside else []))[1]
         return LOOKED[said["state"]]
     except Exception as e:  # noqa: BLE001 (nothing is offered, and nothing fails)
         ri.journal(f"the computer's start-up keys cannot be read: {e}: {getattr(e, 'detail', '')}")
         return "unknown"
 
 
-def another_stays(found, t):
-    """Whether another system may stay on this computer once t is installed to:
-    our keys would keep it from starting. Into given partitions the rest of t
-    stays, and by that one does. Else t is erased whole, and it is every other
-    disk of what looked gave, but the running system's, that counts. A disk
-    whose contents are not known may hold one."""
+def what_stays(found, t):
+    """Which other system may stay on this computer once t is installed to:
+    None, "windows" (our keys go beside its own), or "other" (our keys might
+    keep it from starting). Into given partitions the rest of t stays. Else t
+    is erased whole, and it is every other disk of what looked gave, but the
+    running system's, that counts. A disk whose contents are not known may
+    hold any."""
     if t.get("given"):
-        return True
+        return "other"
     running = ri.running_disks()
-    return any(d["id"] != t["diskseq"] and name not in running
-               and (d["verdict"] == "not_offered" or set(d["holds"]) - {"files"}) for name, _, d in found)
+    others = [(d["verdict"], set(d["holds"]) - {"files"}) for name, _, d in found
+              if d["id"] != t["diskseq"] and name not in running]
+    others = [(verdict, holds) for verdict, holds in others if verdict == "not_offered" or holds]
+    if not others:
+        return None
+    return "windows" if all(verdict != "not_offered" and holds == {"windows"} for verdict, holds in others) else "other"
+
+
+def keys_warning(said):
+    """What the person is told where Windows stays and its keys stand in the
+    way, or None."""
+    if said == "needs_cleared_keys":
+        return note("keys_delete_platform_only",
+                    "To protect the start of this computer beside Windows, delete only the platform key in its "
+                    "settings, and keep the other keys.")
+    if said == "keys_gone":
+        return note("keys_gone",
+                    "The computer's list of trusted keys is empty, so Windows would not start with Secure Boot. No keys "
+                    "will be written. To have both protected, restore the factory keys in the computer's settings, then "
+                    "delete only the platform key.")
+    return None
 
 
 def plan_protection(machine, stored, found, t):
-    """Computer.protection for an installation to t. None is offered beside
-    another system, nor with the stick's second system."""
-    return "not_offered" if stored is not None or another_stays(found, t) else machine
+    """(Computer.protection for an installation to t, the warning that goes
+    with it or None). None is offered beside another system than Windows, nor
+    with the stick's second system."""
+    stays = what_stays(found, t)
+    if stored is not None or stays == "other":
+        return "not_offered", None
+    if stays is None:
+        return machine, None
+    said = protection(beside=True)
+    return ("not_offered" if said == "keys_gone" else said), keys_warning(said)
 
 
 def ending(asked, found):
@@ -537,14 +563,15 @@ class Service:
                     raise  # short of memory: that says nothing of the stick
                 ri.journal(getattr(e, "detail", None) or f"{e!r}")
                 raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read; make the stick again."))
-            keys = plan_protection(machine["protection"], stored, everything, t)
+            keys, told = plan_protection(machine["protection"], stored, everything, t)
             swap = ri.swap_for(machine["memory_bytes"], t["size"])
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": swap,
                     "system_version": system_version(),
                     "follows": follows, "note": d["note"], "windows": windows_locks(everything, windows, disk),
                     "protection": keys, "protect": keys == "can",
                     "start_windows": paused(windows, disk),
-                    "warnings": [note(why.code, str(why), **why.names) for why in [ri.little_room(t["size"], swap)] if why]}
+                    "warnings": [note(why.code, str(why), **why.names) for why in [ri.little_room(t["size"], swap)] if why]
+                    + ([told] if told else [])}
             self.plan = (sent, t, image, machine["start_windows"], ri.windows_asked(windows, disk))
             return {"plan": sent}
 
@@ -569,11 +596,13 @@ class Service:
                                                      else "The disk changed after you chose it; choose it again."))
             start_windows = start_windows or paused(windows)
             # A system that came since the plan: no keys, and Watch's plan says so.
-            if another_stays(everything, t):
+            stays = what_stays(everything, t)
+            if stays == "other":
                 sent["protection"], sent["protect"] = "not_offered", False
             sent["start_windows"] = sent["start_windows"] or paused(windows, disk)
             job = {"facts": facts(t), "diskseq": disk, "image": image, "follows": sent["follows"],
-                   "swap": sent["swap_bytes"], "windows": asked, "protect": sent["protect"]}
+                   "swap": sent["swap_bytes"], "windows": asked, "protect": sent["protect"],
+                   "beside": stays == "windows"}
             if answers:
                 job["answers"] = answers
             # Kept before the run starts: there is no moment at which a run
@@ -952,6 +981,7 @@ def run(job):
     try:
         o = options(job["diskseq"], job["follows"], job["swap"])
         o["answers"], o["windows"], o["protect"] = job.get("answers"), job["windows"], job["protect"]
+        o["beside"] = job["beside"]
         arch = os.uname().machine
         ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
         ri.TOOL["keeper"] = ri.KEEPER

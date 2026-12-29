@@ -131,7 +131,7 @@ The command and the installer's service look for drives that Windows encrypted (
 - **A person can go on all the same,** with the recovery key at hand or when nothing on that drive is needed. The command asks for a `yes` for each disk, by its name.
 - **The disks are looked at again right before the first write.** If one came since the question, or changed, so that there would be more to ask, the installation stops with nothing written: begin again. A disk that was taken away stops nothing.
 - **On the disk that is erased** a Windows drive stops nothing: the question about that disk says what is on it.
-- **The start-up keys are not changed by the installer.** The person changes them in the firmware before the stick starts, so for that drive the stick's word comes late. Section 3 is the real protection.
+- **The person changes the start-up keys' settings in the firmware** before the stick starts (Secure Boot off, or setup mode), so for that drive the stick's word comes late. Section 3 is the real protection.
 - **Not found,** so have the recovery keys at hand whatever the installer says:
   - a drive whose header is gone: its very first sector, or the table that says where it begins
   - drives inside a RAID or a storage pool of Windows', and disks that the firmware hides from us (Intel's RAID mode)
@@ -324,7 +324,7 @@ The machine starts to the sign-in screen, or, with no developer's key on it, to 
 
 ## The computer's start list (task T2624)
 
-The firmware starts what its list says (`Boot####` and `BootOrder`). As the **last step of every installation**, once it is whole, the installer writes our entry there and puts it first, so that our system starts by itself and its loader shows both (D463). `bootc` calls `bootctl` with `--no-variables`, and `bootctl` cannot write the list without writing files too, so the installer writes the two variables itself.
+The firmware starts what its list says (`Boot####` and `BootOrder`). Once an installation is whole, and before any start-up key is written, the installer writes our entry there and puts it first, so that our system starts by itself and its loader shows both (D463). `bootc` calls `bootctl` with `--no-variables`, and `bootctl` cannot write the list without writing files too, so the installer writes the two variables itself.
 
 | Installed on | The entry starts |
 | --- | --- |
@@ -334,6 +334,7 @@ The firmware starts what its list says (`Boot####` and `BootOrder`). As the **la
 - The entry is called `Rouge` and names the partition by its id, so it holds where a disk changes its place.
 - **No other entry is changed, removed or renumbered.** The others keep their order behind ours. The firmware's one-time choice (`BootNext`) is not touched.
 - An installation again on the same partition keeps one entry: one for the same partition and file is taken and written anew. A whole disk installed again gets new partition ids, so the old entry stays in the list and starts nothing.
+- It comes before the keys because beside another system's start-up partition nothing else leads to ours: after a cut between two writes of the keys, both systems still start.
 - **A cut** before this step leaves the list as it was. The entry's variable is written first and the order then, each read back: a cut between the two leaves the old order, and an entry that no order names, which the next run takes again.
 - **Where the list cannot be written** (no room, read-only, no variables, or a value that does not read back), the installation is a success all the same. The command and the installer's screen say that the person has to pick Rouge in the computer's own start menu. The journal says why.
 - A Mac with Apple's own processor is left alone: it starts in its own way.
@@ -419,7 +420,25 @@ Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) sta
 
 ## The computer's start-up keys (task T2361, TEST only so far)
 
-`rouge-enroll` (`look`, `check`, `write`; its head says each) puts our certificates into a firmware in setup mode: db, then KEK, then the withdrawal notices into dbx, and the platform key last, made for this computer in locked memory and never written. It writes nothing unless every program that a start goes through is one of the running system's own files, its signature holds in full, and it would start under what is about to be written; drivers, add-ons and extra files are refused. A list already as wanted is not written again, and a run after a finished one writes nothing. The installer's service asks for it by itself where it can (`Computer.protection`; `InstallPlan.protection` and `protect` once a disk is chosen; `Watch.protection` at the end); the screens say nothing of it yet. An installation beside another system is not offered it, on the same disk or on another one that stays: a disk whose contents are not known counts as one that may hold a system. `rouge-install --protect` runs it once an installation is done, in a virtual machine of the TEST image only, for a whole disk and the image's own system, and compares with that image's files; nothing it meets fails the installation. It keeps nothing of the factory's lists but what `--keep-db` and `--keep-kek` name. Checked by `os/tests/test_enroll.py` and, on virtual firmware, I10 and I20.
+`rouge-enroll` (`look`, `check`, `write`; its head says each) puts our certificates into a firmware in setup mode: db, then KEK, then the withdrawal notices into dbx, and the platform key last, made for this computer in locked memory and never written. It writes nothing unless every program that a start goes through is one of the running system's own files, its signature holds in full, and it would start under what is about to be written; drivers, add-ons and extra files are refused. A list already as wanted is not written again, and a run after a finished one writes nothing. Without `--keep-held` it keeps nothing of db and KEK but what `--keep-db` and `--keep-kek` name. Checked by `os/tests/test_enroll.py` and, on virtual firmware, I10, I20 and I21.
+
+**The installer keeps what the firmware holds** (`--keep-held`, task T2625), also on a computer with no other system: ours are appended to db and KEK, no list is written anew, and everything held before is read back before the platform key goes in. So Windows and option ROMs go on starting where the person deleted the platform key alone. Only the platform key is replaced.
+
+The installer's service asks for this by itself where it can (`Computer.protection`; `InstallPlan.protection` and `protect` once a disk is chosen; `Watch.protection` at the end). The screens do not yet have words for all of it.
+
+| What stays on the computer | Keys |
+| --- | --- |
+| nothing, or files | written |
+| Windows, on another disk that stays | written beside its own |
+| Windows, by `rouge-install --into-boot --protect` with Windows' boot manager on the start-up partition | written beside its own |
+| Windows, with db emptied of all but ours | nothing written (`keys_gone`): the person restores the factory keys and deletes the platform key alone |
+| Linux, LVM, encrypted or unreadable disks; other given partitions | not offered |
+
+`rouge-install --protect` runs it once an installation is done and our start entry is written, in a virtual machine of the TEST image only, for the image's own system, and compares with that image's files; nothing it meets fails the installation. The command on a whole disk does not look for Windows on another disk, so there an emptied db is not told (the screens do).
+
+- **A cut among the writes** leaves setup mode, in which nothing is enforced: both systems start, and a new run of `rouge-enroll write` adds what is missing. After the platform key both are under Secure Boot.
+- **Undoing it:** restore the factory keys in the firmware's settings. Our certificates and platform key go, and our system then needs Secure Boot off.
+- A firmware whose append replaced a list would be seen at the read back, and no platform key written, but that list would be short until the factory keys are restored. Not seen; no real computer's firmware was tried.
 
 ## 7. Update
 
@@ -525,7 +544,7 @@ Not covered yet:
 
 - RAID, LVM and other device-mapper volumes are refused as targets.
 - A copy that fails leaves its temporary subvolume on the target disk until the next run, which formats the disk again.
-- A power cut between the end of the install and the writing of the keys leaves a system that may start without them; a new run installs again.
+- A power cut between the end of the install and the writing of the keys leaves a system that starts without them; a new run of `rouge-enroll write`, or a new installation, writes them.
 - What a report of a going back sends (D185's third rule) is not built: what is collected and whether it is sent are open (Q129, Q172). The record keeps locally what such a report would need.
 
 ### For developers of the OS: the updater underneath
@@ -719,7 +738,7 @@ To be seen with a real Windows, since I19 has none:
 
 Updates test I21 (the same part, `os/tests/both_systems.py`) is about Secure Boot on. The firmware holds another maker's certificate, a throwaway one that stands for Microsoft's, and our throwaway keys. The stand-in is signed with the maker's key and says the registers PCR 4, 7 and 11. The other system is on the same disk on one computer, on a second disk on the other.
 
-- **The installer does not bring this about by itself today.** Beside another system it writes no keys, and it keeps no maker's certificate anywhere (`--protect`). So the test writes the keys, with `rouge-enroll write --keep-db --keep-kek` on firmware in setup mode. Our entry in the firmware's list is the installer's own; the other system's is the test's.
+- **The installer writes the keys itself** (`--protect`, task T2625), on firmware in setup mode that holds the maker's certificate and a digest in dbx: both are there afterwards, with ours. Our entry in the firmware's list is the installer's own; the other system's is the test's.
 - On both computers ours starts, and the stand-in starts from our list and from the firmware's own list with the same three registers, before an update of ours, after it and after going back. Started by our loader itself, as we do not do, PCR 4 and 7 differ.
 - **A computer as it is bought, with the maker's keys alone,** starts neither our stick nor the installed system while Secure Boot is on: the firmware says "Access Denied" and goes on to the next entry of its list. Nothing of ours tells the person why. With Secure Boot off, both start.
 

@@ -13,11 +13,13 @@ other one starts from our list and from the firmware's own list with the same
 registers, before an update of ours, after it and after going back. A third
 computer is one as it is bought, with the maker's keys alone.
 
-The installer writes no keys beside another system and keeps no maker's
-certificate. So the test writes the keys once, with rouge-enroll --keep-db and
---keep-kek on firmware in setup mode. Our entry in the firmware's list is the
-installer's own (T2624); the other system's, which Windows would have written,
-is the test's.
+Each computer is installed on firmware in setup mode that holds the maker's
+certificate in db and KEK and a digest in dbx, and no platform key. The
+installer writes our keys itself (--protect, T2625), beside those, which stay.
+Our entry in the firmware's list is the installer's own too (T2624); the other
+system's, which Windows would have written, is the test's. The installed
+system's keys are read from the firmware's variables afterwards. The image
+carries this job's public certificates in /usr/lib/rouge/firmware-keys.
 
 ROUGE_BOTH_FAULT puts faults in, comma-separated, to see the rows fail:
   unsigned    the stand-in has no signature
@@ -27,12 +29,15 @@ ROUGE_BOTH_FAULT puts faults in, comma-separated, to see the rows fail:
               certificate, and after going back no longer ours
   bought-ours the computer as it is bought holds our certificates too
 """
-import base64
+import hashlib
+import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import time
+import uuid
 
 FAULTS = frozenset(os.environ.get("ROUGE_BOTH_FAULT", "").split(",")) - {""}
 MIB = 1 << 20
@@ -40,6 +45,21 @@ ESP = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 WINDOWS = "/EFI/Microsoft/Boot/bootmgfw.efi"
 LOADER = "/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
 GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+SECDB = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+# A dbx of one SHA-256 digest of nothing: it must be there afterwards.
+FORBIDDEN = (uuid.UUID("c1c41626-504c-4092-aca9-41f936934328").bytes_le + struct.pack("<III", 76, 0, 48)
+             + uuid.UUID(int=1).bytes_le + hashlib.sha256(b"forbidden").digest())
+
+
+def certificates(data):
+    """The certificates (DER) of a firmware's signature lists."""
+    out, at = set(), 0
+    while at + 28 <= len(data):
+        length, header, each = struct.unpack_from("<III", data, at + 16)
+        for i in range(at + 28 + header, at + length - each + 1, each):
+            out.add(data[i + 16:i + each])
+        at += length
+    return out
 
 # The firmware's tables by their offsets, so that no header is needed. The
 # registers are read with the chip's own command (TPM2_PCR_Read, SHA-256),
@@ -108,9 +128,9 @@ def t_both_systems(U):
     follow = f"{U.REGISTRY}/rouge-test:follow"
     cases = ["c1", "c2"]
     rows = [f"{c}: {r}" for c in cases for r in (
-        "ours", "from our list", "from the firmware's list", "same registers", "a direct start would differ",
+        "keys", "ours", "from our list", "from the firmware's list", "same registers", "a direct start would differ",
         "updated: ours", "updated: the other", "back: ours", "back: the other")]
-    V = Verdicts({"I21": ["set up", "installed", "the firmware's list after an installation", "keys", *rows,
+    V = Verdicts({"I21": ["set up", "installed", "the firmware's list after an installation", *rows,
                           "c2: the other disk as it was", "bought: refused", "bought: ours alone in the list",
                           "bought: the stick", "bought: Secure Boot off"]})
     note = lambda key, good, line: (print(f"[I21] {'ok' if good else 'FAIL'} {key}: {line}", flush=True),  # noqa: E731
@@ -148,6 +168,40 @@ def t_both_systems(U):
     bought = (firmware("bought-ours", maker + ".crt", [maker + ".crt"], [maker + ".crt", *ours_db])
               if "bought-ours" in FAULTS else maker_alone)
     ours_alone = firmware("ours", ours_pk, [ours_kek], ours_db)
+
+    def in_setup_mode(name):
+        """No platform key: the maker's certificate and the digest stay from
+        before, as where a person deleted the platform key alone."""
+        path = f"{work}/vars-{name}.fd"
+        sh("virt-fw-vars", "--input", empty, "--output", path, "--add-kek", enrolled_guid, maker + ".crt",
+           "--add-db", enrolled_guid, maker + ".crt", "--sb")
+        with open(f"{work}/dbx.json", "w") as f:
+            json.dump({"version": 2, "variables": [{"name": "dbx", "guid": SECDB, "attr": 0x27,
+                                                    "data": FORBIDDEN.hex()}]}, f)
+        sh("virt-fw-vars", "--inplace", path, "--set-json", f"{work}/dbx.json")
+        return path
+
+    def der(path):
+        return subprocess.run(["openssl", "x509", "-in", path, "-outform", "DER"], check=True,
+                              capture_output=True).stdout
+
+    def keys_in(variables):
+        out = f"{work}/keys.json"
+        sh("virt-fw-vars", "--input", variables, "--output-json", out)
+        with open(out) as f:
+            return {v["name"]: bytes.fromhex(v["data"]) for v in json.load(f)["variables"]
+                    if v["name"] in ("PK", "KEK", "db", "dbx")}
+
+    def keys_row(c, variables, said):
+        """What the installation left in the firmware, read from outside."""
+        held = keys_in(variables)
+        theirs, mine = der(maker + ".crt"), {der(p) for p in ours_db}
+        good = {"db": certificates(held.get("db", b"")) == mine | {theirs},
+                "KEK": certificates(held.get("KEK", b"")) == {der(ours_kek), theirs},
+                "dbx": held.get("dbx", b"").startswith(FORBIDDEN),
+                "PK": bool(held.get("PK")) and theirs not in certificates(held["PK"]),
+                "said": '"PK"' in said}
+        note(f"{c}: keys", all(good.values()), f"after the installation: {good}; {said[-600:]}")
 
     # -- the disks ------------------------------------------------------------
     ids = {n: f"{n * 8}-aaaa-4bbb-8ccc-0123456789ab" for n in "1459"}
@@ -197,36 +251,43 @@ def t_both_systems(U):
         return ["-drive", f"file={path},format=raw,if=none,id={serial},discard=unmap",
                 "-device", f"nvme,serial={serial},drive={serial}"]
 
-    # The installer's own entry of each installation, as it wrote it.
-    made = {}
+    # The installer's own entry of each installation, as it wrote it, and
+    # the firmware's variables as the installation left them.
+    made, kept_vars = {}, {}
 
-    def installation():
-        m = U.Machine("I21-install", U.overlay("I21-install"), extra_args=[
+    def installation(c, target):
+        setup = in_setup_mode(f"setup-{c}")
+        m = U.Machine(f"I21-install-{c}", U.overlay(f"I21-install-{c}"), extra_args=[
             *nvme(same, "bssame"), *nvme(own, "bsown"), *nvme(other, "bsother"),
             "-global", "virtio-blk-pci.bootindex=0"])
         try:
+            shutil.copyfile(setup, m.vars)
             v = m.start()
             v.login(300)
             names = dict(re.findall(r"^(nvme\w+) (bs\w+)", v.run("lsblk -dno NAME,SERIAL")[1].replace("\r", ""), re.M))
             dev = {serial: name for name, serial in names.items()}
-            before = U.start_list(v)
-            into = f"--follow {follow} --from-self --into-esp {ids['1']} --into-boot {ids['4']} --into-root {ids['5']}"
-            rc, out = U.typed(v, f"rouge-install {into} /dev/{dev['bssame']}", f"{dev['bssame']}p5")
-            note("installed", rc == 0 and "Installed on" in out, f"c1, beside the other system: status {rc}\n{out[-900:]}")
-            between = U.start_list(v)
-            rc, out = U.typed(v, f"rouge-install --follow {follow} --from-self /dev/{dev['bsown']}", dev["bsown"])
-            note("installed", rc == 0 and "Installed on" in out, f"c2, a disk of its own: status {rc}\n{out[-900:]}")
-            after = U.start_list(v)
-            part = v.run(f"lsblk -dno PARTUUID /dev/{dev['bsown']}p1")[1].strip().split()[-1]
-            results = []
-            for key, was, now, ident, path in (("c1", before, between, ids["1"], "/EFI/ROUGE/BOOTX64.EFI"),
-                                               ("c2", between, after, part, "/EFI/systemd/systemd-bootx64.efi")):
-                good, said, made[key] = U.ours_added(was, now, ident, path)
-                results.append((good, f"{key}: {said}"))
-            note("the firmware's list after an installation", all(g for g, _ in results), "; ".join(x for _, x in results))
+            was = U.start_list(v)
+            if c == "c1":
+                into = f"--from-self --into-esp {ids['1']} --into-boot {ids['4']} --into-root {ids['5']}"
+                rc, out = U.typed(v, f"rouge-install --follow {follow} --protect {into} /dev/{dev['bssame']}",
+                                  f"{dev['bssame']}p5")
+                where = "c1, beside the other system"
+            else:
+                rc, out = U.typed(v, f"rouge-install --follow {follow} --from-self --protect /dev/{dev['bsown']}",
+                                  dev["bsown"])
+                where = "c2, a disk of its own"
+            note("installed", rc == 0 and "Installed on" in out, f"{where}: status {rc}\n{out[-900:]}")
+            now = U.start_list(v)
+            part = ids["1"] if c == "c1" else v.run(f"lsblk -dno PARTUUID /dev/{dev['bsown']}p1")[1].strip().split()[-1]
+            path = "/EFI/ROUGE/BOOTX64.EFI" if c == "c1" else "/EFI/systemd/systemd-bootx64.efi"
+            good, said, made[c] = U.ours_added(was, now, part, path)
+            note("the firmware's list after an installation", good, f"{c}: {said}")
             v.poweroff()
         finally:
             m.stop()
+        kept_vars[c] = f"{work}/vars-{c}.fd"
+        shutil.copyfile(m.vars, kept_vars[c])
+        keys_row(c, kept_vars[c], "".join(line for line in out.splitlines() if "start-up protection" in line))
 
     def put(m, variables, order, boot_next=None):
         """The machine's firmware: these keys, this list and, for a person who
@@ -280,28 +341,6 @@ def t_both_systems(U):
     def down(v, m):
         v.poweroff()
         m.stop()
-
-    # -- the keys, written once from c2's installed system ---------------------
-    def write_keys():
-        """What our own program writes on firmware in setup mode, told to keep
-        the maker's certificate beside ours. The installer's --protect calls it
-        without that, and not at all beside another system."""
-        m = U.Machine("I21-c2", own, extra_args=["-drive", f"file={other},format=raw,if=virtio", "-vga", "none"])
-        put(m, empty, [("Rouge", own, 1, "/EFI/BOOT/BOOTX64.EFI")])
-        v = up(m)
-        v.run("mkdir -p /var/tmp/k")
-        for name, path in [("offline-1.crt", ours_db[0]), ("offline-2.crt", ours_db[1]), ("KEK.crt", ours_kek),
-                           ("maker", maker + ".crt")]:
-            with open(path, "rb") as f:
-                v.run(f"echo {base64.b64encode(f.read()).decode()} | base64 -d >/var/tmp/k/{name}", check=True)
-        v.run("ls /boot >/dev/null; cp -r /boot/EFI/Linux /var/tmp/esp-ours", check=True)
-        rc, out = v.run("rouge-enroll write --keys /var/tmp/k --keep-db /var/tmp/k/maker --keep-kek /var/tmp/k/maker "
-                        f"--esp /boot --like {LOADER} $(find /var/tmp/esp-ours -iname '*.efi')", timeout=300)
-        down(v, m)
-        kept = f"{work}/vars-both.fd"
-        shutil.copyfile(m.vars, kept)
-        note("keys", rc == 0 and '"PK"' in out, f"rouge-enroll write, keeping the maker's certificate: status {rc}, {out.strip()[-500:]}")
-        return m, kept
 
     def computer(c, m, variables, order, other_dev):
         """Both starts on one computer, before an update, after it and after
@@ -418,18 +457,19 @@ def t_both_systems(U):
     stick = None
     try:
         note("set up", True, f"stand-in signed by the maker: {'unsigned' not in FAULTS}; faults: {sorted(FAULTS) or 'none'}")
-        installation()
-        m2, both = write_keys()
-        variables = maker_alone if "no-ours" in FAULTS else both
+        installation("c1", same)
+        installation("c2", own)
+        variables = {c: maker_alone if "no-ours" in FAULTS else kept_vars[c] for c in cases}
         # Ours first, as the installer wrote it, and the other system's as
         # Windows would have it.
         order2 = [(made["c2"], own, 1, ""), ("Windows Boot Manager", WINDOWS, other)]
         order1 = [(made["c1"], same, 1, ""), ("Windows Boot Manager", WINDOWS)]
         m1 = U.Machine("I21-c1", same, extra_args=["-vga", "none"])
-        step("c1: ours", lambda: computer("c1", m1, variables, order1,
+        m2 = U.Machine("I21-c2", own, extra_args=["-drive", f"file={other},format=raw,if=virtio", "-vga", "none"])
+        step("c1: ours", lambda: computer("c1", m1, variables["c1"], order1,
                                           "ls /efi >/dev/null; cp /efi/EFI/Microsoft/Boot/bootmgfw.efi /var/tmp/w.efi"))
         step("c2: ours", lambda: computer(
-            "c2", m2, variables, order2,
+            "c2", m2, variables["c2"], order2,
             "mkdir -p /run/w && mount -o ro $(blkid -t PARTUUID=" + ids["9"] + " -o device) /run/w && "
             "cp /run/w/EFI/Microsoft/Boot/bootmgfw.efi /var/tmp/w.efi && umount /run/w"))
         now = U.content_hash(other)
@@ -484,8 +524,9 @@ def t_both_systems(U):
         if stick:
             stick.stop()
     U.record("I21", "Beside another system, both start with Secure Boot on",
-             "rouge-install puts the system beside a stand-in for Windows, on the same disk and on a disk of its own. With "
-             "the other maker's certificate and ours in the firmware, ours starts, and the stand-in starts from our list and "
+             "rouge-install puts the system beside a stand-in for Windows, on the same disk and on a disk of its own, on "
+             "firmware in setup mode that holds the other maker's keys, and writes ours beside them: theirs and the dbx "
+             "stay. Then ours starts, and the stand-in starts from our list and "
              "from the firmware's own list with PCR 4, 7 and 11 the same (a start of it by our loader itself would differ), "
              "before an update, after it and after going back. With the maker's keys alone ours is refused and the other "
              "system starts",
