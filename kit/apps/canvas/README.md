@@ -233,7 +233,8 @@ A package with `"isListedInCanvas": false` in its `kit` block stays out of a sea
 
 - It bundles the canvas with the entry files, starts a headless sway of its own (nothing is shown on any screen), and drives the canvas through the inspect interface.
 - It writes `<group>--<title>.light.png` and `.dark.png` for each entry, at the entry's preferred size (800×600 for free entries), plus `index.json` (entries, errors, times) and `index.html` (a contact sheet).
-- It exits 1 when an entry throws or a file fails to load.
+- An entry that draws pictures of its own (`renderPicture`) is pictured once it has them (T2523).
+- It exits 1 when an entry throws, when a picture it draws itself fails or is not there after 10 s, or when a file fails to load.
 
 `--only` takes a comma-separated list of case-insensitive patterns, with `*` as a wildcard. They are matched against `group/title` or the entry's id (`file#Export`).
 
