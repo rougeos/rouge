@@ -29,27 +29,32 @@ const KEY: usize = 32;
 pub const PROPERTIES: [&str; 8] = ["type", "label", "enabled", "visible", "shortcut", "toggle-type", "toggle-state", "children-display"];
 
 /// The items of the menu `id`, which is itself `depth` menus deep (0 for the bar), or `None` if the
-/// reply is no such one, of another menu, or too long.
-pub fn items(reply: &Body, id: i32, depth: usize) -> Option<Vec<Json>> {
+/// reply is no such one, of another menu, or too long. `levels`: so many were asked for, and an app that says more of
+/// them has said it for nothing.
+pub fn items(reply: &Body, id: i32, depth: usize, levels: usize) -> Option<Vec<Json>> {
     if reply.len() > REPLY {
         return None;
     }
     let (_revision, menu): (u32, Menu) = reply.deserialize().ok()?;
     let mut items = (menu.id == id).then_some(menu.items)?;
     // (They were read as if they were in the bar.)
-    items.iter_mut().for_each(|item| end_at(item, DEPTH.saturating_sub(depth + 1)));
+    items.iter_mut().for_each(|item| end_at(item, DEPTH.saturating_sub(depth + 1), levels.saturating_sub(1)));
     Some(items)
 }
 
-/// Menus go so many levels down from this item. One that would go on is shown, and cannot be chosen.
-fn end_at(item: &mut Json, levels: usize) {
+/// Menus go so many levels down from this item. One that would go on is shown, and cannot be chosen. Below the levels that
+/// were `asked` for, a menu is one whose items are not known yet.
+fn end_at(item: &mut Json, levels: usize, asked: usize) {
     let Some(item) = item.as_object_mut() else { return };
     if levels == 0 && item.remove("isMenu").is_some() {
         item.remove("items");
         item.insert("isDisabled".into(), true.into());
     }
+    if asked == 0 {
+        item.remove("items");
+    }
     if let Some(Json::Array(items)) = item.get_mut("items") {
-        items.iter_mut().for_each(|item| end_at(item, levels - 1));
+        items.iter_mut().for_each(|item| end_at(item, levels - 1, asked - 1));
     }
 }
 
@@ -360,7 +365,7 @@ mod tests {
 
     fn read(children: Vec<Value<'static>>) -> Option<Vec<Json>> {
         let body = (1u32, (0i32, Says::new(), children));
-        items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body(), 0, 0)
+        items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body(), 0, 0, DEPTH)
     }
 
     /// The numbers down the first of each menu, and the last of them.
@@ -416,10 +421,16 @@ mod tests {
         // The same from a menu that is open, by how deep that one is.
         let of = |depth| {
             let reply = Message::method_call("/a", "B").unwrap().build(&(1u32, (90i32, Says::new(), deep(9)))).unwrap();
-            down(&items(&reply.body(), 90, depth).unwrap())
+            down(&items(&reply.body(), 90, depth, DEPTH).unwrap())
         };
         assert_eq!(of(3), (vec![9, 8], json!({ "id": 8, "title": "d", "isDisabled": true })));
         assert_eq!(of(4), (vec![9], json!({ "id": 9, "title": "d", "isDisabled": true })));
+        // An app that says more levels than it was asked for: the last menu's items are not known yet.
+        let reply = Message::method_call("/a", "B").unwrap().build(&(1u32, (0i32, Says::new(), deep(9)))).unwrap();
+        let asked = |levels| down(&items(&reply.body(), 0, 0, levels).unwrap());
+        assert_eq!(asked(1), (vec![9], json!({ "id": 9, "title": "d", "isMenu": true })));
+        assert_eq!(asked(2), (vec![9, 8], json!({ "id": 8, "title": "d", "isMenu": true })));
+        assert_eq!(asked(DEPTH).1, json!({ "id": 5, "title": "d", "isDisabled": true }));
         assert!(read(vec![item(1, &[label(&"x".repeat(REPLY))], vec![])]).is_none(), "a reply too long");
         let long = read(vec![item(1, &[label(&"é".repeat(400))], vec![])]).unwrap();
         assert_eq!(long[0]["title"].as_str().unwrap().chars().count(), TITLE);
@@ -463,7 +474,7 @@ mod tests {
         // What was not asked for is passed over, whatever it is, and what comes after it is read.
         let picture = item(7, &[("icon-data", Value::from(vec![7u8; 5000])), label("After"), ("x", Value::from(vec![vec![(1u8, "a", 2u64)]]))], vec![]);
         assert_eq!(read(vec![picture, good()]).unwrap(), [json!({ "id": 7, "title": "After" }), json!({ "id": 3, "title": "Good" })]);
-        let reply = |body: &str| items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body(), 0, 0);
+        let reply = |body: &str| items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body(), 0, 0, DEPTH);
         assert_eq!(reply("words"), None);
     }
 
@@ -481,7 +492,7 @@ mod tests {
         // Nor is the menu that was asked for in itself.
         let body = (1u32, (5i32, Says::new(), vec![plain(5, "Five"), plain(6, "Six")]));
         let reply = Message::method_call("/a", "B").unwrap().build(&body).unwrap();
-        assert_eq!(items(&reply.body(), 5, 1), Some(vec![json!({ "id": 6, "title": "Six" })]));
+        assert_eq!(items(&reply.body(), 5, 1, DEPTH), Some(vec![json!({ "id": 6, "title": "Six" })]));
     }
 
     #[test]
@@ -496,8 +507,8 @@ mod tests {
     fn an_answer_of_another_menu_is_none() {
         let body = (1u32, (5i32, Says::new(), vec![item(6, &[label("Six")], vec![])]));
         let reply = Message::method_call("/a", "B").unwrap().build(&body).unwrap();
-        assert_eq!(items(&reply.body(), 5, 1), Some(vec![json!({ "id": 6, "title": "Six" })]));
-        assert_eq!(items(&reply.body(), 0, 0), None);
+        assert_eq!(items(&reply.body(), 5, 1, DEPTH), Some(vec![json!({ "id": 6, "title": "Six" })]));
+        assert_eq!(items(&reply.body(), 0, 0, DEPTH), None);
     }
 
     #[test]

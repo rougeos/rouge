@@ -20,12 +20,13 @@ use super::{ANSWER, PAUSES, menu};
 const MENU: &str = "com.canonical.dbusmenu";
 /// The signals that wait to be heard.
 const WAITING: usize = 16;
-/// The menus that the shell can have open or have closed again before the app has answered.
-const OPEN: usize = 64;
+/// The menus that the shell can have open or have closed again before the app has answered. The line that was told last of
+/// each is kept, and an app can make it two MB long.
+const OPEN: usize = 8;
 /// Changes that come together are read once.
 const GATHER: Duration = Duration::from_millis(50);
-/// Between two readings of a menu that is open, which is read whole: each is a line of up to some hundred KB, for a
-/// program that draws in the thread that takes it.
+/// From the end of one reading of an open menu to the next one of it: it is read whole, and that is a long line for a program
+/// that draws in the thread that takes it.
 const BETWEEN: Duration = Duration::from_millis(250);
 /// The signals heard in a second. Past them the app is not listened to for a second, then read once.
 const SIGNALS: u32 = 20;
@@ -116,8 +117,10 @@ impl Menu {
             tell: tell.clone(),
             wants: wanted,
             is_open: is_open.clone(),
-            top: Told::default(),
-            read_at: Instant::now(),
+            // (Now, then as the app has changed something.)
+            top: Told { due: Some(Instant::now()), ..Told::new() },
+            pauses: PAUSES.iter(),
+            rest: Duration::ZERO,
             seen: Vec::new(),
         };
         let reader = tokio::spawn(reader.run(changed.clone()));
@@ -225,7 +228,7 @@ impl App {
     /// The items of the menu `id`, itself `depth` menus deep, and of `levels` under it.
     async fn layout(&self, id: i32, depth: usize, levels: usize, until: Instant) -> Items {
         let reply = self.call("GetLayout", &(id, levels as i32, menu::PROPERTIES.as_slice()), until).await?;
-        menu::items(&reply.body(), id, depth).ok_or(Nothing::None)
+        menu::items(&reply.body(), id, depth, levels).ok_or(Nothing::None)
     }
 
     /// An answer comes within `ANSWER`, and before `until`.
@@ -240,6 +243,9 @@ impl App {
     /// Everything. Some apps fill a menu only as it opens, or bring it up to date then: so each of the
     /// bar's is said to open, and then those in it that are still empty. The last second is for
     /// reading what was filled; of an app that takes too long there is what it gave by then.
+    ///
+    /// Here alone an app is asked to show menus that the person did not open (`AboutToShow`), since the launcher finds what is
+    /// in them. It is told of none that it is open: `Event` is for what the person did.
     async fn all(&self) -> Items {
         let until = Instant::now() + ALL;
         let mut asked = BTreeSet::new();
@@ -266,11 +272,33 @@ impl App {
     }
 }
 
-/// The line that was told last of a menu, and the menus that are in it, each with how many menus deep it is.
-#[derive(Default)]
+/// What was told last of a menu.
 struct Told {
     line: String,
+    /// The menus that are in it, each with how many menus deep it is.
     menus: Vec<(i32, usize)>,
+    /// When it was read, and when it is read again.
+    at: Instant,
+    due: Option<Instant>,
+}
+
+impl Told {
+    fn new() -> Told {
+        Told { line: String::new(), menus: Vec::new(), at: Instant::now(), due: None }
+    }
+
+    /// Read again from `at` on, and so long after it was read last, unless it is due as it is.
+    fn again(&mut self, at: Instant, rest: Duration) {
+        self.due.get_or_insert(at.max(self.at + rest));
+    }
+
+    fn is_due(&self) -> bool {
+        self.due.is_some_and(|due| due <= Instant::now())
+    }
+
+    fn set_read(&mut self) {
+        (self.at, self.due) = (Instant::now(), None);
+    }
 }
 
 /// A menu that was opened.
@@ -290,8 +318,10 @@ struct Reader {
     /// The app knows that its top is open ([`Begins::Open`]).
     is_open: Arc<AtomicBool>,
     top: Told,
-    /// When the top was read last.
-    read_at: Instant,
+    /// The next pauses of a top that cannot be read, and how long the top rests between two readings. A change waits for
+    /// that too: an app may answer each opening with one.
+    pauses: std::slice::Iter<'static, Duration>,
+    rest: Duration,
     seen: Vec<Seen>,
 }
 
@@ -310,11 +340,6 @@ impl Reader {
         tokio::spawn(listen(self.app.clone(), changed.clone(), self.wants.clone()));
         // (Heard before it is read, so that no change is missed.)
         or(over(self.wants.clone()), async { _ = timeout(ANSWER, changed.notified()).await }).await;
-        let mut pauses = PAUSES.iter();
-        // When it is read: now, then as the app has changed something, or after a pause if it cannot be read (an app
-        // may be on the bus before its menu is). A change waits for that pause too: an app may answer each opening
-        // with one.
-        let (mut due, mut rest) = (Some(Instant::now()), Duration::ZERO);
         while !is_over(&self.wants) {
             let wanted = self.wants.borrow_and_update().open.clone();
             // (The innermost first.)
@@ -330,39 +355,28 @@ impl Reader {
                 self.open(*open).await;
                 continue;
             }
-            let next = async {
+            let due = self.seen.iter().map(|seen| seen.told.due).chain([self.top.due]).flatten().min();
+            let read = async {
                 match due {
-                    Some(at) => {
-                        sleep_until(at).await;
-                        Next::Read
-                    }
-                    None => {
-                        changed.notified().await;
-                        Next::Change
-                    }
+                    Some(due) => sleep_until(due).await,
+                    None => std::future::pending().await,
                 }
+                Next::Read
+            };
+            let change = async {
+                changed.notified().await;
+                Next::Change
             };
             let mut wants = self.wants.clone();
             let asked = async {
                 let _ = wants.changed().await;
                 Next::Wants
             };
-            match or(asked, next).await {
+            match or(asked, or(read, change)).await {
                 Next::Wants => {}
-                Next::Change => due = Some((Instant::now() + GATHER).max(self.read_at + rest)),
-                Next::Read => match self.read().await {
-                    // (It stays due: what the person asks for goes first.)
-                    None => {}
-                    Some(true) => {
-                        (pauses, due) = (PAUSES.iter(), None);
-                        let is_any_open = self.begins == Begins::Open || self.seen.iter().any(|seen| seen.is_open);
-                        rest = if is_any_open { BETWEEN } else { Duration::ZERO };
-                    }
-                    Some(false) => {
-                        due = pauses.next().map(|pause| Instant::now() + *pause);
-                        rest = PAUSES[PAUSES.len() - 1];
-                    }
-                },
+                Next::Change => self.top.again(Instant::now() + GATHER, self.rest),
+                // (What was not read stays due: what the person asks for goes first.)
+                Next::Read => _ = self.read().await,
             }
         }
         for seen in self.seen.iter().rev().filter(|seen| seen.is_open) {
@@ -373,18 +387,30 @@ impl Reader {
         }
     }
 
-    /// The top and those that are open, within the time of one answer: whether the top could be read. None if the
-    /// person opened or closed one meanwhile, or the `Menu` went.
-    async fn read(&mut self) -> Option<bool> {
+    /// What is due, within the time of one answer: the top, and after it those that are open, each at its own time. None if
+    /// the person opened or closed one meanwhile, or the `Menu` went.
+    async fn read(&mut self) -> Option<()> {
         let until = Instant::now() + ANSWER;
-        let items = self.read_top(until).await?;
-        self.read_at = Instant::now();
-        let is_read = items.is_ok();
-        self.top.menus = menu::inside(items.as_deref().unwrap_or_default(), 0);
-        tell_new(&self.wants, &self.tell, &mut self.top.line, &line(&self.of, json!({}), items));
+        if self.top.is_due() {
+            let items = self.read_top(until).await?;
+            self.top.set_read();
+            if items.is_ok() {
+                self.pauses = PAUSES.iter();
+                self.rest = if self.begins == Begins::Open { BETWEEN } else { Duration::ZERO };
+            } else {
+                // (An app may be on the bus before its menu is.)
+                self.top.due = self.pauses.next().map(|pause| self.top.at + *pause);
+                self.rest = PAUSES[PAUSES.len() - 1];
+            }
+            for seen in self.seen.iter_mut().filter(|seen| seen.is_open) {
+                seen.told.again(self.top.at, BETWEEN);
+            }
+            self.top.menus = menu::inside(items.as_deref().unwrap_or_default(), 0);
+            tell_new(&self.wants, &self.tell, &mut self.top.line, &line(&self.of, json!({}), items));
+        }
         // (`AboutToShow` is not asked again: an app may answer it with a change.)
         for i in 0..self.seen.len() {
-            if self.seen[i].is_open {
+            if self.seen[i].told.is_due() {
                 let id = self.seen[i].open.id;
                 let (depth, items) = match self.depth(id) {
                     Some(depth) => (depth, unless(asked(&self.wants), self.app.whole(id, depth, until)).await?),
@@ -393,7 +419,7 @@ impl Reader {
                 self.tell_open(i, items, depth);
             }
         }
-        Some(is_read)
+        Some(())
     }
 
     /// One that is itself open is opened at first, as `open` does it, and again if it could not be read.
@@ -419,16 +445,18 @@ impl Reader {
         Some(items)
     }
 
-    /// How many menus deep this one is, if it is in what was read. One that is too deep is no menu there (menu.rs).
+    /// How many menus deep this one is, if it is in what was read. It can be in several menus that are open, each read at
+    /// another time, and the app may have moved it: the last word counts. One that is too deep is no menu there (menu.rs).
     fn depth(&self, id: i32) -> Option<usize> {
         let told = std::iter::once(&self.top).chain(self.seen.iter().map(|seen| &seen.told));
-        told.flat_map(|told| &told.menus).find(|menu| menu.0 == id).map(|menu| menu.1)
+        let copies = told.filter_map(|told| Some((told.at, told.menus.iter().find(|menu| menu.0 == id)?.1)));
+        copies.max_by_key(|copy| copy.0).map(|copy| copy.1)
     }
 
     /// Within the time of one answer, whatever it takes, unless the person closes it before.
     async fn open(&mut self, open: Open) {
         let depth = self.depth(open.id);
-        self.seen.push(Seen { open, is_open: false, told: Told::default() });
+        self.seen.push(Seen { open, is_open: false, told: Told::new() });
         let i = self.seen.len() - 1;
         let Some(depth) = depth else { return self.tell_open(i, Err(Nothing::None), 0) };
         let until = Instant::now() + ANSWER;
@@ -458,6 +486,7 @@ impl Reader {
 
     fn tell_open(&mut self, i: usize, items: Items, depth: usize) {
         let seen = &mut self.seen[i];
+        seen.told.set_read();
         seen.told.menus = menu::inside(items.as_deref().unwrap_or_default(), depth);
         let told = line(&self.of, json!({ "menu": seen.open.id }), items);
         tell_new(&self.wants, &self.tell, &mut seen.told.line, &told);

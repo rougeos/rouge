@@ -166,6 +166,21 @@ class App(Lines):
         heard, self.heard = self.heard, []
         return heard
 
+    def readings(self, call, seconds, first=None, then=None):
+        """When it got this call, while it says all along that something changed. At the first call of `first`: `then`."""
+        at, sent, answered, say_at, end = [], 0, 0, 0, time.monotonic() + seconds
+        while (now := time.monotonic()) < end or (answered < sent and now < end + 5):
+            if say_at <= now < end:
+                self.say({"signals": 1})
+                sent, say_at = sent + 1, now + 0.06
+            line = self.next(0.01)
+            answered += line == "set"
+            if line == call:
+                at.append(time.monotonic())
+            if line is not None and line == first:
+                first = then()
+        return at
+
     def end(self):
         apps.remove(self)
         return super().end()
@@ -435,6 +450,61 @@ def an_open_menu(desk, a, b, twin):
     report(calls == ["Event 1 closed"] and got == [], "open-as-its-window-leaves", f"{calls}, {got}")
     a.tell({"menu": MENU})
     desk.front(50, is_process(a), a.name)
+
+
+def the_least_between(at):
+    return min((b - a for a, b in zip(at, at[1:])), default=0)
+
+
+def how_often_and_how_much(desk, a):
+    """However much an app says, and as often as it likes."""
+    a.tell({"isWhole": True, "menu": [item(1, "File", [item(5, "New"), item(8, "More", [item(9, "Deep")])]), item(2, "Edit", [item(6, "Cut")])], "isSaid": True})
+    got = desk.top(50)
+    report(got["items"] == [{"id": 1, "title": "File", "isMenu": True}, {"id": 2, "title": "Edit", "isMenu": True}], "more-levels-than-were-asked-for", got)
+    a.tell({"isWhole": False})
+    # A menu that is open rests between two readings: from its opening on, after another that was slow, and where the
+    # person opens one meanwhile.
+    desk.rest(), a.calls()
+    desk.ask(50, open=1)
+    at = a.readings("GetLayout 1 4", 1.5)
+    report(len(at) >= 4 and the_least_between(at) > 0.2, "an-open-menu-rests", f"{len(at)}, {the_least_between(at):.3f} s between two at the least")
+    desk.ask(50, open=2)
+    desk.rest(), a.calls()
+    a.tell({"late": [1, 200]})
+    at = a.readings("GetLayout 2 4", 1.5)
+    report(len(at) >= 4 and the_least_between(at) > 0.2, "it-rests-after-a-slow-one", f"{len(at)}, {the_least_between(at):.3f} s between two at the least")
+    desk.rest(), a.calls()
+    a.tell({"late": [2, 400]})
+    at = a.readings("GetLayout 1 4", 1.5, "GetLayout 2 4", lambda: desk.ask(50, open=999))
+    report(len(at) >= 4 and the_least_between(at) > 0.2, "it-rests-as-another-opens", f"{len(at)}, {the_least_between(at):.3f} s between two at the least")
+    desk.ask(50, close=999), desk.ask(50, close=2)
+    # It could not be read again: it is open for the app until the person closes it, and it comes back by itself.
+    desk.rest(), a.calls()
+    a.tell({"slow": 1500, "signals": 1})
+    got = desk.until(lambda l: l.get("menu") == 1)
+    a.tell({"slow": 0})
+    back, before = desk.until(lambda l: l.get("menu") == 1), a.calls()
+    desk.ask(50, close=1)
+    after = a.calls()
+    report(state_of(got) == "none" and titles(back) == ["New", "More"] and not any(c.startswith(("Event", "About")) for c in before) and after == ["Event 1 closed"],
+           "one-that-cannot-be-read-again", f"{got}, {back}, {before}, {after}")
+    # The app moved a menu one level down since the one that it was in was read: there it is the last one with items.
+    moved = item(11, "Moved", [item(12, "Last", [item(13, "Too deep")])])
+    a.tell({"menu": [item(1, "File", [item(8, "More", [moved])])], "isSaid": True})
+    desk.rest()
+    desk.ask(50, open=1)
+    desk.until(lambda l: l.get("menu") == 1)
+    a.tell({"menu": [item(1, "File", [item(8, "More", [item(10, "Between", [moved])])])]})
+    desk.ask(50, open=8)
+    desk.until(lambda l: l.get("menu") == 8)
+    a.calls()
+    desk.ask(50, open=11)
+    got, calls = desk.until(lambda l: l.get("menu") == 11), a.calls()
+    report(got["items"] == [{"id": 12, "title": "Last", "isDisabled": True}] and "GetLayout 11 1" in calls, "a-menu-that-was-moved", f"{got}, {calls}")
+    for id in (11, 8, 1):
+        desk.ask(50, close=id)
+    a.tell({"menu": MENU, "isSaid": True})
+    desk.rest(), a.calls()
 
 
 def an_app_that_is_slow(desk, a):
@@ -932,6 +1002,7 @@ try:
     whose_menu(desk, a, b, boxed, twin, bare)
     a_press(desk, a)
     an_open_menu(desk, a, b, twin)
+    how_often_and_how_much(desk, a)
     the_whole_menu(desk, a)
     an_app_that_is_slow(desk, a)
     too_much(desk, a, twin)
@@ -1059,7 +1130,13 @@ try:
     os.kill(narrow.pid, signal.SIGTERM)
     code = other.proc.wait(5)
     report(code == 1, "ends-with-the-bus", f"exit {code}")
-    report(desk.end() == 0, "ends-with-its-input")
+    desk.front(90, is_process(a), a.name)
+    desk.ask(90, open=1)
+    got = desk.until(lambda l: l.get("menu") == 1)
+    a.calls()
+    at = time.monotonic()
+    code, took, calls = desk.end(), time.monotonic() - at, a.calls()
+    report(code == 0 and state_of(got) == "ready" and calls == ["Event 1 closed"] and took < 1, "ends-with-its-input", f"exit {code} after {took:.2f} s, {calls}")
     os.kill(bus.pid, signal.SIGTERM)
 finally:
     for app in list(apps):

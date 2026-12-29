@@ -5,7 +5,8 @@
 //!   as on the bus, and `[7,900000]` is so many bytes. `"isLazy":true` on one: its children are there once `AboutToShow` came for it.
 //!   `"isSaid":true` beside `menu`: it says `LayoutUpdated` after it.
 //! - `{"slow":300}`: each answer about its menu comes so many milliseconds late. `{"fails":2}`: so many
-//!   `GetLayout` are refused. `{"root":7}`: each is answered as the menu 7's.
+//!   `GetLayout` are refused. `{"root":7}`: each is answered as the menu 7's. `{"late":[1,300]}`: the next one of the menu 1
+//!   is so many milliseconds late. `{"isWhole":true}`: each has all there is, however few levels were asked for.
 //! - `{"atOpened":[…]}`: its menu is this one from the next `Event … opened` on, and it does not say so.
 //! - `{"signals":N}`: says `LayoutUpdated` N times, with nothing changed; `"isPaced":true`: one each millisecond or two.
 use std::collections::{HashMap, HashSet};
@@ -23,6 +24,8 @@ struct State {
     slow: u64,
     fails: u64,
     root: Option<i32>,
+    late: Option<(i64, u64)>,
+    is_whole: bool,
     at_opened: Option<Vec<Json>>,
 }
 
@@ -48,6 +51,12 @@ impl Menu {
             }
             if let Some(root) = line.get("root") {
                 state.root = root.as_i64().map(|root| root as i32);
+            }
+            if let Some(late) = line["late"].as_array() {
+                state.late = late[0].as_i64().zip(late[1].as_u64());
+            }
+            if let Some(is_whole) = line["isWhole"].as_bool() {
+                state.is_whole = is_whole;
             }
             if let Some(menu) = line["atOpened"].as_array() {
                 state.at_opened = Some(menu.clone());
@@ -139,6 +148,10 @@ impl Menu {
     async fn get_layout(&self, parent: i32, depth: i32, _names: Vec<String>) -> zbus::fdo::Result<Layout> {
         println!("GetLayout {parent} {depth}");
         self.wait().await;
+        let late = self.0.lock().unwrap().late.take_if(|late| late.0 == i64::from(parent));
+        if let Some((_, late)) = late {
+            tokio::time::sleep(std::time::Duration::from_millis(late)).await;
+        }
         let mut state = self.0.lock().unwrap();
         let none = || zbus::fdo::Error::InvalidArgs("no such item".into());
         if state.fails > 0 {
@@ -147,7 +160,7 @@ impl Menu {
         }
         let items = if parent == 0 { &state.menu } else { find(&state.menu, parent.into()).and_then(|item| item["children"].as_array()).ok_or_else(none)? };
         let is_empty = parent != 0 && find(&state.menu, parent.into()).is_some_and(|item| item["isLazy"] == true) && !state.shown.contains(&parent.into());
-        let items = if is_empty { Vec::new() } else { children(items, &state.shown, depth) };
+        let items = if is_empty { Vec::new() } else { children(items, &state.shown, if state.is_whole { -1 } else { depth }) };
         Ok((1, (state.root.unwrap_or(parent), HashMap::new(), items.into_iter().map(|item| OwnedValue::try_from(item).unwrap()).collect())))
     }
 

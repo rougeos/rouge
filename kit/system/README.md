@@ -879,7 +879,8 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
   most. The app is told that it opened, and not of a menu in it. It is closed in the app whatever happens: also if the app was slow, if it could not
   be read, or if another window came to the front.
 - **A press** is sent once, to the window in front only, and never again. One that surely was not sent is answered `refused`.
-- **It ends** with its input, and with the bus. What a connection has registered is told to the shell within a second of a
+- **It ends** with its input, and with the bus. A menu that is open as its input ends is closed in its app first, if that
+  takes no longer than 200 ms. What a connection has registered is told to the shell within a second of a
   change, a line for each connection, and the shell gives those lines to the program it starts next, since Qt 5 registers only once.
   They are in before the first call is read. Only the bus's word that a connection has gone deletes one: while the bus says nothing it is asked
   again, and in the end the line stays with the shell.
