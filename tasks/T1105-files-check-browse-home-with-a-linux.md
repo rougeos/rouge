@@ -2,11 +2,11 @@
 id: T1105
 title: Files — Check Browse Home with a Linux assistive client
 status: in-progress
-owner: Apps delivery agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T07:00Z
-blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
+updated: 2026-12-29T11:35Z
+blocked: Waiting for the first image with the T2423 built-in reader and voice. T1224 and T1285 used hosted transcripts. The actual speech, installed workflow and device checks remain open.
 parent: T118
 ---
 
@@ -51,3 +51,6 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-24T06:46Z Kit confirmed the remaining issue and is testing whether Orca gives focus priority over changed attributes. This is still a hypothesis.
 - 2026-12-24T06:56Z Kit traced the remaining case to Orca 50.3. Focus runs at higher priority than a changed attribute and can read a cached row count. Reordering signals in T1285 did not help. Kit withdrew that reorder and retained the separate count corrections for review. Preserve the failing example.
 - 2026-12-24T07:00Z Kit accepted the two table corrections and documented the remaining Orca focus issue. T1285 remains the failing test. Keep the table identity stable and avoid delaying focus. The installed check remains open.
+- 2026-12-29T11:35Z assigned: apps-coordinator
+- 2026-12-29T11:35Z T2423 makes the built-in reader a launch goal. Files and desktop menus go first. Kit landed the table corrections in 1106105a0. Repeat T1285 on the installed image and compare speech with the visible rows, including focus and selection on Back. Time the audit so the lead can estimate the remaining apps.
+- 2026-12-29T11:35Z blocked: Waiting for the first image with the T2423 built-in reader and voice. T1224 and T1285 used hosted transcripts. The actual speech, installed workflow and device checks remain open.
