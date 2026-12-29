@@ -227,6 +227,9 @@ impl Comp {
             }
         }
         self.layers_changed();
+        // A frame callback it asked for on the screen is in no screen's pass now, and a program waits for it
+        // before it draws again: here the empty list, or the next one.
+        self.kept_call(whose);
     }
 
     /// A layer surface was made: whether it is one of these, which is then not put on the screen yet.
