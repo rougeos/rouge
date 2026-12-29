@@ -139,6 +139,14 @@ def of_process(pid):
         return None
 
 
+def in_unit(pid, unit):
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            return unit in f.read().strip().split("/")
+    except OSError:
+        return False
+
+
 def started_anew(name, unit, how):
     """`how` ends the running unit and starts it: it has to be another run."""
     def run():
@@ -223,6 +231,10 @@ def visit(name, user, uid, own, more=None, change=None, app=False):
     # (desktop/compositor/src/shell.rs).
     seen = {}
     for pid in out(f"pgrep -u {uid}").split():
+        # The way out of their apps' network (T2143) is the system's, under their
+        # number: it is in no session of theirs, and says nothing to anybody.
+        if in_unit(pid, f"rouge-apps-net@{uid}.service"):
+            continue
         got = of_process(pid)
         if got is not None:
             seen.setdefault(json.dumps(got, sort_keys=True), []).append(out(f"cat /proc/{pid}/comm"))

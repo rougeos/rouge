@@ -49,6 +49,7 @@ mod entering;
 mod entries;
 mod feed;
 mod finished;
+mod first_click;
 mod foreign;
 mod frames;
 mod glide;
@@ -75,6 +76,7 @@ mod login;
 mod meet;
 mod mode;
 mod grabs;
+mod dock_move;
 mod painter;
 mod questions;
 mod opening;
@@ -129,6 +131,7 @@ mod text_input;
 mod typing;
 mod test_hooks;
 mod small_method;
+mod to_dock;
 mod toolkit;
 mod top_edge;
 mod touchpad;
@@ -139,6 +142,7 @@ mod udev;
 mod waiting;
 mod waiting_key;
 mod wallpaper;
+mod way;
 mod word_list;
 
 use std::{path::PathBuf, time::Instant};
@@ -551,6 +555,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if state.test_input {
         state.test_fault = test_hooks::var(Hook::Fault);
         state.held.no_wake = test_hooks::is_one(Hook::HeldNoWake);
+        state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).map(Into::into);
         if let Some(ms) = test_hooks::parsed(Hook::PingMs) {
             state.ping_delay = std::time::Duration::from_millis(ms);
         }
@@ -584,6 +589,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::LauncherMs) {
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
+        }
+        // How long a first click's release waits (first_click.rs, WAIT), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::FirstClickMs) {
+            state.first_click.wait = std::time::Duration::from_millis(ms);
         }
         // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
         if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {

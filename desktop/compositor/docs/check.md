@@ -764,6 +764,9 @@ Escape, the end of the time, a press, the launcher and a prompt each give the ke
 says. Another window that opens stays behind. The panel comes back for an app that did not open, with a
 mouse button held at its release, and not once something was typed or the time is over.
 
+A press that may open nothing (T2301, `row_token`) starts none of that: what is typed next reaches the window in
+front, and the token is as good as another.
+
 And its rules where something goes meanwhile (`opening_edges`): the window that had the keyboard closes, before
 the app is started or after, or is unmapped, and another opens; a letter with the panel still there; a menu of
 the panel's, of a surface that has the keyboard at a press, and a second one; a prompt before the token; a
@@ -796,6 +799,14 @@ app before the window's keyboard enter and activation, and nothing is raised whi
 the release the window is raised and activated; a press on the active window brings nothing else;
 a popup grab and a move with the first press's serial raise and activate at once; a drag with it
 leaves the window behind and inactive through the drop.
+
+Then the first click on an app of GTK 3 with another app's copy (T1683, `first_click_paste`), a stand-in
+that logs all it is sent (`log FILE all`): the keyboard, the copy, and the release after them, for a tap,
+a click and a long press. With the wait made 1.5 s (`ROUGE_COMPOSITOR_TEST_FIRST_CLICK_MS`, test input
+only): the hand's times, also of a double click; the pointer's movement told after; each thing that
+sends the release first, in order and once; a menu, a drag and a move asked for meanwhile; a drag
+begun in the press; the lock, another session, a window that closes and an app that ends; and the apps
+that wait for nothing.
 
 Then activation tokens (task T511, `activation`), with a token's life cut to 3 s
 (`ROUGE_COMPOSITOR_TEST_PRESS_MS`, test input only): a good one from a press, its release, a key

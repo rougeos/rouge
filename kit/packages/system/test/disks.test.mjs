@@ -231,6 +231,48 @@ test("a file older than one already told says of no disk that it can be taken ou
   await until(() => state.disks[0].takingOut.now === "safe");
 });
 
+test("safe now: only `safe` with the same number, of a file that is not older than one already read", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const file = join(folder, "state.json");
+  const place = (at) => disksAt({ file: at, socket: join(folder, "none") });
+  const write = async (written, takingOut, more = {}) => {
+    const state = { ...nextState("state-closed"), written, ...more };
+    state.disks = [{ ...state.disks[0], taking_out: takingOut }];
+    await writeFile(`${file}.new`, JSON.stringify(state));
+    await rename(`${file}.new`, file);
+  };
+  // Nothing follows the state here: what this call has read is enough to know an older file by.
+  const disks = place(file);
+  const safe = { now: "safe", since: 7 };
+
+  assert.equal(await place(join(folder, "nowhere", "state.json")).isSafeNow(ID, 7), false, "no disk service");
+  assert.equal(await disks.isSafeNow(ID, 7), false, "no file");
+  await write(20, safe);
+  assert.equal(await disks.isSafeNow(ID, 7), true);
+  assert.equal(await disks.isSafeNow(ID, 6), false, "another number");
+  assert.equal(await disks.isSafeNow("another", 7), false, "another disk");
+  await write(19, safe);
+  assert.equal(await disks.isSafeNow(ID, 7), false, "an older file");
+  await write(20, safe);
+  assert.equal(await disks.isSafeNow(ID, 7), true, "the newest one again");
+
+  for (const [what, takingOut, more] of [
+    ["not safe", { now: "not_safe", since: 7, why: "open" }], ["not known", { now: "not_known", since: 7 }],
+    ["a newer word", { now: "probably", since: 7 }], ["another version of the file", safe, { version: 2 }],
+  ]) {
+    await write(21, takingOut, more);
+    assert.equal(await disks.isSafeNow(ID, 7), false, what);
+  }
+  // Nothing said, or no number: `undefined` is what an app has from such a state, and is no number.
+  for (const takingOut of [undefined, { now: "safe" }]) {
+    await write(21, takingOut);
+    assert.equal(await disks.isSafeNow(ID, undefined), false);
+  }
+  await writeFile(file, "{");
+  assert.equal(await disks.isSafeNow(ID, 7), false, "half a file");
+});
+
 // Red: the base's words changed after 073473e124. Put its file in disks-examples.jsonl, see what the
 // reader and these tests have to say to it, and delete disks-next-examples.jsonl.
 const hasLanded = existsSync(OWN) && readFileSync(OWN, "utf8").includes('"shared_open"');

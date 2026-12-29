@@ -130,6 +130,12 @@ def step(hc, renderer, target, work):
             got[name] = top()
         enters = pieces["dock"]("pointer").split()[1]
         say(got == dict.fromkeys(got) and enters == "0", f"it stays away for a pointer beside it at the edge, over the edge and where it would be, and hears nothing of one: {got}, {enters}")
+        pieces["bar"](f"layer over top {W} {H} 000000 keyboard=none")
+        pieces["bar"]("layer-input over 0 0 1 1")
+        point(MID, REST + 20, 0.4)
+        enters = pieces["dock"]("pointer").split()[1]
+        pieces["bar"]("layer-destroy over")
+        hc.check(enters == "0", f"{renderer}: dock_hides: nor does it hear of one through a surface over it: {enters} (T2487)")
         point(MID, EDGE)
         came = comes()
         point(MID, REST + 20, 0.2)

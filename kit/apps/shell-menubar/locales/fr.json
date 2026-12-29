@@ -21,7 +21,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/appStatusMenu.ts:40"
+        "src/appStatusMenu.ts:11"
       ],
       "state": "draft",
       "translation": "{$name} ne répond pas"
@@ -29,7 +29,7 @@
     "cX-m1jvh": {
       "source": "{$name} could not quit",
       "where": [
-        "src/appStatusMenu.ts:45"
+        "src/appStatusMenu.ts:14"
       ],
       "state": "draft",
       "translation": "Impossible de quitter {$name}"
@@ -37,7 +37,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/appStatusMenu.ts:46"
+        "src/appStatusMenu.ts:15"
       ],
       "state": "draft",
       "translation": "Ouvrir"
@@ -45,7 +45,7 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/appStatusMenu.ts:48"
+        "src/appStatusMenu.ts:17"
       ],
       "state": "draft",
       "translation": "Forcer à quitter"
@@ -53,7 +53,7 @@
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/appStatusMenu.ts:48"
+        "src/appStatusMenu.ts:17"
       ],
       "state": "draft",
       "translation": "Quitter"
@@ -410,6 +410,38 @@
       "state": "draft",
       "unsure": "Shortened for a small pill in the bar.",
       "translation": "Verr. maj. désactivé"
+    },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Micro en cours d’utilisation"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Utilisation du micro inconnue"
+    },
+    "6ZWlodf1": {
+      "source": "Using the microphone",
+      "where": [
+        "src/recordingStatus.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Utilisent le micro"
+    },
+    "i8SU2st6": {
+      "source": "Your computer cannot tell whether the microphone is in use",
+      "where": [
+        "src/recordingStatus.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "Votre ordinateur ne peut pas savoir si le micro est utilisé"
     },
     "JcfItAnx": {
       "source": {
@@ -961,7 +993,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:110"
+        "src/topBar.tsx:111"
       ],
       "state": "draft",
       "translation": "Barre des menus"
@@ -969,7 +1001,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:119"
+        "src/topBar.tsx:120"
       ],
       "state": "draft",
       "translation": "État"
@@ -993,7 +1025,7 @@
     "1CXDzdf6": {
       "source": "{$appName} Can’t Take {$name}",
       "where": [
-        "src/typingStatus.tsx:55"
+        "src/typingStatus.tsx:62"
       ],
       "state": "draft",
       "translation": "{$name} indisponible dans {$appName}"
@@ -1001,7 +1033,7 @@
     "S1R8oScm": {
       "source": "Keyboard, {$name}",
       "where": [
-        "src/typingStatus.tsx:56"
+        "src/typingStatus.tsx:63"
       ],
       "state": "draft",
       "translation": "Clavier, {$name}"
@@ -1013,6 +1045,30 @@
       ],
       "state": "draft",
       "translation": "Ne répond pas. Elle se ferme sans enregistrer."
+    },
+    "vEHSxKZ-": {
+      "source": "A program that calls itself {$text}",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "Un programme qui dit s’appeler {$text}"
+    },
+    "Pep4gq7J": {
+      "source": "A program with no name",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "Un programme sans nom"
+    },
+    "rBSeR9N6": {
+      "source": "{$label} is using the microphone",
+      "where": [
+        "src/useRecording.ts:98"
+      ],
+      "state": "draft",
+      "translation": "{$label} utilise le micro"
     },
     "v05deFvr": {
       "source": "Network: connected by cable",

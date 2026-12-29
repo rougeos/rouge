@@ -72,6 +72,11 @@
 //!   {"cmd":"hold_entering","ms":53}  each of them held as it is that long
 //!                       after its first frame; null: let run from its start.
 //!                       Only with test input on
+//!   {"cmd":"ways"}      the windows on their way to the dock or back
+//!                       (to_dock.rs): where each is, its place and its slot in the
+//!                       dock, in points; how many set off, turned round and faded
+//!   {"cmd":"hold_ways","ms":120}  each of them held as it is that long
+//!                       after it set off; null: let run. Only with test input on
 //!   {"cmd":"window_pictures"}  the small pictures of the minimized windows
 //!                       (pictures.rs): their sizes in pixels, the bytes of them all,
 //!                       and how long the last one took to make
@@ -236,6 +241,10 @@ enum Request {
     Entering,
     /// `HoldLeaving` for those.
     HoldEntering { ms: Option<u64> },
+    /// The windows on their way to the dock or back (to_dock.rs).
+    Ways,
+    /// `HoldLeaving` for those.
+    HoldWays { ms: Option<u64> },
     Windows,
     /// Each screen's desktops, and the one it shows (desktops.rs).
     Desktops,
@@ -1088,7 +1097,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "between": state.between.report(),
-            "move_pictures": state.backend.move_pictures(),
+            "layout": state.layouts.has().name, "move_pictures": state.backend.move_pictures(),
         }),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
@@ -1117,6 +1126,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::HoldEntering { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::HoldEntering { ms } => {
             state.hold_entering(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
+        }
+        Request::Ways => json!({"ok": true, "ways": state.ways.report()}),
+        Request::HoldWays { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldWays { ms } => {
+            state.hold_ways(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
         Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),

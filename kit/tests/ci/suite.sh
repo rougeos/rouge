@@ -77,6 +77,8 @@ unit)
   stage github-runs "python3 tests/ci/unittest-lines.py ci.github-runs tests/ci/github_runs_test.py" || failed=1
   # An agent's job on a hosted runner, as the tool starts and reads it (tests/tools/remote, T886).
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
+  # The build machine makes room when its disk is too full for a run (tests/tools/remote, T2498).
+  stage remote-disk "python3 tests/ci/unittest-lines.py ci.remote-disk tests/ci/remote_disk_test.py" || failed=1
   # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
   stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
   # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).

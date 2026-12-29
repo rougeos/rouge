@@ -919,6 +919,7 @@ impl Comp {
         if !self.lock.is_shut() && self.lock.stage.after(event).is_shut() && !self.typing.is_going_on {
             self.typing_settles();
         }
+        self.release_comes();
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let was_shut = self.lock.is_shut();
@@ -990,8 +991,10 @@ impl Comp {
             self.unseen_moved();
             self.typing_runs();
         }
+        if was_shut != self.lock.is_shut() || is_taken_back || matches!(event, Event::Sleep | Event::Away) {
+            self.typing_at_lock_forgets();
+        }
         if was_shut != self.lock.is_shut() {
-            self.typing_lays();
             self.unused_lock_moved();
         }
         if was_shut != self.lock.is_shut() || event == Event::Away {
@@ -1330,6 +1333,7 @@ impl Comp {
         self.activation.forget();
         self.leaving.forget();
         self.entering.forget();
+        self.ways.forget();
         // The keyboard and the pointer.
         self.keyboard_to_nobody();
         self.focus_return = had;

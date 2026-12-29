@@ -32,8 +32,8 @@ const Plate = tiwi(Column)`
   min-w-20
   rounded-xl
   corner-continuous
-  bg-material
-  backdrop-material
+  bg-chrome
+  translucent:bg-material
   border-hairline
   border-line-1
   dark:border-line-2
@@ -73,7 +73,7 @@ export const WordList: FC<WordListProps> = props => {
   const { rows, marked, text, hasBefore, hasAfter, testID, onPick } = props;
 
   return (
-    <Plate takesPointer role="listbox" aria-label={t`Words`} testID={testID}>
+    <Plate isWindowMaterial takesPointer role="listbox" aria-label={t`Words`} testID={testID}>
       {text === undefined ? null : <Typed testID={`${testID}-typed`}>{text}</Typed>}
       {rows.map((word, index) => (
         <WordRow key={index} word={word} number={index + 1} isMarked={index === marked} testID={`${testID}-${index + 1}`} onPick={() => onPick(index)} />

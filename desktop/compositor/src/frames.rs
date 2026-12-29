@@ -446,6 +446,7 @@ impl Comp {
     pub fn frames_prepare(&mut self, screen: ScreenId, scale: f64) {
         // (A picture made here of a popup that just went is the screen's already: its window was
         // in the last frame.)
+        self.ways_prepare(screen);
         self.leaving_prepare();
         if !std::mem::take(&mut self.screens[screen].is_marked) {
             self.mark_windows(screen);
