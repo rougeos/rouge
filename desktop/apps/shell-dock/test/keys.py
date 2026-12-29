@@ -61,6 +61,11 @@ class Keys(Dock):
     def key_to_dock(self):
         self.hold(CTRL, F3)
 
+    def brought(self):
+        """The key, and the dock's first item has the keyboard: what is typed before then is nobody's."""
+        self.key_to_dock()
+        return self.is_on("launcher")
+
     def click(self, x, y):
         for state in ("press", "release"):
             ask(self.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
@@ -70,11 +75,12 @@ class Keys(Dock):
         return self.is_on(id)
 
     def ring(self, id):
-        """Whether the tile has the ring: the accent in its start edge, halfway down."""
+        """Whether the tile has the ring: the accent in its start edge, halfway down. (Not for a tile that has
+        a color of its own there, as a folder's.)"""
         x, y = self.place(id)
         side = min((self.node(f"dock-{id}") or {}).get("bounds", [0, 0, 48, 48])[2:])
         r, g, b = pixel(self.picture(), round(x - side / 2 + 1), round(y))[:3]
-        return b > r + 30
+        return max(r, g, b) - min(r, g, b) > 30
 
     def name_of(self, id):
         return self.node(f"dock-{id}-name-tip") is not None
@@ -137,11 +143,16 @@ def walk():
         more = d.open("org.example.Another")
         grew = bool(wait_for(lambda: "org.example.Another" in d.row(), 5))
         d.still(FOLDER)
-        # (The new window has the keyboard: the dock was left.)
-        d.key_to_dock()
+        front = d.front()
+        if front is None:
+            d.key(ESC)
+            wait_for(lambda: d.front() is not None, 3)
+        d.brought()
         d.goes(LETTERS["d"], FOLDER)
+        d.still(FOLDER)
         moved = d.place(FOLDER)
-        check("dock-keys.follows", grew and moved != was and bool(wait_for(lambda: d.ring(FOLDER), 3)) and d.name_of(FOLDER), {"was": was, "is": moved, "focused": d.focused()})
+        check("dock-keys.follows", grew and moved != was and bool(wait_for(lambda: d.name_of(FOLDER), 3)),
+              {"was": was, "is": moved, "grew": grew, "front_as_it_opened": front, "row": d.row(), "focused": d.focused()})
         more.close()
         wait_for(lambda: "org.example.Another" not in d.row(), 5)
         check("dock-keys.stays-as-the-row-shrinks", d.is_on(FOLDER), {"focused": d.focused()})
@@ -191,10 +202,9 @@ def walk():
         check("dock-keys.folder-as-a-list", stays and listed and shut and d.is_on(FOLDER) and d.goes(LEFT, OTHER), {"stays": stays, "listed": listed, "shut": shut, "focused": d.focused()})
 
         left = {}
-        for name, leave in (("escape", lambda: d.key(ESC)), ("key-again", d.key_to_dock), ("press-elsewhere", lambda: d.click(20, 300))):
+        for name, leave in (("escape", lambda: d.key(ESC)), ("key-again", d.key_to_dock), ("press-elsewhere", lambda: d.click(600, 14))):
             if d.front() is not None:
-                d.key_to_dock()
-                d.is_on("launcher")
+                d.brought()
             leave()
             came = bool(wait_for(lambda: d.front() == OTHER, 3, 0.02))
             clear = bool(wait_for(lambda: not d.ring("launcher") and not d.ring(OTHER) and not d.name_of("launcher") and not d.name_of(OTHER), 3))
@@ -204,8 +214,7 @@ def walk():
         reader(d)
 
         # Return on one that does not run, and Space on one behind.
-        d.key_to_dock()
-        d.is_on("launcher")
+        d.brought()
         d.goes(LETTERS["m"], MAIL)
         d.key(ENTER)
         started = d.token(MAIL)
@@ -213,26 +222,23 @@ def walk():
         mail = d.open(MAIL)
         front = bool(wait_for(lambda: d.front() == MAIL, 5, 0.02))
         check("dock-keys.open.return", bool(started) and back and front, {"token": bool(started), "front": d.front(), "said": d.said(MAIL)})
-        d.key_to_dock()
-        d.is_on("launcher")
+        d.brought()
         d.goes(LETTERS["s"], SETTINGS)
         d.goes(LETTERS["s"], OTHER)
         d.key(SPACE)
         came = bool(wait_for(lambda: d.front() == OTHER, 5, 0.02))
         check("dock-keys.open.space", came, {"front": d.front()})
-        d.key_to_dock()
-        d.is_on("launcher")
+        d.brought()
         d.goes(END, order[-1])
         d.key(ENTER)
-        came = bool(wait_for(lambda: d.front() == NOTES, 5, 0.02))
+        came = bool(wait_for(lambda: d.front() == f"{NOTES}-first", 5, 0.02))
         check("dock-keys.open.a-minimized-window", came, {"front": d.front()})
-        d.key_to_dock()
-        d.is_on("launcher")
+        d.brought()
         d.key(ENTER)
         opened = bool(wait_for(lambda: d.now()["open"], 5, 0.02))
         d.key(ESC)
         shut = d.is_closed()
-        check("dock-keys.open.the-launcher", opened and shut and bool(wait_for(lambda: d.front() == NOTES, 3)), {"opened": opened, "shut": shut, "front": d.front()})
+        check("dock-keys.open.the-launcher", opened and shut and bool(wait_for(lambda: d.front() == f"{NOTES}-first", 3)), {"opened": opened, "shut": shut, "front": d.front()})
         mail.close()
         notes.close()
         other.close()
@@ -245,8 +251,7 @@ def reader(d):
     assistive(True)
     try:
         client = Client(d.pid())
-        d.key_to_dock()
-        d.is_on("launcher")
+        d.brought()
         d.goes(LETTERS["s"], SETTINGS)
         d.goes(LETTERS["s"], OTHER)
 

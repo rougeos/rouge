@@ -128,13 +128,22 @@ def step(hc, renderer, target, work):
         left = is_out()
         say(came and left and count(app) == before + 1 and tells(None), f"Escape gives it back and is not the window's: {came}, {left}")
 
-        came = bring() and tells(3)
-        click(20, H // 2)
-        left = is_out()
-        came_again = bring()
+        # A press on a piece that takes no keyboard (a bar), on the window, and on the desktop, which takes the
+        # keyboard from the windows as it always does (T560).
+        dock("layer bar top 0 28 444444 anchor=tlr keyboard=none")
         win = ask(cmd="windows")["windows"][0]
+        left = []
+        for at in ((MID, 14), (win["x"] + win["width"] // 2, win["y"] + win["height"] // 2)):
+            came = bring()
+            click(*at)
+            left.append(came and is_out() and tells(None))
+        dock("layer-destroy bar")
+        came = bring()
+        click(20, H // 2)
+        on_desktop = tells(None) and focused() == []
         click(win["x"] + win["width"] // 2, win["y"] + win["height"] // 2)
-        say(came and left and came_again and is_out(), f"a press on the desktop, or on the window, gives it back: {came}, {left}, {came_again}")
+        say(left == [True, True] and came and on_desktop and is_out(),
+            f"a press on a bar or on the window gives it back, and one on the desktop leaves the dock as it takes the keyboard from the windows: {left}, {came}, {on_desktop}")
 
         came = bring()
         assert dock("feed-write " + b'{"dock":"leave"}\n'.hex()) == "wrote"
@@ -188,6 +197,7 @@ def step(hc, renderer, target, work):
         app("frame 500")
 
         # A dock that hides comes, and stays while it has the keyboard.
+        dock(f"layer-destroy {DOCK}")
         shows(0)
         ask(cmd="test_motion", x=MID, y=100)
         gone = hc.wait_for(lambda: top() is None, 6)
@@ -198,6 +208,7 @@ def step(hc, renderer, target, work):
         key(ESC)
         goes = hc.wait_for(lambda: top() is None, 3)
         say(gone and comes and stays == REST and goes, f"a dock that hides comes with the key, stays, and goes after Escape: {gone}, {comes}, {stays}, {goes}")
+        dock(f"layer-destroy {DOCK}")
         shows(88)
 
         # Behind the lock.
