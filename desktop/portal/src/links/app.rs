@@ -292,7 +292,9 @@ mod tests {
     /// A press, then a link from `browser`.
     fn link_from(world: &World, browser: &str) -> Result<(String, String), &'static str> {
         let offered: Vec<String> = [CHAT, OTHER, "org.example.Own"].map(String::from).to_vec();
-        tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().expect("a runtime").block_on(open(world, world, world, browser, "example", &offered))
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().expect("a runtime");
+        // (The clock stands still: a wait with no end of its own is over at once, and is a fault.)
+        runtime.block_on(async { timeout(Duration::from_secs(3600), open(world, world, world, browser, "example", &offered)).await.expect("it ends") })
     }
 
     fn pressed_link(world: &World) -> Result<(String, String), &'static str> {
