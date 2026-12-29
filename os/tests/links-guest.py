@@ -342,11 +342,11 @@ class Person:
 
     def got(self):
         # Read from the person's home, not in the app: the tests' runtime has no `cat`, and a program that is not
-        # there reads as "nothing was given".
+        # there reads as "nothing was given". An app's data is in apps/ID here, not in .var/app (spec 04).
         given = {}
         for name in self.installed():
             try:
-                with open(os.path.join(self.lent.USER.pw_dir, ".var/app", name, "data/links-got"), encoding="utf-8") as f:
+                with open(os.path.join(self.lent.USER.pw_dir, "apps", name, "data/links-got"), encoding="utf-8") as f:
                     given[name] = f.read().split()
             except FileNotFoundError:
                 given[name] = []
