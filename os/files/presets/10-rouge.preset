@@ -35,6 +35,10 @@ enable reboot.target
 enable NetworkManager.service
 enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
+# Who holds the cables (T2345): carries out the word in the machine area, which
+# is `present`, NetworkManager, unless root has set another. networkd itself
+# is not enabled.
+enable rouge-network-word.service
 # DNS.
 enable systemd-resolved.service
 enable systemd-resolved-monitor.socket

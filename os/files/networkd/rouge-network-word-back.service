@@ -1,0 +1,25 @@
+# The way back (T2345): the time of an unconfirmed change is over. It writes the
+# word `present` and has rouge-network-word.service carry that out.
+[Unit]
+Description=Take back an unconfirmed change of who holds the cables
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rouge-network-word back
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0

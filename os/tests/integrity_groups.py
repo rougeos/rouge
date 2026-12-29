@@ -305,6 +305,11 @@ GROUPS = {
         # A router away for 3 minutes, with the service's own units: one start.
         "NC12",
     ],
+    "network-word": [
+        # Who holds the cable, and the way back: two more pairs of cards, and
+        # seven starts, five of them after a power cut (records NC14, NC15).
+        "NC14",
+    ],
     # C1 asks for 20 late ports before the cable is the default: four starts of
     # five, side by side (T2345). By name only, as [integrity:C1A,C1B,C1C,C1D].
     "network-cable-late-a": [

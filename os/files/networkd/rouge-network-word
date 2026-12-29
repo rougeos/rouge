@@ -1,0 +1,223 @@
+#!/usr/bin/python3 -I
+"""Which program holds the computer's cables (T2345; specs/42-networks.md,
+"Two managers in one image, and the way back"). Run by root alone.
+
+    rouge-network-word present | cable | own
+    rouge-network-word cable --until-confirmed
+    rouge-network-word confirm
+
+One word, kept in the machine area: `present` is NetworkManager, `cable` is
+networkd with rouge-network, `own` is stage 2 and counts as `present`. A word
+that is missing or cannot be read counts as `present`. A change made with
+--until-confirmed goes back to `present` unless it is confirmed within ten
+minutes, and at the computer's next start.
+
+The command writes the word; rouge-network-word.service carries it out, so
+that a session which the change cuts off does not stop it half way. It runs
+`apply`, and rouge-network-word-back.service runs `back`.
+"""
+import contextlib
+import fcntl
+import os
+import stat
+import subprocess
+import sys
+
+AREA = "/var/lib/rouge/area"
+FOLDER = f"{AREA}/shared/network-word"
+WORD = f"{FOLDER}/word"
+# There while the cables are networkd's: the two sockets and rouge-network
+# look for it.
+CABLE = "/run/rouge/network-cable"
+NM_CONF = "/run/NetworkManager/conf.d/50-rouge-cable.conf"
+# There from a change with a time limit until the computer's next start.
+TRIAL = "/run/rouge-network-word.trial"
+LOCK = "/run/rouge-network-word.lock"
+WORDS = ("present", "cable", "own")
+TIMER = "rouge-network-word-back.timer"
+SOCKETS = ("rouge-cable-write-ask.socket", "rouge-online-router.socket")
+ADDITIONS = tuple(f"/run/systemd/network/50-rouge-cable-{n}.network.d/10-rouge.conf" for n in range(1, 9))
+
+
+def say(what):
+    print(f"rouge-network-word: {what}", flush=True)
+
+
+def run(*command, check=True):
+    """Its output. A command that fails ends this run, where CHECK: nothing
+    after it may rest on what did not happen."""
+    r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=90)
+    if check and r.returncode != 0:
+        raise SystemExit(f"rouge-network-word: `{' '.join(command)}` failed: {r.stdout.strip()[:500]}")
+    return r.stdout
+
+
+def area_is_open():
+    return os.path.ismount(AREA)
+
+
+def read():
+    """The word, and whether it waits to be confirmed. `present` for whatever
+    is not exactly what `write` writes."""
+    if not area_is_open():
+        say("the machine area is not open: present")
+        return "present", False
+    try:
+        with open(WORD, "rb", opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                raise OSError("not a file")
+            text = f.read(64)
+    except FileNotFoundError:
+        return "present", False
+    except OSError as e:
+        say(f"the word cannot be read ({e.strerror or e}): present")
+        return "present", False
+    for word in WORDS:
+        if text == f"{word}\n".encode():
+            return word, False
+        if text == f"{word} until confirmed\n".encode() and word != "present":
+            return word, True
+    say("the word is damaged or not known: present")
+    return "present", False
+
+
+def write(word, is_trial):
+    """Whole or not at all, and on the disk when this returns."""
+    os.makedirs(FOLDER, 0o700, exist_ok=True)
+    new = f"{WORD}~"
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(new)
+    with open(new, "x", opener=lambda p, f: os.open(p, f, 0o600)) as f:
+        f.write(f"{word} until confirmed\n" if is_trial else f"{word}\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.rename(new, WORD)
+    for folder in (FOLDER, os.path.dirname(FOLDER)):
+        fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+@contextlib.contextmanager
+def lock():
+    with open(LOCK, "w", opener=lambda p, f: os.open(p, f, 0o600)) as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def is_running(unit):
+    return run("systemctl", "is-active", unit, check=False).strip() == "active"
+
+
+def reload_network_manager():
+    if is_running("NetworkManager.service"):
+        run("nmcli", "general", "reload", "conf")
+
+
+def to_cable():
+    """NetworkManager lets go first, and only then does networkd start."""
+    os.makedirs(os.path.dirname(NM_CONF), 0o755, exist_ok=True)
+    with open(NM_CONF, "w") as f:
+        f.write("# Written by rouge-network-word: the cables are networkd's (T2345).\n"
+                "[device-rouge-cable]\nmatch-device=type:ethernet\nmanaged=0\n")
+    os.chmod(NM_CONF, 0o644)
+    reload_network_manager()
+    os.makedirs(os.path.dirname(CABLE), 0o755, exist_ok=True)
+    with open(CABLE, "w"):
+        pass
+    # --no-block: at a start these units wait for this one to end.
+    run("systemctl", "--no-block", "start", "systemd-networkd.service", *SOCKETS)
+    run("systemctl", "--no-block", "try-restart", "rouge-network.service")
+
+
+def to_present():
+    """Where nothing was ever the cable's, nothing is done: so is every start
+    of a computer with the word `present`."""
+    if not os.path.exists(CABLE) and not os.path.exists(NM_CONF):
+        return
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(CABLE)
+    # The second is a request that is being answered now.
+    run("systemctl", "stop", *SOCKETS, "rouge-cable-write-ask@*.service")
+    # Its sockets too, or a caller would start it again.
+    run("systemctl", "stop", "systemd-networkd*")
+    for path in ADDITIONS:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(NM_CONF)
+    reload_network_manager()
+    run("systemctl", "--no-block", "try-restart", "rouge-network.service")
+
+
+def apply():
+    with lock():
+        word, is_trial = read()
+        if is_trial and not os.path.exists(TRIAL):
+            say(f"`{word}` was not confirmed before this start: present")
+            word, is_trial = "present", False
+            write(word, is_trial)
+        if word == "own":
+            say("`own` is not built yet: treated as present")
+        (to_cable if word == "cable" else to_present)()
+        say(f"{word}{', until confirmed' if is_trial else ''}")
+
+
+def back():
+    with lock():
+        word, is_trial = read()
+        if not is_trial:
+            return
+        say(f"`{word}` was not confirmed in time: back to present")
+        write("present", False)
+    run("systemctl", "restart", "rouge-network-word.service")
+
+
+def confirm():
+    with lock():
+        word, is_trial = read()
+        if not is_trial:
+            raise SystemExit(f"rouge-network-word: nothing to confirm: the word is {word}")
+        write(word, False)
+        run("systemctl", "stop", TIMER)
+    say(f"{word}, confirmed")
+
+
+def set_word(word, is_trial):
+    with lock():
+        if not area_is_open():
+            raise SystemExit("rouge-network-word: the machine area is not open: the word cannot be kept")
+        if is_trial:
+            with open(TRIAL, "w"):
+                pass
+        write(word, is_trial)
+        # The clock runs before anything changes. Anew for each change.
+        run("systemctl", "stop", TIMER)
+        if is_trial:
+            run("systemctl", "start", TIMER)
+    run("systemctl", "restart", "rouge-network-word.service")
+    say(f"{word}" + (": run `rouge-network-word confirm` within ten minutes, or it goes back to present" if is_trial else ""))
+
+
+def main(args):
+    if os.geteuid() != 0:
+        raise SystemExit("rouge-network-word: for root alone")
+    match args:
+        case ["apply"]:
+            apply()
+        case ["back"]:
+            back()
+        case ["confirm"]:
+            confirm()
+        case [word] if word in WORDS:
+            set_word(word, False)
+        case [word, "--until-confirmed"] if word in WORDS and word != "present":
+            set_word(word, True)
+        case _:
+            raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

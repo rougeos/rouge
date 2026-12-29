@@ -1,0 +1,45 @@
+# Carries out the one word that says which program holds the computer's cables
+# (T2345; specs/42-networks.md): at every start, and after a change. With the
+# word `present`, as every computer has it, it changes nothing.
+[Unit]
+Description=Which program holds the computer's cables
+# The word is in the machine area. Before either manager and the network's
+# service, so that at a start exactly one of the two takes the cables.
+Wants=rouge-machine-area.service
+After=rouge-machine-area.service systemd-tmpfiles-setup.service
+Before=NetworkManager.service systemd-networkd.service rouge-network.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rouge-network-word apply
+# It calls systemctl and nmcli, writes /run and its folder of the machine area,
+# and removes what rouge-cable-write wrote in folders of that user's.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ProtectKernelTunables=yes
+BindReadOnlyPaths=/sys
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+TimeoutStartSec=2min
+
+[Install]
+WantedBy=multi-user.target

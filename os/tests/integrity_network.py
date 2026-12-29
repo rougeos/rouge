@@ -384,6 +384,69 @@ def t_cable_slow():
                    "three; within 10 s of the server's 40 s, and within 70 s of its 3 min. No address is made up before", checks, said, "late", "slow")
 
 
+def t_network_word():
+    """NC14, NC15: the word that says who holds the cable, its changes, its way
+    back, and restarts and power cuts around them (T2345, C14 and C15;
+    os/tests/network-word-guest.py). Two cards of the computer's and two of a
+    stand-in router's, each pair on a hub of the machine's own."""
+    qsock = os.path.join(tempfile.mkdtemp(prefix="nc14-"), "qmp.sock")
+    args = ["-qmp", f"unix:{qsock},server=on,wait=off"]
+    for n in (1, 2):
+        for end, last in (("a", f"0{n}"), ("r", f"1{n}")):
+            args += ["-netdev", f"hubport,id=hub{end}{n},hubid={n}", "-device", f"virtio-net-pci,netdev=hub{end}{n},mac=52:54:00:c0:00:{last},romfile="]
+    here = os.path.dirname(os.path.abspath(__file__))
+    checks, said = {}, []
+    with vm(overlay("NC14"), "NC14", extra_args=args) as v:
+        def part(*what):
+            v.login(300)
+            for f in ("network-cables.py", "network-word-guest.py"):
+                push_file(v, os.path.join(here, f), f"/run/{f}")
+            _, out = v.run(f"python3 -I /run/network-word-guest.py {' '.join(what)} 2>&1", timeout=900)
+            said.append(out)
+            try:
+                checks.update(json.loads(out.strip().splitlines()[-1])["checks"])
+            except (ValueError, IndexError, KeyError, TypeError):
+                checks[f"{what[0]}: an answer from the guest"] = False
+
+        def start_again(offline=False):
+            v.start()
+            if offline:
+                # The machine's own card too: no network at this start.
+                for _ in range(100):
+                    if os.path.exists(qsock):
+                        break
+                    time.sleep(0.1)
+                network_link(qsock, False)
+
+        part("one")
+        part("keep")
+        v.poweroff()
+        start_again()
+        part("after-keep")
+        part("trial")
+        v.power_cut()
+        start_again(offline=True)
+        part("after-trial")
+        # A power cut while the change is made: at once, and a little later.
+        for delay, change in ((0.0, "cable"), (0.3, "cable"), (1.0, "cable"), (0.3, "cable --until-confirmed"), (1.0, "cable --until-confirmed")):
+            part("cut", change)
+            time.sleep(delay)
+            v.power_cut()
+            start_again()
+            part("after-cut", change)
+        v.poweroff()
+    of = lambda is_c15: {w: ok for w, ok in checks.items() if w.startswith("C15") == is_c15}
+    text = "\n".join(said)
+    for tid, title, crit, found in (
+            ("NC14", "The word that says who holds the cable: changed, damaged, not confirmed, and cut off by a restart or a power cut",
+             "One manager holds each card at every moment, and the computer is back on its network each time. The word is `present` on a new "
+             "computer. An unconfirmed change goes back after its time, and at the next start, with or without a network", of(False)),
+            ("NC15", "The word `cable` comes while the computer runs, and goes again",
+             "Within 5 s of its coming both sockets listen and the cables are watched; within 5 s of its going they are closed and the watch has ended", of(True))):
+        wrong = [w for w, ok in found.items() if not ok]
+        record(tid, title, crit, bool(found) and not wrong, f"wrong: {wrong}\n{len(found)} checks\n{text if tid == 'NC14' else found}")
+
+
 def t_cable_away():
     """NC12: the service's half with its units, on a cable whose router is away
     for 3 minutes (T2345)."""

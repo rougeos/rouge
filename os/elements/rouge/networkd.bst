@@ -27,6 +27,12 @@ variables:
 
 config:
   install-commands:
+  # The word that says who holds the cables, and the way back (T2345). Every
+  # computer starts with `present`: nothing in the image sets another.
+  - install -Dm755 -t "%{install-root}%{bindir}" rouge-network-word
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-network-word.service rouge-network-word-back.service rouge-network-word-back.timer
+  - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
+  - ln -s ../rouge-network-word.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-network-word.service"
   - |
     set -eu
     d="%{install-root}%{indep-libdir}/systemd/network"

@@ -1,0 +1,9 @@
+# Started by `rouge-network-word WORD --until-confirmed`, stopped by `confirm`
+# (T2345). Nothing enables it.
+[Unit]
+Description=The time to confirm a change of who holds the cables
+
+[Timer]
+OnActiveSec=10min
+AccuracySec=1s
+RemainAfterElapse=no

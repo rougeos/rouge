@@ -43,6 +43,13 @@ ABSENT = [
     ("a bus file for the network beside ours (T897)", [
         f"{d}/dbus-1/system.d/{f}.conf" for d in ("usr/share", "etc") for f in ("org.freedesktop.NetworkManager", "wpa_supplicant")]),
     ("networkd's own bus file beside ours (T2345)", [f"{d}/dbus-1/system.d/org.freedesktop.network1.conf" for d in ("usr/share", "etc")]),
+    # Every computer starts with the word `present` (spec 42): an image that
+    # starts networkd, tells NetworkManager to leave cables alone or gives the
+    # way back another time would choose for it. The word itself is in the
+    # machine area, which no image carries.
+    ("a choice of who holds the cables, or a test's time for the way back (T2345)", [
+        f"{d}/systemd/system/{x}" for d in ("usr/lib", "etc") for x in ("*.wants/systemd-networkd*", "*.requires/systemd-networkd*",
+        "rouge-network-word*.d/*")] + [f"{d}/NetworkManager/conf.d/50-rouge-cable.conf" for d in ("usr/lib", "etc")]),
     ("BlueZ's own bus file beside ours (T2246)", [f"{d}/dbus-1/system.d/bluetooth.conf" for d in ("usr/share", "etc")]),
     ("Python's -O and -OO bytecode", ["usr/*.opt-1.pyc", "usr/*.opt-2.pyc"]),
 ]
@@ -56,6 +63,8 @@ PRESENT = [
     "usr/share/dbus-1/system.d/rouge-network.conf", "usr/share/polkit-1/rules.d/60-rouge-network.rules",
     "usr/share/dbus-1/system.d/rouge-bluetooth.conf",
     "usr/share/dbus-1/system.d/rouge-networkd.conf", "usr/share/polkit-1/rules.d/60-rouge-networkd.rules",
+    "usr/bin/rouge-network-word", "usr/lib/systemd/system/multi-user.target.wants/rouge-network-word.service",
+    "usr/lib/systemd/system/rouge-network-word-back.timer",
 ]
 
 # Files that describe a library or a program to whoever loads it.
@@ -131,6 +140,8 @@ def self_test():
         "usr/share/dbus-1/system.d/rouge-network.conf": "", "usr/share/polkit-1/rules.d/60-rouge-network.rules": "",
         "usr/share/dbus-1/system.d/rouge-bluetooth.conf": "",
         "usr/share/dbus-1/system.d/rouge-networkd.conf": "", "usr/share/polkit-1/rules.d/60-rouge-networkd.rules": "",
+        "usr/bin/rouge-network-word": "", "usr/lib/systemd/system/multi-user.target.wants/rouge-network-word.service": "",
+        "usr/lib/systemd/system/rouge-network-word-back.timer": "",
         f"{NVIDIA}/tu102/gsp/gsp-570.144.bin.zst": "",
         f"{NVIDIA}/tu102/gsp/bootloader-535.113.01.bin.zst": "",
         f"{NVIDIA}/tu102/gsp/bootloader-570.144.bin.zst": "->bootloader-535.113.01.bin.zst",
