@@ -103,6 +103,9 @@ four are the ones worth knowing.
   kernel's asynchronous reading. Programs have ways without the last two.
 - **Another program's file:** `/proc/NUMBER/exe` of another 32-bit process names the translator. A
   program's own link names its own file, by every way there.
+- **A program's own file that was renamed, removed or replaced** while it runs is not found through
+  that link any more, where the kernel would still find it. No other file is given for it.
+- **Places in folders:** ext4's long ones are shortened for the last 1,024 folders that were read.
 - **16-bit programs** (Windows 3, under Wine) are not supported and were not tried.
 - **Locks shared between programs:** when a program holds one and is ended with force, or becomes
   another program, the kernel does not let go of it for the others. An orderly end does.

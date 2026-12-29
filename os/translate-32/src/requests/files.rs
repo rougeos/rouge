@@ -1,11 +1,12 @@
 //! Files: opening them, what is told of them, and places in them.
 use core::ffi::CStr;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use crate::border::guest;
 use crate::border::kernel::Arg;
 use crate::border::plain::{Plain, U64};
 use crate::border::thread::Thread;
-use crate::errno::{Answer, Errno, EINVAL, EOVERFLOW};
+use crate::errno::{Answer, Errno, EINVAL, EOVERFLOW, ETXTBSY};
 use crate::layouts::files::{
     FileLock64, LongFileLock32, LongStat32, LongStatfs32, ShortFileLock32, ShortStat32, ShortStatfs32,
     Stat64, Statfs64,
@@ -17,6 +18,30 @@ use crate::requests::{wide, Args};
 use crate::{ask, own};
 
 // --- The program's own file ------------------------------------------------------------------------------
+
+/// The program's file as it was at the start: its device and its number there.
+static OWN_FILE: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+pub fn remember_own_file(file: u32) {
+    if let Some(stat) = stat_of(file) {
+        OWN_FILE[0].store(stat.device, Ordering::Relaxed);
+        OWN_FILE[1].store(stat.inode, Ordering::Relaxed);
+    }
+}
+
+/// The program's file by its name, or a name that there is nothing under when it was renamed, removed or
+/// replaced since the start: the kernel would still find the file then, and no other may be given for it.
+fn own_file() -> &'static CStr {
+    let mut stat = Stat64::zero();
+    let is_there = own!(n::STAT, process::path(), &mut stat).is_ok()
+        && stat.device == OWN_FILE[0].load(Ordering::Relaxed)
+        && stat.inode == OWN_FILE[1].load(Ordering::Relaxed);
+    if is_there {
+        process::path()
+    } else {
+        c""
+    }
+}
 
 /// A path that the program names. The kernel knows this process by the translator's file, so the one path
 /// that leads to a process's own file is seen to here.
@@ -32,7 +57,7 @@ impl Path {
 
     pub fn below(folder: u32, path: u32) -> Path {
         match leads_to_own_file(folder, path) {
-            true => Path::OwnFile(process::path()),
+            true => Path::OwnFile(own_file()),
             false => Path::Programs(path),
         }
     }
@@ -56,21 +81,32 @@ impl From<Path> for Arg {
     }
 }
 
-/// Whether it is the link to the program's file, by its whole path or in its folder.
+/// Whether it is the link to the program's file, by whatever way there.
 fn leads_to_own_file(folder: u32, path: u32) -> bool {
-    // Nearly every path is told from it by its first letters.
-    let mut start = [0u8; 4];
-    if guest::read_bytes(path, &mut start).is_err() || process::path().is_empty() {
+    let mut text = [0u8; 4096];
+    let Ok(Some(text)) = guest::read_text(path, &mut text) else {
+        return false;
+    };
+    // Every way to it ends in the link's own name.
+    if process::path().is_empty() || text.rsplit(|&byte| byte == b'/').next() != Some(b"exe") {
         return false;
     }
-    match &start {
-        b"/pro" => {
-            let mut path_text = [0u8; 64];
-            matches!(guest::read_text(path, &mut path_text), Ok(Some(text)) if is_own_link(text))
-        }
-        b"exe\0" => is_own_folder(process::path_of_open(folder, &mut [0; 64])),
-        _ => false,
-    }
+    is_own_link(text)
+        || (text == b"exe" && is_own_folder(process::path_of_open(folder, &mut [0; 64])))
+        || is_same_link(folder, path)
+}
+
+/// Whether the path names the very link that the kernel has for this process or this thread.
+fn is_same_link(folder: u32, path: u32) -> bool {
+    let link = |folder: u32, path: Arg| {
+        let mut stat = Stat64::zero();
+        let found = own!(n::NEWFSTATAT, folder, path, &mut stat, NO_LINK_BELOW).is_ok();
+        found.then_some((stat.device, stat.inode))
+    };
+    let Some(named) = link(folder, path.into()) else {
+        return false;
+    };
+    [c"/proc/self/exe", c"/proc/thread-self/exe"].iter().any(|&own| link(HERE, own.into()) == Some(named))
 }
 
 fn is_own_link(path: &[u8]) -> bool {
@@ -93,7 +129,9 @@ fn is_own_folder(path: &[u8]) -> bool {
     match (names.next(), names.next(), names.next(), names.next()) {
         (Some(b"thread-self"), None, ..) => true,
         (Some(process), None, ..) => is_own(process),
-        (Some(process), Some(b"task"), Some(thread), None) => is_own(process) && is_own(thread),
+        (Some(process), Some(b"task"), Some(thread), None) => {
+            is_own(process) && thread != b"self" && is_own(thread)
+        }
         _ => false,
     }
 }
@@ -104,16 +142,56 @@ const NO_LINK: u32 = 0x2_0000;
 pub const NO_LINK_BELOW: u32 = 0x100;
 
 pub fn open(thread: &'static Thread, [path, flags, mode, ..]: Args) -> Answer {
-    ask!(thread, n::OPEN, Path::or_link(HERE, path, flags & NO_LINK == 0), flags, mode)
+    let path = not_to_write(Path::or_link(HERE, path, flags & NO_LINK == 0), flags as u64)?;
+    ask!(thread, n::OPEN, path, flags, mode)
 }
 
 pub fn open_in(thread: &'static Thread, [folder, path, flags, mode, ..]: Args) -> Answer {
-    ask!(thread, n::OPENAT, folder, Path::or_link(folder, path, flags & NO_LINK == 0), flags, mode)
+    let path = not_to_write(Path::or_link(folder, path, flags & NO_LINK == 0), flags as u64)?;
+    ask!(thread, n::OPENAT, folder, path, flags, mode)
+}
+
+/// The kernel lets nobody write the file of a running program; by its name, we would.
+fn not_to_write(path: Path, flags: u64) -> Result<Path, Errno> {
+    const WRITES: u64 = 0o1 | 0o2 | 0o1000;
+    match path {
+        Path::OwnFile(_) if flags & WRITES != 0 => Err(ETXTBSY),
+        path => Ok(path),
+    }
+}
+
+/// `openat2`: how to open is in memory.
+pub fn open_how(thread: &'static Thread, [folder, path, how, size, ..]: Args) -> Answer {
+    /// Ways of resolving that refuse such a link: the kernel answers those itself.
+    const REFUSE_THE_LINK: u64 = 0x01 | 0x02 | 0x04 | 0x08 | 0x10;
+    let word = |at: u32| guest::read::<U64>(how.wrapping_add(at)).map(|word| word.get());
+    // A size or an address that the kernel refuses is left to it, so that it says why.
+    let path = match (word(0), word(16)) {
+        (Ok(flags), Ok(resolve)) if (24..=4096).contains(&size) => {
+            let is_followed = flags & NO_LINK as u64 == 0 && resolve & REFUSE_THE_LINK == 0;
+            not_to_write(Path::or_link(folder, path, is_followed), flags)?
+        }
+        _ => Path::Programs(path),
+    };
+    ask!(thread, n::OPENAT2, folder, path, how, size)
+}
+
+pub fn access(thread: &'static Thread, [path, mode, ..]: Args) -> Answer {
+    ask!(thread, n::ACCESS, Path::of(path), mode)
+}
+
+pub fn access_in(thread: &'static Thread, [folder, path, mode, ..]: Args) -> Answer {
+    ask!(thread, n::FACCESSAT, folder, Path::below(folder, path), mode)
+}
+
+pub fn access_in_with(thread: &'static Thread, [folder, path, mode, flags, ..]: Args) -> Answer {
+    let path = Path::or_link(folder, path, flags & NO_LINK_BELOW == 0);
+    ask!(thread, n::FACCESSAT2, folder, path, mode, flags)
 }
 
 pub fn read_link(thread: &'static Thread, [path, into, room, ..]: Args) -> Answer {
     match Path::of(path) {
-        Path::OwnFile(own) => write_link(own, into, room),
+        Path::OwnFile(_) => write_link(process::path(), into, room),
         path => ask!(thread, n::READLINK, path, into, room as i32),
     }
 }
@@ -123,7 +201,7 @@ pub fn read_link_in(thread: &'static Thread, [folder, path, into, room, ..]: Arg
     let is_open_link =
         guest::read::<u8>(path) == Ok(0) && is_own_link(process::path_of_open(folder, &mut [0; 64]));
     match Path::below(folder, path) {
-        Path::OwnFile(own) => write_link(own, into, room),
+        Path::OwnFile(_) => write_link(process::path(), into, room),
         _ if is_open_link => write_link(process::path(), into, room),
         path => ask!(thread, n::READLINKAT, folder, path, into, room as i32),
     }
@@ -291,7 +369,7 @@ fn write_long_statfs(to: u32, from: &Statfs64) -> Answer {
 
 pub fn short_statfs(thread: &'static Thread, [path, to, ..]: Args) -> Answer {
     let mut statfs = Statfs64::zero();
-    ask!(thread, n::STATFS, path, &mut statfs)?;
+    ask!(thread, n::STATFS, Path::of(path), &mut statfs)?;
     write_short_statfs(to, &statfs)
 }
 
@@ -313,7 +391,7 @@ fn has_right_size(size: u32) -> Result<(), Errno> {
 pub fn long_statfs(thread: &'static Thread, [path, size, to, ..]: Args) -> Answer {
     has_right_size(size)?;
     let mut statfs = Statfs64::zero();
-    ask!(thread, n::STATFS, path, &mut statfs)?;
+    ask!(thread, n::STATFS, Path::of(path), &mut statfs)?;
     write_long_statfs(to, &statfs)
 }
 
@@ -392,6 +470,17 @@ pub fn send(thread: &'static Thread, [to, from, place, count, ..]: Args) -> Answ
         return ask!(thread, n::SENDFILE, to, from, 0u32, count);
     }
     let mut at = guest::read::<i32>(place)? as i64;
+    // A place of 32 bits: the kernel sends no further than it can be told.
+    const MOST: i64 = i32::MAX as i64;
+    let mut count = count;
+    if at >= 0 && at + count as i64 > MOST {
+        if at >= MOST {
+            // What else is wrong with the request is told first.
+            ask!(thread, n::SENDFILE, to, from, &mut at, 0u32)?;
+            return Err(EOVERFLOW);
+        }
+        count = (MOST - at) as u32;
+    }
     let sent = ask!(thread, n::SENDFILE, to, from, &mut at, count)?;
     guest::write(place, &(at as i32))?;
     Ok(sent)

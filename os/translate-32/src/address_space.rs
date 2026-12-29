@@ -13,6 +13,8 @@ const FIRST_PAGE: u32 = 16;
 /// The last 16 MB stay empty. A thread's own data lies below the address in %gs too, and when the base of
 /// %gs is lost (signals.rs, `lost_segment`) such an access lands here: it must fault to be put right.
 const END_PAGE: u32 = 0xfeff0;
+/// The end of what a program may map.
+pub const END: u64 = END_PAGE as u64 * PAGE;
 
 /// As many places as the kernel chooses among for a 32-bit program, in pages: its stack, what it maps,
 /// and its heap.
@@ -26,18 +28,17 @@ const FIXED: u32 = 0x10;
 const FIXED_BUT_ONLY_IF_FREE: u32 = 0x10_0000;
 const PRIVATE_ANONYMOUS: u32 = 0x22;
 const BELOW_2_GB: u32 = 0x40;
+const RESERVES_NOTHING: u32 = 0x4000;
 const READ_WRITE: u32 = 3;
 
 pub struct AddressSpace {
-    /// One bit a page.
+    /// One bit a page. It says where to look for room, and is not trusted further: a place chosen by it
+    /// is taken only if the kernel finds it free.
     used: [u64; PAGES / 64],
     /// New mappings go below this page.
     ceiling: u32,
     break_start: u32,
     break_now: u32,
-    /// Shared memory that is attached: its first page, and how many. The kernel tells no size when it is
-    /// taken away; one that finds no room here keeps its pages for good.
-    attached: [(u32, u32); 128],
 }
 
 pub static SPACE: Lock<AddressSpace> = Lock::new(AddressSpace::new());
@@ -53,13 +54,7 @@ fn pages_in(length: u64) -> u32 {
 
 impl AddressSpace {
     const fn new() -> AddressSpace {
-        AddressSpace {
-            used: [0; PAGES / 64],
-            ceiling: 0,
-            break_start: 0,
-            break_now: 0,
-            attached: [(0, 0); 128],
-        }
+        AddressSpace { used: [0; PAGES / 64], ceiling: 0, break_start: 0, break_now: 0 }
     }
 
     /// Chooses the places by chance, before anything is mapped.
@@ -91,8 +86,13 @@ impl AddressSpace {
     }
 
     fn mark(&mut self, first: u32, count: u32, is_used: bool) {
-        let end = (first as usize + count as usize).min(PAGES);
+        let mut end = (first as usize + count as usize).min(PAGES);
         let mut page = first as usize;
+        if !is_used {
+            // The pages that are never given out stay taken.
+            page = page.max(FIRST_PAGE as usize);
+            end = end.min(END_PAGE as usize);
+        }
         while page < end {
             let bits = (64 - page % 64).min(end - page);
             let mask = (u64::MAX >> (64 - bits)) << (page % 64);
@@ -155,7 +155,7 @@ impl AddressSpace {
             if page_of(wish) < FIRST_PAGE {
                 return Err(EPERM);
             }
-            if end > PAGES as u64 * PAGE {
+            if end > END {
                 return Err(ENOMEM);
             }
             let answer = map_at(wish as u64, flags)?;
@@ -202,38 +202,73 @@ impl AddressSpace {
         const TO_THIS_PLACE: u32 = 2;
         const KEEP_OLD: u32 = 4;
         let (old_count, new_count) = (pages_in(old_length as u64), pages_in(new_length as u64));
-        if !(old as u64).is_multiple_of(PAGE) || new_count == 0 {
+        // What the kernel refuses in any case, before anything is chosen here.
+        let is_unknown = flags & !(MAY_MOVE | TO_THIS_PLACE | KEEP_OLD) != 0;
+        let must_move = flags & (TO_THIS_PLACE | KEEP_OLD) != 0;
+        let resizes_what_stays = flags & KEEP_OLD != 0 && old_count != new_count;
+        if is_unknown || !(old as u64).is_multiple_of(PAGE) || new_count == 0 {
             return Err(EINVAL);
         }
-        let place = if flags & TO_THIS_PLACE != 0 {
-            let ends_inside = new as u64 + new_count as u64 * PAGE <= PAGES as u64 * PAGE;
-            if !(new as u64).is_multiple_of(PAGE) || !ends_inside || page_of(new) < FIRST_PAGE {
+        if (must_move && flags & MAY_MOVE == 0) || resizes_what_stays {
+            return Err(EINVAL);
+        }
+        if flags & TO_THIS_PLACE != 0 {
+            let end = new as u64 + new_count as u64 * PAGE;
+            if !(new as u64).is_multiple_of(PAGE) || end > PAGES as u64 * PAGE || page_of(new) < FIRST_PAGE {
                 return Err(EINVAL);
             }
-            new
-        } else {
-            let grows_into = page_of(old) + old_count;
-            let stays = old_count > 0
-                && flags & KEEP_OLD == 0
-                && (new_count <= old_count || self.is_free(grows_into, new_count - old_count));
-            if stays {
-                if let Ok(answer) = own!(n::MREMAP, old, old_length, new_length, 0u32) {
-                    self.mark(page_of(old), old_count, false);
-                    self.mark(page_of(old), new_count, true);
-                    return Ok(answer);
-                }
-            }
-            if flags & MAY_MOVE == 0 {
+            if end > END {
                 return Err(ENOMEM);
             }
-            self.find_below(self.ceiling, new_count).ok_or(ENOMEM)? * PAGE as u32
-        };
-        let answer = own!(n::MREMAP, old, old_length, new_length, flags | MAY_MOVE | TO_THIS_PLACE, place)?;
-        if flags & KEEP_OLD == 0 {
-            self.mark(page_of(old), old_count, false);
+            let answer = own!(n::MREMAP, old, old_length, new_length, flags, new)?;
+            return Ok(self.moved(answer, (old, old_count), (new, new_count), flags & KEEP_OLD != 0));
         }
-        self.mark(page_of(place), new_count, true);
-        Ok(answer)
+        // First where it is. The kernel does not grow over anything, but it would past our end.
+        let ends_inside = page_of(old) as u64 + new_count as u64 <= END_PAGE as u64;
+        let may_stay = flags & KEEP_OLD == 0 && (old_count > 0 || flags & MAY_MOVE == 0);
+        if may_stay && (new_count <= old_count || ends_inside) {
+            match own!(n::MREMAP, old, old_length, new_length, 0u32) {
+                Ok(answer) => return Ok(self.moved(answer, (old, old_count), (old, new_count), false)),
+                Err(ENOMEM) if flags & MAY_MOVE != 0 => {}
+                Err(error) => return Err(error),
+            }
+        }
+        if flags & MAY_MOVE == 0 {
+            return Err(ENOMEM);
+        }
+        // The kernel replaces what is at the place that it is given: it gets one that was found free.
+        let place = self.reserve(new_count)?;
+        let flags = flags | MAY_MOVE | TO_THIS_PLACE;
+        match own!(n::MREMAP, old, old_length, new_length, flags, place) {
+            Ok(answer) => Ok(self.moved(answer, (old, old_count), (place, new_count), flags & KEEP_OLD != 0)),
+            Err(error) => {
+                let _ = own!(n::MUNMAP, place, new_count as u64 * PAGE);
+                Err(error)
+            }
+        }
+    }
+
+    /// Takes a free place of so many pages, with a mapping that holds nothing, to be replaced.
+    fn reserve(&self, count: u32) -> Result<u32, Errno> {
+        let mut top = self.ceiling;
+        loop {
+            let page = self.find_below(top, count).ok_or(ENOMEM)?;
+            let (address, length) = (page as u64 * PAGE, count as u64 * PAGE);
+            let flags = PRIVATE_ANONYMOUS | RESERVES_NOTHING | FIXED_BUT_ONLY_IF_FREE;
+            match own!(n::MMAP, address, length, 0u32, flags, -1i32, 0u32) {
+                // Something is there that did not go through here: step past it.
+                Err(EEXIST) => top = page + count - 1,
+                answer => return answer.map(|_| address as u32),
+            }
+        }
+    }
+
+    fn moved(&mut self, answer: i64, old: (u32, u32), new: (u32, u32), keeps_old: bool) -> i64 {
+        if !keeps_old {
+            self.mark(page_of(old.0), old.1, false);
+        }
+        self.mark(page_of(new.0), new.1, true);
+        answer
     }
 
     /// `brk`: answers where the heap ends now, whether that was wished or not.
@@ -250,8 +285,8 @@ impl AddressSpace {
             if !grown {
                 return self.break_now;
             }
-        } else if after < before {
-            let _ = self.unmap(after * PAGE as u32, (before - after) * PAGE as u32);
+        } else if after < before && self.unmap(after * PAGE as u32, (before - after) * PAGE as u32).is_err() {
+            return self.break_now;
         }
         self.break_now = wish;
         wish
@@ -262,32 +297,46 @@ impl AddressSpace {
         const ROUND_DOWN: u32 = 0o20000;
         const REPLACE: u32 = 0o40000;
         let count = pages_in(size);
-        let place = match wish {
-            0 => self.find_below(self.ceiling, count).ok_or(ENOMEM)? * PAGE as u32,
-            _ if flags & ROUND_DOWN != 0 => wish & !(PAGE as u32 - 1),
-            _ => wish,
+        let place = if wish == 0 {
+            if flags & REPLACE != 0 {
+                return Err(EINVAL);
+            }
+            let place = self.reserve(count)?;
+            if let Err(error) = own!(n::SHMAT, id, place, flags | REPLACE) {
+                let _ = own!(n::MUNMAP, place, count as u64 * PAGE);
+                return Err(error);
+            }
+            place
+        } else {
+            let place = if flags & ROUND_DOWN != 0 { wish & !(PAGE as u32 - 1) } else { wish };
+            let fits = page_of(place).checked_add(count).is_some_and(|end| end <= END_PAGE);
+            if !(place as u64).is_multiple_of(PAGE) || page_of(place) < FIRST_PAGE || !fits {
+                return Err(EINVAL);
+            }
+            // The kernel itself refuses a place that is taken, unless it is told to replace it.
+            own!(n::SHMAT, id, place, flags)?;
+            place
         };
-        let is_free = self.is_free(page_of(place), count);
-        if !(place as u64).is_multiple_of(PAGE) || (!is_free && flags & REPLACE == 0) {
-            return Err(EINVAL);
-        }
-        own!(n::SHMAT, id, place, flags)?;
         self.mark(page_of(place), count, true);
-        if let Some(entry) = self.attached.iter_mut().find(|entry| entry.1 == 0) {
-            *entry = (page_of(place), count);
-        }
         Ok(place)
     }
 
     pub fn detach(&mut self, address: u32) -> Answer {
         let answer = own!(n::SHMDT, address)?;
-        let page = page_of(address);
-        if let Some(i) = self.attached.iter().position(|entry| entry.1 != 0 && entry.0 == page) {
-            let (first, count) = core::mem::take(&mut self.attached[i]);
-            self.mark(first, count, false);
+        // The kernel tells no size. What it took away is what is no longer mapped from here on; behind a
+        // page that the program has put something else into, the places stay taken.
+        let mut page = page_of(address);
+        while page < END_PAGE && self.is_used(page) && !is_mapped(page) {
+            self.mark(page, 1, false);
+            page += 1;
         }
         Ok(answer)
     }
+}
+
+fn is_mapped(page: u32) -> bool {
+    let mut in_memory = [0u8; 1];
+    own!(n::MINCORE, page as u64 * PAGE, PAGE, &mut in_memory) != Err(ENOMEM)
 }
 
 #[cfg(test)]
@@ -333,6 +382,25 @@ mod tests {
             space.mark(first, count, false);
             assert!(space.is_free(first, count));
         }
+    }
+
+    /// The kernel would let a 32-bit program map there; the translator keeps it empty (`END_PAGE`).
+    #[test]
+    fn maps_nothing_into_the_last_pages_by_any_way() {
+        const INSIDE: u32 = 0xff10_0000;
+        const ANYWHERE_PRIVATE: u32 = 0x22;
+        let mut space = space();
+        let flags = ANYWHERE_PRIVATE | FIXED;
+        assert_eq!(space.map(INSIDE, 4096, READ_WRITE, flags, -1, 0), Err(ENOMEM));
+        assert_eq!(space.map(END as u32 - 4096, 8192, READ_WRITE, flags, -1, 0), Err(ENOMEM));
+        let here = space.map(0, 4096, READ_WRITE, ANYWHERE_PRIVATE, -1, 0).unwrap() as u32;
+        assert_eq!(space.remap(here, 4096, 4096, 3, INSIDE), Err(ENOMEM));
+        let shared = own!(n::SHMGET, 0u32, 4096u32, 0o600u32).unwrap() as i32;
+        let attached = space.attach(shared, 4096, INSIDE, 0o40000);
+        let _ = own!(n::SHMCTL, shared, 0u32, 0u32);
+        assert_eq!(attached, Err(EINVAL));
+        space.mark(END_PAGE, 16, false);
+        assert!(space.is_used(END_PAGE), "never given back");
     }
 
     #[test]

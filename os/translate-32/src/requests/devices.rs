@@ -391,6 +391,11 @@ fn events_of(file: u32) -> Option<EventFile> {
         .then_some(EventFile::Device)
 }
 
+/// Whether `read` and `write` translate what goes through this file.
+pub fn holds_events(file: u32) -> bool {
+    events_of(file).is_some()
+}
+
 /// How many events go to or come from the kernel at once.
 const AT_ONCE: usize = 128;
 
