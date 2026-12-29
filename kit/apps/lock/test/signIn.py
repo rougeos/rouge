@@ -136,7 +136,8 @@ class Leaving:
                 self.calls += [json.loads(one)["method"].rsplit(".", 1)[1] for one in whole]
 
     def say(self, **answer):
-        self.conn.sendall(json.dumps(answer).encode() + b"\0")
+        if self.conn:  # (Nobody asked: the check says so.)
+            self.conn.sendall(json.dumps(answer).encode() + b"\0")
 
 
 def child_that_draws(parent):
