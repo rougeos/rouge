@@ -146,14 +146,21 @@ fn start(person: &Person, record: &Record) -> Res<()> {
         person.open_folder(folder)?;
     }
     network()?;
+    // One that already runs keeps running, whatever this command finds.
+    let ran = state(&record.id)? == "running";
     let why = person.why_of(&record.id);
     // What an earlier start left.
-    let _ = std::fs::remove_file(&why);
+    if !ran {
+        let _ = std::fs::remove_file(&why);
+    }
     let (socket, service) = (unit(&record.id, "socket"), unit(&record.id, "service"));
     // What failed before may work now.
     let _ = systemctl(&["reset-failed", &socket, &service]);
     systemctl(&["start", &socket, &service])?;
     if !answers(person, &record.id)? {
+        if ran {
+            return Err("the engine runs and does not answer (rouge-env stop ends it)".into());
+        }
         let said = std::fs::read_to_string(&why).unwrap_or_default();
         stop(&record.id)?;
         let said = if said.is_empty() {
@@ -270,6 +277,9 @@ fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
     for folder in &folders {
         person.open_folder(folder)?;
     }
+    // Named twice, it would be mounted twice, which Podman refuses.
+    let mut seen = std::collections::HashSet::new();
+    folders.retain(|f| seen.insert(f.clone()));
     let record = Record {
         id: new_id()?,
         name,
@@ -328,6 +338,7 @@ fn list(person: &Person) -> Res<()> {
 /// The store has files of the person's subordinate IDs, so it is deleted
 /// inside their user namespace.
 fn remove(person: &Person, id: &str) -> Res<()> {
+    let _lock = person.lock(id)?;
     person.load(id)?;
     stop(id)?;
     let _ = std::fs::remove_file(person.why_of(id));
@@ -342,25 +353,22 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     }
     let folder = person.folder_of(id);
     std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    match std::fs::remove_dir_all(person.run_of(id)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("{}: {e}", person.run_of(id).display()))
-        }
-        _ => Ok(()),
-    }
+    Ok(())
 }
 
-/// Deletes the store. No symbolic link in it is followed.
+/// Deletes the store and the runtime folder. No symbolic link in it is followed.
 fn wipe(id: &str) -> Res<()> {
     check_id(id)?;
     let person = Person::of(0)?;
-    let store = person.folder_of(id).join("store");
-    match std::fs::remove_dir_all(&store) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("{}: {e}", store.display()))
+    for folder in [person.folder_of(id).join("store"), person.run_of(id)] {
+        match std::fs::remove_dir_all(&folder) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {e}", folder.display()));
+            }
+            _ => {}
         }
-        _ => Ok(()),
     }
+    Ok(())
 }
 
 fn command() -> Res<i32> {
@@ -388,12 +396,12 @@ fn command() -> Res<i32> {
         "remove" => remove(&Person::of(uid())?, &id)?,
         "socket" => {
             let person = Person::of(uid())?;
+            let _lock = person.lock(&id)?;
             start(&person, &person.load(&id)?)?;
             say(&format!("unix://{}", person.socket_of(&id).display()));
         }
         "run" => {
             let person = Person::of(uid())?;
-            let record = person.load(&id)?;
             let mut words: Vec<String> = words.collect();
             if words.first().is_some_and(|w| w == "--") {
                 words.remove(0);
@@ -401,8 +409,12 @@ fn command() -> Res<i32> {
             if words.is_empty() {
                 return Err("run needs a command".into());
             }
+            let lock = person.lock(&id)?;
+            let record = person.load(&id)?;
             start(&person, &record)?;
             main_container(&person, &record)?;
+            // Not held while the command runs.
+            drop(lock);
             let mut exec = client(&person, &id);
             exec.args(["exec", "-i"]);
             if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {

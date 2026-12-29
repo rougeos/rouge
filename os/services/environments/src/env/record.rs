@@ -90,6 +90,22 @@ impl Person {
         Ok(record)
     }
 
+    /// Held while an environment is started or removed, so that the two do not
+    /// cross: one command waits for the other. Let go when dropped, or at exec.
+    pub fn lock(&self, id: &str) -> Res<File> {
+        check_id(id)?;
+        let path = self.folder_of(id);
+        let folder = File::open(&path).map_err(|e| match e.kind() {
+            ErrorKind::NotFound => format!("there is no environment {id}"),
+            _ => format!("{}: {e}", path.display()),
+        })?;
+        // SAFETY: a descriptor that is open.
+        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX) } < 0 {
+            return Err(format!("{}: {}", path.display(), Error::last_os_error()));
+        }
+        Ok(folder)
+    }
+
     /// Makes the folders of a new environment and writes its record.
     pub fn save(&self, record: &Record) -> Res<()> {
         let folder = self.folder_of(&record.id);
