@@ -6,6 +6,9 @@ Description=The network of this person's apps and containers
 ConditionUser=!@system
 Requires=rouge-person-net.socket
 After=rouge-person-net.socket
+# Looks whether an app of this person may be reached from home, and waits for
+# a change of that.
+Wants=rouge-person-reached.path rouge-person-reached.service
 StartLimitIntervalSec=0
 
 [Service]

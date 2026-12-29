@@ -3266,7 +3266,9 @@ def t_home_devices():
             "question and reaches no app. A question that is open when the network goes gets no answer, and the next "
             "one does. A question from an address that the app's network got later is asked too. Of 60 questions at once "
             "40 leave, and the journal says how many were dropped and nothing of who asked. The helper started anew, "
-            "or ended by itself, starts another relay, which finds the device; a relay that ends is back by itself")
+            "or ended by itself, starts another relay, which finds the device; a relay that ends is back by itself. "
+            "A server in an app is reached from the device only after the person's yes for that app, sees the device's "
+            "address, and no other app or person is reached by it; turned off, the open connection ends (T2334)")
     here = os.path.dirname(os.path.abspath(__file__))
     wire = [x for end in "ab" for x in ("-netdev", f"hubport,id=g41{end},hubid=41",
                                         "-device", f"virtio-net-pci,netdev=g41{end},mac=52:54:00:41:00:0{end}")]
@@ -3280,7 +3282,7 @@ def t_home_devices():
                             ("flatpak-repo.sh",) * 2, ("flatpak-guest.py", "fg.py")):  # as in G35
             push_file(v, os.path.join(here, name), f"/run/g35/{there}")
         v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
-        person_net_parts(v, ("setup", "home"), checks, ev)
+        person_net_parts(v, ("setup", "home", "reached"), checks, ev)
         v.poweroff()
     except (vmtest.Timeout, RuntimeError, IndexError) as e:
         ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")

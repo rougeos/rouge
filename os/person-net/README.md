@@ -12,6 +12,7 @@ outside it can be reached.
 | `enter` | Flatpak's launcher (`/usr/share/flatpak/network-launcher`, patch 0017): puts a sandbox into the network before it is built. |
 | `relay` (`rouge-apps-relay@UID.service`, the system's, as the person) | Asks the home network for an app which devices are there, and brings the answers in (task T2333). |
 | `podman` | Runs Podman's service inside (`podman.service.d`). |
+| `reached` (`rouge-person-reached.service` and `.path`, the person's) | Lets another device at home reach a server inside an app that the person has said yes for (task T2334). |
 
 ## The namespaces
 
@@ -129,6 +130,39 @@ What it does not do:
   computer has no IPv6. A program therefore takes IPv4 where a name has both,
   and IPv6 where it has only that.
 - The names inside and outside are the same.
+
+## Reached from home
+
+Another device reaches a server inside an app only after the person has said yes
+for that app (D454): the word `reached` in
+[rouge-answers](../services/answers/README.md), no by default.
+
+- **Which apps.** Only TCP, from port 1024 up, and only a port where every
+  listener that such a connection may come to is an app's with a yes, IPv4 and
+  IPv6 each judged on its own. An app is its scope; the kernel says which a
+  socket belongs to. Who listens is asked again before a connection is made, and
+  who took it is judged before a byte of it is passed.
+- **From where.** A cable or Wi-Fi, as for the relay, from an address of that
+  network, to the computer's own address there. Not a VPN, not this computer,
+  not beyond a router, not an address that the person's network has.
+- **What the app sees.** The other device's own address. The connection inside is
+  made from it, with a mark that the app's end takes over; one routing rule sends
+  what carries the mark back. The rule and the three settings that go with it
+  are the same whatever apps do, and stay as long as the network.
+- **Turning it off** ends what is open and what is being made, with a reset. So
+  does the loss of the home network or of the address that a device came to.
+- **Limits.** 8 ports an app and 32 in all, the lowest first. 128 connections for
+  all apps of the person, 32 for one device (an IPv6 /64 is one). A device that
+  says nothing for two minutes is given up. An app that is slow to take a
+  connection holds up no other; after 3 seconds the device's is closed.
+- **Nothing runs** while no app has a yes. With one, the service sleeps until
+  such an app runs, and then looks once a second.
+- **Not reached:** a device that uses an `fe80::` address; a second person's app
+  on a port that another person's already has; a server that waits for data
+  before it takes a connection (`TCP_DEFER_ACCEPT`).
+- **A port is the computer's too.** While it is offered, a program of the
+  computer's gets it on the loopback and on other addresses, but cannot take it
+  on all addresses at once.
 
 ## Containers
 
