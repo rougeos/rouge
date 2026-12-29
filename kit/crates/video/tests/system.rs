@@ -122,7 +122,9 @@ mod linux {
                     std::thread::spawn(move || child.wait());
                     continue;
                 }
-                if stand.to_close.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() {
+                // Only this thread takes from the count.
+                if stand.to_close.load(Ordering::SeqCst) > 0 {
+                    stand.to_close.fetch_sub(1, Ordering::SeqCst);
                     stand.closed.fetch_add(1, Ordering::SeqCst);
                     continue;
                 }
