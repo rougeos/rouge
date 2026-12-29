@@ -9,6 +9,23 @@ kernel, and makes the same request in its 64-bit form.
 **State:** first version, x86_64 only, in the test image only, and off there until somebody starts
 it for a trial (T2408). Nothing of what a sandbox allows is changed for it.
 
+## The switch
+
+```sh
+systemctl start rouge-translate-32   # as root, in the test image
+systemctl stop rouge-translate-32
+```
+
+Started, the kernel is told that 32-bit programs go through the translator, for the whole computer:
+every app, containers, and programs outside sandboxes. Stopped, it is told so no longer: a sandbox
+ends a 32-bit program at its first request again, and outside a sandbox the kernel serves it itself,
+as it does today. Nothing starts the unit, and it cannot be enabled, so a restart leaves it off. It
+refuses to start on an image that is not a test image. `os/tools/translate-32-off` checks every built
+image for anything that would turn it on, and integrity test G40 sees the switch at work.
+
+The element is `os/elements/rouge/translate-32.bst`, which `os/files/product-absent` keeps out of
+every product image.
+
 ## What it is not
 
 - **Not a wall.** It runs with the rights of the program that it runs, and has none of its own. What
@@ -59,6 +76,7 @@ it for a trial (T2408). Nothing of what a sandbox allows is changed for it.
 | `src/journal.rs` | The lines for what is refused |
 | `src/vdso.rs` | The page through which C libraries make requests and read the clock |
 | `src/border/` | Memory of the program, the kernel, threads, and all assembly and unsafe code |
+| `units/`, `switch` | The one switch: the unit and what it runs |
 
 ## Tests
 

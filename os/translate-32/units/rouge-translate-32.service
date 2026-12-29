@@ -1,0 +1,23 @@
+# The one switch of the translator for 32-bit programs (os/translate-32/README.md, T2408): started, the
+# kernel is told that 32-bit programs go through the translator, for the whole computer; stopped, it is
+# told so no longer. Nothing starts this unit: it has no [Install] section, no preset and no link, so a
+# restart of the computer leaves it off (os/tools/translate-32-off, integrity test G40).
+[Unit]
+Description=Run 32-bit programs through the translator (a trial, in the test image only)
+# Where the kernel is told. Mounting it loads its module.
+Requires=proc-sys-fs-binfmt_misc.mount
+After=proc-sys-fs-binfmt_misc.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rouge-translate-32/switch on
+ExecStop=/usr/libexec/rouge-translate-32/switch off
+# No setting that gives this unit a view of the files of its own (ProtectSystem=, PrivateTmp=, ...): the
+# kernel opens the translator as it is told of it, and every 32-bit program then runs that open file.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallFilter=~@aio
