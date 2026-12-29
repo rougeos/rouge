@@ -252,7 +252,10 @@ A check that judges a motion frame by frame needs enough frames of it: eight mov
 had 4 to 7, and the checks of the column's coming and going on black (`onblack.*`) were never
 judged. They record such a motion with the window's animation clock at 0.3 of real time (inspect
 `motion_scale`, in the checks' build only; `docs/backend.md`), which stretches every motion and the
-wait before one by the same factor, and judge it against the spring stretched so (T2600). A new
+wait before one by the same factor, and judge it against the spring stretched so (T2600; the
+column's going at 0.2, so that a fade cut to half still has its eight). What one motion does beside
+another is read within each frame, not from the frames' times: the content's 40 ms behind the edge
+is how long each has been on its spring by the same frame, and reads 40.0 on any runner. A new
 check of a motion that a runner cannot draw does the same; a longer wait or a wider slack is no
 way.
 
