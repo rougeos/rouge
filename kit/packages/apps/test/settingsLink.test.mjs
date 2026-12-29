@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { openSettings, readSettingsLink } from "../src/index.ts";
-import { PAGES, settingsLink } from "../src/settingsLink.ts";
+import { BUILT_SETTINGS_PAGES, PAGES, settingsLink } from "../src/settingsLink.ts";
 
 const page = "apps.defaults";
 
@@ -13,7 +13,7 @@ test("a link reads back as what it was written from", () => {
   assert.equal(settingsLink({ page }), "rouge-settings:apps.defaults");
   assert.equal(settingsLink({ page, kind: "application/pdf" }), "rouge-settings:apps.defaults?kind=application/pdf");
   assert.deepEqual(readSettingsLink(settingsLink({ page })), { page });
-  for (const other of ["battery", "sound"]) {
+  for (const other of ["battery", "sound", "wifi", "bluetooth", "keyboard"]) {
     assert.equal(settingsLink({ page: other }), `rouge-settings:${other}`);
     assert.deepEqual(readSettingsLink(`rouge-settings:${other}`), { page: other });
   }
@@ -23,6 +23,10 @@ test("a link reads back as what it was written from", () => {
     assert.match(link, /^[!-~]+$/);
     assert.deepEqual(readSettingsLink(link), { page, kind }, link);
   }
+});
+
+test("the pages Settings has now are pages that an app may open", () => {
+  assert.deepEqual(BUILT_SETTINGS_PAGES.filter((built) => !PAGES.includes(built)), []);
 });
 
 test("a page or a kind that is none is a mistake in the code", () => {
