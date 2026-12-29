@@ -313,9 +313,8 @@ def old_holds(bus):
 
 
 def one_command():
-    """A person's service manager makes a private network, or private IPC, for a unit's first command
-    alone: a second one cannot join it, and the unit then runs without it (os/docs/service.md, "The
-    per-user unit"). So a unit of the desktop's or the framework's that has one of them has one command."""
+    """A unit of the desktop's or the framework's with a private network or private IPC has one command
+    (os/docs/service.md, "The per-user unit")."""
     root, seen, wrong = Path(__file__).resolve().parents[3], [], {}
     for top in ("desktop", "kit"):
         for folder, folders, files in os.walk(root / top):

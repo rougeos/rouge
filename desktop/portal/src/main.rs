@@ -184,10 +184,9 @@ async fn serve(
     .await
 }
 
-/// What an earlier run said in `holds.json` is not true of this one, which holds nothing yet. It goes
-/// before the name is asked for, so before a call is answered; not while another copy has the name, whose
-/// list it then is. A list that cannot be removed ends the start: the desktop reads it for the drives
-/// that this program uses, and a program that does not run uses none. (Removing a link removes the link.)
+/// Clears `holds.json` as the program starts, before the name is asked for and so before a call is
+/// answered; while another copy has the name, the list is that one's. The start ends if the list cannot be
+/// removed. (Removing a link removes the link.)
 async fn forget_holds(connection: &zbus::Connection) -> Result<(), Failure> {
     let Some(file) = own("holds.json") else { return Ok(()) };
     let answer = connection.call_method(Some(bus::BUS), "/org/freedesktop/DBus", Some(bus::BUS), "NameHasOwner", &NAME).await?;
