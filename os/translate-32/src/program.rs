@@ -253,6 +253,11 @@ fn load(file: u32, head: &Head, plan: &Plan, wish: u32) -> Loaded {
             give_up("the program's file cannot be brought into memory");
         }
     }
+    // The room was taken as one piece. What no part fills is given back: the kernel leaves it free, and
+    // Wine's loader, whose parts lie far apart, puts things there.
+    for (first, end) in plan.gaps() {
+        let _ = space.unmap(first.wrapping_add(moved), end - first);
+    }
     let list_address = if plan.list_address == 0 { 0 } else { plan.list_address.wrapping_add(moved) };
     Loaded { moved, entry: head.entry.wrapping_add(moved), end: plan.end.wrapping_add(moved), list_address }
 }
