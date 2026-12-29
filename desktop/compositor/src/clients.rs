@@ -57,7 +57,7 @@ use smithay::reexports::{
     wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_v1,
     wayland_server::{
         Client, ListeningSocket, Resource,
-        backend::{ClientId, ObjectId},
+        backend::{ClientId, DisconnectReason, ObjectId},
         protocol::{wl_buffer::WlBuffer, wl_seat},
     },
 };
@@ -496,6 +496,13 @@ impl Comp {
         }
         // (The library names none that it has disconnected, though what that one had goes a little later.)
         self.peers.all().into_iter().filter_map(|p| of.remove(&p.number).map(|ids| (p, ids))).collect()
+    }
+
+    /// Ends a connection whose program is not waited for: cleared away, with its windows, at the end
+    /// of this turn.
+    pub fn cut_off(&mut self, client: ClientId) {
+        self.dh.backend_handle().kill_client(client, DisconnectReason::ConnectionClosed);
+        self.peers.left.store(true, Ordering::Relaxed);
     }
 
     /// Whether programs went: looked at after each turn of theirs.

@@ -40,6 +40,7 @@ mod disk;
 mod dock;
 mod display_props;
 mod drag;
+mod dumping;
 mod early;
 mod edge;
 mod edge_swipe;
