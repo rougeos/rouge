@@ -1,11 +1,11 @@
 ---
 id: T2367
 title: Apps: only the desktop reaches an app's menu
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T08:26Z
+updated: 2026-12-29T12:50Z
 parent: T741
 ---
 
@@ -24,7 +24,7 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
 - [x] The five questions of Kit's author are answered from the source of the versions we ship, each with the file it was read in
 - [x] Seen on an image: an app in a sandbox tries another app's menu by its own name and by its connection's number, and is refused; the desktop's own way works
 - [x] Seen on an image: only the desktop can own the name under which menus are registered
-- [ ] What a permission to talk with another app gives over its menu is written down, and what our list of permissions does about it
+- [x] What a permission to talk with another app gives over its menu is written down, and what our list of permissions does about it
 
 ## Log
 
@@ -55,3 +55,8 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
 - 2026-12-29T08:26Z The page is written (os/docs/flatpak-ceiling.md, 'Talking with another app, and its menu'), committed on base/menu-page, not pushed. Waiting for the OS coordinator to read it.
 - 2026-12-29T08:26Z The page is written and read: 'Talking with another app, and its menu' in os/docs/flatpak-ceiling.md. It lands with the twenty-fifth image; then this task is done.
   - What it says of other makers' apps is as accepted before: an app that is given the right to talk with one of them also reaches its menu.
+- 2026-12-29T10:07Z In the twenty-fifth image; its page is on that branch. Closes when the image is on main and its rows are read.
+- 2026-12-29T11:47Z Done in image 25, whose repaired full run is going now (52512914129). It closes when that image is on main.
+- 2026-12-29T12:50Z checked: What a permission to talk with another app gives over its menu is written down, and what our list of permissions does about it
+- 2026-12-29T12:50Z Image 25 is on main, with the page. Its full run was green.
+- 2026-12-29T12:50Z done

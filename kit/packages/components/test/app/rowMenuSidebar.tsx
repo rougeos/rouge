@@ -97,6 +97,7 @@ const App: FC = () => {
   const [commits, setCommits] = useState(0);
   const [isVariant, setVariant] = useState(false);
   const [isFew, setFew] = useState(false);
+  const [isEmpty, setEmpty] = useState(false);
 
   const sections: SidebarSection[] = [{
     id: "favorites",
@@ -132,7 +133,7 @@ const App: FC = () => {
     <Page>
       <Pane>
         <ContextMenu label="Favorite" entries={entriesFor} shouldFill testID="area" onAction={(value, keys) => setDone(`${value}:${keys.join("+")}`)}>
-          <Sidebar key={isVariant ? "variant" : "plain"} testID="sb" label="Places" sections={sections} defaultExpanded={["docs"]}
+          <Sidebar key={isVariant ? "variant" : "plain"} testID="sb" label="Places" sections={isEmpty ? [] : sections} defaultExpanded={["docs"]}
             chevron={isVariant ? "icon" : "end"} look={isVariant ? "accent" : "fill"} topInset={isVariant ? 24 : 0} actions={ACTIONS} actionsShown="always"
             selected={selected} onSelect={id => { setSelected(id); setTold(was => `${was}${id},`); }}
             onAction={(row, action) => setDone(`${action}:${row}`)} />
@@ -159,6 +160,7 @@ const App: FC = () => {
       </Line>
       <Line>
         <Button testID="do-away" onPress={() => setVault("away")}>Away</Button>
+        <Button testID="do-empty" onPress={() => setEmpty(true)}>Empty</Button>
         <Button testID="soon-here" onPress={soon(() => setVault("here"))}>Here</Button>
         <Button testID="soon-gone" onPress={soon(() => setVault("gone"))}>Gone</Button>
       </Line>

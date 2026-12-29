@@ -1,4 +1,3 @@
-From: kit (T258)
 Subject: [PATCH] rune: Runtime::paint_on_cpu, a view tree painted off screen on the CPU
 
 The CPU painter (render::cpu_boot) and a windowless Runtime (App::headless_runtime) are both

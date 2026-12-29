@@ -1,11 +1,11 @@
 ---
 id: T2513
 title: The twenty-fourth joint branch: what goes in, and its whole check
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T08:51Z
+updated: 2026-12-29T10:50Z
 ---
 
 ## Goal
@@ -35,7 +35,7 @@ A piece whose own run is red comes out again.
 - [x] The accepted pieces are merged, one merge each, and every local check is green
 - [x] The desktop's pin is moved, with what the base has to do for it
 - [x] Every piece that needs an image run of its own has a green one, or is out again
-- [ ] A full run on the branch's head is green, and the branch is on main
+- [x] A full run on the branch's head is green, and the branch is on main
 
 ## Log
 
@@ -72,3 +72,6 @@ A piece whose own run is red comes out again.
 - 2026-12-29T08:51Z checked: The accepted pieces are merged, one merge each, and every local check is green
 - 2026-12-29T08:51Z checked: The desktop's pin is moved, with what the base has to do for it
 - 2026-12-29T08:51Z checked: Every piece that needs an image run of its own has a green one, or is out again
+- 2026-12-29T10:43Z Image 24 is published: main's full run is green (52484587034, 78 jobs). It runs on the test PC: 18.1 s to start, no failed service. The reports of the image's checks differ from image 23's only where they should.
+- 2026-12-29T10:44Z done
+- 2026-12-29T10:50Z checked: A full run on the branch's head is green, and the branch is on main

@@ -5,7 +5,7 @@ import { readPixels } from "@rouge-kit/pictures";
 import { controller, type DecodedImage } from "@rouge-kit/react";
 import { appFolders, catalogueOf, readCatalogueArt, type CatalogueOf } from "@rouge-kit/system";
 import { isCachedIconName, type Listing, type prepareListings } from "./listings.ts";
-import { CatalogChanged, checkCatalog, withCatalogFile } from "./readCatalog.ts";
+import { CatalogChanged, CatalogInterrupted, catalogRetry, checkCatalog, withCatalogFile } from "./readCatalog.ts";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 
 /** A missing file returns undefined. Each image transfers one release to the controller. */
@@ -82,6 +82,8 @@ interface Job {
   readonly read: ReadIcon;
   readonly request: AbortController;
   started: boolean;
+  variant: number;
+  retry?: ReturnType<typeof catalogRetry>;
   image?: DecodedImage;
 }
 
@@ -148,7 +150,7 @@ export const useStoreIcons = controller(function useStoreIcons(
       const old = work.jobs.get(key);
       next.set(key, old && matches(old, key, listing) ? old : {
         listing, read, offer: key === "page" ? store.page?.offered : undefined,
-        request: new AbortController(), started: false,
+        request: new AbortController(), started: false, variant: 0,
       });
     }
     let removed = false;
@@ -181,12 +183,19 @@ export const useStoreIcons = controller(function useStoreIcons(
       const { listing } = job;
       const { signal } = job.request;
       const variants = isPage ? listing.artwork.toReversed() : listing.artwork;
-      for (const variant of variants) {
+      for (; job.variant < variants.length; job.variant++) {
         if (signal.aborted) return;
         let image: DecodedImage | undefined;
         try {
-          image = await job.read(listing, variant, isPage ? 128 : 64, signal);
+          image = await job.read(listing, variants[job.variant], isPage ? 128 : 64, signal);
         } catch (error) {
+          if (error instanceof CatalogInterrupted && !signal.aborted) {
+            job.retry ??= catalogRetry(signal);
+            job.retry(() => {
+              job.started = false;
+              fill();
+            });
+          }
           if (error instanceof CatalogChanged && !signal.aborted && work.store.isCurrent()) {
             // One local recheck per disputed edition, however many rows
             // lost their icons. Don't loop if List still names it.

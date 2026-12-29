@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""AGENTS.md stays short enough for every harness to read whole (T2585): one
+outside harness reads no more than its first 32 KB, and what is cut off is a
+rule it never sees.
+
+    os/tools/agents-size [FILE]     fails when the file is above 32,000 bytes
+    os/tools/agents-size self-test
+"""
+import os
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+LIMIT = 32000
+
+
+def check(path):
+    size = os.path.getsize(path)
+    if size <= LIMIT:
+        print(f"{os.path.basename(path)}: {size} of {LIMIT} bytes")
+        return 0
+    print(f"{os.path.basename(path)} is {size} bytes, {size - LIMIT} above the {LIMIT} that every harness reads.\n"
+          "Do not drop or change a rule. Keep the rule in a few lines, and move its history,\n"
+          "measurements, cases and the owner's words (never shortened or reworded) to a page\n"
+          "under agents/, linked from the rule.", file=sys.stderr)
+    return 1
+
+
+def self_test():
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "AGENTS.md")
+        for size, expected in ((LIMIT, 0), (LIMIT + 1, 1)):
+            with open(path, "wb") as f:
+                f.write(b"a" * size)
+            if check(path) != expected:
+                print(f"self-test failed at {size} bytes", file=sys.stderr)
+                return 1
+    return 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["self-test"]:
+        sys.exit(self_test())
+    sys.exit(check(sys.argv[1] if sys.argv[1:] else os.path.join(ROOT, "AGENTS.md")))

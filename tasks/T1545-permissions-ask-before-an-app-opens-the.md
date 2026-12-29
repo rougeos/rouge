@@ -5,7 +5,7 @@ status: in-progress
 owner: t1545-camera
 area: os
 created: 2026-12-25
-updated: 2026-12-27T04:39Z
+updated: 2026-12-29T11:06Z
 blocked: The system's own question about the camera (fourth step of T1733). The rule is decided (D439) and the design is written.
 parent: T277
 ---
@@ -76,3 +76,7 @@ Lean: 1
 - 2026-12-27T02:59Z The owner's choice is recorded as D439: such an app is held until the person answers, and closed when the yes is taken back.
   - It waits for the system's own camera question, the fourth step of T1733, and for the settings that switch the modern way on in the apps that have it.
 - 2026-12-27T04:39Z blocked: The system's own question about the camera (fourth step of T1733). The rule is decided (D439) and the design is written.
+- 2026-12-29T10:33Z started
+- 2026-12-29T10:57Z The base's first part is written and tested on a work branch, in no image: an app that opens the camera waits for an answer, gets an error on a no or with no answer, gets the camera alone on a yes, and is closed when the yes is taken back. The answer and the camera are stand-ins in the test.
+- 2026-12-29T10:57Z Still missing: the question in the service that asks, the word camera among the answers, our change to Flatpak, the desktop's words and sign, and a test on an image with a real video device.
+- 2026-12-29T11:06Z The base's first part is written and tried on Linux: an app that opens the camera waits until the person has answered. Not in an image yet; both outside readers see it first.

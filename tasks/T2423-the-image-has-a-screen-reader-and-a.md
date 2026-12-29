@@ -5,9 +5,7 @@ status: in-progress
 owner: t2423-reader
 area: os
 created: 2026-12-28
-updated: 2026-12-28T17:33Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-29T12:47Z
 parent: T1733
 ---
 
@@ -58,6 +56,10 @@ A screen reader is a program that reads the screen aloud: which button is select
 
 Lean: 1
 
+## Answer
+
+- 2026-12-29T11:34Z option 1: In the first release, with both keys; Owner (2026-12-29, relayed via lead-coordinator): "let's make a built-in screenreader part of the launch goal. This way that screensreader will have priviledged access. We can re-use an existing thing and build a custom UI on top maybe." (Shortcut defaulted to option 1 — show Command+F5, also accept Command+Option+S — by lead-coordinator unless owner prefers Command+F5 only.)
+
 ## Done when
 
 - [ ] The image has a screen reader and a voice that works with no network, both built as elements, and their size is told
@@ -73,3 +75,14 @@ Lean: 1
 - 2026-12-28T15:51Z The page is read. The proposal: Orca with speech-dispatcher and eSpeak NG as the first voice, about 80 MB; the sign-in, setup and locked screens speak for themselves. Whether it is in the first release, and which key turns it on, is asked.
 - 2026-12-28T15:53Z Decided by the lead coordinator, if the owner wants a reader in the first release: sound at the sign-in and setup screens only while the reader is on, and only for the voice; those screens and the locked one speak for themselves; the reader is stopped while the screen is locked. The question on the first release and on the key goes to the owner in the morning.
 - 2026-12-28T17:33Z asked: **To decide:** does the first release come with a screen reader? And if it does, which key turns it on? A screen reader is a program that reads the screen aloud: which button is selected, what a menu offers, the text in a window. A blind person uses the whole computer with it, by the keyboard. macOS, Windows and other Linux desktops have one, and a key turns it on at the very first screen. Rouge has none, and no voice. So today a blind person cannot set up the computer or sign in. **What you said before:** our apps must be accessible, so each button and text can be read out by such a program (10 and 14 December). Whether we also ship the program was left open. **First: In the first release, or later?** - **In the first release:** a blind person can set up the computer, sign in and use our apps. We ship Orca, the reader of most Linux desktops, and with it a voice, eSpeak NG, that speaks about 100 languages. The voice is clear but sounds like a robot, and how good it is differs from language to language. A more natural one can follow. The work is mainly in going through every app of ours and every part of the desktop with it, and repairing them where something is read wrongly. - **Later:** the time goes into what everybody sees. But we would have to say openly that a blind person cannot use the first release. And repairing apps when they are finished takes longer than getting it right while they are being written. **I recommend: in the first release.** **What it costs:** about 80 MB more on the installed system (of about 3,300), and working time of all three teams. I have no honest number for that time yet. If you say yes, Files and the desktop's menus are gone through first. Then you get the number, and what it does to the date, and can still say "later". **What you would accept with it:** - You said on 14 December that on our system we build such pieces ourselves. This would be an exception: we take Orca as it is, because the one newer reader we found says of itself that it is not ready for daily use. - Web pages and other makers' apps are read as well as on other Linux desktops, not better. - The licence of eSpeak NG (GPL 3) does not stop us from shipping it. It has one rule for whoever sells a device that lets nobody change its software. We look at that before anybody sells a computer with Rouge on it. **Second: If yes: which key?** - **Command+F5**, as on a Mac. People who come from Linux do not know it. - **Command+Option+S**, as on GNOME, a widespread Linux desktop. People who come from a Mac do not know it. - **Both:** we show Command+F5, and the other works too. Then no app can use either of them for something else. (On a PC keyboard, Command is the Windows key and Option is Alt.) **I recommend: both.** (1: In the first release, with both keys; 2: In the first release, with Command+F5 only; 3: In the first release, with Command+Option+S only; 4: Later: the first release has no screen reader)
+- 2026-12-29T11:34Z answered: option 1 (In the first release, with both keys); Owner (2026-12-29, relayed via lead-coordinator): "let's make a built-in screenreader part of the launch goal. This way that screensreader will have priviledged access. We can re-use an existing thing and build a custom UI on top maybe." (Shortcut defaulted to option 1 — show Command+F5, also accept Command+Option+S — by lead-coordinator unless owner prefers Command+F5 only.)
+- 2026-12-29T11:38Z The owner decided: a built-in screen reader is part of the first release (D478).
+  - The base's first two pieces start now: the voice, and the reader itself with its service. Both are built and measured first, and go into a test image together.
+  - The desktop's part is T2603 (the keys, and the screens that speak for themselves) and T2604 (its page in Settings). Its audit is T2602, the one of the apps T1105.
+- 2026-12-29T11:38Z started
+- 2026-12-29T11:43Z The reader's half: the newer accessibility library is needed (the client for the compositor's keyboard interface is in it). Elements and a user unit are written; building.
+- 2026-12-29T11:44Z Voice: elements written for eSpeak NG 1.52.0, dotconf 1.4.1 and speech-dispatcher 0.12.1 (newest stable); building for aarch64.
+- 2026-12-29T11:50Z os/peer has a check that a pidfd is one user service in session.slice, for the desktop to know the screen reader; tested, committed locally, not pushed.
+- 2026-12-29T12:11Z Kit's first audit of the desktop by ear is there (T2602): 15 faults, two of them large, all handed out.
+  - One of them, a list's row count that is told wrong, looks like the screen reader's own. It is checked here, and repaired with a small patch if it is.
+- 2026-12-29T12:47Z Voice: the three elements build for aarch64. Trying them in a container with no network next.
