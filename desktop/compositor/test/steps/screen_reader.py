@@ -8,7 +8,8 @@ alone); every other process is asked of the kernel, as in the image, and is in n
 Each of these is a fault that was put back and seen here: any process taken for one in the unit; unit files not
 looked at; any process of the unit taken for its main one; a main process that changes not heeded; a
 caller that goes not forgotten; keys told under the lock; a release told whose press was not; the
-reader's modifier shown to the seat; no second press; the interface served at the sign-in screen."""
+reader's modifier shown to the seat; no second press; the interface served at the sign-in screen; calls not
+done in their order; no bound on the calls that wait; a change during a check not heeded."""
 
 import os
 import re
@@ -24,6 +25,7 @@ READER, OTHER, NOFD, INSIDE, MANAGER_NAME = ":1.50", ":1.60", ":1.70", ":1.80", 
 UNIT_FILE = "/usr/lib/systemd/user/rouge-screen-reader.service"
 A, Q, G, H, J, CTRL, SHIFT, CAPS, META = 30, 16, 34, 35, 36, 29, 42, 58, 125
 CAPS_SYM = 0xffe5
+UNIT_PATH = "/org/freedesktop/systemd1/unit/rouge_2dscreen_2dreader_2eservice"
 
 
 def pad(b, n):
@@ -53,6 +55,9 @@ def bus_with(hc):
         def __init__(self, path):
             self.pids, self.replies, self.signals_seen, self.requested = {}, {}, [], []
             self.fragment, self.drop_ins, self.main, self.ours = UNIT_FILE, [], 0, None
+            # While `holding`, what a caller's check asks first is answered at `release`; `then_main`: the manager
+            # says that the main process is another just before it answers with the one it was.
+            self.holding, self.held, self.then_main = False, [], None
             super().__init__(path)
 
         def serve(self, conn):
@@ -86,21 +91,20 @@ def bus_with(hc):
                         self.ours = conn
                     reply("u", struct.pack("<I", 1))
                 elif member == "GetConnectionCredentials" and first in self.pids:
-                    fd = None if first == NOFD else os.pidfd_open(self.pids[first])
-                    entry = string(bytes(8), "ProcessFD" if fd is not None else "UnixUserID")
-                    entry = pad(entry + (b"\x01h\0" if fd is not None else b"\x01u\0"), 4) + struct.pack("<I", 0 if fd is not None else os.getuid())
-                    value = struct.pack("<I", len(entry) - 8) + entry[4:]
-                    reply("a{sv}", value, fds=[fd] if fd is not None else ())
-                    if fd is not None:
-                        os.close(fd)
+                    if self.holding:
+                        self.held.append(lambda reply=reply, first=first: self.credentials(reply, first))
+                    else:
+                        self.credentials(reply, first)
                 elif member == "GetNameOwner":
                     reply("s", string(b"", MANAGER_NAME))
                 elif member == "Get" and b"MainPID" in body:
-                    reply("v", b"\x01u\0\0" + struct.pack("<I", self.main))
-                elif member == "NameHasOwner":
-                    reply("b", struct.pack("<I", first in self.pids))
+                    was = self.main
+                    if self.then_main is not None:
+                        self.says_main(self.then_main)
+                        self.then_main = None
+                    reply("v", b"\x01u\0\0" + struct.pack("<I", was))
                 elif member == "GetUnit":
-                    reply("o", string(b"", "/org/freedesktop/systemd1/unit/reader"))
+                    reply("o", string(b"", UNIT_PATH))
                 elif member == "Get" and b"FragmentPath" in body:
                     reply("v", string(b"\x01s\0\0", self.fragment))
                 elif member == "Get" and b"DropInPaths" in body:
@@ -111,11 +115,31 @@ def bus_with(hc):
                 else:
                     reply()
 
-        def call(self, sender, member, signature="", body=b""):
-            """A method call from `sender` to the compositor: the error's name, None for none."""
+        def credentials(self, reply, name):
+            fd = None if name == NOFD else os.pidfd_open(self.pids[name])
+            entry = string(bytes(8), "ProcessFD" if fd is not None else "UnixUserID")
+            entry = pad(entry + (b"\x01h\0" if fd is not None else b"\x01u\0"), 4) + struct.pack("<I", 0 if fd is not None else os.getuid())
+            value = struct.pack("<I", len(entry) - 8) + entry[4:]
+            reply("a{sv}", value, fds=[fd] if fd is not None else ())
+            if fd is not None:
+                os.close(fd)
+
+        def release(self):
+            hc.wait_for(lambda: self.held)
+            self.holding = False
+            while self.held:
+                self.held.pop(0)()
+
+        def send(self, sender, member, signature="", body=b""):
+            """A method call whose answer is not waited for: its serial."""
             serial = self.serial + 1
             self.message(1, [(1, "o", PATH), (2, "s", IFACE), (3, "s", member), (6, "s", ":1.7"), (7, "s", sender)],
                          signature, body, conn=self.ours)
+            return serial
+
+        def call(self, sender, member, signature="", body=b""):
+            """A method call from `sender` to the compositor: the error's name, None for none."""
+            serial = self.send(sender, member, signature, body)
             hc.wait_for(lambda: serial in self.replies)
             return self.replies.get(serial, "(no answer)")
 
@@ -128,13 +152,16 @@ def bus_with(hc):
         def main_is(self, pid):
             """The unit's main process is another from now on, and whoever listens is told."""
             self.main = pid
+            self.says_main(pid)
+
+        def says_main(self, pid):
             entry = string(bytes(8), "MainPID") + b"\x01u\0"
             entry = pad(entry, 4) + struct.pack("<I", pid)
             body = string(b"", "org.freedesktop.systemd1.Service")
             body = pad(body, 4) + struct.pack("<I", len(entry) - 8)
             body = pad(body, 8) + entry[8:]
             body = pad(body, 4) + struct.pack("<I", 0)
-            self.message(4, [(1, "o", "/org/freedesktop/systemd1/unit/reader"), (2, "s", "org.freedesktop.DBus.Properties"),
+            self.message(4, [(1, "o", UNIT_PATH), (2, "s", "org.freedesktop.DBus.Properties"),
                              (3, "s", "PropertiesChanged"), (7, "s", MANAGER_NAME)], "sa{sv}as", body, conn=self.ours)
 
         def gone(self, name):
@@ -285,6 +312,54 @@ def step(hc, renderer, target, work):
             f"a reader that goes loses its grabs and its watch: {app_got}, {bus.signals_seen[since:]}")
 
         bus.pids[READER] = sleepers[0].pid
+
+        def answers(serials):
+            hc.wait_for(lambda: all(s in bus.replies for s in serials))
+            hc.ask(ctl, {"cmd": "windows"})
+            return [bus.replies.get(s, "(no answer)") for s in serials]
+
+        # Three calls, the last two behind the first one's check: each is done in its turn.
+        bus.holding = True
+        calls = [bus.send(READER, m) for m in ("WatchKeyboard", "GrabKeyboard", "UngrabKeyboard")]
+        time.sleep(0.3)  # they have reached the compositor
+        bus.release()
+        done, app_got = answers(calls), typed(H)
+        say(done == [None] * 3 and app_got == press(H), f"a caller's calls are done in their order: {done}, {app_got}")
+
+        # One checked, four behind it: the other three are refused while the check waits.
+        bus.holding = True
+        calls = [bus.send(READER, "WatchKeyboard") for _ in range(8)]
+        hc.wait_for(lambda: sum(c in bus.replies for c in calls) >= 3, timeout=3)
+        early = [bus.replies[c] for c in calls if c in bus.replies]
+        bus.release()
+        done = answers(calls)
+        say(early == [denied] * 3 and done.count(None) == 5, f"calls past the few are refused at once: {early}, {done}")
+
+        bus.then_main = sleepers[2].pid
+        error = asks("GrabKeyboard")
+        app_got = typed(H)
+        say(error == denied and app_got == press(H), f"a caller of the former main process is refused: {error}, {app_got}")
+        bus.main = sleepers[0].pid
+
+        asks("WatchKeyboard"), grabs([CAPS_SYM], [(0x68, 0)])
+
+        def flood():
+            for n in range(5000):
+                name = f":9.{n}"
+                body = string(string(string(b"", name), name), "")
+                bus.message(4, [(1, "o", "/org/freedesktop/DBus"), (2, "s", "org.freedesktop.DBus"), (3, "s", "NameOwnerChanged"),
+                                (7, "s", "org.freedesktop.DBus")], "sss", body, conn=bus.ours)
+
+        flooding = threading.Thread(target=flood)
+        flooding.start()
+        since, began = len(bus.signals_seen), time.monotonic()
+        app_got = typed(A)
+        seen, took = told(since, 2), time.monotonic() - began
+        during = flooding.is_alive()
+        flooding.join()
+        say(app_got == press(A) and len(seen) == 2 and took < 3,
+            f"while names come and go a key arrives in time: {app_got}, {len(seen)} told, {took:.2f} s, flood still on: {during}")
+
         asks("GrabKeyboard")
         key(CTRL, "press"), key(META, "press"), key(Q), key(META, "release"), key(CTRL, "release")
         say(hc.stage_is(ctl, "locked"), f"Control-Command-Q stays the compositor's under GrabKeyboard: the screen locks: {hc.lock_state(ctl)['stage']}")

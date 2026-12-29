@@ -2123,7 +2123,7 @@ impl Comp {
             let key = smithay::input::keyboard::KeysymHandle::new(context.xkb(), code);
             (key.raw_syms().first().map_or(0, |s| s.raw()), key.modified_sym(), real_modifiers(context.xkb()))
         });
-        if !self.reader.takes_first(code.raw(), first, pressed, time.micros(), may_take) {
+        if !self.reader.takes_first(code.raw(), first, sym.raw(), modifiers, pressed, time.micros(), may_take) {
             return false;
         }
         if may_take {
@@ -2150,7 +2150,8 @@ impl Comp {
         // Before the key is routed: the bar is given the keyboard, and the key then goes to it
         // as any key, with a serial it can open its menu with.
         let is_kept_back = pressed && self.asking_keeps_key();
-        if pressed && !is_kept_back && self.is_menu_key(code) {
+        let is_menu = pressed && !is_kept_back && self.is_menu_key(code);
+        if is_menu {
             self.menu_key_pressed();
         }
         // The panel that waits for its picture has this key.
@@ -2304,6 +2305,7 @@ impl Comp {
                 waiting = Some(crate::waiting_key::Goes::Back);
                 KeyFate::Dropped
             } else if is_heard
+                && !is_menu
                 && data.reader.takes(first.unwrap_or(0), sym, real_modifiers(keysym.xkb()), modifier == Some(true))
             {
                 is_readers = true;
