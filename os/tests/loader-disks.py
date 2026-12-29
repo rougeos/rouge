@@ -41,7 +41,7 @@ u64 efi_main(void *image, char *table) {
     char *runtime = *(char **) (table + 88);
     unsigned short current = 0xffff;
     u64 size = sizeof(current);
-    c16 line[] = u"\r\nSTAND-IN " NAME u" entry=0000\r\n";
+    static c16 line[] = u"\r\nSTAND-IN " NAME u" entry=0000\r\n";
     (*(get_t *) (runtime + 72))(u"BootCurrent", &global, 0, &size, &current);
     for (int i = 0; i < 4; i++)
         line[sizeof(line) / 2 - 4 - i] = u"0123456789ABCDEF"[(current >> (4 * i)) & 15];
