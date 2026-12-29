@@ -188,7 +188,7 @@ test("the sign-in screen asks without a word of apps, and says who is signed in 
     [[ADA, { ...ADA, user: "ada2", isNameShared: true }], 0, ["Ada", "Ada (ada2)"]], [[ADA], 1, ["Ada", "Somebody else"]], [[], 1, ["Somebody else"]], [[], 2, ["Other people"]],
   ]) {
     s.now({ signIn: SIGN_IN, leave: { what: "restart", is: "people", hasClosed: false, signedIn: { people, others } } });
-    assert.ok(s.words().includes(["Everybody has to sign out first. Still signed in:", ...want].join(" | ")), `${want} in ${s.words()}`);
+    assert.ok(s.words().includes(["Everybody has to sign out first.", "Still signed in:", ...want].join(" | ")), `${want} in ${s.words()}`);
   }
   s.now({ signIn: SIGN_IN, leave: { what: "shutDown", is: "held", hasClosed: false } });
   assert.ok(s.words().includes("The computer has to finish something first. Try again in a few minutes."), s.words());

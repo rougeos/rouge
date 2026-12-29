@@ -188,7 +188,7 @@ def run(work):
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         f.write(f"command = /bin/sh {script}\nlock = yes\n")
     accounts = Accounts(os.path.join(work, "accounts"))
-    leaving = Leaving(os.path.join(work, "leave"))
+    leaves = Leaving(os.path.join(work, "leave"))
     # The user of the sign-in screen has an empty home, and no session of a person's: here no bus at all.
     os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
     env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "USER": "greeter-of-the-check", "KIT_LANG": "en", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(work, "accounts"),
@@ -628,13 +628,13 @@ def run(work):
         question = comes(["Restart?", "Cancel", "Restart"])
         picture("restart-question")
         keys(ENTER)
-        prepared = bool(wait_for(lambda: leaving.calls == ["Prepare"], 5, 0.01))
+        prepared = bool(wait_for(lambda: leaves.calls == ["Prepare"], 5, 0.01))
         goes = comes(["Restarting…"])
-        leaving.say(error="com.rougeos.Leave.AdministratorNeeded", parameters={"people": [MEI, "ghost"], "more": 0})
-        who = comes(["Everybody has to sign out first. Still signed in:", "Meifang Ordinary", "Somebody else"])
+        leaves.say(error="com.rougeos.Leave.AdministratorNeeded", parameters={"people": [MEI, "ghost"], "more": 0})
+        who = comes(["Everybody has to sign out first.", "Still signed in:", "Meifang Ordinary", "Somebody else"])
         picture("restart-people")
-        check("sign-in.a-restart-asks-and-says-who-is-signed-in", menu[0] and "Sleep" not in menu[1] and question[0] and prepared and goes[0] and who[0] and leaving.calls == ["Prepare"],
-              {"menu": menu[0], "question": question[1], "then": goes[1], "and": who[1], "called": leaving.calls})
+        check("sign-in.a-restart-asks-and-says-who-is-signed-in", menu[0] and "Sleep" not in menu[1] and question[0] and prepared and goes[0] and who[0] and leaves.calls == ["Prepare"],
+              {"menu": menu[0], "question": question[1], "then": goes[1], "and": who[1], "called": leaves.calls})
         keys(ESCAPE)
         gone = comes([])
         press("lock-power")
@@ -642,10 +642,10 @@ def run(work):
         keys(DOWN, DOWN, ENTER)
         question = comes(["Shut Down?", "Cancel", "Shut Down"])
         press("lock-leave-yes")
-        wait_for(lambda: leaving.calls[1:] == ["Prepare"], 5, 0.01)
-        leaving.say(parameters={"state": "ready"})
-        called = bool(wait_for(lambda: leaving.calls[1:] == ["Prepare", "ShutDown"], 5, 0.01))
-        leaving.say(parameters={"state": "begun"}, continues=True)
+        wait_for(lambda: leaves.calls[1:] == ["Prepare"], 5, 0.01)
+        leaves.say(parameters={"state": "ready"})
+        called = bool(wait_for(lambda: leaves.calls[1:] == ["Prepare", "ShutDown"], 5, 0.01))
+        leaves.say(parameters={"state": "begun"}, continues=True)
         # (What was there leaves with a fade, or at once.)
         left = lambda: [id for id in ("lock-field", "lock-person", "lock-controls", "lock-leave") if find(inspect.tree(), id)]
         begun = comes([], left)
@@ -655,11 +655,11 @@ def run(work):
         typed("abc", ENTER)
         time.sleep(0.3)
         still = left() == [] and is_seen() and len(accounts.tries) == n
-        leaving.say(error="com.rougeos.Leave.Failed", parameters={"reason": "takenBack"})
+        leaves.say(error="com.rougeos.Leave.Failed", parameters={"reason": "takenBack"})
         failed = comes(["The computer could not be shut down."])
         back = says(field="Password for Annwyl Ordinary", row=row, line="")
         check("sign-in.a-shutdown-has-the-time-and-that-alone", gone[0] and menu[0] and question[0] and called and begun[0] and said == ["Shutting down…"] and still and failed[0] and back[0],
-              {"question": question[1], "called": leaving.calls[1:], "left": begun[1], "says": said, "nothing counts": still, "after it": failed[1], "back": back[0]})
+              {"question": question[1], "called": leaves.calls[1:], "left": begun[1], "says": said, "nothing counts": still, "after it": failed[1], "back": back[0]})
         keys(ESCAPE)
 
         # More than five, the chosen one further on; and a thousand.

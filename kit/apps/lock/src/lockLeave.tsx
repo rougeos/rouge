@@ -21,7 +21,7 @@ function sentence({ what, is, signedIn }: Leave): Label {
     return t`Some apps are still open. Unlock the screen first.`;
   }
   if (is === "people") {
-    return signedIn ? t`Everybody has to sign out first. Still signed in:` : t`Other people are signed in. Unlock the screen first.`;
+    return signedIn ? t`Everybody has to sign out first.` : t`Other people are signed in. Unlock the screen first.`;
   }
   if (is === "held") {
     return t`The computer has to finish something first. Try again in a few minutes.`;
@@ -124,6 +124,7 @@ export const LockLeave: FC<LockLeaveProps> = props => {
       ) : (
         <>
           <Sentence>{sentence(leave)}</Sentence>
+          {signedIn ? <Sentence>{t`Still signed in:`}</Sentence> : undefined}
           {signedIn?.people.map(person => <Name key={person.user}>{calledName(person)}</Name>)}
           {signedIn && signedIn.others > 0 ? <Name>{signedIn.others === 1 ? t`Somebody else` : t`Other people`}</Name> : undefined}
           {leave.hasClosed ? <Sentence>{t`Some apps may have been closed.`}</Sentence> : undefined}

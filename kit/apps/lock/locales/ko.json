@@ -45,12 +45,13 @@
       "state": "draft",
       "translation": "일부 앱이 아직 열려 있습니다. 먼저 화면 잠금을 해제하십시오."
     },
-    "CiH_eYx-": {
-      "source": "Everybody has to sign out first. Still signed in:",
+    "2YyJqypS": {
+      "source": "Everybody has to sign out first.",
       "where": [
         "src/lockLeave.tsx:24"
       ],
-      "state": "draft",
+      "state": "stale",
+      "previous": "Everybody has to sign out first. Still signed in:",
       "translation": "먼저 모두 로그아웃해야 합니다. 아직 로그인되어 있는 사람:"
     },
     "OPRGkqKw": {
@@ -153,10 +154,18 @@
       "state": "draft",
       "translation": "시스템 종료"
     },
+    "RSpZRqHW": {
+      "source": "Still signed in:",
+      "where": [
+        "src/lockLeave.tsx:127"
+      ],
+      "state": "new",
+      "translation": ""
+    },
     "Zgf7O5cS": {
       "source": "Somebody else",
       "where": [
-        "src/lockLeave.tsx:128"
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
       "translation": "다른 사람"
@@ -164,7 +173,7 @@
     "1tz1L0HQ": {
       "source": "Other people",
       "where": [
-        "src/lockLeave.tsx:128"
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
       "translation": "다른 사람들"
@@ -172,7 +181,7 @@
     "c-BHuTSt": {
       "source": "Some apps may have been closed.",
       "where": [
-        "src/lockLeave.tsx:129"
+        "src/lockLeave.tsx:130"
       ],
       "state": "draft",
       "translation": "일부 앱이 닫혔을 수 있습니다."

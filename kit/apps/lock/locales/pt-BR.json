@@ -45,12 +45,13 @@
       "state": "draft",
       "translation": "Alguns apps ainda estão abertos. Desbloqueie a tela primeiro."
     },
-    "CiH_eYx-": {
-      "source": "Everybody has to sign out first. Still signed in:",
+    "2YyJqypS": {
+      "source": "Everybody has to sign out first.",
       "where": [
         "src/lockLeave.tsx:24"
       ],
-      "state": "draft",
+      "state": "stale",
+      "previous": "Everybody has to sign out first. Still signed in:",
       "translation": "Todas as pessoas precisam encerrar a sessão primeiro. Ainda com a sessão iniciada:"
     },
     "OPRGkqKw": {
@@ -153,10 +154,18 @@
       "state": "draft",
       "translation": "Desligar"
     },
+    "RSpZRqHW": {
+      "source": "Still signed in:",
+      "where": [
+        "src/lockLeave.tsx:127"
+      ],
+      "state": "new",
+      "translation": ""
+    },
     "Zgf7O5cS": {
       "source": "Somebody else",
       "where": [
-        "src/lockLeave.tsx:128"
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
       "translation": "Outra pessoa"
@@ -164,7 +173,7 @@
     "1tz1L0HQ": {
       "source": "Other people",
       "where": [
-        "src/lockLeave.tsx:128"
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
       "translation": "Outras pessoas"
@@ -172,7 +181,7 @@
     "c-BHuTSt": {
       "source": "Some apps may have been closed.",
       "where": [
-        "src/lockLeave.tsx:129"
+        "src/lockLeave.tsx:130"
       ],
       "state": "draft",
       "translation": "Alguns apps podem ter sido fechados."
