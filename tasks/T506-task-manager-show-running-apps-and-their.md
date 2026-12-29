@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T20:32Z
+updated: 2026-12-29T20:47Z
 blocked: Waiting for an installed image with the selection repair, graceful Quit in T2648 and pending launches in T2649. Verify CPU order while aiming, another copy pending at first start, search, sorting and reopening.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
@@ -320,3 +320,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Record when the person answers, when the app starts and when Task Manager shows it. Submitting with every switch off still starts the app. Closing a question after an update can also start it with the earlier permissions.
 - 2026-12-29T20:11Z OS confirmed all three cases in the same trial as Quit. Image 30 has desktop 75. Image 31 can take desktop 76 if it lands in time. No run is scheduled yet. Apps will review the timed screen trees and launch IDs and send the readings to Kit.
 - 2026-12-29T20:32Z The full main workflow 52599325838 passed for 12143bf955, including both Linux builds and macOS. It covers the ordering change. T2648 and T2649 still need the desktop 76 image trial.
+- 2026-12-29T20:47Z In the arm64 T853 trial, both Calculator copies showed 8:35 PM. The row at 144.8 MB was selected and that launch ended. The one at 186.6 MB remained. The launch IDs distinguished the copies, but the time in the accessible button name was identical. Review this case with the next change to the running copies.

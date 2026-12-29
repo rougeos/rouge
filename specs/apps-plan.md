@@ -71,7 +71,9 @@ Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). C
 
 Before Files updates its window database, let Kit keep the previous version (D282, T2554). If there is no room for the copy, ask the person to free space and reopen Files. Check that the saved windows survive and a newer database is still refused separately.
 
-**[Task Manager](17-first-party-apps.md#task-manager) on image 28 (T506, T2544).** On x86_64, Force Quit ended the selected copy with its helper and left the other account alone. Quit reached none of the visible apps (T853). After Kit repairs launch matching (T2648), repeat Quit with unsaved work, Cancel and Save, a helper and one of two copies. Try an X11 window after T919.
+**[Task Manager](17-first-party-apps.md#task-manager) (T506, T2544).** On image 28, Force Quit ended the selected copy with its helper and left the other account alone. Quit failed. With the replacement compositor on an arm64 VM (T853, T2648), Quit closed the selected Calculator copy and Text Editor offered to save. Cancel kept the text and Discard closed the editor. Repeat on an image with desktop 76. Choose Save and reopen the document. Check helpers, both processors and a visible X11 window after T919.
+
+**When an app stays open (T2656).** After 35 seconds Task Manager suggested that a stopped Calculator might be saving. Use the desktop’s answer for the selected copy to distinguish an unresponsive app from one awaiting a decision. Check recovery and a group containing one unresponsive copy. Force Quit still needs its own press and confirmation. In the next design review, check how to distinguish two copies started in the same minute.
 
 The two accounts saw separate lists. CPU sorting moved rows under the pointer during the trial. The fix on main (`12143bf955`) orders equal displayed readings by name and holds row positions for 500 ms after pointer movement. Both Linux trials showed new readings during the hold and selected the intended row. Repeat on the installed system. Verify search, sorting and reopening.
 
