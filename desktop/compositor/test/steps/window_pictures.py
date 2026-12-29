@@ -194,7 +194,7 @@ def step(hc, renderer, target, work):
         got = sum(any(hc.close(at(x, y), v, 3) for v in (WIDE, PART, TALL)) for x in range(WIDTH) for y in range(HEIGHT))
         kept = held()["sizes"]
         hc.ask(ctl, {"cmd": "unlock"})
-        assert hc.stage_is(ctl, "open"), "it does not open"
+        assert hc.lock_opened(ctl), "it does not open"
         say(got == 0 and kept == before and not off(see(), shown), f"on the locked screen there is none, and each is there again after it: {got} points, {kept}, {off(see(), shown)}")
 
         # The dock's program ends and starts again.
