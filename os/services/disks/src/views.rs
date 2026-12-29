@@ -90,9 +90,8 @@ pub async fn keep_written(socket: &str, seq: u64, place: u32, stop: oneshot::Rec
             Err(e) => return Err(not(e)),
         }
     }
-    let mut said = Vec::new();
     let all = async {
-        let mut part = [0; 64];
+        let (mut said, mut part) = (Vec::new(), [0; 64]);
         while said.len() < part.len() && call.readable().await.is_ok() {
             match call.try_read(&mut part) {
                 Ok(0) => break,
@@ -101,15 +100,16 @@ pub async fn keep_written(socket: &str, seq: u64, place: u32, stop: oneshot::Rec
                 Err(_) => break,
             }
         }
+        said
     };
     let mut all = std::pin::pin!(all);
-    tokio::select! {
-        () = &mut all => {}
+    let said = tokio::select! {
+        said = &mut all => said,
         _ = stop => {
             let _ = end.shutdown(Shutdown::Write);
-            all.await;
+            all.await
         }
-    }
+    };
     // `begun` comes before the first writing out. Without it, nothing was done.
     match said.strip_prefix(b"begun\n") {
         Some(b"done\n") => Ok(()),

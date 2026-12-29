@@ -208,7 +208,7 @@ fn whoever_asked_is_there() {
 #[test]
 fn everything_is_as_it_has_to_be() {
     let fake = Fake::new("look");
-    let first = Open { id: 512, person: "ann".into(), folder: "0123abcd-41-p1-417".into(), owners: Owners::One { uid: ANN, gid: ANN }, how: "rw,nosuid".into() };
+    let first = Open { id: 512, person: "ann".into(), folder: "0123abcd-41-p1-417".into(), kind: "vfat".into(), owners: Owners::One { uid: ANN, gid: ANN }, how: "rw,nosuid".into() };
     assert_eq!(fake.look(&at_screen(BOB), BOB), Ok(vec![first]));
 }
 

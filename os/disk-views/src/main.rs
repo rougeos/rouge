@@ -65,7 +65,7 @@ fn attend(call: &mut UnixStream) -> Result<(), String> {
     let answer = match ask.what {
         // With no limit: a slow disk takes as long as it takes, and only its own process waits.
         What::WriteOut => {
-            let _ = call.write_all(b"begun\n");
+            let _ = (&*call).write_all(b"begun\n");
             views::write_out(&places, &people, &ask, &mut || sys::is_over(call.as_fd(), EVERY))
         }
         What::Make { person } => views::make(&places, &people, (&ask, person), &mut |_| {}),
