@@ -68,7 +68,10 @@ shares no build with the renderer.
     keymap of `XKB_DEFAULT_*` holds; when what it says cannot be used, the last one does, with one
     line in the log for each kind of trouble. A computer's keyboard that is taken back (an empty
     layout) is none here too. A keymap that the seat does not take is tried again at the next
-    reading of a source. The person's folder is the only one watched once it is there, and one that
+    reading of a source. A layout without Latin letters (Russian, Greek, Hebrew) comes second in its
+    keymap, after the American one, and is the group that is typed with: other makers' programs find the
+    letters of Control-C and its like in the first (T2376). A key that it leaves empty types what the
+    American one has there. A program is told of no other layout of the person's. The person's folder is the only one watched once it is there, and one that
     cannot be watched is still read at the start (T1824). The check's `ROUGE_KEYBOARD_REFUSE`, with
     test input on, names a file while whose being there no keymap is taken. **It is asked only in a session's start**, which is
     `NOTIFY_SOCKET` set (a `Type=notify` unit): a unit that runs the compositor for the sign-in screen,
