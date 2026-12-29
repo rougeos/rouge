@@ -279,7 +279,7 @@ def start_up_keys():
             before = s.to_the_question() and "start-up keys will be set" in s.says()
             s.press("installer-erase")
             done = s.comes("installer-installed", 200)
-            check(f"installer.start-up-keys.{code or 'set'}", before and done and words in s.says() and "Not to be shown" not in s.says(),
+            check(f"installer.start-up-keys.{code or 'set'}", before and done and words in s.says() and "factory keys" not in s.says() and "Not to be shown" not in s.says(),
                   {"before": before, "done": done, "says": s.says()})
         finally:
             s.stop()
