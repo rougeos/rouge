@@ -1,5 +1,5 @@
 // A video in a window (test/video.py): nothing is open at first. A button opens each file of VIDEO_DIR,
-// others play, pause and seek it, and lines say what `useVideo` tells. The person's close takes the
+// one opens the clips of VIDEO_CLIPS one after the other, others play, pause and seek it, and lines say what `useVideo` tells. The person's close takes the
 // window away, and the app goes on without one.
 import { useEffect, useState, type FC } from "react";
 import { render, Window } from "@rouge-kit/react";
@@ -21,6 +21,8 @@ interface Opened {
 //
 
 const DIR = process.env.VIDEO_DIR ?? "";
+
+const CLIPS = (process.env.VIDEO_CLIPS ?? "").split(",");
 
 //
 // Props.
@@ -109,6 +111,12 @@ const Player: FC<PlayerProps> = props => {
 const App: FC = () => {
   const [isOpen, setIsOpen] = useState(true);
   const [opened, setOpened] = useState<Opened>();
+  const [next, setNext] = useState(0);
+
+  const openNext = () => {
+    setOpened({ name: CLIPS[next] ?? "" });
+    setNext(next + 1);
+  };
 
   return isOpen ? (
     <Window id="main" title="Video" size={{ width: 560, height: 480 }} onClose={() => setIsOpen(false)}>
@@ -119,6 +127,7 @@ const App: FC = () => {
           <Button testID="open-at" onPress={() => setOpened({ name: "wide.webm", at: 3.5 })}>At 3.5</Button>
           <Button testID="open-noise" onPress={() => setOpened({ name: "noise.webm" })}>Noise</Button>
           <Button testID="open-missing" onPress={() => setOpened({ name: "missing.webm" })}>Missing</Button>
+          <Button testID="open-next" onPress={openNext}>Next</Button>
         </Line>
         {opened ? <Player key={opened.at} name={opened.name} at={opened.at} /> : undefined}
       </Page>
