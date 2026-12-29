@@ -362,6 +362,23 @@ elsewhere = "/usr/share/licenses/rouge/xdg-desktop-portal on the image"
 decision = "D423"
 
 [[notice]]
+name = "Orca, with our patches"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+text = ["os/patches/orca/NOTICE", "os/patches/orca/COPYING"]
+elsewhere = "/usr/share/licenses/rouge-screen-reader/orca on the image"
+decision = "D423"
+
+[[notice]]
+name = "dasbus, under the screen reader"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge-screen-reader/dasbus on the image"
+undecided = true
+
+[[notice]]
 name = "systemd-boot, with our patch"
 license = "LGPL-2.1-or-later"
 used = "starting the computer"
@@ -369,6 +386,16 @@ keeper = "os"
 text = ["os/patches/systemd/NOTICE"]
 elsewhere = "/usr/share/licenses/rouge/start-up-loader on the image"
 decision = "D423"
+
+[[notice]]
+name = "speech-dispatcher, with our patch"
+license = "LGPL-2.1-or-later"
+used = "the test image: the screen reader's voice"
+keeper = "os"
+text = ["os/patches/speech-dispatcher/NOTICE", "os/patches/speech-dispatcher/COPYING"]
+elsewhere = "/usr/share/licenses/rouge-reader/speech-dispatcher on the image"
+decision = "D423"
+ships = false
 
 [[notice]]
 name = "Noto 3D, the emoji font, changed by us"

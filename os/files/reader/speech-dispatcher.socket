@@ -1,0 +1,10 @@
+# speech-dispatcher for one person (task T2423): the socket its clients speak
+# to. Nothing starts it at a sign-in; whoever wants a line spoken starts this
+# unit first (the screen reader's start, a later piece). No [Install].
+[Unit]
+Description=Speech Dispatcher Socket
+
+[Socket]
+ListenStream=%t/speech-dispatcher/speechd.sock
+SocketMode=0600
+DirectoryMode=0700
