@@ -145,7 +145,7 @@ pub fn run(outside: Outside) -> ExitCode {
     match family.as_str() {
         "computer" => return runtime.block_on(computer::run(&outside.computer, outside.computer_owner)),
         "power" => runtime.block_on(power::run()),
-        "units" => runtime.block_on(units::run()),
+        "units" => runtime.block_on(units::run(outside.group_of)),
         "session" => runtime.block_on(session::run(outside.group_of)),
         "statusIcons" => runtime.block_on(status_icons::run(outside.group_of)),
         _ => runtime.block_on(player::run(outside)),
