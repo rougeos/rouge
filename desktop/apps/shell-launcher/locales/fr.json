@@ -75,7 +75,7 @@
         "src/launcherField.tsx:96",
         "src/shortcutsList.tsx:104",
         "src/shortcutsPanel.tsx:129",
-        "src/useAppCommands.ts:98"
+        "src/useAppCommands.ts:105"
       ],
       "state": "draft",
       "translation": "Raccourcis clavier"
@@ -84,7 +84,7 @@
       "source": "Launcher",
       "where": [
         "src/launcherPanel.tsx:229",
-        "src/useAppCommands.ts:97"
+        "src/useAppCommands.ts:104"
       ],
       "state": "draft",
       "unsure": "The panel of apps and search: no settled name.",
@@ -174,10 +174,18 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/useAppCommands.ts:99"
+        "src/useAppCommands.ts:106"
       ],
       "state": "draft",
       "translation": "Verrouiller l’écran"
+    },
+    "uNhOGYCf": {
+      "source": "Screen Reader",
+      "where": [
+        "src/useAppCommands.ts:107"
+      ],
+      "state": "draft",
+      "translation": "Lecteur d’écran"
     }
   }
 }

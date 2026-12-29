@@ -78,6 +78,10 @@
 //   its own each time the key that goes to what waits is pressed, Control-Command-N:
 //   `{"waiting":"question"}` or `"banner"`, whose surface has the keyboard then, or `"nothing"`.
 //
+// - For the piece that takes the system keys, the state line also says `"reader":false` or `true`: whether
+//   the screen reader is on (T2603). The program says `{"reader":"on"}` or `{"reader":"off"}`. A
+//   compositor that says no `reader` cannot turn it on.
+//
 // - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
 //   `"awake":[{"id":"org.example.Video","stopped":false}]`, the apps that keep the screen on or would
 //   if they were not stopped, and `"awakeUntil"` while the person's own hour runs, in milliseconds
@@ -468,6 +472,8 @@ const behindListeners = new Set<(isBehind: boolean) => void>();
 let behind: boolean | undefined;
 const canLockListeners = new Set<(canLock: boolean) => void>();
 let canLock: boolean | undefined;
+const readerListeners = new Set<(isReaderOn: boolean | undefined) => void>();
+let isReaderOn: boolean | undefined;
 let areLevelsWanted = false;
 const awakeListeners = new Set<(awake: Awake | undefined) => void>();
 let awake: Awake | undefined;
@@ -645,6 +651,14 @@ function publishCanLock(value: boolean): void {
   }
   canLock = value;
   canLockListeners.forEach((listener) => listener(value));
+}
+
+function publishReader(value: boolean | undefined): void {
+  if (value === isReaderOn) {
+    return;
+  }
+  isReaderOn = value;
+  readerListeners.forEach((listener) => listener(value));
 }
 
 function publishLocked(isLocked: boolean): void {
@@ -924,6 +938,7 @@ function openFeed(): void {
       publishLocked(message.locked === true);
       publishBehind(message.behind === true);
       publishCanLock(message.canLock === true);
+      publishReader(typeof message.reader === "boolean" ? message.reader : undefined);
       areLevelsWanted = message.levels === true;
       publishEnding(endingOf(message.canEnd, message.ending));
       publishFocus(focusOf(message.focus));
@@ -1477,6 +1492,30 @@ export function watchCanLock(listener: (canLock: boolean) => void): { readonly n
   openFeed();
   canLockListeners.add(listener);
   return { now: shellFeed() === undefined ? false : canLock, stop: () => canLockListeners.delete(listener) };
+}
+
+/** Whether the screen reader is on, for the piece that takes the system keys, and each change of it
+ *  (T2603). Undefined where the compositor cannot turn it on, or has not said yet. Returns the way to
+ *  stop. */
+export function watchReader(listener: (isOn: boolean | undefined) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  readerListeners.add(listener);
+  return { now: isReaderOn, stop: () => readerListeners.delete(listener) };
+}
+
+/** Turns the screen reader on or off, as Command-F5 does. Says whether the order was sent. */
+export function askForReader(isOn: boolean): boolean {
+  const fd = shellFeed();
+  if (fd === undefined || isReaderOn === undefined) {
+    return false;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ reader: isOn ? "on" : "off" })}\n`);
+    return true;
+  } catch (e) {
+    log(`[shell-feed] the screen reader could not be turned ${isOn ? "on" : "off"}: ${(e as Error).message}`);
+    return false;
+  }
 }
 
 /** Whether an end can be ordered and what is left of an order, and each change; returns the way

@@ -33,7 +33,7 @@
 //!   goes on in the same call; what the reader is told is put in a queue that a full bus cannot
 //!   fill up, and nothing waits for the bus.
 //! - A reader that hangs keeps its grabs until its events are full, which the bus's own buffer
-//!   puts off: the person's way out is the shortcut that stops the reader's unit (to come).
+//!   puts off: the person's way out is the shortcut that stops the reader's unit (reader_switch.rs).
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -267,7 +267,7 @@ impl Reader {
     }
 
     /// The registration of `name` is over, or of everyone.
-    fn ends(&mut self, name: Option<&str>) {
+    pub(crate) fn ends(&mut self, name: Option<&str>) {
         let ended = self.ended.clone();
         self.clients.retain(|n, c| {
             let stays = name.is_some_and(|name| name != n.as_str());
