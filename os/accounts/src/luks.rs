@@ -8,6 +8,7 @@
 use crate::slow::timed;
 use crate::steps::{Kdf, Keys, Res, VolumeKey, BAD_PASSWORD, IMAGE_MISMATCH, NOT_LUKS};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::os::fd::AsRawFd;
 use std::sync::OnceLock;
 
 /// The step of a request that tries a secret on a key slot: its derivation.
@@ -15,6 +16,7 @@ const OPENING: &str = "opening a key slot";
 const HEADER: &str = "reading the folder's header";
 
 type Cd = *mut c_void;
+type LogCallback = unsafe extern "C" fn(c_int, *const c_char, *mut c_void);
 
 #[repr(C)]
 struct PbkdfType {
@@ -122,6 +124,7 @@ struct Lib {
     token_json_get: unsafe extern "C" fn(Cd, c_int, *mut *const c_char) -> c_int,
     token_json_set: unsafe extern "C" fn(Cd, c_int, *const c_char) -> c_int,
     get_uuid: unsafe extern "C" fn(Cd) -> *const c_char,
+    set_log_callback: unsafe extern "C" fn(Cd, Option<LogCallback>, *mut c_void),
     activate_by_volume_key: unsafe extern "C" fn(Cd, *const c_char, *const c_char, usize, u32) -> c_int,
     dump_json: unsafe extern "C" fn(Cd, *mut *const c_char, u32) -> c_int,
     keyslot_area: unsafe extern "C" fn(Cd, c_int, *mut u64, *mut u64) -> c_int,
@@ -136,6 +139,11 @@ const DATA_OFFSET: &str = "16777216";
 /// segment says how that key is used, so a segment changed offline (a null
 /// cipher, another offset) would mount data the account never wrote.
 pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
+    check_segment_of(hdr, &[4096])
+}
+
+/// The same, with the sector sizes that the image may have.
+fn check_segment_of(hdr: &serde_json::Value, sectors: &[u64]) -> Res<()> {
     use serde_json::Value;
     let bad = |what: &str| Err(format!("{IMAGE_MISMATCH} (the data segment: {what})"));
     let Some(segs) = hdr.get("segments").and_then(Value::as_object) else { return bad("none") };
@@ -149,7 +157,7 @@ pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
             return bad(k);
         }
     }
-    if seg.get("sector_size").and_then(Value::as_u64) != Some(4096) {
+    if !seg.get("sector_size").and_then(Value::as_u64).is_some_and(|n| sectors.contains(&n)) {
         return bad("sector_size");
     }
     let allowed = ["type", "offset", "size", "iv_tweak", "encryption", "sector_size", "flags"];
@@ -164,6 +172,46 @@ pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
         return bad("requirements");
     }
     Ok(())
+}
+
+/// The most passes a volume key's digest is checked with: libcryptsetup measures
+/// them at a format, and a header from a disk may say anything.
+const DIGEST_PASSES: u64 = 32 << 20;
+
+/// Whether `slot` is one for a random key as cryptsetup and this service make
+/// them, so that trying it is cheap and only the right key passes. A slot whose
+/// area is encrypted with a null cipher takes any key, so the ciphers are named.
+pub fn is_random_key_slot(hdr: &serde_json::Value, slot: u32) -> bool {
+    let id = slot.to_string();
+    let ks = &hdr["keyslots"][&id];
+    let slot_is = ks["type"] == "luks2"
+        && ks["key_size"] == 64
+        && ks["af"]["type"] == "luks1"
+        && ks["af"]["stripes"] == 4000
+        && ks["af"]["hash"] == "sha256"
+        && ks["area"]["type"] == "raw"
+        && ks["area"]["encryption"] == "aes-xts-plain64"
+        && ks["area"]["key_size"] == 64
+        && ks["kdf"]["type"] == "pbkdf2"
+        && ks["kdf"]["hash"] == "sha256"
+        && ks["kdf"]["iterations"].as_u64().is_some_and(|n| n <= u64::from(RANDOM.passes));
+    let lists = |d: &serde_json::Value| d["keyslots"].as_array().is_some_and(|a| a.iter().any(|s| *s == id.as_str()));
+    let digests: Vec<_> = hdr["digests"].as_object().into_iter().flatten().map(|(_, d)| d).filter(|d| lists(d)).collect();
+    slot_is
+        && matches!(digests[..], [d] if d["type"] == "pbkdf2" && d["hash"] == "sha256"
+            && d["segments"] == serde_json::json!(["0"])
+            && d["iterations"].as_u64().is_some_and(|n| n <= DIGEST_PASSES)
+            && d["digest"].as_str().is_some_and(|s| s.len() == 44))
+}
+
+unsafe extern "C" fn unsaid(_: c_int, _: *const c_char, _: *mut c_void) {}
+
+/// Nothing of libcryptsetup's is printed from here on (the tool alone).
+pub fn quiet() {
+    if let Ok(l) = lib() {
+        // SAFETY: NULL sets the default, and the callback does nothing.
+        unsafe { (l.set_log_callback)(std::ptr::null_mut(), Some(unsaid), std::ptr::null_mut()) };
+    }
 }
 
 pub fn sym<T>(h: *mut c_void, name: &str) -> Res<T> {
@@ -200,6 +248,7 @@ fn load_lib() -> Res<Lib> {
         token_json_get: sym(h, "crypt_token_json_get")?,
         token_json_set: sym(h, "crypt_token_json_set")?,
         get_uuid: sym(h, "crypt_get_uuid")?,
+        set_log_callback: sym(h, "crypt_set_log_callback")?,
         activate_by_volume_key: sym(h, "crypt_activate_by_volume_key")?,
         dump_json: sym(h, "crypt_dump_json")?,
         keyslot_area: sym(h, "crypt_keyslot_area")?,
@@ -296,6 +345,27 @@ impl Device {
         Device::load(image, lp, &dev, name)
     }
 
+    /// The machine area's image, an open file, its header alone (no loop device
+    /// until it is opened as a volume).
+    pub fn open_area(image: std::fs::File) -> Res<Device> {
+        let path = format!("/proc/self/fd/{}", image.as_raw_fd());
+        let d = Device::load_unchecked(image, None, &path, "the machine area")?;
+        check_segment_of(&d.header()?, &[512, 4096])?;
+        Ok(d)
+    }
+
+    /// A token written (`id` None: at a free number) or removed (`json` None).
+    pub fn set_token(&self, id: Option<u32>, json: Option<&str>) -> Res<()> {
+        let l = lib()?;
+        let j = json.map(cstr).transpose()?;
+        // SAFETY: valid cd; a NUL-terminated string, or NULL which removes.
+        let r = unsafe { (l.token_json_set)(self.cd, id.map_or(-1, |i| i as c_int), j.as_ref().map_or(std::ptr::null(), |j| j.as_ptr())) };
+        if r < 0 {
+            return Err(err(&format!("write a token of {}", self.path), r));
+        }
+        Ok(())
+    }
+
     /// The same on a file by name, for the unit tests (no loop device, so no
     /// privileges needed).
     #[cfg(test)]
@@ -305,6 +375,12 @@ impl Device {
     }
 
     fn load(image: std::fs::File, lp: Option<std::fs::File>, dev: &str, name: &str) -> Res<Device> {
+        let d = Device::load_unchecked(image, lp, dev, name)?;
+        check_segment(&d.header()?)?;
+        Ok(d)
+    }
+
+    fn load_unchecked(image: std::fs::File, lp: Option<std::fs::File>, dev: &str, name: &str) -> Res<Device> {
         let (cd, l) = timed(HEADER, || init(dev))?;
         let d = Device { cd, path: name.to_string(), image, _loop: lp };
         let path = name;
@@ -330,12 +406,11 @@ impl Device {
         if r < 0 {
             return Err(err(&format!("crypt_load {path}"), r));
         }
-        check_segment(&d.header()?)?;
         Ok(d)
     }
 
     /// The header's JSON as libcryptsetup read it.
-    fn header(&self) -> Res<serde_json::Value> {
+    pub fn header(&self) -> Res<serde_json::Value> {
         let l = lib()?;
         let mut j: *const c_char = std::ptr::null();
         // SAFETY: valid cd; j receives a string owned by cd.

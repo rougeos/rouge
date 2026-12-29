@@ -16,6 +16,7 @@ use crate::greet;
 use crate::keyboard;
 use crate::memory_guard;
 use crate::mounts;
+use crate::area_key;
 use crate::pair::{self, Pair};
 use crate::procs;
 use crate::question;
@@ -251,6 +252,19 @@ fn refresh_now() {
             *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v;
         }
         Err(e) => rouge_peer::log!("records: {e}"),
+    }
+    // The slots of accounts that are gone or no administrator any more.
+    let holders = || {
+        // Nobody's slot goes while a record cannot be read: it may be theirs.
+        if !svc().area.unreadable()?.is_empty() {
+            return Err("a record cannot be read; no slot is removed".into());
+        }
+        Ok(svc().area.records()?.into_iter().filter(area_key::holds_a_key).map(|r| r.luks_uuid).collect())
+    };
+    match way().sweep(holders) {
+        Ok(0) => {}
+        Ok(n) => rouge_peer::log!("the machine area: {n} key slot(s) that were no administrator's are gone"),
+        Err(e) => rouge_peer::log!("the machine area's key slots: {e}"),
     }
     tell_people();
 }
@@ -795,6 +809,9 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             note_public(&rec, &vk);
             drop(vk);
             folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
+            if area_key::holds_a_key(&rec) {
+                area_key_in_open_folder(name);
+            }
             // Left open and unwatched (a sign-out that failed after its
             // shrink): every block allocated and watched again, or
             // it is not handed over (review 2, finding 2).
@@ -859,6 +876,9 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                 found = None;
             }
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
+            if sized.is_ok() {
+                keep_area_key(&top, name);
+            }
             // A failure goes straight to the close protocol, which unmounts
             // the stage too, after its checks (review 6, item 8).
             let size = sized.and_then(|s| folder::attach(name, Some((rec.uid, rec.gid))).map(|_| s))?;
@@ -1352,7 +1372,11 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
     // The locks of `op_admin`, in its order.
     let Some(admins) = admins_by(caller, end) else { return ask::Said::Refused("busy") };
     give_copies(caller, end, pair.as_ref());
-    let said = asked_change(op, caller, end, &name, |begin| ask::set_administrator(&ctx(), by, &name, target, administrator, pair.as_ref(), begin));
+    let said = asked_change(op, caller, end, &name, |begin| {
+        let said = ask::set_administrator(&ctx(), by, &name, target, administrator, pair.as_ref(), begin);
+        area_key_in_open_folder(&name);
+        said
+    });
     drop(pair);
     drop(admins);
     // What an administrator is told of the disk's space is another file's.
@@ -1663,6 +1687,66 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
         });
     }
     None
+}
+
+fn way() -> area_key::Way<'static> {
+    area_key::Way { image: Path::new(area_key::IMAGE), keeper: &area_key::keeper_key }
+}
+
+/// The key to the machine area in the folder of `name`, its top level mounted at
+/// `top` (area_key.rs). The account's lock is held. Nothing here keeps anybody
+/// out: what fails is said, and tried again at the next sign-in.
+fn keep_area_key(top: &Path, name: &str) {
+    use area_key::Found;
+    let done = slow::timed("keeping the key to the machine area", || record(name).and_then(|r| way().upkeep(top, &r, &svc().key)));
+    let wrong = match done {
+        Ok(Found::Opens | Found::Nothing) => None,
+        Ok(Found::Added) => {
+            rouge_peer::log!("{name}: their key to the machine area was added");
+            None
+        }
+        Ok(Found::Removed) => {
+            rouge_peer::log!("{name}: no administrator; their key to the machine area is gone");
+            None
+        }
+        Ok(Found::DoesNotOpen) => {
+            rouge_peer::log!("{name}: the key in their folder does not open the machine area of this computer. It is not the area that the key was made for, and nothing was added to it (D110: it is not set aside yet)");
+            Some("does_not_open")
+        }
+        Ok(Found::NoRoom) => {
+            rouge_peer::log!("{name}: the machine area has no free key slot for another administrator");
+            Some("no_room")
+        }
+        Ok(Found::NoArea) => {
+            rouge_peer::log!("{name}: no machine area to keep a key to");
+            return;
+        }
+        Err(e) => {
+            rouge_peer::log!("{name}: their key to the machine area was not kept up: {e}");
+            return;
+        }
+    };
+    let note = svc().area.read_note(name);
+    if note.area_key.as_deref() != wrong {
+        if let Err(e) = svc().area.write_note(name, &Note { area_key: wrong.map(String::from), ..note }) {
+            rouge_peer::log!("{name}: the note: {e}");
+        }
+    }
+}
+
+/// The same for an account whose folder is open already: its top level is
+/// mounted for the moment. The account's lock is held.
+fn area_key_in_open_folder(name: &str) {
+    if !matches!((folder::is_open(name), folder::is_closing(name)), (Ok(true), Ok(false))) {
+        return;
+    }
+    let done = folder::mount_top(name).and_then(|top| {
+        keep_area_key(&top, name);
+        folder::unmount_top(name)
+    });
+    if let Err(e) = done {
+        rouge_peer::log!("{name}: their key to the machine area: {e}");
+    }
 }
 
 /// All the sign-out waits for the compositor's answer, the start of the unit
@@ -2086,6 +2170,7 @@ fn op_admin(req: &Value) -> R {
         let mut after = rec;
         pair::set_right(&mut after, on, None)?;
         steps::update(&ctx(), name, |r| *r = after)?;
+        area_key_in_open_folder(name);
         Ok(json!({"changed": true, "admin": on, "seconds": t0.elapsed().as_secs_f64()}))
     })
 }
@@ -2216,7 +2301,7 @@ fn op_list(_req: &Value) -> R {
             let note = svc().area.read_note(&r.user_name);
             json!({"user": r.user_name, "state": state(&r.user_name), "admin": r.admin,
                    "real_name": r.real_name, "provisional": r.provisional,
-                   "last_signin": note.signin, "unsaved": note.unsaved})
+                   "last_signin": note.signin, "unsaved": note.unsaved, "area_key": note.area_key})
         })
         .collect();
     Ok(json!({"users": v}))
@@ -2934,7 +3019,7 @@ pub(crate) mod tests {
         std::fs::write(d.join("area/notes/ann.json"), b"{\"lost\": tr").unwrap();
         assert_eq!(area.read_note("ann").lost, None);
         area.write_note("ann", &Note { signin: Some(4), ..area.read_note("ann") }).unwrap();
-        assert_eq!(area.read_note("ann"), Note { signin: Some(4), unsaved: false, lost: None });
+        assert_eq!(area.read_note("ann"), Note { signin: Some(4), unsaved: false, lost: None, area_key: None });
         // No note can be written: the sign-in that set the log aside says so.
         std::fs::remove_dir_all(d.join("area/notes")).unwrap();
         std::fs::write(d.join("area/notes"), b"").unwrap();

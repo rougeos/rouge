@@ -64,7 +64,8 @@
 # Simplified from spec 04 section 3.6, and said so in spec 23: the key is not
 # bound to our signed boot policy (any system booted on this machine can
 # compute the secret), the TPM is not talked to over an encrypted session,
-# there are no per-user keyslots (so a keeper that refuses leaves the area
+# nothing at start-up uses the administrators' own slots yet (8 to 31,
+# os/accounts/src/area_key.rs; so a keeper that refuses leaves the area
 # closed), and a machine without a keeper gets no area.
 set -eu
 # No core dumps (T362): this shell and cryptsetup hold the key that

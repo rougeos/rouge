@@ -314,6 +314,9 @@ pub struct Note {
     pub signin: Option<u64>,
     pub unsaved: bool,
     pub lost: Option<bool>,
+    /// What is wrong with an administrator's key to the machine area
+    /// (area_key.rs): `does_not_open` or `no_room`.
+    pub area_key: Option<String>,
 }
 
 /// The account service's part of the machine area.
@@ -428,6 +431,7 @@ impl Area {
                 signin: v.get("signin").and_then(Value::as_u64),
                 unsaved: v.get("unsaved") == Some(&Value::Bool(true)),
                 lost: v.get("lost").map_or(Some(false), Value::as_bool),
+                area_key: v.get("areaKey").and_then(Value::as_str).filter(|s| ["does_not_open", "no_room"].contains(s)).map(String::from),
             },
             Some(_) => Note::default(),
         }
@@ -441,7 +445,7 @@ impl Area {
         }
         // Also for one a killed service made and did not sync.
         fsync_dir(&self.root)?;
-        let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved, "lost": note.lost})).map_err(|e| e.to_string())?;
+        let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved, "lost": note.lost, "areaKey": note.area_key})).map_err(|e| e.to_string())?;
         write_atomic(&self.note_path(name), &data, 0o600)
     }
 
@@ -799,7 +803,7 @@ mod tests {
         let a = Area::open(&d).unwrap();
         assert_eq!(a.read_note("u1"), Note { lost: Some(false), ..Note::default() });
         assert!(!a.remove_note("u1").unwrap());
-        let note = Note { signin: Some(3), unsaved: true, lost: Some(true) };
+        let note = Note { signin: Some(3), unsaved: true, lost: Some(true), area_key: Some("no_room".into()) };
         a.write_note("u1", &note).unwrap();
         assert_eq!(a.read_note("u1"), note);
         std::fs::write(d.join("notes/u1.json"), b"{\"signin\": ").unwrap();
