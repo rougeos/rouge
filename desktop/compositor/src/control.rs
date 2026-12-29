@@ -1118,7 +1118,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::VoiceSay { text, lang } => json!({"ok": true, "said": state.voice_say(&text, &lang)}),
+        Request::VoiceSay { text, lang } if state.test_input => json!({"ok": true, "said": state.voice_say(&text, &lang)}),
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),
             "reader": state.reader_switch.is_enabled().then(|| state.reader_switch.is_on()),

@@ -45,11 +45,11 @@ def begin(hc, renderer, target, work, name, extra, how, args=("--no-shell-folder
         accounts.stop()
         voice.close()
 
-    return comp, ctl, voice, logged, end, rt
+    return comp, ctl, voice, logged, end, accounts
 
 
 def person(hc, renderer, target, work, say):
-    comp, ctl, voice, logged, end, rt = begin(hc, renderer, target, work, "person", {}, "open")
+    comp, ctl, voice, logged, end, _ = begin(hc, renderer, target, work, "person", {}, "open")
     try:
         chord = lambda code, *held: hc.press(ctl, code, held=held)
         reader = lambda: hc.ask(ctl, {"cmd": "lock_state"})["reader"]
@@ -180,6 +180,8 @@ def person(hc, renderer, target, work, say):
             say(max(took) < 0.5 and logs and over and lived < 1.6,
                 f"an end that is wrong ({mode}): the compositor answers ({max(took):.2f} s), one line in the log ({failed()}), "
                 f"the connection is given up ({lived:.2f} s)")
+            if mode == "flood":
+                say(lived < 0.5, f"and no more than so much of it is read: given up after {lived:.2f} s")
             if mode in ("hang", "drip"):
                 say(lived > 0.8, f"and not before its second ({mode}: {lived:.2f} s)")
             voice.mode = "ok"
@@ -212,11 +214,13 @@ def person(hc, renderer, target, work, say):
         said(f"{WORD} full")
         say(answers() < 0.5, "a socket whose line is full holds nothing up")
         time.sleep(1.3)
-        for s in (*waits, full):
-            s.close()
+        # (The full one stays, without its name: whoever waits on it waits on.)
+        os.unlink(voice.path)
         os.rename(voice.path + ".gone", voice.path)
         said(f"{WORD} at last")
         say(heard(f"{WORD} at last"), "and the thread was not left waiting on it")
+        for s in (*waits, full):
+            s.close()
         say(WORD not in logged() and "Screen reader on" not in logged(), "no word of what is said is in the log")
     finally:
         voice.held.set()
@@ -225,7 +229,7 @@ def person(hc, renderer, target, work, say):
 
 def nobody(hc, renderer, target, work, say):
     for name, how in (("sign-in", "locked"), ("setup", "open")):
-        comp, ctl, voice, logged, end, rt = begin(hc, renderer, target, work, name, {"XDG_SESSION_CLASS": "greeter"}, how)
+        comp, ctl, voice, logged, end, accounts = begin(hc, renderer, target, work, name, {"XDG_SESSION_CLASS": "greeter"}, how)
         try:
             time.sleep(0.3)
             early = hc.told_to(ctl, {"cmd": "voice_say", "text": WORD, "lang": "en"})["said"]
