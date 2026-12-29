@@ -87,8 +87,8 @@ def step(hc, renderer, target, work):
                 f"the next one starts after {born_at - t0:.1f} s, and the one in its core is not killed: alive {alive(d.pid)}")
             say(bool(hc.wait_for(lambda: not alive(fed), 2)) and alive(alone),
                 f"what it fed is ended, so that its names are free; what runs by itself is not: fed {alive(fed)}, alone {alive(alone)}")
-            hc.wait_for(lambda: d2.told().get("typed") == 2, 3)
             d2.up()
+            hc.wait_for(lambda: d2.answers().get("typed") == 2, 3)
             blue = lambda: hc.close(hc.pixel(c.look(), 40, 300), (32, 64, 160))
             say(bool(hc.wait_for(blue, 3)) and alive(d.pid) and c.stage() == "locked",
                 f"the next one draws the locked screen beside it: {d2.told()}")
