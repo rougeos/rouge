@@ -74,6 +74,8 @@ class Guard:
         calls = []
         for name in answers:
             calls.append(self.call(s))
+            if calls[-1] is None:
+                break
             says = {"error": f"com.rougeos.MemoryGuard.{name}", "parameters": {}} if name else {"parameters": {}}
             s.sendall(json.dumps(says).encode() + b"\0")
         calls.append(self.call(s))

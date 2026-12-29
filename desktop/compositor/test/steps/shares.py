@@ -120,6 +120,39 @@ def pictures(n):
     return does
 
 
+def farthest(hc, path):
+    """A menu's place and what is drawn again, at the ends of what a request can say, each with each."""
+    w = hc.HandWritten(path)
+    picture = w.buffer(64, 64)
+    window = w.window(picture)
+    lowest, most = 1 << 31, (1 << 31) - 1
+    for edges in range(9):
+        for x in (lowest, most):
+            for offset in (lowest, most):
+                place, surface, xdg, popup = w.new(), w.surface(), w.new(), None
+                w.ask(w.shell, 1, hc.wire_words(place))
+                w.ask(place, 1, hc.wire_words(most, most))
+                w.ask(place, 2, hc.wire_words(x, x, most, most))
+                w.ask(place, 3, hc.wire_words(edges))
+                w.ask(place, 4, hc.wire_words(edges))
+                w.ask(place, 5, hc.wire_words(63))
+                w.ask(place, 6, hc.wire_words(offset, offset))
+                w.ask(w.shell, 2, hc.wire_words(xdg, surface))
+                popup = w.new()
+                w.ask(xdg, 2, hc.wire_words(popup, window + 1, place))
+                w.ask(surface, 6)
+                w.answered()
+                yield w.ask(popup, 0)
+    for turned in range(8):
+        w.ask(window, 7, hc.wire_words(turned))
+        for x in (lowest, 3 << 30, most):
+            for on in (2, 9):
+                w.ask(window, 1, hc.wire_words(picture, 0, 0))
+                w.ask(window, on, hc.wire_words(x, x, most, most))
+                yield w.ask(window, 6)
+                w.answered()
+
+
 def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(ok, f"{renderer}: shares: {what} (T109)")
     rt = os.path.join(work, f"{renderer}-shares")
@@ -179,6 +212,7 @@ def step(hc, renderer, target, work):
         say(len(lines("the rest is not taken")) == told + 2, "a line in the log for each program whose rectangles were not all taken")
         within("as many pictures as there may be", pictures(PICTURES_MB // 4), 400)
         past("pictures without end", pictures(1000), PICTURES_MB // 4 - 1, f"its pictures in shared memory come to more than {PICTURES_MB} MB", 400)
+        within("the farthest places there are", farthest, 60)
         say(other("sync") == "ok" and comp.poll() is None, "the other app is answered as before")
     finally:
         other.close()

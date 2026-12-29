@@ -2453,6 +2453,16 @@ class HandWritten:
             if self.events[-1][:2] == (1, 0):
                 raise WireEnded(self.events[-1][2][12:].split(b"\0")[0].decode())
 
+    def told(self, on, what, within=60):
+        """The first such event of that object, once it has come."""
+        end = time.monotonic() + within
+        self.flush()
+        while not (found := [body for o, w, body in self.events if (o, w) == (on, what)]):
+            if time.monotonic() > end:
+                raise TimeoutError
+            self.read(1)
+        return found[0]
+
     def answered(self, within=60):
         """All that was asked is done."""
         done, end = self.new(), time.monotonic() + within
@@ -2494,8 +2504,7 @@ class HandWritten:
         self.ask(x, 1, wire_words(self.new()))
         self.ask(surface, 6)
         if buffer:
-            self.answered()
-            serial = next(body for on, what, body in self.events if (on, what) == (x, 0))
+            serial = self.told(x, 0)
             self.ask(x, 4, serial)
             self.shows(surface, buffer)
         return surface

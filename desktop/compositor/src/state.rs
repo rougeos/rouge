@@ -4836,9 +4836,10 @@ where
     I::Request: 'static,
 {
     fn request(
-        state: &mut Self, client: &Client, resource: &I, request: I::Request, data: &U, dh: &DisplayHandle,
+        state: &mut Self, client: &Client, resource: &I, mut request: I::Request, data: &U, dh: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
+        crate::numbers::within(&mut request);
         if crate::copied::announces(&request).is_some_and(|bytes| !state.copied.add(resource.id(), bytes)) {
             return;
         }

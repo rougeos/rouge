@@ -67,6 +67,7 @@ mod launcher;
 mod letters;
 mod menu_key;
 mod minimize;
+mod numbers;
 mod pictures;
 mod light;
 mod layout;

@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn what_is_a_window_and_what_is_not() {
         let mut has = Has::default();
-        ["wl_surface", "xdg_surface", "xdg_toplevel", "wl_surface", "zwlr_layer_surface_v1", "wl_callback"].map(|i| has.add(i));
+        ["wl_surface", "xdg_surface", "xdg_toplevel", "wl_surface", "zwlr_layer_surface_v1", "wl_callback"].into_iter().for_each(|i| has.add(i));
         assert_eq!(has, Has { objects: 6, surfaces: 2, windows: 2 });
     }
 
