@@ -38,6 +38,7 @@ pub struct VideoNow {
 }
 
 /// What a video's thread is asked, and what its player tells it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 enum Ask {
     Play,
     Pause,
