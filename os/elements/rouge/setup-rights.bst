@@ -5,7 +5,7 @@
 # element (services/setup/setup.bst), whose files os/tools/service-check holds
 # to units that run as its own user and to no polkit rule: so a change to the
 # service cannot widen its rights.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

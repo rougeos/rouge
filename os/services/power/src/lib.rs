@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `rouge-power` — Unprivileged per-user power and brightness session service
 //! for Rouge (`com.rougeos.Power` over Varlink).
 

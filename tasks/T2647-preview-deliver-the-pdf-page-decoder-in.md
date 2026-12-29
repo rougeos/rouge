@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:33Z
+updated: 2026-12-29T21:52Z
 parent: T2646
 ---
 
@@ -33,3 +33,11 @@ Keep the PDF programs separate as in the image. Use the same confined helper and
   - Poppler (26.11.0, GPL-2.0 or GPL-3.0) stays a separate program in a folder of its own, with its license texts as real files.
   - Nothing is added before the owner has been told.
 - 2026-12-29T19:33Z The lead coordinator approved adding Poppler to the shared package (2026-12-29): a separate GPL program with its own notice. Packaging is next.
+- 2026-12-29T20:18Z Built on a work branch: Poppler's two commands and library in a folder of their own in the shared package. On arm64 a page of a two-page PDF is drawn inside a sandboxed app on the stock Platform, a broken PDF is refused, and the page decoder's tools open no file they were not given. Added: 5.71 MB installed, 2.18 MB compressed.
+- 2026-12-29T20:29Z Read by the coordinator and accepted. The first x86_64 trial failed on its own script (a missing folder), and is run again.
+- 2026-12-29T20:42Z Tried an aborted read in the sandboxed app on arm64: the next request works, but Poppler's drawing program goes on for up to about 18 seconds after the abort. A repair is being proposed before anything lands.
+- 2026-12-29T20:48Z The x86_64 trial passed: a PDF page drawn and a broken one refused in a sandboxed app. Added there: 6.13 MB installed, 2.38 MB compressed. The repair for the drawing program that goes on after an abort is not committed yet.
+- 2026-12-29T21:51Z Repaired on the work branch: Poppler's commands now end with the page decoder. On both architectures, an aborted read in a sandboxed app leaves nothing running within 2 s, and the next read works.
+- 2026-12-29T21:52Z Coordinator: the repair for a cancelled PDF page is read and accepted. When an app gives up on a page, nothing of the drawing is left within two seconds, and the next page opens; seen in a sandboxed app on both architectures.
+  - An app cancels by closing the output. Ending the command it started cancels nothing: the drawing then goes on until its own limit of 10 s.
+  - Next: the extension in the base's own build, with the app delivery test, is running. Not run yet: the apps' own readPicture call on it.

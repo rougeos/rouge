@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What is taken of what networkd says, of the files, and of the program.
 
 use std::os::unix::net::UnixListener;

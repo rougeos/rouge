@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T19:05Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
 parent: T2479
 ---
 
@@ -46,3 +47,4 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
   - All 530 unit tests pass. The test on a real file system is red without the change and green with it. In image 29.
 - 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
 - 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.
+- 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.

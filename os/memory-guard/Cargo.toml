@@ -2,7 +2,7 @@
 name = "rouge-memory"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Rouge's memory guard: watches memory and, when it runs out, pauses apps for the person to choose"
 publish = false
 

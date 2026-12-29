@@ -1,0 +1,25 @@
+Subject: No look for another reader by its name
+
+Ours (task T2423); under LGPL-2.1-or-later, as the file is (NOTICE).
+
+At its start Orca looks for another one by the name of its process, and ends
+if there is one. Here a unit starts it, and there is one unit, so the look is
+left out.
+
+diff --git a/src/orca/orca_bin.py.in b/src/orca/orca_bin.py.in
+index cc87ce7..9433250 100755
+--- a/src/orca/orca_bin.py.in
++++ b/src/orca/orca_bin.py.in
+@@ -427,10 +427,8 @@ def main() -> int:
+             return 0
+         screen_reader_manager.get_manager().show_preferences_gui()
+ 
+-    if other_orcas():
+-        print(messages.CLI_OTHER_ORCAS_ERROR)
+-        return 1
+-
++    # No look for another by the name of its process: a unit starts the
++    # reader, and there is one unit.
+     debug.print_message(debug.LEVEL_INFO, "INFO: About to launch Orca.", True)
+     return orca.main()
+ 

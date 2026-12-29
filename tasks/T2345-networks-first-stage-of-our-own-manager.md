@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T19:56Z
+updated: 2026-12-29T23:11Z
 parent: T1901
 ---
 
@@ -114,3 +114,7 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-29T19:11Z arm64 rows begin on a Mac virtual machine, with the TEST image of base run 52568480452.
 - 2026-12-29T19:55Z aarch64, on a Mac virtual machine with the TEST image of run 52568480452: NC1, NC2 and NC4 to NC12 pass, NC10b too, as on x86_64. The item on tests stays open for the state file and the rows that have no test yet.
 - 2026-12-29T19:56Z Coordinator: the cable network's rows pass on arm64 too (image 28): NC1, NC2, NC4 to NC12, on a virtual machine on the Mac. No difference from x86_64.
+- 2026-12-29T21:37Z Piece 5 begun on base/network-word: the word that says who holds the cable, and the way back.
+- 2026-12-29T21:48Z Piece 5 on base/network-word: the command, its two units and timer, unit tests, and rows NC14 and NC15. First image trial running (gh-52620998732).
+- 2026-12-29T22:49Z NC14 and NC15 pass on x86_64 (gh-52627779881); each was seen red with its part broken (gh-52625436395). Two faults found and repaired: a reload left NetworkManager holding cards, and systemd's start limit. arm64 rows are running.
+- 2026-12-29T23:11Z Piece 5 is on base/network-word: NC14 and NC15 pass on x86_64 (gh-52631869008) and on arm64 (Mac virtual machine). Left: the two outside readings, a built image with lint, the test computer.

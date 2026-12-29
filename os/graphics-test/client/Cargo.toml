@@ -2,7 +2,7 @@
 name = "rouge-gfx-client"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "A Wayland test client for the TEST image (T069): shared memory, OpenGL ES, Vulkan or wgpu, a known colour, its frame rate"
 publish = false
 

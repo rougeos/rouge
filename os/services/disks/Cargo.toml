@@ -2,7 +2,7 @@
 name = "rouge-disks"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "External disks, for the person at the screen (os/services/disks/README.md)"
 publish = false
 

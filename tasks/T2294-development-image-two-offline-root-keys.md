@@ -5,7 +5,8 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T19:22Z
+updated: 2026-12-29T23:02Z
+blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
 parent: T1546
 priority: high
 ---
@@ -111,3 +112,8 @@ Until you delete the file, any program on your Mac can read it, agents included.
 - 2026-12-29T15:59Z The published images are accepted by the rule inside them, on both architectures, and the index carries a signature of the new keys. The repaired check is on main; its run moves the version that computers are offered. Then the test PC changes over.
 - 2026-12-29T17:42Z The repaired publishing step is in main's run, which is in its tests. One unrelated check there failed by chance and is run again at the end. After that the test computer moves to the new keys.
 - 2026-12-29T19:22Z Coordinator: main's run with images 27 and 28 (52582834591) is still building. The new keys reach the test PC and the Mac when it is green.
+- 2026-12-29T21:02Z Waiting for main's own full run (52582834591, images 27 and 28), which is still testing. The test PC moves to the new keys only after it is green.
+- 2026-12-29T21:22Z Coordinator: main's run read the published development image back with the keys of the image, and it passed. The job failed all the same, at the step that writes its page: it looks for a list that only a branch's rehearsal makes. So the name `latest` was not moved, and nothing changes for computers that have the image.
+  - The step is repaired and is being tried; it lands with image 29. The test PC changes over after main's next green run.
+- 2026-12-29T23:02Z Coordinator: waits for image 29 on main and that run's green result; then the test PC moves to the new keys. Image 29's publishing rehearsal is at its last step.
+- 2026-12-29T23:02Z blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.

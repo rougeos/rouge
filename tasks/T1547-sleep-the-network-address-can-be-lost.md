@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-29T17:46Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
 parent: T090
 ---
 
@@ -44,3 +45,4 @@ A person opening and closing a laptop's lid quickly could do the same. Which net
 - 2026-12-29T17:46Z checked: Tried with the other network software (T897)
 - 2026-12-29T17:46Z The cause lies in the network service of systemd, which today's image does not start: at a wake it sets the connection up again and forgets to ask for an address. NetworkManager, which does start, kept its address in about 100 sleeps.
   - A repair is already proposed in that project; it is on our list in os/docs/upstream.md, which comes with image 29. The task closes then.
+- 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.

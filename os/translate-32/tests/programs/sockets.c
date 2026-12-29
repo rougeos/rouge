@@ -1,5 +1,7 @@
 /* Sockets: messages, what travels beside them, and options. */
 #include "show.h"
+#include <sys/wait.h>
+#include <sched.h>
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <linux/filter.h>
@@ -354,6 +356,48 @@ static void interfaces(void)
     close(file);
 }
 
+/* A network of its own with more addresses than 64. */
+static void many_addresses(void)
+{
+    static struct ifreq all[100];
+    fflush(stdout);
+    pid_t child = fork();
+    if (!child) {
+        if (unshare(CLONE_NEWNET) && unshare(CLONE_NEWUSER | CLONE_NEWNET)) {
+            puts("no network of our own");
+            fflush(stdout);
+            _exit(0);
+        }
+        int file = socket(AF_INET, SOCK_DGRAM, 0), set = 0;
+        struct ifreq one = { .ifr_name = "lo" };
+        one.ifr_flags = IFF_UP | IFF_LOOPBACK;
+        SHOW(ioctl(file, SIOCSIFFLAGS, &one));
+        for (int i = 1; i <= 80; i++) {
+            struct sockaddr_in *address = (void *)&one.ifr_addr;
+            snprintf(one.ifr_name, sizeof one.ifr_name, "lo:%d", i);
+            *address = (struct sockaddr_in){ .sin_family = AF_INET, .sin_addr.s_addr = htonl(0x0a000000 + i) };
+            set += !ioctl(file, SIOCSIFADDR, &one);
+        }
+        NUMBER("set", set);
+        struct ifconf list = { .ifc_len = 0, .ifc_req = 0 };
+        SHOW(ioctl(file, SIOCGIFCONF, &list));
+        NUMBER("needs", list.ifc_len);
+        list = (struct ifconf){ .ifc_len = sizeof all, .ifc_req = all };
+        SHOW(ioctl(file, SIOCGIFCONF, &list));
+        NUMBER("told", list.ifc_len);
+        puts(all[list.ifc_len / sizeof *all - 1].ifr_name);
+        list = (struct ifconf){ .ifc_len = 70 * sizeof *all, .ifc_req = all };
+        SHOW(ioctl(file, SIOCGIFCONF, &list));
+        NUMBER("told", list.ifc_len);
+        list = (struct ifconf){ .ifc_len = 0x7fffffff, .ifc_req = all };
+        SHOW(ioctl(file, SIOCGIFCONF, &list));
+        NUMBER("told", list.ifc_len);
+        fflush(stdout);
+        _exit(0);
+    }
+    waitpid(child, 0, 0);
+}
+
 int main(void)
 {
     beside();
@@ -362,5 +406,6 @@ int main(void)
     streams();
     the_older_way();
     interfaces();
+    many_addresses();
     return 0;
 }

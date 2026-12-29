@@ -4,8 +4,8 @@
 //! What the app is told, one line each time it changes, ten a second at most:
 //! - `runs`: each start of an app that is not over: the app's id, `start` (the manager's own id of
 //!   that start, which no other ever has), and `starting`, `running` or `ending`. A start of a
-//!   Flatpak whose sandbox is not there yet is `starting` too, and has `waits` (`is_not_started`,
-//!   which goes by the file of the process's program);
+//!   Flatpak whose sandbox is not there yet is `starting` too, and has `waits`, as has a service
+//!   whose program the manager has not run yet (`look_at_processes`, `is_not_started`);
 //! - `ends`: each start that ended by itself while this helper ran, until the app's next start:
 //!   by a `fault` (a crash, the memory guard, the watchdog), or `exited` with its `status`. An end
 //!   that somebody asked for is not there: a stop, or a signal that is a program's normal end or
@@ -21,6 +21,7 @@
 //! name (D183), so this is for showing.
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::File;
+use std::io::ErrorKind;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -72,7 +73,8 @@ const LINE_GAP: Duration = Duration::from_millis(100);
 const MAX_WAITING: usize = 64;
 /// The longest refusal passed on.
 const MAX_DETAIL: usize = 400;
-/// How often, and how far apart, the arguments of a `flatpak` that is up are looked for: 50 ms at most.
+/// How often, and how far apart, a process of a unit that is up is looked at while it cannot be told
+/// what it runs: 50 ms at most, once a start.
 const EXEC_LOOKS: u32 = 50;
 const EXEC_LOOK_GAP: Duration = Duration::from_millis(1);
 /// The signals of a program's own fault: ILL, TRAP, ABRT, BUS, FPE, SEGV, XCPU, XFSZ, SYS.
@@ -108,6 +110,8 @@ enum Event {
     There { list: u32, paths: Vec<String> },
     /// That list was read whole, or could not be.
     Listed(u32, Result<(), Failure>),
+    /// Whether the service at this path is of `Type=exec`; none where the manager did not say.
+    Type(String, Option<bool>),
     /// What came of a word.
     Told(ToSay, Answer),
     /// Another connection has the manager's name, or none.
@@ -130,7 +134,16 @@ pub async fn run(group_of: GroupOf) {
     loop {
         let failure = match connect().await {
             Ok((conn, mut owners)) => match on_bus(&conn, &mut owners, &mut input, &mut said, &mut tries, group_of).await {
-                Some(failure) => failure,
+                Some(failure) => {
+                    said.state(failure.state);
+                    // A step also fails because the bus has gone, before that was read anywhere else. It
+                    // ends the helper here too: trying again is for a bus that stays.
+                    let pause = tokio::time::sleep(tries.failed(failure));
+                    if without_a_manager(is_bus_ended(&mut owners, pause), &mut input).await {
+                        return;
+                    }
+                    continue;
+                }
                 None => return,
             },
             Err(failure) => failure,
@@ -163,6 +176,20 @@ async fn on_bus(
             }
         }
     }
+}
+
+/// Waits for `pause`, and says at once when the bus ends meanwhile.
+async fn is_bus_ended(owners: &mut MessageStream, pause: impl Future<Output = ()>) -> bool {
+    let ended = async {
+        // An error is the connection's last word.
+        while let Some(Ok(_)) = owners.next().await {}
+        true
+    };
+    future::or(ended, async {
+        pause.await;
+        false
+    })
+    .await
 }
 
 /// Does `work`, and answers the app meanwhile: with no manager, nothing can be ended. The process
@@ -236,6 +263,9 @@ async fn follow(
                 before.abort();
             }
         }
+        for path in std::mem::take(&mut model.to_ask) {
+            spawn_ask(conn, manager, &tx, path);
+        }
         let now = Instant::now();
         endings.settle(&mut model);
         for word in endings.due(now) {
@@ -245,7 +275,11 @@ async fn follow(
             std::process::exit(0);
         }
         if is_known && last.is_none() {
-            said.value(&model, now);
+            // A run whose `Type` is asked for is not told before the answer, which is bounded.
+            match model.asking.is_empty() {
+                true => said.value(&model, now),
+                false => said.due = None,
+            }
         }
         let until = [said.due, endings.next(), last].into_iter().flatten().min();
         let Some(event) = next(input, last.is_some(), &mut signals, owners, manager, &mut events, until).await else { continue };
@@ -279,6 +313,7 @@ async fn follow(
                 pause = tries.failed(failure);
                 model.reloading(false);
             }
+            Event::Type(path, is_exec) => model.typed(&path, is_exec),
             Event::Told(word, answer) => {
                 if let Some(word) = endings.told(word, answer, &mut model, Instant::now()) {
                     spawn_word(conn, manager, &tx, word);
@@ -399,7 +434,7 @@ async fn read_list(conn: &Connection, manager: &str, tx: &Sender<Event>, subscri
                         };
                         let service = bus::step("read the units", service).await?;
                         if let Some(Ok(mut more)) = service.map(|reply| reply.body().deserialize::<Properties>()) {
-                            unit.extend(more.drain().filter(|(key, _)| key == "MainPID"));
+                            unit.extend(more.drain().filter(|(key, _)| key == "MainPID" || key == "Type"));
                         }
                     }
                     tx.send(Event::Read { list, path, at: reply.recv_position(), unit }).await.map_err(|_| bus::ended())?;
@@ -427,6 +462,18 @@ async fn subscribe(conn: &Connection, manager: &str) -> zbus::Result<()> {
 enum Word {
     Stop,
     Kill,
+}
+
+/// Asks whether the service at `path` is of `Type=exec`, within `CALL_LIMIT`.
+fn spawn_ask(conn: &Connection, manager: &str, tx: &Sender<Event>, path: String) {
+    let (conn, manager, tx) = (conn.clone(), manager.to_string(), tx.clone());
+    tokio::spawn(async move {
+        let call = conn.call_method(Some(manager.as_str()), path.as_str(), Some(PROPERTIES), "Get", &(SERVICE, "Type"));
+        let reply = tokio::time::timeout(CALL_LIMIT, call).await.ok().and_then(Result::ok);
+        let kind = reply.and_then(|reply| reply.body().deserialize::<OwnedValue>().ok());
+        let is_exec = kind.and_then(|kind| String::try_from(kind).ok()).map(|kind| kind == "exec");
+        let _ = tx.send(Event::Type(path, is_exec)).await;
+    });
 }
 
 /// A word about the start `start`, of the ending with this number.
@@ -545,8 +592,12 @@ struct Run {
     pid: u32,
     /// Of a service: the Flatpak app whose sandbox its main process was seen in.
     sandbox: Option<String>,
-    /// Of a service: what it is for has not been started (`is_not_started`).
+    /// Of a service: what it is for has not been started.
     waits: bool,
+    /// Its unit is `activating` and at `start`: not before, and not after its program.
+    is_at_start: bool,
+    /// Its process was waited for (`is_not_started`).
+    has_waited: bool,
 }
 
 struct End {
@@ -568,6 +619,8 @@ struct Unit {
     status: i32,
     /// The main process, as its last signal or reading had it.
     pid: u32,
+    /// Whether it is of `Type=exec`, once that was read.
+    is_exec: Option<bool>,
     /// The last start whose end was seen.
     ended: Option<String>,
 }
@@ -597,6 +650,9 @@ struct Model {
     is_reloading: bool,
     /// The starts that we are ending (`Endings`): how they end is nothing to tell.
     ours: HashSet<String>,
+    /// The paths whose `Type` was asked for and not answered, and those of them still to be asked.
+    asking: HashSet<String>,
+    to_ask: Vec<String>,
 }
 
 impl Model {
@@ -691,7 +747,7 @@ impl Model {
             let idle = self.units.keys().find(|path| !runs.contains(path.as_str()))?.clone();
             self.units.remove(&idle);
         }
-        let new = || Unit { at, result: String::new(), code: 0, status: 0, pid: 0, ended: None };
+        let new = || Unit { at, result: String::new(), code: 0, status: 0, pid: 0, ended: None, is_exec: None };
         Some(self.units.entry(path.to_string()).or_insert_with(new))
     }
 
@@ -706,6 +762,8 @@ impl Model {
         }
         unit.at = at;
         if interface == SERVICE {
+            // Constant, so no signal of the manager's has it: a reading does.
+            unit.is_exec = text(properties, "Type").map(|kind| kind == "exec").or(unit.is_exec);
             unit.result = text(properties, "Result").unwrap_or_default();
             unit.code = number(properties, "ExecMainCode").unwrap_or_default();
             unit.status = number(properties, "ExecMainStatus").unwrap_or_default();
@@ -733,6 +791,7 @@ impl Model {
         let Some(unit) = self.unit(path, at) else { return };
         unit.at = at;
         unit.pid = process(properties).unwrap_or(unit.pid);
+        unit.is_exec = text(properties, "Type").map(|kind| kind == "exec").or(unit.is_exec);
         if state(properties).is_some() {
             self.judge(path, app, properties);
         } else {
@@ -751,21 +810,28 @@ impl Model {
         let pid = self.units.get(path).map_or(0, |unit| unit.pid);
         if let Some(state) = state(properties) {
             let is_asked = state == "ending" && has_job;
+            let is_at_start = state == "starting" && text(properties, "SubState").as_deref() == Some("start");
+            let is_unread = self.units.get(path).is_some_and(|unit| unit.is_exec.is_none());
+            if is_at_start && is_unread && pid != 0 && path.ends_with("_2eservice") && self.asking.insert(path.to_string()) {
+                self.to_ask.push(path.to_string());
+            }
             match at {
                 Some(at) => {
                     let has_come_up = self.runs[at].state == "starting" && state != "starting";
+                    let has_moved = self.runs[at].is_at_start != is_at_start;
+                    self.runs[at].is_at_start = is_at_start;
                     self.runs[at].state = state;
                     self.runs[at].is_asked |= is_asked;
                     if since != 0 {
                         self.runs[at].since = since;
                     }
-                    if has_come_up {
+                    if has_come_up || has_moved {
                         self.look_at_processes();
                     }
                 }
                 None => {
                     self.ends.retain(|end| end.app != app);
-                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid, sandbox: None, waits: false });
+                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid, sandbox: None, waits: false, is_at_start, has_waited: false });
                     self.look_at_processes();
                 }
             }
@@ -795,24 +861,43 @@ impl Model {
         }
     }
 
+    /// The manager's answer about a unit's `Type`.
+    fn typed(&mut self, path: &str, is_exec: Option<bool>) {
+        self.asking.remove(path);
+        if let Some(unit) = self.units.get_mut(path) {
+            unit.is_exec = is_exec.or(unit.is_exec);
+            self.look_at_processes();
+        }
+    }
+
     /// Which starts run a Flatpak's sandbox (T2545), and which of the others have not started it yet
     /// (T2649). A start's unit is named after the desktop entry, and what it runs shows its windows
     /// under the sandbox's id, which may be another. `flatpak run` moves itself into a scope of its
     /// own before it starts the sandbox, and stays the unit's main process: so it is there as the
     /// scope's unit appears, which is when a run is new. Before that it may wait, for as long as the
     /// person takes to answer what the app may do, with no signal of the manager's. So it is looked
-    /// at when a run is new and when one comes up, and at no other time.
+    /// at when a run is new, when it gets to `start` or past it, and when it comes up.
+    ///
+    /// A service of `Type=exec` that is at `start` has not run its program, by the manager's own
+    /// rule, and its process is not asked: on the image it has a right of the manager's until then
+    /// (`CAP_WAKE_ALARM`), and the helper may not read it. Of any other `Type` a unit can stay there
+    /// while its program runs.
     fn look_at_processes(&mut self) {
         let Some(group_of) = self.group_of else { return };
         for run in self.runs.iter_mut().filter(|run| run.sandbox.is_none() && run.path.ends_with("_2eservice")) {
-            let pid = self.units.get(&run.path).map_or(0, |unit| unit.pid);
-            let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0);
+            let unit = self.units.get(&run.path);
+            let pid = i32::try_from(unit.map_or(0, |unit| unit.pid)).ok().filter(|pid| *pid > 0);
             run.sandbox = pid.and_then(group_of).and_then(|group| sandbox_of(&group));
-            // A start from here or at sign-in, whose unit is one start's own.
-            let is_instance = unit_of_path(&run.path).is_some_and(|unit| unit.contains('@'));
-            let is_being_run = run.state == "starting" && is_instance;
+            let is_exec = unit.and_then(|unit| unit.is_exec);
             let programs = self.programs.as_ref().filter(|_| run.sandbox.is_none());
-            run.waits = programs.zip(pid).is_some_and(|(programs, pid)| is_not_started(programs, pid, is_being_run));
+            run.waits = match pid {
+                Some(_) if run.is_at_start && is_exec == Some(true) => run.sandbox.is_none(),
+                Some(pid) => {
+                    let is_up = run.state != "starting";
+                    programs.is_some_and(|programs| is_not_started(programs, pid, is_up, &mut run.has_waited))
+                }
+                None => false,
+            };
         }
     }
 
@@ -872,47 +957,43 @@ fn how(result: &str, code: i32, status: i32) -> Option<(bool, i32)> {
 }
 
 /// Whether this main process has not started its app: the image's own `flatpak`, told to `run`,
-/// outside a sandbox's scope, where it asks the person and waits. And, with `is_being_run`, the
-/// image's program of the manager's that goes on to run the unit's: such a unit is not up yet, and
-/// is looked at again once it is.
+/// outside a sandbox's scope, where it asks the person and waits.
 ///
-/// While a program is being run, its file is there before its arguments are (8 of 100 starts, at the
-/// first look). A unit that is not up is then not started, and looked at again as it comes up. The
-/// manager can call it up in that same moment, and nothing follows: so then the arguments are looked
-/// for again, `EXEC_LOOKS` times at most.
+/// As a unit comes up its process may for a moment not be readable, or have the new program and not
+/// yet its arguments, and nothing follows: so then, of a unit that is up, it is looked at again,
+/// `EXEC_LOOKS` times at most, once for a start.
 ///
 /// It goes by the program's file and never by what the process calls itself, which any program can
 /// write: one that is left out of the apps that run is one that the person cannot see or quit.
 /// Whatever cannot be told is no.
-fn is_not_started(programs: &Programs, pid: i32, is_being_run: bool) -> bool {
+fn is_not_started(programs: &Programs, pid: i32, is_up: bool, has_waited: &mut bool) -> bool {
     // Held open, so that all that is read is of one process: once it is gone nothing is read
     // through this, though its number is another's.
     let Ok(process) = File::open(programs.proc.join(pid.to_string())) else { return false };
     let process = PathBuf::from(format!("/proc/self/fd/{}", process.as_raw_fd()));
     // The file a path leads to, whatever name it has where it is asked.
-    let file = |path: &Path| std::fs::metadata(path).ok().map(|file| (file.dev(), file.ino()));
-    let program = file(&process.join("exe"));
-    let is = |image: &str| program.is_some() && program == file(&programs.usr.join(image));
-    if is("lib/systemd/systemd-executor") {
-        return is_being_run;
-    }
-    if !is("bin/flatpak") {
-        return false;
-    }
-    let arguments = || std::fs::read(process.join("cmdline")).unwrap_or_default();
-    let mut command = arguments();
-    for _ in 0..EXEC_LOOKS {
-        if is_being_run || !command.is_empty() {
-            break;
+    let file = |path: &Path| std::fs::metadata(path).map(|file| (file.dev(), file.ino()));
+    let mut looks = if is_up && !*has_waited { EXEC_LOOKS } else { 0 };
+    loop {
+        match file(&process.join("exe")) {
+            Ok(program) if file(&programs.usr.join("bin/flatpak")).is_ok_and(|flatpak| flatpak == program) => {
+                let command = std::fs::read(process.join("cmdline")).unwrap_or_default();
+                if !command.is_empty() {
+                    // It may have gone on to run another program in between.
+                    let is_run = command.split(|byte| *byte == 0).nth(1) == Some(b"run".as_slice());
+                    return is_run && file(&process.join("exe")).is_ok_and(|now| now == program);
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => {}
+            _ => return false,
         }
+        if looks == 0 {
+            return false;
+        }
+        looks -= 1;
+        *has_waited = true;
         std::thread::sleep(EXEC_LOOK_GAP);
-        command = arguments();
     }
-    if command.is_empty() {
-        return is_being_run;
-    }
-    // It may have gone on to run another program in between.
-    command.split(|byte| *byte == 0).nth(1) == Some(b"run".as_slice()) && program == file(&process.join("exe"))
 }
 
 /// The app of the Flatpak scope that a control group is, by its last name.
@@ -1165,6 +1246,8 @@ fn answer(id: Option<u64>, mut result: Json) -> Json {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::atomic::{AtomicBool, Ordering};
     use zbus::zvariant::ObjectPath;
 
@@ -1294,7 +1377,6 @@ mod tests {
     /// What a start's main process is, at each step of a Flatpak's (T2649).
     const FLATPAK_RUN: &[u8] = b"/usr/bin/flatpak\0run\0--branch=stable\0org.example.Office\0";
     const FLATPAK: &str = "usr/bin/flatpak";
-    const EXECUTOR: &str = "usr/lib/systemd/systemd-executor";
 
     /// An image's programs and the processes, laid out as they are.
     struct Computer(PathBuf);
@@ -1302,7 +1384,7 @@ mod tests {
     impl Computer {
         fn new(name: &str) -> Computer {
             let root = std::env::temp_dir().join(format!("kit-units-{name}-{}", std::process::id()));
-            for program in [FLATPAK, EXECUTOR, "home/flatpak"] {
+            for program in [FLATPAK, "home/flatpak"] {
                 std::fs::create_dir_all(root.join(program).parent().unwrap()).unwrap();
                 std::fs::write(root.join(program), "").unwrap();
             }
@@ -1321,10 +1403,22 @@ mod tests {
             std::os::unix::fs::symlink(self.0.join(program), process.join("exe")).unwrap();
             std::fs::write(process.join("cmdline"), command).unwrap();
         }
+
+        /// The process `pid` may not be read, as one with more rights than ours. Once it may be, it
+        /// runs `flatpak`.
+        fn hidden(&self, pid: u32) {
+            let shut = self.0.join("shut");
+            std::fs::create_dir_all(&shut).unwrap();
+            std::fs::set_permissions(&shut, Permissions::from_mode(0o700)).unwrap();
+            let _ = std::fs::hard_link(self.0.join(FLATPAK), shut.join("program"));
+            self.runs(pid, "shut/program", b"");
+            std::fs::set_permissions(shut, Permissions::from_mode(0o000)).unwrap();
+        }
     }
 
     impl Drop for Computer {
         fn drop(&mut self) {
+            let _ = std::fs::set_permissions(self.0.join("shut"), Permissions::from_mode(0o700));
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
@@ -1381,37 +1475,59 @@ mod tests {
     }
 
     #[test]
-    fn what_a_start_waits_in_is_the_images_flatpak_told_to_run_or_what_has_not_run_it_yet() {
+    fn what_a_start_waits_in_is_the_images_flatpak_told_to_run() {
         let computer = Computer::new("what");
-        let waits = |program: &str, command: &[u8], is_being_run| {
+        let waits = |program: &str, command: &[u8]| {
             computer.runs(7, program, command);
-            is_not_started(&computer.programs(), 7, is_being_run)
+            is_not_started(&computer.programs(), 7, false, &mut false)
         };
-        assert!(waits(FLATPAK, FLATPAK_RUN, false));
-        assert!(waits(FLATPAK, b"flatpak\0run\0org.example.Office\0", false));
-        for other in [&b"flatpak\0update\0"[..], b"flatpak\0"] {
-            assert!(!waits(FLATPAK, other, true), "{other:?}");
+        assert!(waits(FLATPAK, FLATPAK_RUN));
+        assert!(waits(FLATPAK, b"flatpak\0run\0org.example.Office\0"));
+        for other in [&b"flatpak\0update\0"[..], b"flatpak\0", b""] {
+            assert!(!waits(FLATPAK, other), "{other:?}");
         }
-        // It is being run, and its arguments are not there yet.
-        assert!(waits(FLATPAK, b"", true));
-        assert!(!waits(FLATPAK, b"", false), "none ever came");
+        assert!(!waits("home/flatpak", FLATPAK_RUN), "what a program calls itself says nothing");
+        // What cannot be read: no such process, a program that is gone, an image with none.
+        assert!(!is_not_started(&computer.programs(), 8, true, &mut false));
+        assert!(!waits("home/nothing", FLATPAK_RUN));
+        let none = Programs { usr: computer.0.join("elsewhere"), ..computer.programs() };
+        computer.runs(7, "home/nothing", FLATPAK_RUN);
+        assert!(!is_not_started(&none, 7, false, &mut false), "two files that are not there are not one");
+    }
+
+    /// As a unit comes up, its arguments or the right to read it may come a moment later.
+    #[test]
+    fn a_process_that_cannot_be_told_yet_is_waited_for_once() {
+        let computer = Computer::new("later");
+        computer.runs(7, FLATPAK, b"");
         let cmdline = computer.0.join("proc/7/cmdline");
         let comes = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(5));
             std::fs::write(cmdline, FLATPAK_RUN).unwrap();
         });
-        assert!(is_not_started(&computer.programs(), 7, false), "up, and they come a moment later");
+        assert!(is_not_started(&computer.programs(), 7, true, &mut false), "the arguments come");
         comes.join().unwrap();
-        assert!(!waits("home/flatpak", FLATPAK_RUN, true), "what a program calls itself says nothing");
-        assert!(waits(EXECUTOR, b"/usr/lib/systemd/systemd-executor\0", true));
-        assert!(!waits(EXECUTOR, b"", false), "nothing would look at it again");
-        assert!(!waits("home/flatpak", b"/usr/lib/systemd/systemd-executor\0", true));
-        // What cannot be read: no such process, a program that is gone, an image with none.
-        assert!(!is_not_started(&computer.programs(), 8, true));
-        assert!(!waits("home/nothing", FLATPAK_RUN, true));
-        let none = Programs { usr: computer.0.join("elsewhere"), ..computer.programs() };
-        computer.runs(7, "home/nothing", FLATPAK_RUN);
-        assert!(!is_not_started(&none, 7, true), "two files that are not there are not one");
+
+        computer.hidden(7);
+        let shut = computer.0.join("shut");
+        let opens = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5));
+            std::fs::set_permissions(shut, Permissions::from_mode(0o700)).unwrap();
+        });
+        std::fs::write(computer.0.join("proc/7/cmdline"), FLATPAK_RUN).unwrap();
+        assert!(is_not_started(&computer.programs(), 7, true, &mut false), "it can be read");
+        opens.join().unwrap();
+
+        // Never: one wait, and the next look has none.
+        computer.hidden(7);
+        let mut has_waited = false;
+        let look = |has_waited: &mut bool| {
+            let began = std::time::Instant::now();
+            assert!(!is_not_started(&computer.programs(), 7, true, has_waited));
+            began.elapsed()
+        };
+        assert!(look(&mut has_waited) >= EXEC_LOOKS * EXEC_LOOK_GAP && has_waited);
+        assert!(look(&mut has_waited) < EXEC_LOOKS * EXEC_LOOK_GAP);
     }
 
     /// Such a one would be left out of Task Manager for as long as it ran.
@@ -1425,51 +1541,62 @@ mod tests {
         assert_eq!(told(&m, 0), ("running", false));
     }
 
-    /// The first that is told of a start, as recorded (T2649): the unit is activating, and its main
-    /// process is in the middle of running `flatpak`. With a copy of the app that runs, and without.
-    #[test]
-    fn the_first_that_is_told_of_a_flatpak_start_is_that_it_waits() {
+    /// The first that is told of a start, as recorded on the image (T2649): the unit is activating,
+    /// and its main process cannot be read.
+    fn first_told_of_an_exec_start(has_copy: bool) {
         const COPY: &str = "app-org.example.Photos@2.service";
         let group_of: GroupOf = |pid| (pid == 41).then(|| "/user.slice/app.slice/app-flatpak-org.example.Photos-7.scope".into());
-        let computer = Computer::new("first");
+        let computer = Computer::new(if has_copy { "beside" } else { "first" });
         computer.runs(41, FLATPAK, FLATPAK_RUN);
-        for has_copy in [false, true] {
-            computer.runs(42, FLATPAK, b"");
-            let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
-            if has_copy {
-                m.model.changed(&path(COPY), place(), SERVICE, &main_process(41));
-                m.starts(COPY);
-            }
-            let at = usize::from(has_copy);
-            m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
-            m.says(PHOTOS, ("success", 0, 0), ("activating", "start", 9, 7));
-            assert_eq!(told(&m, at), ("starting", true), "with a copy: {has_copy}");
-            computer.runs(42, FLATPAK, FLATPAK_RUN);
-            m.says(PHOTOS, ("success", 0, 0), ("active", "running", 9, 0));
-            assert_eq!(told(&m, at), ("starting", true));
-            if has_copy {
-                assert_eq!(told(&m, 0), ("running", false));
-            }
+        computer.hidden(42);
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+        if has_copy {
+            m.model.changed(&path(COPY), place(), SERVICE, &main_process(41));
+            m.starts(COPY);
+            m.model.asking.clear();
+            m.model.to_ask.clear();
+        }
+        let at = usize::from(has_copy);
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        m.says(PHOTOS, ("success", 0, 0), ("activating", "start", 9, 7));
+        assert_eq!(m.model.to_ask, [path(PHOTOS)], "its Type is not in a signal");
+        m.model.typed(&path(PHOTOS), Some(true));
+        assert!(m.model.asking.is_empty());
+        assert_eq!(told(&m, at), ("starting", true));
+        computer.runs(42, FLATPAK, FLATPAK_RUN);
+        m.says(PHOTOS, ("success", 0, 0), ("active", "running", 9, 0));
+        assert_eq!(told(&m, at), ("starting", true));
+        if has_copy {
+            assert_eq!(told(&m, 0), ("running", false));
         }
     }
 
     #[test]
-    fn a_start_is_not_shown_as_started_while_the_manager_still_runs_its_program() {
-        let computer = Computer::new("executor");
-        computer.runs(42, EXECUTOR, b"");
-        computer.runs(43, EXECUTOR, b"");
-        let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
-        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
-        m.says(PHOTOS, ("success", 0, 0), ("activating", "start", 1, 7));
-        assert_eq!(told(&m, 0), ("starting", true));
-        computer.runs(42, "home/flatpak", b"/usr/bin/notes\0");
-        m.says(PHOTOS, ("success", 0, 0), ("active", "running", 1, 0));
-        assert_eq!(told(&m, 0), ("running", false));
-        // The image's own unit of an app is up when the app says so, and is as before until then.
-        const OWN: &str = "app-com.rougeos.Files.service";
-        m.model.changed(&path(OWN), place(), SERVICE, &main_process(43));
-        m.says(OWN, ("success", 0, 0), ("activating", "start", 2, 7));
-        assert_eq!(told(&m, 1), ("starting", false));
+    fn the_first_that_is_told_of_an_exec_start_is_that_it_waits() {
+        first_told_of_an_exec_start(false);
+    }
+
+    #[test]
+    fn the_first_that_is_told_is_so_beside_a_copy_that_runs() {
+        first_told_of_an_exec_start(true);
+    }
+
+    /// Past `start` the program runs, and of another `Type` it may run at `start` too: such a one is
+    /// not left out of the apps that run.
+    #[test]
+    fn a_unit_whose_program_may_run_is_not_left_out() {
+        let computer = Computer::new("may");
+        computer.hidden(42);
+        for (kind, sub, waits) in [("exec", "start", true), ("exec", "start-post", false), ("notify", "start", false), ("oneshot", "start", false)] {
+            let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+            let properties = Properties::from([("MainPID".into(), owned(Value::from(42u32))), ("Type".into(), owned(Value::from(kind)))]);
+            m.model.changed(&path(PHOTOS), place(), SERVICE, &properties);
+            m.says(PHOTOS, ("success", 0, 0), ("activating", sub, 1, 7));
+            assert_eq!(told(&m, 0), ("starting", waits), "{kind} {sub}");
+            // And an ordinary app runs, though its process is never readable.
+            m.says(PHOTOS, ("success", 0, 0), ("active", "running", 1, 0));
+            assert_eq!(told(&m, 0), ("running", false), "{kind} {sub}");
+        }
     }
 
     #[test]

@@ -17,7 +17,7 @@ The traces in `src/rule/` are readings recorded in trials; the unit tests replay
 
 ## Pausing
 
-Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every person who can be asked (below) is frozen, largest first, by its `cgroup.freeze` alone: the person's service manager is told nothing. Never a slice. Units that appear while paused are frozen the same way. 512 of a person's at most.
+Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every person who can be asked (below) is frozen, largest first, by its `cgroup.freeze` alone: the person's service manager is told nothing. Never a slice. Nothing under `session.slice` (the desktop) or `rougeinstall.slice` (apps being downloaded and installed, T2605: a pause would stop it in the middle of a write; its memory is bounded by the slice itself, `os/files/memory/rougeinstall.slice`) is paused, listed or offered. Units that appear while paused are frozen the same way. 512 of a person's at most.
 
 `src/guard.rs` keeps one table. An entry says what is wanted of a unit (paused, running or ended) and what is known of it (its file, its group). "Go on", an end and a sign-out change only what is wanted; one function compares the two and does what is next.
 

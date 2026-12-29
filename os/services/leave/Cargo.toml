@@ -2,7 +2,7 @@
 name = "rouge-leave"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "One call to sign out, restart or shut down, for the person at the screen (os/services/leave/README.md)"
 publish = false
 

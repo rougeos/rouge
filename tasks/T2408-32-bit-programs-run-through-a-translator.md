@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T19:57Z
+updated: 2026-12-29T22:52Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -27,7 +27,7 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
 ## Done when
 
 - [ ] The coordinator has read half a page on how it is built, started and switched off
-- [ ] The translator is in a folder of its own, with tests that run in seconds on a hosted runner
+- [x] The translator is in a folder of its own, with tests that run in seconds on a hosted runner
 - [ ] The four gaps of the trial are closed, or named with what they mean for a program: starting a program from an open file, the size of a controller's events, a lock shared with a program that was killed, the requests still missing
 - [ ] The trial in a real Flatpak sandbox on our own image is green with it
 - [ ] One switch turns it on for a trial, and a check of every image shows that it is off otherwise
@@ -144,3 +144,15 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
   - Next: a 32-bit window seen on a picture (gh-52601663418 runs).
   - Then the test program that still crashes now and then, whose cause is not known.
   - Real programs come after both.
+- 2026-12-29T20:16Z A 32-bit program's window starts and draws in an app's sandbox; the picture did not show it because other windows lay over it, which the trial now clears. The test program's crash has a likely cause and a repair, being checked on a built image.
+- 2026-12-29T21:18Z On a built test image a 32-bit program's window is now seen on the screen, and the test program that ended now and then no longer does: a fault of the translator with many signals in a row is repaired. The coordinator reads it next. It stays off in every image.
+- 2026-12-29T21:23Z checked: The translator is in a folder of its own, with tests that run in seconds on a hosted runner
+- 2026-12-29T21:23Z Coordinator: read to its end and accepted for image 31. A 32-bit program shows its window on our desktop, in an app's sandbox (picture looked at). A program that is sent many signals in a row no longer ends the translator.
+  - 25 of 34 test programs do in the sandbox what they do without it; most of the others differ because of the sandbox itself.
+  - It stays off in every image. Real programs are next: an old Windows program under Wine first.
+- 2026-12-29T21:24Z Real programs: started. Free 32-bit command-line tools first, then 32-bit Windows programs under Wine from Flathub, on branch base/translate-real.
+- 2026-12-29T21:39Z Two hosted trials are running: command-line programs natively and translated, and Wine from Flathub on the test image.
+- 2026-12-29T21:50Z Command-line programs, on a hosted runner: shell, xz, zstd, pigz, lame, ffmpeg, interpreter and Perl give the same bytes translated as natively; 6,878 interpreter tests differ only in two skips. Wine run repeated after a fault of the trial script.
+- 2026-12-29T22:23Z A 32-bit Windows program runs under Flathub's Wine (stable-25.08) in the app sandbox on the test image: console programs give the same bytes as natively, and Notepad, winecfg and the 7-Zip file manager show their windows.
+- 2026-12-29T22:41Z Programs in the app sandbox on the test image: same bytes as natively for all eight command-line cases. Notepad++ does not start under Wine; looking into it with a native control.
+- 2026-12-29T22:52Z Notepad++ finding: it fails only translated (the same Wine draws it natively on the same computer): Wine's display driver is unloaded again in that process. Tracing the requests.

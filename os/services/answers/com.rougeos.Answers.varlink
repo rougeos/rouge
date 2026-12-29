@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # A person's answers to what an app may do: kept for each person, given back to
 # the desktop's programs. This file is the truth for names and types;
 # os/services/answers/README.md explains them. The service's tests hold its code

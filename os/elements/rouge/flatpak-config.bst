@@ -53,7 +53,7 @@
 #   is copied into it then; Flatpak follows no link there. The socket itself
 #   comes from an override for that app, linked at boot as the others are: the
 #   reset for every app drops what the app's own metadata asks for.
-# License texts: none. Our own files (MIT) and Flathub's and Flatport's repository files, which are configuration and carry no license.
+# License texts: none. Our own files (GPL-3.0-only) and Flathub's and Flatport's repository files, which are configuration and carry no license.
 kind: manual
 
 sources:

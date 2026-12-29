@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What the kernel says of a disk: read from its files and from the disk's
 //! device, which this service may read and not write.
 

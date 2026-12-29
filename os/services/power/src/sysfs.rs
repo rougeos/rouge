@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Read-only discovery of backlight and keyboard LED devices under `/sys/class`.
 //!
 //! `rouge-power` NEVER writes to `/sys`. Hardware brightness writes go

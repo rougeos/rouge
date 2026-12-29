@@ -477,7 +477,8 @@ def main():
     held = engine_mounts()
     sh("systemctl", "kill", "-s", "KILL", "rouge-installer.service")
     time.sleep(5)
-    s = state()
+    # A call that waits while the service starts again is closed: ask again.
+    s = wait(lambda s: not s["state"].startswith("unread"), 60)
     say("killed: failed", s["state"] == "failed" and not s["disk_untouched"] and s.get("start_windows") is True,
         json.dumps([s["state"], s.get("note"), s.get("start_windows")]))
     left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()

@@ -60,6 +60,18 @@ pub fn thread_id() -> u32 {
     own!(n::GETTID).map_or(0, |id| id as u32)
 }
 
+/// The start of one of the kernel's own files; the name ends with a zero. How many bytes were read.
+pub fn read_start(name: &[u8], into: &mut [u8]) -> usize {
+    const CLOSE_ON_EXEC: u32 = 0x80000;
+    let Ok(file) = own!(n::OPEN, name, CLOSE_ON_EXEC, 0u32) else {
+        return 0;
+    };
+    let room = into.len();
+    let length = own!(n::READ, file as u32, &mut *into, room).map_or(0, |length| length as usize);
+    let _ = own!(n::CLOSE, file as u32);
+    length
+}
+
 // --- Locks whose holder ends ---------------------------------------------------------------------------
 //
 // A thread may tell the kernel of a list of the locks it holds, so that a lock in memory shared with
@@ -89,10 +101,13 @@ pub fn set_lock_list(thread: &Thread, list: u32) {
     thread.robust_list.set(list);
     let mut holders = HOLDERS.take();
     let count = holders.count;
-    if let Some(holder) = holders.all[..count].iter_mut().find(|it| it.process == process && it.thread == id)
-    {
-        holder.list = list;
-    } else if count < holders.all.len() {
+    if let Some(i) = holders.all[..count].iter().position(|it| it.process == process && it.thread == id) {
+        if list == 0 {
+            forget(&mut holders, i);
+        } else {
+            holders.all[i].list = list;
+        }
+    } else if list != 0 && count < holders.all.len() {
         holders.all[count] = Holder { process, thread: id, list };
         holders.count += 1;
     }
@@ -120,9 +135,14 @@ pub fn let_go_of_locks(thread: &Thread) {
     let mut holders = HOLDERS.take();
     let count = holders.count;
     if let Some(i) = holders.all[..count].iter().position(|it| it.process == process && it.thread == id) {
-        holders.all[i] = holders.all[count - 1];
-        holders.count -= 1;
+        forget(&mut holders, i);
     }
+}
+
+/// Its place goes to the last one.
+fn forget(holders: &mut Holders, i: usize) {
+    holders.all[i] = holders.all[holders.count - 1];
+    holders.count -= 1;
 }
 
 /// The whole program ends.
