@@ -6,6 +6,11 @@ interface FolderRows {
   readonly byName: ReadonlyMap<string, FolderEntry>;
 }
 
+export function renameTarget(byName: FolderRows["byName"], keys: readonly string[]) {
+  const row = keys.length === 1 ? byName.get(keys[0]) : undefined;
+  return row?.kind === "file" || row?.kind === "directory" ? row : undefined;
+}
+
 const ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const shortened = new WeakMap<FolderSnapshot, ReadonlyMap<string, FolderEntry>>();
 

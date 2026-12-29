@@ -30,7 +30,7 @@ await build({
       export { FilesToolbar } from "./src/filesToolbar.tsx";
       export { CommandWindow } from "@rouge-kit/commands";
       export { native } from "@rouge-kit/react";
-      export { Button, Dialog, EmptyState, IconGrid, List, Table } from "@rouge-kit/components";`,
+      export { Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Table } from "@rouge-kit/components";`,
     resolveDir: app,
   },
   outfile: bundle,
@@ -45,7 +45,7 @@ await build({
 });
 const {
   Actions, Columns, Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb,
-  FilesToolbar, CommandWindow, Button, Dialog, EmptyState, IconGrid, List, Table, native,
+  FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Table, native,
 } = await import(pathToFileURL(bundle).href);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,6 +82,8 @@ async function preview(t, screen = Actions.render()) {
   const focusedFirst = () => native.focusFirst.mock.calls.map(call => call.arguments[0].id);
   return {
     table, field, host, focus: native.focus, registry,
+    menu: () => tree.root.findByType(ContextMenu).props,
+    hasHost: testID => tree.root.findAll(node => typeof node.type === "string" && node.props.testID === testID).length > 0,
     recoveryActions: () => tree.root.findAllByType(EmptyState)
       .flatMap(state => state.findAllByType(Button).map(button => button.props.testID)),
     pressRecovery: id => act(() => {
@@ -441,6 +443,10 @@ test("File and Mod+N open one window per press and respect the browser’s edits
     .find(item => item.id === "file.newWindow");
   const choose = () => registry.invokeMenuItem(registry.menus[0].items, entry().value);
   const key = { key: "n", cmd: true, ctrl: registry.platform === "other", alt: false, shift: false };
+  assert.equal(ui.hasHost("files-toolbar-rename"), false);
+  assert.equal(ui.hasHost("files-toolbar-actions"), false);
+  assert.equal(ui.hasHost("files-toolbar-new-folder"), true);
+  assert.ok(!registry.snapshot().menus.some(menu => menu.items.some(item => item.id === "file.rename")));
   assert.equal(entry().title, "New Window");
   assert.equal(entry().shortcut, "Mod+N");
   assert.equal(entry().isEnabled, true);
@@ -470,6 +476,81 @@ test("File and Mod+N open one window per press and respect the browser’s edits
   assert.equal(onNewWindow.mock.callCount(), 3);
   assert.deepEqual(ui.table().selected, ["Dawn.jpg"]);
   assert.deepEqual(registry.snapshot().errors, []);
+});
+
+for (const view of ["list", "icons", "columns"]) {
+  test(`the ${view} menu renames its own item in place, independent of the old selection`, async t => {
+    const listing = { entries: [
+      { name: "Old.txt", kind: "file" }, { name: "Lake.jpg", kind: "file" },
+      { name: "Link", kind: "symlink" }, { name: "Music", kind: "directory" },
+    ] };
+    const home = { entries: [{ name: "Work", kind: "directory" }] };
+    const prepareRename = t.mock.fn(async () => assert.fail);
+    const cache = {
+      get: path => path ? listing : home, subscribe: () => () => {}, preload: async () => {},
+      edits: { prepareRename },
+    };
+    const { browser, ui } = await browserPreview(t, cache, "Work");
+    await ui.select("Old.txt");
+    if (view !== "list") await ui.switchTo(view);
+    const pane = () => view === "list" ? ui.table() : view === "icons" ? ui.icons() : ui.column(1);
+    assert.equal(ui.menu().testID, pane().testID + "-context");
+    for (const keys of [[], ["Link"], ["missing"], ["Old.txt", "Lake.jpg"]]) {
+      assert.deepEqual(ui.menu().entries(keys), []);
+      await act(() => ui.menu().onAction("rename", keys));
+    }
+    assert.equal(ui.menu().entries(["Music"])[0].value, "rename");
+    assert.deepEqual(ui.menu().entries(["Lake.jpg"]).map(item => String(item.label)), ["Rename"]);
+    assert.deepEqual(browser.get().selected, ["Old.txt"]);
+    assert.equal(prepareRename.mock.callCount(), 0);
+    await act(() => ui.menu().onAction("rename", ["Lake.jpg"]));
+    assert.deepEqual(prepareRename.mock.calls[0].arguments.slice(0, 3), ["Work", "Lake.jpg", listing]);
+    assert.deepEqual(pane().selected, ["Lake.jpg"]);
+    assert.equal(ui.field().testID, pane().testID + "-edit");
+    assert.equal(ui.field().defaultValue, view === "list" ? "Lake" : "Lake.jpg");
+    assert.deepEqual(ui.field().initialSelection, { start: 0, end: 4 });
+    assert.deepEqual(ui.menu().entries(["Old.txt"]), []);
+    await act(() => ui.menu().onAction("rename", ["Old.txt"]));
+    assert.equal(prepareRename.mock.callCount(), 1);
+    await ui.escape();
+    assert.equal(browser.view.get(), view);
+    assert.deepEqual(browser.get().selected, ["Lake.jpg"]);
+    assert.equal(prepareRename.mock.calls[0].arguments[3].aborted, true);
+  });
+}
+
+test("dismissing a menu or changing folders leaves no pending rename, even with the same name", async t => {
+  t.mock.method(native, "hasSystemMenus", () => false);
+  const home = { entries: [{ name: "Note.txt", kind: "file" }] };
+  const next = { entries: [{ name: "Note.txt", kind: "file" }] };
+  const prepareRename = t.mock.fn(async () => assert.fail);
+  const cache = {
+    get: path => path ? next : home, subscribe: () => () => {},
+    edits: { prepareRename },
+  };
+  const { browser, ui } = await browserPreview(t, cache, "");
+  await ui.select("Note.txt");
+  const initial = browser.get();
+  const menuID = "files-table-context-menu";
+  const open = () => act(() => ui.host("files-table").onKeyDown({ key: "ContextMenu" }));
+  await act(() => ui.host("files-table-context").onContextMenu({ x: 30, y: 30 }));
+  assert.equal(ui.hasHost(menuID), false);
+  await open();
+  assert.equal(String(ui.host(menuID + "-rename")["aria-label"]), "Rename");
+  await act(() => ui.host(menuID).onDismiss());
+  assert.equal(ui.hasHost(menuID), false);
+  assert.equal(browser.get(), initial);
+  await open();
+  const held = ui.host(menuID + "-rename").onPress;
+  await act(() => browser.update({ path: "Other", selected: ["Note.txt"] }));
+  assert.equal(ui.hasHost(menuID), false);
+  await act(() => held());
+  assert.equal(prepareRename.mock.callCount(), 0);
+  assert.equal(ui.table().edit, undefined);
+  await open();
+  await act(() => ui.host(menuID + "-rename").onPress());
+  assert.equal(prepareRename.mock.calls[0].arguments[0], "Other");
+  assert.equal(ui.field().defaultValue, "Note");
 });
 
 test("Return edits the displayed name and Cancel restores the draft and selected ending", async t => {
@@ -556,7 +637,7 @@ test("ordinary stem edits stay quiet and invalid drafts keep the field and its r
   await ui.escape();
   assert.equal(ui.table().edit, undefined);
   assert.deepEqual(ui.table().selected, ["Lake at dusk.jpg"]);
-  await act(() => ui.toolbar().actions.onRename());
+  await ui.rename();
   await ui.type("Sun.rise");
   await ui.submit();
   assert.deepEqual(ui.table().selected, ["Sun.rise.jpg"]);
