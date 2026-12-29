@@ -417,10 +417,18 @@
       "state": "draft",
       "translation": "Position, {$time} von {$total}"
     },
+    "Yl0ACEo0": {
+      "source": "{$time} of {$total}",
+      "where": [
+        "src/nowPlayingPosition.tsx:199"
+      ],
+      "state": "draft",
+      "translation": "{$time} von {$total}"
+    },
     "p_78dYRA": {
       "source": "Position",
       "where": [
-        "src/nowPlayingPosition.tsx:208"
+        "src/nowPlayingPosition.tsx:209"
       ],
       "state": "draft",
       "translation": "Position"
@@ -1123,14 +1131,6 @@
       ],
       "state": "draft",
       "translation": "WLAN {$name}"
-    },
-    "Yl0ACEo0": {
-      "source": "{$time} of {$total}",
-      "where": [
-        "src/nowPlayingPosition.tsx:199"
-      ],
-      "state": "draft",
-      "translation": "{$time} von {$total}"
     }
   }
 }

@@ -416,10 +416,18 @@
       "state": "draft",
       "translation": "播放位置，{$time}，共 {$total}"
     },
+    "Yl0ACEo0": {
+      "source": "{$time} of {$total}",
+      "where": [
+        "src/nowPlayingPosition.tsx:199"
+      ],
+      "state": "draft",
+      "translation": "{$time}，共 {$total}"
+    },
     "p_78dYRA": {
       "source": "Position",
       "where": [
-        "src/nowPlayingPosition.tsx:208"
+        "src/nowPlayingPosition.tsx:209"
       ],
       "state": "draft",
       "translation": "播放位置"
@@ -1122,14 +1130,6 @@
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"
-    },
-    "Yl0ACEo0": {
-      "source": "{$time} of {$total}",
-      "where": [
-        "src/nowPlayingPosition.tsx:199"
-      ],
-      "state": "draft",
-      "translation": "{$time}，共 {$total}"
     }
   }
 }
