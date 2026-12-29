@@ -47,7 +47,7 @@ All paths are relative to the repository root. The table was written on the `bas
 | `os/tools/` (others) | `bst`, `coverage`, `export-image`, `inspect-disk`, `ci-prepare`, `disk-sampler`. |
 | `.github/workflows/` | The OS workflows: what each does and when it runs is in [os/README.md](../os/README.md), "OS workflows". |
 
-The lab's image and the TEST/dev image are published from `main` ([os/README.md](../os/README.md)). Images move between jobs as workflow artifacts kept for five days. The aarch64 images are uploaded too, for boot tests on the Mac.
+The `rouge-lab` package and the TEST/dev image are published from `main` ([os/README.md](../os/README.md)). Images move between jobs as workflow artifacts kept for five days. The aarch64 images are uploaded too, for boot tests on the Mac.
 
 ### 2.1 How the image is put together
 
@@ -159,9 +159,9 @@ A run of `base.yml` on `main` took 78 minutes from push to last result (run 5019
 
 | Cut | Kept | Measured |
 | --- | --- | --- |
-| The lint and the measurements in a job of their own (`lint`), beside the tests | yes | out of the image job; 7.4 and 2.3 min beside the tests. A lint failure fails the run but no longer stops the tests; the lab job waits for the lint |
+| The lint and the measurements in a job of their own (`lint`), beside the tests | yes | out of the image job; 7.4 and 2.3 min beside the tests. A lint failure fails the run but no longer stops the tests; the job `dev-seal` waits for the lint |
 | The product tests (P0, PN) in a group of their own; sleep tests moved to `boot` | yes | integrity `boot` 43.8 to 21.0 min |
-| No runner cleanup in test jobs (a test job peaks about 41 GB above its start); in the background in image and lab jobs | yes | prepare 2.0 to 2.2 min down to 0.4 to 0.7 |
+| No runner cleanup in test jobs (a test job peaks about 41 GB above its start); in the background in image and `dev-seal` jobs | yes | prepare 2.0 to 2.2 min down to 0.4 to 0.7 |
 | Images packed and loaded as a stream (`pack-oci`, `load-image`); the archives are byte-identical | yes | load 1.7 min per image down to 0.4 to 1.6 |
 | layerkeep in the cached list (it was built in every run) | yes | 13 s and a Rust toolchain download |
 | Every freedesktop-sdk artifact the build uses kept in GitHub's cache (`fdsdk-all`, about 3.75 GB per architecture), beside the cumulative entry of what the public cache lacks (section 4.3, about 2.9 GB) | yes | nothing pulled from the public cache, about 1 min; and a guard against the public cache dropping artifacts, which cost up to 28 min when it happened on 2026-12-17 (71 elements listed but no longer held) |
@@ -172,7 +172,7 @@ A run of `base.yml` on `main` took 78 minutes from push to last result (run 5019
 
 - **One list of our elements**, `os/tools/own-elements`, read by `base.yml` and `repro.yml`.
 - **GitHub's cache is looked after in the run** (`os/tools/gh-cache`): after each save the image job checks that the entry exists and raises a "Cache not saved" warning if not (a refused save was silent for 16 hours on 2026-12-17); it prunes older entries of its own families; a job on `main` deletes the entries of merged and deleted branches and of closed pull requests, never one younger than two hours. Each image job records the cache's size.
-- **Not measured:** a whole run with every cache warm after the graphics tools and the firmware element landed (run 50214723060, with those elements cold, took 50.9 min). **Not exercised on the branch:** the changes to `lab.yml` (it runs on `main`) and `repro.yml`.
+- **Not measured:** a whole run with every cache warm after the graphics tools and the firmware element landed (run 50214723060, with those elements cold, took 50.9 min). **Not exercised on the branch:** the changes to `lab.yml` (it runs on `main`; it is `dev-seal.yml` now) and `repro.yml`.
 - **The `fdsdk-all` entry is saved again when it grows** (task T138, 2026-12-18): a run on `main` that pulled at least 10 freedesktop-sdk elements the restored entry lacked saves a new entry, named after its run, holding exactly what the build used; the superseded one is pruned. A pull costs about 0.8 s an element (387 in 5.1 min) and a save 2.5 to 4 minutes, hence the threshold. A branch never saves a second copy. Proven on a branch with a forced save: the new entry matched `main`'s (782 and 774 ref files, 4.18 and 4.29 GB) and the next run restored it and pulled nothing. Two traps found by that proof and by reading: the plain key must not be listed among the restore keys (GitHub prefers an exact match to a prefix, so the first entry would be restored for ever over newer ones), and a save whose export holds under 90 % of what was restored is refused with a warning, so that a wrong list cannot start a loop of pulls and saves.
 - **A failed source fetch is tried again** (T138): the build step runs through `os/tools/bst-fetch-retry`, three attempts in all, only when BuildStream's summary shows a failed fetch and no failed build. The failure that prompted it (run 50210484107) was not the network: two elements fetched the same crate at the same moment, the server answered "not modified", and the plugin's empty result is reported as a bug, which BuildStream's own `network-retries` does not cover.
 

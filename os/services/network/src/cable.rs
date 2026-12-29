@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The wired cards of a computer whose cables are networkd's
 //! (specs/42-networks.md, section 2.2): which card has which place, when
 //! networkd is asked for an address again, and when a router has stopped

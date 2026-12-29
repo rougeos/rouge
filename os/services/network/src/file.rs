@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! /run/rouge/network/state.json: one State, replaced whole, for everyone to
 //! read. No file means "not known". The folder is the base's, there from the
 //! start of the computer and never replaced, so that a watch on it holds.

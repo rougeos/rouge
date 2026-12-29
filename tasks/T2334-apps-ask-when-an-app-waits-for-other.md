@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T18:56Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 30, which goes out after image 29.
 parent: T2143
 ---
 
@@ -54,3 +55,5 @@ With UDP, which many games use, an app that waits looks like one that only sends
   - Another device at home reaches an app only after the person's yes for that app. Taking the yes back ends what is open at once.
   - A server that waits for data before it takes a connection, or that writes and closes at once, is not reached: who took the connection could not be told.
   - In image 30, which follows image 29.
+- 2026-12-29T20:36Z Nobody is at work on it now: it is finished as far as it can be without an image. It waits for image 30, which is run once image 29 is on main; the two open points are read there.
+- 2026-12-29T21:36Z blocked: Built and read; in image 30, which goes out after image 29.

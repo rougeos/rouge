@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-29T11:15Z
+updated: 2026-12-29T22:59Z
 parent: T1308
 ---
 
@@ -36,3 +36,5 @@ The memory guard is built with pausing switched off: it watches and logs. Before
 - 2026-12-29T11:14Z The estimate: reading back no longer moves it since T1622. It now counts the compressed size too, with tests from the recorded series (local commit, not pushed, not yet run on an image).
 - 2026-12-29T11:14Z Why the guard was late in the two runs with swap on disk is read from the recordings, without new runs; the details are with the coordinator.
 - 2026-12-29T11:15Z The guard's estimate of what is left counts again what compressed memory really costs, without being fooled by memory that comes back. Tried on four recordings; an image run is next.
+- 2026-12-29T22:55Z Small computers: started on branch base/guard-small; the guard is to only watch where the whole memory is too small for its fixed limits (seen on a 2 GB virtual machine).
+- 2026-12-29T22:59Z Small computers: under 3072 MiB of memory the guard now only watches and says so in the journal. Unit tests red then green (88). A trial on a hosted runner (2048 MiB, and MG1 at 4096) is running.

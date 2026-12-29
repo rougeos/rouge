@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T19:44Z
+updated: 2026-12-29T21:24Z
+blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.
 parent: T2034
 ---
 
@@ -242,3 +243,4 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - A partition that hangs no longer keeps the others of the disk from closing; the eject says after a minute that it did not work.
   - Left: the full run of image 30, and a real stick.
 - 2026-12-29T19:44Z Coordinator: the sign that a drive may be pulled out is in image 30's branch, which is ready and waits for image 29. A real stick is tried on the test PC when image 30 is there.
+- 2026-12-29T21:24Z blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.

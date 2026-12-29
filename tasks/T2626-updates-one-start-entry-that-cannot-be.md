@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T18:29Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 30, which goes out after image 29.
 ---
 
 ## Goal
@@ -22,3 +23,4 @@ It was seen through a mistake in a test. The updater should name the entry that 
 - 2026-12-29T17:07Z Built and tried in a virtual machine: five cases, each with an update and a going back. What is moved is kept, and the status names it. One more case is being added, then it goes into image 30.
 - 2026-12-29T18:25Z The empty-entry case tried again in a local VM with a staged update and a going back: passed. Branch brought up to date with the next image's branch; unit tests and source checks passed.
 - 2026-12-29T18:29Z Read and in image 30's branch. An empty entry that a power cut left no longer stops updates, and going back says when it has to wait for the next update. Shown on a real installation in a virtual machine; left: image 30's run.
+- 2026-12-29T21:36Z blocked: Built and read; in image 30, which goes out after image 29.

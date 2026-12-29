@@ -578,7 +578,9 @@ def prepare():
         made.append(MASK)
     os.makedirs(os.path.dirname(READS), exist_ok=True)
     with open(READS, "w") as f:
-        f.write("[Service]\nExecStart=\nExecStart=/usr/libexec/at-spi-bus-launcher --a11y=1\n")
+        # Written over the bus once the launcher has its name: at-spi2-core
+        # 2.62 has no option for it at its start.
+        f.write("[Service]\nExecStartPost=busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true\n")
     made.append(READS)
 
     def put_away():

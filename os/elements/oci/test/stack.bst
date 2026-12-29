@@ -37,6 +37,10 @@ depends:
 # fcitx5 and its Korean engine (task T2308), which the compositor will start:
 # TEST/dev image only, with the compositor (os/files/product-absent).
 - rouge/typing.bst
+# The screen reader's voice (task T2423, D478): speech-dispatcher with eSpeak
+# NG, started when the reader asks for it. TEST/dev image only until both
+# outside readings are done (os/files/product-absent).
+- reader/speech-dispatcher.bst
 # Our own compositor, rouge-compositor (task T240): the build with the checks'
 # hooks (T1915, T1995), at the path of the one for people. In no product image
 # (the lint job checks).
@@ -73,6 +77,10 @@ depends:
 # with those two: TEST/dev image only until the sound server's next version
 # (os/files/product-absent).
 - rouge/microphone.bst
+# The screen reader (task T2423, D478), its accessibility library laid over
+# freedesktop-sdk's, and the unit that nothing starts yet: TEST/dev image only
+# until the desktop takes its keys (os/files/product-absent).
+- reader/orca.bst
 # The computer's networks for the person at the screen (task T898), with what
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).

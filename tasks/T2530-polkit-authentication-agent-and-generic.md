@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T20:05Z
+updated: 2026-12-29T23:09Z
 priority: high
 ---
 
@@ -111,3 +111,17 @@ Lean: 1
   - It has only run in tests of its own, never on an image. That row comes next, then both outside readings.
   - Decided: an administrator's question ends an app's standing question. A no given later in Settings counts for the very next question.
 - 2026-12-29T20:05Z The base half is being built as the image builds it and checked by the linter, on a hosted runner; the image test row is written and not yet run.
+- 2026-12-29T20:26Z The base half builds as the image builds it, and the linter passes. First image run: the agent stands and the app may ask, but the account service does not take the app as the caller yet; looking into it.
+- 2026-12-29T20:40Z Found on the image: polkit names the app's bus proxy as the caller, which the account service did not take as the app. Repaired; a second image run is going.
+- 2026-12-29T20:52Z The image test row is green on a test image: a sandboxed app asks, the person's desktop (a stand-in) is asked, and yes, no, a wrong password and a vanished app end as they should. Checking next that it fails with the switch off.
+- 2026-12-29T21:16Z The image row passes on the branch's last state, and fails with the repair or the switch taken out. Not yet seen with a real desktop or a built image of the branch; the outside readings are still to come.
+- 2026-12-29T21:16Z Coordinator: on a test image, an app in its sandbox asked whether it is really the person, the desktop's stand-in was asked, and the app heard yes or no (test G49, hosted, x86_64). A wrong password, an app that goes away, a restart of polkit and a sign-out were tried too.
+  - Next: an administrator's question goes before an app's, and a later no in Settings counts at once. Then both outside readings. The real prompt is Kit's and comes with its 77th.
+- 2026-12-29T21:22Z Base half: review points repaired in how the account service reads the app's bus proxy; crate tests pass. Next: the order of the two questions, then the answer read at each question.
+- 2026-12-29T21:41Z Base half: review points repaired; an administrator's question now comes before an app's, a later no counts at once, and polkit's helper is left to the test image. Unit tests pass; the image row is running on a hosted runner.
+- 2026-12-29T21:59Z Base half on base/is-it-you: the image row with the new checks is green on a test image (hosted), and red without the changes. Next: the two outside readings.
+- 2026-12-29T22:10Z Coordinator: the second round of outside readings is judged. No way to a yes without the person's password was found; one reader looked at correctness only. The review points, mostly on restarts, signing out and many questions at once, are being repaired.
+- 2026-12-29T22:12Z Repair round started: the review points of the second reading, on base/is-it-you.
+- 2026-12-29T22:28Z Review points repaired on the branch; new unit tests seen red then green. Next: the whole crates' tests, then the image rows on a hosted runner.
+- 2026-12-29T22:54Z Coordinator: the repairs after the second reading are read and accepted. What is left is their image run; it lands with image 31 if that is green.
+- 2026-12-29T23:09Z Image rows: G16 passed; one row on who registers an agent was red (rule read in the wrong order), repaired; second run gh-52634007299.

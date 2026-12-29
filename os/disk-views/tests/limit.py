@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """The program itself, while another call has the volume: it waits 15 s and ends without an answer.
 
 It answers the unit rouge-disks.service alone, so this runs as one, as root, and only where the

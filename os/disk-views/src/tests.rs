@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Those marked "ignored" need root, loop devices and the tools that make file systems:
 //!
 //!     sudo unshare -m --propagation private env TMPDIR=/var/tmp <this program> --ignored --test-threads=1

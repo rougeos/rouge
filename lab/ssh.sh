@@ -121,7 +121,7 @@ case "${1:-}" in
   install-key)
     # The public key only (type and key, no comment); plain text on the ESP
     # is what the dev image reads under this one name
-    # (os/docs/dev-image.md). Keys already in the file (lab.yml's
+    # (os/docs/dev-image.md). Keys already in the file (dev-seal.yml's
     # LAB_SSH_AUTHORIZED_KEYS) are kept.
     pub=$(cut -d' ' -f1,2 "$key.pub")
     run_ssh "set -e; esp=\$(bootctl --print-esp-path); d=\$esp/loader/credentials; f=\$d/rouge.dev.authorized_keys.cred

@@ -5,7 +5,6 @@ usr/libexec/rouge-portal/rouge-portal
 usr/libexec/rouge-portal/rouge-gtk-style
 usr/libexec/rouge-portal/rouge-portal-notices
 usr/lib/systemd/user/rouge-portal.service
-usr/lib/systemd/user/rouge-portal.service.d/50-rouge-one-command.conf
 usr/lib/systemd/user/rouge-portal-gtk-style.service
 usr/lib/systemd/user/rouge-portal-gtk-style.path
 usr/lib/systemd/user/rouge-portal-notices.service

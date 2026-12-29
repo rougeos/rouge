@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T17:59Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 30, which goes out after image 29.
 ---
 
 ## Goal
@@ -37,3 +38,4 @@ The computer has to be put into setup mode by the person first. What the screen 
 - 2026-12-29T17:59Z Read and in image 30's branch. The computer's key lists are saved on the new installation before the first write; a disk that only holds data no longer stops the keys; a missing key that Windows needs for its updates does.
   - The screens are told why keys were not written.
   - Left: a real computer with a real Windows, with a person beside it.
+- 2026-12-29T21:36Z blocked: Built and read; in image 30, which goes out after image 29.

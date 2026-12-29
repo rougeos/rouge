@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `rouge-power-modes`: the power modes of the battery menu, for the whole
 //! machine, under the bus name and interface that programs know them by
 //! (os/docs/power-modes.md). Runs as root; what it can write is in its unit.

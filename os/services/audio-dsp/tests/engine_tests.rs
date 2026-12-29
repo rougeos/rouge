@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Deterministic verification suite for the Stage 1 Signal-Path Speaker Protection
 //! Engine (`P1`–`P5`, `F1`–`F9`, `S1`–`S3`), compiled-in `KnownModelBounds`, and real J313 profile.
 

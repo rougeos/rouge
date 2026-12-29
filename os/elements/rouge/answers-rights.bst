@@ -2,7 +2,7 @@
 # that say that something changed. Apart from the service's own element
 # (services/answers/answers.bst), which os/tools/service-check allows no
 # tmpfiles.d file: so a change to the service cannot widen its rights.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

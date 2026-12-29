@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T19:22Z
+updated: 2026-12-29T20:47Z
 ---
 
 ## Goal
@@ -74,3 +74,13 @@ It reads the processor and memory use of this account's running apps from the ke
   - Quit asks no app: a fault of the desktop, T2648.
   - Not tried: a window of an app that knows only X11; that comes with T919.
 - 2026-12-29T19:22Z done
+- 2026-12-29T20:20Z Started the Mac VM check of the Quit repair (T2648): the desktop build of run 52605515933 on an arm64 TEST image.
+- 2026-12-29T20:20Z Quit is tried again tonight with the desktop's repair (T2648), on an arm64 virtual machine and without an image.
+- 2026-12-29T20:32Z Mac VM (arm64, main's image of run 52568480452): the old answer seen again on the image's compositor (Quit on Settings refused). The CI compositor of run 52605515933 is now running as the session's compositor; trying Quit.
+- 2026-12-29T20:36Z With the CI compositor on the Mac VM, Quit worked on Settings, on a Flatpak Calculator, and on one of two Calculator copies (the other stayed). Now the unsaved-work case.
+- 2026-12-29T20:44Z Quit works with the repaired compositor (T2648) on an arm64 Mac VM of the TEST image; the image's own compositor refused it on the same VM.
+  - Seen: an image app and a Flatpak app close; of two copies only the chosen one; unsaved work gets the app's question, Cancel keeps it, Discard closes.
+  - A stopped app stays with 'may be saving your work' and closes once resumed; an app's helpers stay and Task Manager says so.
+  - Not tried: an X11 app, real hardware, T2649's part.
+- 2026-12-29T20:45Z Quit works with the desktop's 76th build on an arm64 test session: an app of the image, a Flatpak app, one of two copies, an app with unsaved words (T2648).
+- 2026-12-29T20:47Z For the installed trial, from the apps' side: Cancel, then Save, and the saved text read back.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Asks the small program for a second person's folder on a volume that is open, and for its end
 //! (os/disk-views/README.md). It is told numbers, looks for itself whether that can be, and says
 //! no if not. Each call waits for its answer: these are for a thread of their own.

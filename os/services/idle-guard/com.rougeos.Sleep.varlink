@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # When an idle computer sleeps (D430). Socket: /run/rouge-idle-guard/socket,
 # one call a connection.
 #

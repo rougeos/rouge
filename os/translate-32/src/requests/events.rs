@@ -5,9 +5,10 @@ use crate::border::kernel::Arg;
 use crate::border::plain::U64;
 use crate::border::scratch::Scratch;
 use crate::border::thread::Thread;
-use crate::errno::{Answer, Errno, ASK_AGAIN, EINVAL};
+use crate::errno::{Answer, Errno, ASK_AGAIN, EFAULT, EINVAL};
 use crate::layouts::time::{Timespec64, Timeval64};
 use crate::numbers as n;
+use crate::process::read_start;
 use crate::requests::time::{read_timeval, short_timeval, Form};
 use crate::requests::Args;
 use crate::signals::wait_with;
@@ -56,11 +57,28 @@ impl Sets {
     /// Enough for 1024 files, as many as the C library's sets have.
     const SMALL: usize = 16;
 
-    fn read(count: u32, places: [u32; 3]) -> Result<Sets, Errno> {
-        const MOST_FILES: u32 = 1 << 20;
-        if count as i32 > MOST_FILES as i32 || (count as i32) < 0 {
+    /// The sets of the first `count` files, and how many files they are: no more than the table of them
+    /// holds, as the kernel has it, for the program's sets may end there.
+    fn of_files(count: u32, places: [u32; 3]) -> Result<(Sets, u32), Errno> {
+        /// As many as the C library's sets have, and as few as any table holds.
+        const USUAL: u32 = 1024;
+        const FEWEST: u32 = 64;
+        if (count as i32) < 0 {
             return Err(EINVAL);
         }
+        let within = |count: u32| table_size().map_or(count, |size| count.min(size));
+        let mut count = if count > USUAL { within(count) } else { count };
+        let sets = match Sets::read(count, places) {
+            Err(EFAULT) if count > FEWEST && within(count) < count => {
+                count = within(count);
+                Sets::read(count, places)
+            }
+            other => other,
+        };
+        Ok((sets?, count))
+    }
+
+    fn read(count: u32, places: [u32; 3]) -> Result<Sets, Errno> {
         let size = (count as usize).div_ceil(64);
         let large = if size > Sets::SMALL { Some(Scratch::new(3 * size)?) } else { None };
         let mut sets = Sets { small: [[0; Sets::SMALL]; 3], large, size };
@@ -101,21 +119,32 @@ impl Sets {
     }
 }
 
-/// Runs `wait` with the addresses of the three sets.
-fn with_sets(count: u32, places: [u32; 3], wait: impl FnOnce([Arg; 3]) -> Answer) -> Answer {
-    let mut sets = Sets::read(count, places)?;
+/// How many files the program's table of them holds now.
+fn table_size() -> Option<u32> {
+    let mut text = [0u8; 2048];
+    let length = read_start(b"/proc/self/status\0", &mut text);
+    let text = &text[..length];
+    let name = b"\nFDSize:\t";
+    let from = text.windows(name.len()).position(|it| it == name)? + name.len();
+    let digits = text[from..].iter().take_while(|byte| byte.is_ascii_digit());
+    Some(digits.fold(0, |number, &digit| number * 10 + (digit - b'0') as u32))
+}
+
+/// Runs `wait` with the number of files and the addresses of the three sets.
+fn with_sets(count: u32, places: [u32; 3], wait: impl FnOnce(u32, [Arg; 3]) -> Answer) -> Answer {
+    let (mut sets, count) = Sets::of_files(count, places)?;
     let mut addresses = [0, 1, 2].map(|_| Arg::from(0u32));
     for (i, place) in places.into_iter().enumerate() {
         addresses[i] = sets.given(i, place).into();
     }
-    let ready = wait(addresses)?;
+    let ready = wait(count, addresses)?;
     sets.write(count, places)?;
     Ok(ready)
 }
 
 pub fn select(thread: &'static Thread, [count, read, write, special, limit, _]: Args) -> Answer {
     let mut left = read_timeval(limit)?;
-    let answer = with_sets(count, [read, write, special], |[a, b, c]| {
+    let answer = with_sets(count, [read, write, special], |count, [a, b, c]| {
         ask!(thread, n::SELECT, count, a, b, c, left.as_mut())
     });
     write_left(limit, left, answer)
@@ -141,7 +170,7 @@ fn select_with_mask(thread: &Thread, args: Args, form: Form) -> Answer {
     let mut left = form.read_if(limit)?;
     // The set of signals and its size come as a pair of their own.
     let [set, size] = guest::read_if::<[u32; 2]>(mask)?.unwrap_or([0, 0]);
-    let answer = with_sets(count, [read, write, special], |[a, b, c]| {
+    let answer = with_sets(count, [read, write, special], |count, [a, b, c]| {
         // The kernel writes the time that is left, so that it may be asked again.
         holding(thread, set, size, true, |set, size| {
             let pair = [set, size as u64];
@@ -203,13 +232,14 @@ pub fn wait_for_events_shortly(
 
 /// What the fourth value of a `futex` means depends on the operation.
 fn takes_limit(operation: u32) -> bool {
-    const WITHOUT_FLAGS: u32 = 0x7f;
+    /// Only one's own memory, and by which clock.
+    const FLAGS: u32 = 128 | 256;
     const WAIT: u32 = 0;
     const LOCK: u32 = 6;
     const WAIT_FOR_BITS: u32 = 9;
     const WAIT_AND_MOVE: u32 = 11;
     const LOCK_BY_ANY_CLOCK: u32 = 13;
-    matches!(operation & WITHOUT_FLAGS, WAIT | LOCK | WAIT_FOR_BITS | WAIT_AND_MOVE | LOCK_BY_ANY_CLOCK)
+    matches!(operation & !FLAGS, WAIT | LOCK | WAIT_FOR_BITS | WAIT_AND_MOVE | LOCK_BY_ANY_CLOCK)
 }
 
 fn wait_at_word(thread: &Thread, [word, operation, value, fourth, other, last]: Args, form: Form) -> Answer {
