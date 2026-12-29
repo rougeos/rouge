@@ -49,7 +49,7 @@ import json, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-TASKS_TEST = os.path.join(KIT, "apps", "tasks", "test")
+TASKS_TEST = os.path.join(KIT, "..", "tools", "tasks", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 sys.path.insert(0, TASKS_TEST)

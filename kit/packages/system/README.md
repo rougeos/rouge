@@ -50,7 +50,7 @@ Within a value, a field the service does not know is `undefined`, never 0.
 ### `keyboard.settings`
 
 What the person has chosen for their keyboard, read and written
-([the file and its rules](../../system/README.md#keyboard)). An app needs none of this to follow the
+([the file and its rules](../../../desktop/system/README.md#keyboard)). An app needs none of this to follow the
 choice. `noService` where there is no helper.
 
 - `shortcutKey`, the key for shortcuts: `command` or `control`; `undefined` is not set, which is Command.
@@ -83,7 +83,7 @@ In a sandbox it is the list of the app's runtime, if that has one: not meant for
 
 ### `screen.settings`
 
-When the screen locks by itself, read and written ([the file and its rules](../../system/README.md#screen)).
+When the screen locks by itself, read and written ([the file and its rules](../../../desktop/system/README.md#screen)).
 It is `screenLock.settings`: `lockAfter`, seconds from 30 to 86400 or `"never"`; `undefined` is not
 set, which is 600. `set({ lockAfter: 300 })`, and `undefined` puts it back. `noService` where there is
 no helper.
@@ -91,7 +91,7 @@ no helper.
 ### `network.settings`
 
 Whether the desktop looks for a sign-in page after joining a network, read and written
-([the file and its rules](../../system/README.md#network)). It is `networkSettings`, apart from
+([the file and its rules](../../../desktop/system/README.md#network)). It is `networkSettings`, apart from
 `network`, which is what the network service says.
 
 | Value | |
@@ -108,7 +108,7 @@ read, another writer holds it, no helper) leave the choice as it was.
 ### `appearance.settings`
 
 What the person has set for how the system looks and moves, read and written
-([the file and its rules](../../system/README.md#appearance)):
+([the file and its rules](../../../desktop/system/README.md#appearance)):
 
 | Field | |
 | --- | --- |
@@ -125,7 +125,7 @@ is no helper: in a sandbox, and on a Mac.
 ### `wallpaper.settings`
 
 The picture behind everything, read and written
-([the file and its rules](../../system/README.md#wallpaper)). `picture` is the path of the desktop's own
+([the file and its rules](../../../desktop/system/README.md#wallpaper)). `picture` is the path of the desktop's own
 copy, to show it with `Image`; `undefined` is the desktop's gradient.
 
 `set({ picture: "/home/ann/Lake.jpg" })` takes a picture, by its path or by the path's bytes
@@ -398,7 +398,7 @@ then may still have an icon. Nothing may be decided by an icon's absence before 
 
 `unknown` while another program has the name that apps look for: what runs is then not known, and nothing may be
 decided by it. `noService` on a Mac. What is read and what is bounded is in the
-[helper's README](../../system/README.md#statusicons).
+[helper's README](../../../desktop/system/README.md#statusicons).
 
 ### `apps.runs`, and `forceQuit`
 
@@ -690,7 +690,7 @@ const result = await keepInDock(path, !isKept);
 - What is told is what the person keeps. A folder that is moved or renamed stays in it, and is out of the dock
   until there is one at its path again. Two changes close together may be told as one.
 - The desktop's own program serves it, over a socket of its own in the person's runtime folder
-  (`com.rougeos.Dock`, `kit/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a
+  (`com.rougeos.Dock`, `desktop/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a
   sandbox has no service there.
 
 ## External disks (`@rouge-kit/system/disks`)
@@ -1597,7 +1597,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 
 ## What runs
 
-The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
+The values come from the framework's helper, `kit-system` ([desktop/system](../../../desktop/system/README.md)),
 one process per family (`appearance`, `keyboard`, `network`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
@@ -1621,7 +1621,7 @@ at the median. The first watch costs it 8 ms once (38 at the highest load), to s
 each reading.
 
 The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module
-(`KIT_ADDON`), else, in a checkout, in `kit/system/target/release`. Not found, the values stay unknown, and the app's
+(`KIT_ADDON`), else, in a checkout, in `desktop/system/target/release`. Not found, the values stay unknown, and the app's
 standard error says why, once.
 
 ## Checks
@@ -1637,4 +1637,4 @@ against its interface file and its recorded examples, and the answers service, w
 of the answers service against the real program, on a built system, is `test/answersTrial.mjs`; its
 head says how it is run. The trial of the first account against the real service, on an image, is in
 `trial/`: the suite runs its program, and `guest.py` there is root's side. The helper with an app's
-side (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
+side (Node with this package, its wakeups at rest) is checked by `desktop/system/tests/power.py`.

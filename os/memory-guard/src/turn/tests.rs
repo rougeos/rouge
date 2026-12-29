@@ -4,28 +4,20 @@
 use super::*;
 use crate::cgroups::fake::{self, file, unit};
 use crate::cgroups::MOST_UNITS;
-use crate::guard::Verb;
 use crate::rule::MIB;
-
-struct Quiet;
-
-impl Manager for Quiet {
-    fn tell(&mut self, _: u32, _: Verb, _: Vec<(u64, String)>) {}
-    fn heard(&mut self) -> Vec<crate::guard::Heard> {
-        Vec::new()
-    }
-}
 
 const A: &str = "app.slice/a.scope";
 const B: &str = "app.slice/b.scope";
 const C: &str = "app.slice/c.scope";
 
-fn core(name: &str, units: &[&str]) -> Core<Quiet> {
+fn core(name: &str, units: &[&str]) -> Core {
     let tree = fake::tree(name);
     for u in units {
         unit(&tree, 1000, u, 10);
     }
-    Core::new(Guard::new(Host { tree, list: crate::cgroups::test_dir(name).join("frozen") }, Quiet))
+    let mut core = Core::new(Guard::new(Host { tree, list: crate::cgroups::test_dir(name).join("frozen") }));
+    core.watching = vec![1000, 1001];
+    core
 }
 
 fn ms(n: u64) -> Duration {
@@ -40,7 +32,7 @@ fn me(call: Call) -> [(Who, Option<Call>); 1] {
     [(Who::Person { uid: 1000, session: "1".into() }, Some(call))]
 }
 
-fn frozen(c: &Core<Quiet>, path: &str) -> String {
+fn frozen(c: &Core, path: &str) -> String {
     file(&c.guard.kernel.tree, 1000, path, "cgroup.freeze")
 }
 
@@ -52,13 +44,13 @@ fn ending_the_last_unit_does_not_freeze_it_again() {
     let t = c.turn(ms(2000), true, &me(Call::End(id)), || panic!("old figures, or new ones in the same turn"));
     assert!(!c.guard.paused());
     assert!(t.stop_reclaim && t.reclaim.is_none());
-    assert!(t.wait <= ms(1000), "the manager has a second to thaw it in");
+    // Thawed, then killed, in the turn of the order.
+    assert_eq!((file(&c.guard.kernel.tree, 1000, A, "cgroup.kill").as_str(), frozen(&c, A).as_str()), ("1", "0"));
     // The dying unit still has its processes, and room is not back yet.
     assert!(c.turn(ms(2100), false, &[], || low(400)).reclaim.is_none());
     assert!(!c.guard.paused());
-    // Ended when its manager had its time, and not paused again.
     assert!(c.turn(ms(3100), false, &[], || low(400)).reclaim.is_none());
-    assert_eq!((file(&c.guard.kernel.tree, 1000, A, "cgroup.kill").as_str(), frozen(&c, A).as_str()), ("1", "0"));
+    assert_eq!(frozen(&c, A), "0");
 }
 
 #[test]
@@ -77,14 +69,14 @@ fn going_on_pauses_again_only_on_a_new_reading_under_half_the_limit() {
 }
 
 /// Person 1000 with A and B, person 1001 with C, all paused.
-fn two_people(name: &str) -> Core<Quiet> {
+fn two_people(name: &str) -> Core {
     let mut c = core(name, &[A, B]);
     unit(&c.guard.kernel.tree, 1001, C, 10);
     c.turn(ms(1000), false, &[], || low(400));
     c
 }
 
-fn others(c: &Core<Quiet>) -> String {
+fn others(c: &Core) -> String {
     file(&c.guard.kernel.tree, 1001, C, "cgroup.freeze")
 }
 
@@ -93,7 +85,7 @@ fn only_the_account_service_releases_and_it_does_nothing_else() {
     let mut c = two_people("release-who");
     let t = c.turn(ms(1100), false, &me(Call::Release(1001)), || None);
     assert_eq!(t.replies[0], Some(server::error("NotAllowed")));
-    assert!(t.released.is_empty() && !t.stop_reclaim);
+    assert!(t.signed_out.is_empty() && !t.stop_reclaim);
     assert_eq!(others(&c), "1");
     for call in [Call::Resume, Call::End(1), Call::Watch { more: false }] {
         let t = c.turn(ms(1200), false, &[(Who::Accounts, Some(call))], || None);
@@ -107,7 +99,7 @@ fn a_release_thaws_that_person_only_and_the_last_one_ends_the_pause() {
     let mut c = two_people("release");
     let release = |uid| [(Who::Accounts, Some(Call::Release(uid)))];
     let t = c.turn(ms(1100), false, &release(1000), || None);
-    assert_eq!(t.released, [(0, 1000)]);
+    assert_eq!(t.signed_out, [1000]);
     assert_eq!((frozen(&c, A), frozen(&c, B), others(&c)), ("0".into(), "0".into(), "1".into()));
     assert!(c.guard.paused());
     // What is pushed out begins again, with the rest only.
@@ -196,12 +188,12 @@ fn a_list_left_behind_is_thawed_and_a_damaged_one_kept_aside() {
     let (tree, list) = (c.guard.kernel.tree.root.clone(), c.guard.kernel.list.clone());
     let text = std::fs::read_to_string(&list).unwrap() + "not a line\n";
     std::fs::write(&list, &text).unwrap();
-    let mut next = Guard::new(Host { tree: crate::cgroups::Tree { root: tree }, list: list.clone() }, Quiet);
+    let mut next = Guard::new(Host { tree: crate::cgroups::Tree::at(tree), list: list.clone() });
     next.recover(ms(2000)).unwrap();
     assert_eq!(frozen(&c, A), "0");
     assert_eq!(std::fs::read_to_string(list.with_extension("bad")).unwrap(), text);
     // One that is there and cannot be read is not written over.
-    std::fs::remove_file(&list).unwrap();
+    assert!(!list.exists(), "all of it is thawed");
     std::fs::create_dir(&list).unwrap();
     assert!(next.recover(ms(3000)).is_err());
 }
@@ -218,8 +210,7 @@ fn a_stop_tries_a_thaw_that_failed_once_more() {
     std::fs::write(&file_of, "1\n").unwrap();
     c.guard.settle(ms(1200));
     assert_eq!(frozen(&c, A), "0");
-    // Its manager has not answered: the list keeps it for the next start.
-    assert!(std::fs::read_to_string(&c.guard.kernel.list).unwrap().contains(A));
+    assert!(!c.guard.kernel.list.exists(), "nothing is left to thaw");
 }
 
 #[test]
@@ -232,4 +223,205 @@ fn an_end_that_leaves_others_pushes_the_rest_out_again() {
     assert_eq!(t.reclaim.unwrap().len(), 1);
     // Soon enough for what is owed, without a reading or a caller.
     assert!(t.wait <= ms(500));
+}
+
+/// The process `pid` of the unit at A, a child of the person's manager; before
+/// its program while it has the kernel's flag and the manager's memory.
+fn child(c: &Core, pid: u32, flags: u64) {
+    fake::process(&c.guard.kernel.tree, pid, 1000, flags, 900);
+    holds(c, A, &[pid]);
+}
+
+fn holds(c: &Core, path: &str, pids: &[u32]) {
+    let list: String = pids.iter().map(|p| format!("{p}\n")).collect();
+    std::fs::write(fake::dir(&c.guard.kernel.tree, 1000, path).join("cgroup.procs"), list).unwrap();
+}
+
+#[test]
+fn a_unit_being_started_is_thawed_at_once_and_frozen_again_later() {
+    let mut c = core("starting", &[A, B]);
+    child(&c, 7, 0x40);
+    let t = c.turn(ms(1000), false, &[], || low(400));
+    assert_eq!((frozen(&c, A), frozen(&c, B)), ("0".into(), "1".into()));
+    assert_eq!(t.reclaim.unwrap().len(), 1, "only what is frozen is pushed out");
+    assert_eq!(c.guard.units().len(), 2, "it stays in the list");
+    // It has its program now.
+    child(&c, 7, 0);
+    c.turn(ms(1500), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "0", "not at the next look");
+    c.turn(ms(2000), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "1", "but at the one after");
+}
+
+#[test]
+fn a_child_in_a_group_below_is_seen_too() {
+    let mut c = core("below", &[A]);
+    unit(&c.guard.kernel.tree, 1000, &format!("{A}/inner"), 1);
+    fake::process(&c.guard.kernel.tree, 7, 1000, 0x40, 900);
+    holds(&c, &format!("{A}/inner"), &[7]);
+    c.turn(ms(1000), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "0");
+}
+
+#[test]
+fn a_unit_whose_processes_change_is_thawed_and_frozen_again_later() {
+    for (name, then) in [("fewer", &[][..]), ("more", &[7, 8][..]), ("others", &[8][..])] {
+        let mut c = core(name, &[A]);
+        child(&c, 7, 0);
+        c.turn(ms(1000), false, &[], || low(400));
+        c.turn(ms(1500), false, &[], || low(400));
+        assert_eq!(frozen(&c, A), "1", "the same ones");
+        holds(&c, A, then);
+        let t = c.turn(ms(2000), false, &[], || low(400));
+        assert_eq!(frozen(&c, A), "0", "{name}");
+        assert!(t.stop_reclaim);
+        c.turn(ms(2500), false, &[], || low(400));
+        assert_eq!(frozen(&c, A), "0", "{name}");
+        c.turn(ms(3000), false, &[], || low(400));
+        c.turn(ms(3500), false, &[], || low(400));
+        assert_eq!(frozen(&c, A), "1", "{name}");
+    }
+}
+
+#[test]
+fn nothing_of_a_person_is_frozen_while_their_manager_cannot_be_read() {
+    let mut c = core("no-manager", &[A]);
+    std::fs::remove_file(c.guard.kernel.tree.proc.join("1000/stat")).unwrap();
+    c.turn(ms(1000), false, &[], || low(400));
+    c.turn(ms(1500), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "0");
+    assert!(c.guard.units().is_empty());
+    fake::process(&c.guard.kernel.tree, 1000, 1, 0, 900);
+    c.turn(ms(2000), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "1");
+}
+
+#[test]
+fn nobody_is_paused_who_cannot_be_asked() {
+    let mut c = core("unasked", &[A]);
+    unit(&c.guard.kernel.tree, 1001, C, 10);
+    c.watching = vec![1001];
+    c.turn(ms(1000), false, &[], || low(400));
+    assert_eq!((frozen(&c, A), others(&c)), ("0".into(), "1".into()));
+}
+
+#[test]
+fn a_desktop_that_goes_and_does_not_come_back_lets_its_person_go() {
+    let mut c = two_people("desktop-gone");
+    c.watching = vec![1001];
+    let t = c.turn(ms(2000), false, &[], || low(400));
+    assert!(t.wait <= ms(500));
+    c.turn(ms(11_900), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "1", "a compositor has ten seconds to come back");
+    c.turn(ms(12_000), false, &[], || low(400));
+    assert_eq!((frozen(&c, A), others(&c)), ("0".into(), "1".into()));
+    c.turn(ms(15_000), true, &[], || low(400));
+    assert_eq!(frozen(&c, A), "0", "and is not paused again");
+    // One that is back within them keeps its pause.
+    c.watching = vec![];
+    c.turn(ms(16_000), false, &[], || low(400));
+    c.watching = vec![1001];
+    c.turn(ms(20_000), false, &[], || low(400));
+    c.turn(ms(40_000), false, &[], || low(400));
+    assert_eq!(others(&c), "1");
+}
+
+/// A's file cannot be written from here on; the second call undoes it.
+fn unwritable(c: &Core, name: &str, is: bool) {
+    let file_of = fake::dir(&c.guard.kernel.tree, 1000, A).join(name);
+    if is {
+        std::fs::remove_file(&file_of).unwrap();
+        std::fs::create_dir(&file_of).unwrap();
+    } else {
+        std::fs::remove_dir(&file_of).unwrap();
+        std::fs::write(&file_of, "1\n").unwrap();
+    }
+}
+
+#[test]
+fn a_stop_that_cannot_thaw_all_ends_with_an_error() {
+    let mut c = core("stop-fails", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let next = |c: &Core| Guard::new(Host { tree: crate::cgroups::Tree::at(c.guard.kernel.tree.root.clone()), list: c.guard.kernel.list.clone() });
+    unwritable(&c, "cgroup.freeze", true);
+    assert!(crate::service::thaw_all(&mut next(&c), ms(1)).is_err());
+    assert!(c.guard.kernel.list.exists(), "for the next try");
+    unwritable(&c, "cgroup.freeze", false);
+    crate::service::thaw_all(&mut next(&c), ms(1)).unwrap();
+    assert_eq!(frozen(&c, A), "0");
+}
+
+#[test]
+fn what_was_ended_is_listed_until_it_is_gone_and_forgotten_then() {
+    let mut c = core("until-gone", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let id = c.guard.units()[0].id;
+    let t = c.turn(ms(1100), false, &me(Call::End(id)), || None);
+    assert_eq!(t.replies[0], Some(json!({"parameters": {}})));
+    assert!(t.wait <= ms(500), "it is looked at again soon");
+    assert_eq!(c.guard.units().len(), 1, "it still has its processes");
+    assert_eq!(server::state(c.guard.paused(), &c.guard.units(), 1000, true)["paused"], json!(true));
+    let dir = fake::dir(&c.guard.kernel.tree, 1000, A);
+    std::fs::write(dir.join("cgroup.events"), "populated 0\n").unwrap();
+    c.turn(ms(1700), false, &[], || low(4000));
+    assert!(c.guard.units().is_empty());
+    assert_eq!(c.guard.remembers(), 1, "its group is still there");
+    std::fs::remove_dir_all(dir).unwrap();
+    c.turn(ms(2300), false, &[], || low(4000));
+    assert_eq!(c.guard.remembers(), 0);
+}
+
+#[test]
+fn what_starts_again_after_its_end_is_not_told_of_for_good() {
+    let mut c = core("starts-again", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let id = c.guard.units()[0].id;
+    c.turn(ms(1100), false, &me(Call::End(id)), || None);
+    // In the same group, before it was seen empty.
+    c.turn(ms(11_050), false, &[], || low(4000));
+    assert_eq!(c.guard.units().len(), 1);
+    c.turn(ms(11_600), false, &[], || low(4000));
+    assert!(c.guard.units().is_empty() && c.guard.idle());
+    assert_eq!(server::state(c.guard.paused(), &c.guard.units(), 1000, true)["paused"], json!(false));
+}
+
+#[test]
+fn a_unit_with_more_groups_than_are_looked_at_is_not_left_frozen() {
+    let mut c = core("many-groups", &[A, B]);
+    for i in 0..513 {
+        let below = fake::dir(&c.guard.kernel.tree, 1000, A).join(format!("g{i}"));
+        std::fs::create_dir(&below).unwrap();
+        std::fs::write(below.join("cgroup.procs"), "").unwrap();
+    }
+    c.turn(ms(1000), false, &[], || low(400));
+    assert_eq!((frozen(&c, A), frozen(&c, B)), ("0".into(), "1".into()));
+}
+
+#[test]
+fn an_end_that_fails_is_said_and_the_unit_is_not_lost_sight_of() {
+    let mut c = core("end-fails", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let id = c.guard.units()[0].id;
+    unwritable(&c, "cgroup.kill", true);
+    let t = c.turn(ms(1100), false, &me(Call::End(id)), || None);
+    assert_eq!(t.replies[0], Some(server::error("Failed")));
+    assert_eq!(frozen(&c, A), "0", "it goes on");
+    // It is paused again while memory is short, and can be ended then.
+    c.turn(ms(4200), true, &[], || low(400));
+    assert_eq!((c.guard.units().len(), frozen(&c, A)), (1, "1".into()));
+}
+
+#[test]
+fn a_thaw_that_is_still_tried_stays_in_the_list_and_a_sign_out_hears_of_it() {
+    let mut c = core("still-tried", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    unwritable(&c, "cgroup.freeze", true);
+    let t = c.turn(ms(1100), false, &[(Who::Accounts, Some(Call::Release(1000)))], || None);
+    assert_eq!(t.replies[0], Some(server::error("Failed")));
+    assert_eq!(c.guard.units().len(), 1);
+    assert_eq!(server::state(c.guard.paused(), &c.guard.units(), 1000, true)["paused"], json!(true));
+    unwritable(&c, "cgroup.freeze", false);
+    let t = c.turn(ms(7000), false, &[(Who::Accounts, Some(Call::Release(1000)))], || None);
+    assert_eq!(t.replies[0], Some(json!({"parameters": {}})));
+    assert!(c.guard.units().is_empty());
 }

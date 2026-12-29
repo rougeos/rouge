@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { join } from "node:path";
 import { useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
-import { parseTask } from "../../tasks/src/parse.ts";
+import { parseTask } from "../../../../tools/tasks/src/parse.ts";
 
 export interface FocusTask {
   readonly tid: string;

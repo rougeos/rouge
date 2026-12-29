@@ -143,6 +143,7 @@ BOUND = [
     "usr/lib/systemd/user/{name}@.socket",
     "usr/lib/systemd/user/{name}-*.service",
     "usr/lib/systemd/user/{name}-*.socket",
+    "usr/lib/systemd/user/{name}-*.path",
     "usr/lib/systemd/user/default.target.wants/{name}.service",
     "usr/lib/systemd/user/default.target.wants/{name}.socket",
     "usr/lib/systemd/user/default.target.wants/{name}-*.service",
@@ -151,6 +152,7 @@ BOUND = [
     "usr/lib/systemd/user/graphical-session.target.wants/{name}.socket",
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.service",
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.socket",
+    "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.path",
     "usr/lib/sysusers.d/{name}.conf",
     "usr/lib/rouge/area.d/{name}.conf",
     "usr/share/rouge/shell.d/{name}.shell",
@@ -175,6 +177,9 @@ SECOND_NAMES = {"rouge-portal": "rouge-notices"}
 # computer. So the name is taken by a service of ours that runs none (T2355,
 # decision D457).
 BUS_NAMES = {"rouge-environments": "org.freedesktop.Flatpak"}
+# The one drop-in a service may install: it takes back a command of the desktop's unit, so that
+# the unit keeps its private network (T2592). It may only empty Exec lines.
+DROP_INS = {"rouge-portal": "usr/lib/systemd/user/rouge-portal.service.d/50-rouge-one-command.conf"}
 # In no .portal file yet: apps' notifications reach the desktop only after
 # that program has been read and tried (T1832). Adding it is a decision, made here.
 NOT_YET = "org.freedesktop.impl.portal.Notification"
@@ -207,7 +212,10 @@ AREA_DECLARED = "usr/lib/rouge/area.d/"
 AREA_LIMIT_MAX = 4 * 1024 * 1024
 # A person's socket is theirs alone.
 USER_SOCKET = {"SocketMode": "0600", "DirectoryMode": "0700"}
-UNIT_KINDS = (".service", ".socket", ".timer")
+UNIT_KINDS = (".service", ".socket", ".timer", ".path")
+# What a .path unit may say of what it watches (task T482). The others, such as
+# PathExists=, start the service again for as long as they hold.
+PATH_KEYS = ("PathChanged", "Unit")
 NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
 # One more group of calls is refused in every unit of ours (task T1228):
 # `~@aio`, or, in a unit whose program needs the older calls of that group,
@@ -465,7 +473,7 @@ class Rules:
         self.name = name
         self.as_person = as_person
         self.own = own
-        self.in_bound = matcher(BOUND + list(portal_paths(name) + second_paths(name) + bus_name_paths(name)), name)
+        self.in_bound = matcher(BOUND + list(portal_paths(name) + second_paths(name) + bus_name_paths(name) + drop_in_paths(name)), name)
         self.in_own = matcher(own, name)
 
     def fault(self, p, own_list):
@@ -657,6 +665,8 @@ def check_unit(p, full, name, bad):
         elif k in ("Service", "Unit") and s in ("Socket", "Timer", "Path"):
             if not own_unit(v, name):
                 bad.append(f"{p}: {k}={v} names a unit that is not the service's own")
+        elif s == "Path" and k not in PATH_KEYS:
+            bad.append(f"{p}: {k}= is not allowed in [Path], only {' and '.join(f'{key}=' for key in PATH_KEYS)}")
 
 
 def key_file(top, p, section, bad):
@@ -723,6 +733,17 @@ def second_paths(name):
 def bus_name_paths(name):
     """The bus file of the service's one name in BUS_NAMES."""
     return (f"usr/share/dbus-1/services/{BUS_NAMES[name]}.service",) if name in BUS_NAMES else ()
+
+
+def drop_in_paths(name):
+    """The service's drop-in of DROP_INS."""
+    return (DROP_INS[name],) if name in DROP_INS else ()
+
+
+def check_drop_in(p, full, bad):
+    for s, k, v in unit_lines(full, bad, p):
+        if s != "Service" or k not in ("ExecCondition", "ExecStartPre", "ExecStartPost", "ExecReload", "ExecStop", "ExecStopPost") or v:
+            bad.append(f"{p}: {k}={v} in [{s}]; this drop-in only takes commands back ([Service], an empty Exec...=)")
 
 
 def check_bus(name, top, path, files, bad):
@@ -942,6 +963,8 @@ def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
         check_service_sysusers(full, rules.name, users, bad)
     elif p.startswith(SHELL_DIR):
         check_shell_piece(p, full, rules.name, files, bad)
+    elif p in drop_in_paths(rules.name):
+        check_drop_in(p, full, bad)
     else:
         where = next((w for w in WANTED_BY if p.startswith(w)), None)
         if where and p.endswith(UNIT_KINDS) and "/" not in p[len(where):]:
@@ -1312,7 +1335,7 @@ def check_base_sources(users, reserved, top, bad):
             source = os.path.join(root, f)
             if os.path.basename(root) in ("sysusers", "sysusers.d") and f.endswith(".conf"):
                 rel = f"usr/lib/sysusers.d/{f}"
-            elif f.startswith("rouge-") and f.endswith(UNIT_KINDS + (".path", ".mount", ".target", ".slice")):
+            elif f.startswith("rouge-") and f.endswith(UNIT_KINDS + (".mount", ".target", ".slice")):
                 rel = f"usr/lib/systemd/system/{f}"
             else:
                 continue

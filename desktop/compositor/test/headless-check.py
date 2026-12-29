@@ -19848,7 +19848,7 @@ def wallpaper(renderer, target, work):
         return worst
 
     # The program it replaces, while it is in the tree: the same colors.
-    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "apps", "shell-background", "src", "main.tsx")).read()
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "apps", "shell-background", "src", "main.tsx")).read()
     kits = [tuple(bytes.fromhex(m[1])) if (m := re.search(rf"\b{k}-\[#([0-9a-f]{{6}})\]", src)) else None for k in ("from", "via", "to")]
     check(kits == list(COLORS) and "bg-linear-to-br" in src, f"{renderer}: the gradient's colors are those of kit's background program: {kits} (T810)")
 

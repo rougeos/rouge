@@ -283,10 +283,12 @@ END
     rouge/firmware.bst
     rouge/memory.bst
     rouge/memory-guard.bst
+    rouge/memory-pausing.bst
     rouge/person-net.bst
     rouge/metadata-room.bst
     rouge/hardening.bst
     rouge/cannot-start.bst
+    rouge/start-up-loader.bst
     rouge/sound.bst
     rouge/game-mode.bst
     rouge/gpu-cdi.bst
@@ -439,6 +441,9 @@ END
     # The battery menu's power modes (task T899): TEST/dev image only; one
     # small Rust build.
     rouge/power-modes.bst
+
+    # The "is it really you?" actions (task T2530): files, in every image.
+    rouge/auth-actions.bst
 
     # The picture helper (task T675): TEST/dev image only; one crate.
     rouge/picture-helper.bst

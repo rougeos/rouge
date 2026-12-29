@@ -324,7 +324,7 @@ The pieces, all in `@rouge-kit/react` (`packages/react/src/fakes.tsx`):
   an argument from the app's root (the Tasks app's `onAnswer` and `onCreate`, made in `main.tsx`
   from `tools/task`). The canvas gives writers that refuse, so an entry that fakes nothing still
   cannot write.
-- **Tests use the same mechanism.** `apps/tasks/test/controllers.test.mjs` draws the Tasks window
+- **Tests use the same mechanism.** `tools/tasks/test/controllers.test.mjs` draws the Tasks window
   over the fixture with its real controllers, records what each returned, and draws it again
   over an empty database with fakes that return the recorded values: the two trees must be equal.
   A component that read the database around its controller draws something else the second time

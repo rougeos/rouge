@@ -38,7 +38,7 @@ done
 # By default the framework's entries, and those of the repository's apps (apps/, beside kit/).
 if (( ! ${#folders[@]} )); then
   folders=("$KIT")
-  [[ -d $ROOT/apps ]] && folders+=("$ROOT/apps")
+  for d in apps desktop/apps tools/tasks; do [[ -d $ROOT/$d ]] && folders+=("$ROOT/$d"); done
 fi
 # In UTM's Retina mode a guest pixel is a Mac pixel, so the interface needs scale 2.
 if [[ $scale == auto ]] && [[ $(vm_native_resolution) == true ]]; then scale=2; fi
@@ -66,12 +66,12 @@ clog "copying the workspace (the root's package files, kit/ and apps/) to the gu
 sync_kit
 guest_folders=()
 maps=("$KIT=$GUEST_KIT")
-[[ -d $ROOT/apps ]] && maps+=("$ROOT/apps=$GUEST_ROOT/apps")
+for d in apps desktop tools; do [[ -d $ROOT/$d ]] && maps+=("$ROOT/$d=$GUEST_ROOT/$d"); done
 for f in "${folders[@]}"; do
   g=$(guest_path_for "$f")
   guest_folders+=("$g")
   case $f/ in
-    "$KIT"/*|"$ROOT"/apps/*) ;;
+    "$KIT"/*|"$ROOT"/apps/*|"$ROOT"/desktop/*|"$ROOT"/tools/*) ;;
     *) clog "copying $f to the guest"; sync_ext "$f"; maps+=("$f=$g") ;;
   esac
 done

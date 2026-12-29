@@ -74,7 +74,7 @@ def run(folder, out):
 def main():
     work = tempfile.mkdtemp(prefix="pseudo-entries-")
     try:
-        for name, folder in (("library", "packages/components"), ("tasks", "apps/tasks")):
+        for name, folder in (("library", "packages/components"), ("tasks", "../tools/tasks")):
             out = os.path.join(work, name)
             code, log = run(folder, out)
             trees = [f for f in sorted(os.listdir(out)) if f.endswith(".tree.json")] if os.path.isdir(out) else []

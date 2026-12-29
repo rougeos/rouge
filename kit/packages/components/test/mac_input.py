@@ -1,4 +1,4 @@
-"""Keys and presses posted through the system (CGEvent, apps/tasks/test/macpointer.swift) to an app's
+"""Keys and presses posted through the system (CGEvent, ../tools/tasks/test/macpointer.swift) to an app's
 window on macOS, for the checks that ask what the system gives a window (`control_tab_mac.py`, `edit_menu.py`).
 
 Nothing is posted while another app is in front. What could not be asked is UNJUDGED, with why.
@@ -12,7 +12,7 @@ sys.path.append(os.path.join(KIT, "tests", "conformance"))
 from verdicts import check, failures, not_judged, unjudged  # noqa: E402
 from kitapp import App, find  # noqa: E402
 
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 # The keys' codes on every Mac keyboard.
 TAB, ESCAPE = 48, 53
 

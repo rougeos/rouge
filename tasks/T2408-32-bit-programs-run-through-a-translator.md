@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T11:20Z
+updated: 2026-12-29T12:49Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -101,3 +101,13 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
   - The work goes on: the image's part, the one switch, the check that it is off, and both outside reviews. It stays off in every image.
   - Steam itself is not part of it and stays the owner's question (T1954).
 - 2026-12-29T11:20Z started
+- 2026-12-29T11:57Z The translator's place in the test image is written on a local branch: its element, the one switch (a unit that nothing starts), a check that it is off in every built image, and the image test G40. In an emulated computer the switch works as planned; no image run yet.
+- 2026-12-29T12:21Z That piece is committed on a local branch and waits for the coordinator's reading. Not yet shown: the element built by the build system, and G40 on an image.
+- 2026-12-29T12:24Z The step that puts the translator into the test image is written and read: it is off there until somebody starts its one switch, no other image has it, and a check fails the build if anything would switch it on. Its image test goes from off to on and back.
+  - It is not built in an image yet. Both outside readers now read the translator, in three parts.
+- 2026-12-29T12:32Z The first of the outside readings is in, on signals, saved processor state and threads: 18 points. None concerns what a sandbox allows; several could make an old game misbehave without a word. An agent checks each against the kernel's own source and repairs what is right, with a small program that has to give the same result with and without the translator.
+- 2026-12-29T12:37Z Repairing the first part of the outside reading: signals, segments, processor state
+- 2026-12-29T12:49Z Repairing the second part of the outside reading: memory, files and directories
+- 2026-12-29T12:49Z Outside reading, third part: an agent judges the points on controllers, sockets, queues and clocks against the kernel's source and repairs what is right.
+- 2026-12-29T12:49Z All three parts have been read by the first outside reader, two of three by the second. They found many places where the translator answers differently from the kernel: with memory, folders, game controllers and sockets. Three agents check each point and repair what is right, each with a small program that must give the same result both ways.
+  - Until that is done, it stays switched off, in the test image only.

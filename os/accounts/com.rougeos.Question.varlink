@@ -1,0 +1,51 @@
+# The desktop's question for an administrator's password: what a service of ours
+# that needs a yes says to the account service, and what it hears (T878, D422; spec
+# 26 section 18.4). question-examples.jsonl beside it has every line of this and of
+# the compositor's side.
+#
+# On /run/rouge/accounts-question, one call a connection. A service is answered by
+# its unit and its user, both, and each may ask for what is its own:
+#   rouge-leave      restart, shut_down
+#   rouge-network    forget_network
+#   rouge-bluetooth  forget_device
+# Its unit takes the socket's group (SupplementaryGroups=rouge-question).
+#
+# A yes gives the service no right that it had not: it holds its own back until
+# then. Who said yes is not told. The desktop hears `ended` with `answered`: that
+# says that the person's answer was right and the question is over, not that what was
+# asked for has happened.
+#
+# The reply can take 10 minutes. Close the connection to take the question back.
+# Meanwhile look yourself at whether what you ask for still stands, and look at all
+# of it again after the yes, which is good for that one thing, now.
+interface com.rougeos.Question
+
+# what: restart, shut_down, forget_network or forget_device. (app_data is the
+#   account service's own.)
+# uid: the person whose program called you. They have to be in front.
+# people: for a restart and a shutdown everybody else who is signed in, for the
+#   others who saved it. The question names ten, and counts the rest.
+# thing: the network's or the device's name, for the last two alone, where it has to
+#   be. 64 characters of it are shown, as plain text.
+method Ask(what: string, uid: int, people: ?[]int, thing: ?string) -> ()
+
+# The question was shown and ended without a yes. how:
+#   declined: the person said no
+#   locked, sleep, behind: the screen locked, the computer slept, or somebody else
+#     or the sign-in screen came to the front
+#   time: nobody answered in time
+#   failed: the account service could not go on
+error Declined (how: string)
+
+# Nobody was asked. reason:
+#   busy: another question stands, somebody else is being brought to the front, or
+#     one for this person ended seconds ago
+#   screen: the person is not in front with an open screen, or their desktop cannot
+#     put a question
+#   no_administrator: the computer has none
+#   failed: the account service could not go on
+error NotAsked (reason: string)
+
+# You are not one of the services above, or that is not yours to ask for.
+error NotAllowed ()
+error BadRequest ()

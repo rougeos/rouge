@@ -1,4 +1,4 @@
-# The desktop's way to the memory guard, there only when pausing is on. Open
+# The desktop's way to the memory guard, there only where pausing is. Open
 # to every local process: the service answers the leader of a session of our
 # sign-in, and nobody else.
 [Unit]

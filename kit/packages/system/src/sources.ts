@@ -1,4 +1,4 @@
-// The sources an app may read, one typed value each (D228, kit/system/README.md). A source names
+// The sources an app may read, one typed value each (D228, desktop/system/README.md). A source names
 // the helper's family that serves it and turns the helper's JSON into its type, or, where the
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.

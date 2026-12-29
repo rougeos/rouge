@@ -59,10 +59,13 @@ sync_kit() {
     --exclude /tests/run/ --exclude '*.db' --exclude '*.db-*' --exclude /.ext/ \
     --exclude __pycache__ --exclude .vite/ \
     -e "$(ssh_e)" "$KIT/" "$GUEST_USER@127.0.0.1:$GUEST_KIT/"
-  if [[ -d $ROOT/apps ]]; then
-    rsync -a --delete --exclude node_modules --exclude dist/ --exclude __pycache__ \
-      -e "$(ssh_e)" "$ROOT/apps/" "$GUEST_USER@127.0.0.1:$GUEST_ROOT/apps/"
-  fi
+  local d
+  for d in apps desktop/apps desktop/system tools/tasks tools/website-shots; do
+    [[ -d $ROOT/$d ]] || continue
+    guest_ssh "mkdir -p $GUEST_ROOT/$d"
+    rsync -a --delete --exclude node_modules --exclude /target/ --exclude dist/ --exclude __pycache__ \
+      -e "$(ssh_e)" "$ROOT/$d/" "$GUEST_USER@127.0.0.1:$GUEST_ROOT/$d/"
+  done
 }
 
 # The UTM window's bounds, "left,top,right,bottom" in Mac points (top-left origin), through UTM's

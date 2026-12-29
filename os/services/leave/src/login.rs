@@ -123,7 +123,7 @@ fn left(end: Instant) -> io::Result<Duration> {
 
 /// Connect within `time`. The standard library's connect waits without a
 /// limit when the other side has stopped accepting and its queue is full.
-fn connect(path: &Path, time: Duration) -> io::Result<UnixStream> {
+pub fn connect(path: &Path, time: Duration) -> io::Result<UnixStream> {
     // SAFETY: a zeroed sockaddr_un is a valid one.
     let mut to: libc::sockaddr_un = unsafe { std::mem::zeroed() };
     to.sun_family = libc::AF_UNIX as libc::sa_family_t;
@@ -307,13 +307,13 @@ impl Login {
     }
 
     /// The person whose session is the active one at the screen, or
-    /// `SIGN_IN_SCREEN` while that is.
-    pub fn at_the_screen(&self, end: Instant) -> Result<Option<u32>, Fault> {
+    /// `SIGN_IN_SCREEN` while that is, and the session's name.
+    pub fn at_the_screen(&self, end: Instant) -> Result<Option<(u32, String)>, Fault> {
         let seats: Vec<Seat> = self.list("io.systemd.Login.ListSeats", r#"{"Id":"seat0"}"#, false, "io.systemd.Login.NoSuchSeat", end)?;
         let Some(id) = seats.into_iter().next().and_then(|s| s.runtime.active) else { return Ok(None) };
-        let id = serde_json::json!({ "Id": id }).to_string();
-        let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", &id, false, "io.systemd.Login.NoSuchSession", end)?;
-        Ok(sessions.iter().find(|s| s.is_of_a_caller() && s.runtime.state == "active").map(|s| s.context.uid))
+        let which = serde_json::json!({ "Id": id }).to_string();
+        let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", &which, false, "io.systemd.Login.NoSuchSession", end)?;
+        Ok(sessions.iter().find(|s| s.is_of_a_caller() && s.runtime.state == "active").map(|s| (s.context.uid, id)))
     }
 
     /// The account name of `uid`, who is signed in.

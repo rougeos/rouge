@@ -119,7 +119,7 @@ printed as REPORT lines.
 2. **The painter's client in the Linux backend.** `painter.serve`, the protocol client, the test
    source for macOS and the suites; a behaviour check against the compositor's test client
    (the compositor's stage 2.1 painter replaced by ours for the duration of the check).
-3. **The painter app** (`kit/apps/shell-painter`): bars, buttons, titles, shadows, corner masks
+3. **The painter app** (`desktop/apps/shell-painter`): bars, buttons, titles, shadows, corner masks
    and cursors from our components, declared in `shell.d` like the background; the compositor's
    own test painter stays for its checks.
 4. **Memory decision:** measured on the image; stays running if well under 100 MB, else exits

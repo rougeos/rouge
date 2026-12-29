@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { shellPiece, shellPieceOf, pathProblem, DEFAULT_LAUNCHER } from "../node/piece.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const background = join(here, "..", "..", "..", "apps", "shell-background");
+const background = join(here, "..", "..", "..", "..", "desktop", "apps", "shell-background");
 const cli = join(here, "..", "node", "cli.mjs");
 
 test("the background's piece is made from its own package.json", () => {

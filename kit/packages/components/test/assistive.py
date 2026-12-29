@@ -25,7 +25,7 @@ reading (tests/lib/session.sh assistive on):
   sidebar's headings and the table's header not counted. A client that scrolls the last row it is told
   into view is told the next ones, on to the last row of all, and back up the same way. The list
   itself states its size too, which Orca says on the way in (T1213).
-- `assistive.grid`: apps/shell/test/app/launcherHeard.tsx, the launcher's panel over five made-up apps.
+- `assistive.grid`: ../desktop/apps/shell/test/app/launcherHeard.tsx, the launcher's panel over five made-up apps.
   Its grid is a table of one row and five columns, each tile a button in a cell, and an arrow key
   still tells the chosen tile as focused (T1213).
 - `assistive.chosen`: test/app/chosenResult.tsx, a field with its results under it, as the launcher is
@@ -326,7 +326,7 @@ def chosen():
 
 
 def grid():
-    a = App(bundle=os.path.join(KIT, "apps", "shell", "test", "app", "dist", "launcherHeard.mjs"), size="760x700")
+    a = App(bundle=os.path.join(KIT, "..", "desktop", "apps", "shell", "test", "app", "dist", "launcherHeard.mjs"), size="760x700")
     try:
         a.wait_first_frame()
         a.wait_sockets()

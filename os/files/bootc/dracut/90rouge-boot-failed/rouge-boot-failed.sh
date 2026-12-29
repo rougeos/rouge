@@ -57,16 +57,21 @@ rouge_boot_failed() {
     version=
     counted=
     seen=
-    # Whether the loader counted this start, by its own word. It moves the counter
-    # of a version without tries too (+0-4), which only a default or a person
-    # starts: the variable counts then, or a default would never end.
+    # Whether the loader counted this start, by its own word, and whether it left
+    # a try. It moves the counter of a version without tries too (+0-4), which
+    # only a default or a person starts: the variable counts then, or a default
+    # would never end.
     moved=
+    tries=
     case $(text LoaderBootCountPath) in
         '' | *+0-[!0-3]*.conf | *+0-[0-3][0-9]*.conf) ;;
-        *) moved=yes ;;
+        *+0-*) moved=yes ;;
+        *) moved=yes tries=yes ;;
     esac
     where=${ROUGE_TEST_ESP:-/run/rouge-boot-failed}
-    uuid=$(text LoaderDevicePartUUID | tr 'A-F' 'a-f')
+    # The partition the boot image came from, which holds the entries too. Every
+    # one of ours says it; the loader's own may be another system's (T1619).
+    uuid=$(text StubDevicePartUUID | tr 'A-F' 'a-f')
     # A copy of this disk has the same ids, and the link below leads to either of
     # the two. So nothing is mounted unless one partition alone has this id.
     same=$(cat "${ROUGE_TEST_BLOCK:-/sys/class/block}"/*/uevent 2>/dev/null |
@@ -82,12 +87,15 @@ rouge_boot_failed() {
             done <"$f"
             if [ "$f" = "$entries/$base.conf" ]; then
                 # Written out here: /boot may have the partition mounted too,
-                # and then the umount below writes nothing.
-                mv "$f" "$entries/$base+2-1.conf" && sync -f "$where" && counted=yes
+                # and then the umount below writes nothing. The folder after the
+                # file system: only that tells the drive to write what it holds.
+                tries=
+                mv "$f" "$entries/$base+2-1.conf" && sync -f "$where" && sync "$entries" && counted=yes && tries=yes
             else
                 # Where the loader could not rename the entry it starts it all
                 # the same, and says nothing.
                 counted=$moved
+                case $f in "$entries/$base+"*-*.conf) ;; *) tries= ;; esac
             fi
             break
         done
@@ -101,6 +109,29 @@ rouge_boot_failed() {
         [ -e "$var" ] && chattr -i "$var" 2>/dev/null
         printf "\\007\\000\\000\\000${4:-%s}" "$3" 2>/dev/null >"$var"
     }
+    # TEXT for the loader (UTF-16 of ASCII, ended by a NUL), as write takes it
+    # with %b: a NUL in all its digits, or one that comes after it is taken in.
+    wide() {
+        name=
+        rest=$1
+        while [ -n "$rest" ]; do
+            after=${rest#?}
+            name="$name${rest%"$after"}\\0000"
+            rest=$after
+        done
+        printf %s "$name\\0000\\0000"
+    }
+    # Where a person chose that Windows starts by itself (T2351), the next try
+    # comes to this version before it, by its full name, while it has one left.
+    if [ "$(text LoaderEntryDefault)" = auto-windows ] && [ "$(text LoaderEntryPreferred)" != auto-windows ]; then
+        case $base in *[!A-Za-z0-9._-]*) tries= ;; esac
+        if [ -n "$tries" ]; then
+            write LoaderEntryPreferred "$loader" "$(wide "$base.conf")" %b
+        elif [ -e "$vars/LoaderEntryPreferred-$loader" ]; then
+            chattr -i "$vars/LoaderEntryPreferred-$loader" 2>/dev/null
+            rm -f "$vars/LoaderEntryPreferred-$loader"
+        fi
+    fi
     case $version in *[!A-Za-z0-9._-]*) version= ;; esac
     unit=${ROUGE_FAILED_UNIT:-}
     case $unit in *[!A-Za-z0-9@._\\-]*) unit= ;; esac
@@ -120,15 +151,7 @@ rouge_boot_failed() {
         # The screen, asked for once. Were it asked for again above that, a
         # screen that cannot run would mean restarts without end.
         if [ "$n" -eq 3 ]; then
-            # "rouge-cannot-start.efi" in UTF-16.
-            name=
-            rest=rouge-cannot-start.efi
-            while [ -n "$rest" ]; do
-                after=${rest#?}
-                name="$name${rest%"$after"}\\000"
-                rest=$after
-            done
-            write LoaderEntryOneShot "$loader" "$name\\000\\000" %b && return 0
+            write LoaderEntryOneShot "$loader" "$(wide rouge-cannot-start.efi)" %b && return 0
         fi
     fi
     off

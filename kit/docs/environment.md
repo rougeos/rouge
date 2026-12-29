@@ -22,8 +22,8 @@ the backend, whatever the app.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_ADDON` | `packages/react/node/addon.mjs` | The native module's path. Default: `target/addon/kit_node_host.node` of the workspace (`crates/node-host/build-addon.sh` writes it). The launcher sets it for the app's worker. |
-| `KIT_SYSTEM_HELPER` | `packages/system/src/family.ts` | The system values' helper, `kit-system` (`system/README.md`). Default: `kit-system` beside the native module (`KIT_ADDON`), else, in a checkout, `system/target/release/kit-system`. The reader of the apps' menus, `rouge-menus`, is looked for beside each of them (`packages/system/src/menusReader.ts`). |
-| `KIT_SYSTEM_TOOLS` | `system/helper/src/sound.rs` | The folder the helper's sound family takes the sound server's tools from (`pw-dump`, `wpctl`). Default `/usr/bin`. Its checks point it at stand-ins. |
+| `KIT_SYSTEM_HELPER` | `packages/system/src/family.ts` | The system values' helper, `kit-system` (`desktop/system/README.md`). Default: `kit-system` beside the native module (`KIT_ADDON`), else, in a checkout, `desktop/system/target/release/kit-system`. The reader of the apps' menus, `rouge-menus`, is looked for beside each of them (`packages/system/src/menusReader.ts`). |
+| `KIT_SYSTEM_TOOLS` | `desktop/system/helper/src/sound.rs` | The folder the helper's sound family takes the sound server's tools from (`pw-dump`, `wpctl`). Default `/usr/bin`. Its checks point it at stand-ins. |
 | `KIT_SYSTEM_MENUS` | `crates/backend-rune/src/system_menus.rs` | `0`: on macOS an app draws its menus, context menus and selects itself, as on Linux, instead of showing the system's own (docs/proposals/system-menus.md). The canvas sets it. Elsewhere it does nothing. |
 | `KIT_OVERLAY_SURFACES` | `crates/backend-rune/src/popups.rs` | `1`: menus, selects and context menus open in a surface of their own and may leave their window (docs/overlays.md). Default: drawn in the window. |
 | `KIT_OVERLAY_TRACE` | `crates/backend-rune/src/popups.rs` | `1`: print when each overlay's first frame is out, and where each one in a surface of its own was placed. |
@@ -166,7 +166,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_SLOW_RATIO`, `KIT_SPEED_REFERENCE` | `tests/conformance/speed.py` | When a runner counts as slow, and the file it is compared with (`docs/ci.md`). |
 | `KIT_FS_VOLUMES`, `KIT_FS_SMALL`, `KIT_FS_DISK`, `KIT_FS_STICKS`, `KIT_FS_FULL` | `crates/core/src/fs` (tests), set by `tests/ci/fs-volumes.sh` | The file systems the file operations' tests run on; a test without its volume says it was skipped. |
 | `KIT_AUTOCORRECT_DICTIONARIES` | `crates/autocorrect/tests/floors.rs` | The folder `fetch-dictionaries.sh` filled. |
-| `KIT_SYSTEM_AGAIN`, `KIT_FAKE_UNITS`, `KIT_FAKE_GROUPS`, `KIT_FAKE_DECODER` | `system/` (the helper and its stand-ins) | The system helper's checks (`system/README.md`): how soon it asks again, and what stands for the units, the control groups and the picture decoder. |
+| `KIT_SYSTEM_AGAIN`, `KIT_FAKE_UNITS`, `KIT_FAKE_GROUPS`, `KIT_FAKE_DECODER` | `system/` (the helper and its stand-ins) | The system helper's checks (`desktop/system/README.md`): how soon it asks again, and what stands for the units, the control groups and the picture decoder. |
 | `KIT_JOB_FILES` | `tests/tools/remote` | In a hosted job: the folder whose files come back (`docs/remote.md`). |
 | `KIT_MAC_LIST_FLICK` | `tests/conformance/mac_list.py` | The first flick tried, in points a move. Default 36. |
 | `KIT_SCROLL_TRACE` | `tests/conformance/scroll_checks.py` | The headless scrolling tool. Default `target/release/examples/scroll_trace`. |
@@ -201,6 +201,6 @@ today: in the canvas package, the test library, the conformance suite and the de
 | --- | --- | --- |
 | `RUNE_CPU_FIRST` | `packages/canvas/node/snapshot.mjs`, `control/session.mjs`, `tests/lib/kitapp.py`, the canvas's tests and dev scripts, `packages/components/test/perf.sh` | `only`: paint on the CPU (headless runs and checks); `off`: the GPU; unset: the renderer's choice. |
 | `RUNE_GPU_BACKEND` | `apps/canvas/dev/guest-canvas.sh` | `gl`: OpenGL in the VM. |
-| `RUNE_OPEN_INACTIVE` | `apps/canvas/dev/open-mac`, `apps/tasks/dev/open-mac`, `tests/conformance/canvas_checks.py` | Open the window without taking focus. |
+| `RUNE_OPEN_INACTIVE` | `apps/canvas/dev/open-mac`, `tools/tasks/dev/open-mac`, `tests/conformance/canvas_checks.py` | Open the window without taking focus. |
 | `RUNE_KEYBOARD_DISPATCH`, `RUNE_POINTER_DISPATCH` | `packages/components/test/input_at_once.py` | `batched`: keys, or presses and releases, go to the app with the window's next frame, for comparison (docs/threads.md, "Input at once"). Unset: when they arrive, on Linux. |
 | `RUNE_FRAME_LOG` | `tests/bench/switch.py`, `tests/conformance/canvas_checks.py` | Per-frame timings by stage, with a native module built with the `frame-profile` feature. |

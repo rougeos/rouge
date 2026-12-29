@@ -277,7 +277,7 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | The notification column's content | the same | 0.25 s in, 40 ms behind the edge, 0.2 s out, with a blur (was on the edge's spring, 60 ms behind) | on the set: Appear; the delay and the blur the owner's (T203) |
 | Banners, and the notices of the column on black | `notificationBanners.tsx`, `notificationCard.tsx`, `notificationCenter.tsx` | 0.25 s in, 0.2 s out, with a blur; what they push 0.3 s (was no motion) | on the set: Appear, Resize |
 | The side panel's center (a candidate not taken), quick tiles | `notificationCenter.tsx`, `quickTile.tsx` | no motion | Appear, Dismiss, State |
-| The overlay pill in the shell's bar; its content | `apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
+| The overlay pill in the shell's bar; its content | `desktop/apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
 | The now-playing panel ("Current") | `apps/prototypes/desktop/nowPlaying.ts` | spring 0.3 s / 0.15; fades 200 ms | settled: left |
 | Now playing in the notch | `nowPlaying.ts`, `nowPlayingMover.tsx` | 0.3 s ease-in-out (0.8, −0.001, 0.2, 1), played exactly | Move (the owner: "pretty good for now") |
 | The notch's title pill | `nowPlayingNotch.tsx`, `barFillet.tsx` | `transition`, 0.15 s with no bounce (it was written on `spring-smooth`, 0.5 s, which T614 found overridden) | Resize, Appear |

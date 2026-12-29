@@ -5,7 +5,7 @@
 
 use crate::cgroups::{Host, Kernel};
 use crate::cgroups::Unit;
-use crate::guard::{self, Guard, Manager};
+use crate::guard::{self, Guard};
 use crate::journal::{self, Journal};
 use crate::reclaim;
 use crate::rule::{Event, Judge, Over, Reading};
@@ -32,8 +32,8 @@ pub struct Walk {
 }
 
 #[derive(Clone)]
-pub struct Core<M, K = Host> {
-    pub guard: Guard<M, K>,
+pub struct Core<K = Host> {
+    pub guard: Guard<K>,
     judge: Judge,
     journal: Journal,
     swept: Duration,
@@ -50,15 +50,16 @@ pub struct Core<M, K = Host> {
     calm: Duration,
     /// Set by the caller before a turn.
     pub walk: Walk,
+    /// So is this: whose desktop watches.
+    pub watching: Vec<u32>,
 }
 
 /// What a turn leaves for the caller to do, in this order.
 pub struct Turn {
     /// An answer for each call that has one now, in the calls' order.
     pub replies: Vec<Option<Value>>,
-    /// Who is signing out, each with the index of the call: that answer
-    /// waits until their manager has heard.
-    pub released: Vec<(usize, u32)>,
+    /// Who is signing out: their connections are closed.
+    pub signed_out: Vec<u32>,
     pub stop_reclaim: bool,
     /// Units whose memory to push out.
     pub reclaim: Option<Vec<Unit>>,
@@ -68,10 +69,10 @@ pub struct Turn {
     pub wait: Duration,
 }
 
-impl<M: Manager, K: Kernel> Core<M, K> {
-    pub fn new(guard: Guard<M, K>) -> Self {
+impl<K: Kernel> Core<K> {
+    pub fn new(guard: Guard<K>) -> Self {
         let zero = Duration::ZERO;
-        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default() }
+        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default(), watching: Vec::new() }
     }
 
     /// Whether the pressure trigger is listened to.
@@ -82,15 +83,18 @@ impl<M: Manager, K: Kernel> Core<M, K> {
     /// `fired`: the pressure trigger did. `read` is asked for a reading only
     /// when a look is due.
     pub fn turn(&mut self, at: Duration, fired: bool, calls: &[(Who, Option<Call>)], read: impl FnOnce() -> Option<Reading>) -> Turn {
-        let mut turn = Turn { replies: Vec::new(), released: Vec::new(), stop_reclaim: false, reclaim: None, enough: true, wait: Duration::ZERO };
+        let mut turn = Turn { replies: Vec::new(), signed_out: Vec::new(), stop_reclaim: false, reclaim: None, enough: true, wait: Duration::ZERO };
         let was = self.guard.paused();
         self.guard.tick(at);
+        self.guard.watched(&self.watching, at);
+        // A pause that ends here had nobody left to ask.
+        let unasked = was && !self.guard.paused();
         if fired {
             self.judge.fired(at);
         }
         // How a pause that ends in this turn ended: by itself, unless an
         // order did it.
-        let (mut ordered, mut over) = (false, Over::Empty);
+        let (mut ordered, mut over) = (false, if unasked { Over::Unasked } else { Over::Empty });
         let mut watching = Vec::new();
         for (index, (who, call)) in calls.iter().enumerate() {
             let before = self.guard.paused();
@@ -115,6 +119,7 @@ impl<M: Manager, K: Kernel> Core<M, K> {
                     }
                     Err(guard::Refusal::Unknown) => server::error("NotFound"),
                     Err(guard::Refusal::NotYours) => server::error("NotAllowed"),
+                    Err(guard::Refusal::Failed) => server::error("Failed"),
                 }),
                 (Who::Person { .. }, Some(Call::Resume)) => {
                     // Also with nothing paused: what waits to be ended is
@@ -131,9 +136,9 @@ impl<M: Manager, K: Kernel> Core<M, K> {
                     // journal have to see that it arrived.
                     note!("uid {uid} is signing out: theirs is thawed and left alone");
                     self.guard.release(*uid, at);
-                    turn.released.push((index, *uid));
+                    turn.signed_out.push(*uid);
                     done(Over::SignedOut, self.guard.paused());
-                    Some(json!({"parameters": {}}))
+                    Some(if self.guard.holds_on_to(*uid) { server::error("Failed") } else { json!({"parameters": {}}) })
                 }
                 (_, None) => Some(server::error("InvalidCall")),
                 _ => Some(server::error("NotAllowed")),
@@ -216,9 +221,9 @@ impl<M: Manager, K: Kernel> Core<M, K> {
     }
 
     #[cfg(test)]
-    pub fn fingerprint(&self, at: Duration, rank: &std::collections::BTreeMap<u64, usize>) -> String {
+    pub fn fingerprint(&self, at: Duration) -> String {
         let ago = |t: Duration| at.saturating_sub(t).min(BELIEVED).as_millis();
-        format!("{}|{}|{:?} {} {} {} {} {} {:?}", self.guard.fingerprint(at, rank), self.judge.fingerprint(at), self.figures, self.available, self.no_swap, ago(self.swept), ago(self.pushed), ago(self.calm), self.pushing)
+        format!("{}|{}|{:?} {} {} {} {} {} {:?}", self.guard.fingerprint(at), self.judge.fingerprint(at), self.figures, self.available, self.no_swap, ago(self.swept), ago(self.pushed), ago(self.calm), self.pushing)
     }
 }
 

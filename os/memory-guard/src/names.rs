@@ -39,14 +39,20 @@ fn is_plain(name: &str) -> bool {
 
 /// The app id in `app-<launcher>-<id>-<n>.scope`, `app-<launcher>-<id>@<n>.service`
 /// and `app-<id>@<n>.service` (systemd's "Desktop Environments" page): an id
-/// is a reverse domain name of at least three parts.
+/// is a reverse domain name of at least three parts. Also in
+/// `rouge-x11@<id>-<n>.service`, the X server of one start of an app
+/// (os/docs/x11-apps.md), so that the question has one line for the app.
 pub fn app_id(unit: &str) -> Option<String> {
-    let rest = unit.strip_prefix("app-")?;
-    let stem = match rest.strip_suffix(".scope") {
-        Some(s) => s.rsplit_once('-')?.0,
-        None => {
-            let s = rest.strip_suffix(".service")?;
-            s.split_once('@').map_or(s, |(a, _)| a)
+    let stem = if let Some(start) = unit.strip_prefix("rouge-x11@") {
+        start.strip_suffix(".service")?.rsplit_once('-')?.0
+    } else {
+        let rest = unit.strip_prefix("app-")?;
+        match rest.strip_suffix(".scope") {
+            Some(s) => s.rsplit_once('-')?.0,
+            None => {
+                let s = rest.strip_suffix(".service")?;
+                s.split_once('@').map_or(s, |(a, _)| a)
+            }
         }
     };
     // A `-` inside an id is written \x2d, so the last `-` ends the launcher.
@@ -86,6 +92,7 @@ mod tests {
             ("app-rouge-com.rougeos.Files-7.scope", "com.rougeos.Files"),
             ("app-com.rougeos.Files@autostart.service", "com.rougeos.Files"),
             ("app-flatpak-com.example.my\\x2dapp-9.scope", "com.example.my-app"),
+            ("rouge-x11@com.example.my\\x2dapp-9.service", "com.example.my-app"),
         ] {
             assert_eq!(app_id(unit).as_deref(), Some(id), "{unit}");
         }
@@ -93,7 +100,7 @@ mod tests {
 
     #[test]
     fn a_name_that_is_not_an_apps_is_not_told() {
-        for unit in ["report.pdf.scope", "My-Taxes.service", "app-x-tax.pdf-1.scope", "app-x-a..b-1.scope", "libpod-0123.scope"] {
+        for unit in ["report.pdf.scope", "My-Taxes.service", "app-x-tax.pdf-1.scope", "app-x-a..b-1.scope", "libpod-0123.scope", "rouge-x11@tax.pdf-1.service", "rouge-x11@org.example.A.service"] {
             assert_eq!(app_id(unit), None, "{unit}");
             assert!(for_journal(unit).starts_with("a "), "{unit}");
         }

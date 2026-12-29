@@ -41,7 +41,7 @@ The key for shortcuts is in `keyboard.json`, beside the file below, `{"shortcutK
 `"control"`, written by `kit-system keyboard`. Not there or not said is `command`. It is read by the
 same rules as the appearance's file.
 
-`~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [kit/system](../../kit/system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it. The compositor reads `colorScheme` in it by the same rules, for the title bar of an app that it does not know to be light or dark yet (T1534); our own apps and the shell ask the portal like any other app.
+`~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [desktop/system](../system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it. The compositor reads `colorScheme` in it by the same rules, for the title bar of an app that it does not know to be light or dark yet (T1534); our own apps and the shell ask the portal like any other app.
 
 ```json
 { "colorScheme": "dark", "accentColor": "#f0b100", "contrast": "high", "isMotionReduced": true, "isColoringOtherApps": true }
@@ -204,4 +204,4 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 
 ## Crates
 
-`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. `rouge-peer` (MIT, `os/peer`) and `rouge-bus` (MIT, `os/bus`) are ours, by their paths; they need nothing that was not there already. `kit-core` (MIT) is ours too (`kit/crates/core`), for the rules of default apps; it brings `base64`, `zeroize` and `unicode-segmentation` (MIT or Apache 2.0), in the versions of `kit`'s lock file. The interface is written from its public description; no code of another backend is in it.
+`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `desktop/system`'s lock file at the same versions. `rouge-peer` (MIT, `os/peer`) and `rouge-bus` (MIT, `os/bus`) are ours, by their paths; they need nothing that was not there already. `kit-core` (MIT) is ours too (`kit/crates/core`), for the rules of default apps; it brings `base64`, `zeroize` and `unicode-segmentation` (MIT or Apache 2.0), in the versions of `kit`'s lock file. The interface is written from its public description; no code of another backend is in it.

@@ -61,6 +61,9 @@ CHECKS = [
     # The version helper and the label rewrite of sealing (T325).
     check("self-test of the version helper and os/tools/oci-labels",
           PY + ["os/files/update/rouge_version.py", "self-test"], PY + ["os/tools/oci-labels", "self-test"]),
+    # The time that the image's apps are stamped with follows the pin (T515).
+    check("the date of the image's apps is not older than their pinned commit",
+          PY + ["os/tools/app-date-check", "self-test"], PY + ["os/tools/app-date-check"]),
     # Every element of ours is in a cache list, or of a kind not cached on
     # purpose (T411), and in a group of the reproducibility check or named as
     # not compared (T264).
@@ -73,6 +76,11 @@ CHECKS = [
     check("self-test of os/tools/build-again", PY + ["os/tools/build-again", "self-test"]),
     # The desktop entries' check's refused kinds (T576).
     check("self-test of os/tools/desktop-entries-check", PY + ["os/tools/desktop-entries-check", "self-test"]),
+    # The "is it really you?" actions: each fault planted, and the
+    # repository's list (T2530).
+    check("the actions that ask whether it is you",
+          PY + ["os/tools/auth-actions-lint", "self-test"],
+          PY + ["os/tools/auth-actions-lint", "list", "os/files/auth-actions/auth-actions.list"]),
     # The kinds no app opens by a click (T576).
     check("self-test of os/tools/not-opened-kinds", PY + ["os/tools/not-opened-kinds", "self-test"]),
     # The Flatpak ceiling's lint (T277).
@@ -130,6 +138,8 @@ CHECKS = [
     # A wait takes the attempt asked for, and says when a rerun was never
     # queued (T2110), over recorded answers.
     check("self-test of os/tools/ci-wait", PY + ["os/tools/ci-wait", "self-test"]),
+    # What an agent's own hosted job refuses and may reach (T2606).
+    check("self-test of os/tools/hosted and os-job.yml", PY + ["os/tools/hosted", "self-test"]),
     # What the computer itself remembers (T863): which files are refused.
     check("self-test of the computer's memory (test_computer.py)", PY + ["os/tests/test_computer.py"],
           linux="needs Linux (O_PATH)"),

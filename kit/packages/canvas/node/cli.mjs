@@ -46,7 +46,7 @@ for (let i = 0; i < argv.length; i++) {
   } else folders.push(resolve(a));
 }
 // By default the framework's entries, and those of the repository's apps (apps/, beside kit/).
-if (folders.length === 0) folders.push(KIT, ...[join(dirname(KIT), "apps")].filter((d) => existsSync(d)));
+if (folders.length === 0) folders.push(KIT, ...[join(dirname(KIT), "apps"), join(dirname(KIT), "desktop/apps"), join(dirname(KIT), "tools/tasks")].filter((d) => existsSync(d)));
 
 function usage(code) {
   process.stderr.write("usage: kit-canvas [dev] [folder...] [--size WxH]\n       kit-canvas snapshot [folder...] --out DIR [--only PATTERN] [--scale N] [--one-per-file] [--locale TAG[,TAG...]] [--now TIME]\n       kit-canvas list [folder...]\n");

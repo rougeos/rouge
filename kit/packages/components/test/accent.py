@@ -40,7 +40,7 @@ from pixels import pixel, png_rows  # noqa: E402
 from shell import colour_at, near, output_size, shown_surface  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "accent.mjs")
-SHELL = os.path.join(KIT, "apps", "shell")
+SHELL = os.path.join(KIT, "..", "desktop", "apps", "shell")
 PORTAL = os.path.join(KIT, "tests", "lib", "fake_portal.py")
 STATE = os.path.join(RUN, "fake-portal.json")
 OURS, OURS_IN_DARK = "#f0b100", "#d08700"
@@ -206,7 +206,7 @@ def painter(work):
         check("accent.painter", False, {"missing": COMPOSITOR}) if os.path.exists(os.path.join(os.path.dirname(COMPOSITOR), "required")) else \
             print("UNJUDGED accent.painter: SKIPPED, no compositor", flush=True)
         return
-    app = os.path.join(KIT, "apps", "shell-painter")
+    app = os.path.join(KIT, "..", "desktop", "apps", "shell-painter")
     comp, log, log_path, ctl = start(1, work, "accent", f"{NODE} {CLI} start --app {app} --bundle {app}/dist/app.mjs")
     lines = lambda *words: [l for l in open(log_path, errors="replace").read().splitlines() if all(w in l for w in words)]
 
