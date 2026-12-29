@@ -120,6 +120,8 @@ impl Comp {
                 self.keyboard_to_nobody();
             }
         }
+        // (A dock that hides goes: looked at again now that the keyboard is elsewhere.)
+        self.hiding_rule();
     }
 
     /// A press of the pointer on `surface`, or on nothing: one that is not the dock's takes the keyboard
