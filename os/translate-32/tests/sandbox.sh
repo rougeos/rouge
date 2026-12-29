@@ -15,7 +15,7 @@ mkdir -p "$all/lib32"
 (cd "$here/.." && CARGO_TARGET_DIR="$folder/target" cargo build --release --locked)
 cp "$folder/target/release/rouge-translate-32" "$all/translator"
 CC32="gcc -m32 -static" CC64=gcc "$here/build.sh" "$all/static"
-CC32="gcc -m32 -Wl,--dynamic-linker=/app/lib32/ld-linux.so.2 -Wl,-rpath=/app/lib32" CC64=gcc \
+CC32="gcc -m32 -Wl,--dynamic-linker=/app/lib32/ld-linux.so.2 -Wl,-rpath=/app/lib32 -Wl,--disable-new-dtags" CC64=gcc \
     "$here/build.sh" "$all/dynamic"
 # Those that start programs or share memory, with threads and signals: enough to see the loader.
 printf '%s\n' processes threads ipc signals runs >"$all/dynamic/names"

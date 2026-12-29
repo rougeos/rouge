@@ -199,8 +199,10 @@ fn make_stack(kind: elf::Stack, chance: u32) -> u32 {
         // An old program, whose file says nothing of what may run: whatever it may read may also run.
         const ASK: u32 = 0xffff_ffff;
         const READ_IMPLIES_RUN: u32 = 0x40_0000;
-        if let Ok(now) = own!(n::PERSONALITY, ASK) {
-            let _ = own!(n::PERSONALITY, now as u32 | READ_IMPLIES_RUN);
+        let told =
+            own!(n::PERSONALITY, ASK).and_then(|now| own!(n::PERSONALITY, now as u32 | READ_IMPLIES_RUN));
+        if told.is_err() {
+            SPACE.take().read_implies_run();
         }
     }
     let mut space = SPACE.take();
@@ -247,7 +249,7 @@ fn load(file: u32, head: &Head, plan: &Plan, wish: u32) -> Loaded {
     let moved = (place as u32).wrapping_sub(plan.start);
     for part in plan.parts() {
         let protection = part.protection;
-        if load_part(file, part, moved, protection).is_none() {
+        if load_part(&space, file, part, moved, protection).is_none() {
             give_up("the program's file cannot be brought into memory");
         }
     }
@@ -255,7 +257,7 @@ fn load(file: u32, head: &Head, plan: &Plan, wish: u32) -> Loaded {
     Loaded { moved, entry: head.entry.wrapping_add(moved), end: plan.end.wrapping_add(moved), list_address }
 }
 
-fn load_part(file: u32, part: &elf::Part, moved: u32, protection: u32) -> Option<()> {
+fn load_part(space: &AddressSpace, file: u32, part: &elf::Part, moved: u32, protection: u32) -> Option<()> {
     let start = part.address.wrapping_add(moved);
     let file_end = start + part.file_size;
     let first_page = start & !(PAGE - 1);
@@ -263,7 +265,9 @@ fn load_part(file: u32, part: &elf::Part, moved: u32, protection: u32) -> Option
     if part.file_size > 0 {
         let length = file_end - first_page;
         let from = part.in_file & !(PAGE - 1);
-        own!(n::MMAP, first_page, length, protection, PRIVATE | FIXED, file, from).ok()?;
+        space
+            .map_here(first_page as u64, length, protection, PRIVATE | FIXED, file as i32, from as u64)
+            .ok()?;
         empty_from = file_end.next_multiple_of(PAGE);
     }
     let end = start + part.memory_size;
@@ -277,7 +281,7 @@ fn load_part(file: u32, part: &elf::Part, moved: u32, protection: u32) -> Option
         }
         if end > empty_from {
             let flags = PRIVATE | ANONYMOUS | FIXED;
-            own!(n::MMAP, empty_from, end - empty_from, protection, flags, -1i32, 0u32).ok()?;
+            space.map_here(empty_from as u64, end - empty_from, protection, flags, -1, 0).ok()?;
         }
     }
     Some(())
