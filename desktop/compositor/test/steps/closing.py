@@ -242,11 +242,11 @@ def copies(hc, renderer, target, work):
         later = copy(3)
         press_on(500)
         said = order(manager, 1)
-        say(said == "no_window0" and closes(two, later) == [0, 0], f"a copy that went asks nobody, not one that started since: {said!r}, {closes(two, later)}")
+        say(said == "no_window0 done" and closes(two, later) == [0, 0], f"a copy that went asks nobody, not one that started since: {said!r}, {closes(two, later)}")
 
         press_on(500)
         said = order(manager, 77)
-        say(said == "no_window0" and closes(two, later) == [0, 0], f"a start with no window: {said!r}, {closes(two, later)}")
+        say(said == "no_window0 done" and closes(two, later) == [0, 0], f"a start with no window: {said!r}, {closes(two, later)}")
 
         # An ordinary app, with a press on it too, is offered nothing.
         other = program("app-org.example.Other@1.service", 5)
