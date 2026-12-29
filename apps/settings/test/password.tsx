@@ -4,7 +4,8 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { fake, Fakes, log, realOf, render } from "@rouge-kit/react";
 import { loadHost } from "@rouge-kit/react/platform";
-import { accountsAt, accountsService, sound } from "@rouge-kit/system";
+import { accountsAt, accountsService, keyboard, networkAt, sound } from "@rouge-kit/system";
+import { bluetoothAt } from "@rouge-kit/system/bluetooth";
 import { Settings } from "../src/settings.tsx";
 import { useChangePassword } from "../src/useChangePassword.ts";
 import { openWindowState } from "../src/useSettingsWindow.ts";
@@ -26,6 +27,9 @@ const sleep = { interface: "com.rougeos.Sleep", socket: { path: join(home, "no-s
 render(
   <Fakes fakes={[observe]}>
     <Settings saved={await openWindowState()} output={sound.output} sleep={sleep}
-      accounts={accountsAt(join(home, "accounts.json"))} accountsService={accountsService} />
+      accounts={accountsAt(join(home, "accounts.json"))} accountsService={accountsService}
+      network={networkAt({ file: join(home, "network.json"), socket: join(home, "network") })}
+      bluetooth={bluetoothAt({ file: join(home, "bluetooth.json"), socket: join(home, "bluetooth") })}
+      keyboardSettings={keyboard.settings} />
   </Fakes>,
 );
