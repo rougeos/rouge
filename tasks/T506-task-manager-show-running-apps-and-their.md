@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T00:03Z
-blocked: Waiting for T853 on image 23 to compare installed and bundled apps, children and helpers, and check account separation. Verify reopening, search and sorting on a clean installation. Quit and Force Quit remain disabled.
+updated: 2026-12-29T02:50Z
+blocked: Waiting for the T853 two-account and child process checks, including a portal helper. Verify reopening, search and sorting on a clean installation. Quit and Force Quit stay disabled.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -279,3 +279,8 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T00:03Z OS landed the development image’s Task Manager in 463cddb27f (T2453). T853 reports a successful launch and exit in image 22. Its separate G7 trial 52398988542 on the image from 52393649404 passed 67 checks.
   - The two test launches showed 70.7 MB and 137.9 MB separately and 208.6 MB together. The combined CPU reading was 39.9%, matching the service manager. These were test units. An installed app, a bundled app and two signed-in accounts still need the comparison.
 - 2026-12-29T00:03Z blocked: Waiting for T853 on image 23 to compare installed and bundled apps, children and helpers, and check account separation. Verify reopening, search and sorting on a clean installation. Quit and Force Quit remain disabled.
+- 2026-12-29T02:49Z I checked the Task Manager picture from image 22 (1.20261229.8505). It listed seven running apps. Quit and Force Quit were disabled.
+  - T853 compared memory excluding cached files. Task Manager and the service manager respectively showed Firefox 381.6 and 383 MB, Chromium 257.7 and 256 MB, Settings 73.4 and 73 MB, and Files 91.3 and 92 MB. This covers installed and bundled apps.
+  - The picture cannot establish account separation or the handling of an ordinary child and a portal helper.
+- 2026-12-29T02:49Z blocked: Waiting for the T853 two-account and child process checks, including a portal helper. Verify reopening, search and sorting on a clean installation. Quit and Force Quit stay disabled.
+- 2026-12-29T02:50Z Kit T2519 sets a consistent form of address. The two Korean confirmation questions for Force Quit use 까요. Bring both into the formal style when the catalog next changes. This does not enable either command.
