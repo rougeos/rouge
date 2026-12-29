@@ -668,7 +668,7 @@ mod tests {
         thread.join().unwrap();
         let start = Instant::now();
         let fail = loop {
-            assert!(!stream.can_send());
+            assert!(!stream.can_send() && start.elapsed() < Duration::from_secs(2), "the end of the stream was not seen");
             if let Err(fail) = stream.wait() {
                 break fail;
             }

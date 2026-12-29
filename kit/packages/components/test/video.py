@@ -264,10 +264,12 @@ def make_system(folder):
         encoder = "libx264" if bits == 8 else "libx265"
         pixels = "yuv420p" if bits == 8 else "yuv420p10le"
         space = "bt709" if matrix == 1 else "bt2020nc"
-        # The values as they are: 10 bits are 8 bits times four.
+        # The values as they are: 10 bits are 8 bits times four. The colors are named on the pictures themselves, which
+        # is what an encoder writes into its stream.
+        named = f"setparams=colorspace={space}:range={'pc' if is_full else 'tv'}"
         subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{width}x{height}", "-r", str(FPS),
-                        "-i", "pictures", "-vf", f"format={pixels}", "-c:v", encoder, "-preset", "medium", "-crf", "4", "-colorspace", space,
-                        "-color_range", "pc" if is_full else "tv", "-pix_fmt", pixels, name], cwd=folder, check=True, timeout=120)
+                        "-i", "pictures", "-vf", f"format={pixels},{named}", "-c:v", encoder, "-preset", "medium", "-crf", "4",
+                        "-pix_fmt", pixels, name], cwd=folder, check=True, timeout=120)
 
 
 def judge_system(a):
