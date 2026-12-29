@@ -36,7 +36,6 @@ use std::{
         unix::net::UnixStream,
     },
     path::{Path, PathBuf},
-    pin::Pin,
     sync::mpsc,
     task::Poll,
     thread,

@@ -325,6 +325,8 @@ def step(hc, renderer, target, work):
         since = len(bus.orders)
         bar.says("off")
         say(ordered(since, "StopUnit") and reads(False), f"and off: {bus.of(since)}")
+        # (The helper writes under the folder's lock, after the compositor's own write here.)
+        hc.wait_for(lambda: on_disk() is False)
         since = len(bus.orders)
         with open(kept + ".new", "w") as f:
             f.write('{"isOn": true}\n')
