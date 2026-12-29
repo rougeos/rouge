@@ -75,7 +75,8 @@ const Screen: FC<ScreenProps> = props => {
   const { people = PEOPLE, first = "ada", state, signIn } = props;
   const [chosen, setChosen] = useState<string | undefined>(first);
   const isChosen = people.some(p => p.user === chosen);
-  const whole: SignIn = { people, chosen: isChosen ? chosen : undefined, hasField: isChosen, canContinue: false, isStarting: false, isBusy: false, why: undefined, ...signIn };
+  const isNobodyIn = people.every(p => !p.isSignedIn && !p.isSigningOut);
+  const whole: SignIn = { people, isNobodyIn, chosen: isChosen ? chosen : undefined, hasField: isChosen, canContinue: false, isStarting: false, isBusy: false, why: undefined, ...signIn };
 
   return (
     <Fakes fakes={fakes}>

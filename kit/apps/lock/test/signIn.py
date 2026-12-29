@@ -429,6 +429,26 @@ def run(work):
         check("sign-in.the-arrows-choose", mei[0] and tom[0] and ann[0], {"right": mei[1], "right again": tom[1], "back": ann[1]})
         check("sign-in.says-that-not-everything-was-saved", *unsaved)
 
+        # The microphone's sign (T2588). This screen's user has nothing that says who records, so it is "not known"
+        # wherever somebody is signed in, or may be; with nobody signed in there is no sign. (Not known is said once
+        # it has lasted 5 s, so the sign with somebody signed in comes first: the time is over from there on.)
+        mic = lambda: find(inspect.tree(), "lock-recording") is not None
+        signed_out = [someone(ANN), someone(MEI), EVERYONE[2]]
+        stays = bool(wait_for(mic, SOON))
+        accounts.people = signed_out
+        gone = says(row=[row[0], "Meifang Ordinary", TOM])[0] and bool(wait_for(lambda: is_seen() and not mic(), 8))
+        picture("nobody-signed-in")
+        other = {}
+        for state in ("active", "closing", "opening", "unknown"):
+            accounts.people = signed_out
+            wait_for(lambda: is_seen() and not mic(), 8)
+            accounts.people = [signed_out[0], someone(MEI, state), signed_out[2]]
+            other[state] = bool(wait_for(lambda: is_seen() and mic(), 8))
+        check("sign-in.no-microphone-sign-with-nobody-signed-in", gone, {"gone": gone})
+        check("sign-in.the-microphone-is-not-known-with-somebody-signed-in", stays and all(other.values()), {"as it began": stays, "with one of them": other})
+        accounts.people = EVERYONE
+        says(row=row)
+
         # Two choices in one fade (usePersonFade.ts), a letter in one, and what is said under the field.
         two = while_it_crosses((RIGHT, RIGHT), (LEFT, LEFT))
         ok, saw = says(chosen=[TOM], person=[TOM[0].upper(), TOM])
