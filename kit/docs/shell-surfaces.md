@@ -723,8 +723,15 @@ whatever is pressed late.
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
-screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
-surface is closed or cannot be drawn: then say nothing.
+screen, which one under the cover never is, so it would never answer here.
+
+The renderer can say no of a surface that is there and draws: it does while the surface still waits for the
+display server's word to draw again, which with a picture that moves is often (T2556). So `surfacesHanded()`
+asks again by itself, 30 ms after a no, until a yes or for 400 ms from the first ask, less than the second the
+compositor waits. `isHanded` is false when it is still no then (a surface that is closed or cannot be drawn):
+say nothing. An app with no surface is told no at once. Two calls may wait side by side, and the older can be
+answered after the newer: say only what is still so (the lock's numbers may come out of order, and the
+compositor keeps the highest).
 
 **A picture that is handed over to stand** (T2506). A surface that nobody sees is given no more frames once it has
 handed one over, so what moves in that one stays half way, and is the first thing seen again: a menu that had just
