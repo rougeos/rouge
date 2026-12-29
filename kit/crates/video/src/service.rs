@@ -282,6 +282,10 @@ impl Stream {
             return Err(Fail::Unsupported("size".to_string()));
         }
         let attempt = || {
+            // A player that is being closed asks for nothing more.
+            if wake.is_stopped.load(Ordering::SeqCst) {
+                return Err(Fail::Woken);
+            }
             let socket = UnixStream::connect(path).map_err(|e| match e.kind() {
                 io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused | io::ErrorKind::PermissionDenied => Fail::Absent,
                 _ => Fail::Closed,

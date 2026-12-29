@@ -379,6 +379,10 @@ unsafe extern "C" fn event(pad: Ptr, parent: Ptr, event: *mut gst::Event) -> i32
                 (gst.gst_mini_object_unref)(event.cast());
                 let Some(input) = input else { return 0 };
                 let mut inside = element.state.lock().unwrap();
+                // A file that has failed is not asked about again, however often its format is said.
+                if inside.has_failed {
+                    return 0;
+                }
                 match element.open(&mut inside, input) {
                     Ok(()) => 1,
                     Err(fail) => {
