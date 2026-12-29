@@ -70,7 +70,7 @@ every product image.
 | `src/layouts/` | The kernel's structures, each in the forms that are needed |
 | `src/program.rs`, `src/elf.rs` | Loads a program and lays out its stack |
 | `src/address_space.rs` | Which pages of the lowest 4 GB are used, and where new ones go |
-| `src/signals.rs` | Handlers, their frames, and the loads of %gs and %fs that the processor refuses |
+| `src/signals/` | Handlers (`mod.rs`), a signal that arrives (`arrival.rs`), the frames of handlers (`frames.rs`), what is told of a signal (`told.rs`), and the loads of %gs and %fs that the processor refuses (`segment_load.rs`) |
 | `src/segments.rs` | The three segments a thread may ask for, and which of them the two registers hold |
 | `src/process.rs` | What is known of the process: its name, its file, its handlers |
 | `src/journal.rs` | The lines for what is refused |

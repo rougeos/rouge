@@ -1,0 +1,149 @@
+//! The loads of %gs and %fs that the processor refuses, and what the two registers hold.
+use crate::border::guest;
+use crate::border::processor;
+use crate::border::thread::Thread;
+use crate::layouts::signals::Context64;
+use crate::segments::{Register, Segments};
+
+// --- The program's segments --------------------------------------------------------------------------------
+
+/// Tells the processor where the two registers point.
+pub fn load_registers(thread: &Thread) {
+    let segments = thread.segments.get();
+    processor::set_gs(segments.base(Register::Gs));
+    processor::set_fs(segments.base(Register::Fs));
+}
+
+/// What the program has in the two registers. One that it cleared by itself is empty: no one tells us.
+pub fn segments(thread: &Thread) -> Segments {
+    let mut segments = thread.segments.get();
+    segments.clear_if(Register::Gs, processor::gs() == 0);
+    segments.clear_if(Register::Fs, processor::fs() == 0);
+    segments
+}
+
+/// The program loads %gs or %fs with the number of a segment it was given. No segment stands there, so
+/// the processor refuses; the load is done here, with the flat segment and the base beside it.
+pub(super) fn load_segment(thread: &Thread, context: &mut Context64) -> bool {
+    let mut code = [0u8; 12];
+    let at = context.registers.rip as u32;
+    if guest::read_bytes(at, &mut code).is_err() && guest::read_bytes(at, &mut code[..3]).is_err() {
+        return false;
+    }
+    let r = &context.registers;
+    let registers = [r.rax, r.rcx, r.rdx, r.rbx, r.rsp, r.rbp, r.rsi, r.rdi].map(|it| it as u32);
+    let Some(load) = decode_segment_load(&code, &registers) else {
+        return false;
+    };
+    let value = match load.from {
+        From::Value(value) => value,
+        From::Memory(address) => match guest::read::<u16>(address) {
+            Ok(value) => value as u32,
+            Err(_) => return false,
+        },
+    };
+    let mut segments = segments(thread);
+    if !segments.load(load.into, value & 0xffff) {
+        return false;
+    }
+    thread.segments.set(segments);
+    load_registers(thread);
+    context.registers.rip += load.length as u64;
+    if load.is_pop {
+        context.registers.rsp += 4;
+    }
+    true
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum From {
+    Value(u32),
+    Memory(u32),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct SegmentLoad {
+    pub(super) from: From,
+    pub(super) into: Register,
+    pub(super) is_pop: bool,
+    pub(super) length: usize,
+}
+
+/// `mov` or `pop` into %gs or %fs; nothing for any other instruction.
+pub(super) fn decode_segment_load(code: &[u8; 12], registers: &[u32; 8]) -> Option<SegmentLoad> {
+    const ESP: usize = 4;
+    const EBP: usize = 5;
+    const FS: u8 = 4;
+    const GS: u8 = 5;
+    let prefixes = code.iter().take(4).take_while(|it| matches!(it, 0x66 | 0x2e | 0x3e | 0x26)).count();
+    let mut at = prefixes;
+    let mut byte = || {
+        let byte = code.get(at).copied();
+        at += 1;
+        byte
+    };
+    match byte()? {
+        0x0f => {
+            let into = match byte()? {
+                0xa1 => Register::Fs,
+                0xa9 => Register::Gs,
+                _ => return None,
+            };
+            Some(SegmentLoad { from: From::Memory(registers[ESP]), into, is_pop: true, length: at })
+        }
+        0x8e => {
+            let form = byte()?;
+            let (mode, which, register) = (form >> 6, form >> 3 & 7, (form & 7) as usize);
+            let into = match which {
+                FS => Register::Fs,
+                GS => Register::Gs,
+                _ => return None,
+            };
+            let from = if mode == 3 {
+                From::Value(registers[register])
+            } else {
+                let mut number = |size: usize| {
+                    let mut bytes = [0u8; 4];
+                    for it in &mut bytes[..size] {
+                        *it = byte()?;
+                    }
+                    Some(u32::from_le_bytes(bytes))
+                };
+                let mut address = 0u32;
+                if register == ESP {
+                    let scaled = number(1)?;
+                    let (index, base) = ((scaled >> 3 & 7) as usize, (scaled & 7) as usize);
+                    if index != ESP {
+                        address = registers[index] << (scaled >> 6);
+                    }
+                    let part = if base == EBP && mode == 0 { number(4)? } else { registers[base] };
+                    address = address.wrapping_add(part);
+                } else if register == EBP && mode == 0 {
+                    address = number(4)?;
+                } else {
+                    address = registers[register];
+                }
+                address = match mode {
+                    1 => address.wrapping_add_signed(number(1)? as u8 as i8 as i32),
+                    2 => address.wrapping_add(number(4)?),
+                    _ => address,
+                };
+                From::Memory(address)
+            };
+            Some(SegmentLoad { from, into, is_pop: false, length: at })
+        }
+        _ => None,
+    }
+}
+
+/// The program read %gs and wrote it back. It reads the flat segment's number there, and loading that
+/// takes the base away. The base is put back, and the instruction that failed runs again.
+pub(super) fn lost_segment(thread: &Thread) -> bool {
+    let segments = segments(thread);
+    let differs = |register, now: u64| segments.base(register).is_some_and(|base| base as u64 != now);
+    let is_lost = differs(Register::Gs, processor::gs_base()) || differs(Register::Fs, processor::fs_base());
+    if is_lost {
+        load_registers(thread);
+    }
+    is_lost
+}
