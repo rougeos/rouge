@@ -786,7 +786,7 @@ shares no build with the renderer.
     `Prepare`, and at `ready` the call, on the same connection. That service does not see somebody whose sign-in is
     under way. So nothing is started while a password is out, and what is only prepared ends as one goes out.
     - Once the call is out no key and no press counts, until the service says that it does not happen, or 35 s are
-      over. A connection that is lost then says nothing either way, and the call is not made again.
+      over. `notYet` and a lost connection say nothing either way then, and the call is not made again.
     - Where anybody is signed in nothing happens, and the program is told who, by the names on the screen (step file
       `sign_in_power`).
 - **From one person's screen to another's** (T2315; `src/between.rs`;

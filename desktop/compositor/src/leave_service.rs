@@ -8,7 +8,8 @@
 //!   does not see them, and would cut them off. No order is begun while a password is out, and one that is only
 //!   prepared is taken back as one goes out (`leave_follow`).
 //! - **Once the call is out nobody can take it back.** The screen takes no key and no press then, until the service
-//!   says that it does not happen, or `NOBODY_KNOWS` is over. It is never sent a second time.
+//!   says that it does not happen, or `NOBODY_KNOWS` is over: `notYet` and a lost connection say neither. It is never
+//!   sent a second time.
 //! - **Anybody who is signed in** stops both. The service says their account names. Those that are in the list on this
 //!   screen are passed on to the program that draws it, and the others only as how many there are.
 //! - **What is not known here** is no surprise: another state means to wait for the next, and another error that it does
@@ -72,6 +73,8 @@ struct Parameters {
     #[serde(default)]
     state: Option<String>,
     #[serde(default)]
+    reason: Option<String>,
+    #[serde(default)]
     people: Vec<String>,
     #[serde(default)]
     more: u64,
@@ -91,6 +94,8 @@ impl Answer {
         match (self.error.as_deref(), self.parameters.state.as_deref(), at) {
             (Some("com.rougeos.Leave.AdministratorNeeded"), ..) => Means::Nothing(Came::People),
             (Some("com.rougeos.Leave.Held"), ..) => Means::Nothing(Came::Held),
+            // (It may still happen, so nobody is to sign in yet: as where the connection is lost.)
+            (Some("com.rougeos.Leave.Failed"), _, Step::Sent | Step::Begun) if self.parameters.reason.as_deref() == Some("notYet") => Means::Waits,
             (Some(_), ..) => Means::Nothing(Came::Failed),
             (None, Some("ready"), Step::Prepares) => Means::Calls,
             (None, Some("begun"), Step::Sent) => Means::Begins,
@@ -183,6 +188,8 @@ mod tests {
                 assert_eq!(means(&format!(r#"{{"error":"{error}","parameters":{{}}}}"#), step), Means::Nothing(want), "{error} at {step:?}");
             }
         }
+        const NOT_YET: &str = r#"{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"notYet"}}"#;
+        assert_eq!([Step::Prepares, Step::Sent, Step::Begun].map(|at| means(NOT_YET, at)), [Means::Nothing(Came::Failed), Means::Waits, Means::Waits]);
         assert_eq!(means(r#"{"parameters":{"state":"asking"},"continues":true}"#, Step::Prepares), Means::Waits);
         assert_eq!(means("{}", Step::Sent), Means::Waits);
     }

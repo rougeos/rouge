@@ -174,9 +174,10 @@ def step(hc, renderer, target, work):
         ok = hc.wait_for(lambda: len(called(n)) == 2, 2, 0.01)
         say(waits and ok and called(n)[1][1:] == ("Restart", {}), f"a state that is not known means to wait for the next: {waits}, {called(n)}")
 
-        # The service says something else, and goes.
+        # The service says something else, and that it has not happened yet, and goes.
         time.sleep(1.2)
         s.says("ofTomorrow")
+        s.says(error="com.rougeos.Leave.Failed", reason="notYet")
         s.ends()
         waits, took = is_("restart", **goes), takes_input()
         ok = is_("restart", timeout=LIMIT_S + 3, **{"is": "failed"})
