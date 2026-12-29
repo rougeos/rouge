@@ -1,11 +1,11 @@
 ---
 id: T1827
 title: Sound: an app that speaks to the sound server directly is silent at first
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:24Z
+updated: 2026-12-29T10:58Z
 parent: T1733
 ---
 
@@ -26,3 +26,5 @@ To find out first: whether the server can be told to show such an app the output
 ## Log
 
 - 2026-12-27T14:24Z From T2057: if a direct way to the sound server opens for apps one day, pictures of the screen and of windows must not be visible on it. That belongs to this task's test.
+- 2026-12-29T10:57Z started
+- 2026-12-29T10:58Z Finding out begun: what an app on the direct way could see and do, read at our pinned versions and tried on the build machine.

@@ -84,6 +84,7 @@ mod mode;
 mod grabs;
 mod dock_move;
 mod painter;
+mod parts;
 mod questions;
 mod opening;
 mod password;

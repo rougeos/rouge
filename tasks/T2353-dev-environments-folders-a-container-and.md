@@ -1,11 +1,11 @@
 ---
 id: T2353
 title: Dev environments: folders, a container, and an engine that sees only those folders
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:04Z
+updated: 2026-12-29T10:52Z
 parent: T826
 ---
 
@@ -21,3 +21,8 @@ It waits for dev mode's switch and for the network of each person's apps (T2143)
 - [ ] Engine and containers are in the person's own network; without it nothing starts
 - [ ] Rename, change folders, stop and remove work; removing keeps the folders
 - [ ] An app can list the environments and what runs in them
+
+## Log
+
+- 2026-12-29T10:33Z started
+- 2026-12-29T10:52Z The first piece is written: a command that makes, runs, stops, lists and removes an environment, its engine seeing only the environment's folders in the person's network. Its test against real Podman is running.

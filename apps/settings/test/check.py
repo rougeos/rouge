@@ -263,34 +263,45 @@ def controller_states(logs):
     return [line[len(prefix):] for line in logs.splitlines() if line.startswith(prefix)]
 
 
-def identity_checks(home, listener):
+def app_permissions(home, listener):
     home.mkdir(mode=0o700)
-    reply = home / "identity-reply"
+    reply = home / "reauthentication"
+    microphone_reply = home / "microphone"
     reply.touch()
+    microphone_reply.touch()
     app = launch(home, desktop=True, accounts_socket=listener.getsockname())
     prefix = "settings-identity-org.example."
     browser, calendar, mail = prefix + "Browser-switch", prefix + "Calendar-switch", prefix + "Mail-choice"
+    microphone = "settings-microphone-org.example."
+    browser_mic, recorder_mic = microphone + "Browser-switch", microphone + "Recorder-switch"
 
-    def controls(phase, *, allowed, saving):
-        status = "settings-identity-saving-label"
+    def controls(phase, *, calendar_allowed, mic_allowed, saving=None):
+        expected = ((browser, True, "org.example.Browser"), (calendar, calendar_allowed, "org.example.Calendar"),
+                    (mail, None, "org.example.Mail"), (browser_mic, mic_allowed, "org.example.Browser"),
+                    (recorder_mic, False, "org.example.Recorder"))
 
         def matches():
             tree = app.tree()
-            for item, checked in ((browser, True), (calendar, allowed), (mail, None)):
+            for item, checked, app_id in expected:
                 control = find(tree, item)
-                if not control or ("disabled" in control.get("states", [])) != saving:
+                if not control or ("disabled" in control.get("states", [])) != (saving is not None):
                     return False
                 if checked is not None and (control.get("role") != "switch"
                                             or ("checked" in control.get("states", [])) != checked):
                     return False
-            notice = find(tree, status)
-            if not saving:
-                return not notice
-            return (notice and notice.get("role") == "status" and notice.get("label") == "Saving…"
-                    and "live-polite" in notice.get("states", []))
+                detail = find(tree, item.rsplit("-", 1)[0] + "-detail")
+                if not detail:
+                    return False
+                if item == saving:
+                    if (detail.get("role") != "status" or detail.get("label") != "Saving…"
+                            or "live-polite" not in detail.get("states", [])):
+                        return False
+                elif detail.get("label") != app_id:
+                    return False
+            return True
 
-        check("settings.identity." + phase, wait_for(matches),
-              {item: node(app, item).get("states") for item in (browser, calendar, mail, status)})
+        check("settings." + phase, wait_for(matches),
+              {item: node(app, item).get("states") for item, _, _ in expected})
 
     try:
         app.wait_first_frame()
@@ -298,27 +309,45 @@ def identity_checks(home, listener):
         app.inspect.idle(5)
         click(app, "settings-area-permissions")
         expect(app, "identity.title", "title", "App Permissions")
+        expect(app, "microphone.section", "microphone", "Microphone")
+        expect(app, "microphone.label", "microphone-org.example.Browser-switch", "Allow Browser to use the microphone")
         expect(app, "identity.section", "identity", "Ask you to confirm it’s you")
         expect(app, "identity.pending", "identity-org.example.Files-value", "Ask on Next Open")
         expect(app, "identity.unavailable", "identity-org.example.Notes-value", "Unavailable")
+        expect(app, "permissions.incomplete", "permissions-status-label", "Some app permissions couldn’t be checked.")
         extra = [name for name in ("Files", "Mail", "Notes") if node(app, prefix + name + "-switch")]
         check("settings.identity.no-switch", not extra, extra)
-        controls("initial", allowed=False, saving=False)
+        extra = [name for name in ("Calendar", "Files", "Mail", "Notes") if node(app, microphone + name + "-switch")]
+        check("settings.microphone.no-switch", not extra, extra)
+        controls("identity.initial", calendar_allowed=False, mic_allowed=True)
         capture(app, "permissions")
         app.inspect.call("resize", width=720, height=480)
         check("settings.identity.minimum", wait_for(lambda: app.inspect.call("layout")["window"] == [720, 480]),
               app.inspect.call("layout")["window"])
         capture(app, "permissions-small")
 
+        app.action(browser_mic, "focus")
+        check("settings.microphone.focus", wait_for(lambda: "focused" in node(app, browser_mic).get("states", [])),
+              node(app, browser_mic).get("states"))
+        key("space")
+        controls("microphone.saving", calendar_allowed=False, mic_allowed=True, saving=browser_mic)
+        capture(app, "microphone-saving")
+        microphone_reply.write_text("saved")
+        controls("microphone.saved", calendar_allowed=False, mic_allowed=False)
+
         app.action(browser, "focus")
         key("Tab")
         check("settings.identity.tab", wait_for(lambda: "focused" in node(app, calendar).get("states", [])),
               node(app, calendar).get("states"))
         key("space")
-        controls("saving", allowed=False, saving=True)
+        controls("identity.saving", calendar_allowed=False, mic_allowed=False, saving=calendar)
         capture(app, "permissions-saving")
         reply.write_text("saved")
-        controls("saved", allowed=True, saving=False)
+        controls("identity.saved", calendar_allowed=True, mic_allowed=False)
+        click(app, "settings-search")
+        typed("microphone")
+        check("settings.microphone.search", wait_for(lambda: node(app, "settings-area-permissions")
+              and not node(app, "settings-area-password")), node(app, "settings-search").get("value"))
     finally:
         app.stop()
 
@@ -467,5 +496,5 @@ if __name__ == "__main__":
             listener.listen()
             listener.settimeout(6)
             password(Path(root) / "account", listener)
-            identity_checks(Path(root) / "permissions", listener)
+            app_permissions(Path(root) / "permissions", listener)
     sys.exit(len(failures))

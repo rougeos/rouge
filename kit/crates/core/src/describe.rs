@@ -97,6 +97,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
             put(k, json!(x));
         }
     }
+    if s.basis_auto == Some(true) {
+        put("basisAuto", json!(true));
+    }
     if let Some(p) = four([s.pt, s.pr, s.pb, s.pl]) {
         put("padding", p);
     }

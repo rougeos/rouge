@@ -1,11 +1,11 @@
 ---
 id: T2561
 title: Tasks app: make task text selectable and copyable
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T09:22Z
+updated: 2026-12-29T10:59Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Enable text selection on task reading/content areas in `kit/apps/tasks/` (task t
 
 ## Done when
 
-- [ ] Task detail content in the Tasks app (goal, choice/question, answer, result, done-when items, log entries, thread messages, and reports) is selectable and copyable with Cmd-C / context menu
+- [x] Task detail content in the Tasks app (goal, choice/question, answer, result, done-when items, log entries, thread messages, and reports) is selectable and copyable with Cmd-C / context menu
 - [x] Inline code and commands (such as the T2294 command) can be cleanly selected and copied from the Tasks app
 - [x] Chrome controls (buttons, sidebar list rows, badges, toolbar labels) remain non-selectable per kit/design/tokens.md
 - [x] Verified in the Tasks app (including Tasks test suite)
@@ -41,3 +41,10 @@ Enable text selection on task reading/content areas in `kit/apps/tasks/` (task t
 - 2026-12-29T09:22Z On main (96471d77f8), ahead of the 70th build. A new copy of the app is ready beside the one that is open; it opens with one command, given to the owner by message.
   - Checked on a Mac: it builds with the module that our workflow made, and its screens draw. Selecting and copying was checked on Linux; on a Mac it is the owner's first try.
 - 2026-12-29T09:22Z checked: Inline code and commands (such as the T2294 command) can be cleanly selected and copied from the Tasks app
+- 2026-12-29T10:59Z checked: Task detail content in the Tasks app (goal, choice/question, answer, result, done-when items, log entries, thread messages, and reports) is selectable and copyable with Cmd-C / context menu
+- 2026-12-29T10:59Z done
+
+## Result
+
+On main with the desktop's 71st build (7fa4482bd6). What a task, a question, a log and a report say in the Tasks app can be selected and copied with Command-C.
+There is no menu for copying yet. A selection over several paragraphs came with T2575.

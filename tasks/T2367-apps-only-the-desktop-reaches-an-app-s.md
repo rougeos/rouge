@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T08:26Z
+updated: 2026-12-29T10:07Z
 parent: T741
 ---
 
@@ -55,3 +55,4 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
 - 2026-12-29T08:26Z The page is written (os/docs/flatpak-ceiling.md, 'Talking with another app, and its menu'), committed on base/menu-page, not pushed. Waiting for the OS coordinator to read it.
 - 2026-12-29T08:26Z The page is written and read: 'Talking with another app, and its menu' in os/docs/flatpak-ceiling.md. It lands with the twenty-fifth image; then this task is done.
   - What it says of other makers' apps is as accepted before: an app that is given the right to talk with one of them also reaches its menu.
+- 2026-12-29T10:07Z In the twenty-fifth image; its page is on that branch. Closes when the image is on main and its rows are read.

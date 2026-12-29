@@ -318,6 +318,7 @@ def dialog(folder, session):
               {"window": got, "compositor": now})
         w.press("none")
         kept = w.settled()
+        wait_for(lambda: len(w.told()) >= 3)  # (the last is told after the size has settled)
         check("app-size.none", kept == got and len(w.told()) == 3, {"window": kept, "was": got, "told": w.told()})
     finally:
         w.stop()
