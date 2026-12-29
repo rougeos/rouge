@@ -204,11 +204,11 @@ Only those two names are ever replaced or removed there, and only as files that 
 - Our loader has no settings there (`loader/loader.conf`): without that file it does what `bootctl`'s own, which holds only comments, tells it.
 - **The firmware's list is not changed.** Our system starts once its loader has an entry there, which the installer does not write yet.
 
-**Its file system must be in order.** Before the first installation the check (`fsck.vfat -n`, which writes nothing) may find two things: the mark that the partition was not unmounted, and a wrong number of free clusters. That number is a hint which no file depends on, and Linux counts anew. Anything else refuses it, also what would harm no file: the system that uses the partition has to check it (in Windows, the drive's error check). No refusal ever says to make this partition anew.
+**Its file system must be in order.** Before the first installation the check (`fsck.vfat -n`, which writes nothing) may find two things: the mark that the partition was not unmounted, and a wrong number of free clusters. That number is a hint which no file depends on, and Linux counts anew. Anything else refuses it, also what would harm no file: the system that uses the partition has to check it (in Windows with the three commands below). No refusal ever says to make this partition anew.
 
 **After a power cut** there can only be our loader in `EFI/ROUGE`, whole or in part. The root names both partitions right before the first write there. The next run for the same two partitions does this:
 
-- It checks the file system, as before the first installation. Damage refuses, in our folder too: the system that uses the partition has to check it, in Windows with the drive's error check. We never repair it (`fsck.vfat` runs with `-n` alone), and what a repair of theirs saved stays where it is.
+- It checks the file system, as before the first installation. Damage refuses, in our folder too: the system that uses the partition has to check it, in Windows with the three commands below. We never repair it (`fsck.vfat` runs with `-n` alone), and what a repair of theirs saved stays where it is.
 - Our loader goes, by its two names, and the folder stays: it is needed again. Then the partition must pass the same check once more, before the root that names it is erased.
 
 **On the installed computer** the boot partition is at `/boot` and the start-up partition at `/efi` (systemd's own rule). `/efi` is mounted read-only, so that a start of ours changes no bit of it, not even FAT's mark that it is in use. One program opens it, for our loader alone (`/usr/libexec/rouge/shared-efi`), one at a time:
@@ -224,6 +224,8 @@ Before it opens the partition it looks at the file system, as the installer does
 
 - A cut can leave such damage in our own folder: a copy that was not finished, or both names on the same content. To write there, or to remove one of the two, could free what another file holds.
 - Until then a withdrawn key stays in use too, since the loader there still needs it.
+- **What a person does then:** in Windows, in a terminal opened as administrator, `mountvol S: /s` gives this partition a letter (any that is free), `chkdsk S: /f` repairs it, and `mountvol S: /d` takes the letter away again.
+- Windows may not do that by itself. Microsoft writes that every volume with the mark is checked when the computer starts ([chkntfs](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/chkntfs)), but also that this check runs on NTFS alone ([autochk](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/autochk)), and nothing of a volume without a letter. This one is FAT32 and has none.
 
 It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there.
 
@@ -649,6 +651,10 @@ Updates test I19 (`--install-windows`, part IW; task T1619) installs beside a st
 - From right after the installation on, a start, a power cut in it and a shut-down change no bit of the start-up partition. Nor do a later loader of the same version, an update, a version that fails three times in the initramfs and is left by itself, that version taken again, and going back.
 - With the mark of a partition that was not unmounted on both start-up partitions, a start takes it off ours, and changes no bit of the other.
 - An older loader of ours there is replaced, and nothing else. So is one whose signing key the update withdraws. The partition is read-only again after each. Nothing outside the three partitions changes at all.
+
+To be seen with a real Windows, since I19 has none:
+
+- After a power cut in the middle of replacing our loader there: whether Windows mends the partition by itself at its next start. If not, whether the three commands above do, and whether the next start of ours then finds no damage and replaces the loader.
 
 Not shown: a real Nvidia card, and the product's two images on one stick.
 
