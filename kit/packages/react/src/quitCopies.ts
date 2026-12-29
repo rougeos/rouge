@@ -6,11 +6,13 @@ import { loadHost, log } from "./platform.ts";
 
 export type QuitWord = "asked" | "noWindow" | "refused" | "kept" | "done";
 export type QuitFirst = "asked" | "noWindow" | "refused";
+/** `answers`: whether the app of a copy that stays answers; undefined: the desktop does not say. */
+type Kept = (copy: number, answers: boolean | undefined) => void;
 
 interface Order {
   /** By the copy's place in the order; undefined until its first word. */
   readonly answers: (QuitFirst | undefined)[];
-  readonly onKept: ((copy: number) => void) | undefined;
+  readonly onKept: Kept | undefined;
   /** Gives the caller its answers, once. */
   settle: (() => void) | undefined;
 }
@@ -20,7 +22,7 @@ const quitting = (): { readonly orders: Map<number, Order>; last: number } => ((
 /** Asks the windows of these copies, each the starts of its live units, to close. Call it at the
  *  person's press. `within`: how many milliseconds the desktop has to take it; past them every copy is
  *  `refused`. Each order stands by itself, with its own `onKept`, until the desktop says it is over. */
-export function askToQuit(copies: readonly (readonly string[])[], within: number, onKept?: (copy: number) => void): Promise<readonly QuitFirst[]> {
+export function askToQuit(copies: readonly (readonly string[])[], within: number, onKept?: Kept): Promise<readonly QuitFirst[]> {
   const state = quitting();
   const req = ++state.last;
   return new Promise(resolve => {
@@ -42,12 +44,12 @@ export function askToQuit(copies: readonly (readonly string[])[], within: number
 }
 
 /** The backend's `quitcopies`. */
-export function answerQuitCopies(req: number, said: QuitWord, copy?: number): void {
+export function answerQuitCopies(req: number, said: QuitWord, copy?: number, answers?: boolean): void {
   const { orders } = quitting();
   const order = orders.get(req);
   if (order === undefined) return;
   if (said === "kept") {
-    if (copy !== undefined) order.onKept?.(copy);
+    if (copy !== undefined) order.onKept?.(copy, answers);
     return;
   }
   if (said === "asked" || said === "noWindow") {

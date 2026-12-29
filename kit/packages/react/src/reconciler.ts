@@ -1383,7 +1383,7 @@ function handle(m: any, traced = false) {
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
-  if (m.t === "quitcopies") return answerQuitCopies(m.req, m.said, m.copy);
+  if (m.t === "quitcopies") return answerQuitCopies(m.req, m.said, m.copy, m.answers);
   if (m.t === "copied") return answerCopy(m.req, m.taken);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);

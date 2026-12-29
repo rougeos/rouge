@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T20:47Z
-blocked: Waiting for the first installed image with desktop 76. Check Quit on both architectures from sign-in, one of two copies, helpers and unsaved work. Cancel, then Save and reopen the file. The visible X11 case needs T919.
+updated: 2026-12-29T22:10Z
+blocked: Waiting for the joint desktop 77 checks and the installed trials with OS. Try Cancel, Save and reopen on image 31 with desktop 76. With desktop 77 check one unresponsive copy, the other responding and recovery on both processors. A visible X11 window needs T919.
 ---
 
 ## Goal
@@ -92,3 +92,14 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T20:47Z checked: Quit closes the selected app gracefully and Force Quit terminates it (with helper processes), verified on Linux
 - 2026-12-29T20:47Z After 35 seconds an unresponsive Calculator had a spinner, but Task Manager said it might be saving. The current reply says only that the window stayed open. Kit T2656 will report responsiveness per copy. Keep Force Quit a separate choice and clear an outdated message on recovery.
 - 2026-12-29T20:47Z blocked: Waiting for the first installed image with desktop 76. Check Quit on both architectures from sign-in, one of two copies, helpers and unsaved work. Cancel, then Save and reopen the file. The visible X11 case needs T919.
+- 2026-12-29T21:46Z unblocked: Kit’s T2656 branch now reports whether each copy still answers. Updating Task Manager in the same desktop 77 build. The installed desktop 76 check remains open.
+- 2026-12-29T21:48Z Added Task Manager screen tests for a hang reported before Quit returns, recovery, mixed replies, a hung copy exiting, an older desktop and stale replies. The tests check that Force Quit stays a separate choice. The coordinator will run them with the app change.
+- 2026-12-29T21:48Z Ran the new Task Manager screen tests against the old controller on Kit’s e19f9b9f9e. Three cases failed. A hung copy, a group with a hung copy and a desktop that gave no answer all suggested the app might be saving.
+- 2026-12-29T21:51Z Pushed kit/t2544-kept at ca70e4c5b0 on e19f9b9f9e for Kit’s desktop 77. Each original copy keeps its latest reply. A hung copy points to Force Quit. Recovery, exit and an unknown reply each update the notice. Force Quit still requires a press and confirmation.
+  - All 24 app tests and 6 component structure checks passed locally. Types and the production bundle passed. German and Korean have 48 draft messages each, none broken, missing or stale. Two surviving scopes with one launch ID are covered.
+- 2026-12-29T21:52Z Kit has the branch for integration with T2656. The focused Linux runs are 52621501961 on arm64 and 52621521505 on x86_64. Asked OS to repeat the stopped Calculator trial with two copies on desktop 77.
+  - Kit can miss a hang that starts after Quit if nobody interacts with the app. Task Manager follows the reports it receives.
+- 2026-12-29T21:53Z Read the two focused Linux runs at ca70e4c5b0. Arm64 52621501961 and x86_64 52621521505 passed 24 of 24 tests each, including the new messages, recovery and stale replies. On each, types passed, the bundle had no warnings and both catalogs were complete. These tests use controlled desktop replies.
+- 2026-12-29T21:53Z blocked: Waiting for Kit to integrate kit/t2544-kept with T2656 in desktop 77 and run the joint checks. OS has the installed checks for both processors. Verify Save and reopen with desktop 76, then the unresponsive copy and recovery with desktop 77. The visible X11 case needs T919.
+- 2026-12-29T22:10Z The Quit fix in T2648 landed with desktop 76 at cbe2a7b0b6. Kit joined the new replies and Task Manager messages in kit/joint-77 at 5622992db4. Compared the Task Manager folder with ca70e4c5b0. It matches.
+- 2026-12-29T22:10Z blocked: Waiting for the joint desktop 77 checks and the installed trials with OS. Try Cancel, Save and reopen on image 31 with desktop 76. With desktop 77 check one unresponsive copy, the other responding and recovery on both processors. A visible X11 window needs T919.

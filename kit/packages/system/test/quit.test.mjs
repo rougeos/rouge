@@ -93,6 +93,20 @@ test("each order keeps its own onKept until its end, whatever another is told", 
   assert.equal(kept.length, 2, "nothing of an order that is over");
 });
 
+test("a copy that stays is told with whether it answers, each copy by itself", async () => {
+  running = [copy("a"), copy("c")];
+  let req;
+  reply = (of, copies) => (req = of, allAsked(of, copies));
+  const [a, c] = [copy("a"), copy("c")], said = [];
+  await quit([a, c], (one, answering) => said.push([one, answering]));
+  answerQuitCopies(req, "kept", 1, false);
+  answerQuitCopies(req, "kept", 1, true);
+  // An older desktop says nothing about it.
+  answerQuitCopies(req, "kept", 0);
+  assert.deepEqual(said, [[c, "notAnswering"], [c, "answering"], [a, "unknown"]]);
+  answerQuitCopies(req, "done");
+});
+
 test("the call ends where the copies are never read", async () => {
   isRead = false;
   const from = Date.now();

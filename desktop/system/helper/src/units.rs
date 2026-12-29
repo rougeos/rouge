@@ -72,6 +72,9 @@ const LINE_GAP: Duration = Duration::from_millis(100);
 const MAX_WAITING: usize = 64;
 /// The longest refusal passed on.
 const MAX_DETAIL: usize = 400;
+/// How often, and how far apart, the arguments of a `flatpak` that is up are looked for: 50 ms at most.
+const EXEC_LOOKS: u32 = 50;
+const EXEC_LOOK_GAP: Duration = Duration::from_millis(1);
 /// The signals of a program's own fault: ILL, TRAP, ABRT, BUS, FPE, SEGV, XCPU, XFSZ, SYS.
 const FAULTS: [i32; 9] = [4, 5, 6, 7, 8, 11, 24, 25, 31];
 /// Those that end a program in good order, or are somebody's word: HUP, INT, KILL, PIPE, TERM.
@@ -873,6 +876,11 @@ fn how(result: &str, code: i32, status: i32) -> Option<(bool, i32)> {
 /// image's program of the manager's that goes on to run the unit's: such a unit is not up yet, and
 /// is looked at again once it is.
 ///
+/// While a program is being run, its file is there before its arguments are (8 of 100 starts, at the
+/// first look). A unit that is not up is then not started, and looked at again as it comes up. The
+/// manager can call it up in that same moment, and nothing follows: so then the arguments are looked
+/// for again, `EXEC_LOOKS` times at most.
+///
 /// It goes by the program's file and never by what the process calls itself, which any program can
 /// write: one that is left out of the apps that run is one that the person cannot see or quit.
 /// Whatever cannot be told is no.
@@ -891,7 +899,18 @@ fn is_not_started(programs: &Programs, pid: i32, is_being_run: bool) -> bool {
     if !is("bin/flatpak") {
         return false;
     }
-    let Ok(command) = std::fs::read(process.join("cmdline")) else { return false };
+    let arguments = || std::fs::read(process.join("cmdline")).unwrap_or_default();
+    let mut command = arguments();
+    for _ in 0..EXEC_LOOKS {
+        if is_being_run || !command.is_empty() {
+            break;
+        }
+        std::thread::sleep(EXEC_LOOK_GAP);
+        command = arguments();
+    }
+    if command.is_empty() {
+        return is_being_run;
+    }
     // It may have gone on to run another program in between.
     command.split(|byte| *byte == 0).nth(1) == Some(b"run".as_slice()) && program == file(&process.join("exe"))
 }
@@ -1370,9 +1389,19 @@ mod tests {
         };
         assert!(waits(FLATPAK, FLATPAK_RUN, false));
         assert!(waits(FLATPAK, b"flatpak\0run\0org.example.Office\0", false));
-        for other in [&b"flatpak\0update\0"[..], b"flatpak\0", b""] {
+        for other in [&b"flatpak\0update\0"[..], b"flatpak\0"] {
             assert!(!waits(FLATPAK, other, true), "{other:?}");
         }
+        // It is being run, and its arguments are not there yet.
+        assert!(waits(FLATPAK, b"", true));
+        assert!(!waits(FLATPAK, b"", false), "none ever came");
+        let cmdline = computer.0.join("proc/7/cmdline");
+        let comes = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5));
+            std::fs::write(cmdline, FLATPAK_RUN).unwrap();
+        });
+        assert!(is_not_started(&computer.programs(), 7, false), "up, and they come a moment later");
+        comes.join().unwrap();
         assert!(!waits("home/flatpak", FLATPAK_RUN, true), "what a program calls itself says nothing");
         assert!(waits(EXECUTOR, b"/usr/lib/systemd/systemd-executor\0", true));
         assert!(!waits(EXECUTOR, b"", false), "nothing would look at it again");
@@ -1394,6 +1423,34 @@ mod tests {
         m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
         m.starts(PHOTOS);
         assert_eq!(told(&m, 0), ("running", false));
+    }
+
+    /// The first that is told of a start, as recorded (T2649): the unit is activating, and its main
+    /// process is in the middle of running `flatpak`. With a copy of the app that runs, and without.
+    #[test]
+    fn the_first_that_is_told_of_a_flatpak_start_is_that_it_waits() {
+        const COPY: &str = "app-org.example.Photos@2.service";
+        let group_of: GroupOf = |pid| (pid == 41).then(|| "/user.slice/app.slice/app-flatpak-org.example.Photos-7.scope".into());
+        let computer = Computer::new("first");
+        computer.runs(41, FLATPAK, FLATPAK_RUN);
+        for has_copy in [false, true] {
+            computer.runs(42, FLATPAK, b"");
+            let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+            if has_copy {
+                m.model.changed(&path(COPY), place(), SERVICE, &main_process(41));
+                m.starts(COPY);
+            }
+            let at = usize::from(has_copy);
+            m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+            m.says(PHOTOS, ("success", 0, 0), ("activating", "start", 9, 7));
+            assert_eq!(told(&m, at), ("starting", true), "with a copy: {has_copy}");
+            computer.runs(42, FLATPAK, FLATPAK_RUN);
+            m.says(PHOTOS, ("success", 0, 0), ("active", "running", 9, 0));
+            assert_eq!(told(&m, at), ("starting", true));
+            if has_copy {
+                assert_eq!(told(&m, 0), ("running", false));
+            }
+        }
     }
 
     #[test]
