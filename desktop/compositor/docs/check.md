@@ -20,7 +20,7 @@ pairs, shared out by each step's measured time (`STEP_SECONDS` in the script, or
 step's file; every pair is in exactly one part). `--slices S` runs the part in S slices at once, each a
 process of its own with its own folder, compositors and sockets (T1394): a step waits far more than it
 works, and four slices kept a runner's four processors 15 to 45 % busy. The steps in `QUIET`, which hold one
-time of a frame against another, run by themselves after the slices, for company makes them red. So a step that
+time of a frame against another or look in the middle of a short fade, run by themselves after the slices, for company makes them red. So a step that
 judges a small difference of times goes into `QUIET`. A slice that ends before its end is red as a whole
 (`FAIL slice 3/8.2 ended early, in gles stuck`), whatever it had passed until then. Each step prints its time, with its fixed sleeps, its polling pauses and the
 pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came

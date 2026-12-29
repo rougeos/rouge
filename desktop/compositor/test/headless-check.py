@@ -33975,9 +33975,10 @@ STEP_SECONDS = {
     "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0), "wrong_names": (0, 0), "early_slices": (0, 0),
 }
 DEFAULT_SECONDS = 15
-# The steps that hold one time of a frame against another, a millisecond or two apart: with others beside
-# them they were red or not judged (T1394), so a part in slices runs them by themselves, after the slices.
-QUIET = {"crowds", "corners_review", "desktop_corners"}
+# The steps that hold one time of a frame against another, a millisecond or two apart, or that must look in the
+# middle of a short fade: with others beside them they were red or not judged (T1394), so a part in slices runs
+# them by themselves, after the slices.
+QUIET = {"crowds", "corners_review", "desktop_corners", "lock_cover"}
 SHARD_TOTAL = [0]
 
 
