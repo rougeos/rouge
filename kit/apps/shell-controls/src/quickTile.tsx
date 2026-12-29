@@ -202,10 +202,12 @@ const Chevron = tiwi(Pressable)`
 
 // Read by assistive technology alone: a tile that is no control is one sentence there. A reader takes
 // a text's own words, whatever its label says, and passes over one of a word or two, as the name is.
+// What is drawn with no opacity is not told, so it is its ink that is clear.
 const Heard = tiwi.text`
   absolute
   size-px
-  opacity-0
+  overflow-hidden
+  text-transparent
 `;
 
 // What a tile that is no control shows, laid out as a toggle's.
