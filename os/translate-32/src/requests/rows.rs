@@ -63,7 +63,7 @@ pub const ROWS: &[Row] = &[
     row(51, "acct", Same(n::ACCT)),
     row(52, "umount2", Same(n::UMOUNT2)),
     row(54, "ioctl", By(devices::control)),
-    row(55, "fcntl", By(files::old_control)),
+    row(55, "fcntl", By(files::control)),
     row(57, "setpgid", Same(n::SETPGID)),
     row(59, "oldolduname", Refused("the first forms of uname, given up as long ago")),
     row(60, "umask", Same(n::UMASK)),

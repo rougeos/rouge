@@ -1,5 +1,5 @@
-/* Two places where the 32-bit form is the narrower one: the answer to a question about a quota, and the
-   commands that the old `fcntl` knows. */
+/* The answer to a question about a quota, which is narrower for a 32-bit program; and the 64-bit lock
+   commands, which the kernel takes by the old `fcntl` of x86 too. */
 #include "show.h"
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -15,6 +15,8 @@ static void old_control(void)
             lock = { .kind = F_WRLCK };
         printf("command %d\n", commands[i]);
         SHOW(syscall(SYS_fcntl, file, commands[i], &lock));
+        /* A question writes its answer over what was asked. */
+        lock.kind = F_WRLCK;
         SHOW(syscall(SYS_fcntl64, file, commands[i], &lock));
     }
     unlink("locked");

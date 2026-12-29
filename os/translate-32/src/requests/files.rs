@@ -498,14 +498,6 @@ pub fn watch_names(thread: &'static Thread, [watch, flags, low, high, folder, pa
 
 // --- Locks, and all else that `fcntl` does -----------------------------------------------------------------------
 
-/// The old `fcntl` refuses the commands with 64-bit places, before anything else.
-pub fn old_control(thread: &'static Thread, args: Args) -> Answer {
-    match args[1] {
-        12..=14 | 36..=38 => Err(EINVAL),
-        _ => control(thread, args),
-    }
-}
-
 pub fn control(thread: &'static Thread, [file, command, arg, ..]: Args) -> Answer {
     const GET_LOCK: u32 = 5;
     const SET_LOCK: u32 = 6;
