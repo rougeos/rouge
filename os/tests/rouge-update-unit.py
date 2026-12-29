@@ -1081,9 +1081,13 @@ def self_test_keep_screen(check):
                                       f'echo "/dev/x1  98304 7 {room} 93% {efi}"'),
                                ("systemd-analyze", compares or '[ "$1 $3" = "compare-versions gt" ] && [ "$2" != "$4" ] && '
                                                    '[ "$(printf "%s\\n" "$2" "$4" | sort -V | tail -n 1)" = "$2" ]')):
-                with open(os.path.join(tools, name), "w") as f:
+                # A new file each time: something the check before left behind may start the one there at this instant,
+                # and then it cannot be opened for writing (ETXTBSY).
+                at = os.path.join(tools, name)
+                with open(at + ".new", "w") as f:
                     f.write(f'#!/bin/sh\nasked="{asked}"\n{does}\n')
-                os.chmod(os.path.join(tools, name), 0o755)
+                os.chmod(at + ".new", 0o755)
+                os.replace(at + ".new", at)
             if os.path.isdir(efi):
                 folders("rw")
             tree(efi, files)
