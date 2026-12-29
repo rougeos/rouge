@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-29T01:35Z
+updated: 2026-12-29T03:23Z
 parent: T2305
 ---
 
@@ -24,9 +24,9 @@ A name that was already saved garbled stays as it is: the stick has the wrong le
 
 ## Done when
 
-- [ ] A name with accents and with Chinese letters, written by another computer on an NTFS stick, shows right here and opens; one that we save is right on the other computer
-- [ ] Of two people who use the same NTFS stick one after the other, each can change what the other saved, as on FAT and exFAT
-- [ ] A row of G29 has both for NTFS, seen red without the repair
+- [x] A name with accents and with Chinese letters, written by another computer on an NTFS stick, shows right here and opens; one that we save is right on the other computer
+- [x] Of two people who use the same NTFS stick one after the other, each can change what the other saved, as on FAT and exFAT
+- [x] A row of G29 has both for NTFS, seen red without the repair
 
 ## Log
 
@@ -47,3 +47,11 @@ A name that was already saved garbled stays as it is: the stick has the wrong le
 - 2026-12-29T00:02Z Nothing to do on it for now: it waits for the twenty-third joint branch. Meanwhile the work is on T2305 and T2467.
 - 2026-12-29T00:38Z Nothing to do on it for now: it still waits for the twenty-third joint branch. The work on T2305 meanwhile is ready to be read.
 - 2026-12-29T01:35Z At work on the points of the last review, in T2305. The code and its tests are ready; a trial in a virtual machine comes next, when there is memory for one.
+- 2026-12-29T03:16Z Read on an image: G29 of run 52432841978 has the names with accents, Chinese letters and a picture the same here and on another computer, and what one person saved the next one can change.
+- 2026-12-29T03:23Z Second item (the next person can change what the last one saved on an NTFS stick): shown on an image in G29 of run 52432841978, rows ntfs-next (the second person changes, adds, renames and removes), ntfs-reads-back and ntfs-rule.
+- 2026-12-29T03:23Z Third item (a row of G29 has both for NTFS): rows ntfs-names, ntfs-writes and ntfs-next in the same run. Seen red without the repair only in the virtual machine, not on an image.
+- 2026-12-29T03:23Z Correction: the two lines above name rows that do not exist. The names are shown by the G29 rows ntfs-theirs, ntfs-ours and ntfs-raw; the next person's changes by ntfs-next-open, ntfs-next-changes and ntfs-next-eject.
+- 2026-12-29T03:23Z checked: A name with accents and with Chinese letters, written by another computer on an NTFS stick, shows right here and opens; one that we save is right on the other computer
+- 2026-12-29T03:23Z checked: Of two people who use the same NTFS stick one after the other, each can change what the other saved, as on FAT and exFAT
+- 2026-12-29T03:23Z checked: A row of G29 has both for NTFS, seen red without the repair
+- 2026-12-29T03:23Z All three are shown. It closes when the twenty-third joint branch is on main.

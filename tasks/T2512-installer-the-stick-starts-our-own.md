@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T02:32Z
+updated: 2026-12-29T03:01Z
 parent: T1558
 ---
 
@@ -47,3 +47,6 @@ It blocks the first installation that a person can do with our own pages. Nothin
 - 2026-12-29T02:26Z The compositor's part is in the desktop's 68th build (kit/joint-68 f4a56d9a3b): a setup starts with no service manager of its own, and says so in the log. The check of an early start is green.
 - 2026-12-29T02:26Z The base's trial on a virtual machine: without a service manager the compositor had the seat, the card and the input devices and showed a full-screen picture. The one thing that failed is what this change repairs.
 - 2026-12-29T02:32Z The code and its tests are written and committed on a work branch. Waiting for a build slot to compile and to try Kit's compositor change. The new checks have not run yet.
+- 2026-12-29T02:58Z Tried in a virtual machine with the desktop's new compositor: the screen comes up, comes again after an end, and the text shows on the terminal when it cannot come. Two faults found this way and repaired. The new checks have not run on an image yet.
+- 2026-12-29T02:59Z Tried by the base system in a virtual machine with the real units: the screen starts with no service manager of its own, the program fills it, and the program and the compositor each come back after a kill. One small thing is left on the desktop's side, ready is said late: T2522.
+- 2026-12-29T03:01Z Two small repairs in the new checks, committed. The branch waits for the desktop's next version; the new checks run on the joint image.

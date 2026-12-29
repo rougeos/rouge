@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:11Z
+updated: 2026-12-29T03:17Z
 ---
 
 ## Goal
@@ -205,3 +205,11 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
 - 2026-12-29T01:09Z Two pieces are read by the coordinator and joined into the desktop's 68th build: the app's own rows in its icon's menu (branch head 19d5cf9eff), and what lets a window come forward that such a row opens (branch head d062a27ee2).
   - Not proven yet: the image, with a real app from the store.
 - 2026-12-29T01:11Z reworded item 1 of 'Done when'; it was: The icon of a chat app and of a sync app from Flathub stands in the menu bar, with its menu, and goes when the app ends
+- 2026-12-29T02:47Z The test of an icon's menu was red on a Mac, twice of four cases. The cause is in the test: a case counted from before the last line of the case ahead of it was written. Repaired on kit/t2301-menu-test (44d9d3ae46); its run on Linux is going (gh-52435720092).
+  - The helper's check was red once in a whole run, at an icon that keeps its look while its app gives no answer (52431770176). It is not explained yet. The check now says whether the icon had been shown before, and runs many times at once (gh-52435762273).
+- 2026-12-29T02:47Z The coordinator had repaired the same test already, in the 69th's joint branch. So kit/t2301-menu-test is deleted, and its run on Linux counts for nothing.
+- 2026-12-29T03:07Z The helper's line that was red once did not come back in 85 rounds, up to 24 at once on 4 processors (gh-52435762273). In 20 of those with 24 at once another line was red, of a large picture that is to be read within two seconds: the load alone.
+  - What fits the one red line is a machine that stands still for three seconds: the first answer is then too late, the icon has no name yet, and the check went on without it. A run plays that now, with the check as it was and as it is on kit/t2301-shown-first, 335077a7d2 (gh-52438454669).
+- 2026-12-29T03:13Z The app's own rows in its icon's menu, and the token before a row's press, are on main with the 68th (fbf812412d). Left of this task: the end of apps with neither window nor icon, which waits for a first day's log from the image; Quit's gentler way, which waits for T111; and a real app from the store on the image.
+- 2026-12-29T03:17Z The one red line of the helper's check is explained. With the helper and the app stopped for 3.2 s the check as it was gives the same line, word for word: it gave up on the icon and had its app go silent in the middle of the first read.
+  - It waits longer now and says how long. With the same stall it is green, 106 passed and none failed (gh-52438454669). kit/t2301-shown-first, 5 lines of that check alone.

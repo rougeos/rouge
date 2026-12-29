@@ -5,7 +5,8 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:13Z
+updated: 2026-12-29T02:53Z
+blocked: Built; it reaches main with the desktop's 68th build. Item 1 waits for the owner's word on the words that are said and on the key, Control-Command-N; it comes with the day's report.
 parent: T2414
 ---
 
@@ -75,3 +76,5 @@ It is a design for the owner, for later: no new round while the inbox is as full
 - 2026-12-28T23:33Z checked: Built and checked over the accessibility bus and by the keyboard alone
 - 2026-12-28T23:33Z The second item is ticked: the desktop's eight parts pass with the key on both processors, 325 checks each (gh-52403591016 arm64, gh-52403616858 x86_64, on 941a3fa7b2, the head before the last merge). Not tried on an image, nor on macOS.
 - 2026-12-29T01:13Z Nothing is left to build here: the key is in the sixty-eighth's branch (kit/joint-68). Item 1 waits for the owner's word on the words and the small text, which kit-coordinator has. I work on T2422 (a check of the dock) meanwhile.
+- 2026-12-29T02:53Z blocked: Built, and on main with the desktop's 68th build. Item 1 waits for the owner's word on the words that are said and on the key, Control-Command-N; it comes with the day's report.
+- 2026-12-29T02:53Z blocked: Built; it reaches main with the desktop's 68th build. Item 1 waits for the owner's word on the words that are said and on the key, Control-Command-N; it comes with the day's report.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T02:20Z
+updated: 2026-12-29T02:44Z
 parent: T1709
 preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus
 ---
@@ -48,3 +48,7 @@ Use two Files windows in different folders. New Window should open another visit
   - A change to Files alone now runs this part too (the apps' short path)
   - The last faults waited 14 minutes for a hosted runner, from 01:11Z to 01:26Z
 - 2026-12-29T02:20Z The reader of the menus and the bar's half are read by the coordinator, right (branch head 5587857870). For the desktop's 69th build, once the whole run and the last faults are read.
+- 2026-12-29T02:44Z The head for the desktop's 69th build is ad2faaa537 on kit/t2369-bar-menus.
+  - The whole run 52431770176 was red on arm64, so it did not go on to x86_64. None of its red lines is of this piece: the lock's pictures, two of the administrator's question and one of a field's surface came with the build it stands on and are repaired there since, and one of the icons of apps is told to its author.
+  - Its own checks passed: app-menus 15 (27 s), bar-walk 11, app-icons 23, menus.py 109. On x86_64 only the hosted parts ran, green.
+  - Two cases (where-its-row-was, window-went) have not been seen to fail by a fault of their own: other cases catch it first, and that is written beside them.

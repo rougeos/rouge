@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T02:20Z
+updated: 2026-12-29T02:33Z
 parent: T1939
 ---
 
@@ -44,3 +44,4 @@ The base's coordinator told of three things for the change between two people (T
   - Planted: any state but inactive counts as signed in. The unit test and the step both catch it.
   - Planted: a field only for the states that are known. The unit test catches it; the step does not, as others in its list are inactive.
   - Not shown: a real service that says open, or refuses for memory. The base's half is switched off in every image.
+- 2026-12-29T02:33Z Read whole by the coordinator, right (branch head 738bc7b569). For the desktop's 69th build.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T02:11Z
+updated: 2026-12-29T02:52Z
 ---
 
 ## Goal
@@ -47,3 +47,7 @@ It is a visual matter. No code before the owner has seen it with the bar's other
   - From 4:09 to 4:12 PM nothing at the bar's end moves. Without the room the clock's own line goes red, and the icons' case too as the minute turns within it.
   - In ten pairs of a language and formats no minute of the day is wider than the room.
   - Seen in that comparison: at ten, eleven and twelve o'clock the room was 3 pt wider than any time that exists. Repaired (45b438d9fd). The joint branch is merged in, and both jobs run again on that head (gh-52431085527, gh-52431102072).
+- 2026-12-29T02:52Z Green on both processors with the narrower room, every fault caught (gh-52431085527, gh-52431102072). In ten pairs of a language and formats the room is at most 1.25 pt wider than the widest minute, and never narrower.
+  - From 9:59 to 10:00 the bar moves by 5.5 pt, as the hour gains a figure.
+  - Pictures of the minutes and of that hour are in the first of these runs: the folder twelve, and twentyfour for the 24-hour clock, korean and chinese for theirs.
+  - The 69th's joint branch has come, and it changes how a time is written and what is in the bar. It is merged in (9f6ea93766), and the same checks run on that head, with the new menus of the app in front.

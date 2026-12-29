@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T02:54Z
-blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
+updated: 2026-12-29T03:11Z
+blocked: Waiting for an installed image with both T2477 and desktop 68 to compare sound outputs and change a live setting on a clean install. T372 design review is still open.
 parent: T118
 ---
 
@@ -291,3 +291,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Image 23 allows recording without a system microphone question. About omits reasons and saving microphone returns UnknownWord. Keep the unsupported switch hidden. In the trial check the first approval on the active recording before testing a later change in Settings.
 - 2026-12-29T02:54Z Gave Kit examples for T1630 from the current designs. The Storage gauge needs one section part (T802). Update Apps Automatically needs a changed status announced once while focus stays on the switch (T852).
   - Check Again is an example of an action. Show All Files navigates and keeps its chevron. Neither design has been changed.
+- 2026-12-29T03:11Z Desktop 68 landed the shared sound names in c768688d63 (T2492). Compared Settings and the formatter on main at fbf812412d with fd87a58477. They match, including the output checks. The displayed name uses soundDeviceName, and the slider still uses the device name as its key.
+  - On an image with T2477 and desktop 68, compare the menu and Settings with two outputs of the same kind and a device named Speakers.
+- 2026-12-29T03:11Z blocked: Waiting for an installed image with both T2477 and desktop 68 to compare sound outputs and change a live setting on a clean install. T372 design review is still open.

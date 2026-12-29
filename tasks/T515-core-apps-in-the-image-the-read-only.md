@@ -5,7 +5,7 @@ status: in-progress
 owner: t-settings-image
 area: os
 created: 2026-12-22
-updated: 2026-12-29T01:42Z
+updated: 2026-12-29T03:26Z
 ---
 
 ## Goal
@@ -83,3 +83,10 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-29T00:02Z checked: The apps and desktop coordinators told what the store must keep to
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). The image has a read-only installation of apps of its own, with one sample app, in the development image. Kit and Apps know what it asks of them.
 - 2026-12-29T01:42Z Nobody works on this now. Next, once image 22 is on the test PC: the step at sign-in (stage 3), and its test that it never removes anything of a person's.
+- 2026-12-29T03:25Z started
+- 2026-12-29T03:25Z Stage 3 (the step at sign-in): a short design page is written for the coordinator; no code yet. Tried on two builds: Flatpak records each piece's commit and date, and the image's apps all carry the build's fixed date, so they need a real one to be told apart.
+- 2026-12-29T03:26Z Stage 3 is designed and approved. At sign-in an account's copy of one of our apps is removed when it is not newer than the image's, and its data stays.
+  - Not newer is decided by the date of the build, which every image's apps get for real with this.
+  - What cannot be judged stays. The platform that other apps use is never touched.
+  - Where an account has no such copy, nothing runs at sign-in.
+- 2026-12-29T03:26Z Coordinator read the stage 3 page: build it. Worktree and local branch made from the twenty-third joint branch.

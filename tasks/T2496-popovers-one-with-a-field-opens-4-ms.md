@@ -1,11 +1,11 @@
 ---
 id: T2496
 title: Popovers: one with a field opens 4 ms later since the sixty-seventh build
-status: in-progress
+status: done
 owner: t2418-web-door
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T02:20Z
+updated: 2026-12-29T03:19Z
 parent: T2448
 ---
 
@@ -48,3 +48,9 @@ A guess from reading alone: a ping is answered a turn later since T2448, once wh
 - 2026-12-29T02:18Z checked: It is repaired without giving up what that commit repaired, or the reason why it stays is written down
 - 2026-12-29T02:18Z checked: The check os.surface.field.open-soon is red for a slower opening and not for where in a frame the press fell, over 20 runs in a row on arm64
 - 2026-12-29T02:20Z In the desktop's 68th build (kit/joint-68 6afd92d642): the check presses on a window at rest. 20 runs of 20 green, and 6 of 6 red with the old wait put back.
+- 2026-12-29T03:19Z done
+
+## Result
+
+The check that looks at a window as it opens looks soon enough on a slow machine too.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

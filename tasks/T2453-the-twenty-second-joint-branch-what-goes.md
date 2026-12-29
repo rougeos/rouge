@@ -5,7 +5,7 @@ status: done
 owner: joint-22
 area: os
 created: 2026-12-28
-updated: 2026-12-29T01:43Z
+updated: 2026-12-29T03:17Z
 ---
 
 ## Goal
@@ -64,6 +64,8 @@ A piece whose own run is red comes out again. Others may join before the full ru
   - The test with two real desktops (G45) runs on the same image now. The full run's tests have begun.
 - 2026-12-29T01:43Z The first full run (52406749707) is read: 67 jobs green, and red only the three tests whose repair was already green on an image by itself: the cable with a router that is away (NC12), and the two of the dev mode's switch (AC19, AC20).
   - The second round is pushed and in its full run (52427324947), without the microphone. It holds those repairs, the desktop's sixty-seventh version, the names of the sound outputs, and the word on the screen when a start is slow.
+- 2026-12-29T03:17Z The twenty-third's second full run stopped at both images, at a check of ours: it looks for the names of the tests' options in the desktop's program for people, and the desktop now hands another program an option of the same name.
+  - The check is repaired and was tried on real builds. The third run is 52439662278, on what was built already, with main merged.
 
 ## Result
 

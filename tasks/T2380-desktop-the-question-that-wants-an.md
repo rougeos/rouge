@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T02:17Z
+updated: 2026-12-29T02:51Z
 parent: T878
 ---
 
@@ -90,3 +90,11 @@ It is built after the change between two people (T2315), on the same connection.
   - The real program's four parts are green on arm64 (gh-52427451010).
   - The last piece is on `kit/t2380-last`, with its runs going: gh-52431092025, the fault gh-52431099987, the real program gh-52431106895.
 - 2026-12-29T02:17Z The layouts at the question's field are read whole by the coordinator, right (branch head 3a2f7e971d). They are for the desktop's 69th build.
+- 2026-12-29T02:36Z The last piece is two now.
+  - `kit/t2380-captures` ab3382e34b, for the 69th: what takes a picture of the screen has the desktop without the question and not dimmed. Its runs are going: gh-52434387915, and its fault gh-52434401883.
+  - `kit/t2380-last` ce9ae052a6: the word to the account service that questions are drawn. It waits until the service's half is on `main`.
+  - The layouts are `kit/t2380-layouts` bdba31f9aa now, with the joint tree f4a56d9a3b merged in: both had added a part to the question's step.
+- 2026-12-29T02:51Z Handed in for the 69th: `kit/t2380-captures` ab3382e34b, over the layouts.
+  - Green on arm64: 666 unit tests, clippy twice and 12 steps (gh-52434387915), and its fault was seen (gh-52434401883).
+  - On x86_64 the same change was green together with the last word to the account service (gh-52433361948, the real program gh-52433380032).
+  - That word waits on `kit/t2380-last` ce9ae052a6 until the service's half is on `main`.
