@@ -2,6 +2,7 @@
 //! `Menu` does, and what is open then is closed in the app.
 use std::collections::BTreeSet;
 use std::hash::{BuildHasher, RandomState};
+use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
@@ -30,9 +31,12 @@ const GATHER: Duration = Duration::from_millis(50);
 const BETWEEN: Duration = Duration::from_millis(250);
 /// The signals heard in a second. Past them the app is not listened to for a second, then read once.
 const SIGNALS: u32 = 20;
-/// Of the whole menu: how long reading it may take, and the menus an app is asked to fill.
+/// Of the whole menu: how long reading it may take. Of that and of a menu that is open: the menus an app is asked to fill.
 const ALL: Duration = Duration::from_secs(3);
 const FILLED: usize = 64;
+/// So long a menu that was read waits for the menus in it to be filled, and is told with them. After that it is told as it was
+/// read, and again once they are filled.
+const AT_ONCE: Duration = Duration::from_millis(50);
 
 /// A menu on the bus: a connection's own name, and an object there.
 #[derive(Clone, Debug, PartialEq)]
@@ -245,32 +249,55 @@ impl App {
     /// Everything. Some apps fill a menu only as it opens, or bring it up to date then: so each of the
     /// bar's is said to open, and then those in it that are still empty. The last second is for
     /// reading what was filled; of an app that takes too long there is what it gave by then.
-    ///
-    /// Here alone an app is asked to show menus that the person did not open (`AboutToShow`), since the launcher finds what is
-    /// in them. It is told of none that it is open: `Event` is for what the person did.
     async fn all(&self) -> Items {
         let until = Instant::now() + ALL;
-        let mut asked = BTreeSet::new();
-        let mut items = self.whole(0, 0, until).await?;
-        for round in 0..menu::DEPTH {
-            let mut ids = if round == 0 { menu::menus(&items) } else { menu::unfilled(&items) };
-            ids.retain(|id| asked.len() < FILLED && asked.insert(*id));
-            if ids.is_empty() {
+        let items = self.whole(0, 0, until).await?;
+        let first = menu::menus(&items);
+        Ok(self.fill(0, 0, items, first, &mut BTreeSet::new(), until).await)
+    }
+
+    /// The `items` of the menu `id`, itself `depth` menus deep, once the menus in it are filled: `first`, and then those that
+    /// are still empty. `asked` are those that the app was asked for and that stayed empty: they are not asked for again. At
+    /// most `FILLED` in one reading; an app that changes its menus pays for the next one itself. `until` includes the time to
+    /// read them again.
+    ///
+    /// Here alone an app is asked to show menus that the person did not open (`AboutToShow`): the launcher finds what is in
+    /// them, and in a menu that is open their rows are there before the person gets to them. It is told of none that it is
+    /// open: `Event` is for what the person did.
+    async fn fill(&self, id: i32, depth: usize, mut items: Vec<Json>, first: Vec<i32>, asked: &mut BTreeSet<i32>, until: Instant) -> Vec<Json> {
+        asked.retain(|id| first.contains(id));
+        let mut ids = first;
+        for _ in depth..menu::DEPTH {
+            // (With no time left to ask, nothing new comes of another reading.)
+            if Instant::now() >= until - ANSWER {
                 break;
             }
-            let mut is_slow = false;
+            let (before, mut is_slow) = (asked.len(), false);
             for id in ids {
-                is_slow = is_slow || self.about_to_show(id, until - ANSWER).await.is_err();
+                // (One that is left out, or given up while the app has not answered, is asked for the next time.)
+                if is_slow || asked.len() >= FILLED {
+                    break;
+                }
+                if !asked.contains(&id) {
+                    is_slow = self.about_to_show(id, until - ANSWER).await.is_err();
+                    asked.insert(id);
+                }
             }
-            match self.whole(0, 0, until).await {
+            if asked.len() == before {
+                break;
+            }
+            match self.whole(id, depth, until).await {
                 Ok(more) => items = more,
                 Err(_) => break,
             }
             if is_slow {
                 break;
             }
+            ids = menu::unfilled(&items);
         }
-        Ok(items)
+        let empty = menu::unfilled(&items);
+        asked.retain(|id| empty.contains(id));
+        items
     }
 }
 
@@ -310,6 +337,8 @@ struct Seen {
     /// The app knows of it, and it is read again at a change.
     is_open: bool,
     told: Told,
+    /// The menus in it that stayed empty as the app was asked for them.
+    empty: BTreeSet<i32>,
 }
 
 struct Reader {
@@ -395,7 +424,7 @@ impl Reader {
     /// What is due, within the time of one answer: the top, and after it those that are open, each at its own time. None if
     /// the person opened or closed one meanwhile, or the `Menu` went.
     async fn read(&mut self) -> Option<()> {
-        let until = Instant::now() + ANSWER;
+        let mut until = Instant::now() + ANSWER;
         if self.top.is_due() {
             let items = self.read_top(until).await?;
             self.top.set_read();
@@ -414,7 +443,7 @@ impl Reader {
             let told = line(&self.of, json!({}), items);
             self.top.line = self.tell_new(self.top.line, &told);
         }
-        // (`AboutToShow` is not asked again: an app may answer it with a change.)
+        // (`AboutToShow` is not asked again for the same menu: an app may answer it with a change.)
         for i in 0..self.seen.len() {
             if self.seen[i].told.is_due() {
                 let id = self.seen[i].open.id;
@@ -422,7 +451,13 @@ impl Reader {
                     Some(depth) => (depth, unless(asked(&self.wants), self.app.whole(id, depth, until)).await?),
                     None => (0, Err(Nothing::None)),
                 };
-                self.tell_open(i, items, depth);
+                if let Ok(items) = items {
+                    self.tell_filled(i, items, depth).await;
+                    // (The next one does not pay for the time that this one took to be filled.)
+                    until = Instant::now() + ANSWER;
+                } else {
+                    self.tell_open(i, items, depth);
+                }
             }
         }
         Some(())
@@ -462,12 +497,13 @@ impl Reader {
     /// Within the time of one answer, whatever it takes, unless the person closes it before.
     async fn open(&mut self, open: Open) {
         let depth = self.depth(open.id);
-        self.seen.push(Seen { open, is_open: false, told: Told::new() });
+        self.seen.push(Seen { open, is_open: false, told: Told::new(), empty: BTreeSet::new() });
         let i = self.seen.len() - 1;
         let Some(depth) = depth else { return self.tell_open(i, Err(Nothing::None), 0) };
         let until = Instant::now() + ANSWER;
+        let wants = self.wants.clone();
         let closed = || {
-            let mut wants = self.wants.clone();
+            let mut wants = wants.clone();
             async move { _ = wants.wait_for(|wants| !wants.open.contains(&open)).await }
         };
         let items = match unless(closed(), self.app.about_to_show(open.id, until)).await {
@@ -487,7 +523,39 @@ impl Reader {
         if items.is_err() && self.seen[i].is_open {
             self.seen[i].is_open = !self.app.event(open.id, "closed").await;
         }
-        self.tell_open(i, items, depth);
+        match items {
+            Ok(items) => self.tell_filled(i, items, depth).await,
+            Err(_) => self.tell_open(i, items, depth),
+        }
+    }
+
+    /// Tells what is in an open menu, with the menus in it filled. Where that takes longer than `AT_ONCE` it is told as it was
+    /// read, though a part may be filled by then, and once more at the end. It gives way to all that the person asks, and goes
+    /// on after that, with the next reading.
+    async fn tell_filled(&mut self, i: usize, items: Vec<Json>, depth: usize) {
+        let first = menu::unfilled(&items);
+        let mut empty = std::mem::take(&mut self.seen[i].empty);
+        if first.is_empty() {
+            return self.tell_open(i, Ok(items), depth);
+        }
+        let (app, open) = (self.app.clone(), self.seen[i].open);
+        let filled = {
+            let mut filling = pin!(app.fill(open.id, depth, items.clone(), first, &mut empty, Instant::now() + ANSWER * 2));
+            match unless(asked(&self.wants), timeout(AT_ONCE, &mut filling)).await {
+                Some(Ok(filled)) => Some(filled),
+                // (It is closed as soon as this returns.)
+                None if !self.wants.borrow().open.contains(&open) => return,
+                _ => {
+                    self.tell_open(i, Ok(items), depth);
+                    unless(asked(&self.wants), filling).await
+                }
+            }
+        };
+        self.seen[i].empty = empty;
+        match filled {
+            Some(filled) => self.tell_open(i, Ok(filled), depth),
+            None => self.seen[i].told.again(Instant::now(), BETWEEN),
+        }
     }
 
     fn tell_open(&mut self, i: usize, items: Items, depth: usize) {
