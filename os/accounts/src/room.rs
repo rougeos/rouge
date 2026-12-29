@@ -21,7 +21,7 @@ const LEAST: f64 = 1.0;
 const MOST: f64 = 3.0;
 
 /// What has to be available, in KiB, before somebody signs in beside a person who
-/// is signed in: 1.5 GiB, a first limit, to be corrected by what a real computer
+/// has a desktop: 1.5 GiB, a first limit, to be corrected by what a real computer
 /// shows. The reckoning, in MiB:
 ///   464  the most that a second desktop took, with the program of its locked
 ///        screen, in five trials of G45 (373 to 464; a virtual machine, aarch64);

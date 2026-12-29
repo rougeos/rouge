@@ -26,7 +26,7 @@ RUN = "/run/g27"  # where two-people-guest.py looks for its own helper
 SCREEN = "rouge-greeter"  # the sign-in screen's user, and its unit
 PEOPLE = "g27a", "g27b"
 FULL = "g45-full.service"
-# What a sign-in beside somebody needs, in MiB (os/accounts/src/room.rs).
+# What a sign-in beside somebody's desktop needs, in MiB (os/accounts/src/room.rs).
 ROOM = 1536
 
 
@@ -98,12 +98,16 @@ def memory(name):
     p.fact(f"memory, {name}", "%d of %d MiB available" % available())
 
 
-def screen_ends(user):
+def screen_ends(user, how):
     """The sign-in screen is stopped behind USER, with all that it ran."""
     gone = p.wait(lambda: not p.g.active(f"{SCREEN}.service") and not p.out(f"pgrep -u {p.uid(SCREEN)} -f rouge-compositor"), 20)
     p.check(f"the sign-in screen is stopped behind {user}'s desktop, with nothing left of the change", gone
             and p.wait(lambda: not glob.glob("/run/rouge/accounts/try-*") and not os.path.exists("/run/rouge/accounts/changing"), 5)
             and p.front() == tty(user), p.where())
+    t = came_at(user)
+    stops = [says(SCREEN, word, t)[0] for word in ("Stopping ", "Stopped ")]
+    p.fact(f"after {how}: from {user}'s first picture until the sign-in screen begins to stop, and until it is gone",
+           " and ".join("not found" if x is None else f"{x - t:.2f} s" for x in stops))
 
 
 def screen_is_ready(name):
@@ -133,6 +137,20 @@ def setup(*people):
     memory("with nobody signed in")
 
 
+def afar(user, password):
+    """USER is signed in with no desktop, as one who comes from another computer."""
+    rc, o = p.sh(f"rouge-accounts signin {user}", env={"PASSWORD": password})
+    p.check(f"{user} is signed in with no desktop, as from afar", rc == 0 and p.sh(f"mountpoint -q /home/{user}")[0] == 0
+            and not p.running(user) and p.g.greeter_front(), f"{o[-200:] if rc else ''} {p.where()}")
+
+
+def leaves(user, other):
+    """The same USER signs out, behind OTHER's desktop."""
+    rc, o = p.sh(f"rouge-accounts signout {user}")
+    p.check(f"{user} is signed out again, and {other}'s desktop stays in front", rc == 0 and p.sh(f"mountpoint -q /home/{user}")[0] != 0
+            and p.running(other) and p.front() == tty(other), f"{o[-200:] if rc else ''} {p.where()}")
+
+
 def signed_in(user, color):
     """USER's password was typed at the sign-in screen; then a window of one
     color, by which their desktop is known on the screen."""
@@ -142,7 +160,7 @@ def signed_in(user, color):
     word = says(user, "the account service: open")[1]
     p.check(f"{user}'s desktop has opened by the account service's word, and there is no file for it",
             word is not None and not os.path.exists(f"/run/rouge-session/{user}.permit"), word)
-    screen_ends(user)
+    screen_ends(user, "a sign-in")
     u = pwd.getpwnam(user)
     p.sh(f"setpriv --reuid={u.pw_uid} --regid={u.pw_gid} --init-groups -- env -i PATH=/usr/bin XDG_RUNTIME_DIR=/run/user/{u.pw_uid} "
          f"systemd-run --user --quiet --collect --unit=g45-window -- /usr/libexec/rouge-test/graphics/rouge-gfx-client shm "
@@ -196,7 +214,7 @@ def came(user):
     p.fact(f"from Return at the sign-in screen to {user}'s first picture", f"{took if took is None else round(took, 2)} s")
     p.check(f"it is {user}'s own locked screen, drawn by its program", p.wait(lambda: is_seen(user), 10), control(user, "lock_state"))
     p.check("both are locked by the login service's word", all(is_marked(u) for u in PEOPLE), p.where())
-    screen_ends(user)
+    screen_ends(user, "a change")
     keys = {u: p.keys_of(p.compositor(u)) for u in PEOPLE}
     p.check(f"the keyboard and the pointer are {user}'s, and the other desktop has none",
             p.all_are(keys[user], "live") and all("live" not in keys[u].values() for u in PEOPLE if u != user), keys)

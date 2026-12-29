@@ -2014,8 +2014,9 @@ def t_two_desktops():
     image's own desktop, and the ways from one to the other by the sign-in
     screen (os/tests/two-desktops-guest.py). Only the hands are the test's."""
     title = "From one person to another and back by the sign-in screen, with two real desktops: only one's own password opens each, and nothing else is seen"
-    crit = ("One person signs in at the sign-in screen with the machine's keyboard, locks, and presses the button for somebody else with "
-            "its pointer: the sign-in screen comes, started for this. With less memory than a second desktop needs the second person is "
+    crit = ("One person signs in at the sign-in screen with the machine's keyboard, though little memory is there and the second person is "
+            "signed in with no desktop, who then signs out. The first locks, and presses the button for somebody else with the machine's "
+            "pointer: the sign-in screen comes, started for this. With less memory than a second desktop needs the second person is "
             "refused and nothing of theirs is opened; with enough they sign in, and their desktop opens by the account service's word. "
             "Then twice a change between the two: button, sign-in screen, Return on the one who is signed in, with no password there and "
             "the last time with that little memory. Their own locked screen has its first picture within 4 s, drawn by its program, "
@@ -2113,7 +2114,7 @@ def t_two_desktops():
         _, out = v.run(f"python3 -I /run/g27/two-desktops-guest.py {name} {' '.join(more)} 2>&1", timeout=300)
         out = out.replace("\r", "")
         got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
-        got[f"{name} {' '.join(more) if name != 'setup' else ''}".strip() + ": it ran to its end"] = bool(re.search(rf"^end {name}$", out, re.M))
+        got[f"{name} {' '.join(more) if name not in ('setup', 'afar') else ''}".strip() + ": it ran to its end"] = bool(re.search(rf"^end {name}$", out, re.M))
         checks.update(got)
         ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
         print(ev[-1], flush=True)
@@ -2217,9 +2218,10 @@ def t_two_desktops():
             qmp(f, "qmp_capabilities")
             reader = threading.Thread(target=reads, args=(f,), daemon=True)
             try:
-                if phase("setup", *(f"{u}:{password[u]}" for u in (a, b))):
+                # Somebody with no desktop is no reason to refuse the first one for the memory.
+                if phase("setup", *(f"{u}:{password[u]}" for u in (a, b))) and phase("afar", b, password[b]) and phase("full"):
                     picks(f, a)
-                    if signs_in(f, a) and own_window(f, a, "one-signed-in"):
+                    if signs_in(f, a) and own_window(f, a, "one-signed-in") and phase("free") and phase("leaves", b, a):
                         reader.start()
                         _ = second(f) and back(f, b, a) and back(f, a, b, is_full=True)
             finally:

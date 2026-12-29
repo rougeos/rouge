@@ -1118,15 +1118,17 @@ Mei is in front and her screen is locked. She picks Tom, who is signed in behind
 - **It is started for the change,** behind Mei, and comes forward once it has drawn. It may be told who was picked, and never who asked: what it shows of Mei is what its list says of everybody.
 - **Tom is signed in:** Return on his name asks for no password. The greeter says `change` with his name, his own locked screen comes, and the greeter is stopped.
 - **Tom is not signed in:** he gives his password as always (`signin`). That sign-in is one of the changes: it has their one turn and a number. His desktop hears `open` and says `will_open` before it is brought forward. One that cannot be told, or does not answer, is brought forward all the same, and at worst asks for the password once more. One that then shows no frame in time is locked, the greeter comes back within 5 s, and the answer is `failed`, as at any sign-in.
-- **It is stopped after each change,** also after one to it that was given up, once a person's desktop is in front again: it takes about 390 MiB, and its plain cover is there at once the next time. While a change runs the screen rules leave it alone, by the note `/run/rouge/accounts/changing`.
+- **It is stopped after each change,** also after one to it that was given up: it takes about 390 MiB, and its plain cover is there at once the next time. The screen rules do that, and only where a person's desktop is in front, whoever's. The service asks them once the change is over, and until they have looked, 10 s at most, nothing else changes who is in front. While a change runs they leave the sign-in screen alone, by the note `/run/rouge/accounts/changing`.
 - **Its connections** are on its own socket, `/run/rouge/greet`, six at most: the list, a sign-in, and one for the words below, each twice, as one that was given up may not be seen closed yet. The first line there is the one above, too.
-- **Its first `people`** is answered with `get_ready`: `picked` if nobody is signed in, or as the change says that has brought it. Until then it takes no key: somebody may be typing for the screen that was there before.
+- **Its first `people`** is answered with `get_ready`: `picked` if nobody is signed in, or as the change says that has brought it. Until then it takes no key: somebody may be typing for the screen that was there before. It waits 2 s for it at most, then it takes keys without it.
 - **In its list `active` is only one whose desktop can be brought.** A folder that is open with no desktop, as after one that has crashed three times, is `open`: that person signs in as anybody does.
 
-**Not enough memory.** A sign-in beside somebody who is signed in needs 1.5 GiB available (`MemAvailable`; `DESKTOP_KIB` in `room.rs`, with its reckoning). Else it is answered `unavailable`, `memory`, before the password is looked at, and no try is counted.
+**Not enough memory.** A sign-in beside somebody who has a desktop needs 1.5 GiB available (`MemAvailable`; `DESKTOP_KIB` in `room.rs`, with its reckoning). Else it is answered `unavailable`, `memory`, before the password is looked at, and no try is counted.
 
-- It never holds for the first person, nor for one who comes back to their own desktop.
-- **A computer with 2 GB of memory never gets a second person** beside the first: they sign in once the first has signed out.
+- It never holds for the first desktop, nor for one who comes back to their own.
+- Whoever is signed in with no desktop does not count: from afar alone, or with a desktop that has ended for good. When they sign in at the screen themselves, it holds for them as for anybody.
+- Where the service cannot tell who is signed in, the memory is asked for.
+- **A computer with 2 GB of memory never gets a second desktop** beside the first: the second person signs in once the first has signed out.
 - It is a first limit. What a second desktop took was measured in a virtual machine (373 to 464 MiB, with the program of its locked screen); what a real computer shows corrects it.
 
 | The service says | When |
