@@ -8556,6 +8556,56 @@ def session_ready(renderer, target, work):
     both_l = listen("m-both.sock")
     case("ready-one-zone", [], one_zone, {"both": piece("m-both.sock", named)})
 
+    # (o) A program with an ordinary window and nothing else, as the setup's: READY=1 as that window
+    # is on the screen, not at the bound (T2522).
+    whole = f"toplevel {SIZE[0]} {SIZE[1]} 3355aa fullscreen"
+
+    def window_alone(ready, lines, ctl, cenv, t0, name):
+        sh = None
+        try:
+            sh = ShellProbe(window_l)
+            early = ready(0.3)
+            check(early is None, f"{renderer}: no READY=1 while a program with no layer surface has no window yet: READY at {early} s (T2522)")
+            asked = time.monotonic() - t0
+            r = sh(whole)
+            got = early if early is not None else ready(BOUND + 1)
+            drawn = (ask(ctl, {"cmd": "frames"}).get("frames") or {}).get("first_window_frame_ms")
+            said = wait_for(lambda: lines("READY=1 sent"), 2) or [""]
+            sent = re.search(r"sent (\d+) ms after start \(every shell process is in\)", said[-1])
+            check(got is not None and asked <= got < BOUND - 0.3 and lines("its first window is on the screen"),
+                  f"{renderer}: READY=1 comes with the program's first window, not at the bound: asked at {asked:.2f} s ({r}), READY at {got} (T2522)")
+            check(drawn and sent and float(sent[1]) >= drawn - 1, f"{renderer}: and not before a frame has it: drawn at {drawn} ms, {said[-1][-120:]} (T2522)")
+        finally:
+            if sh:
+                sh.close()
+            window_l.close()
+
+    window_l = listen("o-window.sock")
+    case("ready-window", [f"{probe} --connect {os.path.join(rt, 'o-window.sock')}"], window_alone)
+
+    # (p) It lets go of that program alone, and not of one that keeps space, whose zone is still to come.
+    def window_beside(ready, lines, ctl, cenv, t0, name):
+        keeps = other = None
+        try:
+            keeps, other = ShellProbe(keeps_l), ShellProbe(other_l)
+            r = keeps(whole), other("toplevel 300 200 30a060")
+            early = ready(0.4)
+            in_ = lines("its first window is on the screen")
+            check(early is None and len(in_) == 1 and "`other`" in in_[0],
+                  f"{renderer}: with a window each, the piece that keeps space is waited for, and it alone: READY at {early} s ({r}), {in_} (T2522)")
+            r = keeps(f"layer strip bottom 0 {ZONE} cc0000 anchor=blr exclusive={ZONE}")
+            got = early if early is not None else ready(BOUND + 1)
+            check(got is not None and not lines("not waited for"), f"{renderer}: then READY=1 with its zone: at {got} s ({r}), {lines('not waited for')} (T2522)")
+        finally:
+            for s in (keeps, other):
+                if s:
+                    s.close()
+            keeps_l.close()
+            other_l.close()
+
+    keeps_l, other_l = listen("p-keeps.sock"), listen("p-other.sock")
+    case("ready-window-beside", [], window_beside, {"keeps": piece("p-keeps.sock", "reserves = yes\n"), "other": piece("p-other.sock")})
+
 
 def pieces(renderer, target, work):
     """T253: the shell's pieces from folders (README, "The shell's pieces
