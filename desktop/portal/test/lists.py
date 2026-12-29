@@ -87,10 +87,12 @@ def main():
         folder = Path(folder)
         (folder / "fonts.conf").write_text(
             f'<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>{FONTS}</dir><cachedir>{folder}/fonts</cachedir></fontconfig>')
-        given = {**os.environ, "XDG_CONFIG_HOME": f"{folder}/config", "XDG_RUNTIME_DIR": f"{folder}", "FONTCONFIG_FILE": f"{folder}/fonts.conf",
+        given = {**os.environ, "XDG_CONFIG_HOME": f"{folder}/config", "XDG_DATA_HOME": f"{folder}/data", "XDG_RUNTIME_DIR": f"{folder}", "FONTCONFIG_FILE": f"{folder}/fonts.conf",
                  "GDK_BACKEND": "x11", "GDK_SCALE": "1", "NO_AT_BRIDGE": "1", "GTK_THEME": "Adwaita"}
         ours = folder / "config/gtk-3.0"
         ours.mkdir(parents=True)
+        # (The base system makes this one for each account: docs/gtk-style.md.)
+        (folder / "data/icons/rouge-look").mkdir(parents=True)
         (ours / "settings.ini").write_text(f"[Settings]\ngtk-font-name={DEFAULTS[INTERFACE]['font-name']}\ngtk-xft-dpi=98304\n")
         subprocess.run([options.program.resolve(), "on"], env=given, check=True)
         text = (ours / "gtk.css").read_text()
