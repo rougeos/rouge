@@ -4899,51 +4899,77 @@ def t_trial_no_entry():
 
 def t_trial_odd_entry():
     """G10 (task T2626): bootc cannot be asked while a start entry is one it
-    cannot read. The updater moves aside what is not this system's, keeps and
-    names a damaged one of ours, and goes back once it is whole again."""
+    cannot read. The updater moves aside what is not this system's, and our
+    own empty entry where it is surely neither version's; a damaged one of
+    ours stays and is named."""
     tid = "G10"
     ev, ok = [], False
     m = Machine(tid, overlay(tid))
     v = m.start()
+    entries, aside = "/boot/loader/entries", "/boot/loader/entries.aside"
+    foreign = {"other-valid.conf": "title Another system\\nversion 7\\nefi /EFI/other.efi\\n",
+               "other-noversion.conf": "title Another system\\nefi /EFI/other.efi\\n", "other-empty.conf": ""}
+
+    def put(files):
+        v.run("ls /boot >/dev/null; " + "; ".join(f"printf '{t}' >{entries}/{n}" for n, t in files.items())
+              + "; sync", check=True)
+
+    def refused(what, names):
+        rc = v.run("bootc status >/dev/null 2>&1")[0]
+        rs, said = v.run("rouge-update status 2>&1", timeout=300)
+        there = entry_names(v)
+        ev.append(f"{what}: bootc status {rc}; rouge-update status {rs}, entries {there}:\n{said}")
+        return rc != 0 and rs != 0 and all(n in said for n in names) and set(names) <= set(there)
+
+    def moved(names):
+        _, said = v.run("rouge-update status 2>&1", timeout=300)
+        kept_aside = v.run(f"ls {aside}")[1].split()
+        lines = [l for l in said.splitlines() if aside in l]
+        ev.append(f"aside {kept_aside}; status says: {lines}")
+        return (set(names) <= set(kept_aside) and not set(names) & set(entry_names(v))
+                and len(lines) == 1 and all(n in lines[0] for n in names))
+
     try:
         v.login(300)
         v.run(INSECURE)
         a, verity = image_digest(v), booted_digest(v)
+        put(foreign)
+        ok = refused("a valid foreign entry, one without a version line, an empty one", list(foreign))
         x = first_version(v, ev)
-        kept = v.run(f"ls /boot >/dev/null; grep -l {verity} /boot/loader/entries/*.conf")[1].strip().splitlines()[-1]
-        v.run("cd /boot/loader/entries && printf 'title Another system\\nefi /EFI/other.efi\\n' >zz-other.conf && "
-              ": >empty.conf && sync && cd /", check=True)
-        rc, out = v.run("bootc status >/dev/null 2>&1")
-        rs, said = v.run("rouge-update status 2>&1", timeout=300)
-        there = entry_names(v)
-        ev.append(f"a foreign and an empty entry: bootc status {rc}; rouge-update status {rs}, entries {there}:\n{said}")
-        ok = rc != 0 and rs != 0 and "zz-other.conf" in said and {"zz-other.conf", "empty.conf"} <= set(there)
+        ok &= moved(list(foreign))
+
+        own = {"bootc_rouge-0-9.conf": ""}
+        put(own)
+        put({"other-again.conf": foreign["other-valid.conf"]})
+        ok &= refused("our own empty entry and a foreign one", [*own, "other-again.conf"])
+        rc, said = v.run("rouge-update back 2>&1", timeout=900)
+        ev.append(f"rouge-update back {rc}:\n{said}")
+        ok &= rc == 0 and moved([*own, "other-again.conf"])
+        ok &= reboot_until_login(v)[0] and uncounted(v)[0] and image_digest(v) == a
+
+        kept = v.run(f"ls /boot >/dev/null; grep -L {verity} {entries}/bootc_*.conf")[1].strip().splitlines()[-1]
         v.run(f"sed -i '/^version /d' {kept} && sync", check=True)
         before = v.run(f"sha256sum {kept}")[1].strip()
-        rb, said = v.run("rouge-update back 2>&1", timeout=900)
-        after = v.run(f"sha256sum {kept}")[1].strip()
-        aside = v.run("ls /boot/loader/entries.aside")[1].split()
-        ev.append(f"our older entry without its version line: rouge-update back {rb}; aside {aside}; "
-                  f"that entry unchanged: {before == after}:\n{said}")
-        ok &= (rb != 0 and "is damaged" in said and before == after and {"zz-other.conf", "empty.conf"} <= set(aside)
-               and not {"zz-other.conf", "empty.conf"} & set(entry_names(v)))
+        rc, said = v.run("rouge-update --again 2>&1", timeout=900)
+        ev.append(f"our kept entry without its version line: rouge-update --again {rc}:\n{said}")
+        ok &= rc != 0 and "is damaged" in said and before == v.run(f"sha256sum {kept}")[1].strip()
         v.run(f"echo 'version 1' >>{kept} && sync", check=True)
-        rb, said = v.run("rouge-update back 2>&1", timeout=900)
-        ran = reboot_until_login(v)[0]
+        rc, said = v.run("rouge-update --again 2>&1", timeout=900)
+        ran = reboot_until_login(v)[0] and uncounted(v)[0]
         now = image_digest(v) if ran else None
-        ev.append(f"the line added: rouge-update back {rb}; after the restart runs {now} (before the update {a}, "
-                  f"after it {x}); entries {entry_names(v)}:\n{said}")
-        ok &= rb == 0 and now == a
+        ev.append(f"the line added: rouge-update --again {rc}; after the restart runs {now} (first {a}, then {x}); "
+                  f"entries {entry_names(v)}:\n{said}")
+        ok &= rc == 0 and now == x
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
         ev.append(f"harness error: {e!r}")
     finally:
         m.stop()
-    record(tid, "A start entry that bootc cannot read does not stop going back",
-           "`status` names it and writes nothing; `back` moves aside the entries that are not ours and deletes none; "
-           "our own damaged entry stays as it is and is named; with its line added, the computer goes back",
-           "pass" if ok else "fail", "\n".join(ev))
+    record(tid, "A start entry that bootc cannot read does not stop updates or going back",
+           "`status` names it and writes nothing; an update and `back` move aside what is not ours and our spare empty "
+           "entry, delete none, and `status` then names them; our damaged entry stays as it is and is named; with its "
+           "line added, the computer changes version again", "pass" if ok else "fail", "\n".join(ev))
 
 
 def t_trial_never():
