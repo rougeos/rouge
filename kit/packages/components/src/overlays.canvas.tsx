@@ -575,7 +575,7 @@ export const MenuAlternate = entry("Menu: Option held", () => (
     </Line4>
     <MenuRoom />
   </Stage>
-), { group: "Components/Menu", size: [640, 620], keywords: ["alternate"] });
+), { group: "Components/Menu", size: [640, 800], keywords: ["alternate"] });
 
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
