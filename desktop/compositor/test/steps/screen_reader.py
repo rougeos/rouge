@@ -21,7 +21,7 @@ SECONDS = (12, 0)
 MANAGER, PATH, IFACE = "org.freedesktop.a11y.Manager", "/org/freedesktop/a11y/Manager", "org.freedesktop.a11y.KeyboardMonitor"
 READER, OTHER, NOFD = ":1.50", ":1.60", ":1.70"
 UNIT_FILE = "/usr/lib/systemd/user/rouge-screen-reader.service"
-A, G, H, J, SHIFT, CAPS, META = 30, 34, 35, 36, 42, 58, 125
+A, Q, G, H, J, CTRL, SHIFT, CAPS, META = 30, 16, 34, 35, 36, 29, 42, 58, 125
 CAPS_SYM = 0xffe5
 
 
@@ -141,7 +141,10 @@ def step(hc, renderer, target, work):
     with open(os.path.join(rt, "reader.pid"), "w") as f:
         f.write(str(sleepers[0].pid))
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus",
-           "ROUGE_COMPOSITOR_TEST_READER_PID": os.path.join(rt, "reader.pid")}
+           "ROUGE_COMPOSITOR_TEST_READER_PID": os.path.join(rt, "reader.pid"),
+           # A service that checks passwords, without which the screen is not locked by its key.
+           "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, "accounts")}
+    hc.Accounts(env["ROUGE_COMPOSITOR_TEST_CHECK"], "right")
     comps, app = [], None
     try:
         comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-screen-reader", env)
@@ -259,11 +262,8 @@ def step(hc, renderer, target, work):
 
         bus.pids[READER] = sleepers[0].pid
         asks("GrabKeyboard")
-        hidden = lambda: [w["hidden"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"]]
-        before = hidden()
-        key(META, "press"), key(H), key(META, "release")
-        say(before == [False] and hc.wait_for(lambda: hidden() == [True], timeout=3),
-            f"Command-H stays the compositor's under GrabKeyboard: the app is hidden: {before} -> {hidden()}")
+        key(CTRL, "press"), key(META, "press"), key(Q), key(META, "release"), key(CTRL, "release")
+        say(hc.stage_is(ctl, "locked"), f"Control-Command-Q stays the compositor's under GrabKeyboard: the screen locks: {hc.lock_state(ctl)['stage']}")
 
         # The sign-in screen: the same program, the same bus, and nothing served.
         before = bus.requested.count(MANAGER)
