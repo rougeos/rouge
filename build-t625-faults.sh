@@ -31,5 +31,15 @@ fault "another app's press counts (compositor)" $A 'let p = self.last.as_ref().f
 fault "no press asked for (portal)" $L 'match tokio::time::timeout(PRESS_WITHIN, press::ask(&bus, &app)).await {' 'match tokio::time::timeout(PRESS_WITHIN, async { let _ = (&bus, &app); std::io::Result::Ok(Some(String::from("made-up"))) }).await {' "without another press: canceled" portal
 fault "files and mail let through" $L 'let is_web = matches!(options.get("content_type"), Some(Value::Str(kind)) if WEB_LINKS.contains(&kind.as_str()));' 'let is_web = true || WEB_LINKS.is_empty();' "a mail link: canceled" portal
 fault "the address in the log" $L 'let path = handle.to_string();' 'let path = handle.to_string(); say(format_args!("{:?}", options.get("uri")));' "nothing of an address is in the log" portal
+punit() { (cd ../desktop/portal && cargo test --locked --profile checked another_front_end); }
+W=../desktop/compositor/src/awake.rs
+Y=../desktop/portal/src/ways.rs
+fault "a unit's name counts" $A '.is_some_and(|c| crate::awake::is_flatpak_app(c, app)))' '.and_then(crate::awake::id_of) == Some(app))' "its unit named like the app" compositor
+fault "any sandbox counts" $W 'app.engine.as_deref() == Some(crate::translate::FLATPAK) && ' '' "nor one in another maker's sandbox" compositor
+fault "no quiet after a question without a press" $L '
+            && self.unpressed.get(app).is_none_or(|since| since.elapsed() >= UNPRESSED_FOR);' ';' "an app that asks without a press over and over" portal
+fault "the gate cleared late" $Y 'links.clear();' '' "another_front_end" punit
+fault "no front end and no sender match" $L 'let front_end = front_end?;
+        if message.message_type() != Type::MethodCall || header.sender().is_none_or(|sender| sender.as_str() != front_end) {' 'if message.message_type() != Type::MethodCall || header.sender().map(|sender| sender.as_str()) != front_end {' "another_front_end" punit
 echo "faults job: rc=$rc"
 exit $rc
