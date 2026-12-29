@@ -983,6 +983,45 @@ jobs:
     - name: Every part in one shard, every shard passed
       run: python3 kit/tests/ci/shards.py check "$RUNNER_TEMP/shards" "behaviour ($SHARD_ARCH)"
 
+  # The checks that no run of main has judged lately (tests/ci/judged.py, T2600): an UNJUDGED line
+  # leaves a run green, so this names what has been unjudged five runs running. What each run left
+  # unjudged is carried in the Actions cache, which no API call of the shared budget reads or writes;
+  # main's runs add to it, a branch's reads main's. It decides nothing.
+  judged:
+    name: judged
+    needs: [test-arm64, behaviour-arm64, test-x86_64, behaviour-x86_64, test-x86_64-after, behaviour-x86_64-after]
+    if: ${{ !cancelled() && needs.behaviour-arm64.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Get the jobs' logs
+      continue-on-error: true
+      timeout-minutes: 5
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: kit-logs-*
+        path: ${{ runner.temp }}/logs
+    - name: What the last runs of main left unjudged
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/judged/history.json
+        key: kit-judged-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: kit-judged-
+    - name: Name the checks never judged
+      run: |
+        python3 kit/tests/ci/judged.py "$RUNNER_TEMP/logs" build/judged/history.json \
+          ${{ github.ref == 'refs/heads/main' && format('--record {0}', github.run_id) || '' }}
+    - name: Keep it for the next run
+      if: github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/judged/history.json
+        key: kit-judged-${{ github.run_id }}-${{ github.run_attempt }}
+
   # The native module for macOS, compiled as apps/canvas/dev/build-mac compiles it on a Mac
   # (crates/node-host/build-addon.sh: kit/rust-toolchain.toml, the default features, release), so
   # that a change that breaks the macOS build fails here and not when the canvas is next rebuilt.

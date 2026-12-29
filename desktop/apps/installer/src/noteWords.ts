@@ -54,3 +54,27 @@ export function noteWords({ code, names }: InstallerNote): Text {
     default: return t`Something went wrong that this stick has no words for.`;
   }
 }
+
+// What to know before the last question.
+export function warningWords({ code, names }: InstallerNote): Text {
+  switch (code) {
+    case "little_room": {
+      const left = formatSize(Number(names.left_bytes));
+      const suggested = formatSize(Number(names.suggested_bytes));
+      return t`This disk is small for Rouge: about ${left} will be left for your files. A disk of ${suggested} or more is better.`;
+    }
+    case "keys_delete_platform_only": return t`To protect how this computer starts, delete only the platform key in the computer's own settings before you install Rouge. Keep the other keys: Windows needs them to start.`;
+    case "keys_gone": return t`This computer's list of trusted keys is empty, so Windows may not start while Secure Boot is on. Before you install Rouge, restore the factory keys in the computer's own settings, then delete only the platform key there.`;
+    default: return t`There is more to know about this disk or this computer, and this stick has no words for it.`;
+  }
+}
+
+// Why the computer's start-up keys are not set, on an installation that is good. No advice: with the factory
+// keys back and Secure Boot on, Rouge would not start any more, and only the stick writes ours.
+export function keysWords(note: InstallerNote | undefined): Text {
+  switch (note?.code) {
+    case "windows_would_not_start": return t`Windows would not start with Secure Boot under the keys this computer holds, so none were changed. Rouge works all the same.`;
+    case "windows_keys_missing": return t`This computer lacks a key that Windows needs for later security updates, so no keys were changed. Rouge works all the same.`;
+    default: return t`This computer's start-up keys could not be set. Rouge works all the same, but its start is not protected.`;
+  }
+}

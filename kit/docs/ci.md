@@ -94,13 +94,18 @@ And what a trial of your own does not say by itself:
   `test_button`.
 - **A picture right after an action shows the frame before it.** Wait for the clients (`caught_up` in
   `headless-check.py`) and not for a time.
+- **A check waits for what it judges to be at rest, and says what that is** (T1394). A quicker read
+  is not a later one: with whole screens read in a fraction of the time (`tests/lib/png.py`) and the
+  inspect socket's replies sent at once, three checks went red that the slow reads had held up: a press
+  on the column while it still slid in, a popover's field read while it faded in, and a swipe sent
+  before the zoom's first frame.
 - **A repeat is of the very commit that was red.** A green repeat of another says nothing about it.
 
 ## What the jobs run
 
-On `main`, thirty-eight jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
+On `main`, thirty-nine jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
 pictures, conformance in two, ten behaviour shards) and our compositor's build (below, "Our
-compositor"), on arm64 the behaviour check, the debug check and unit-first, and one macOS job (below). On a `kit/` branch, twenty:
+compositor"), on arm64 the behaviour check, the debug check and unit-first, and one macOS job (below). On a `kit/` branch, twenty-one:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -114,7 +119,7 @@ started from the prepared image when there is one.
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES='test-hooks kit-node-host/web'`, the hooks never in the image's build), `vinput` and the stand-in web engine, `kit-web-stand-in` (for the `web-view` part, T2054), `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `desktop/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), with the helper's three stand-ins installed beside it (`kit-system-fake-helper`, `-units`, `-power`, for the `notices` part, T1781; the same cargo build makes them, and the image installs none), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the seven files to the other jobs |
 | unit | what needs no cargo: `npm ci`, `npm run typecheck`, `npm test`, `kit-react intl check --all` (no translation file of the library or an app is broken; under a second), the Python tests of the checks' own tools (`tests/ci/*_test.py`; `run_folder_test.py`: importing the checks' library makes no folder on the machine; T1171), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network). The fast check in `npm test` (`tests/tools/lock-check.mjs`) and the image resolver both require a `package.json` in every visible folder under `apps/` (T257, T2114) |
 | unit-first (arm64 only) | the part of `unit` that needs nothing built, from the start of the run and beside the build (T1394): the types, the translations, the Python tests, the package resolver, and the tests of every package but those named in `needs_module` in `tests/ci/suite.sh` (`tests/ci/packages.py`, two minutes a package at most). `unit (arm64)` then runs the named ones alone; on x86_64 and on the short path `unit` runs all of it. A package whose tests come to need the native module is red here with "kit_node_host.node not found": add it to `needs_module` |
-| unit-rust | what needs cargo (the unit tests are two jobs side by side; T2140): `npm ci`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`desktop/system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`desktop/system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job (one job then) and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587). Then the two steps on the runner below |
+| unit-rust | what needs cargo (the unit tests are two jobs side by side; T2140): `npm ci`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web` (offline, below), `cargo test -p kit-video --features test-hooks` (the video player against generated clips, with the container's GStreamer; about 20 s of playing; the behaviour part `video` plays into a PulseAudio of its own), the autocorrect lists' hashes (`sha256sum -c`), `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`desktop/system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`desktop/system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job (one job then) and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587). Then the two steps on the runner below |
 | behaviour-1 to -10 | the behaviour checks in ten shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `tools/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh` (every step runs, and it fails at its end, so one red line hides no other: T2415); then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
@@ -141,8 +146,7 @@ the run until it is proven.
 
 ## Unjudged by speed
 
-A check that counts frames (`canvas.switch`; its assistive variant is a REPORT line already)
-cannot tell slow code from a slow machine. On 2026-12-19 the same code's React render of the
+A check that counts frames cannot tell slow code from a slow machine. On 2026-12-19 the same code's React render of the
 canvas's slowest entry (Panning) took 25 to 27 ms on the morning's runners and 31 to 53 ms on
 later ones, `others_cores` (the load guard) read 0.01 throughout, and one conformance job in four
 failed `canvas.switch` on code that had not changed in that respect (T252). So the conformance job
@@ -158,6 +162,16 @@ loaded by others (the older guards, `others_cores` and the wait for a core, foll
 at a normal ratio on an unloaded machine it is `FAIL`. The assistive variant and the first-visit
 lines are REPORT lines and carry the ratio beside their figures.
 
+- **`canvas.switch` allows for a slow machine instead** (T2600). Hosted runners came to run at 1.5
+  to 2 times their reference, over 1.3 in nearly every job, and the check was judged once in five
+  runs. So a result over a limit is judged again with each switch's frames divided by the gauge's
+  ratio: a slow machine slows the gauge and the switches alike, slow code only the switches. The
+  ratio is the smaller of two readings, one before the switches and one after them, and never under
+  1 (`slower`, `gauge_ratios`, `scaled_median_frames`, `scaled_worst_frames` and `scaled_late` in
+  the line). It is UNJUDGED only when other work on the machine could have made the result. What it
+  cannot see: a wait of a fixed time (not work) counts for less on a slower machine. A gauge timed
+  before every press was tried and left: it read what the entry shown before was still running (4
+  or 10 ms on one runner), not the runner, and 40 ms of added work in every render passed.
 - **One entry has a budget of its own.** Panning, a stress fixture whose size is the fixture's,
   not the framework's (about 1,700 elements, half of every switch to it React's render), took up
   to 6.9 frames on a judged runner with nothing wrong; it is held to 8 frames on both visits, its
@@ -165,7 +179,7 @@ lines are REPORT lines and carry the ratio beside their figures.
   `OWN_BUDGET_FRAMES` in `tests/conformance/switch_checks.py`).
 - **UNJUDGED is not a pass.** It is a result that would have failed, on a machine too slow or too
   loaded to say whether the code did; the figures are in the line, and nobody judged them.
-  The limit is never scaled by the ratio: a scaled limit would hide what a slow machine did.
+  No other check's limit is scaled by the ratio: a scaled limit would hide what a slow machine did.
 - **A change that touches the canvas's switching or an entry's first frames**, landing on a run
   where these checks were unjudged by speed, is judged on the remote machine before it lands
   (`kit/tests/tools/remote`: `tests/conformance/run.py --only switch` in a session, or the A/B of
@@ -230,6 +244,28 @@ lines are REPORT lines and carry the ratio beside their figures.
 - `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
   is not under this rule yet.
+
+## A motion judged on a slowed clock
+
+A check that judges a motion frame by frame needs enough frames of it: eight moving ones for
+`edge_verdict`. A hosted runner draws a frame in 50 ms where a column blurs, so a fade of 0.25 s
+had 4 to 7, and the checks of the column's coming and going on black (`onblack.*`) were never
+judged. They record such a motion with the window's animation clock at 0.3 of real time (inspect
+`motion_scale`, in the checks' build only; `docs/backend.md`), which stretches every motion and the
+wait before one by the same factor, and judge it against the spring stretched so (T2600; the
+column's going at 0.2, so that a fade cut to half still has its eight). What one motion does beside
+another is read within each frame, not from the frames' times: the content's 40 ms behind the edge
+is how long each has been on its spring by the same frame, and reads 40.0 on any runner. A new
+check of a motion that a runner cannot draw does the same; a longer wait or a wider slack is no
+way.
+
+## A check that is never judged
+
+An `UNJUDGED` line leaves its run green, so the job `judged` names, in its summary and as a
+warning, every check (by architecture) that was unjudged in each of the last five runs of `main`
+and passed or failed in none of them (`tests/ci/judged.py`). What each of those runs left unjudged
+is carried in the Actions cache (a few kilobytes; no call of the API's budget), written by `main`
+alone. It decides nothing. A name there is a task.
 
 ## A wait that runs out says so
 

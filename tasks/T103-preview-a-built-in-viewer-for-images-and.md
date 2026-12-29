@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-28T07:40Z
-blocked: Waiting for the installed grant in T844, the viewer and PDF delivery in T701 and the gesture review in T643. Verify two documents on the installed desktop.
+updated: 2026-12-29T19:10Z
+blocked: Waiting for installed read-only access in T844, packaged PDF support in T2646 and the gesture review in T643. Open two documents on the installed desktop and close each in turn.
 ---
 
 ## Goal
@@ -126,3 +126,5 @@ Lean: 1
 - 2026-12-28T02:43Z Use the T1417 packaging candidate with T2020 and T2022 for the installed check. Open two documents at distinct scales with the real T844 read grant, close either one and reopen after the last closes. T643 and T701 remain prerequisites.
 - 2026-12-28T07:40Z Preview reopens a document for each new page or resize. For the T2305 disk trial, keep access to the selected document between reads. Try two documents in one app, close one and read another page of the second.
   - Check that quitting releases both holds. Losing the drive must never silently reopen a different document with the same name. The installed grant still needs T844.
+- 2026-12-29T19:10Z T701 closed after the file access trial. The framework extension delivered image decoding in T1017. Packaged PDF support now has its own task, T2646. The installed Preview trial still needs two documents and a read-only grant.
+- 2026-12-29T19:10Z blocked: Waiting for installed read-only access in T844, packaged PDF support in T2646 and the gesture review in T643. Open two documents on the installed desktop and close each in turn.

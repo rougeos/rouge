@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T18:15Z
+updated: 2026-12-29T19:50Z
 blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
@@ -198,3 +198,5 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Pass the search highlight through isMarked as for battery history in T372. Keep the navigation arrow on Show All Files. Iteration 4 is unchanged.
 - 2026-12-29T18:15Z Image 28 keeps a Flatpak app’s temporary files on disk after it quits (T2546). The app’s temporary folder and /tmp refer to the same files. The storage calculation already counts the reported temporary bytes once.
   - When the real source is connected, check the total after quit and after the first sign-in following a restart. Image 28 also reports zero free space if a folder cannot create another file (T2494). The case that borrows space from other accounts is scheduled for image 29.
+- 2026-12-29T19:50Z OS T770 proposes a separate list of removed apps. Sent the draft to Kit for T1331. This gives Settings an app identity for retained data. The disk measurement still supplies the bytes.
+  - When stable and beta share one App Home, count it once. If the list is unavailable, keep the breakdown incomplete. The gauge preview is unchanged.

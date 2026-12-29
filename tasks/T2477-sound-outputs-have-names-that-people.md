@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T10:43Z
+updated: 2026-12-29T18:24Z
 parent: T498
 ---
 
@@ -21,8 +21,8 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
 
 ## Done when
 
-- [ ] Each output and input has a short name made from what is connected or where it is: the screen's own name, Headphones, Line Out, Digital Output, Microphone
-- [ ] Two of the same kind can be told apart, and the identifier that apps keep does not change
+- [x] Each output and input has a short name made from what is connected or where it is: the screen's own name, Headphones, Line Out, Digital Output, Microphone
+- [x] Two of the same kind can be told apart, and the identifier that apps keep does not change
 - [x] With nothing else plugged in, a connected screen with sound is chosen before a digital output of which nobody knows whether anything is connected
 - [ ] Settings, the sound menu and an app show the same name, on an image and on the test PC
 
@@ -59,3 +59,5 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
 - 2026-12-29T09:20Z The missing rows are written and read, for image 26: the names of inputs, two outputs of one kind, a screen's own name, headphones and a digital output, and that the identifiers which apps keep do not change. Each was seen red without our rules, in a virtual machine.
   - Left: these rows on image 26, and a look at the real outputs on the test computer, in the sound menu, Settings and an app.
 - 2026-12-29T10:43Z On the test PC with image 24: the connected screen is chosen and shows its own name; beside it stand Digital Output and, for sound coming in, Line In. The sound menu, Settings and an app are given the same name. Left: the rows on image 26.
+- 2026-12-29T18:24Z checked: Each output and input has a short name made from what is connected or where it is: the screen's own name, Headphones, Line Out, Digital Output, Microphone
+- 2026-12-29T18:24Z checked: Two of the same kind can be told apart, and the identifier that apps keep does not change

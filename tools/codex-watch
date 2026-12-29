@@ -26,7 +26,7 @@ NAME_RE = re.compile(r"^[A-Za-z0-9._ -]+$")
 TASK_ID_RE = re.compile(r"^T\d+$")
 AREA_RE = re.compile(r"^[a-z0-9-]+$")
 TASK_SPEC_RE = re.compile(r"^T\d+(?::\d+)?$")
-VALID_TASK_KINDS = frozenset({"new", "answered", "quiet", "unread", "thread", "done"})
+VALID_TASK_KINDS = frozenset({"new", "answered", "quiet", "unread", "thread", "done", "waited"})
 RESUME_WARN_RE = re.compile(r"(warn(?:ing)?|failed to resume|could not resume)", re.I)
 REPLACED_RE = re.compile(r"replaced|newer listener|another listener", re.I)
 
@@ -83,14 +83,16 @@ def parse_task_events(stdout):
         obj = json.loads(line)
         if not isinstance(obj, dict):
             continue
-        tid = obj.get("id")
         kind = obj.get("kind")
-        if (
-            isinstance(tid, str)
-            and TASK_ID_RE.fullmatch(tid)
-            and isinstance(kind, str)
-            and kind in VALID_TASK_KINDS
-        ):
+        if not isinstance(kind, str) or kind not in VALID_TASK_KINDS:
+            continue
+        # The first board scan groups waiting tasks. Later closures name one task per event.
+        ids = obj.get("ids") if kind == "waited" and obj.get("id") == "" else [obj.get("id")]
+        if not isinstance(ids, list):
+            continue
+        for tid in ids:
+            if not isinstance(tid, str) or not TASK_ID_RE.fullmatch(tid):
+                continue
             key = (tid, kind)
             if key not in seen:
                 seen.add(key)

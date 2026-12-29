@@ -1,11 +1,11 @@
 ---
 id: T2378
 title: Delivery: the web engine is updated by the service itself, shown on an image
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T12:28Z
+updated: 2026-12-29T19:50Z
 parent: T1662
 ---
 
@@ -19,5 +19,14 @@ This task shows it on an image: a new engine is published in the test's source, 
 
 ## Done when
 
-- [ ] On an image, the apps service fetches a newer web engine by itself while an app with a web view is open; the app keeps its files, and its next start has the new engine.
-- [ ] The same row is red once with the service's own update of the engine left out.
+- [x] On an image, the apps service fetches a newer web engine by itself while an app with a web view is open; the app keeps its files, and its next start has the new engine.
+- [x] The same row is red once with the service's own update of the engine left out.
+
+## Log
+
+- 2026-12-29T18:54Z started
+- 2026-12-29T19:03Z Row DL10 written (branch base/engine-row); on trial on a hosted runner, once as is and once with the service's updates turned off.
+- 2026-12-29T19:38Z Hosted trial on base run 52568480452's image: DL10 passes (the round put the engine off while somebody was there, then fetched it 61 s after nobody was, the app open). With the service's updates turned off DL10 is red.
+- 2026-12-29T19:38Z checked: On an image, the apps service fetches a newer web engine by itself while an app with a web view is open; the app keeps its files, and its next start has the new engine.
+- 2026-12-29T19:38Z checked: The same row is red once with the service's own update of the engine left out.
+- 2026-12-29T19:50Z Coordinator: the row DL10 is read and accepted for image 31 (base/engine-row 5ae770a77d). A newer web engine is fetched without anybody asking for it, once nobody is at the computer. An open app keeps its old files, and its next start has the new engine. Seen green on a virtual machine, and red with the updates off.

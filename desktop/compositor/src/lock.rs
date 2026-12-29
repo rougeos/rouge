@@ -1024,6 +1024,8 @@ impl Comp {
         }
         if was_shut != self.lock.is_shut() {
             self.unused_lock_moved();
+            // The screen reader is stopped while it is locked (reader_switch.rs).
+            self.reader_switch_settle();
         }
         if was_shut != self.lock.is_shut() || event == Event::Away {
             self.keep_awake_look();

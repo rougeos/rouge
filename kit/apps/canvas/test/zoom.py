@@ -201,6 +201,9 @@ def kept(c, name, pad, width, is_during):
         click(c, "zoom-out")
         if not is_during:
             until(c, lambda v: abs(v["page"][2] - 2 * width) <= CLOSE)
+        else:
+            # The read may come before the glide's first frame.
+            until(c, lambda v: v["page"][2] < 4 * width - CLOSE)
         x, y = c.screen(c.node("canvas-stage")["bounds"], 600, 400)
         pointer("move", x, y)
         starts_at = round(view(c)["page"][2] / width * 100)

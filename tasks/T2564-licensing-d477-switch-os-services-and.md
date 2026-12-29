@@ -5,7 +5,8 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T08:56Z
+updated: 2026-12-29T19:01Z
+blocked: Waits for image 29 on main (T2622), which has the change
 ---
 
 ## Goal
@@ -32,3 +33,4 @@ Once Kit lands the shared `settings-notices.toml` / `notices.py` / `spdx.py` upd
 - 2026-12-29T08:50Z Settled by the lead coordinator on 2026-12-29, and to be recorded in D477:
   - the services' interface files (.varlink), and only those, are MIT OR Apache-2.0, each with a line that says so; the programs behind them are GPL-3.0-only; what is loaded into the kernel keeps MIT OR GPL-2.0-only (D438).
 - 2026-12-29T08:56Z Owner (2026-12-29) explicitly confirmed os/**/*.varlink interface schema files stay MIT OR Apache-2.0 (with SPDX headers) while service implementations become GPL-3.0-only and kernel-loaded code like os/system-programs/rule.bpf.c stays MIT OR GPL-2.0-only (D438).
+- 2026-12-29T19:01Z blocked: Waits for image 29 on main (T2622), which has the change

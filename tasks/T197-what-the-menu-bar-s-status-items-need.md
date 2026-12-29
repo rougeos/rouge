@@ -1,11 +1,11 @@
 ---
 id: T197
 title: What the menu bar's status items need from the base system: network, Bluetooth, location, power mode, input methods, brightness
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-27T01:46Z
+updated: 2026-12-29T19:09Z
 ---
 
 ## Goal
@@ -47,9 +47,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] Each of the four findings confirmed or corrected on a running image, and spec 04 brought in line with what the image runs or the image with the spec
-- [ ] For each status panel, what the base system must provide, what exists upstream, and what would be an element of ours, with its size
-- [ ] The choices that are the owner's (which network stack, which of these services ship first) put to the owner
+- [x] Each of the four findings confirmed or corrected on a running image, and spec 04 brought in line with what the image runs or the image with the spec
+- [x] For each status panel, what the base system must provide, what exists upstream, and what would be an element of ours, with its size
+- [x] The choices that are the owner's (which network stack, which of these services ship first) put to the owner
 
 ## Log
 
@@ -97,3 +97,8 @@ Lean: 1
   - May its code be read? Yes: its license limits copying, not reading. Our repository is MIT, so nothing of it may be copied, translated or rebuilt under other names.
   - So one reader writes down which difficult networks exist and what works in them. Whoever writes ours does not read the code.
   - Next: the branch with NetworkManager comes up to main and gets its full run (T897). The service and its interface are designed (T898); the desktop and the apps have sent what they need.
+- 2026-12-29T19:09Z checked: Each of the four findings confirmed or corrected on a running image, and spec 04 brought in line with what the image runs or the image with the spec
+- 2026-12-29T19:09Z checked: For each status panel, what the base system must provide, what exists upstream, and what would be an element of ours, with its size
+- 2026-12-29T19:09Z checked: The choices that are the owner's (which network stack, which of these services ship first) put to the owner
+- 2026-12-29T19:09Z Closed: what the menu bar needs is in spec 04, and the owner's choices are recorded (D411, D462, D465, D467).
+- 2026-12-29T19:09Z done

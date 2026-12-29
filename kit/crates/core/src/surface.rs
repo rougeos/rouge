@@ -49,6 +49,72 @@ pub struct DmabufPlane {
     pub stride: u32,
 }
 
+/// How a YCbCr picture's numbers make colours. RGB pictures have nothing of the kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YuvColor {
+    pub matrix: Matrix,
+    /// Luma and chroma take all of their numbers (0 to 255 in 8 bits), not the television's part (16 to 235).
+    pub is_full_range: bool,
+    /// Kept for later (high dynamic range): a backend draws every picture as sRGB for now.
+    pub transfer: Transfer,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Matrix {
+    Bt601,
+    #[default]
+    Bt709,
+    Bt2020,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Transfer {
+    #[default]
+    Sdr,
+    Pq,
+    Hlg,
+}
+
+/// How a picture is turned to be seen as it was meant: mirrored left to right first, if it is, then turned
+/// clockwise by quarters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Turn {
+    /// 0 to 3.
+    pub quarters: u8,
+    pub is_mirrored: bool,
+}
+
+/// The shape of one pixel: as wide to as high.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PixelShape {
+    pub wide: u32,
+    pub high: u32,
+}
+
+impl Default for PixelShape {
+    fn default() -> Self {
+        PixelShape { wide: 1, high: 1 }
+    }
+}
+
+/// How a frame's pixels make the picture that is seen. The default: RGB, as they lie.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Form {
+    pub turn: Turn,
+    pub pixel: PixelShape,
+    pub color: YuvColor,
+}
+
+impl Form {
+    /// The size that a picture of `width` by `height` pixels is seen at: its pixels' shape first, then the turn.
+    pub fn seen(&self, width: u32, height: u32) -> (u32, u32) {
+        let PixelShape { wide, high } = self.pixel;
+        let width = (u64::from(width) * u64::from(wide.max(1)) + u64::from(high.max(1)) / 2) / u64::from(high.max(1));
+        let width = width.clamp(1, u64::from(u32::MAX)) as u32;
+        if self.turn.quarters % 2 == 1 { (height, width) } else { (width, height) }
+    }
+}
+
 /// Where a frame's pixels are. The handle is lent for the duration of
 /// [`SurfaceHold::present`] only: a producer's buffers come from a pool it reuses as soon as
 /// the call returns, so the backend copies or holds what it needs before returning (each
@@ -62,6 +128,9 @@ pub enum FrameHandle<'a> {
     Dmabuf { fourcc: u32, modifier: u64, planes: &'a [DmabufPlane] },
     /// Any platform: pixels in memory, `stride` bytes a row (a software-rendered producer).
     Bgra { data: &'a [u8], stride: u32 },
+    /// Any platform: 8-bit YCbCr 4:2:0 in memory, a plane of luma and one of chroma, Cb and Cr in turn. The
+    /// frame's width and height are even.
+    Nv12 { luma: &'a [u8], luma_stride: u32, chroma: &'a [u8], chroma_stride: u32 },
 }
 
 /// One frame for a surface.
@@ -72,6 +141,7 @@ pub struct Frame<'a> {
     pub width: u32,
     pub height: u32,
     pub alpha: Alpha,
+    pub form: Form,
 }
 
 /// Which picture of a surface a frame is for. A page's own popups (a `select`'s list, a date
@@ -301,6 +371,10 @@ pub trait SurfaceHold: Send + Sync {
     /// That the producer takes text now, or no more. While it does and the surface has the keyboard, it is sent
     /// what an input method makes.
     fn caret(&self, caret: Option<Caret>);
+    /// `tell` is called, on any thread, each time a dmabuf of this hold cannot be shown: the graphics card
+    /// does not take its format, or it was made on another card. A producer that can, goes on with pictures in
+    /// memory. It waits for nothing and calls nothing of the hold.
+    fn when_refused(&self, _tell: Box<dyn Fn() + Send + Sync>) {}
     /// Takes the last picture away, whoever's it was.
     fn clear(&self);
     /// Ends the hold: the last picture stays, and nothing else that this producer showed. Its client is still told
@@ -320,6 +394,13 @@ pub trait SurfaceClient: Send + Sync {
     /// does that no element uses: Tab moves on.
     fn takes_keys(&self) -> bool {
         true
+    }
+    /// Whether the producer's pictures are of a size of their own, a film's for one, and it takes nothing
+    /// back. Then each is shown whole, as large as the element has room for, in its proportions and in the
+    /// middle, and the element takes no pointer, keys or focus: they are for what is around it. Asked
+    /// once, as the producer is given the surface.
+    fn is_picture_only(&self) -> bool {
+        false
     }
 }
 

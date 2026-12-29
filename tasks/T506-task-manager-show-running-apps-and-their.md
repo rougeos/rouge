@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T07:25Z
-blocked: Waiting for T2544 and T1151 in an installed image for the T853 checks with child processes, helpers and two accounts. Also verify reopening, search and sorting.
+updated: 2026-12-29T20:11Z
+blocked: Waiting for an installed image with the selection repair, graceful Quit in T2648 and pending launches in T2649. Verify CPU order while aiming, another copy pending at first start, search, sorting and reopening.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -288,3 +288,34 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T05:25Z blocked: Waiting for T2544 and T1151 in an installed image for the T853 checks with child processes, helpers and two accounts. Also verify reopening, search and sorting.
 - 2026-12-29T07:24Z Image 23 cannot sign in two people at once. The account separation check in T853 stays open for a supporting image. Quit and Force Quit require T1151 and T2544.
 - 2026-12-29T07:25Z OS T1940 reports switching between two desktops in run 52461192748. Check that each person sees only their own apps with T853 on an installed image carrying that change, planned for image 25.
+- 2026-12-29T19:23Z T853 finished on image 28. The two accounts saw separate lists. A helper contributed to the total without an extra launch. The last of 340 short-lived units disappeared. Force Quit worked, but Quit failed (T2648).
+  - OS observed CPU sorting move rows during selection. A first-start permission prompt also appeared as a running app. Checking the trial and what the desktop can distinguish.
+- 2026-12-29T19:24Z unblocked: Reviewing the two new observations in the image 28 logs and checking the row order before acting.
+- 2026-12-29T19:25Z On image 28 in run 52588356026, the scripted pointer waited 300 ms before pressing. Three attempts at Calculator selected Demo, Demo and Tasks. The last warning visibly named Tasks. The script confirmed anyway and Tasks exited, while Calculator stayed open. This was a test VM.
+  - Run 52592534972 used name order and correctly ended Calculator and its helper. Asked OS to check the selected identity in the trial. Check how to keep CPU and memory changes from moving a target during selection.
+- 2026-12-29T19:25Z Kit T2649 tracks the first-start prompt. Task Manager uses apps.running for membership and apps.copies for actions. Neither reports a starting state on main. Asked Kit to include both in the contract. Do not infer the state from memory use.
+- 2026-12-29T19:27Z The five displayed 0.0% rows in the image trial changed order at 620 to 632 seconds and back at 701 to 712 seconds. The comparator uses unrounded CPU. Checking stable ties at displayed precision for CPU and memory and a short pause in automatic reordering while aiming. Readings and launch checks must stay live.
+- 2026-12-29T19:28Z Kit confirmed the T2649 contract. A pending question contributes no rows or actionable launches to apps.running or apps.copies. Only apps.runs will say starting. Verify the first launch and a second launch beside an existing copy, allowing and declining each.
+- 2026-12-29T19:29Z The new sort and pointer tests failed on main. The proposed change keeps the order briefly while the pointer moves. It keeps current readings, launch identity and exits live.
+  - Review caught a boundary case. A CPU value of 0.5005 displays 50.1% but multiplying by 1000 and rounding loses the last tenth. Check the formatter’s actual tie at this boundary, and a missing reading becoming known under the pointer.
+- 2026-12-29T19:31Z All 21 Task Manager tests, the scoped type check and six structure checks pass. They cover ties at the displayed precision, a reading disappearing, pointer leave, the 500 ms idle limit and a changed launch. The first bundle attempt stopped at the Mac memory guard.
+  - Added a Linux check to the existing isolated session. It points to the middle row, changes that app’s memory, checks the updated number and original click target, then checks the new order when motion ends.
+- 2026-12-29T19:32Z Pushed 4340112137 to kit/t506-order. Run 52597306583 started. Hosted Linux pointer checks 52597336466 and 52597348664 use the matching modules from 52589163544.
+- 2026-12-29T19:32Z blocked: Waiting for Kit checks 52597306583 and the two hosted pointer trials. Source review follows the trials. The first-start permission case needs T2649 and the graceful exit check needs T2648.
+- 2026-12-29T19:33Z Local production bundle passed with zero warnings. Kit confirmed Apps can land this change after both architecture checks pass. The next desktop will then pick it up with the separate Quit fix.
+- 2026-12-29T19:34Z The first hosted arm64 pointer trial still saw 20 MB after the test replaced the counter file. The reader keeps its descriptor open. A replay must change that file in place as the kernel would. No selection verdict from that attempt.
+- 2026-12-29T19:35Z blocked: The corrected test is on 381fad09ba. Waiting for Kit run 52597790558 and Linux trials 52597796120 and 52597812105. Installed Quit and pending launches still need T2648 and T2649.
+- 2026-12-29T19:36Z The original counter fixture failed identically on x86_64 and arm64. Its replacement at 381fad09ba canceled the first branch run after about 2 minutes 40 seconds on each architecture. Only the new run can count.
+- 2026-12-29T19:38Z Both pointer trials at 381fad09ba passed. Each ran 21 tests and 43 Linux checks with zero skipped. The row showed 60 MB while still at y=104. Clicking the same coordinates selected Sketch, issued no command, and the row moved to y=128 after the pointer stopped.
+  - These used the real table and pointer with a disposable account and controlled counters. The OS trial still needs to repeat live selection on an installed desktop.
+- 2026-12-29T19:39Z blocked: Both pointer trials passed. Waiting on the four Apps jobs in 52597790558 at 381fad09ba. On an installed desktop check live selection, reopening, search and sorting, then repeat Quit after T2648 and the first-start question after T2649.
+- 2026-12-29T19:43Z unblocked: Read the Apps workflow 52597790558 for 381fad09ba. The four jobs passed, including the clean installation screen checks on both architectures in 5m04s and 5m08s. The two unit jobs took 7m35s and 7m17s. Reviewed the changes and both pointer trials before merging.
+- 2026-12-29T19:44Z Landed at 12143bf955 on main. Verified the app files match the tested branch. Equal displayed readings now use the name and launch ordering. Moving the pointer holds positions for 500 ms after the last motion. Numeric readings, exits and checks of the selected launches stay live.
+  - Sorting resumes on idle, pointer leave, search or an explicit sort. A press using a coordinate already stale before the pointer arrived can still miss. OS will check the actual selected identity before acting.
+- 2026-12-29T19:44Z blocked: Waiting for an installed image with the selection repair, graceful Quit in T2648 and pending launches in T2649. Verify CPU order while aiming, another copy pending at first start, search, sorting and reopening.
+- 2026-12-29T19:44Z Kit included 12143bf955 in its desktop 76 branch alongside T2648. The Task Manager source there matches main. Kit will report when the combined desktop lands.
+- 2026-12-29T19:44Z The full main workflow for the merge is 52599325838, pending behind the desktop 75 run. The branch passed the shorter Apps workflow. The worktree tool retained the clean branch folder while T506 remains open.
+- 2026-12-29T20:11Z Checked Kit’s desktop 76 branch at 79b9fa2bd1. It includes T2649 alongside the Quit and sorting fixes. The Task Manager source matches 12143bf955. Kit filters waiting launches from both the totals and the choices for Quit.
+  - Asked OS for three installed checks. Keep an existing copy visible while another waits. Close a first-start question and check for no row or fault. On the next attempt accept after 60 seconds and measure the delay to the row against two seconds.
+  - Record when the person answers, when the app starts and when Task Manager shows it. Submitting with every switch off still starts the app. Closing a question after an update can also start it with the earlier permissions.
+- 2026-12-29T20:11Z OS confirmed all three cases in the same trial as Quit. Image 30 has desktop 75. Image 31 can take desktop 76 if it lands in time. No run is scheduled yet. Apps will review the timed screen trees and launch IDs and send the readings to Kit.

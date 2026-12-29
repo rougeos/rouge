@@ -19,7 +19,9 @@
         Answered at once, by one event of the new object: pressed or
         not_pressed. The answer is pressed when all of these hold, by the rules
         of an activation token (docs/activation.md): the person's last key or
-        button press went to a window client of that app, it is recent, it has
+        button press went to a window client of that app, it was no key that
+        types (Return, a shortcut and Space on a control that Tab went to are
+        presses, a letter is not), it is recent, it has
         not brought a window forward yet, the screen is not locked, the app has
         a window, and no earlier ask was answered pressed for this press. The
         app's clients are those in Flatpak's sandbox with that id.

@@ -24,7 +24,7 @@
 //! for a shell surface where none can be had): it is left stopped at once.
 //! The compositor, the windows and the other shell processes go on at every
 //! step. On the compositor's clean exit, shell processes get SIGTERM, then
-//! SIGKILL after `GRACE`.
+//! SIGKILL after `GRACE`. One that writes its core is not killed (`dumping`).
 //!
 //! While a shell process is away, the exclusive zones of its layer surfaces
 //! are held (state.rs, `held_zones`), so that windows do not move out and
@@ -55,6 +55,7 @@ use smithay::{desktop::Window, wayland::shell::wlr_layer::ExclusiveZone};
 
 use crate::{
     backend::Backend,
+    dumping,
     screens::ScreenId,
     state::{ClientState, Comp},
 };
@@ -67,6 +68,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// A process that ran this long was well: its next end counts as a first.
 const STEADY: Duration = Duration::from_secs(60);
 const GRACE: Duration = Duration::from_millis(1500);
+/// How often one that was set aside is looked at (`set_aside`).
+const LOOK: Duration = Duration::from_millis(200);
 /// The exit status that asks not to be started again (as ours for "the
 /// seat cannot be taken").
 const EXIT_DO_NOT_RESTART: i32 = 69;
@@ -449,7 +452,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
                     && let Some(mut c) = state.shell[i].child.take()
                 {
                     let end = c.wait();
-                    died(state, i, end);
+                    died(state, i, end.map(Some));
                 }
                 Ok(PostAction::Remove)
             })
@@ -602,9 +605,9 @@ fn wait_after(ends: u32) -> Duration {
     (FIRST_WAIT * (1 << ends.saturating_sub(1).min(16))).min(LONGEST_WAIT)
 }
 
-/// The child ended, or could not be started (`end` says why): start it
-/// again, unless it asked not to be.
-fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
+/// The child ended, or could not be started (`end` says why), or is not waited for (none,
+/// `set_aside`): start it again, unless it asked not to be.
+fn died(state: &mut Comp, i: usize, end: std::io::Result<Option<ExitStatus>>) {
     state.feed_detach(i);
     // The rest of its standard error first: its last line says why.
     for _ in 0..LAST_PARTS {
@@ -634,10 +637,11 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     let p = &mut state.shell[i];
     let ran = p.started.take().map(|t| t.elapsed());
     let how = match &end {
-        Ok(s) => s.to_string(),
+        Ok(Some(s)) => s.to_string(),
+        Ok(None) => "not waited for, as it writes its core".to_string(),
         Err(e) => format!("did not start: {e}"),
     };
-    if end.is_ok_and(|s| s.code() == Some(EXIT_DO_NOT_RESTART)) {
+    if end.is_ok_and(|s| s.is_some_and(|s| s.code() == Some(EXIT_DO_NOT_RESTART))) {
         p.stopped = true;
         tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.name, p.last_line);
         keys_given_back(state, i);
@@ -694,8 +698,13 @@ fn keys_given_back(state: &mut Comp, i: usize) {
 }
 
 /// End shell process `i`, which starts again as after any end. Killed: one
-/// that hangs may not act on a request to leave. Whether it was.
+/// that hangs may not act on a request to leave. Whether it was. One that writes its core is not
+/// killed (`set_aside`).
 pub fn end(state: &mut Comp, i: usize) -> bool {
+    if state.shell[i].child.as_ref().is_some_and(|c| dumping::is_dumping(c.id())) {
+        set_aside(state, i);
+        return true;
+    }
     match state.shell[i].child.as_mut().map(Child::kill) {
         Some(Ok(())) => true,
         Some(Err(e)) => {
@@ -703,6 +712,38 @@ pub fn end(state: &mut Comp, i: usize) -> bool {
             false
         }
         None => false,
+    }
+}
+
+/// Shell process `i` writes its core: it is left to finish that, and the next one starts beside it,
+/// which takes nothing from it, as each start has connections of its own. So its connection and what
+/// it feeds are ended here, as its end would have done.
+fn set_aside(state: &mut Comp, i: usize) {
+    let Some(mut child) = state.shell[i].child.take() else { return };
+    let (name, pid, bound) = (state.shell[i].name.clone(), child.id(), dumping::bound());
+    tracing::warn!("shell process `{name}` writes its core (pid {pid}): not killed for {} s", bound.as_secs());
+    // (After the child is taken: the space of its bar is then held, as for one that ended.)
+    if let Some(client) = state.shell[i].client.clone() {
+        state.cut_off(client);
+    }
+    dumping::end_fed(pid);
+    died(state, i, Ok(None));
+    let mut until = Some(Instant::now() + bound);
+    let look = state.handle.insert_source(Timer::from_duration(LOOK), move |_, _, _| {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return TimeoutAction::Drop;
+        }
+        if until.is_some_and(|at| Instant::now() >= at) {
+            until = None;
+            tracing::warn!("shell process `{name}` still writes its core (pid {pid}): killed");
+            if let Err(e) = child.kill() {
+                tracing::warn!("shell process `{name}` could not be ended: {e}");
+            }
+        }
+        TimeoutAction::ToDuration(LOOK)
+    });
+    if let Err(e) = look {
+        tracing::warn!("nothing waits for the shell process that writes its core (pid {pid}): {e}");
     }
 }
 
@@ -736,7 +777,15 @@ pub fn stop_all(state: &mut Comp) {
     }
     let until = Instant::now() + GRACE;
     while !children.is_empty() {
-        children.retain_mut(|c| !matches!(c.try_wait(), Ok(Some(_)) | Err(_)));
+        children.retain_mut(|c| {
+            let is_there = matches!(c.try_wait(), Ok(None));
+            // One that writes its core is left to it: we are leaving, and wait for nobody.
+            let is_left = is_there && dumping::is_dumping(c.id());
+            if is_left {
+                tracing::warn!("shell process {} writes its core: left to it", c.id());
+            }
+            is_there && !is_left
+        });
         if Instant::now() >= until {
             for c in children.iter_mut() {
                 tracing::warn!("shell process {} did not leave on SIGTERM: killed", c.id());

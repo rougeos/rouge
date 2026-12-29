@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T14:08Z
+updated: 2026-12-29T18:39Z
 parent: T2031
 ---
 
@@ -44,3 +44,7 @@ A delayed success must never tell someone to unplug a disk that has reopened. Se
   - Accepted by the coordinator for the 72nd build. Not measured: disk names over about 30 letters, and larger text.
 - 2026-12-29T11:34Z assigned: kit-coordinator
 - 2026-12-29T14:08Z On main with the 72nd desktop build (5d1470103d). Left: a failed write and an early removal on the test PC, once an image has the build.
+- 2026-12-29T18:38Z Tried on image 28 by the Apps coordinator, in a virtual machine on arm64 (T2031): a disk pulled during its eject gave one warning, twice, and nothing was asked of the next disk with the same name.
+  - Not tried: a write that fails, a volume pulled while still mounted and opened again later, and a real stick on the test PC.
+- 2026-12-29T18:39Z Correction: the trial on image 28 was run by the OS coordinator's side; the Apps coordinator read its pictures, times, journal and disk events.
+- 2026-12-29T18:39Z The failed write and the later reopening go into the next planned disk trial (Apps).
