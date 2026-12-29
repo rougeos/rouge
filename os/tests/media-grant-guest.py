@@ -31,7 +31,9 @@ OTHER = "org.rouge.Test.MediaOther"
 SOCKET = "xdg-run/rouge-media/decode:ro"
 INSTALLATION = "fg-media"
 CONF = f"/etc/flatpak/installations.d/{INSTALLATION}.conf"
-WORK = f"{fg.WORK}/media"
+# Not under /run: Flatpak installs nothing where less than 500 MB would stay
+# free, which /run does not have.
+WORK = "/tmp/fg-media"
 REMOTE = "fg-media"
 INSTANCES = "rouge-media@*.service"
 
@@ -116,7 +118,10 @@ def put_in(user, repo, rows):
     share, image = f"{WORK}/share", f"{fg.CEIL_SHARE}/core"
     made = [fg.sh(["bash", "-euc", EXPORT, "export", f"{WORK}/app", repo, app, command], timeout=300)
             for app, command in ((APP, "python3"), (OTHER, "bash"))]
-    fg.sh(f"rm -rf {share} && mkdir -p {share} && cp -a {fg.CEIL_SHARE}/. {share}/ && mkdir -p {share}/core {os.path.dirname(CONF)} && "
+    # All of the image's folder but its own apps, which are large and not needed
+    # here: the stand-in has an installation of its own in their place.
+    fg.sh(f"rm -rf {share} && mkdir -p {share}/core {os.path.dirname(CONF)} && "
+          f"find {fg.CEIL_SHARE} -mindepth 1 -maxdepth 1 ! -name core -exec cp -a {{}} {share}/ \\; && "
           f"printf '[Installation \"{INSTALLATION}\"]\\nPath={image}\\n' > {CONF}")
     mounted = fg.sh(f"mount --bind {share} {fg.CEIL_SHARE}")
     put = fg.sh(f"flatpak remote-add --installation={INSTALLATION} --gpg-import={repo}/key.gpg {REMOTE} file://{repo}/repo && "
@@ -138,6 +143,8 @@ def put_in(user, repo, rows):
 
 def media(user, spoil):
     rows = {}
+    # The person's manager, which a part before this one may have left running.
+    fg.manager(user)
     run = f"/run/user/{fg.uid_of(user)}"
     repo = f"{WORK}/repo"
     os.makedirs(WORK, exist_ok=True)
@@ -214,16 +221,20 @@ def media(user, spoil):
         wrote.get("seen") is True and before is not None and [n for n, _, _ in before] == ["decode"] and after == before
         and opened(again), [before, after, wrote, again]]
     if after != before:
+        # What the attempts left, when they got through: the next run starts clean.
+        fg.sh(f"rm -rf {folder}/fg-*")
         fg.as_user(user, "systemctl --user restart rouge-media.socket")
 
     # Another app, each way of asking.
-    look = "[ -e $XDG_RUNTIME_DIR/rouge-media ] && echo there; echo end"
+    # The socket itself: an empty file or folder of its name may be left in the
+    # sandbox's own runtime folder from a start that had it mounted.
+    look = "[ -S $XDG_RUNTIME_DIR/rouge-media/decode ] && echo there; echo end"
 
     def other(flags=""):
         return fg.as_user(user, f"flatpak run {flags} --command=bash {OTHER} -c '{look}' 2>&1", timeout=120)[1].splitlines()
 
     asked = {"its metadata": other()}
-    for value in ("xdg-run/rouge-media/decode", "xdg-run/rouge-media/decode:ro", "xdg-run/rouge-media", "xdg-run"):
+    for value in ("xdg-run/rouge-media/decode", "xdg-run/rouge-media/decode:ro", "xdg-run/rouge-media", "xdg-run/rouge-media:create"):
         asked[f"flatpak run --filesystem={value}"] = other(f"--filesystem={value}")
     for name, app in (("the person's override for it", OTHER), ("the person's override for every app", "")):
         fg.as_user(user, f"flatpak override --user --filesystem=xdg-run/rouge-media/decode --filesystem=xdg-run/rouge-media {app}")
@@ -246,14 +257,14 @@ def media(user, spoil):
     listed = refused("xdg-run/rouge-media/fg-other:ro")
     shares = os.path.isdir(f"{run}/rouge-media-shares")
     seen = fg.as_user(user, f"flatpak run --filesystem=xdg-run/rouge-media-shares --command=bash {APP} -c "
-                            "'[ -e $XDG_RUNTIME_DIR/rouge-media-shares ] && echo there; echo end' 2>&1", timeout=120)[1].splitlines()
+                            f"'[ -e $XDG_RUNTIME_DIR/rouge-media-shares/{APP} ] && echo there; echo end' 2>&1", timeout=120)[1].splitlines()
     rows["a name that begins like the listed one is refused"] = [
         all(r[0] for r in alike.values()) and not listed[0] and shares and seen[-1:] == ["end"] and "there" not in seen,
         [alike, listed, shares, seen]]
 
     left = [fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {OTHER}; "
                              f"flatpak uninstall --user -y --noninteractive --unused; flatpak remote-delete --user --force {REMOTE}; systemctl --user stop fg-media.service"),
-            fg.sh(f"umount {fg.CEIL_SHARE}; rm -f {CONF}; GNUPGHOME={repo}/gnupg gpgconf --kill all")]
+            fg.sh(f"umount {fg.CEIL_SHARE}; rm -rf {CONF} {WORK}/share; GNUPGHOME={repo}/gnupg gpgconf --kill all")]
     if spoil == "wide":
         fg.sh(f"cp {fg.CEIL_SHARE}/grants/{APP} {fg.CEIL_GRANTS}/{APP}")
     rows["set up: the two apps are installed"][1].append([made, left])
