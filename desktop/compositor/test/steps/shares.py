@@ -3,6 +3,7 @@ without end is ended at the limit, what it had goes, and every other app goes on
 by hand, as no library of a real app would send them."""
 import multiprocessing
 import os
+import socket
 import time
 
 SECONDS = (20, 24)  # pixman and gles on a hosted runner, as the check prints them
@@ -129,8 +130,9 @@ def farthest(hc, path):
     for edges in range(9):
         for x in (lowest, most):
             for offset in (lowest, most):
-                place, surface, xdg, popup = w.new(), w.surface(), w.new(), None
+                place = w.new()
                 w.ask(w.shell, 1, hc.wire_words(place))
+                surface, xdg = w.surface(), w.new()
                 w.ask(place, 1, hc.wire_words(most, most))
                 w.ask(place, 2, hc.wire_words(x, x, most, most))
                 w.ask(place, 3, hc.wire_words(edges))
@@ -141,8 +143,7 @@ def farthest(hc, path):
                 popup = w.new()
                 w.ask(xdg, 2, hc.wire_words(popup, window + 1, place))
                 w.ask(surface, 6)
-                w.answered()
-                yield w.ask(popup, 0)
+                yield w.answered()
     for turned in range(8):
         w.ask(window, 7, hc.wire_words(turned))
         for x in (lowest, 3 << 30, most):
@@ -153,8 +154,60 @@ def farthest(hc, path):
                 w.answered()
 
 
+def heavy(hc, path):
+    """16 MB of pictures, within every limit, and then nothing but questions."""
+    w = hc.HandWritten(path)
+    picture = w.buffer(1024, 1024)
+    window = w.window(picture)
+    for _ in range(3):
+        w.shows(w.part(window), picture)
+    w.ask(window, 6)
+    while True:
+        yield w.answered()
+        time.sleep(0.05)
+
+
+def too_much_together(hc, renderer, target, work, say):
+    """The desktop's own memory is past its mark, which here it always is: the app that has a large part of it is
+    ended, and neither one that has little nor a program of the desktop's, whatever that has."""
+    rt = os.path.join(work, f"{renderer}-together")
+    folder = os.path.join(rt, "shell.d")
+    os.makedirs(folder, 0o700)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(os.path.join(rt, "piece.sock"))
+    listener.listen(1)
+    with open(os.path.join(folder, "piece.shell"), "w") as f:
+        f.write(f"command = {os.path.abspath(target)}/examples/probe-client --connect {rt}/piece.sock\norder = 10\n")
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-together", {"ROUGE_COMPOSITOR_TEST_HEAVY_MB": "8"}, ("--shell-folders", folder))
+    lines = lambda word: [l for l in open(log.name, errors="replace").read().splitlines() if word in l]
+    small, piece = hc.Probe(target, cenv), None
+    try:
+        piece = hc.ShellProbe(listener)
+        piece("toplevel 1600 1200 996633")
+        small("toplevel 200 150 336699")
+        how, n, goes = ending(hc, os.path.join(rt, "wayland-together"), heavy)
+        say(how is not None and how.startswith("the desktop has ") and how.endswith("MB of it for this"), f"all together too much: who has a large part is ended, and told why: {how!r} after {n}")
+        goes()
+        # Four more looks.
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            small("sync")
+            time.sleep(0.05)
+        its, none = lines(": disconnected"), lines("no app has a large part of it")
+        say(len(its) == 1 and "process" in its[0], f"all together too much: one line in the log says who: {[l[-120:] for l in its]}")
+        say(small("sync") == "synced" and piece("sync") == "synced" and comp.poll() is None, "all together too much: an app that has little and the desktop's own program go on")
+        say(len(none) == 1, f"all together too much: with nobody left who has a large part, the log says so once: {len(none)}")
+    finally:
+        small.close()
+        if piece:
+            piece.close()
+        hc.stop(comp, log)
+        listener.close()
+
+
 def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(ok, f"{renderer}: shares: {what} (T109)")
+    too_much_together(hc, renderer, target, work, say)
     rt = os.path.join(work, f"{renderer}-shares")
     os.mkdir(rt, 0o700)
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-shares", {"ROUGE_COMPOSITOR_TEST_PICTURES_MB": str(PICTURES_MB)})
@@ -213,7 +266,7 @@ def step(hc, renderer, target, work):
         within("as many pictures as there may be", pictures(PICTURES_MB // 4), 400)
         past("pictures without end", pictures(1000), PICTURES_MB // 4 - 1, f"its pictures in shared memory come to more than {PICTURES_MB} MB", 400)
         within("the farthest places there are", farthest, 60)
-        say(other("sync") == "ok" and comp.poll() is None, "the other app is answered as before")
+        say(other("sync") == "synced" and comp.poll() is None, "the other app is answered as before")
     finally:
         other.close()
         hc.stop(comp, log)

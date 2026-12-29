@@ -15,6 +15,8 @@
 //! - **A region's rectangles** past a limit are not taken, and nobody is ended: a window of an odd
 //!   shape, as an X11 program may have, has one for each of its rows.
 //! - **Pictures** in shared memory are copied to the graphics card's memory, or to ours.
+//! - **All of them together** (`weigh`): where the desktop's own memory comes to more than half of the
+//!   computer's, the app that made it grow is ended.
 
 use std::{
     collections::HashMap,
@@ -57,6 +59,16 @@ const PICTURES: u64 = 2 << 30;
 const LOOK: u32 = 1_024;
 const ALL: Duration = Duration::from_secs(10);
 
+/// The desktop's own memory, past which the app that made it grow is ended: this, or half of what the
+/// computer has. Far above what a day's work comes to.
+const HEAVY: u64 = 8 << 30;
+/// How often that is looked at, and how long what was ended has to go.
+const WEIGH: Duration = Duration::from_secs(1);
+const GOES: Duration = Duration::from_secs(2);
+/// What an object comes to with us, and a region's rectangle.
+const AN_OBJECT: u64 = 1_024;
+const A_RECT: u64 = 16;
+
 /// What one app has, as far as it is counted as it comes.
 #[derive(Debug, Default)]
 pub struct Share {
@@ -66,6 +78,9 @@ pub struct Share {
     waits: AtomicU32,
     rects: AtomicU32,
     pictures: AtomicU64,
+    /// The objects it had when it was last looked at, and its weight when the desktop was last under `HEAVY`.
+    objects: AtomicU32,
+    before: AtomicU64,
     /// The most of each it was seen with.
     most: [AtomicU32; 3],
     most_waits: AtomicU32,
@@ -124,9 +139,16 @@ impl Share {
     fn seen(&self, has: Has) {
         self.asked.store(0, Relaxed);
         self.due.store(has.next(), Relaxed);
+        self.objects.store(has.objects, Relaxed);
         for (most, n) in self.most.iter().zip([has.objects, has.surfaces, has.windows]) {
             most.fetch_max(n, Relaxed);
         }
+    }
+
+    /// About what it comes to in the desktop's own memory.
+    fn weight(&self) -> u64 {
+        let [objects, rects] = [&self.objects, &self.rects].map(|n| u64::from(n.load(Relaxed)));
+        self.pictures.load(Relaxed) + objects * AN_OBJECT + rects * A_RECT
     }
 
     /// Whether one more rectangle is taken, for a region that has `of_region`.
@@ -137,6 +159,38 @@ impl Share {
         }
         is_room
     }
+}
+
+/// When the desktop's own memory was last looked at (`weigh`).
+pub struct Weighed {
+    next: Instant,
+    has_ended: bool,
+    is_told: bool,
+}
+
+impl Default for Weighed {
+    fn default() -> Self {
+        Weighed { next: Instant::now(), has_ended: false, is_told: false }
+    }
+}
+
+/// Of apps that weigh `.0`, and weighed `.1` before the desktop was past `most`: the one that grew most.
+/// None where no app has a large part of it: then it is no app's doing, and ending them would not help.
+fn pushed(most: u64, apps: &[(u64, u64)]) -> Option<usize> {
+    let large = apps.iter().enumerate().filter(|(_, (weight, _))| *weight >= most / 8);
+    large.max_by_key(|(_, (weight, before))| (weight.saturating_sub(*before), *weight)).map(|(i, _)| i)
+}
+
+/// This process's own memory, without what it shares with the apps.
+fn own_memory() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find_map(|l| l.strip_prefix("RssAnon:"))?;
+    line.split_whitespace().next()?.parse::<u64>().ok().map(|kb| kb << 10)
+}
+
+fn heavy_here() -> u64 {
+    static MOST: OnceLock<u64> = OnceLock::new();
+    *MOST.get_or_init(|| test_hooks::parsed::<u64>(Hook::HeavyMb).map_or_else(|| HEAVY.min(memory() / 2), |mb| mb << 20))
 }
 
 /// The regions that have a rectangle, how many, and whose they are.
@@ -201,6 +255,37 @@ impl Comp {
         }
     }
 
+    /// The last guard, also at the end of a turn: each app within its limits, they may still be too much
+    /// together. The desktop's own programs are no app here.
+    pub fn weigh(&mut self) {
+        let now = Instant::now();
+        if now < self.weighed.next {
+            return;
+        }
+        self.weighed.next = now + WEIGH;
+        if std::mem::take(&mut self.weighed.has_ended) {
+            // SAFETY: gives the system back what is free, and touches nothing else.
+            unsafe { libc::malloc_trim(0) };
+        }
+        let peers = self.peers.all();
+        let most = heavy_here();
+        let has = own_memory().unwrap_or(0);
+        if has <= most {
+            self.weighed.is_told = false;
+            peers.iter().for_each(|p| p.share.before.store(p.share.weight(), Relaxed));
+            return;
+        }
+        peers.iter().for_each(|p| self.look_at(p));
+        let weights: Vec<(u64, u64)> = peers.iter().map(|p| (p.share.weight(), p.share.before.load(Relaxed))).collect();
+        if let Some(i) = pushed(most, &weights) {
+            self.end_app(&peers[i], &format!("the desktop has {} MB, about {} MB of it for this", has >> 20, weights[i].0 >> 20));
+            self.weighed.has_ended = true;
+            self.weighed.next = now + GOES;
+        } else if !std::mem::replace(&mut self.weighed.is_told, true) {
+            tracing::warn!("the desktop has {} MB, and no app has a large part of it", has >> 20);
+        }
+    }
+
     fn look_at(&mut self, peer: &Arc<Peer>) {
         let mut has = Has::default();
         for id in self.connections_of(peer) {
@@ -212,10 +297,17 @@ impl Comp {
         }
     }
 
-    /// Ends every connection of an app that has gone past a limit.
+    /// Ends every connection of an app that has gone past a limit. (Asked again before the library has
+    /// cleared them away, as by a commit that brings many surfaces', it says nothing more.)
     fn end_app(&mut self, peer: &Arc<Peer>, why: &str) {
+        let handle = self.dh.backend_handle();
+        let is_first = |id: &ClientId| handle.get_client_data(id.clone()).is_ok_and(|d| d.downcast_ref::<ClientState>().is_some_and(|c| !c.is_over.swap(true, Relaxed)));
+        let ids: Vec<ClientId> = self.connections_of(peer).into_iter().filter(is_first).collect();
+        if ids.is_empty() {
+            return;
+        }
         tracing::warn!("{peer}: {why}: disconnected");
-        for id in self.connections_of(peer) {
+        for id in ids {
             crate::clients::end(self, &id, why);
         }
     }
@@ -313,6 +405,14 @@ mod tests {
         assert!(has(OBJECTS + 1, 0, 0).unwrap().contains("objects"));
         assert!(has(OBJECTS + 1, SURFACES + 1, 0).unwrap().contains("surfaces"));
         assert!(has(OBJECTS + 1, SURFACES + 1, WINDOWS + 1).unwrap().contains("windows"));
+    }
+
+    #[test]
+    fn the_app_that_made_the_desktop_grow_is_named() {
+        assert_eq!(pushed(800, &[]), None);
+        assert_eq!(pushed(800, &[(99, 0), (20, 0)]), None, "none has a large part");
+        assert_eq!(pushed(800, &[(300, 300), (200, 20), (90, 0)]), Some(1), "not the heaviest, which was there all day");
+        assert_eq!(pushed(800, &[(300, 300), (200, 200)]), Some(0), "none grew: the heaviest");
     }
 
     #[test]

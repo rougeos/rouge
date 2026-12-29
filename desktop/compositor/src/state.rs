@@ -233,6 +233,7 @@ pub struct Comp {
     /// The regions' rectangles, and when every app's share was last looked at (shares.rs).
     pub regions: crate::shares::Regions,
     pub shares_looked: std::time::Instant,
+    pub weighed: crate::shares::Weighed,
     /// The sandboxes whose apps may connect (sandbox.rs).
     pub contexts: crate::sandbox::Contexts,
     /// Who is told that nobody is using the machine (idle.rs).
@@ -639,6 +640,7 @@ impl Comp {
             peers: crate::clients::Peers::new(0),
             regions: Default::default(),
             shares_looked: std::time::Instant::now(),
+            weighed: Default::default(),
             contexts,
             idle,
             alive: Default::default(),
@@ -3344,6 +3346,8 @@ pub struct ClientState {
     /// The log says that it has as many windows' handles as it may
     /// (foreign.rs).
     pub foreign_told: AtomicBool,
+    /// It was ended for what its app has (shares.rs).
+    pub is_over: AtomicBool,
     /// The log says that many commits of its wait for unfinished pictures
     /// (ready.rs).
     pub holding_told: AtomicBool,

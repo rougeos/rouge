@@ -523,6 +523,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             }
             state.clients_left();
             state.look_at_all();
+            state.weigh();
             Ok(PostAction::Continue)
         })
         .map_err(|e| e.to_string())?;
