@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T18:56Z
-blocked: Waiting for an installed image with T2423 and desktop 74. Listen to folder counts on all six visits, Shift selection, Back, Rename and focus. Check Alt+Left with the system reader enabled.
+updated: 2026-12-29T18:57Z
+blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.
 parent: T118
 ---
 
@@ -102,3 +102,4 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-29T18:56Z Shift+Left in Large Icons now produced “Study added, 2 chosen” exactly once. Right and Left still spoke the item. Rename, Escape, Ctrl+[ and toolbar Back worked. Alt+Left still left Echo selected.
   - The hosted reader said three rows on every visit to the one-item and five-item folders. This reader lacks the T2423 fix. These are captured speech requests. Listening to the installed voice still needs an image with the reader and desktop 74.
 - 2026-12-29T18:56Z blocked: Waiting for an installed image with T2423 and desktop 74. Listen to folder counts on all six visits, Shift selection, Back, Rename and focus. Check Alt+Left with the system reader enabled.
+- 2026-12-29T18:57Z blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.
