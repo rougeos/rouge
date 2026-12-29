@@ -43,10 +43,10 @@ use crate::{
 };
 
 /// Everything an app has made and not destroyed, of every kind.
-const OBJECTS: u32 = 65_536;
-const SURFACES: u32 = 8_192;
+const OBJECTS: u32 = 16_384;
+const SURFACES: u32 = 2_048;
 /// Windows, and what opens from them.
-const WINDOWS: u32 = 2_048;
+const WINDOWS: u32 = 512;
 /// Commits that are not taken in yet.
 const WAITS: u32 = 4_096;
 /// A region's rectangles, and those of all of an app's regions.

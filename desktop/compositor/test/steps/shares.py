@@ -8,7 +8,7 @@ import time
 
 SECONDS = (20, 24)  # pixman and gles on a hosted runner, as the check prints them
 
-SURFACES, WINDOWS, OBJECTS, WAITS, RECTS = 8192, 2048, 65536, 4096, 4096
+SURFACES, WINDOWS, OBJECTS, WAITS, RECTS = 2048, 512, 16384, 4096, 4096
 PICTURES_MB = 64
 
 
@@ -50,6 +50,30 @@ def surfaces_over(connections, each):
             yield [w.surface() for w in all]
         for w in all:
             w.answered()
+    return does
+
+
+def parts(n):
+    """One small picture in one window, and in each of its parts."""
+    def does(hc, path):
+        w = hc.HandWritten(path)
+        picture = w.buffer(16, 16)
+        window = w.window(picture)
+        for _ in range(n):
+            yield w.shows(w.part(window), picture)
+        w.ask(window, 6)
+        w.answered()
+    return does
+
+
+def windows_seen(n):
+    def does(hc, path):
+        w = hc.HandWritten(path)
+        picture = w.buffer(200, 150)
+        for _ in range(n):
+            yield w.window(picture)
+            w.events.clear()
+        w.answered()
     return does
 
 
@@ -243,19 +267,29 @@ def step(hc, renderer, target, work):
             say(len(its) == 1 and why in its[0] and "process" in its[0], f"{what}: one line in the log says who and why: {[l[-120:] for l in its]}")
             say(len(mine) == 1 and shown() == mine and len(its_own()) == 1, f"{what}: the other app's window stands, and nothing of its own is left: {shown()}")
 
-        def within(what, does, grows=60):
+        def draws():
+            said = other("damages 1 20 40 60", 60)
+            return int(said.split()[-1]) if said.startswith("ok") else 60_000
+        alone = draws()
+
+        def within(what, does, grows=60, beside=False):
             before = memory("VmRSS:")
             how, n, goes = ending(hc, path, does)
             grew = memory() - before
             say(how is None and n > 0, f"{what}: it goes on: {how!r} after {n}")
             say(grew < grows, f"{what}: the compositor grew by {grew} MB, less than {grows}")
+            if beside:
+                ms = draws()
+                say(ms < 2 * alone + 200, f"{what}: another app draws beside it: 60 frames in {ms} ms, alone in {alone}")
             goes()
             hc.wait_for(lambda: len(its_own()) == 1)
 
         within("as many surfaces as there may be", surfaces(SURFACES))
+        within("a window with as many parts as there may be, all seen", parts(SURFACES - 2), 200, beside=True)
         past("surfaces without end", surfaces(1_000_000), SURFACES, f"it has more than {SURFACES} surfaces", 60)
         past("the same over 64 connections", surfaces_over(64, 1000), SURFACES // 64, f"it has more than {SURFACES} surfaces", 60)
         within("as many windows as there may be", windows(WINDOWS), 200)
+        within("the same, all seen", windows_seen(WINDOWS), 200, beside=True)
         past("windows without end", windows(20_000), WINDOWS, f"it has more than {WINDOWS} windows", 250)
         past("questions for the next picture without end", callbacks(1_000_000), OBJECTS - 100, f"it has more than {OBJECTS} objects", 120)
         within("as many commits that wait as there may be", commits_that_wait(WAITS))
