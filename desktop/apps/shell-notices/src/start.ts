@@ -1,4 +1,4 @@
-// The notices of the running desktop: their tables given to the desktop's database, the four sources
+// The notices of the running desktop: their tables given to the desktop's database, the five sources
 // of its own watched and the apps' fetched, once for the process, from the first part that asks. The
 // rules are rules.ts's and the files the database's (@rouge-kit/shell-db); here the rules are given
 // what they need.
@@ -10,12 +10,17 @@ import { log } from "@rouge-kit/react/platform";
 import { giveTables } from "@rouge-kit/shell-db";
 import { sayOfOffer, watchAppsOffered, watchDesktopArea, watchGameMode, watchLocked } from "@rouge-kit/shell-feed";
 import { apps, current, notices as said, power, storage, takeAppNotices, watch, type Source } from "@rouge-kit/system";
+import { disks, disksAt } from "@rouge-kit/system/disks";
 import { followApps } from "./appNotices.ts";
 import { createNotices, NOTICE_TABLES, type Notices } from "./rules.ts";
 
 //
 // The notices, one for the process.
 //
+
+/** A check's own disk service. */
+const { ROUGE_DISKS_FILE: file, ROUGE_DISKS_SOCKET: socket } = process.env;
+const diskService = file && socket ? disksAt({ file, socket, isMountRoot: async () => true }) : disks;
 
 let started: Promise<Notices> | undefined;
 
@@ -91,6 +96,7 @@ async function start(): Promise<Notices> {
   });
   follow(storage.report, notices.storage);
   follow(power.battery, notices.battery);
+  follow(diskService.state, notices.disks);
   // Read once. `watch` may call before it has returned, so the helper is let go from both places.
   let isSaid = false;
   let stop: (() => void) | undefined;

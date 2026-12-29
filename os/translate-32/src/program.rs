@@ -18,6 +18,7 @@ use crate::layouts::processes::Limit64;
 use crate::numbers as n;
 use crate::own;
 use crate::process;
+use crate::requests::files;
 use crate::signals::{self, PROGRAM_ACTIONS};
 use crate::vdso;
 
@@ -73,6 +74,7 @@ pub fn run(start: Start) -> ! {
 
     // The stack first, so that it lies on top, as programs expect it.
     let file = open_program(&start, path);
+    files::remember_own_file(file);
     let (head, plan) = read_plan(file, path);
     let stack = make_stack(plan.stack, chance[1]);
     make_kernels_page();
@@ -106,8 +108,8 @@ pub fn run(start: Start) -> ! {
     r.cs.set(processor::CODE_SEGMENT as u32);
     r.eflags.set(0x202);
     thread.go_back_whole.set(1);
-    signals::begin();
     arm(thread);
+    signals::begin(thread);
     go(thread)
 }
 

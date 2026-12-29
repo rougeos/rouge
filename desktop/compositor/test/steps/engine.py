@@ -342,6 +342,7 @@ def step(hc, renderer, target, work):
 
         # Never ready.
         does(start="never")
+        told = len(started())
         t = time.monotonic()
         method(on=True, method="korean")
         starts = method()["starts"]
@@ -352,7 +353,9 @@ def step(hc, renderer, target, work):
         longest = max(b - a for a, b in zip(within, within[1:]))
         say(len(within) > 20 and longest < 0.5, f"and holds the loop up at no time: {len(within) - 2} signs of life meanwhile, {longest * 1000:.0f} ms apart at the most (T2425)")
 
-        # Ends in a row, and its end with the method.
+        # Ends in a row, and its end with the method. (The one that was started after it says its number first: it has a
+        # second to leave, and on a busy machine it said it behind the next one, whose number was looked for.)
+        assert hc.wait_for(lambda: len(started()) == told + 2, 5, 0.005), started()
         starts, r = begins(), []
         for _ in range(3):
             r += types(A)

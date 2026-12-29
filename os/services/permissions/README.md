@@ -31,6 +31,7 @@ The TEST image asks: its ceiling has the `ask` lines that make Flatpak call, and
 
 - **What is asked:** each word that the app declares and that has no answer yet. An answer counts only for the install that it names: the first start of an install asks for everything.
 - **A risk is asked about too, once.** An app that declares nothing, and that nobody confirmed or whose source is not known, has a question without a switch at its first start. An app that comes with the image is ours, from no source, and has none.
+- **Who made the package** (`is_packaged_by_source`, as `rouge-apps`' `About` says it) changes only what the question says, never a switch.
 - **Where a switch starts:** on when the app is ours or its source confirmed who publishes it, else off. The microphone's starts off always. `reauthentication`'s (may the app ask whether it is you, D475) starts on for every app.
 - **A word that the dialog leaves out is a no.** The journal then says which word, since it may be one that the dialog does not know.
 - **Two starts of one app** share a question, when they ask for the same and are of the same build. When one is answered, every other question about that app is looked at again: there may be nothing left to ask.

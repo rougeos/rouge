@@ -70,7 +70,7 @@ every product image.
 | `src/layouts/` | The kernel's structures, each in the forms that are needed |
 | `src/program.rs`, `src/elf.rs` | Loads a program and lays out its stack |
 | `src/address_space.rs` | Which pages of the lowest 4 GB are used, and where new ones go |
-| `src/signals.rs` | Handlers, their frames, and the loads of %gs and %fs that the processor refuses |
+| `src/signals/` | Handlers (`mod.rs`), a signal that arrives (`arrival.rs`), the frames of handlers (`frames.rs`), what is told of a signal (`told.rs`), and the loads of %gs and %fs that the processor refuses (`segment_load.rs`) |
 | `src/segments.rs` | The three segments a thread may ask for, and which of them the two registers hold |
 | `src/process.rs` | What is known of the process: its name, its file, its handlers |
 | `src/journal.rs` | The lines for what is refused |
@@ -103,6 +103,9 @@ four are the ones worth knowing.
   kernel's asynchronous reading. Programs have ways without the last two.
 - **Another program's file:** `/proc/NUMBER/exe` of another 32-bit process names the translator. A
   program's own link names its own file, by every way there.
+- **A program's own file that was renamed, removed or replaced** while it runs is not found through
+  that link any more, where the kernel would still find it. No other file is given for it.
+- **Places in folders:** ext4's long ones are shortened for the last 1,024 folders that were read.
 - **16-bit programs** (Windows 3, under Wine) are not supported and were not tried.
 - **Locks shared between programs:** when a program holds one and is ended with force, or becomes
   another program, the kernel does not let go of it for the others. An orderly end does.
@@ -111,8 +114,23 @@ four are the ones worth knowing.
   terminals are translated. Nvidia's own requests are passed on where their form is the same in both
   sizes, and were not tried.
 - **%gs and %fs**: a program that reads one sees another number than it would natively. Given back to
-  the kernel or to the register it means the same segment. Loading it costs a trap, and a segment's
-  length is told but not held.
+  the register it means the same segment: the processor takes the base away as it loads it, and the next
+  use of it faults and gets the base back. An offset from such a register that also points at memory
+  without the base (more than 64 KB up, or more than 16 MB down) does not fault, and reaches the wrong
+  memory. A segment's length is told but not held.
+- **A sent SIGSEGV, SIGBUS or SIGSYS** that the program holds back is kept by the translator, for the
+  thread that the kernel gave it to: `sigpending` and waiting for it see it, and so does a wait with
+  a set of its own (`sigsuspend`, `ppoll`), `signalfd` does not.
+- **Becoming another program** with one of those three ignored ignores it for the whole process
+  while the request lasts: another thread that makes a request at that moment with SIGSYS ignored,
+  or faults with SIGSEGV ignored, ends the program.
+- **A wait with a set of its own** that another signal of those three ends although the program
+  does not see it: `epoll_pwait` with a time limit answers `EINTR` then; the others go on waiting.
+- **Stopping after each instruction** (the trap flag) stops in the program's code, and not in the
+  page that stands in for the kernel's.
+- **A sent SIGSYS** that is already waiting when the kernel hands a request back takes that signal's
+  place, and the request is lost. Where the kernel's 32-bit side is off, `int $0x80` is handed back
+  as a bad instruction, not as SIGSYS, and only the rarer ways to make a request are left.
 - **Files larger than 2 GB** open always, also for a program that did not say it can hold them.
 - **Another error** may be told first when several things are wrong at once.
 - **A program started from an open file** that is marked to close then finds that file open.

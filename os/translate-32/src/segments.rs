@@ -1,7 +1,11 @@
-//! The three segments a 32-bit thread may ask for, and which of them %gs and %fs hold.
+//! The three segments a 32-bit thread may ask for, and what %gs and %fs hold.
 //!
-//! None of them stands in the processor's own table. There both registers hold the flat segment for data,
-//! with the base beside it. So that one's number is what a program reads in them, and what it may hand back.
+//! None of the three stands in the processor's own table. A register that shall point to one holds the
+//! flat segment for data with the base beside it. That segment's number can be written four ways, which
+//! differ only in two bits that mean nothing for such a segment: three of them stand for the three, and
+//! the fourth is the flat segment itself. So a program that reads a register, loads something else and
+//! puts the number back names the same segment again. The processor takes the base away as it does
+//! that, and the next use of the register faults and gets it back (signals/segment_load.rs).
 #![forbid(unsafe_code)]
 use crate::border::processor::DATA_SEGMENT;
 use crate::errno::{Errno, EINVAL, ESRCH};
@@ -17,6 +21,10 @@ pub const ANY: u32 = u32::MAX;
 const IS_32_BIT: u32 = 1;
 const HOLDS_CODE: u32 = 0b100;
 const NOT_THERE: u32 = 0x20;
+/// The flat segment's number with its two last bits 0: the mark of the first of the three.
+const MARK: u16 = DATA_SEGMENT & !3;
+/// In a number: it means the program's own table, not the processor's.
+const OWN_TABLE: u32 = 0b100;
 /// Neither to write nor there: how the kernel tells of none.
 const NOTHING: u32 = 0x28;
 /// The last one is for us alone.
@@ -31,24 +39,22 @@ pub enum Register {
 #[derive(Clone, Copy)]
 pub struct Segments {
     given: [Segment32; COUNT],
-    gs: Option<usize>,
-    fs: Option<usize>,
+    /// What the registers hold, as the processor reads them.
+    gs: u16,
+    fs: u16,
 }
 
 impl Segments {
-    pub const NONE: Segments = Segments {
-        given: [Segment32 { entry: 0, base: 0, limit: 0, flags: NOTHING }; COUNT],
-        gs: None,
-        fs: None,
-    };
+    pub const NONE: Segments =
+        Segments { given: [Segment32 { entry: 0, base: 0, limit: 0, flags: NOTHING }; COUNT], gs: 0, fs: 0 };
 
     /// Which one an entry means. Is it the flat segment's, the program has read it in a register; `likely`
     /// is the one that programs read before this request.
     fn index(&self, entry: u32, likely: Register) -> Option<usize> {
         if entry == DATA_SEGMENT as u32 >> 3 {
             return match likely {
-                Register::Gs => self.gs.or(self.fs),
-                Register::Fs => self.fs.or(self.gs),
+                Register::Gs => self.held(Register::Gs).or(self.held(Register::Fs)),
+                Register::Fs => self.held(Register::Fs).or(self.held(Register::Gs)),
             };
         }
         let index = entry.wrapping_sub(FIRST) as usize;
@@ -83,39 +89,53 @@ impl Segments {
     /// Loads a register with one of the three. False: the value means none of them, and nothing changes.
     pub fn load(&mut self, register: Register, value: u32) -> bool {
         let index = (value >> 3).wrapping_sub(FIRST) as usize;
-        if index >= COUNT {
+        if index >= COUNT || value & OWN_TABLE != 0 || is_empty(&self.given[index]) {
             return false;
         }
-        match register {
-            Register::Gs => self.gs = Some(index),
-            Register::Fs => self.fs = Some(index),
-        }
+        self.set(register, MARK + index as u16);
         true
     }
 
-    pub fn clear_if(&mut self, register: Register, is_cleared: bool) {
+    /// What the processor's register holds, or shall hold.
+    pub fn set(&mut self, register: Register, number: u16) {
         match register {
-            _ if !is_cleared => (),
-            Register::Gs => self.gs = None,
-            Register::Fs => self.fs = None,
+            Register::Gs => self.gs = number,
+            Register::Fs => self.fs = number,
         }
     }
 
-    fn held(&self, register: Register) -> Option<usize> {
+    pub fn number(&self, register: Register) -> u16 {
         match register {
             Register::Gs => self.gs,
             Register::Fs => self.fs,
         }
     }
 
-    /// Where a register points; none when nothing was loaded.
+    /// Which of the three a register holds.
+    fn held(&self, register: Register) -> Option<usize> {
+        let index = self.number(register).checked_sub(MARK)? as usize;
+        (index < COUNT).then_some(index)
+    }
+
+    /// The mark of one of the three that has been taken back since: the register holds nothing then.
+    pub fn is_gone(&self, register: Register) -> bool {
+        self.held(register).is_some_and(|index| is_empty(&self.given[index]))
+    }
+
+    /// Where a register points; none when it holds none of the three.
     pub fn base(&self, register: Register) -> Option<u32> {
         self.held(register).map(|index| self.given[index].base)
     }
 
     /// What the register would hold if the kernel ran the program.
     pub fn value(&self, register: Register) -> u32 {
-        self.held(register).map_or(0, |index| (FIRST + index as u32) << 3 | 3)
+        self.held(register).map_or(self.number(register) as u32, |index| (FIRST + index as u32) << 3 | 3)
+    }
+
+    /// Whether this is a mark of one of the three that is there.
+    pub fn is_mark(&self, number: u16) -> bool {
+        let index = number.wrapping_sub(MARK) as usize;
+        index < COUNT && !is_empty(&self.given[index])
     }
 }
 
@@ -162,8 +182,24 @@ mod tests {
             assert!(!segments.load(Register::Fs, value));
         }
         assert_eq!((segments.value(Register::Fs), segments.value(Register::Gs)), (0x63, 0x6b));
-        segments.clear_if(Register::Fs, true);
-        assert_eq!((segments.value(Register::Fs), segments.base(Register::Fs)), (0, None));
+        segments.set(Register::Fs, DATA_SEGMENT);
+        assert_eq!((segments.value(Register::Fs), segments.base(Register::Fs)), (0x2b, None));
+    }
+
+    #[test]
+    fn a_number_that_was_read_names_the_same_segment() {
+        let mut segments = Segments::NONE;
+        for entry in 12..15 {
+            segments.give(&at(entry, entry << 12), Register::Gs).unwrap();
+        }
+        for entry in 12..15 {
+            assert!(segments.load(Register::Gs, entry << 3 | 3));
+            let read = segments.number(Register::Gs);
+            assert!(segments.is_mark(read) && read >> 3 == DATA_SEGMENT >> 3 && read != DATA_SEGMENT);
+            segments.set(Register::Fs, read);
+            assert_eq!(segments.base(Register::Fs), Some(entry << 12));
+        }
+        assert!(!segments.load(Register::Fs, 12 << 3 | 0b111), "the program's own table");
     }
 
     #[test]

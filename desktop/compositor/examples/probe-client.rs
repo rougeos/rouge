@@ -4374,6 +4374,8 @@ fn main() {
             // `output-told N`: the N-th output offered is bound, to hear of it too.
             ["output-told", which @ ..] => {
                 if let Some(n) = which.first() {
+                    // (A screen just added may not have been announced to this client yet.)
+                    cx.roundtrip();
                     let names: Vec<u32> = cx.globals.contents().with_list(|all| all.iter().filter(|g| g.interface == "wl_output").map(|g| g.name).collect());
                     cx.state.kept_output = Some(cx.globals.registry().bind(names[n.parse::<usize>().unwrap()], 1, &cx.qh, ()));
                     cx.roundtrip();

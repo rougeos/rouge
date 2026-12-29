@@ -613,6 +613,78 @@ function readAndLeave<T>(mod: any, path: string, read: (raw: any) => T, options?
   }
 }
 
+/** Where the database of `path` is kept as it was before the last change of its shape. */
+export function keptPath(path: string): string {
+  return `${path}.before-change`;
+}
+
+/** Keeps the database at `path` at `keptPath`, if its `user_version` is below `shapeVersion` and it has
+ *  a table: the copy of the change before is replaced by one that is whole and on the disk, or not at
+ *  all. A damaged database is not kept. False where there is no room. Called before this process opens
+ *  the database: as the copy is closed, the system takes this process's lock on the file away. */
+export async function keepBeforeChange(path: string, shapeVersion: number, options?: OpenOptions): Promise<boolean> {
+  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  const fs = process.getBuiltinModule("node:fs");
+  const { basename, dirname, join } = process.getBuiltinModule("node:path");
+  const kept = keptPath(path);
+  // What a kill left of an earlier try, and the room it takes.
+  for (const name of fs.readdirSync(dirname(path))) {
+    if (name.startsWith(`${basename(kept)}.part-`)) fs.rmSync(join(dirname(path), name), { force: true });
+  }
+  // A name of its own: another start of the app may be at the same.
+  const part = `${kept}.part-${process.getBuiltinModule("node:crypto").randomUUID()}`;
+  const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
+  try {
+    // The close would otherwise delete the log, which by then may be another process's.
+    if (!isBun) loadOwn(raw, "sqlite3_kit_leave_log");
+    const wait = options?.openWaitMs ?? LAST_START_MS;
+    raw.exec(`PRAGMA busy_timeout = ${wait}`);
+    // The copy is of the one file, so all of the log is written into it first, and the writer's lock
+    // holds it that way. A commit that comes between the two sends it round again.
+    const until = performance.now() + wait;
+    for (;;) {
+      raw.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+      raw.exec("BEGIN IMMEDIATE");
+      if ((fs.statSync(`${path}-wal`, { throwIfNoEntry: false })?.size ?? 0) === 0) break;
+      raw.exec("ROLLBACK");
+      if (performance.now() >= until) {
+        throw Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 });
+      }
+    }
+    // Asked under the lock: another start of the app may have changed the database by now.
+    if (userVersion(raw) >= shapeVersion || !raw.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()) return true;
+    if (!isSound(raw)) {
+      console.error(`[database] ${path} is damaged and is not kept; an earlier copy stays`);
+      return true;
+    }
+    // Shares the blocks where the file system can, and copies them where it cannot.
+    fs.copyFileSync(path, part, fs.constants.COPYFILE_FICLONE);
+    flush(part);
+    fs.renameSync(part, kept);
+    flush(dirname(path));
+    return true;
+  } catch (error: any) {
+    // SQLITE_FULL, and the system's own words for it.
+    if (!["ENOSPC", "EDQUOT", "EFBIG"].includes(error.code) && error.errcode % 256 !== 13) throw error;
+    console.error(`[database] no room to keep ${path} before its shape changes:`, error);
+    return false;
+  } finally {
+    fs.rmSync(part, { force: true });
+    raw.close();
+  }
+}
+
+/** Waits until the file or folder at `path` is on the disk. */
+function flush(path: string) {
+  const fs = process.getBuiltinModule("node:fs");
+  const file = fs.openSync(path, "r");
+  try {
+    fs.fsyncSync(file);
+  } finally {
+    fs.closeSync(file);
+  }
+}
+
 /** It stands in the file's header, and is read where the list of tables cannot be. */
 function userVersion(raw: any): number {
   return Number(raw.prepare("PRAGMA user_version").get().user_version);

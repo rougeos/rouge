@@ -11,6 +11,7 @@ all the others, in a process of their own (the argument keep-screen: those
 checks only), and are printed after them.
 """
 import io
+import errno
 import os
 import sys
 
@@ -25,6 +26,23 @@ RUN_AS = __name__
 __file__, __name__ = os.path.realpath(PROGRAM), "rouge_update"
 with open(__file__, "rb") as _f:
     exec(compile(_f.read(), __file__, "exec"), globals())
+
+
+class Started(subprocess.Popen):
+    """A test writes a small program and starts it at once. A process that another thread started in that
+    moment holds the file open until it runs its own program, and the kernel says "Text file busy"."""
+
+    def __init__(self, *args, **kw):
+        for left in range(100, -1, -1):
+            try:
+                return super().__init__(*args, **kw)
+            except OSError as e:
+                if e.errno != errno.ETXTBSY or not left:
+                    raise
+                time.sleep(0.02)
+
+
+subprocess.Popen = Started
 
 
 def self_test(only_keep_screen=False):

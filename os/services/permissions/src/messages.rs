@@ -277,6 +277,8 @@ pub struct Question {
     pub maker: Maker,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publisher: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_packaged_by_source: Option<bool>,
     pub risks: Vec<&'static str>,
     pub running: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -355,6 +357,7 @@ pub mod tests {
             source: "Flathub".into(),
             maker: Maker::NotConfirmed,
             publisher: None,
+            is_packaged_by_source: None,
             risks: vec!["maker-not-confirmed"],
             running: false,
             token: None,
@@ -378,7 +381,7 @@ pub mod tests {
             "type Kind (first, update, alone)",
             "type Permission ( word: string, on: bool, reason: ?string )",
             "type Question ( number: string, kind: Kind, id: string, name: string, name_from: (source, app), source: string, \
-             maker: (ours, confirmed, not_confirmed), publisher: ?string, risks: []string, running: bool, token: ?string, permissions: []Permission )",
+             maker: (ours, confirmed, not_confirmed), publisher: ?string, is_packaged_by_source: ?bool, risks: []string, running: bool, token: ?string, permissions: []Permission )",
             "type Said ( word: string, yes: bool )",
             "method Watch() -> (question: ?Question)",
             "method Shown(number: string) -> ()",

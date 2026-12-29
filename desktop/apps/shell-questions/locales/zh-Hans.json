@@ -141,7 +141,7 @@
     "4M97H7Gj": {
       "source": "Go to it with Tab, then press Space.",
       "where": [
-        "src/diskQuestion.tsx:59",
+        "src/diskQuestion.tsx:60",
         "src/memoryQuestion.tsx:34",
         "src/questions.tsx:54"
       ],
@@ -483,16 +483,24 @@
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
-        "src/questionCard.tsx:180",
+        "src/questionCard.tsx:182",
         "src/questionNotice.tsx:98"
       ],
       "state": "draft",
       "translation": "未能存储。请重试。"
     },
+    "rXGUnqLF": {
+      "source": "Packaged by {$source}.",
+      "where": [
+        "src/questionCard.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "由 {$source} 打包。"
+    },
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:188"
+        "src/questionCard.tsx:190"
       ],
       "state": "draft",
       "translation": "来自 {$source}。"
@@ -500,23 +508,15 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:189"
+        "src/questionCard.tsx:191"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）。"
     },
-    "STlVuKOj": {
-      "source": "Publisher confirmed.",
-      "where": [
-        "src/questionCard.tsx:190"
-      ],
-      "state": "draft",
-      "translation": "发布者已确认。"
-    },
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:191"
+        "src/questionCard.tsx:192"
       ],
       "state": "draft",
       "translation": "未请求任何权限。"
@@ -524,7 +524,7 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:192"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "其 ID 为 {$appId}。"
@@ -532,7 +532,7 @@
     "vkQaoOdi": {
       "source": "This app can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:194"
       ],
       "state": "draft",
       "translation": "下次打开此应用时，它可以使用你的文件。"
@@ -540,7 +540,7 @@
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:194",
+        "src/questionCard.tsx:195",
         "src/questionNotice.tsx:105"
       ],
       "state": "draft",
@@ -549,7 +549,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:196"
+        "src/questionCard.tsx:197"
       ],
       "state": "draft",
       "translation": "此应用请求更多权限"
@@ -557,15 +557,23 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:196"
+        "src/questionCard.tsx:197"
       ],
       "state": "draft",
       "translation": "打开新应用"
     },
+    "HjrY_s-5": {
+      "source": "Packaged by {$source}",
+      "where": [
+        "src/questionCard.tsx:210"
+      ],
+      "state": "draft",
+      "translation": "由 {$source} 打包"
+    },
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:209"
+        "src/questionCard.tsx:210"
       ],
       "state": "draft",
       "translation": "来自 {$source}"
@@ -573,18 +581,10 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:210"
-      ],
-      "state": "draft",
-      "translation": "发布者：{$publisher}（已确认）"
-    },
-    "VFaTveGF": {
-      "source": "Publisher confirmed",
-      "where": [
         "src/questionCard.tsx:211"
       ],
       "state": "draft",
-      "translation": "发布者已确认"
+      "translation": "发布者：{$publisher}（已确认）"
     },
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",

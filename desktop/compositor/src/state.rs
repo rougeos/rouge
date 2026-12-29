@@ -106,6 +106,8 @@ pub struct WinData {
     pub used: i64,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
+    /// It took a kept place and stepped aside from it (uncovered.rs).
+    pub is_aside: bool,
     /// The output it was on when that screen went, by name, and its place from that screen's
     /// corner: what brings it back with its monitor is to find here (step 5).
     pub was_on: Option<(String, Point<i32, Logical>)>,
@@ -1420,7 +1422,8 @@ impl Comp {
                 let fit = fit.unwrap_or(size);
                 let mx = if fit.w.saturating_add(2 * FIT_MARGIN) <= out.size.w { FIT_MARGIN } else { 0 };
                 let my = if fit.h.saturating_add(bar).saturating_add(2 * FIT_MARGIN) <= out.size.h { FIT_MARGIN } else { 0 };
-                return (out.loc.x.saturating_add(mx), out.loc.y.saturating_add(my).saturating_add(bar)).into();
+                let at = (out.loc.x.saturating_add(mx), out.loc.y.saturating_add(my).saturating_add(bar)).into();
+                return self.uncovering(window, at, fit);
             }
         };
         // It fits (`first_fit` said so): every sum below stays within the
@@ -1429,7 +1432,7 @@ impl Comp {
         let y = out.loc.y + bar + (out.size.h - size.h - bar) / 2 + 32 * n;
         let x = x.min(out.loc.x + out.size.w - size.w);
         let y = y.min(out.loc.y + out.size.h - size.h);
-        (x, y).into()
+        self.uncovering(window, (x, y).into(), size)
     }
 
     /// The room a window is told it has (xdg_toplevel.configure_bounds,
@@ -3699,7 +3702,9 @@ impl Comp {
         let (loc, fit, is_back) = match self.mode_place_at_map(window) {
             Some(at) => (at, None, false),
             None => match self.place_returned(window) {
-                Some(at) => (at, None, true),
+                // (Not one that comes back by itself: all of those stand as they did.)
+                Some(at) if back.is_some() => (at, None, true),
+                Some(at) => (self.uncovering_kept(window, at), None, true),
                 None => (self.place(window), self.first_fit(window), false),
             },
         };
@@ -3789,7 +3794,7 @@ impl Comp {
             d.frame.stuck_ended(false);
             (d.fit, d.drawing) = (None, None);
             (d.home, d.minimized_from) = (None, None);
-            d.session.is_returned = false;
+            (d.session.is_returned, d.is_aside) = (false, false);
         }
         self.space.unmap_elem(window);
         // (Where it comes again is another matter.)
@@ -4397,7 +4402,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, says_own_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, is_hidden: false, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, says_own_frame, waiting: Some(crate::apps::now()), step: None, is_aside: false, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, is_hidden: false, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 

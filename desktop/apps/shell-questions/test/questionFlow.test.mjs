@@ -447,6 +447,9 @@ test("one thing asked alone takes no keyboard by itself, and both buttons keep t
     assert.deepEqual([d.flow.view().isAsked, d.flow.view().isDefault], [false, false]);
     d.flow[press]();
     assert.deepEqual(of(d, "answer"), [["answer", "1", sent]]);
+    // Its app runs already: the compositor is not told that a start goes on (T2572).
+    await d.end();
+    assert.deepEqual(d.said.slice(1), ["answered 1", "down 1"]);
   }
 });
 

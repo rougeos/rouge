@@ -14,6 +14,11 @@
 //   seconds later), the dialog names it, and no eject is tried.
 // - The compositor says that an order was not taken, or that a window stays (the person said no to its
 //   app's question): the dialog comes back once nothing else is waited for.
+// - A window that stayed, or a press of the person's that was not on an app's own dialog, means that a
+//   window which goes may have gone by their hand: the disk is then not ejected at the end of the order,
+//   and the dialog says where it stands. The compositor says of the press, as an app may ask inside its
+//   window, where no answer can be seen.
+// - An eject that did nothing (the service is away, or has too much to do) gives the dialog back.
 // - Cancel takes the order back and sends no eject. After a press on Quit and Eject, the disk is ejected
 //   without another press only while that order stands.
 // - A press counts if it went down half a second or more after the dialog was drawn, and a held key
@@ -68,8 +73,9 @@ export interface DiskSurroundings {
   /** The compositor asks their windows to close, with the person's press; none takes the order back.
    *  Returns the apps of the order, which may be fewer. */
   readonly quitWindows: (appIds: readonly string[]) => readonly string[];
-  /** What the compositor says of the order: it was not taken, or a window of that app stays. */
-  readonly watchQuit: (listener: (word: "refused" | "kept", appId: string | undefined) => void) => void;
+  /** What the compositor says of the order: it was not taken, a window of that app stays, or the person
+   *  pressed something of their own. */
+  readonly watchQuit: (listener: (word: "refused" | "kept" | "pressed", appId: string | undefined) => void) => void;
   readonly after: (ms: number, then: () => void) => () => void;
   /** `Date.now`. */
   readonly now: () => number;
@@ -113,6 +119,8 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
   let hasEjectedByItself = false;
   /** After a press on Quit and Eject nothing is ejected by itself but at the end of that order. */
   let hasPressedQuit = false;
+  /** Whether a window of the order may go by the person's own hand, or one has stayed. */
+  let isInPersonsHands = false;
   /** Whether an order ended with something still holding the disk. */
   let isStillOpen = false;
   let goneAt: number | undefined;
@@ -146,7 +154,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     item = undefined;
     isEjecting = false;
     asked = [];
-    wasHeld = wasEverHeld = hasEjectedByItself = hasPressedQuit = isStillOpen = false;
+    wasHeld = wasEverHeld = hasEjectedByItself = hasPressedQuit = isStillOpen = isInPersonsHands = false;
     goneAt = undefined;
     show(undefined);
     take();
@@ -195,6 +203,12 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     }
     if (mine !== turn) return;
     isEjecting = false;
+    // Nothing was done: the person can ask again, and nothing does it for them.
+    if (result?.kind === "unavailable") {
+      hasEjectedByItself = true;
+      wasHeld = false;
+      return void look();
+    }
     if (result?.kind !== "busy") return close();
     item = { ...of, heldBy: result.heldBy.map((name) => name.text) };
     void look();
@@ -256,7 +270,9 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     if (!isAnother && !isStillHeld) {
       system.quitWindows([]);
       asked = [];
-      return void eject();
+      if (!isInPersonsHands) return void eject();
+      wasHeld = false;
+      return standing(holders!);
     }
     if (isAnother || system.now() - goneAt! >= LET_GO) {
       system.quitWindows([]);
@@ -308,6 +324,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
   system.watchQuit((word, appId) => {
     if (stage?.kind !== "waiting") return;
     if (word === "refused") return back();
+    isInPersonsHands ||= word === "pressed" || (appId !== undefined && asked.includes(appId));
     if (appId === undefined || !asked.includes(appId)) return;
     asked = asked.filter((id) => id !== appId);
     if (asked.length === 0) return back();
@@ -347,7 +364,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
       // it are not waited for: they are named when the others have gone.
       asked = system.quitWindows(open);
       hasPressedQuit = true;
-      isStillOpen = false;
+      isStillOpen = isInPersonsHands = false;
       goneAt = undefined;
       // Nothing went out: there is nothing to wait for.
       if (asked.length === 0) return back();

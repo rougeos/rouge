@@ -703,7 +703,13 @@ pub enum Event {
         early: Option<&'static str>,
     },
     #[serde(rename = "focus")]
-    Focus { id: NodeId, on: bool },
+    Focus {
+        id: NodeId,
+        on: bool,
+        /// The focus came by the keyboard: the one a ring is drawn for.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        keyboard: bool,
+    },
     /// The focus entered the node or one of its descendants (`on`), or left the subtree: moved
     /// elsewhere in the window, or the focused descendant was removed. A move between two
     /// descendants sends nothing, nor does the window losing the keyboard (the focus stays where
