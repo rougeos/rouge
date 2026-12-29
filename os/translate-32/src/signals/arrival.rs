@@ -160,7 +160,8 @@ pub fn arrived_sent(
         if context.registers.cs == CODE_SEGMENT {
             return into_handler(thread, signal, action, info, context, state);
         }
-        if doing == Doing::GoingBack {
+        // With one of the kernel's waiting, the mask here is not the program's: this one waits too.
+        if doing == Doing::GoingBack && thread.waiting.load(Ordering::Relaxed) & SLOT == 0 {
             return instead_of_going_back(thread, signal, action, info, context, state);
         }
     }

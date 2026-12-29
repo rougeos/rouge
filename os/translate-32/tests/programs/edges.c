@@ -207,11 +207,13 @@ static void two_at_once(void)
     printf("ran %d: %d %d, held %d %d\n", ran, order[0], order[1], held(SIGUSR1), held(SIGSYS));
 }
 
+/* In a stream. The second is SIGBUS: a SIGSYS sent just as a request is being handed back would take
+   that signal's place (README). */
 static void *both(void *unused)
 {
     while (!gone) {
         syscall(SYS_tgkill, getpid(), main_thread, SIGUSR1);
-        syscall(SYS_tgkill, getpid(), main_thread, SIGSYS);
+        syscall(SYS_tgkill, getpid(), main_thread, SIGBUS);
         for (volatile int i = 0; i < 2000; i++) ;
     }
     return 0;
@@ -221,16 +223,16 @@ static void two_in_a_stream(void)
 {
     pthread_t thread;
     set(SIGUSR1, count, SA_RESTART);
-    set(SIGSYS, count, SA_RESTART);
+    set(SIGBUS, count, SA_RESTART);
     main_thread = syscall(SYS_gettid);
     pthread_create(&thread, 0, both, 0);
     for (int i = 0; i < 3000 && !held(SIGUSR1); i++) ;
     gone = 1;
     pthread_join(thread, 0);
-    int before = runs[SIGUSR1], other = runs[SIGSYS];
+    int before = runs[SIGUSR1], other = runs[SIGBUS];
     raise(SIGUSR1);
-    raise(SIGSYS);
-    printf("still arrive: %d %d, held %d %d\n", runs[SIGUSR1] > before, runs[SIGSYS] > other, held(SIGUSR1), held(SIGSYS));
+    raise(SIGBUS);
+    printf("still arrive: %d %d, held %d %d\n", runs[SIGUSR1] > before, runs[SIGBUS] > other, held(SIGUSR1), held(SIGBUS));
 }
 
 /* --- Segments ------------------------------------------------------------------------------------- */

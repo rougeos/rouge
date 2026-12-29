@@ -118,6 +118,9 @@ four are the ones worth knowing.
 - **A sent SIGSEGV, SIGBUS or SIGSYS** that the program holds back is kept by the translator, for the
   thread that the kernel gave it to: `sigpending` and waiting for it see it, `sigsuspend` and
   `signalfd` do not, and it is lost when the program becomes another one.
+- **A sent SIGSYS** that is already waiting when the kernel hands a request back takes that signal's
+  place, and the request is lost. Where the kernel's 32-bit side is off, `int $0x80` is handed back
+  as a bad instruction, not as SIGSYS, and only the rarer ways to make a request are left.
 - **Files larger than 2 GB** open always, also for a program that did not say it can hold them.
 - **Another error** may be told first when several things are wrong at once.
 - **A program started from an open file** that is marked to close then finds that file open.
