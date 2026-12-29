@@ -64,7 +64,7 @@ export const Questions: FC = () => {
         </Corner>
       ) : (
         <Middle role="none" assistiveRefusal={refusal}>
-          <QuestionCard key={view.question.number} view={view} onChange={(word, isAllowed) => change(word, isAllowed, inputBegan())} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())}
+          <QuestionCard key={view.question.number} view={view} words={undefined} onChange={(word, isAllowed) => change(word, isAllowed, inputBegan())} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())}
             onClose={() => close(inputBegan())} />
         </Middle>
       )}
