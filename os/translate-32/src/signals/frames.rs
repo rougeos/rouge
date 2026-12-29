@@ -27,13 +27,15 @@ use crate::vdso;
 pub(super) struct About {
     /// The signals held back until now.
     pub(super) held: u64,
+    /// What is held back while the handler runs, when that is not the same: a wait's own set.
+    pub(super) during: Option<u64>,
     pub(super) error: u32,
     pub(super) trap: u32,
     pub(super) address: u32,
 }
 
 impl About {
-    pub(super) const NOTHING: About = About { held: 0, error: 0, trap: 0, address: 0 };
+    pub(super) const NOTHING: About = About { held: 0, during: None, error: 0, trap: 0, address: 0 };
 }
 
 /// Builds the frame of the program's handler on its stack and puts the thread's registers at the
@@ -63,7 +65,7 @@ pub(super) fn enter_handler(
         return no_frame(thread, signal, about, state);
     }
     let own_bit = if action.flags & MAY_NEST == 0 { bit(signal) } else { 0 };
-    let new = held | action.mask | own_bit;
+    let new = about.during.unwrap_or(held) | action.mask | own_bit;
     thread.believed_held.set(new & OPEN);
     pending::update(thread);
     new & !OPEN
@@ -319,7 +321,9 @@ fn read_frame(thread: &Thread, has_info: bool) -> Result<(), Errno> {
     r.ebp.set(from.ebp);
     r.esp.set(from.esp);
     r.eip.set(from.eip);
-    r.eflags.set(from.eflags & MAY_CHANGE | ALWAYS);
+    // The two that a handler's return leaves as they are.
+    const NESTED_AND_ID: u32 = 0x20_4000;
+    r.eflags.set(from.eflags & MAY_CHANGE | r.eflags.get() & NESTED_AND_ID | ALWAYS);
     thread.go_back_whole.set(1);
     let mut segments = segments(thread);
     restore_register(&mut segments, Register::Gs, from.gs);

@@ -116,11 +116,6 @@ pub fn pending(thread: &'static Thread, [to, size, ..]: Args) -> Answer {
     guest::write_bytes(to, &set.to_le_bytes()[..size as usize]).map(|_| 0)
 }
 
-/// The set is the third value; the first two mean nothing.
-pub fn old_wait(thread: &'static Thread, [_, _, mask, ..]: Args) -> Answer {
-    ask!(thread, n::RT_SIGSUSPEND, &(mask as u64), SET_SIZE)
-}
-
 fn wait_for(thread: &Thread, set: u32, info: u32, limit: Option<Timespec64>, size: u32) -> Answer {
     has_right_size(size)?;
     if kept_set(thread) != 0 {

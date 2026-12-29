@@ -15,11 +15,11 @@ use crate::border::lock::Lock;
 use crate::border::plain::Plain;
 use crate::border::signal_entry::catch;
 use crate::border::start::give_up;
-use crate::border::thread::{Thread, WaitingSignal};
-use crate::errno::{Answer, Errno, EINVAL};
+use crate::border::thread::{HeldInWait, Thread, WaitingSignal};
+use crate::errno::{Answer, Errno, EINTR, EINVAL};
 use crate::layouts::signals::Action64;
 use crate::numbers as n;
-use crate::{ask, own};
+use crate::{ask, own, process};
 
 mod arrival;
 mod frames;
@@ -42,7 +42,7 @@ pub const SEGV: i32 = 11;
 pub const BUS: i32 = 7;
 pub const SYS: i32 = 31;
 const ILL: i32 = 4;
-const TRAP: i32 = 5;
+pub const TRAP: i32 = 5;
 const FPE: i32 = 8;
 const KILL: i32 = 9;
 const CHLD: i32 = 17;
@@ -238,13 +238,86 @@ fn set_default(signal: i32, handler: u32, flags: u32) -> Answer {
     own!(n::RT_SIGACTION, signal, &action, 0u32, 8u32)
 }
 
-/// Before the program's first instruction.
-pub fn begin() {
+/// Before the program's first instruction, on the thread that is armed. What the program was started
+/// with of the three, ignored or held back, is kept in the translator: the kernel must have them caught
+/// and open.
+pub fn begin(thread: &'static Thread) {
     for signal in [SEGV, BUS, SYS] {
+        let mut now = Action64::zero();
+        let was_read = own!(n::RT_SIGACTION, signal, 0u32, &mut now, 8u32).is_ok();
+        let slot = &thread.actions.get().slots[signal as usize];
+        if was_read && now.handler == IGNORE as u64 {
+            slot.write(Action { handler: IGNORE, ..Action::DEFAULT });
+        }
+        slot.is_known.store(true, Ordering::Relaxed);
         if catch(signal, ASK_AGAIN_AFTER as u64, MEANWHILE).is_err() {
             give_up("signals cannot be caught");
         }
     }
+    let mut held = 0u64;
+    let _ = own!(n::RT_SIGPROCMASK, ADD, 0u32, &mut held, 8u32);
+    // Before they are opened: one that waits arrives at once, and is to be kept.
+    thread.believed_held.set(held & OPEN);
+    let _ = own!(n::RT_SIGPROCMASK, TAKE_AWAY, &OPEN, 0u32, 8u32);
+}
+
+/// Around a request that makes another program of this one, which inherits which signals are held back
+/// and ignored: the kernel is told of the three for that long, and takes over those that were kept.
+pub fn while_becoming_another(thread: &Thread, become_it: impl FnOnce() -> Answer) -> Answer {
+    let actions = thread.actions.get();
+    let held = thread.believed_held.get();
+    let ignored = |signal: &i32| actions.of(*signal).handler == IGNORE;
+    for signal in [SEGV, BUS, SYS].into_iter().filter(ignored) {
+        let _ = set_default(signal, IGNORE, 0);
+    }
+    let _ = own!(n::RT_SIGPROCMASK, ADD, &held, 0u32, 8u32);
+    while let Some(info) = take_kept(thread, held) {
+        let (process, id) = (process::process_id(), process::thread_id());
+        let _ = own!(n::RT_TGSIGQUEUEINFO, process, id, info.signal, &info);
+    }
+    let answer = become_it();
+    for signal in [SEGV, BUS, SYS].into_iter().filter(ignored) {
+        let _ = tell_kernel(signal, actions.of(signal));
+    }
+    let _ = own!(n::RT_SIGPROCMASK, TAKE_AWAY, &held, 0u32, 8u32);
+    answer
+}
+
+// --- A wait with its own set ----------------------------------------------------------------------------
+
+/// A wait during which the program holds back `mask` in place of what it holds back otherwise. The
+/// kernel is never told to hold the three back; the translator does that itself.
+///
+/// `wait` makes the request with the set for the kernel. `may_repeat` says that it may be made again with
+/// the same values: a signal that the program does not see has then not ended it.
+pub fn wait_with(
+    thread: &Thread,
+    mask: u64,
+    may_repeat: bool,
+    mut wait: impl FnMut(&u64) -> Answer,
+) -> Answer {
+    let before = thread.believed_held.get();
+    thread.believed_held.set(mask & OPEN);
+    pending::update(thread);
+    let kernels = mask & !OPEN;
+    let answer = loop {
+        // One that was kept and may come now ends the wait before it begins.
+        if thread.waiting.load(Ordering::Relaxed) & !pending::SLOT != 0 {
+            break Err(EINTR);
+        }
+        let answer = wait(&kernels);
+        if !(may_repeat && answer == Err(EINTR) && thread.waiting.load(Ordering::Relaxed) == 0) {
+            break answer;
+        }
+    };
+    if answer == Err(EINTR) && thread.waiting.load(Ordering::Relaxed) != 0 {
+        // The handler runs with the wait's set, and its end brings back the one from before.
+        thread.held_in_wait.set(Some(HeldInWait { during: mask, before }));
+    } else {
+        thread.believed_held.set(before);
+        pending::update(thread);
+    }
+    answer
 }
 
 /// The first of a new thread, with every signal still held back: its parent put the mask it shall have

@@ -116,8 +116,15 @@ four are the ones worth knowing.
   without the base (more than 64 KB up, or more than 16 MB down) does not fault, and reaches the wrong
   memory. A segment's length is told but not held.
 - **A sent SIGSEGV, SIGBUS or SIGSYS** that the program holds back is kept by the translator, for the
-  thread that the kernel gave it to: `sigpending` and waiting for it see it, `sigsuspend` and
-  `signalfd` do not, and it is lost when the program becomes another one.
+  thread that the kernel gave it to: `sigpending` and waiting for it see it, and so does a wait with
+  a set of its own (`sigsuspend`, `ppoll`), `signalfd` does not.
+- **Becoming another program** with one of those three ignored ignores it for the whole process
+  while the request lasts: another thread that makes a request at that moment with SIGSYS ignored,
+  or faults with SIGSEGV ignored, ends the program.
+- **A wait with a set of its own** that another signal of those three ends although the program
+  does not see it: `epoll_pwait` with a time limit answers `EINTR` then; the others go on waiting.
+- **Stopping after each instruction** (the trap flag) stops in the program's code, and not in the
+  page that stands in for the kernel's.
 - **A sent SIGSYS** that is already waiting when the kernel hands a request back takes that signal's
   place, and the request is lost. Where the kernel's 32-bit side is off, `int $0x80` is handed back
   as a bad instruction, not as SIGSYS, and only the rarer ways to make a request are left.

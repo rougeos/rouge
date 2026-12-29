@@ -106,8 +106,8 @@ pub fn run(start: Start) -> ! {
     r.cs.set(processor::CODE_SEGMENT as u32);
     r.eflags.set(0x202);
     thread.go_back_whole.set(1);
-    signals::begin();
     arm(thread);
+    signals::begin(thread);
     go(thread)
 }
 

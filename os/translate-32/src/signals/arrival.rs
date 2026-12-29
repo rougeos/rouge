@@ -83,6 +83,7 @@ fn into_handler(
     take_registers(thread, context);
     let about = About {
         held: context.mask,
+        during: None,
         error: context.registers.error as u32,
         trap: context.registers.trap as u32,
         address: context.registers.address as u32,
@@ -178,26 +179,40 @@ pub fn deliver_waiting(thread: &'static Thread) {
     let has_slot = thread.waiting.load(Ordering::Relaxed) & SLOT != 0;
     let slot = thread.waiting_signal.get();
     let held = if has_slot { slot.mask } else { before };
-    let mask = match pending::take(thread) {
+    let kept = pending::take(thread);
+    // After a wait with its own set: that set holds while the handler runs, and what was held back before
+    // is what its end brings back.
+    let during = thread.held_in_wait.take().map(|wait| {
+        thread.believed_held.set(wait.before);
+        wait.during
+    });
+    let mask = match kept {
         Some(info) => {
             let action = thread.actions.get().of(info.signal);
-            deliver(thread, action, &info, held)
+            deliver(thread, action, &info, held, during)
         }
         None if has_slot => {
             thread.waiting.fetch_and(!SLOT, Ordering::Relaxed);
-            deliver(thread, slot.action, &slot.info, held)
+            deliver(thread, slot.action, &slot.info, held, during)
         }
         None => held,
     };
+    pending::update(thread);
     set_mask(thread, mask);
 }
 
 /// Into the handler from the translator; answers what is to be held back from now on.
-fn deliver(thread: &'static Thread, action: Action, info: &SignalInfo64, held: u64) -> u64 {
+fn deliver(
+    thread: &'static Thread,
+    action: Action,
+    info: &SignalInfo64,
+    held: u64,
+    during: Option<u64>,
+) -> u64 {
     if action.handler == IGNORE {
         return held;
     }
-    let about = About { held, ..About::NOTHING };
+    let about = About { held, during, ..About::NOTHING };
     let state = processor::save_state(thread);
     let mask = enter_handler(thread, info.signal, action, info, about, state);
     processor::fresh_state(thread);

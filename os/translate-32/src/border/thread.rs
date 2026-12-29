@@ -10,7 +10,7 @@
 //! | `WORK_STACK` | the stack for requests, with such a page too |
 use core::cell::{Cell, UnsafeCell};
 use core::mem::{offset_of, size_of};
-use core::sync::atomic::{AtomicI32, AtomicU8};
+use core::sync::atomic::{AtomicI32, AtomicU32, AtomicU8};
 
 use super::kernel::{self, Arg};
 use super::plain::Plain;
@@ -83,6 +83,15 @@ pub struct WaitingSignal {
     pub mask: u64,
 }
 
+/// What the program holds back during a wait with a set of its own, when a handler is to run for it.
+#[derive(Clone, Copy)]
+pub struct HeldInWait {
+    /// The wait's set.
+    pub during: u64,
+    /// Of the signals that are never held back: those the program held back before the wait.
+    pub before: u64,
+}
+
 /// The program's own stack for handlers (`sigaltstack`).
 #[derive(Clone, Copy, Default)]
 pub struct AlternateStack {
@@ -118,6 +127,10 @@ pub struct Thread {
     /// The signals the program believes it holds back, of those that never are (`signals::OPEN`).
     pub believed_held: Cell<u64>,
     pub robust_list: Cell<u32>,
+    pub held_in_wait: Cell<Option<HeldInWait>>,
+    /// The flag that has the processor stop after each instruction, when it was taken away in the
+    /// translator's own code; the next request by the page gives it back.
+    pub stepped: AtomicU32,
     /// Made by `vfork`: the parent waits, and gives the region back.
     pub parent_frees: Cell<bool>,
     /// What a child that shares the memory could not give back before it became another program.
@@ -144,6 +157,7 @@ pub mod offsets {
     pub const ASK_AGAIN_AT: usize = offset_of!(Thread, ask_again_at);
     pub const GO_BACK_WHOLE: usize = offset_of!(Thread, go_back_whole);
     pub const VECTORS: usize = offset_of!(Thread, vectors);
+    pub const STEPPED: usize = offset_of!(Thread, stepped);
     const _: () = assert!(offset_of!(Thread, registers.cs) == EIP + 4);
     const _: () = assert!(VECTORS.is_multiple_of(16));
 }
@@ -192,6 +206,8 @@ impl Thread {
                 alternate_stack: Cell::new(AlternateStack::default()),
                 believed_held: Cell::new(0),
                 robust_list: Cell::new(0),
+                held_in_wait: Cell::new(None),
+                stepped: AtomicU32::new(0),
                 parent_frees: Cell::new(false),
                 left_behind: Cell::new(None),
                 state_buffer: UnsafeCell::new(StateBuffer::new()),

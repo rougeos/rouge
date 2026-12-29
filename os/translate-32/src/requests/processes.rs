@@ -7,7 +7,7 @@ use crate::border::plain::Plain;
 use crate::border::scratch::Scratch;
 use crate::border::start::arm;
 use crate::border::thread::{Thread, WaitingSignal};
-use crate::errno::{Answer, Errno, E2BIG, EINVAL, ENOENT, ENOSYS, EPERM};
+use crate::errno::{Answer, Errno, ASK_AGAIN, E2BIG, EINVAL, ENOENT, ENOSYS, EPERM};
 use crate::journal;
 use crate::layouts::processes::{Computer32, Computer64, Limit32, Limit64, LockList32, Segment32};
 use crate::layouts::signals::SignalInfo64;
@@ -206,7 +206,9 @@ fn with_lists(
 /// The kernel starts the translator again when the new program is a 32-bit one.
 pub fn become_program(thread: &'static Thread, [path, arguments, environment, ..]: Args) -> Answer {
     with_lists(thread, arguments, environment, |[arguments, environment]| {
-        ask!(thread, n::EXECVE, Path::of(path), arguments, environment)
+        signals::while_becoming_another(thread, || {
+            ask!(thread, n::EXECVE, Path::of(path), arguments, environment)
+        })
     })
 }
 
@@ -220,6 +222,7 @@ pub fn become_program_in(
         let path = Path::or_link(folder, path, flags & NO_LINK_BELOW == 0);
         ask!(thread, n::EXECVEAT, folder, path, lists[0], lists[1], flags)
     };
+    let ask = |folder, lists| signals::while_becoming_another(thread, || ask(folder, lists));
     with_lists(thread, arguments, environment, |lists| {
         let answer = ask(folder, lists);
         let is_open_file = flags & PATH_MAY_BE_EMPTY != 0 && guest::read::<u8>(path) == Ok(0);
@@ -358,7 +361,8 @@ pub fn add_to_urgency(thread: &'static Thread, [change, ..]: Args) -> Answer {
     // The kernel tells it as 20 less the number, so that no answer passes for an error.
     let now = 20 - own!(n::GETPRIORITY, PROCESS, 0u32)?;
     let wish = (now + (change as i32).clamp(-40, 40) as i64).clamp(-20, 19);
-    ask!(thread, n::SETPRIORITY, PROCESS, 0u32, wish).map_err(|_| EPERM)
+    ask!(thread, n::SETPRIORITY, PROCESS, 0u32, wish)
+        .map_err(|error| if error == ASK_AGAIN { error } else { EPERM })
 }
 
 pub fn computer(_: &'static Thread, [to, ..]: Args) -> Answer {
