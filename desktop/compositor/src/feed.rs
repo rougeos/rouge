@@ -965,8 +965,12 @@ pub fn pair(heard: bool) -> std::io::Result<(UnixStream, OwnedFd)> {
 /// at `max` characters. Read in place: nothing longer than the cut is
 /// copied.
 fn clean(s: &str, max: usize) -> String {
-    let taken = |c: &char| c.is_control() || matches!(*c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-    s.chars().filter(|c| !taken(c)).take(max).collect()
+    s.chars().filter(|c| !is_taken_out(*c)).take(max).collect()
+}
+
+/// Whether a name has no such character in a line of ours.
+pub fn is_taken_out(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// The app id and the title a window's client says, ready for a line. Empty
@@ -1518,7 +1522,7 @@ impl Comp {
     /// Caps Lock as the keyboard holds it now: a state line, to the pieces
     /// with the keys, when it changed.
     pub fn feed_caps_lock(&mut self, on: bool) {
-        if self.feed.caps_lock != on && !self.lock.is_shut() {
+        if self.feed.caps_lock != on && !self.input_is_taken() {
             self.feed.caps_lock = on;
             if self.feed.conns.values().any(|c| c.keys) {
                 self.feed_update();

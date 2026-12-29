@@ -791,7 +791,7 @@ def run(work, built):
         wait_for(lambda: program()["shown"] == 1, SOON, 0.005)
         check("lock.a-display-that-comes-at-its-start", *another_display("second-at-start"))
 
-        # An error that nothing catches, planted where the line for Caps Lock is made.
+        # An error that nothing catches, planted where the line for Caps Lock is made (and a question's own).
         places = re.findall(f"([\"`]){MESSAGE}\\1", built)
         for how, error in (("a-render", '(()=>{throw Error("planted")})()'), ("a-timer", f'(setTimeout(()=>{{throw Error("planted")}},100),"{MESSAGE}")')):
             if lock()["stage"] == "open":
@@ -809,24 +809,39 @@ def run(work, built):
                 f.write(built)
             told(cmd="test_key", code=CAPS)
             back = wait_for(is_seen, SOON)
-            check(f"lock.an-error-in-{how}-ends-it", len(places) == 1 and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
+            check(f"lock.an-error-in-{how}-ends-it", bool(places) and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
 
         # The microphone's sign (T110): orange while a program records, whichever it is; as it was for a
         # moment when the service stops answering, then gray; and gone when nothing records.
         # (Last: it waits long, and what is typed in the field is not kept for that long.)
-        without = bar()
-        is_orange = lambda b: sum(near(p, (249, 115, 22), 40) for p in b) > 30
+        # The bar once it stands still: the program was started again just above, and its signs come one by one.
+        def still():
+            def same():
+                first = bar()
+                time.sleep(3)
+                return first if is_composed() and bar() == first else None
+            return wait_for(same, 30, 0.1)
+        without = still()
+        picture("recording-before")
+        is_amber = lambda p: near(p, (249, 115, 22), 40)
+        is_orange = lambda b: sum(map(is_amber, b)) > 30
         uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
         recording = comes(is_orange, "recording")
+        place = [i for i, p in enumerate(bar()) if is_amber(p)]
         uses.tell(None)
         time.sleep(2)
         held = comes(is_orange)
         gray = bool(wait_for(lambda: is_composed() and not is_orange(bar()) and bar() != without, 10, 0.2))
         picture("recording-not-known")
+        grayed = bar()
         uses.tell([])
         over = bool(wait_for(lambda: is_composed() and bar() == without, 40, 0.5))
-        check("lock.the-microphones-sign-is-in-the-bar", recording and held and gray and over,
-              {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over})
+        # The sign itself, apart from the rest of the bar: whether its gray still stands where it was.
+        now = bar()
+        stays = sum(near(now[i], grayed[i], 6) for i in place) > len(place) // 2
+        picture("recording-over")
+        check("lock.the-microphones-sign-is-in-the-bar", without is not None and recording and held and gray and over and not stays,
+              {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over, "the sign stays": stays})
 
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()

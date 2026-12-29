@@ -1,9 +1,22 @@
 """The shell's dot for a microphone in use is drawn only over a full-screen window (T110, render.rs)."""
+import json
 import os
+import re
 import socket
 
 SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
 ORANGE, APP, SIDE = (0xFF, 0x88, 0x00), (0x88, 0x55, 0x88), 20
+
+
+def shells_name():
+    """The namespace of the dot as the shell's program really has it: its app's id, from its package, and
+    the surface's name, from the component that draws it."""
+    kit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "kit", "apps")
+    with open(os.path.join(kit, "shell", "package.json")) as f:
+        app = json.load(f)["kit"]["id"]
+    with open(os.path.join(kit, "shell-menubar", "src", "recordingDot.tsx")) as f:
+        name = re.search('<ShellSurface name="([^"]+)"', f.read())[1]
+    return f"{app}.{name}"
 
 
 def step(hc, renderer, target, work):
@@ -34,7 +47,7 @@ def step(hc, renderer, target, work):
     try:
         bar = hc.ShellProbe(listener)
         probes.append(bar)
-        bar(f"layer recording-dot overlay {SIDE} {SIDE} ff8800 anchor=tr exclusive=-1 keyboard=none")
+        bar(f"layer {shells_name()} overlay {SIDE} {SIDE} ff8800 anchor=tr exclusive=-1 keyboard=none")
         app = hc.Probe(target, cenv)
         probes.append(app)
         app("toplevel 300 200 885588")
