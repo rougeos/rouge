@@ -17,7 +17,7 @@ The traces in `src/rule/` are readings recorded in trials; the unit tests replay
 
 ## Pausing
 
-Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every signed-in person is frozen, largest first, by its `cgroup.freeze` alone: the person's service manager is told nothing. Never a slice. Units that appear while paused are frozen the same way. 512 of a person's at most.
+Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every person who can be asked (below) is frozen, largest first, by its `cgroup.freeze` alone: the person's service manager is told nothing. Never a slice. Units that appear while paused are frozen the same way. 512 of a person's at most.
 
 `src/guard.rs` keeps one table. An entry says what is wanted of a unit (paused, running or ended) and what is known of it (its file, its group). "Go on", an end and a sign-out change only what is wanted; one function compares the two and does what is next.
 
@@ -25,9 +25,9 @@ Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and
 | --- | --- |
 | paused | Its file written |
 | running | Its file thawed, tried again after 5 s where that failed |
-| ended | Its file thawed, then `cgroup.kill`. A kill that fails leaves it running, and an empty group is not killed |
+| ended | Its file thawed, then `cgroup.kill`, and looked at until it is gone. Where the kill fails, or it is not known whether there is anything to kill, it goes on instead and `End` answers `Failed`. An empty group is not killed |
 
-A unit leaves the table when its group is gone, or when it is not wanted paused and its file reads thawed.
+A unit leaves the table when its group is gone, or when it is not wanted paused and its file reads thawed. Until then the desktop is told of it: also one that was ended and is not gone, and one whose thaw is still being tried, and `paused` stays true with it.
 
 A person's manager must go on answering, so a unit that it is busy with is not left frozen (`src/procs.rs`, from `/proc/PID/stat`, which needs no right):
 
@@ -36,9 +36,9 @@ A person's manager must go on answering, so a unit that it is busy with is not l
 
 Both look at the groups below the unit too. What was thawed so stays in the list the desktop is told and is frozen again at the next look but one. A unit that tells its manager when it is ready (`Type=notify`) and is paused before it has, can run out of its start time.
 
-A service manager does not know that a unit is paused, so it does not refuse to stop or restart one: the unit is then ended after its stop timeout, with no chance to save. Whoever stops an app in an orderly way has it thawed first, as End, a sign-out (`Release`) and the guard's own end do.
+A service manager does not know that a unit is paused, so it does not refuse to stop or restart one: the unit is then ended after its stop timeout, with no chance to save. Whoever stops an app in an orderly way has it thawed first, as End, a sign-out (`Release`) and the guard's own end do. At a shut-down the guard is stopped, and has thawed everything, before a person's manager or session is told to stop (`Before=rouge-memory.service` on `user@.service` and `rouge-session@.service`), so that paused apps get their `SIGTERM`.
 
-The list in `/run/rouge-memory/frozen` is the table, written before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out. A list that cannot be read is not written over; one with a damaged line is kept beside it as `frozen.bad`.
+The list in `/run/rouge-memory/frozen` is the table, written before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, for one person before their sign-out, and for one whose desktop is gone. A stop that could not thaw everything fails and keeps the list: after a crash the service is started again and tries anew; after a stop by hand the next start does. A list that cannot be read is not written over; one with a damaged line is kept beside it as `frozen.bad`.
 
 The guard speaks to no person's bus. (It loads libsystemd to ask logind about sessions.)
 
@@ -56,34 +56,35 @@ The files in `pausing/`, laid out as `/usr/lib/systemd` is and installed there b
 - `MemoryMin=700M` for `session.slice` and the groups above it;
 - later limits for `systemd-oomd`, which stays behind the guard.
 
-To go back to watching on a running computer, mask `60-rouge-pausing.conf` under `/run/systemd/system/rouge-memory.service.d/`, stop the two sockets and restart the service (`os/tests/memory-guard-guest.py`, `pausing off`).
+To go back to watching on a running computer, first stop the service and the two sockets, which thaws with the rights that pausing has; then mask `60-rouge-pausing.conf` under `/run/systemd/system/rouge-memory.service.d/`, `systemctl daemon-reload` and start the service (`os/tests/memory-guard-guest.py`, `pausing off`).
 
 ## Who is asked
 
-The guard goes on only by an order, a sign-out, or its own end. So what matters is who can give the order:
+The guard goes on only by an order, a sign-out, a desktop that is gone, or its own end. So a person's units are paused only while there is somebody to ask: **a desktop of theirs that is connected and watching** (`Watch` with `more`). When their last watching connection goes, their units stay paused for 10 s, for a compositor that starts again, and then go on. With nobody who could be asked, the guard only watches, and `systemd-oomd` is behind it as in an image without the desktop.
 
 | Where | What happens |
 | --- | --- |
 | A desktop, also one behind the lock or not in front | Its compositor is asked; behind the lock the question comes after the password |
-| The sign-in screen | Nothing of it is paused (a system user). A signed-in person's apps wait until that person is back |
+| The sign-in screen | Nothing of it is paused, and it asks nothing (a system user) |
 | A desktop whose question cannot draw | The compositor ends and starts its program; signing out from the menu still lets go |
-| A compositor that ends | The next one is told what is paused at once |
-| **A person with no desktop session** (a text login, SSH, services left running) | **Their units are paused and nobody is asked for them.** Another person's desktop can thaw them only with a question of its own. Restarting the service thaws |
+| A compositor that ends | The next one is told what is paused. One that does not come back within 10 s: theirs go on |
+| A person with no desktop session (a text login, SSH, services left running) | Nothing of theirs is paused |
+| A guard that starts again | It thaws first, and pauses a person's once their desktop watches |
 | Nobody at the computer | Apps stay paused until someone answers (D197) |
 
 ## Known and open
 
 - The 700 MB follow `session.slice`, while the compositor sits in the login session's scope; what `session.slice` does not use of them goes to its neighbours, apps among them; two people share one such amount.
-- Before an image for people has pausing: the person with no desktop session, above.
+- A desktop's own person can have programs in a text login or over SSH: they are one person, and are paused with the desktop's.
 
 ## The socket
 
 Varlink, interface `com.rougeos.MemoryGuard`, on two sockets. `/run/rouge/memory` is open to every local process and answered only to the leader of a session that our sign-in opened, which hands the connection to the compositor; a session holds two connections: one to watch, one for orders. `/run/rouge/memory-accounts` is root's own (0600), answered only to the account service, and takes `Release` alone.
 
-- `Watch` with `more`: `{"paused": bool, "enough": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}` (`enough` false: pausing cannot free enough just now, only ending helps), at once and at each change. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
-- `End(id)`: ends one of the caller's own paused units (`cgroup.kill`).
+- `Watch` with `more`: `{"paused": bool, "enough": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}` (`enough` false: pausing cannot free enough just now, only ending helps), at once and at each change; one who has not read the last word is told the newest once they have. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
+- `End(id)`: ends one of the caller's own listed units (`cgroup.kill`). The answer comes once the kernel took the kill, or `Failed`: the unit goes on. It stays listed until it is gone.
 - `Resume()`: goes on. The limits are then halved for a minute.
-- `Release(uid)`: the account service's, on its own socket: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute. The account service calls it first in every sign-out and waits 1 s at most; no answer or an error is one line in its journal, and the sign-out goes on. With no socket (no pausing) it says nothing.
+- `Release(uid)`: the account service's, on its own socket: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute; `Failed`: not all of them could be thawed (it goes on being tried). The account service calls it first in every sign-out and waits 1 s at most; no answer or an error is one line in its journal, and the sign-out goes on. With no socket (no pausing) it says nothing.
 
 Errors: `NotAllowed`, `NotFound`, `Failed`, `InvalidCall`.
 

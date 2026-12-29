@@ -192,6 +192,8 @@ enum Ev {
     Others(usize),
     Starting(usize),
     NoManager(usize),
+    /// Their desktop goes, or is back.
+    Desktop(usize),
     /// The service dies at the next step, after this many writes.
     Die(usize),
 }
@@ -199,7 +201,7 @@ enum Ev {
 fn events() -> Vec<Ev> {
     let mut all = vec![Ev::GoOn, Ev::Short, Ev::Room, Ev::Wait(400), Ev::Wait(1100), Ev::Wait(4800), Ev::Wait(6000), Ev::Wait(61_000), Ev::Die(0), Ev::Die(1), Ev::Die(2)];
     for i in 0..2 {
-        all.extend([Ev::End(i), Ev::Release(i), Ev::NoRead(i), Ev::ReadsOnce(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i), Ev::Others(i), Ev::Starting(i), Ev::NoManager(i)]);
+        all.extend([Ev::End(i), Ev::Release(i), Ev::NoRead(i), Ev::ReadsOnce(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i), Ev::Others(i), Ev::Starting(i), Ev::NoManager(i), Ev::Desktop(i)]);
     }
     all
 }
@@ -218,6 +220,9 @@ struct World {
     held: u64,
     /// Whether the group had others than at the start, at its last freeze.
     frozen_as: [bool; 2],
+    away: [bool; 2],
+    /// Since when the guard has had no desktop of theirs; 0: never had one.
+    alone: [Option<u64>; 2],
 }
 
 impl World {
@@ -227,7 +232,7 @@ impl World {
             *g = Group { there: true, populated: true, ..Group::default() };
         }
         let guard = Guard::new(Kern(RefCell::new(fake)));
-        World { core: Core::new(guard), at: 1000, short: false, pushing: None, let_go: [false; 2], released: [0; 2], ended: [false; 2], held: 0, frozen_as: [false; 2] }
+        World { core: Core::new(guard), at: 1000, short: false, pushing: None, let_go: [false; 2], released: [0; 2], ended: [false; 2], held: 0, frozen_as: [false; 2], away: [false; 2], alone: [None; 2] }
     }
 
     fn copy(&self) -> World {
@@ -255,6 +260,10 @@ impl World {
         let calls: Vec<(Who, Option<Call>)> = call.into_iter().map(|(w, c)| (w, Some(c))).collect();
         self.fake().did.clear();
         self.core.walk.busy = self.pushing.is_some();
+        self.core.watching = (0..2).filter(|i| !self.away[*i]).map(|i| UIDS[i]).collect();
+        for i in 0..2 {
+            self.alone[i] = self.away[i].then(|| self.alone[i].unwrap_or(self.at));
+        }
         let (at, available) = (self.at(), if self.short { 400 } else { 4000 } * MIB);
         let turn = self.core.turn(at, fired, &calls, || Some(Reading { available, swap_total: 8000 * MIB, swap_free: 8000 * MIB, ..Reading::default() }));
         let did = self.fake().did.clone();
@@ -264,7 +273,7 @@ impl World {
         if let (Ev::End(i), Some(reply)) = (ev, turn.replies.first().cloned().flatten()) {
             if reply.get("error").is_none() {
                 (self.ended[i], self.let_go[i]) = (true, true);
-                if !self.core.guard.paused() {
+                if was && !self.core.guard.paused() {
                     self.held = self.at + 3000;
                 }
             }
@@ -284,6 +293,20 @@ impl World {
         }
         let groups = self.fake().group;
         let no_manager = self.fake().no_manager;
+        let nobody = |i: usize| self.alone[i].is_some_and(|t| t == 0 || self.at >= t + 10_000);
+        let listed = self.core.guard.units();
+        for i in 0..2 {
+            let g = groups[i];
+            if nobody(i) && did.contains(&Did::Freeze(i)) {
+                return Err("frozen with nobody to ask");
+            }
+            if nobody(i) && matches!(ev, Ev::Wait(ms) if ms >= 6000) && g.there && g.frozen && !g.no_read && !g.no_write {
+                return Err("left frozen with nobody to ask");
+            }
+            if g.there && g.frozen && !g.no_read && !g.reads_once && self.core.guard.holds_id(IDS[i]) && !listed.iter().any(|u| u.id == IDS[i]) {
+                return Err("frozen and not told");
+            }
+        }
         for i in 0..2 {
             let froze = did.iter().rposition(|d| *d == Did::Freeze(i));
             if let Some(froze) = froze {
@@ -387,6 +410,7 @@ impl World {
                 self.at += ms;
                 self.turn(false, None, ev)?;
             }
+            Ev::Desktop(i) => self.away[i] = !self.away[i],
             Ev::NoManager(i) => {
                 let mut f = self.fake();
                 f.no_manager[i] = !f.no_manager[i];
@@ -430,6 +454,8 @@ impl World {
         let _ = guard.recover(self.at());
         self.core = Core::new(guard);
         (self.pushing, self.held, self.let_go, self.released, self.ended) = (None, 0, [false; 2], [0; 2], [false; 2]);
+        // The new one has had nobody's desktop yet.
+        self.alone = self.away.map(|a| a.then_some(0));
         Ok(())
     }
 
@@ -466,6 +492,7 @@ impl World {
         let f = self.fake();
         (f.group, &f.list, f.fuse, f.no_manager, [0, 1].map(|i| f.group[i].others != self.frozen_as[i])).hash(&mut h);
         self.core.fingerprint(self.at()).hash(&mut h);
+        (self.away, self.alone.map(|t| t.map(|t| if t == 0 { 10_000 } else { self.at.saturating_sub(t).min(10_000) }))).hash(&mut h);
         let left = |t: u64| t.saturating_sub(self.at);
         (self.short, self.pushing.as_ref().map(|p| &p.1), self.let_go, self.ended, left(self.held), self.released.map(left)).hash(&mut h);
         h.finish()
@@ -540,6 +567,6 @@ fn every_order_from_a_pause() {
 /// Deeper, with one person's unit only.
 #[test]
 fn every_order_for_one_unit() {
-    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1) | Ev::Others(1) | Ev::Starting(1) | Ev::NoManager(1))).collect();
+    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1) | Ev::Others(1) | Ev::Starting(1) | Ev::NoManager(1) | Ev::Desktop(1))).collect();
     must_hold(&[Ev::Short], &one, 5);
 }

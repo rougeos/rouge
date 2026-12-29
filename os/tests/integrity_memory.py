@@ -134,7 +134,7 @@ shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-soc
 paused-and-listed frozen-not-ended says-pausing loop-first-in-line manager-answers
 pushed-out rename-refused held-ready held-answered enough-at-first enough-in-the-end
 password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
-stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
+stopped-leaves-nothing-frozen desktop-gone-lets-go guard-stops-first shut-down-app-sees-term paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
 """.split()
 
 
@@ -147,7 +147,8 @@ def t_memory_guard():
             "the person's manager answers, its memory is pushed out and its group cannot be "
             "renamed, a password is checked in under 5 s, End gives its "
             "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "
-            "when the service is killed or stopped, and a sign-out while paused ends in under 10 s")
+            "when the service is killed or stopped or the desktop goes, the guard stops before a person's manager and session, so that a "
+            "paused app sees SIGTERM when both are stopped, and a sign-out while paused ends in under 10 s")
     d = overlay("MG1")
     with vm(d, "MG1", memory=4096) as v:
         v.login(300)
@@ -168,7 +169,8 @@ def t_memory_question():
     ships it (T1622): the question, one app ended by the keyboard, the rest on."""
     title = "Memory runs out: the desktop asks, the chosen app is ended, the others go on"
     crit = ("in a 4 GiB machine with a person's desktop, one app takes memory without end: the desktop's question comes "
-            "and lists it beside an app with a window and one without; nothing of the desktop's own is paused; on the "
+            "and lists it beside an app with a window and one without; nothing of the desktop's own is paused, nor the app "
+            "of a second person who has no desktop; on the "
             "machine's keyboard its Force Quit ends that app and no other; Resume thaws the rest, whose window is still there")
     ev, checks = [], {}
     t0 = time.time()
@@ -231,6 +233,7 @@ def t_memory_question():
         s, came = until(lambda s: s["question"] and {"app com.rougeos.Hog", "app com.rougeos.Window", "app com.rougeos.Idle"} <= set(s["rows"]),
                         120, "the question lists the three apps")
         check("asked", came)
+        check("person-with-no-desktop-not-paused", came and s.get("nobody") is False)
         screendump(qsock, "MG2-question")
         # mpris-proxy is in app.slice as freedesktop-sdk has it, and Files runs with no window.
         others = [path for path, frozen in s.get("units", {}).items()

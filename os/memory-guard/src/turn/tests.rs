@@ -15,7 +15,9 @@ fn core(name: &str, units: &[&str]) -> Core {
     for u in units {
         unit(&tree, 1000, u, 10);
     }
-    Core::new(Guard::new(Host { tree, list: crate::cgroups::test_dir(name).join("frozen") }))
+    let mut core = Core::new(Guard::new(Host { tree, list: crate::cgroups::test_dir(name).join("frozen") }));
+    core.watching = vec![1000, 1001];
+    core
 }
 
 fn ms(n: u64) -> Duration {
@@ -292,4 +294,108 @@ fn nothing_of_a_person_is_frozen_while_their_manager_cannot_be_read() {
     fake::process(&c.guard.kernel.tree, 1000, 1, 0, 900);
     c.turn(ms(2000), false, &[], || low(400));
     assert_eq!(frozen(&c, A), "1");
+}
+
+#[test]
+fn nobody_is_paused_who_cannot_be_asked() {
+    let mut c = core("unasked", &[A]);
+    unit(&c.guard.kernel.tree, 1001, C, 10);
+    c.watching = vec![1001];
+    c.turn(ms(1000), false, &[], || low(400));
+    assert_eq!((frozen(&c, A), others(&c)), ("0".into(), "1".into()));
+}
+
+#[test]
+fn a_desktop_that_goes_and_does_not_come_back_lets_its_person_go() {
+    let mut c = two_people("desktop-gone");
+    c.watching = vec![1001];
+    let t = c.turn(ms(2000), false, &[], || low(400));
+    assert!(t.wait <= ms(500));
+    c.turn(ms(11_900), false, &[], || low(400));
+    assert_eq!(frozen(&c, A), "1", "a compositor has ten seconds to come back");
+    c.turn(ms(12_000), false, &[], || low(400));
+    assert_eq!((frozen(&c, A), others(&c)), ("0".into(), "1".into()));
+    c.turn(ms(15_000), true, &[], || low(400));
+    assert_eq!(frozen(&c, A), "0", "and is not paused again");
+    // One that is back within them keeps its pause.
+    c.watching = vec![];
+    c.turn(ms(16_000), false, &[], || low(400));
+    c.watching = vec![1001];
+    c.turn(ms(20_000), false, &[], || low(400));
+    c.turn(ms(40_000), false, &[], || low(400));
+    assert_eq!(others(&c), "1");
+}
+
+/// A's file cannot be written from here on; the second call undoes it.
+fn unwritable(c: &Core, name: &str, is: bool) {
+    let file_of = fake::dir(&c.guard.kernel.tree, 1000, A).join(name);
+    if is {
+        std::fs::remove_file(&file_of).unwrap();
+        std::fs::create_dir(&file_of).unwrap();
+    } else {
+        std::fs::remove_dir(&file_of).unwrap();
+        std::fs::write(&file_of, "1\n").unwrap();
+    }
+}
+
+#[test]
+fn a_stop_that_cannot_thaw_all_ends_with_an_error() {
+    let mut c = core("stop-fails", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let next = |c: &Core| Guard::new(Host { tree: crate::cgroups::Tree::at(c.guard.kernel.tree.root.clone()), list: c.guard.kernel.list.clone() });
+    unwritable(&c, "cgroup.freeze", true);
+    assert!(crate::service::thaw_all(&mut next(&c), ms(1)).is_err());
+    assert!(c.guard.kernel.list.exists(), "for the next try");
+    unwritable(&c, "cgroup.freeze", false);
+    crate::service::thaw_all(&mut next(&c), ms(1)).unwrap();
+    assert_eq!(frozen(&c, A), "0");
+}
+
+#[test]
+fn what_was_ended_is_listed_until_it_is_gone_and_forgotten_then() {
+    let mut c = core("until-gone", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let id = c.guard.units()[0].id;
+    let t = c.turn(ms(1100), false, &me(Call::End(id)), || None);
+    assert_eq!(t.replies[0], Some(json!({"parameters": {}})));
+    assert!(t.wait <= ms(500), "it is looked at again soon");
+    assert_eq!(c.guard.units().len(), 1, "it still has its processes");
+    assert_eq!(server::state(c.guard.paused(), &c.guard.units(), 1000, true)["paused"], json!(true));
+    let dir = fake::dir(&c.guard.kernel.tree, 1000, A);
+    std::fs::write(dir.join("cgroup.events"), "populated 0\n").unwrap();
+    c.turn(ms(1700), false, &[], || low(4000));
+    assert!(c.guard.units().is_empty());
+    assert_eq!(c.guard.remembers(), 1, "its group is still there");
+    std::fs::remove_dir_all(dir).unwrap();
+    c.turn(ms(2300), false, &[], || low(4000));
+    assert_eq!(c.guard.remembers(), 0);
+}
+
+#[test]
+fn an_end_that_fails_is_said_and_the_unit_is_not_lost_sight_of() {
+    let mut c = core("end-fails", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let id = c.guard.units()[0].id;
+    unwritable(&c, "cgroup.kill", true);
+    let t = c.turn(ms(1100), false, &me(Call::End(id)), || None);
+    assert_eq!(t.replies[0], Some(server::error("Failed")));
+    assert_eq!(frozen(&c, A), "0", "it goes on");
+    // It is paused again while memory is short, and can be ended then.
+    c.turn(ms(4200), true, &[], || low(400));
+    assert_eq!((c.guard.units().len(), frozen(&c, A)), (1, "1".into()));
+}
+
+#[test]
+fn a_thaw_that_is_still_tried_stays_in_the_list_and_a_sign_out_hears_of_it() {
+    let mut c = core("still-tried", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    unwritable(&c, "cgroup.freeze", true);
+    let t = c.turn(ms(1100), false, &[(Who::Accounts, Some(Call::Release(1000)))], || None);
+    assert_eq!(t.replies[0], Some(server::error("Failed")));
+    assert_eq!(c.guard.units().len(), 1);
+    assert_eq!(server::state(c.guard.paused(), &c.guard.units(), 1000, true)["paused"], json!(true));
+    unwritable(&c, "cgroup.freeze", false);
+    let t = c.turn(ms(7000), false, &[(Who::Accounts, Some(Call::Release(1000)))], || None);
+    assert_eq!(t.replies[0], Some(json!({"parameters": {}})));
+    assert!(c.guard.units().is_empty());
 }

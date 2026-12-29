@@ -50,6 +50,8 @@ pub struct Core<K = Host> {
     calm: Duration,
     /// Set by the caller before a turn.
     pub walk: Walk,
+    /// So is this: whose desktop watches.
+    pub watching: Vec<u32>,
 }
 
 /// What a turn leaves for the caller to do, in this order.
@@ -70,7 +72,7 @@ pub struct Turn {
 impl<K: Kernel> Core<K> {
     pub fn new(guard: Guard<K>) -> Self {
         let zero = Duration::ZERO;
-        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default() }
+        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default(), watching: Vec::new() }
     }
 
     /// Whether the pressure trigger is listened to.
@@ -84,12 +86,15 @@ impl<K: Kernel> Core<K> {
         let mut turn = Turn { replies: Vec::new(), signed_out: Vec::new(), stop_reclaim: false, reclaim: None, enough: true, wait: Duration::ZERO };
         let was = self.guard.paused();
         self.guard.tick(at);
+        self.guard.watched(&self.watching, at);
+        // A pause that ends here had nobody left to ask.
+        let unasked = was && !self.guard.paused();
         if fired {
             self.judge.fired(at);
         }
         // How a pause that ends in this turn ended: by itself, unless an
         // order did it.
-        let (mut ordered, mut over) = (false, Over::Empty);
+        let (mut ordered, mut over) = (false, if unasked { Over::Unasked } else { Over::Empty });
         let mut watching = Vec::new();
         for (index, (who, call)) in calls.iter().enumerate() {
             let before = self.guard.paused();
@@ -114,6 +119,7 @@ impl<K: Kernel> Core<K> {
                     }
                     Err(guard::Refusal::Unknown) => server::error("NotFound"),
                     Err(guard::Refusal::NotYours) => server::error("NotAllowed"),
+                    Err(guard::Refusal::Failed) => server::error("Failed"),
                 }),
                 (Who::Person { .. }, Some(Call::Resume)) => {
                     // Also with nothing paused: what waits to be ended is
@@ -132,7 +138,7 @@ impl<K: Kernel> Core<K> {
                     self.guard.release(*uid, at);
                     turn.signed_out.push(*uid);
                     done(Over::SignedOut, self.guard.paused());
-                    Some(json!({"parameters": {}}))
+                    Some(if self.guard.holds_on_to(*uid) { server::error("Failed") } else { json!({"parameters": {}}) })
                 }
                 (_, None) => Some(server::error("InvalidCall")),
                 _ => Some(server::error("NotAllowed")),

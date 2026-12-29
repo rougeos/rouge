@@ -1,6 +1,6 @@
 //! The service's one loop.
 
-use crate::cgroups::{Host, Tree};
+use crate::cgroups::{Host, Kernel, Tree};
 use crate::guard::Guard;
 use crate::journal::{self, Journal};
 use crate::read::Sources;
@@ -46,15 +46,25 @@ fn host() -> Host {
 /// however it stopped.
 pub fn thaw() -> std::io::Result<()> {
     if Path::new(LIST).exists() {
-        let mut guard = Guard::new(host());
-        guard.recover(sys::now())?;
-        // What failed is tried once more.
-        if !guard.idle() {
-            std::thread::sleep(Duration::from_secs(1));
-            guard.settle(sys::now());
-        }
+        thaw_all(&mut Guard::new(host()), Duration::from_secs(1))?;
     }
     Ok(())
+}
+
+/// An error where something may still be frozen: the unit then has failed,
+/// and the list stays for the next start.
+pub(crate) fn thaw_all<K: Kernel>(guard: &mut Guard<K>, again: Duration) -> std::io::Result<()> {
+    guard.recover(sys::now())?;
+    // What failed is tried once more.
+    if !guard.idle() {
+        std::thread::sleep(again);
+        guard.settle(sys::now());
+    }
+    if guard.idle() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("not all that was paused could be thawed; its list is kept"))
+    }
 }
 
 /// A reading, or None with the reason said once until a look works again.
@@ -131,6 +141,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             .map(|(i, call)| (p.server.connections[i].id, (p.server.connections[i].who.clone(), call)))
             .unzip();
         p.core.walk = Walk { busy: p.reclaim.busy(), found: p.reclaim.found() };
+        p.core.watching = p.server.watchers();
         let turn = p.core.turn(at, fired, &calls, || read(&sources, &mut unread));
         if turn.stop_reclaim {
             p.reclaim.stop();

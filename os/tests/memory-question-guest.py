@@ -43,6 +43,28 @@ def sign_in():
     desk.sign_in()
 
 
+NOBODY = "mg2n"
+
+
+def no_desktop():
+    """A second person with a service manager and an app, and no desktop: nobody could be asked about theirs."""
+    desk.must(f"rouge-accounts create {NOBODY} --size 512M", {"NEWPASSWORD": desk.PASSWORD})
+    desk.must(f"rouge-accounts signin {NOBODY}", {"PASSWORD": desk.PASSWORD})
+    desk.must(f"systemctl start user@{pwd.getpwnam(NOBODY).pw_uid}.service")
+    desk.must(f"systemd-run -M {NOBODY}@.host --user -q --collect --unit='{unit('Nobody')}' --slice=app.slice -- sleep 3600")
+
+
+def unasked_frozen():
+    """Whether their app is frozen; None where it has no process."""
+    uid = pwd.getpwnam(NOBODY).pw_uid
+    group = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{unit('Nobody')}"
+    try:
+        with open(f"{group}/cgroup.freeze") as f:
+            return f.read().strip() == "1"
+    except OSError:
+        return None
+
+
 def units():
     """Each unit of the person's manager that has a process: its path from the manager's, and whether it is frozen."""
     uid = pwd.getpwnam(desk.USER).pw_uid
@@ -65,7 +87,7 @@ def units():
 
 def tree(found):
     run = f"/run/user/{os.getuid()}"
-    seen = {"surface": False, "question": False, "focus": None, "rows": [], "windows": 0, "units": found, "errors": []}
+    seen = {"nobody": unasked_frozen(), "surface": False, "question": False, "focus": None, "rows": [], "windows": 0, "units": found, "errors": []}
     try:
         control = os.path.join(run, sorted(n for n in os.listdir(run) if n.endswith(".control"))[0])
         seen["windows"] = len(desk.ask(control, {"cmd": "windows"})["windows"])
@@ -92,6 +114,7 @@ def main():
         start("Window")
         start("Idle")
         start("Hog")
+        no_desktop()
     elif what == "state":
         found = units()
         desk.as_person(lambda: tree(found))

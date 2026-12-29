@@ -28,6 +28,7 @@ NAME = "com.rougeos.MemoryGuard."
 SOCKETS = ["rouge-memory.socket", "rouge-memory-accounts.socket"]
 DROP_INS = ["system/rouge-memory.service.d/60-rouge-pausing.conf", "system/user@.service.d/60-rouge-memory.conf",
             "system/user.slice.d/60-rouge-memory.conf", "system/user-.slice.d/60-rouge-memory.conf",
+            "system/rouge-session@.service.d/60-rouge-memory.conf",
             "user/app.slice.d/60-rouge-memory.conf", "user/session.slice.d/60-rouge-memory.conf",
             "oomd.conf.d/60-rouge-memory.conf"]
 USER = "mg1"
@@ -486,7 +487,22 @@ class Test:
         run("systemctl", "restart", "rouge-memory")
         self.hold(False)
 
+        # The rule of who is asked: the desktop goes and does not come back.
+        self.part("the desktop goes while paused")
+        hog = self.app("Hog6", LOAD, "fill", "100000", "--rate", "500", "--seed", "17")
+        self.wait(lambda: self.paused_with(hog), 90)
+        self.end(hog)
+        since = int(time.time())
+        self.hold(True)
+        time.sleep(3)
+        held = "frozen 1" in self.of(fine[0], "cgroup.events")
+        went = self.wait(lambda: not self.frozen(), 20)
+        self.check("desktop-gone-lets-go", held and went and self.thawed(fine[0])
+                   and "nobody is there to be asked" in journal(since), f"{held} {self.frozen()} {journal(since)[-300:]}")
+        self.hold(False)
+
         self.part("the service is stopped while paused")
+        self.wait(lambda: self.state().get("paused") is False, 20)
         hog = self.app("Hog3", LOAD, "fill", "100000", "--rate", "500", "--seed", "11")
         self.wait(lambda: self.paused_with(hog), 90)
         self.end(hog)
@@ -497,6 +513,32 @@ class Test:
                    f"{self.frozen()}")
         run("systemctl", "start", "rouge-memory")
         self.hold(False)
+
+        self.part("a stop of the manager and the guard at once, as at a shut-down")
+        with open(f"{DIR}/term.sh", "w") as f:
+            f.write("trap 'echo TERM >>/tmp/mg1-term.log; exit 0' TERM\nwhile :; do sleep 1 & wait $!; done\n")
+        os.chmod(f"{DIR}/term.sh", 0o644)
+        term = self.app("Term", "/bin/sh", f"{DIR}/term.sh")
+        hog = self.app("Hog5", LOAD, "fill", "100000", "--rate", "500", "--seed", "15")
+        paused = self.wait(lambda: self.paused_with(term), 90)
+        # At a shut-down the two are stopped at once: the order is what makes
+        # the guard's thaw come first, and not a matter of which is quicker.
+        later = run("systemctl", "show", "-P", "After", "rouge-memory.service")[1].split()
+        session = run("systemctl", "show", "-P", "Before", f"rouge-session@{USER}.service")[1].split()
+        self.check("guard-stops-first", f"user@{self.uid}.service" in later and "rouge-memory.service" in session,
+                   f"the guard after {later}; the session before {session}")
+        began = time.monotonic()
+        rc, out = run("systemctl", "stop", f"user@{self.uid}.service", "rouge-memory.service", timeout=90)
+        took = time.monotonic() - began
+        try:
+            with open("/tmp/mg1-term.log") as f:
+                said = f.read().split()
+        except OSError:
+            said = []
+        self.check("shut-down-app-sees-term", paused and rc == 0 and took < 20 and said == ["TERM"],
+                   f"paused {bool(paused)}, rc {rc} in {took:.1f} s, the app said {said} {out[-200:]}")
+        run("systemctl", "start", f"user@{self.uid}.service", "rouge-memory.service")
+        self.wait(lambda: self.user("is-active", "app.slice")[0] == 0, 30)
 
         self.part("a sign-out while paused")
         hog = self.app("Hog4", LOAD, "fill", "100000", "--rate", "500", "--seed", "13")
