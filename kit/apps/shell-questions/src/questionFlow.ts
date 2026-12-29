@@ -16,7 +16,8 @@
 //   sent and the card is armed anew.
 // - What the watch says counts at once for what is seen. The service's reply is waited for two seconds
 //   at most once the watch has moved on, and the next question is said no sooner. `down` is for every
-//   end, with `saved` for a yes that is kept.
+//   end, with `saved` for a yes that is kept and lets a start go on. One to a question that stands
+//   `alone` opens no app: it runs already.
 import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { PermissionEnd, PermissionQuestion, PermissionQuestions } from "@rouge-kit/system";
 import type { InputBegan } from "@rouge-kit/react/platform";
@@ -126,7 +127,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   /** The press that is under way: first the compositor is asked whether it counts (`press`, its
    *  number here), then the service is told (`isSent`). `isUpSaid`: of its question, for when the
    *  watch moved on. */
-  let sending: { readonly number: string; readonly isYes: boolean; readonly isKept: boolean; readonly press: number; isSent: boolean; isUpSaid: boolean; stop?: () => void } | undefined;
+  let sending: { readonly number: string; readonly isStart: boolean; readonly isYes: boolean; readonly isKept: boolean; readonly press: number; isSent: boolean; isUpSaid: boolean; stop?: () => void } | undefined;
   let presses = 0;
   /** Lines of an end that could not be written yet. */
   let owed: QuestionLine[] = [];
@@ -194,10 +195,10 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   /** The answer under way is over for this program: `answered` if it was a yes that is kept, then
    *  `down`. */
   const settle = (isKept: boolean) => {
-    const { number, isYes, isUpSaid: wasUpSaid, stop } = sending!;
+    const { number, isStart, isYes, isUpSaid: wasUpSaid, stop } = sending!;
     stop?.();
     over.add(number);
-    if (isKept && isYes) {
+    if (isKept && isYes && isStart) {
       tell({ question: "down", number, saved: true });
     } else if (wasUpSaid) {
       tell({ question: "down", number });
@@ -330,7 +331,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
       return;
     }
     const { number } = question!;
-    const mine = { number, isYes, isKept, press: ++presses, isSent: false, isUpSaid: false, stop: undefined as (() => void) | undefined };
+    const mine = { number, isStart: question!.kind !== "alone", isYes, isKept, press: ++presses, isSent: false, isUpSaid: false, stop: undefined as (() => void) | undefined };
     sending = mine;
     isFailed = false;
     mine.stop = after(JUDGE_WAIT, () => judged(mine, false));
