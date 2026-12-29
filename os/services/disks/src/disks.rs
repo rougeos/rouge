@@ -845,7 +845,7 @@ impl<B: Base> Disks<B> {
     /// else, so a process that starts finds what the one before left.
     fn notice(&self, inner: &mut Inner, i: usize) {
         let is_shutting_down = inner.people.is_shutting_down;
-        let Inner { disks, number, records, .. } = inner;
+        let Inner { disks, number, records, writers, .. } = inner;
         let mut next = || {
             *number += 1;
             *number
@@ -871,6 +871,8 @@ impl<B: Base> Disks<B> {
             let before = disk.rested.remove(&whose).filter(|r| r.since.elapsed() < AGAIN);
             disk.has_user(&mount.person);
             disk.is_done = false;
+            // A writing out that ended when it was closed does not keep a new one waiting.
+            writers.retain(|key, writer| *key != (disk.at.seq, whose.0) || !*writer.done.borrow());
             // Somebody else may have seen it so.
             let was_writable = disk.open.iter().any(|((place, _), o)| *place == whose.0 && o.was_writable);
             disk.open.insert(whose, Open {
