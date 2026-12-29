@@ -4029,8 +4029,6 @@ mod tests {
         Rect::new((x, y).into(), (w, h).into())
     }
 
-    /// Where something behind changed, and nowhere else: one that moved, went, came, drew, or
-    /// changed its order with another.
     /// A tint painted at a strength of k is k of it at rest and 1 − k of what is behind, sharp:
     /// c·k + (1 − a)·(q·B + (1 − q)·S) is k·(c + (1 − t)·B) + (1 − k)·S, for any blur B and
     /// backdrop S. Within what the steps of 8 bits leave.
@@ -4060,6 +4058,8 @@ mod tests {
         }
     }
 
+    /// Where something behind changed, and nowhere else: one that moved, went, came, drew, or
+    /// changed its order with another.
     #[test]
     fn a_change_behind_has_its_place() {
         let region = at(0, 0, 1000, 1000);
