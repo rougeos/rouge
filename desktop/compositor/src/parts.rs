@@ -81,9 +81,10 @@ impl Parts {
 
     /// Looks at what the window of `surface` calls itself now; whether what it is shown as changed.
     pub fn look(&self, surface: &WlSurface, said: &str) -> bool {
-        let app = surface.client().as_ref().and_then(clients::app_of).cloned();
+        let client = surface.client();
+        let app = client.as_ref().and_then(clients::app_of);
         // (Only Flatpak's own sandbox is one whose entries are Flatpak's.)
-        let package = app.as_ref().filter(|a| a.engine.as_deref() == Some(translate::FLATPAK)).and_then(|a| a.id.as_deref());
+        let package = app.filter(|a| a.engine.as_deref() == Some(translate::FLATPAK)).and_then(|a| a.id.as_deref());
         let now = package.and_then(|p| self.named(p, said)).map(str::to_string);
         with_states(surface, |s| {
             s.data_map.insert_if_missing_threadsafe(Shown::default);
