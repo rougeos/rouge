@@ -9,6 +9,9 @@
 - Cancel on the notice ejects nothing, then or when the window goes later;
 - no said to the app's own question gives the dialog back, and the window closed later ejects nothing;
 - what let go of the disk by itself has it ejected;
+- Files is asked as any app is: its window goes, and the disk is ejected;
+- Files with a copy running lets its window go and holds on: it is named as still open and runs on; the
+  copy done, the dialog says that nothing uses the disk, and only a press ejects it;
 - Escape closes the dialog with no eject, and a disk pulled out takes its dialog with it.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py).
@@ -29,6 +32,7 @@ from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 from switcher import Window  # noqa: E402
 
 PHOTOS, FILM = "org.example.Photos", "org.example.Film"
+FILES = "com.rougeos.Files"
 ESC = 1
 
 
@@ -102,6 +106,7 @@ def run():
         os.mkdir(desktop.at("disks-service"), 0o700)
         desktop.install(PHOTOS, "Photos")
         desktop.install(FILM, "Film")
+        desktop.install(FILES, "Files")
         disks = made["disks"] = Disks(desktop.at("disks-service"))
         disks.ends("busy")
         env.update(ROUGE_DISKS_FILE=disks.file, ROUGE_DISKS_SOCKET=disks.path, ROUGE_DISK_HOLDERS=disks.helper)
@@ -205,6 +210,44 @@ def run():
         gone = goes("disk-question")
         time.sleep(0.5)
         check("disk.escape-closes-with-no-eject", came and gone and not disks.ejects, {"came": came, "gone": gone, "ejects": disks.ejects})
+
+        disks.ejects.clear()
+        disks.held_by(FILES)
+        files = window(FILES)
+        came = dialog()
+        click("disk-question-confirm")
+        waiting = comes("disk-waiting")
+        time.sleep(1)
+        closes = asked(files), asked(film)
+        disks.held_by()
+        files.say("drop-main")
+        ejected = bool(wait_for(lambda: disks.ejects, 8, 0.02))
+        check("disk.files-is-asked-and-the-disk-ejected", came and waiting and closes == (1, 0) and ejected and disks.ejects == ["a"] and goes("disk-waiting"),
+              {"came": came, "waiting": waiting, "asked": closes, "ejects": disks.ejects})
+
+        def says(words):
+            return lambda: words in json.dumps(d.node("disk-question"), ensure_ascii=False)
+
+        disks.ejects.clear()
+        disks.held_by(FILES)
+        files = window(FILES)
+        came = dialog()
+        click("disk-question-confirm")
+        waiting = comes("disk-waiting")
+        # As Files does with a copy under way: the window goes, the program and its hold stay.
+        files.say("drop-main")
+        still = bool(wait_for(says("Files is still open."), 14, 0.1))
+        runs, early = files.p.poll() is None, list(disks.ejects)
+        disks.held_by()
+        nothing = bool(wait_for(says("Nothing is using “Atlas” any more."), 8, 0.1))
+        time.sleep(2.5)
+        by_itself = list(disks.ejects)
+        click("disk-question-confirm")
+        ejected = bool(wait_for(lambda: disks.ejects, 8, 0.02))
+        check("disk.files-with-a-copy-is-named-and-a-press-ejects-after",
+              came and waiting and still and runs and not early and nothing and not by_itself and ejected and disks.ejects == ["a"],
+              {"came": came, "waiting": waiting, "still": still, "runs": runs, "early": early, "nothing": nothing, "by itself": by_itself,
+               "ejects": disks.ejects, "dialog": d.node("disk-question")})
 
         came = dialog()
         disks.is_there = False
