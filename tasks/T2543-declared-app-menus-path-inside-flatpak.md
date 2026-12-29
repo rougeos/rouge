@@ -5,9 +5,10 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:00Z
+updated: 2026-12-29T05:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -40,3 +41,4 @@ Kit designed a small menus.json file so apps that do not expose their own menu b
 ## Log
 
 - 2026-12-29T05:00Z asked: Which file path should Flatpak packages use for declared menu-bar files (T2537)? Kit designed a small menus.json file so apps that do not expose their own menu bar (such as Chrome or Spotify) can still have full menu-bar items on our desktop, without extra permissions. The draft used /app/share/rouge/menus.json, which cannot go into the public flatport/catalog repository because it contains our internal codename. (a) A brand-neutral path now (/app/share/desktop-menus/menus.json) — public-safe immediately, lets Flatport ship menus today, and could even become a cross-desktop convention. Cost: does not carry our OS or Flatport brand. (b) Under Flatport's name (/app/share/flatport/menus.json) — public-safe immediately and tied to Flatport. Cost: packages outside Flatport would still have to use a Flatport-named path. (c) Wait for the final OS name (Q79), then use /app/share/<os-name>/menus.json — matches our own OS branding. Cost: Flatport cannot commit menu files to its public repo until Q79 is decided. (1: Brand-neutral path now (/app/share/desktop-menus/menus.json) (Recommended); 2: Flatport path (/app/share/flatport/menus.json); 3: Wait for the final OS name (Q79))
+- 2026-12-29T05:42Z priority: high
