@@ -77,6 +77,10 @@ depends:
 # with those two: TEST/dev image only until the sound server's next version
 # (os/files/product-absent).
 - rouge/microphone.bst
+# The screen reader (task T2423, D478), its accessibility library laid over
+# freedesktop-sdk's, and the unit that nothing starts yet: TEST/dev image only
+# until the desktop takes its keys (os/files/product-absent).
+- reader/orca.bst
 # The computer's networks for the person at the screen (task T898), with what
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).

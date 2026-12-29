@@ -329,6 +329,23 @@ elsewhere = "/usr/share/licenses/rouge/xdg-desktop-portal on the image"
 decision = "D423"
 
 [[notice]]
+name = "Orca, with our patches"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+text = ["os/patches/orca/NOTICE", "os/patches/orca/COPYING"]
+elsewhere = "/usr/share/licenses/rouge-screen-reader/orca on the image"
+decision = "D423"
+
+[[notice]]
+name = "dasbus, under the screen reader"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge-screen-reader/dasbus on the image"
+undecided = true
+
+[[notice]]
 name = "systemd-boot, with our patch"
 license = "LGPL-2.1-or-later"
 used = "starting the computer"

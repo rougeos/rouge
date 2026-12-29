@@ -454,6 +454,12 @@ END
     reader/dotconf.bst
     reader/speech-dispatcher.bst
 
+    # The screen reader (task T2423): the newer accessibility library, what the
+    # reader talks D-Bus with, and Orca itself; TEST/dev image only for now.
+    reader/at-spi2-core.bst
+    reader/dasbus.bst
+    reader/orca.bst
+
     # The picture helper (task T675): TEST/dev image only; one crate.
     rouge/picture-helper.bst
 
