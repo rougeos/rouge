@@ -241,6 +241,8 @@ pub enum Asker {
     /// The dialog of a disk that cannot be ejected.
     Disk,
     Dock,
+    /// The menu under the app's name in the bar.
+    Bar,
 }
 
 #[derive(serde::Deserialize)]

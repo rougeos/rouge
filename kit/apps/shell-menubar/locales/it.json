@@ -4,7 +4,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/appMenus.tsx:62"
+        "src/appMenus.tsx:87"
       ],
       "state": "draft",
       "translation": "Caricamento…"
@@ -12,7 +12,7 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/appMenus.tsx:65"
+        "src/appMenus.tsx:90"
       ],
       "state": "draft",
       "translation": "Nessun elemento"
@@ -20,10 +20,42 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/appMenus.tsx:68"
+        "src/appMenus.tsx:93"
       ],
       "state": "draft",
       "translation": "Non risponde"
+    },
+    "k4uk1nf5": {
+      "source": "Hide {$name}",
+      "where": [
+        "src/appMenus.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "Nascondi {$name}"
+    },
+    "vO2v-0tZ": {
+      "source": "Hide Others",
+      "where": [
+        "src/appMenus.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "Nascondi altre"
+    },
+    "MWB7fVW6": {
+      "source": "Show All",
+      "where": [
+        "src/appMenus.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "Mostra tutte"
+    },
+    "YhDVQU2t": {
+      "source": "Quit {$name}",
+      "where": [
+        "src/appMenus.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Esci da {$name}"
     },
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
@@ -956,7 +988,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:113"
+        "src/topBar.tsx:112"
       ],
       "state": "draft",
       "translation": "Barra dei menu"
@@ -964,7 +996,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:123"
+        "src/topBar.tsx:121"
       ],
       "state": "draft",
       "translation": "Stato"
