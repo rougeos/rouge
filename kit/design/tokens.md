@@ -94,13 +94,12 @@ There is no third gray and no placeholder's gray. They read nowhere (2.0 to 2.7 
 | Token | Light | Dark | Notes |
 | --- | --- | --- | --- |
 | `accent` | `#f0b100` | `#d08700` | Tailwind yellow-500 in light, yellow-600 in dark |
-| `accent-hover` | `#c18e00` | `#a86c00` | accent mixed with 15% black in Oklab |
 | `accent-active` | `#956c00` | `#805100` | 30% black |
 | `on-accent` | white | white | Icon on the primary icon button; the check and the radio dot (the ink on the accent is a choice put to the owner: canvas "Marks on the accent: choose") |
 | `knob` | white | white | The switch thumb |
 | `focus-ring` | accent at 50% | accent at 50% | 2 px ring, no offset. The owner's choice (2026-12-16): an opaque, darker ring tried for contrast (`#b47a00`, 3.7:1 on white) was "way too strong". At 50% it is 1.4:1 on white and 2.5:1 on the dark window, below the 3:1 usually asked of a focus indicator; accepted for now, to be looked at again in the accessibility pass (D56) |
-| `accent-ink` | `#1a1a1a` | `#1a1a1a` | Text and icons on the accent where the accent is a fill under text (a focused selected row in the `accent` selection look of lists, tables and sidebars, T127). Chosen per accent by contrast (`accentInk` in `packages/components/src/accent-ink.ts`): white when it reaches 4.5:1, else this near-black (9.1:1 on the light accent, 5.9:1 on the dark) |
-| `on-accent-ink` | white | white | Text on a fill of `accent-ink`: the unread count's capsule in a list's selected row. White when `accent-ink` is dark, else `#1a1a1a` (`onAccentInk`) |
+| `accent-ink` | `#1a1a1a` | `#1a1a1a` | Text and icons on the accent where the accent is a fill under text (a focused selected row in the `accent` selection look of lists, tables and sidebars, T127). Chosen per accent by contrast ([accent.md](accent.md)): white when it reaches 4.5:1, else this near-black (9.1:1 on the light accent, 5.9:1 on the dark) |
+| `on-accent-ink` | white | white | Text on a fill of `accent-ink`: the unread count's capsule in a list's selected row. White when `accent-ink` is dark, else `#1a1a1a` |
 | `accent-tint` | accent at 25% | `#d08700` at 30% | A selected row in the Tint selection look (T127), under primary text (4.5:1 or more over the chrome and the content, measured in `test/selection-look.test.mjs`) |
 | `selection` | accent at 35% | accent at 35% | Selected text background, replacing the system highlight; its corners are square |
 | `inverse` | `#1a1a1a` | `#f0f0f0` | Primary button, indicator dots; 80% on hover, 70% pressed |
@@ -114,7 +113,7 @@ There is no third gray and no placeholder's gray. They read nowhere (2.0 to 2.7 
 | `notice-text` | `#e17100` | `#ffd230` | Banner text and icon |
 | `scrim` | black 25% | `#121212` at 60% | Behind a dialog |
 
-The accent's hover and pressed shades are derived from the accent, so a different accent recolours every control; the derivation (Oklab mix with black) should be done by the core, not precomputed, once accents are user-selectable (see open points). The notice tokens are ours: the reference writes Tailwind's amber scale directly in its banner.
+These are our own accent's values. The rows from `accent` to `selection`, but for `knob`, follow the accent a person chooses: the core makes them from it by the rule in [accent.md](accent.md), which gives these values for ours. The notice tokens are ours: the reference writes Tailwind's amber scale directly in its banner.
 
 Destructive tints: the danger icon button uses `danger` at 10% on hover and 15% pressed, with `danger` text.
 
@@ -429,6 +428,6 @@ Translucent icons are composited as one layer (the strokes are drawn opaque and 
 ## Open points
 
 - **The font on our OS** (owner): candidates that can be shipped include Inter, Geist, IBM Plex Sans and Noto Sans (all under the SIL Open Font Licence), with a matching monospace (Geist Mono, JetBrains Mono, IBM Plex Mono). Metrics differ from San Francisco; the 13 / 18 scale should be checked against whichever is chosen.
-- **The accent** (owner): the reference's yellow, or another; and whether users can choose it (the derivation of hover and pressed shades then belongs in the core).
+- **The accent** (owner): which accents a person is offered (T1530; the colors made from each are the core's, [accent.md](accent.md)).
 - **Contrast:** secondary text is 4.6 to 5.3 to 1 in light and 4.7 to 6.9 in dark on every opaque surface of ours, where small text needs 4.5 (T862). What cannot be used is below that on purpose ("Disabled", above). Of the edges the review found faint, the owner took the stronger edge on the window lights only (T124); the others stay as they are.
 - **High contrast and increased-contrast modes** are not covered by the reference.

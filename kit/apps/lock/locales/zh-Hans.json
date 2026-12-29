@@ -4,7 +4,7 @@
     "_JSe1gFY": {
       "source": "Restart the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:29"
+        "src/administratorQuestion.tsx:30"
       ],
       "state": "draft",
       "translation": "要重新启动电脑吗？"
@@ -12,7 +12,7 @@
     "N9YMxBpQ": {
       "source": "Shut Down the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:30"
+        "src/administratorQuestion.tsx:31"
       ],
       "state": "draft",
       "translation": "要关闭电脑吗？"
@@ -20,7 +20,7 @@
     "S1ooy4ZJ": {
       "source": "Forget Network?",
       "where": [
-        "src/administratorQuestion.tsx:31"
+        "src/administratorQuestion.tsx:32"
       ],
       "state": "draft",
       "translation": "要忘记网络吗？"
@@ -28,7 +28,7 @@
     "bNBWSqQP": {
       "source": "Forget Device?",
       "where": [
-        "src/administratorQuestion.tsx:32"
+        "src/administratorQuestion.tsx:33"
       ],
       "state": "draft",
       "translation": "要忘记设备吗？"
@@ -36,7 +36,7 @@
     "OnFsEIwb": {
       "source": "Show App Data?",
       "where": [
-        "src/administratorQuestion.tsx:33"
+        "src/administratorQuestion.tsx:34"
       ],
       "state": "draft",
       "translation": "要显示 App 数据吗？"
@@ -50,7 +50,7 @@
         "other": "{$all} and {$morePeople} more people"
       },
       "where": [
-        "src/administratorQuestion.tsx:41"
+        "src/administratorQuestion.tsx:42"
       ],
       "state": "draft",
       "translation": {
@@ -63,7 +63,7 @@
     "9ZFLMJ6N": {
       "source": "This needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:44"
+        "src/administratorQuestion.tsx:45"
       ],
       "state": "draft",
       "translation": "此操作需要管理员密码。"
@@ -71,7 +71,7 @@
     "xNAv5qeq": {
       "source": "Forgetting it needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:47"
+        "src/administratorQuestion.tsx:48"
       ],
       "state": "draft",
       "translation": "忘记它需要管理员密码。"
@@ -79,7 +79,7 @@
     "Zgf7O5cS": {
       "source": "Somebody else",
       "where": [
-        "src/administratorQuestion.tsx:48"
+        "src/administratorQuestion.tsx:49"
       ],
       "state": "draft",
       "translation": "其他人"
@@ -87,7 +87,7 @@
     "wwLHiUva": {
       "source": "{$who} saved “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:49"
+        "src/administratorQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "“{$thing}”由{$who}存储。{$needed}"
@@ -95,7 +95,7 @@
     "Yi35G_As": {
       "source": "{$who} paired “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:49"
+        "src/administratorQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "“{$thing}”由{$who}配对。{$needed}"
@@ -109,7 +109,7 @@
         "other": "A restart needs an administrator’s password."
       },
       "where": [
-        "src/administratorQuestion.tsx:51"
+        "src/administratorQuestion.tsx:52"
       ],
       "state": "draft",
       "translation": {
@@ -129,7 +129,7 @@
         "other": "The computer restarts once the windows are closed."
       },
       "where": [
-        "src/administratorQuestion.tsx:55"
+        "src/administratorQuestion.tsx:56"
       ],
       "state": "draft",
       "translation": {
@@ -143,7 +143,7 @@
     "4dLm9fxI": {
       "source": "{$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:57"
+        "src/administratorQuestion.tsx:58"
       ],
       "state": "draft",
       "translation": "{$needed}{$then}"
@@ -157,7 +157,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/administratorQuestion.tsx:59"
+        "src/administratorQuestion.tsx:60"
       ],
       "state": "draft",
       "translation": {
@@ -170,7 +170,7 @@
     "OgI3cvQv": {
       "source": "{$signedIn} {$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:60"
+        "src/administratorQuestion.tsx:61"
       ],
       "state": "draft",
       "translation": "{$signedIn}{$needed}{$then}"
@@ -178,7 +178,7 @@
     "r6tdhq01": {
       "source": "There is not enough memory to check the password. Close something and try again.",
       "where": [
-        "src/administratorQuestion.tsx:66"
+        "src/administratorQuestion.tsx:67"
       ],
       "state": "draft",
       "translation": "内存不足，无法检查密码。请关闭一些内容后重试。"
@@ -186,7 +186,7 @@
     "S3miadsO": {
       "source": "The account of {$name} cannot be checked ({$why}).",
       "where": [
-        "src/administratorQuestion.tsx:70"
+        "src/administratorQuestion.tsx:71"
       ],
       "state": "draft",
       "translation": "无法检查{$name}的帐户（{$why}）。"
@@ -194,7 +194,7 @@
     "XoeQdNcy": {
       "source": "{$name} is no longer an administrator.",
       "where": [
-        "src/administratorQuestion.tsx:71"
+        "src/administratorQuestion.tsx:72"
       ],
       "state": "draft",
       "translation": "{$name}不再是管理员。"
@@ -202,8 +202,8 @@
     "ZT0hPz5Y": {
       "source": "The password cannot be checked now.",
       "where": [
-        "src/administratorQuestion.tsx:72",
-        "src/lockPassword.tsx:29"
+        "src/administratorQuestion.tsx:73",
+        "src/lockPassword.tsx:31"
       ],
       "state": "draft",
       "translation": "现在无法验证密码。"
@@ -211,8 +211,8 @@
     "J-8Selsv": {
       "source": "Still checking. This takes longer than usual.",
       "where": [
-        "src/administratorQuestion.tsx:209",
-        "src/lockPassword.tsx:100"
+        "src/administratorQuestion.tsx:211",
+        "src/lockPassword.tsx:103"
       ],
       "state": "draft",
       "translation": "仍在验证。用时比平常长。"
@@ -220,8 +220,8 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/administratorQuestion.tsx:209",
-        "src/lockPassword.tsx:100"
+        "src/administratorQuestion.tsx:211",
+        "src/lockPassword.tsx:103"
       ],
       "state": "draft",
       "translation": "正在验证…"
@@ -229,8 +229,8 @@
     "7QjEsVrl": {
       "source": "Too many attempts. Try again later.",
       "where": [
-        "src/administratorQuestion.tsx:211",
-        "src/lockPassword.tsx:104"
+        "src/administratorQuestion.tsx:213",
+        "src/lockPassword.tsx:107"
       ],
       "state": "draft",
       "translation": "尝试次数过多。请稍后重试。"
@@ -238,8 +238,8 @@
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/administratorQuestion.tsx:213",
-        "src/lockPassword.tsx:105"
+        "src/administratorQuestion.tsx:215",
+        "src/lockPassword.tsx:108"
       ],
       "state": "draft",
       "translation": "大写锁定已开启"
@@ -247,8 +247,8 @@
     "cJRvVHHV": {
       "source": "Incorrect password. Try again.",
       "where": [
-        "src/administratorQuestion.tsx:214",
-        "src/lockPassword.tsx:106"
+        "src/administratorQuestion.tsx:216",
+        "src/lockPassword.tsx:109"
       ],
       "state": "draft",
       "translation": "密码不正确。请重试。"
@@ -256,8 +256,8 @@
     "Fk8kqqt0": {
       "source": "Another check is going on. Try again in a moment.",
       "where": [
-        "src/administratorQuestion.tsx:215",
-        "src/lockPassword.tsx:109"
+        "src/administratorQuestion.tsx:217",
+        "src/lockPassword.tsx:112"
       ],
       "state": "draft",
       "translation": "正在进行另一项验证。请稍后重试。"
@@ -265,8 +265,8 @@
     "FaptqtOC": {
       "source": "Administrator",
       "where": [
-        "src/administratorQuestion.tsx:226",
-        "src/administratorQuestion.tsx:229"
+        "src/administratorQuestion.tsx:228",
+        "src/administratorQuestion.tsx:231"
       ],
       "state": "draft",
       "translation": "管理员"
@@ -274,16 +274,25 @@
     "uxe6oA9d": {
       "source": "Administrator: {$name}",
       "where": [
-        "src/administratorQuestion.tsx:238"
+        "src/administratorQuestion.tsx:240"
       ],
       "state": "draft",
       "translation": "管理员：{$name}"
     },
+    "jWIftGiA": {
+      "source": "Keyboard Layout",
+      "where": [
+        "src/administratorQuestion.tsx:252",
+        "src/lockStatus.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "键盘布局"
+    },
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/administratorQuestion.tsx:250",
-        "src/lockPassword.tsx:130"
+        "src/administratorQuestion.tsx:258",
+        "src/lockPassword.tsx:133"
       ],
       "state": "draft",
       "translation": "{$name}的密码"
@@ -291,8 +300,8 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/administratorQuestion.tsx:251",
-        "src/lockPassword.tsx:131"
+        "src/administratorQuestion.tsx:259",
+        "src/lockPassword.tsx:134"
       ],
       "state": "draft",
       "translation": "密码"
@@ -306,7 +315,7 @@
         "other": "{$moreAdministrators} more administrators can do this from their own account."
       },
       "where": [
-        "src/administratorQuestion.tsx:264"
+        "src/administratorQuestion.tsx:272"
       ],
       "state": "draft",
       "translation": {
@@ -319,7 +328,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/administratorQuestion.tsx:270",
+        "src/administratorQuestion.tsx:278",
         "src/lockLeave.tsx:103"
       ],
       "state": "draft",
@@ -336,7 +345,7 @@
         "other": "Forget"
       },
       "where": [
-        "src/administratorQuestion.tsx:274"
+        "src/administratorQuestion.tsx:282"
       ],
       "state": "draft",
       "translation": {
@@ -366,6 +375,102 @@
       ],
       "state": "draft",
       "translation": "（{$user}）"
+    },
+    "1FksXBXQ": {
+      "source": "Your password was changed by {$name}.",
+      "where": [
+        "src/changedPassword.ts:37"
+      ],
+      "state": "draft",
+      "translation": "{$name} 更改了你的密码。"
+    },
+    "b-fiHUyZ": {
+      "source": "Your password was changed with the recovery key.",
+      "where": [
+        "src/changedPassword.ts:38"
+      ],
+      "state": "draft",
+      "translation": "你的密码已通过恢复密钥更改。"
+    },
+    "_Tx6UBtb": {
+      "source": "Your password was changed in a repair of the account.",
+      "where": [
+        "src/changedPassword.ts:39"
+      ],
+      "state": "draft",
+      "translation": "你的密码已在修复账户时更改。"
+    },
+    "uEppsOSf": {
+      "source": "A new password was set.",
+      "where": [
+        "src/changedPassword.ts:40"
+      ],
+      "state": "draft",
+      "translation": "已设置新密码。"
+    },
+    "TKHccjfX": {
+      "source": "Your password was changed by {$name} on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:47"
+      ],
+      "state": "draft",
+      "translation": "{$name} 于{$day} {$hour} 更改了你的密码。"
+    },
+    "i9TrZDbo": {
+      "source": "Your password was changed with the recovery key on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:48"
+      ],
+      "state": "draft",
+      "translation": "你的密码已于{$day} {$hour} 通过恢复密钥更改。"
+    },
+    "DMUW5UGa": {
+      "source": "Your password was changed in a repair of the account on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:49"
+      ],
+      "state": "draft",
+      "translation": "你的密码已于{$day} {$hour} 在修复账户时更改。"
+    },
+    "OrhY1zg1": {
+      "source": "A new password was set on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:50"
+      ],
+      "state": "draft",
+      "translation": "已于{$day} {$hour} 设置新密码。"
+    },
+    "qu_HqXS1": {
+      "source": "Your password was changed by {$name} on {$date}.",
+      "where": [
+        "src/changedPassword.ts:56"
+      ],
+      "state": "draft",
+      "translation": "{$name} 于 {$date}更改了你的密码。"
+    },
+    "gK-wqBno": {
+      "source": "Your password was changed with the recovery key on {$date}.",
+      "where": [
+        "src/changedPassword.ts:57"
+      ],
+      "state": "draft",
+      "translation": "你的密码已于 {$date}通过恢复密钥更改。"
+    },
+    "d_t9m-Wl": {
+      "source": "Your password was changed in a repair of the account on {$date}.",
+      "where": [
+        "src/changedPassword.ts:58"
+      ],
+      "state": "draft",
+      "translation": "你的密码已于 {$date}在修复账户时更改。"
+    },
+    "EnEMV8RF": {
+      "source": "A new password was set on {$date}.",
+      "where": [
+        "src/changedPassword.ts:59"
+      ],
+      "state": "draft",
+      "translation": "已于 {$date}设置新密码。"
     },
     "kqX_TGv3": {
       "source": "Some apps are still open. Unlock the screen first.",
@@ -486,7 +591,7 @@
     "HSOo7vSn": {
       "source": "{$name}’s desktop does not answer.",
       "where": [
-        "src/lockPassword.tsx:31"
+        "src/lockPassword.tsx:33"
       ],
       "state": "draft",
       "translation": "{$name}的桌面没有响应。"
@@ -494,7 +599,7 @@
     "gspNGf6N": {
       "source": "The sign-in screen does not answer.",
       "where": [
-        "src/lockPassword.tsx:31"
+        "src/lockPassword.tsx:33"
       ],
       "state": "draft",
       "translation": "登录屏幕没有响应。"
@@ -502,23 +607,23 @@
     "52fokL0o": {
       "source": "There is not enough memory to open the desktop.",
       "where": [
-        "src/lockPassword.tsx:33"
+        "src/lockPassword.tsx:35"
       ],
       "state": "draft",
       "translation": "内存不足，无法打开桌面。"
     },
-    "1-nV0gvL": {
-      "source": "There is not enough memory to open another desktop.",
+    "EwtZxfLv": {
+      "source": "There is not enough memory until someone signs out or closes apps.",
       "where": [
-        "src/lockPassword.tsx:33"
+        "src/lockPassword.tsx:35"
       ],
       "state": "draft",
-      "translation": "内存不足，无法打开另一个桌面。"
+      "translation": "内存不足，需要有人退出登录或关闭一些 App。"
     },
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",
       "where": [
-        "src/lockPassword.tsx:34"
+        "src/lockPassword.tsx:36"
       ],
       "state": "draft",
       "translation": "空间不足，无法打开此账户。"
@@ -526,7 +631,7 @@
     "x7d_RaIV": {
       "source": "This account cannot be opened ({$why}).",
       "where": [
-        "src/lockPassword.tsx:38"
+        "src/lockPassword.tsx:40"
       ],
       "state": "draft",
       "translation": "无法打开此账户（{$why}）。"
@@ -534,7 +639,7 @@
     "ahxZPaXV": {
       "source": "The desktop did not start.",
       "where": [
-        "src/lockPassword.tsx:39"
+        "src/lockPassword.tsx:41"
       ],
       "state": "draft",
       "translation": "桌面未能启动。"
@@ -542,7 +647,7 @@
     "mVmvIafM": {
       "source": "Signing in did not work.",
       "where": [
-        "src/lockPassword.tsx:40"
+        "src/lockPassword.tsx:42"
       ],
       "state": "draft",
       "translation": "登录未成功。"
@@ -550,7 +655,7 @@
     "m_AbJBkx": {
       "source": "Cannot change now.",
       "where": [
-        "src/lockPassword.tsx:40"
+        "src/lockPassword.tsx:42"
       ],
       "state": "draft",
       "translation": "现在无法切换。"
@@ -558,7 +663,7 @@
     "tFI3Lphi": {
       "source": "Signing out…",
       "where": [
-        "src/lockPassword.tsx:46"
+        "src/lockPassword.tsx:48"
       ],
       "state": "draft",
       "translation": "正在退出登录…"
@@ -566,7 +671,7 @@
     "7ZDgr9U3": {
       "source": "Not everything was saved at the last sign-out.",
       "where": [
-        "src/lockPassword.tsx:47"
+        "src/lockPassword.tsx:49"
       ],
       "state": "draft",
       "translation": "上次退出登录时未能全部存储。"
@@ -574,7 +679,7 @@
     "q2v4sGiH": {
       "source": "Signed in",
       "where": [
-        "src/lockPassword.tsx:48"
+        "src/lockPassword.tsx:50"
       ],
       "state": "draft",
       "translation": "已登录"
@@ -582,7 +687,7 @@
     "mRv0caRZ": {
       "source": "Signing in…",
       "where": [
-        "src/lockPassword.tsx:99"
+        "src/lockPassword.tsx:102"
       ],
       "state": "draft",
       "translation": "正在登录…"
@@ -590,7 +695,7 @@
     "WjpNYxlG": {
       "source": "One moment…",
       "where": [
-        "src/lockPassword.tsx:101"
+        "src/lockPassword.tsx:104"
       ],
       "state": "draft",
       "translation": "请稍候…"
@@ -598,7 +703,7 @@
     "yaKYxzT9": {
       "source": "Still signing out. Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:107"
+        "src/lockPassword.tsx:110"
       ],
       "state": "draft",
       "translation": "仍在退出登录。请稍后重试。"
@@ -606,7 +711,7 @@
     "u62wQ4gZ": {
       "source": "Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:109"
+        "src/lockPassword.tsx:112"
       ],
       "state": "draft",
       "translation": "请稍后重试。"
@@ -614,7 +719,7 @@
     "8rslA8Ol": {
       "source": "Click or press Escape to enter your password.",
       "where": [
-        "src/lockPassword.tsx:110"
+        "src/lockPassword.tsx:113"
       ],
       "state": "draft",
       "translation": "点按或按 Esc 键以输入密码。"
@@ -622,7 +727,7 @@
     "bvvLORw0": {
       "source": "Continue as {$name}",
       "where": [
-        "src/lockPassword.tsx:126"
+        "src/lockPassword.tsx:129"
       ],
       "state": "draft",
       "translation": "以{$name}的身份继续"
@@ -630,7 +735,7 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:132",
+        "src/lockPassword.tsx:135",
         "src/lockScreen.tsx:73"
       ],
       "state": "draft",
@@ -788,14 +893,6 @@
       ],
       "state": "draft",
       "translation": "键盘布局：{$layout}"
-    },
-    "jWIftGiA": {
-      "source": "Keyboard Layout",
-      "where": [
-        "src/lockStatus.tsx:141"
-      ],
-      "state": "draft",
-      "translation": "键盘布局"
     },
     "NHfDC5II": {
       "source": "Power",

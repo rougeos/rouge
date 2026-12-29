@@ -40,7 +40,7 @@ const Screen = tiwi.view`
   flex-row
   justify-end
   items-start
-  w-[360px]
+  w-[520px]
   h-[180px]
   px-4
   bg-black
@@ -67,7 +67,7 @@ const Case: FC<CaseProps> = props => {
 // Entries.
 //
 
-const OPTIONS = { group: "Desktop/Microphone menu", size: [408, 228] as [number, number], padding: 24, background: "sunken" as const };
+const OPTIONS = { group: "Desktop/Microphone menu", size: [568, 228] as [number, number], padding: 24, background: "sunken" as const };
 
 export const Recording = entry("In use", () => <Case recording={TWO} />, OPTIONS);
 

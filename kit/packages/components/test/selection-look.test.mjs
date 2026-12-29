@@ -1,17 +1,18 @@
-// The selected row's text contrast in every selection look (T127, src/selection-look.ts): the ink on
-// the accent decided by contrast for any accent, the theme's accent-ink token equal to that rule for
-// the configured accent, and primary and secondary text in a selected row at least 4.5:1 in each
-// look, light and dark, over the surfaces a list sits on.
+// The selected row's text contrast in every selection look (T127, src/selection-look.ts) in our own
+// accent: primary and secondary text in a selected row at least 4.5:1 in each look, light and dark,
+// over the surfaces a list sits on. Any other accent's ink is held where it is made, in the core
+// (crates/core/tests/accent.rs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { accentInk, contrast, onAccentInk, over, MIN_CONTRAST } from "../src/accent-ink.ts";
+import { contrast, over } from "../src/contrast.ts";
 import { selectionFamily, rowInk } from "../src/selection-look.ts";
 
+const MIN_CONTRAST = 4.5;
 const theme = readFileSync(new URL("../../../design/theme.css", import.meta.url), "utf8");
-/** A token's light and dark values, as written. */
+/** A token's light and dark values, as written: our own, beside the accent a person chose. */
 function token(name) {
-  const m = theme.match(new RegExp(`--${name}:\\s*light-dark\\((.*)\\);`));
+  const m = theme.match(new RegExp(`--${name}:\\s*(?:var\\(--chosen-${name.replace("color-", "")}, light-dark\\((.*)\\)|light-dark\\((.*))\\);`))?.filter((part) => part !== undefined);
   assert.ok(m, `--${name} in theme.css`);
   // Split light-dark's two arguments at the top-level comma.
   let depth = 0, cut = -1;
@@ -38,29 +39,6 @@ const TINT = token("color-accent-tint");
 const SURFACE_TOKENS = [token("color-window-content"), token("color-surface-1"), token("color-chrome")];
 const SURFACES = { l: SURFACE_TOKENS.map((t) => t.l), d: SURFACE_TOKENS.map((t) => t.d) };
 const TEXT = { l: { primary: "rgb(0 0 0 / 0.9)", secondary: "rgb(0 0 0 / 0.58)" }, d: { primary: "rgb(255 255 255 / 0.9)", secondary: "rgb(255 255 255 / 0.58)" } };
-
-// Accents a user might choose: today's, then a spread of hues at a light and a deep step.
-const ACCENTS = [
-  ACCENT.l, ACCENT.d,
-  "#3b82f6", "#2563eb", "#8b5cf6", "#7c3aed", "#ec4899", "#db2777", "#ef4444", "#dc2626",
-  "#f97316", "#ea580c", "#eab308", "#ca8a04", "#22c55e", "#16a34a", "#14b8a6", "#0d9488",
-  "#737373", "#525252", "#a3e635", "#22d3ee", "#facc15", "#ffffff", "#000000", "#808080", "#757575",
-];
-
-test("the ink on any accent reaches 4.5:1", () => {
-  const rows = ACCENTS.map((a) => {
-    const ink = accentInk(a);
-    const r = contrast(ink, a);
-    assert.ok(r >= MIN_CONTRAST, `${ink} on ${a}: ${r.toFixed(2)}:1`);
-    return `${a} ${ink} ${r.toFixed(1)}`;
-  });
-  console.log(`accent, ink, contrast: ${rows.join("; ")}`);
-});
-
-test("the theme's accent-ink is the rule's answer for the configured accent", () => {
-  assert.equal(INK.l.toLowerCase(), accentInk(ACCENT.l));
-  assert.equal(INK.d.toLowerCase(), accentInk(ACCENT.d));
-});
 
 test("text in a selected row reads at 4.5:1 in the accent and tint looks, light and dark", () => {
   const report = [];
@@ -91,24 +69,10 @@ test("text in a selected row reads at 4.5:1 in the accent and tint looks, light 
   console.log(report.join("\n"));
 });
 
-test("a selected row's unread count reads on its capsule for every accent (T1973)", () => {
-  // In a row selected in the accent the capsule is the accent's ink, and its number takes the name
-  // the list gives it: white, or the ink opposite the capsule's.
+test("a selected row's unread count is the color made to read on its capsule (T1973)", () => {
+  // In a row selected in the accent the capsule is the accent's ink, and only `on-accent-ink` follows it.
   const list = readFileSync(new URL("../src/list.tsx", import.meta.url), "utf8");
   const count = list.slice(list.indexOf("const BadgeText"), list.indexOf("// Component."));
   const [, name] = count.match(/contrast:\s*`\s*text-(on-[a-z-]+)/) ?? count.match(/^\s*text-(on-[a-z-]+)$/m);
-  const OFFERED = ["#f97316", "#e5484d", "#e93d82", "#8e4ec6", "#0090ff", "#12a594", "#30a46c"];
-  const low = [ACCENT.l, ACCENT.d, ...OFFERED].flatMap((accent) => {
-    // The theme's on-accent is one white; on-accent-ink follows the accent.
-    const number = name === "on-accent-ink" ? onAccentInk(accent) : theme.match(/--color-on-accent:\s*(#[0-9a-f]{6});/)[1];
-    const ratio = contrast(number, accentInk(accent));
-    return ratio >= MIN_CONTRAST ? [] : [`${accent}: ${number} on ${accentInk(accent)} is ${ratio.toFixed(1)}:1`];
-  });
-  assert.deepEqual(low, []);
-});
-
-test("the theme's on-accent-ink is the rule's answer for the configured accent", () => {
-  const ink = token("color-on-accent-ink");
-  assert.equal(ink.l.toLowerCase(), onAccentInk(ACCENT.l));
-  assert.equal(ink.d.toLowerCase(), onAccentInk(ACCENT.d));
+  assert.equal(name, "on-accent-ink");
 });

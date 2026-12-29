@@ -66,6 +66,13 @@
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
 //   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
 //
+// - For the piece that asks what to end when memory runs out (`memory`, T2487), the state line also
+//   says `"memory":{"enough":true,"units":[…]}` while everything is paused, whole at each change, and
+//   `{"locked":true}` alone while the screen is locked. The program says
+//   `{"memory":"end","ids":["4711"]}` or `{"memory":"goOn"}`, each for one press of the person's; one
+//   that is not taken is answered with `{"memory":"refused"}`. Where the key has an `"n":7`, the program
+//   says `{"memory":"drawn","n":7}` once its picture of that is with the compositor, which ends a program
+//   that does not. The lines are written down in desktop/compositor/docs/memory-line.md.
 // - For the piece that shows notifications as they come (`bannerSurface`, `banners = …`; T2431), a line of
 //   its own each time the key that goes to what waits is pressed, Control-Command-N:
 //   `{"waiting":"question"}` or `"banner"`, whose surface has the keyboard then, or `"nothing"`.
@@ -156,6 +163,32 @@ export interface QuestionFeed {
   readonly isAsked: boolean;
   /** Its word on the last press it was asked about, by the piece's number for it. */
   readonly judged?: { readonly press: number; readonly counts: boolean };
+}
+
+/** One thing that is paused: a unit of the person's service manager. An app can have several. */
+export interface PausedUnit {
+  readonly id: string;
+  /** The app's id; undefined where the unit names none. */
+  readonly app: string | undefined;
+  /** The unit's own name. */
+  readonly name: string;
+  readonly isContainer: boolean;
+  readonly windowCount: number;
+  readonly bytes: number;
+  /** It was told to end, and is not gone yet. */
+  readonly isEnding: boolean;
+}
+
+/** Memory ran out and everything is paused: what the compositor says of it. */
+export interface PausedMemory {
+  /** The person's own, the largest first. */
+  readonly units: readonly PausedUnit[];
+  /** What other people's take together; 0 where they have none. */
+  readonly otherBytes: number;
+  /** False: pausing frees no more, and only ending one helps. */
+  readonly isEnough: boolean;
+  /** Of this state, for `sayMemoryDrawn`; undefined from a compositor that does not ask for that. */
+  readonly number?: number;
 }
 
 /** What the piece that draws the questions says of one. The token is a secret, never logged. */
@@ -370,8 +403,13 @@ const LEAVE_ORDERS = ["sleep", "restart", "shutDown", "back"] as const satisfies
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
  *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
  *  longest state line has 162 thousand, with 64 windows, 65 programs and 32 apps that ask for attention,
- *  and 320 at most for each app that runs beside them. */
-const MOST_PENDING = 256 * 1024;
+ *  and 320 at most for each app that runs beside them; and while memory has run out, 1200 for each of 512
+ *  units at the most. */
+const MOST_PENDING = 1024 * 1024;
+
+/** The longest line that the compositor takes, in bytes and without its end. At a longer one it hears
+ *  no more of the program. */
+const MOST_SAID = 512;
 
 //
 // The feed, read once for the process.
@@ -411,6 +449,9 @@ let awake: Awake | undefined;
 const appsListeners = new Set<(told: ToldApps | undefined) => void>();
 const questionListeners = new Set<(feed: QuestionFeed | undefined) => void>();
 let question: QuestionFeed | undefined;
+const memoryListeners = new Set<(paused: PausedMemory | undefined) => void>();
+const memoryRefusedListeners = new Set<() => void>();
+let pausedMemory: PausedMemory | undefined;
 let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
@@ -512,6 +553,29 @@ function questionOf(value: unknown): QuestionFeed | undefined {
   const { press, counts } = (judged !== null && typeof judged === "object" ? judged : {}) as { press?: unknown; counts?: unknown };
   return { mayShow: mayShow === true, hidden: typeof hidden === "number" ? hidden : 0, up: typeof up === "string" ? up : undefined, isAsked: asked === true,
     judged: typeof press === "number" ? { press, counts: counts === true } : undefined };
+}
+
+function publishMemory(next: PausedMemory | undefined): void {
+  if (JSON.stringify(next) === JSON.stringify(pausedMemory)) {
+    return;
+  }
+  pausedMemory = next;
+  memoryListeners.forEach((listener) => listener(next));
+}
+
+/** What a state line says is paused: undefined while nothing is, and behind the lock. */
+function pausedMemoryOf(value: unknown): PausedMemory | undefined {
+  const { units, others, enough, n } = (value !== null && typeof value === "object" ? value : {}) as { units?: unknown; others?: unknown; enough?: unknown; n?: unknown };
+  if (!Array.isArray(units)) {
+    return undefined;
+  }
+  const own = units.flatMap((unit: unknown): PausedUnit[] => {
+    const { id, app, name, kind, windows, bytes, ending } = (unit !== null && typeof unit === "object" ? unit : {}) as Readonly<Record<string, unknown>>;
+    return typeof id === "string" && typeof name === "string"
+      ? [{ id, app: typeof app === "string" ? app : undefined, name, isContainer: kind === "container", windowCount: typeof windows === "number" ? windows : 0, bytes: typeof bytes === "number" ? bytes : 0, isEnding: ending === true }]
+      : [];
+  });
+  return { units: own, otherBytes: typeof others === "number" ? others : 0, isEnough: enough !== false, ...(typeof n === "number" && { number: n }) };
 }
 
 function publishAppsOffered(offer: readonly string[]): void {
@@ -818,6 +882,7 @@ function openFeed(): void {
       publishFocus(focusOf(message.focus));
       publishFront(frontOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
+      publishMemory(pausedMemoryOf(message.memory));
       publishWindows(message.windows);
     }
     if (Array.isArray(message.apps)) {
@@ -832,6 +897,9 @@ function openFeed(): void {
       const key = message.key as SystemKey;
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
+    }
+    if (message.memory === "refused") {
+      memoryRefusedListeners.forEach((listener) => listener());
     }
     if (message.waiting === "question" || message.waiting === "banner" || message.waiting === "nothing") {
       const place = message.waiting;
@@ -920,6 +988,7 @@ function openFeed(): void {
     publishApps(undefined, "");
     publishWindows(undefined);
     publishQuestion(undefined);
+    publishMemory(undefined);
   });
 }
 
@@ -1449,6 +1518,55 @@ export function sayOfQuestion(line: QuestionLine): boolean {
     return true;
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of the question: ${(e as Error).message}`);
+    return false;
+  }
+}
+
+/** What is paused now because memory ran out (undefined: nothing is), and each change of it; returns
+ *  the way to stop. */
+export function watchPausedMemory(listener: (paused: PausedMemory | undefined) => void): { readonly now: PausedMemory | undefined; readonly stop: () => void } {
+  openFeed();
+  memoryListeners.add(listener);
+  return { now: pausedMemory, stop: () => memoryListeners.delete(listener) };
+}
+
+/** Hears that an order was not taken; returns the way to stop. */
+export function onMemoryOrderRefused(listener: () => void): () => void {
+  memoryRefusedListeners.add(listener);
+  return () => memoryRefusedListeners.delete(listener);
+}
+
+/** The picture of the state `number` is with the compositor. */
+export function sayMemoryDrawn(number: number): void {
+  sayOfMemory({ memory: "drawn", n: number });
+}
+
+/** Orders those units to end, or everything to go on, for the press that is under way. Of more units
+ *  than one line has room for, the first ones: the others stay listed. Nothing is said while nothing is
+ *  paused: a compositor without these words ends what it hears from the program at a line it does not
+ *  know. Returns whether the line was written. */
+export function orderOfMemory(order: { readonly end: readonly string[] } | "goOn"): boolean {
+  if (order === "goOn") {
+    return sayOfMemory({ memory: "goOn" });
+  }
+  let line = { memory: "end", ids: order.end };
+  while (Buffer.byteLength(JSON.stringify(line)) > MOST_SAID) {
+    line = { ...line, ids: line.ids.slice(0, -1) };
+  }
+  return sayOfMemory(line);
+}
+
+/** Says a line about what is paused, while something is. Returns whether it was written. */
+function sayOfMemory(line: object): boolean {
+  const fd = shellFeed();
+  if (fd === undefined || pausedMemory === undefined) {
+    return false;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+    return true;
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of the memory: ${(e as Error).message}`);
     return false;
   }
 }

@@ -53,8 +53,18 @@ def step(hc, renderer, target, work):
     finally:
         hc.stop(comp, log)
 
-    # Each read a second longer, as one that its process holds up.
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-offer-slow", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "1000"})
+    # Each read longer, as on a busy computer.
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-offer-busy", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "600"})
+    try:
+        hc.ask(ctl, {"cmd": "test_typing", "added": True})
+        p, r, took = comes(cenv, GDK3)
+        p.close()
+        say(r is True and took >= 0.6, f"an app whose files take 600 ms to read is offered it all the same, after {took * 1000:.0f} ms: {r}")
+    finally:
+        hc.stop(comp, log)
+
+    # And longer than is waited for, as one that its process holds up.
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-offer-slow", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "1800"})
     try:
         p, _, plain = comes(cenv, GDK3)
         p.close()
@@ -67,9 +77,9 @@ def step(hc, renderer, target, work):
             hc.ask(ctl, {"cmd": "test_typing"})
             asked, slowest = asked + 1, max(slowest, time.monotonic() - t)
         p, r, took = got[0]
-        say(r is False and 0.1 <= took < plain + 0.3, f"an app whose files can't be read in time is let in without it, after {took * 1000:.0f} ms ({plain * 1000:.0f} with no method added)")
+        say(r is False and 1 <= took < plain + 1.2, f"an app whose files can't be read in time is let in without it, after {took * 1000:.0f} ms ({plain * 1000:.0f} with no method added)")
         say(asked >= 10 and slowest < 0.08, f"and nobody waits for it: the compositor answered {asked} times meanwhile, within {slowest * 1000:.0f} ms")
-        time.sleep(1.1)  # the read ends now, for nobody
+        time.sleep(1)  # the read ends now, for nobody
         r = asks(p)
         say(comp.poll() is None and r is False, f"its late answer does nothing: it is not offered it then either: {r}")
         p.close()

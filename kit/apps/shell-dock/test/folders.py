@@ -389,20 +389,20 @@ def with_an_app_that_fails():
         return
     manager, d = Manager(FAKE_UNITS), None
     try:
-        d = Folders(lambda path: write(os.path.join(path, "paper.pdf")), compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
+        d = Folders(lambda path: write(os.path.join(path, "paper.pdf")), compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
         d.is_there()
         wait_for(d.folder, 10)
         wait_for(lambda: d.row() == KEPT, 10)
         d.open_card()
         time.sleep(0.6)
         d.press(None, at=d.thumb(d.items()["paper.pdf"]))  # A real press: the compositor tells of an opening by its token.
-        opening = d.comes(MAIL, "Mail is opening", 2)
-        manager.tells(MAIL, "8" * 32)
+        asked = manager.runs(MAIL, "8" * 32)
+        opening = d.comes(MAIL, "Mail is opening")
         time.sleep(0.3)
         manager.tells(MAIL, "8" * 32, "failed", "exit-code", 1, 1)
         told = d.comes(MAIL, "Mail could not open")
         marked = bool(wait_for(lambda: d.is_marked(MAIL), 2, 0.05))
-        check("folders.its-app-could-not-open", opening and told and marked, {"opening": opening, "said": d.said(MAIL), "marked": marked})
+        check("folders.its-app-could-not-open", asked and opening and told and marked, {"asked": asked, "opening": opening, "said": d.said(MAIL), "marked": marked})
     finally:
         if d is not None:
             d.stop("folders-fails")

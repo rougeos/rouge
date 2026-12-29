@@ -39,7 +39,7 @@ workflow, where a missing one is a FAIL. Linux:
     python3 apps/lock/test/lock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import base64, collections, contextlib, glob, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import base64, collections, contextlib, glob, json, os, platform, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -47,6 +47,7 @@ APP = os.path.join(KIT, "apps", "lock")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from kitapp import Inspect  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
 from uses import FakeUses  # noqa: E402
@@ -57,6 +58,9 @@ MESSAGE = "Caps Lock is on"
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
+# The most the program may hold as its own at rest, open, where software draws: about a fifth above what hosted runners
+# measured (121 to 140 MB on x86_64, 190 to 194 on arm64). Raised only with the reason said.
+OWN_MEMORY_MB = 170 if platform.machine() == "x86_64" else 230
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm", (*range(16, 26), *range(30, 39), *range(44, 51))))
 ESCAPE, ENTER, CAPS = 1, 28, 58
 COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
@@ -73,6 +77,7 @@ class Accounts:
     def __init__(self, path):
         self.asked = []
         self.wait = 0  # the seconds a wrong one brings
+        self.beside = {}  # what else is said of a wrong one
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
         self.listener.listen(4)
@@ -89,7 +94,8 @@ class Accounts:
             s.sendall(b'{"answer":"ready"}\n')
             for line in iter(told.readline, b""):
                 self.asked.append(told.read(json.loads(line)["length"]).decode())
-                s.sendall(b'{"answer":"right"}\n' if self.asked[-1] == PASSWORD else b'{"answer":"wrong","seconds":%d}\n' % self.wait)
+                answer = {"answer": "right"} if self.asked[-1] == PASSWORD else {"answer": "wrong", "seconds": self.wait, **self.beside}
+                s.sendall(json.dumps(answer).encode() + b"\n")
 
 
 class Networks:
@@ -206,7 +212,7 @@ def run(work, built):
     upower.start()
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         # The compositor hands a shell part a few variables alone: the bus's address goes in its command.
-        f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS={upower.address} {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
+        f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS={upower.address} KIT_INSPECT={work}/inspect {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
     with open(os.path.join(work, "desktop.py"), "w") as f:
         f.write(DESKTOP)
     with open(os.path.join(folder, "desktop.shell"), "w") as f:
@@ -365,6 +371,14 @@ def run(work, built):
         check("lock.has-the-accessibility-bus", "unix:" in address.stdout, {"it is at": address.stdout.strip() or address.stderr.strip()})
         check("lock.rests-while-open", lock()["stage"] == "open" and p["shown"] == 0 and drawn_frames() == frames and program()["told"] == p["told"] and sum(woke.values()) < 40,
               {"stage": lock()["stage"], "program": p, "frames": drawn_frames() - frames, "wakes in 5 s": woke})
+        # What it took for its start and no longer uses goes back to the system a few seconds after its last frame.
+        said = Inspect(os.path.join(work, "inspect")).call("memory")["malloc"]
+        check("lock.gives-memory-back-at-rest", said["last_release_ms"] is not None, said)
+        # What the program holds that is its own (not the files it shares), so that it does not grow unseen. The status
+        # file is read: the program lets nobody read its maps.
+        own = sum(int(line.split()[1]) for line in open(f"/proc/{pid_of_program()}/status") if line.startswith(("RssAnon:", "RssShmem:"))) // 1024
+        print(f"FIGURE lock.own-memory: {own} MB", flush=True)
+        check("lock.keeps-within-memory", own < OWN_MEMORY_MB, {"MB of its own": own, "limit": OWN_MEMORY_MB})
 
         # Locked: each picture from the first locked one on is the program's.
         told(cmd="lock")
@@ -681,6 +695,16 @@ def run(work, built):
         check("lock.the-button-asks-once", beside == [] and accounts.asked == [PASSWORD[:6]], {"after presses beside it": len(beside), "after one on it": len(accounts.asked)})
         check("lock.says-that-it-was-wrong", quiet < 20 and bool(wrong) and message > 60, {"before": quiet, "white in the line under the field": message})
 
+        # A wrong one where another was set (T2499): who did that is said in its place. (The base's service says it here with T2500.)
+        accounts.beside = {"password_set": {"what": "password_by_administrator", "time": 4102444800, "by": {"name": "eve", "display_name": "Eve Quillfeather"}}}
+        typed(PASSWORD[:2])
+        told(cmd="test_key", code=ENTER)
+        changed = wait_for(lambda: message_in(png_rows(picture("changed"))) > message * 1.2, 5)
+        accounts.beside = {}
+        told(cmd="test_key", code=ESCAPE)
+        cleared = once(message_in, lambda n: n < 20)
+        check("lock.says-who-changed-the-password", bool(changed) and cleared is not None, {"a longer line": bool(changed), "white in it with the next key": cleared})
+
         # A wrong one that brings a wait: its time is said in place of "Try again", and it ends by itself.
         accounts.wait = 6
         typed(PASSWORD[:2])
@@ -839,19 +863,34 @@ def run(work, built):
         # The microphone's sign (T110): orange while a program records, whichever it is; as it was for a
         # moment when the service stops answering, then gray; and gone when nothing records.
         # (Last: it waits long, and what is typed in the field is not kept for that long.)
-        without = bar()
-        is_orange = lambda b: sum(near(p, (249, 115, 22), 40) for p in b) > 30
+        # The bar once it stands still: the program was started again just above, and its signs come one by one.
+        def still():
+            def same():
+                first = bar()
+                time.sleep(3)
+                return first if is_composed() and bar() == first else None
+            return wait_for(same, 30, 0.1)
+        without = still()
+        picture("recording-before")
+        is_amber = lambda p: near(p, (249, 115, 22), 40)
+        is_orange = lambda b: sum(map(is_amber, b)) > 30
         uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
         recording = comes(is_orange, "recording")
+        place = [i for i, p in enumerate(bar()) if is_amber(p)]
         uses.tell(None)
         time.sleep(2)
         held = comes(is_orange)
         gray = bool(wait_for(lambda: is_composed() and not is_orange(bar()) and bar() != without, 10, 0.2))
         picture("recording-not-known")
+        grayed = bar()
         uses.tell([])
         over = bool(wait_for(lambda: is_composed() and bar() == without, 40, 0.5))
-        check("lock.the-microphones-sign-is-in-the-bar", recording and held and gray and over,
-              {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over})
+        # The sign itself, apart from the rest of the bar: whether its gray still stands where it was.
+        now = bar()
+        stays = sum(near(now[i], grayed[i], 6) for i in place) > len(place) // 2
+        picture("recording-over")
+        check("lock.the-microphones-sign-is-in-the-bar", without is not None and recording and held and gray and over and not stays,
+              {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over, "the sign stays": stays})
 
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()

@@ -242,8 +242,8 @@ last, by either protocol, also while it was hidden or maximized meanwhile; and t
 server-framed windows, with the same bounds and judged the same way.
 What the bar is behind them has a step of its own (T828, `bar_grounds`), over plain colors: our
 windows' fill over the blur, light, dark and tinted, with neither the window's content nor its
-shadow in it; the opaque color with the blur off, failing and past its caps, where 32 apps' own
-materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
+shadow in it; the opaque color with the blur off, and the wallpaper's even color under the fill
+when the blur fails and past its caps, where 32 apps' own materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
 Whether that bar is dark for an app that says nothing has one too (T1534, `bar_tone`), by pictures and by the
 `windows` report's `top`: a light and a dark app, each known after one read of its first rows; a change while it runs,
 and two a second apart; nothing read while it draws below those rows, nor while it draws there without a pause, when
@@ -323,6 +323,16 @@ in the end; under an opaque window none keeps a picture on pixman. A new color i
 a tint and without. Eleven round parts one over the other fill each of their pixels once, and none
 beside them, nor outside a window's curve. Sixteen round parts with a new color at each frame, then
 20,000 colors, leave the compositor answering (its times printed). A killed client leaves no fill.
+
+And what a see-through color has behind it with no blur (task T1608, `even_color`), at scale 1 and
+1.5 over the desktop's gradient, with 32 small surfaces of the shell holding every blur there is. A
+window's fill, light and dark, a client that paints its own color and its menu are each one even
+color, within 2 of the wallpaper's mean there with its saturation raised, over a window of blocks of
+color that would show sharp. It is within 2 of the mean of the window's own blur over the wallpaper
+alone. Moved across the screen the color is that of each place, by at most 3 levels between two places
+55 points apart, its corners with it. Full screen has it too, a window that closes keeps it in its
+last picture, at rest there is no frame, the client is told nothing, and with room again the blur is
+back.
 
 And the fill with the wallpaper the compositor draws (`fill_wallpaper`): the tint is the gradient's
 own mean, an opaque fill is the tone the design's code gives for it, light and dark, at scale 1 and

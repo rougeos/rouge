@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { Socket } from "node:net";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const MANY = 50_000;
@@ -114,6 +115,7 @@ if (process.argv[2] === "program") {
     const question = {
       number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Ho\u202eme", people: [{ name: "Marie", user: "marie", own: false }], more: 2,
       by: [{ name: "Tom", user: "tom", own: false }, { name: " TOM", user: "tom2", own: false }], moreBy: 1, chosen: 1, typed: 3, caps: true, check: "cannot", until: null, why: "memory",
+      layouts: { names: ["English (US)", "French"], on: 1 },
     };
     const open = { ...STATE, stage: "open" };
     const wrong = [
@@ -126,7 +128,7 @@ if (process.argv[2] === "program") {
       [2, {
         number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Home", people: [{ user: "marie", name: "Marie", isNameShared: false }], morePeople: 2,
         administrators: [{ user: "tom", name: "Tom", isNameShared: true }, { user: "tom2", name: "TOM", isNameShared: true }], moreAdministrators: 1, chosen: 1,
-        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory",
+        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory", layouts: { names: ["English (US)", "French"], on: 1 },
       }],
       [3, undefined],
     ]);
@@ -181,6 +183,42 @@ if (process.argv[2] === "program") {
     assert.deepEqual(saw.map(s => s.join), [undefined, "goes", "failed", undefined, undefined]);
   });
 
+  /** What is told of the password that counts, beside each of these. */
+  const passwordSets = async (...states) => {
+    const { saw } = await run([line({ lock: 1 }), ...states.map((more, i) => line({ ...STATE, n: i + 1, ...more }))]);
+    assert.equal(saw.length, states.length);
+    return saw.map(s => s.passwordSet);
+  };
+
+  test("how the password that counts was set is told as the account service's own example says it, beside a wrong one alone (T2499)", async () => {
+    const lines = readFileSync(new URL("../../../../os/accounts/first-account.jsonl", import.meta.url), "utf8").split("\n").filter(l => l !== "").map(l => JSON.parse(l));
+    const said = lines.map(l => l.answer).filter(a => a?.password_set !== undefined);
+    assert.ok(said.length > 0 && said.every(a => a.answer === "wrong"));
+    const [{ password_set }] = said;
+    assert.deepEqual(await passwordSets({ check: "wrong", password_set }), [{ how: "administrator", time: 1798459200, by: "Eve" }]);
+    for (const check of ["ready", "checking", "wait", "cannot"]) {
+      assert.deepEqual(await passwordSets({ check, password_set }), [undefined], check);
+    }
+  });
+
+  test("of a password that was set another way, or by somebody without a name, only what is known is told (T2499)", async () => {
+    const [time, eve] = [1798459200, { name: "eve", display_name: "Eve" }];
+    const cases = [
+      [{ what: "password_by_recovery_key", time }, { how: "recoveryKey", time }],
+      [{ what: "password_by_repair", time, by: eve }, { how: "repair", time }],
+      [{ what: "password_by_the_moon", time, by: eve }, { how: "unknown", time }],
+      [{ what: "constructor", time }, { how: "unknown", time }],
+      [{ what: "password_by_administrator", time }, { how: "unknown", time }],
+      [{ what: "password_by_administrator", time, by: { name: 7 } }, { how: "unknown", time }],
+      [{ what: "password_by_administrator", time, by: { name: "eve" } }, { how: "administrator", time, by: "eve" }],
+      [{ what: "password_by_administrator", time, by: { name: "eve", display_name: " \u200B\u3164" } }, { how: "administrator", time, by: "eve" }],
+      [{ what: "password_by_administrator", time, by: { name: "eve", display_name: "\u202Eev\nE\u2069" } }, { how: "administrator", time, by: "ev E" }],
+      ...[-1, 0.5, "soon", null, undefined, 2 ** 64].map(t => [{ what: "password_by_repair", time: t }, { how: "repair" }]),
+      ...[undefined, null, 7, "eve", [], {}, { time }, { what: 7, time }].map(set => [set, undefined]),
+    ];
+    assert.deepEqual(await passwordSets(...cases.map(([password_set]) => ({ check: "wrong", password_set }))), cases.map(([, want]) => want));
+  });
+
   test("of another version nothing is read, and it is said once", async () => {
     const { saw, said, log } = await run([line({ lock: 2 }) + line(STATE) + line({ ...STATE, n: 2 })]);
     assert.deepEqual([saw, said], [[], ""]);
@@ -220,6 +258,11 @@ if (process.argv[2] === "program") {
     const way = { field: false, others: true, change: false };
     const { saw } = await greeter({ ...way }, { ...way, chosen: "tom" }, { ...way, chosen: "tom", change: true }, { ...way, field: true, chosen: "tom" }, { chosen: "tom" });
     assert.deepEqual(saw.map(({ signIn: s }) => [s.hasField, s.canContinue]), [[false, false], [false, true], [false, false], [true, false], [true, false]]);
+  });
+
+  test("any state but active is one with a password, also one that is not known (T2507)", async () => {
+    const { saw } = await greeter(...["active", "inactive", "open", "moon", "Active", ""].map(state => ({ field: false, others: true, change: false, people: [{ ...ANN, state }] })));
+    assert.deepEqual(saw.map(({ signIn: s }) => [s.people[0].isSignedIn, s.people[0].isSigningOut, s.canContinue]), [[true, false, true], ...Array(5).fill([false, false, false])]);
   });
 
   test("a name is one line that can be seen, and two people who read the same are told apart", async () => {

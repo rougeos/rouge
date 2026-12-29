@@ -5,6 +5,7 @@ The look of our framework's component library, written for someone who will neve
 | File | What it holds |
 | --- | --- |
 | [tokens.md](tokens.md) | Every token with light and dark values, and where each is used |
+| [accent.md](accent.md) | The accent a person chooses: the one rule that makes the other colors from it, with its contrasts, and what does not follow (T1530) |
 | [theme.css](theme.css) | The same tokens in Tailwind v4 `@theme` form, for our compiler and the editor |
 | [components.md](components.md) | Each component: anatomy, variants, states, behaviour, accessibility; the build order |
 | [inventory.md](inventory.md) | Everything the library needs, first set and later, with the core primitives each needs |
