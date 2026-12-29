@@ -65,6 +65,7 @@ mod kept_room;
 mod launched;
 mod launcher;
 mod letters;
+mod lines;
 mod menu_key;
 mod minimize;
 mod numbers;
@@ -292,7 +293,7 @@ const CLIENTS_TURN: Duration = Duration::from_millis(4);
 /// The libraries' modules that handle keys (`log_to`).
 const KEY_MODULES: [&str; 3] = ["smithay::input::keyboard", "smithay::wayland::seat::keyboard", "xkbcommon"];
 
-/// The log, on stderr. What is in it is what `asked` says
+/// The log, on stderr (lines.rs). What is in it is what `asked` says
 /// (`ROUGE_COMPOSITOR_LOG`), or our own lines and the libraries' warnings where
 /// that is not set or cannot be read. But the modules that handle keys write
 /// nothing below a warning, whatever it says: that is a filter of its own, and a
@@ -304,7 +305,7 @@ fn log_to(asked: Option<&str>) -> impl tracing::Subscriber + Send + Sync + use<>
         let is_in = |module: &&str| line.target().strip_prefix(*module).is_some_and(|rest| rest.is_empty() || rest.starts_with("::"));
         *line.level() <= tracing::Level::WARN || !KEY_MODULES.iter().any(is_in)
     });
-    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_ansi(false))
+    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(|| lines::Lines).with_ansi(false))
 }
 
 fn main() {

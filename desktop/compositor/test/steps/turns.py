@@ -1,6 +1,6 @@
 """Each app has its turn (T109, main.rs `CLIENTS_TURN`, crates/wayland-backend): while programs write without a
 pause, the desktop answers, another app is answered, and every one of them goes on. Their requests are written by
-hand: nothing else is as fast."""
+hand: nothing else is as fast. And nobody is waited for who should take the log (lines.rs)."""
 import multiprocessing
 import os
 import threading
@@ -58,8 +58,52 @@ class Asked:
         return sorted(self.times)
 
 
+def log_not_read(hc, renderer, target, work, say):
+    """Whoever keeps the log takes no line of it any more: the desktop does not wait for it."""
+    rt = os.path.join(work, f"{renderer}-log")
+    os.mkdir(rt, 0o700)
+    reads, writes = os.pipe()
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-log", {"ROUGE_COMPOSITOR_LOG": "trace"}, preexec_fn=lambda: os.dup2(writes, 2))
+    os.close(writes)
+    app = None
+    try:
+        os.set_blocking(reads, False)
+        slowest, answered = 0, 0
+        try:
+            app = hc.Probe(target, cenv)
+            app("toplevel 200 150 336699")
+            for _ in range(200):
+                t = time.monotonic()
+                app("sync", 10)
+                hc.ask(ctl, {"cmd": "info"})
+                slowest, answered = max(slowest, time.monotonic() - t), answered + 1
+        except Exception as e:
+            print(f"NOTE {renderer}: turns: the log: {e!r}")
+        say(answered == 200 and slowest < APP, f"nobody reads the log: the desktop and an app are answered, {answered} times of 200, {slowest * 1000:.0f} ms at the longest")
+        got = b""
+
+        def said():
+            nonlocal got
+            if comp.poll() is None and answered:
+                hc.ask(ctl, {"cmd": "info"})
+            try:
+                got += os.read(reads, 1 << 20)
+            except BlockingIOError:
+                pass
+            return b" lines of the log were left out" in got
+        hc.wait_for(said)
+        note = next((l for l in got.decode(errors="replace").splitlines() if "left out" in l), None)
+        say(note is not None and int(note.split()[0]) > 0 and got.count(b"\n") > 50, f"read again, the log says how many are missing: {note!r}, after {got.count(10)} lines")
+    finally:
+        if app:
+            app.close()
+        os.close(reads)
+        hc.stop(comp, log)
+
+
 def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(ok, f"{renderer}: turns: {what} (T109)")
+    log_not_read(hc, renderer, target, work, say)
     rt = os.path.join(work, f"{renderer}-turns")
     os.mkdir(rt, 0o700)
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-turns")
