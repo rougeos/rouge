@@ -61,6 +61,8 @@ Every process the user can meet sits in a cgroup whose name says what it is. Thi
 
 Why the cgroup and not the process name: a process cannot leave its cgroup without the service manager's help, and sandboxed apps cannot reach the service manager (Flatpak filters the session bus; CHECKED spec 03 line 55). Host-side user processes are all ours, because there is no host terminal (CHECKED vision pillar 6, `00-vision.md:16`). So the name is trustworthy enough. Flatpak Next plans the same thing upstream as a `systemd-appd` service (CHECKED spec 03 line 96, itself marking its status unverified); our interface should be easy to put on top of it later.
 
+**Where the rule lives:** in one crate, `rouge-peer` (`os/peer/`, [os/docs/service.md](../os/docs/service.md), "Who is calling"). A service of ours asks it who is calling and keeps no copy. The two small programs in Python, which cannot link it (the stick's installer and `rouge-cable-write`), take one named user by the socket's user ID alone.
+
 ### 1.2 The interface: one small service for the system, `rouge-who`
 
 A system service, socket-activated, running as root with only `CAP_SYS_PTRACE` and `CAP_DAC_READ_SEARCH` (needed to read other users' and services' `/proc/<pid>/fd`). Varlink on `/run/rouge/who.socket`, like the account service's userdb socket (spec 26 section 9). A Rust client crate is the library the system's own parts link; a small command `who-holds` wraps it for our services, tools and tests. Two calls:

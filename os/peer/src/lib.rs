@@ -240,6 +240,18 @@ pub(crate) fn second(sock: BorrowedFd<'_>, c: &Caller) -> Result<(), Refused> {
     confirm(&sys::Real, sys::peer_pidfd(sock), c)
 }
 
+/// The user ID that connected, as the socket has it (`SO_PEERCRED`), and
+/// nothing of where that process runs; None where it cannot be read.
+///
+/// Not a caller check. It is for a socket that must take callers [`caller`]
+/// refuses (a user database that every program asks), where the number only
+/// counts connections, and for a request that its socket's mode already
+/// keeps to root, where the number is asked once more. A service that
+/// answers by who calls uses [`caller`] or [`serve`].
+pub fn peer_uid(sock: BorrowedFd<'_>) -> Option<u32> {
+    sys::peer_cred(sock).ok().map(|c| c.uid)
+}
+
 /// What the kernel says about a process, through its pidfd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Info {

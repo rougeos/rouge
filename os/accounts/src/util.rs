@@ -182,6 +182,24 @@ pub fn stdout_is_journal() -> bool {
     dev.parse::<u64>().ok() == Some(st.st_dev) && ino.parse::<u64>().ok() == Some(st.st_ino)
 }
 
+/// `f` with `uid` as the effective user of one thread of its own: the kernel
+/// keeps credentials by thread, so the other tests stay root. For root tests.
+#[cfg(test)]
+pub(crate) fn as_user<T: Send>(uid: u32, f: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|s| {
+        s.spawn(move || {
+            // The system call itself: libc's setresuid changes every thread.
+            let keep = -1 as libc::c_long;
+            // SAFETY: integer arguments; the change ends with the thread.
+            let r = unsafe { libc::syscall(libc::SYS_setresuid, keep, uid as libc::c_long, keep) };
+            assert_eq!(r, 0, "setresuid {uid}: {}", std::io::Error::last_os_error());
+            f()
+        })
+        .join()
+        .unwrap()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

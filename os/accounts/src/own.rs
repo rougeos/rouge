@@ -38,7 +38,7 @@ use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -2427,25 +2427,15 @@ fn dispatch(req: &Value) -> R {
     }
 }
 
-/// The user ID of the process at the other end, as the kernel recorded it
-/// when it connected (`SO_PEERCRED`); None if it cannot be read.
-fn peer_uid(s: &UnixStream) -> Option<u32> {
-    // SAFETY: getsockopt into a ucred of the size given.
-    let mut c: libc::ucred = unsafe { std::mem::zeroed() };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    let r = unsafe {
-        libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut c as *mut libc::ucred as *mut libc::c_void, &mut len)
-    };
-    (r == 0 && len as usize == std::mem::size_of::<libc::ucred>()).then_some(c.uid)
-}
-
 /// `room BYTES` (task T262): keep BYTES of the partition free for an update
 /// while the caller keeps this connection open. Root only: the socket is
 /// already root's alone (0600 in a 0700 folder); the caller's user ID is
 /// read from the socket all the same, so that a change of the socket's mode
 /// cannot open this request to others. Where a root caller runs is not
 /// checked: root can be anywhere and claim anything (os/peer, "What it
-/// cannot tell").
+/// cannot tell"), so the user ID alone is asked (`rouge_peer::peer_uid`),
+/// not the whole check, which refuses a root process in a control group it
+/// does not know (os/docs/service.md, "Who is calling").
 ///
 /// The hold lasts until the caller closes the connection, sends anything
 /// more (a protocol error: F15), or `space::HOLD_CEILING` from its start.
@@ -2453,13 +2443,18 @@ fn peer_uid(s: &UnixStream) -> Option<u32> {
 /// (H4). The caller must not half-close its end (shutdown for writing): the
 /// service reads that as the end of the hold.
 fn op_room(stream: &UnixStream, req: &Value) -> Result<(space::Hold, Value), Value> {
-    match peer_uid(stream) {
-        Some(0) => {}
-        Some(u) => return Err(json!({"error": format!("NotAllowed: room is for root only (the caller is user {u})")})),
-        None => return Err(json!({"error": "NotAllowed: the caller could not be identified"})),
-    }
+    root_alone(rouge_peer::peer_uid(stream.as_fd()))?;
     let (bytes, want) = room_args(req)?;
     space::hold_room(bytes, want)
+}
+
+/// Who `room` takes, by the caller's user ID.
+fn root_alone(uid: Option<u32>) -> Result<(), Value> {
+    match uid {
+        Some(0) => Ok(()),
+        Some(u) => Err(json!({"error": format!("NotAllowed: room is for root only (the caller is user {u})")})),
+        None => Err(json!({"error": "NotAllowed: the caller could not be identified"})),
+    }
 }
 
 /// A room request's (bytes, want): `bytes` what must be free (what bootc
@@ -2786,6 +2781,31 @@ pub(crate) mod tests {
         steps::passwd_proven(&ctx, "ben", key.as_bytes(), b"another", || Ok(())).unwrap();
         assert_eq!(said(), Some((json!("password_by_recovery_key"), Value::Null, true)));
         assert_eq!(password_set(&b.area, "nobody"), None);
+    }
+
+    // Task T309: who `room` takes, kind by kind, as before the read moved to
+    // os/peer: root wherever it runs, nobody else.
+    #[test]
+    fn room_takes_root_alone() {
+        assert!(root_alone(Some(0)).is_ok());
+        // A person, the setup, a system service's user, the overflow user
+        // (`nobody`), the kernel's "no user", and one that cannot be read.
+        for other in [Some(1000), Some(855), Some(850), Some(65534), Some(u32::MAX), None] {
+            let said = root_alone(other).unwrap_err().to_string();
+            assert!(said.contains("NotAllowed"), "{other:?}: {said}");
+        }
+    }
+
+    #[test]
+    #[ignore = "needs root (accounts-root.yml)"]
+    fn room_takes_root_alone_by_the_real_socket() {
+        // The socket's credentials are those of whoever made it.
+        for uid in [0, 1000, 850, 65534] {
+            let (ours, _theirs) = crate::util::as_user(uid, || UnixStream::pair().unwrap());
+            let read = rouge_peer::peer_uid(ours.as_fd());
+            assert_eq!(read, Some(uid));
+            assert_eq!(root_alone(read).is_ok(), uid == 0, "{uid}");
+        }
     }
 
     #[test]

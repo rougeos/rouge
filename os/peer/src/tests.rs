@@ -1597,3 +1597,14 @@ mod user_unit {
         assert!(!is(me, &unit), "ended");
     }
 }
+
+// Task T309: the one call that reads the user ID alone.
+#[test]
+fn the_user_id_alone_is_the_one_that_connected() {
+    use std::os::fd::AsFd;
+    let (a, _b) = UnixStream::pair().unwrap();
+    // SAFETY: no arguments.
+    assert_eq!(crate::peer_uid(a.as_fd()), Some(unsafe { libc::geteuid() }));
+    let no_socket = std::fs::File::open("/dev/null").unwrap();
+    assert_eq!(crate::peer_uid(no_socket.as_fd()), None);
+}
