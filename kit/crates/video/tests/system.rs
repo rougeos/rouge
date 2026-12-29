@@ -16,6 +16,11 @@ fn main() {
 }
 
 #[cfg(target_os = "linux")]
+#[allow(dead_code, clippy::all)]
+#[path = "../../../../os/services/media/protocol/src/lib.rs"]
+mod protocol;
+
+#[cfg(target_os = "linux")]
 mod linux {
     use std::collections::VecDeque;
     use std::fs::File;
@@ -32,11 +37,8 @@ mod linux {
     use kit_core::surface::{Caret, Cursor, Form, Frame, FrameHandle, Layer, Lent, Matrix, SurfaceHold};
     use kit_video::{Player, State};
 
-    #[allow(dead_code, clippy::all)]
-    #[path = "../../../../os/services/media/protocol/src/lib.rs"]
-    mod protocol;
-
-    use protocol::{Format, Picture, Reason, Reply, Request};
+    use super::protocol;
+    use super::protocol::{Format, Picture, Reason, Reply, Request};
 
     const FPS: usize = 25;
     const RATE: usize = 48000;
