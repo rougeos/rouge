@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { controller, surfacesHanded } from "@rouge-kit/react";
 import { onMemoryOrderRefused, orderOfMemory, sayMemoryDrawn, watchPausedMemory, type PausedMemory } from "@rouge-kit/shell-feed";
 import { apps, useSystemValue } from "@rouge-kit/system";
-import { memoryQuestionView, type MemoryQuestionView, type PausedApp } from "./pausedApps.ts";
+import { memoryQuestionView, memoryTold, NOTHING_TOLD, type MemoryQuestionView, type PausedApp } from "./pausedApps.ts";
 
 //
 // Types.
@@ -30,33 +30,19 @@ export interface MemoryQuestionController {
   readonly resume: () => void;
 }
 
-interface Told {
-  readonly paused: PausedMemory | undefined;
-  /** Something was told to end since this question came up. */
-  readonly hasEnded: boolean;
-  readonly isFailed: boolean;
-}
-
-//
-// Constants.
-//
-
-const NOTHING: Told = { paused: undefined, hasEnded: false, isFailed: false };
-
 //
 // Controller.
 //
 
 export const useMemoryQuestion = controller(function useMemoryQuestion(): MemoryQuestionController {
-  const [{ paused, hasEnded, isFailed }, setTold] = useState(NOTHING);
+  const [{ paused, hasEnded, isFailed }, setTold] = useState(NOTHING_TOLD);
   const [isFirstHanded, setIsFirstHanded] = useState(false);
   const installed = useSystemValue(apps.names);
 
   useEffect(() => {
     let isMounted = true;
     void surfacesHanded().then(() => isMounted && setIsFirstHanded(true));
-    const tell = (next: PausedMemory | undefined) =>
-      setTold(told => next ? { paused: next, hasEnded: told.hasEnded || next.units.some(unit => unit.isEnding), isFailed: told.isFailed && isSameButNumber(told.paused, next) } : NOTHING);
+    const tell = (next: PausedMemory | undefined) => setTold(told => memoryTold(told, next));
     const watch = watchPausedMemory(tell);
     tell(watch.now);
     const stopHearing = onMemoryOrderRefused(() => setTold(told => ({ ...told, isFailed: told.paused !== undefined })));
@@ -74,12 +60,3 @@ export const useMemoryQuestion = controller(function useMemoryQuestion(): Memory
   // A question waits for no other surface.
   return { isKept: isFirstHanded || question !== undefined, question, isFailed, drawing: paused?.number, drawn: sayMemoryDrawn, end, resume };
 });
-
-//
-// Functions.
-//
-
-/** A press alone counts the number up: what was said of the last order still stands. */
-function isSameButNumber(one: PausedMemory | undefined, other: PausedMemory): boolean {
-  return JSON.stringify({ ...one, number: undefined }) === JSON.stringify({ ...other, number: undefined });
-}
