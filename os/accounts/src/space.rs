@@ -2495,6 +2495,7 @@ impl Look {
     /// The ordinary moves (`pass_plan`); none where none is worth making.
     fn moves(&self) -> Vec<i64> {
         let (mut d, _) = pass_plan_measured(&self.floor, self.free as i64, &self.have, self.band);
+        let low = self.low();
         for (((d, not_now), books), h) in d.iter_mut().zip(&self.not_now).zip(&self.books).zip(&self.have) {
             if if *d < 0 { not_now.0 } else { not_now.1 } {
                 *d = 0;
@@ -2505,11 +2506,12 @@ impl Look {
                 let most = round_down(books.1);
                 *d = if most < self.band { 0 } else { -(most as i64) };
             }
-            // One short of room for its bookkeeping (T2494) is one that runs
-            // out, whatever it reads as free: it grows by what that takes,
-            // under the band too.
+            // One short of room for its bookkeeping (T2494) runs out, although
+            // it reads as free: it grows by what that takes, under the band
+            // too. One that reads as running out is the last room's, which
+            // gives it its share.
             if let Some((Some(h), true)) = *h {
-                if books.0 > 0 && !not_now.1 {
+                if books.0 > 0 && h.free >= low && !not_now.1 {
                     *d = (*d).max(round_down(books.0.min(h.max.saturating_sub(h.size))) as i64);
                 }
             }
@@ -6013,6 +6015,8 @@ mod root {
             let vk = create(u, 4 << 30);
             sign_in(u, &vk).unwrap();
         }
+        // Each to its share.
+        rebalance();
         let at = |u: &str| format!("{}/{u}/user", folder::HOMES);
         let free = |u: &str| statfs_path(&at(u)).unwrap().1;
         let size = || size_of("ty");
