@@ -33,15 +33,14 @@ impl Walk {
     }
 
     fn reply(&mut self, code: u16) -> Vec<Act> {
-        self.step(Input::Reply { code, first: "7".into() })
+        self.step(Input::Reply { code })
     }
 
     /// Connected and named, the replies given up to, and not including, the one to `last`.
     fn up_to(&mut self, text: &str, is_on: bool, last: u16) {
         self.order(Some(text), is_on, false);
         self.step(Input::Connected);
-        let codes: &[u16] = if is_on { &[208, 213, 201, 230, 225] } else { &[208, 213, 201, 220, 220, 230, 225] };
-        for code in codes.iter().take_while(|code| **code != last) {
+        for code in [208, 213, 201, 230, 225].iter().take_while(|code| **code != last) {
             self.reply(*code);
         }
     }
@@ -163,29 +162,63 @@ fn every_limit_counts_from_the_order() {
 }
 
 #[test]
-fn a_farewell_ends_as_the_voice_says_or_after_two_seconds() {
+fn a_voice_that_was_just_started_has_longer() {
     let mut walk = Walk::new(true);
-    walk.up_to("off", false, 0);
-    assert_eq!(walk.step(Input::Reply { code: 702, first: "8".into() }), []);
-    assert_eq!(walk.step(Input::Reply { code: 702, first: "7".into() }), [Act::Target(false), Act::Drop]);
-    let mut walk = Walk::new(true);
-    walk.up_to("off", false, 0);
-    assert_eq!(walk.at(1999), []);
-    assert_eq!(walk.at(2000), [Act::Target(false), Act::Drop]);
-    // The end heard before the text's answer.
-    let mut walk = Walk::new(true);
-    walk.up_to("off", false, 225);
-    walk.reply(703);
-    assert_eq!(walk.reply(225), [Act::Target(false), Act::Heard, Act::Drop]);
+    walk.say("one");
+    assert_eq!(walk.machine.wake(), Some(walk.began + COLD));
+    assert_eq!(walk.at(1900), []);
+    // A newer order ends the wait, and has as long while nothing has answered.
+    assert_eq!(walk.say("two"), [Act::Drop, Act::Connect]);
+    assert_eq!(walk.machine.wake(), Some(walk.now + COLD));
+    walk.step(Input::Connected);
+    for code in [208, 213, 201, 230, 225] {
+        walk.reply(code);
+    }
+    // It has answered: a second from here on.
+    walk.say("three");
+    assert_eq!(walk.machine.wake(), Some(walk.now + LIMIT));
+    // A person's session starts nothing and waits a second.
+    let mut walk = Walk::new(false);
+    walk.say("one");
+    assert_eq!(walk.machine.wake(), Some(walk.began + LIMIT));
 }
 
 #[test]
-fn the_target_is_wanted_with_the_reader_and_for_its_farewell() {
+fn off_the_target_and_the_connection_go_after_ten_seconds() {
+    let off = |walk: &mut Walk| {
+        let said = Some(Said { text: "off".into(), lang: "en".into() });
+        let order = Order { said, leaves: false, is_on: false, changed: true, was_on: true, at: walk.now };
+        walk.step(Input::Order { order, unsent: false })
+    };
+    let mut walk = Walk::new(true);
+    walk.up_to("on", true, 0);
+    assert!(!off(&mut walk).contains(&Act::Target(true)));
+    for code in [213, 201, 230, 225] {
+        walk.reply(code);
+    }
+    assert_eq!(walk.machine.wake(), Some(walk.began + GRACE));
+    assert_eq!(walk.at(9999), []);
+    assert_eq!(walk.at(10000), [Act::Target(false), Act::Drop]);
+    // And not where it is on again by then.
+    let mut walk = Walk::new(true);
+    walk.up_to("on", true, 0);
+    off(&mut walk);
+    assert!(!walk.say("on").iter().any(|act| matches!(act, Act::Target(_))));
+    assert_eq!(walk.at(20000).iter().filter(|act| matches!(act, Act::Target(_))).count(), 0);
+    // The farewell is cancelled like any sentence, on its connection, and that is the last on it.
+    let mut walk = Walk::new(false);
+    walk.up_to("on", true, 0);
+    off(&mut walk);
+    for code in [213, 201, 230, 225] {
+        walk.reply(code);
+    }
+    assert_eq!(walk.order(None, false, false), [line("CANCEL self"), Act::Drop]);
+}
+
+#[test]
+fn the_target_is_wanted_where_nobody_is_signed_in() {
     let mut walk = Walk::new(true);
     assert_eq!(walk.say("on")[0], Act::Target(true));
-    // Off before anything happened: it stays for the farewell, and goes with it.
-    assert!(!walk.order(Some("off"), false, false).contains(&Act::Target(false)));
-    assert!(walk.at(1000).contains(&Act::Target(false)));
     // A person's session asks for none.
     let mut walk = Walk::new(false);
     assert!(!walk.say("on").iter().any(|act| matches!(act, Act::Target(_))));
@@ -194,9 +227,9 @@ fn the_target_is_wanted_with_the_reader_and_for_its_farewell() {
 #[test]
 fn only_a_reply_of_the_protocol_is_read() {
     let is = |a: &str| reply(a.as_bytes());
-    assert_eq!(is("230 OK RECEIVING DATA\r\n"), Ok(Some((230, String::new(), 23))));
-    assert_eq!(is("225-21\r\n225 OK\r\nmore"), Ok(Some((225, "21".into(), 16))));
-    assert_eq!(is("702-21\r\n702-3\r\n702 END\r\n"), Ok(Some((702, "21".into(), 24))));
+    assert_eq!(is("230 OK RECEIVING DATA\r\n"), Ok(Some((230, 23))));
+    assert_eq!(is("225-21\r\n225 OK\r\nmore"), Ok(Some((225, 16))));
+    assert_eq!(is("702-21\r\n702-3\r\n702 END\r\n"), Ok(Some((702, 24))));
     for part in ["", "230 OK", "230 OK\r", "702 ", "225-21\r\n"] {
         assert_eq!(is(part), Ok(None), "{part:?}");
     }
@@ -215,30 +248,20 @@ fn on_and_off_at_once_is_nothing() {
     assert_eq!(both.said, None);
     let mut walk = Walk::new(true);
     assert_eq!(walk.step(Input::Order { order: both, unsent: false }), [Act::Target(false)]);
-    assert_eq!(walk.machine.wake(), None);
     // Off, on and off: the reader was on, and takes its leave.
     let all = change(false, "off").after(change(true, "on").after(change(false, "off")));
     assert_eq!(all.said, said("off"));
 }
 
-/// An event is no answer, wherever it comes, and only the farewell's own ends it.
+/// An event is no answer, wherever it comes.
 #[test]
 fn an_event_is_no_answer() {
-    let mut walk = Walk::new(true);
-    walk.up_to("off", false, 230);
-    let event = |id: &str| Input::Reply { code: 703, first: id.into() };
-    assert_eq!(walk.step(event("3")), []);
-    assert_eq!(walk.reply(230), [text("off")]);
-    assert_eq!(walk.step(event("3")), []);
-    assert_eq!(walk.reply(225), [Act::Heard]);
-    assert_eq!(walk.step(event("3")), []);
-    assert_eq!(walk.step(event("7")), [Act::Target(false), Act::Drop]);
-    // The farewell's connection is used for nothing after it.
-    let mut walk = Walk::new(true);
-    walk.up_to("off", false, 0);
-    assert_eq!(walk.say("on"), [line("CANCEL self"), Act::Drop, Act::Connect]);
-    // Where none was asked for, an event ends the connection.
     let mut walk = Walk::new(false);
-    walk.up_to("one", true, 225);
-    assert_eq!(walk.step(event("7")), [Act::Drop, Act::Failed(ErrorKind::InvalidData)]);
+    walk.up_to("one", true, 230);
+    assert_eq!(walk.reply(703), []);
+    assert_eq!(walk.reply(230), [text("one")]);
+    assert_eq!(walk.reply(702), []);
+    assert_eq!(walk.reply(225), [Act::Heard]);
+    // With nothing asked, what comes by itself ends the connection, and is no failure.
+    assert_eq!(walk.reply(702), [Act::Drop]);
 }

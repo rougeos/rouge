@@ -10,7 +10,7 @@ import select
 import socket
 import time
 
-SECONDS = (50, 0)
+SECONDS = (70, 0)
 F5, META, ALT, CTRL, SHIFT, ESCAPE = 63, 125, 56, 29, 42, 1
 WORD = "Zanzibar"  # in every sentence of the check's own: in no line of the log
 SECRET = "vexqjypzwkbm"  # the password typed
@@ -164,26 +164,27 @@ def person(hc, renderer, target, work, say):
         is_heard = heard(f"{WORD} second lock")
         say(is_heard and gone(conn) and f"{WORD} second lock" not in conn["texts"], f"locked again, it speaks on a new connection: {is_heard}, {len(voice.conns) - conns}")
 
-        # The farewell: its own event ends it, among those of other sentences; and it is cancelled like any other.
-        voice.ends, voice.is_stray = 0.6, True
-        n, offs = len(voice.conns), voice.texts().count("Screen reader off")
+        # The farewell, with events among the answers: it is said, and its connection stays for it to be cancelled
+        # over, ten seconds at most. With the reader off nothing else is sent.
+        voice.is_stray = True
+        offs = voice.texts().count("Screen reader off")
+        began = time.monotonic()
         chord(F5, META)
         is_heard = times("Screen reader off", offs + 1)
         conn = last()
-        time.sleep(0.3)
-        # (The stand-in has not said that it ended: an end of the connection now would show as something to read.)
-        is_open = select.select([conn["conn"]], [], [], 0)[0] == []
-        is_closed = gone(conn)
-        say(is_heard and is_open and is_closed and failed() == 0,
-            f"\"off\" is said once, and another sentence's end does not end its connection, its own does: {is_heard}, {is_open}, {is_closed}, {failed()} failures")
-        voice.ends, voice.is_stray = None, False
-        time.sleep(0.3)
+        time.sleep(1.5)
+        is_open = not closed(conn)
+        is_closed = bool(hc.wait_for(lambda: closed(conn), 12, 0.02))
+        took = time.monotonic() - began
+        say(is_heard and is_open and is_closed and 9.5 < took < 11.5 and failed() == 0,
+            f"\"off\" is said, and its connection goes ten seconds after the keys: {is_heard}, {is_open}, {took:.1f} s, {failed()} failures")
+        voice.is_stray = False
         say(not said(f"{WORD} after") and voice.texts().count("Screen reader off") == offs + 1, "off said once, and nothing after")
         n = len(voice.conns)
         hc.press(ctl, CTRL)
         event("sleep")
         time.sleep(0.4)
-        say(len(voice.conns) == n and all(c["gone"] for c in voice.conns), "with the reader off there is no connection, and Control opens none")
+        say(len(voice.conns) == n, "with the reader off Control and a sleep open no connection")
         say(reads(True) and times("Screen reader on", 3), "on")
         offs = voice.texts().count("Screen reader off")
         chord(F5, META)
@@ -191,7 +192,6 @@ def person(hc, renderer, target, work, say):
         conn = last()
         hc.press(ctl, CTRL)
         say(hc.wait_for(lambda: conn["asked"][-1:] == ["CANCEL self"]) and gone(conn, 0.5), "Control stops the farewell too, on its connection")
-        voice.ends = 0
         say(reads(True) and times("Screen reader on", 4), "on once more")
 
         # Row 1 of the list: the lock's field, with the reader turned off and on while a password is typed.
@@ -354,8 +354,11 @@ def nobody(hc, renderer, target, work, say):
             if is_sign_in:
                 hc.wait_for(lambda: hc.field_seen(hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2]) is not None)
                 types(SECRET[:5])
+            # The first answer of a voice that was just started is slow: the first sentence is said all the same.
+            voice.slow = 2
             hc.press(ctl, F5, held=(META,))
-            say(hc.wait_for(lambda: voice.texts() == ["Screen reader on"]), f"{name}: Command-F5 says so: {voice.texts()}")
+            say(hc.wait_for(lambda: voice.texts() == ["Screen reader on"], 4), f"{name}: Command-F5 says so, to a voice that takes two seconds to answer: {voice.texts()}")
+            voice.slow = 0
             if is_sign_in:
                 types(SECRET[5:])
             hc.press(ctl, F5, held=(META,))

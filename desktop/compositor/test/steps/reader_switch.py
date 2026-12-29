@@ -24,7 +24,7 @@ import subprocess
 import threading
 import time
 
-SECONDS = (90, 0)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (170, 0)  # pixman and gles on a hosted runner, as the check prints them
 UNIT = "rouge-screen-reader.service"
 TARGET, START, STOP = "rouge-voice.target", ("StartUnit", "rouge-voice.target"), ("StopUnit", "rouge-voice.target")
 UNIT_PATH = "/org/freedesktop/systemd1/unit/rouge_2dscreen_2dreader_2eservice"
@@ -276,8 +276,8 @@ def nobody(hc, renderer, target, work, say):
                 f"{name}: the voice's target is started and it says so: {orders()}, {voice.texts()}")
             chord(S, META, ALT)
             say(is_on(False), f"{name}: Command-Option-S turns it off")
-            say(hc.wait_for(lambda: orders() == [START, STOP]) and voice.texts()[-1] == "Screen reader off",
-                f"{name}: and it is stopped, after \"off\" was said: {orders()}, {voice.texts()}")
+            say(hc.wait_for(lambda: voice.texts()[-1:] == ["Screen reader off"]) and orders() == [START],
+                f"{name}: \"off\" is said, and the target stays for now: {orders()}, {voice.texts()}")
             chord(S, META, ALT)
             before = state()["lock"]
             rapid = len(manager.orders)
@@ -295,7 +295,10 @@ def nobody(hc, renderer, target, work, say):
                 hc.press(ctl, hc.ENTER)
                 sent = bool(hc.wait_for(lambda: accounts.tries, 5)) and accounts.tries[0].raw
                 say(sent == SECRET.encode(), f"{name}: and the password that is sent is what was typed")
-            say(hc.wait_for(lambda: orders(rapid)[-1:] == [STOP], 5), f"{name}: the last wish of the many holds: {orders(rapid)[-3:]}")
+            began = time.monotonic()
+            say(orders(rapid) == [], f"{name}: press after press starts and stops nothing: {orders(rapid)}")
+            is_stopped = hc.wait_for(lambda: orders(rapid) == [STOP], 12)
+            say(is_stopped and time.monotonic() - began > 8, f"{name}: the last wish holds, ten seconds after the keys: {orders(rapid)}, {time.monotonic() - began:.1f} s")
             told = json.dumps(drawer.lines()) if drawer else ""
             found = hc.never_said(voice, logged(), [SECRET])
             say(found == [] and not any(SECRET[i:i + 4] in told for i in range(len(SECRET) - 3)),
@@ -317,84 +320,63 @@ def nobody(hc, renderer, target, work, say):
 
 
 def farewells(hc, say, chord, voice, manager, orders, logged):
-    """The voice's target goes after the farewell, two seconds at most from the keys; a start that comes meanwhile
-    wins; an order that fails is given again, some times; a unit that is not there is one line in the log."""
+    """The voice's target goes ten seconds after the reader is turned off, not if it is on again by then; an order
+    that fails is given again, some times; a unit that is not there is one line in the log."""
     since_of = lambda: len(manager.orders)
-    heard = lambda text, n: hc.wait_for(lambda: voice.texts().count(text) > n, 5, 0.01)
     waits = lambda want, since, within=5: bool(hc.wait_for(lambda: orders(since) == want, within, 0.01))
 
-    def turns_on():
-        since, n = since_of(), voice.texts().count("Screen reader on")
+    def turns(word, want):
+        since, n = since_of(), voice.texts().count(word)
         chord(F5, META)
-        is_on = heard("Screen reader on", n) and waits([START], since)
-        say(is_on, f"setup: on: started, and said so: {orders(since)}")
+        is_said = hc.wait_for(lambda: voice.texts().count(word) > n, 5, 0.01)
+        say(is_said and waits(want, since), f"setup: {word}: said, with {want}: {is_said}, {orders(since)}")
 
-    def turns_off(ends):
-        """How long after the keys the stop was ordered."""
-        voice.ends = ends
-        since = since_of()
-        began = time.monotonic()
-        chord(F5, META)
-        hc.wait_for(lambda: STOP in orders(since), 5, 0.01)
-        return time.monotonic() - began if STOP in orders(since) else None
-
-    turns_on()
-    took = turns_off(0.6)
-    say(took is not None and 0.55 < took < 1.5, f"the stop comes as the voice says that \"off\" ended: {took}")
-    turns_on()
-    took = turns_off(None)
-    say(took is not None and 1.8 < took < 2.5, f"and two seconds after the keys where it never says so: {took}")
-    turns_on()
-    since, n, offs = since_of(), voice.texts().count("Screen reader on"), voice.texts().count("Screen reader off")
-    chord(F5, META)
-    is_saying = heard("Screen reader off", offs)
-    began = time.monotonic()
-    chord(F5, META)
-    is_heard = heard("Screen reader on", n)
+    turns("Screen reader on", [START])
+    began, since = time.monotonic(), since_of()
+    turns("Screen reader off", [])
+    is_stopped = waits([STOP], since, 12)
     took = time.monotonic() - began
-    time.sleep(2.5)
-    say(is_saying and is_heard and took < 1 and STOP not in orders(since),
-        f"on again during the farewell: it is said at once and the target stays: {took:.2f} s, {orders(since)}")
+    say(is_stopped and 9.5 < took < 11.5, f"the target is stopped ten seconds after the keys: {took:.1f} s")
+    turns("Screen reader on", [START])
+    since = since_of()
+    turns("Screen reader off", [])
+    time.sleep(5)
+    turns("Screen reader on", [])
+    time.sleep(7)
+    say(orders(since) == [], f"on again in time, the target is neither stopped nor started: {orders(since)}")
 
     # Orders that the manager does not take, or does not answer.
-    voice.ends = 0
-    manager.holds, since = "StopUnit", since_of()
-    chord(F5, META)
-    is_held = bool(hc.wait_for(lambda: manager.held, 5))
-    chord(F5, META)
-    is_started = bool(hc.wait_for(lambda: orders(since)[-1:] == [START], 5))
-    manager.release()
-    time.sleep(2.5)
-    say(is_held and is_started and orders(since) == [STOP, START],
-        f"a start after a stop that was not answered is the last order: {is_held}, {is_started}, {orders(since)}")
     manager.refuses, since = "StopUnit", since_of()
-    chord(F5, META)
-    say(waits([STOP, STOP], since), f"a stop that is refused is ordered again: {orders(since)}")
-    manager.refuses, since = "StartUnit", since_of()
-    chord(F5, META)
-    say(waits([START, START], since), f"a start that is refused is ordered again: {orders(since)}")
-    time.sleep(1.5)
-    say(orders(since) == [START, START], f"and no more once it is taken: {orders(since)}")
+    turns("Screen reader off", [])
+    say(waits([STOP, STOP], since, 15), f"a stop that is refused is ordered again: {orders(since)}")
+    time.sleep(3)
+    say(orders(since) == [STOP, STOP], f"and no more once it is taken: {orders(since)}")
+    turns("Screen reader on", [START])
     manager.holds, since = "StopUnit", since_of()
+    turns("Screen reader off", [])
+    is_held = bool(hc.wait_for(lambda: manager.held, 12))
     chord(F5, META)
-    is_again = waits([STOP, STOP], since, 4)
+    is_started = bool(hc.wait_for(lambda: orders(since)[-1:] == [START], 6))
     manager.release()
-    say(is_again, f"a stop that is not answered is ordered again: {orders(since)}")
-    time.sleep(1.5)
+    time.sleep(3)
+    say(is_held and is_started and orders(since)[0] == STOP and orders(since)[-1] == START,
+        f"a start after a stop that was not answered is the last order: {is_held}, {is_started}, {orders(since)}")
 
+    turns("Screen reader off", [])
+    time.sleep(11)
     voice.close()
     os.unlink(voice.path)
     manager.does = "missing"
     count = lambda line: sum(line in l for l in logged().splitlines())
     units, voices, since = count("the voice's unit is not ordered"), count("the voice does not say it"), since_of()
     chord(F5, META)
-    time.sleep(7)
+    time.sleep(13)
     say(orders(since) == [START] * 5, f"a unit that is not there is asked for five times and no more: {len(orders(since))}")
     for _ in range(2):
         chord(F5, META)
         time.sleep(0.3)
-    say(hc.wait_for(lambda: orders(since).count(START) > 5), f"and anew at the next change: {orders(since)[5:]}")
-    time.sleep(1.5)
+    say(hc.wait_for(lambda: orders(since).count(START) > 5, 6), f"and anew at the next change: {orders(since)[5:]}")
+    time.sleep(6)
     lines = count("the voice's unit is not ordered") - units, count("the voice does not say it") - voices
     say(lines == (1, 0), f"silence, and one line in the log: {lines}")
 

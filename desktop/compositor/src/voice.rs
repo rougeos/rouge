@@ -4,15 +4,14 @@
 //! voice_machine.rs; here are the compositor's side, the socket and the service manager.
 //!
 //! - **Only there, and only with the reader on** (`Comp::voice_speaks_here`, reader_switch.rs), but for the
-//!   farewell. While the reader is off there is no connection.
+//!   farewell, whose connection stays `GRACE` at most, for it to be cancelled over.
 //! - **Nothing waits for it.** The compositor leaves an order and goes on. Its thread never blocks on the
 //!   socket, so a newer order is taken at once, whatever the voice does.
 //! - **A sentence's text leaves only while its order is the newest**: it is written under the lock that the
 //!   orders are given under.
-//! - **What a person hears at worst:** a sentence starts within `LIMIT` of the key or not at all. A newer order
-//!   stops it, as fast as the voice falls silent; a voice that keeps talking after `CANCEL` cannot be stopped
-//!   from here. "Screen reader off" is over, or cut off with the voice's target, `FAREWELL` after the keys,
-//!   and it may be missing where the voice had to be started first.
+//! - **What a person hears at worst:** a sentence starts within a second of the key, or within five where the
+//!   voice had to be started first, or not at all (`LIMIT`, `COLD`). A newer order stops it, as fast as the voice
+//!   falls silent; a voice that keeps talking after `CANCEL` cannot be stopped from here.
 //! - **The other end is not trusted:** at the lock any program of the person's may have put it there. No more
 //!   than `REPLY_MOST` bytes of a reply are read, each request takes its one code, and nothing that is said
 //!   there is kept or written to the log.
@@ -20,10 +19,11 @@
 //!
 //! **Units**, ordered by a second thread on one connection. In a person's session (the lock) the voice's socket
 //! unit is asked for before connecting, and nothing else. Where nobody is signed in `TARGET` is wanted while the
-//! reader is on and until its farewell is over. An order that fails or is not answered within `LIMIT` is given
-//! again after `PAUSE`, `TRIES` times in all, and anew at each change of the reader. The installer's stick has no
-//! person's service manager: `STICK` in the environment of the setup's session, and of no other, names the
-//! voice's socket, and `TARGET` is then the system's.
+//! reader is on and `GRACE` after. An order that fails or is not answered within a second is given again, `TRIES`
+//! times in all and `PAUSE` apart, and anew at each change of the reader, never sooner than that: the manager
+//! takes no more than five starts in ten seconds. If the compositor ends, the base's units stop the target.
+//! The installer's stick has no person's service manager: `STICK` in the environment of the setup's session, and
+//! of no other, names the voice's socket, and `TARGET` is then the system's.
 
 use std::{
     collections::VecDeque,
@@ -59,7 +59,7 @@ const STICK: &str = "ROUGE_VOICE_SOCKET";
 const SOCKET: &str = "speech-dispatcher/speechd.sock";
 /// The target's orders: how often one is given until the manager takes it, and how long between.
 const TRIES: u32 = 5;
-const PAUSE: Duration = Duration::from_secs(1);
+const PAUSE: Duration = Duration::from_millis(2500);
 
 /// The newest order that the thread has not taken, and how many were given.
 #[derive(Default)]
@@ -264,12 +264,9 @@ async fn orders_units(mut wanted: UnboundedReceiver<Unit>, is_systems: bool, is_
     let mut bus = None;
     // None: an order failed, and nothing is known.
     let (mut target, mut took, mut tries) = (false, Some(false), 0);
+    let mut not_before = tokio::time::Instant::now();
     loop {
-        let pause = match (took == Some(target) || tries >= TRIES, tries) {
-            (true, _) => None,
-            (false, 0) => Some(Duration::ZERO),
-            (false, _) => Some(PAUSE),
-        };
+        let pause = (took != Some(target) && tries < TRIES).then(|| not_before.saturating_duration_since(tokio::time::Instant::now()));
         let asked = match pause {
             None => Ok(wanted.recv().await),
             Some(pause) => tokio::time::timeout(pause, wanted.recv()).await,
@@ -289,7 +286,7 @@ async fn orders_units(mut wanted: UnboundedReceiver<Unit>, is_systems: bool, is_
                     // (There is nothing to stop.)
                     Err(why) if !target && why == "org.freedesktop.systemd1.NoSuchUnit" => (took, tries) = (Some(false), 0),
                     Err(why) => {
-                        (took, tries) = (None, tries + 1);
+                        (took, tries, not_before) = (None, tries + 1, tokio::time::Instant::now() + PAUSE);
                         if !is_failing.swap(true, Ordering::Relaxed) {
                             tracing::warn!("the voice's unit is not ordered: {why}");
                         }
@@ -420,9 +417,9 @@ impl Speaker {
         // (A connection that is dropped on the way takes what was read with it.)
         loop {
             match reply(&self.read) {
-                Ok(Some((code, first, length))) => {
+                Ok(Some((code, length))) => {
                     self.read.drain(..length);
-                    self.run(Input::Reply { code, first });
+                    self.run(Input::Reply { code });
                 }
                 Ok(None) if self.read.len() < REPLY_MOST => return,
                 _ => return self.run(Input::Broken(ErrorKind::InvalidData)),
