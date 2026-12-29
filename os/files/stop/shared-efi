@@ -31,7 +31,7 @@
 # writes nothing: written to, damage could cost the other system a file. The
 # rule for that is one with the installer's (fat_damage in rouge_signer.py). That
 # system checks its own drive; until then the loader there stays as it is.
-# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+# The ROUGE_TEST_ variables are for its test (os/tests/rouge-update-unit.py).
 set -eu
 efi=${ROUGE_TEST_EFI:-/efi}
 from=${ROUGE_TEST_LOADER:-/usr/lib/systemd/boot/efi}

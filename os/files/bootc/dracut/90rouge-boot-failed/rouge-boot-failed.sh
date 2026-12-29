@@ -10,7 +10,7 @@
 # ROUGE_FAILED_UNIT: the unit that failed, where it is known.
 # Status 0 asks for the restart, and nothing else does. Where no restarts can be
 # counted it turns the computer off, and does not come back (4, in its test).
-# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+# The ROUGE_TEST_ variables are for its test (os/tests/rouge-update-unit.py).
 
 rouge_boot_failed() {
     vars=${ROUGE_TEST_EFIVARS:-/sys/firmware/efi/efivars}
