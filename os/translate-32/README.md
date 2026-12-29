@@ -101,7 +101,7 @@ most numbers; its two lists say which it leaves out, and of which it compares on
 `options.c` reads and sets every option of the usual sockets by its number, but those that it names.
 
 On the image's kernel, against the same programs run outside a sandbox by the kernel itself (2026-12-29):
-as a user outside a sandbox 25 of 29 are the same, in a Flatpak sandbox 24 of 34. What differs there is
+as a user outside a sandbox 25 of 29 are the same, in a Flatpak sandbox 25 of 34. What differs there is
 partly the sandbox (its process numbers, its devices, its network) and partly the list below. On the
 hosted runner all are the same.
 
