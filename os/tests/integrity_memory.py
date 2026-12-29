@@ -132,7 +132,7 @@ MG1_CHECKS = """
 account signed-in image-pausing-files image-pauses desktop-keeps-memory oomd-later shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
 shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
 paused-and-listed install-not-paused frozen-not-ended says-pausing loop-first-in-line manager-answers
-pushed-out rename-refused held-ready held-answered enough-at-first enough-in-the-end
+pushed-out rename-refused screen files-runs with-a-window-not-ended with-work-not-ended windowless-ends-first held-ready held-answered enough-at-first enough-in-the-end
 password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
 stopped-leaves-nothing-frozen desktop-gone-lets-go other-person-paused programs-cannot-end-others-pause guard-stops-first shut-down-app-sees-term paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
 """.split()
@@ -146,7 +146,7 @@ def t_memory_guard():
             "journal when it would pause apps and freezes nothing; pausing, a program that takes all memory is paused and not ended, "
             "the person's manager answers, its memory is pushed out and its group cannot be "
             "renamed, a password is checked in under 5 s, End gives its "
-            "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "
+            "memory back, Resume thaws the rest, a load of the machine's memory is not paused, Files running with no window is asked to end before anything is paused and nothing is asked of the person, but is paused like any app where the desktop does not say it has no window or it has work under way, nothing stays frozen "
             "when the service is killed or stopped or the desktop goes, the guard stops before a person's manager and session, so that a "
             "paused app sees SIGTERM when both are stopped, and a sign-out while paused ends in under 10 s; with a second person paused too, a program of "
             "the first that is not their desktop cannot end that pause")

@@ -1,6 +1,6 @@
 # rouge-memory, the memory guard
 
-When memory runs out, apps are paused and the person chooses what to end (spec 32 section 2.2; D173, D197). The guard watches, pauses and goes on. It chooses no victim and ends nothing by itself.
+When memory runs out, apps are paused and the person chooses what to end (spec 32 section 2.2; D173, D197). The guard watches, pauses and goes on. It chooses no victim; the one thing it ends by itself is a system app of ours that has no window ([below](#what-has-no-window-goes-first)).
 
 **Apps are paused only in an image that has the desktop**, which asks what to end (`rouge/memory-pausing.bst`: the TEST and dev images for now). Elsewhere the service only writes to the journal when it would pause apps and when it would go on: it has no capability and no socket, and nothing listens at `/run/rouge/memory` or `/run/rouge/memory-accounts`.
 
@@ -44,6 +44,17 @@ The list in `/run/rouge-memory/frozen` is the table, written before anything is 
 
 The guard speaks to no person's bus. (It loads libsystemd to ask logind about sessions.)
 
+## What has no window goes first
+
+D225, point 3: when memory is short, and before anything is paused or asked, an app that all of these are true of is sent `SIGTERM` (`src/apps.rs`, `Core::waits` in `src/turn.rs`):
+
+- Its unit is `app.slice/app-<id>.service`, no instance, with an id in `/usr/lib/rouge/system-apps.list`: our own system apps, from the read-only `/usr`. Another maker's app, a development environment and an agent have other names. (A person's own program can put itself in such a unit: by D183 it is the person, and this only ends it sooner.)
+- **Every watching desktop of its person says it has no window** (`Windowless`, below). What is not said has a window.
+- No process of it has a line, of any kind, in the login service's list of work under way (T859), asked there with 100 ms to answer. No answer, or a line that does not say its process: nothing is ended. A line taken just after another ended can be missing for 0.9 s (T859's log).
+- It was not asked before and is still there, and there is at least 512 MiB of room.
+
+The signal goes to the unit's main program (the child of the person's manager), by a process descriptor. The pause then waits **1 s at most**, and less if room falls 128 MiB below what it was at the ask, or under 512 MiB. Gone and room enough: nothing is paused. Else the pause goes on as ever, with whatever is left of the app among the rest. The guard never kills it for this: a unit with `Restart=on-failure` that is killed is started again a second later, and one that ends by `SIGTERM` is not.
+
 ## Pushing memory out
 
 Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit that gives nothing back, by its own figures against what zram took, is left. While memory is short and units are paused, it is tried again. The state says `enough: false` only while memory is still short (under 1 GiB available) and pushing out cannot help just now: no swap is left to spare, or a walk over these very units, less than 30 s ago, got nothing back from any.
@@ -83,9 +94,10 @@ The guard goes on only by an order, a sign-out, a desktop that is gone, or its o
 
 Varlink, interface `com.rougeos.MemoryGuard`, on two sockets. `/run/rouge/memory` is open to every local process and answered only to the leader of a session that our sign-in opened, which hands the connection to the compositor; a session holds two connections: one to watch, one for orders. `/run/rouge/memory-accounts` is root's own (0600), answered only to the account service, and takes `Release` alone.
 
-- `Watch` with `more`: `{"paused": bool, "enough": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}` (`enough` false: pausing cannot free enough just now, only ending helps), at once and at each change; one who has not read the last word is told the newest once they have. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
+- `Watch` with `more`: `{"paused": bool, "enough": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}` (`enough` false: pausing cannot free enough just now, only ending helps), at once and at each change; one who has not read the last word is told the newest once they have. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call but `Windowless`.
 - `End(id)`: ends one of the caller's own listed units (`cgroup.kill`). The answer comes once the kernel took the kill, or `Failed`: the unit goes on. It stays listed until it is gone.
 - `Resume()`: goes on. The limits are then halved for a minute.
+- `Windowless(units)`, `oneway`, on the watching connection only: `{"units": ["app-com.rougeos.Files.service"]}`, the whole set, of 16 names at most, each time; no answer. The one call a watching connection takes. It holds until the next one, or the connection's end.
 - `Release(uid)`: the account service's, on its own socket: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute; `Failed`: not all of them could be thawed (it goes on being tried). The account service calls it first in every sign-out and waits 1 s at most; no answer or an error is one line in its journal, and the sign-out goes on. With no socket (no pausing) it says nothing.
 
 Errors: `NotAllowed`, `NotFound`, `Failed`, `InvalidCall`.
@@ -97,6 +109,7 @@ The service runs as root. Only watching it has no capability, writes nothing but
 | It keeps | Why |
 | --- | --- |
 | `CAP_DAC_OVERRIDE` | `cgroup.freeze`, `cgroup.kill` and `memory.reclaim` of a person's units are that person's files |
+| `CAP_KILL` | `SIGTERM` to a person's system app without a window: a kill by `cgroup.kill` would have it started again |
 
 Its loop runs before ordinary programs (`SCHED_FIFO` 1, set by the unit; the thread that pushes memory out does not). A loop that spun would take one processor, of which the kernel keeps 5 % for everything else.
 
@@ -112,7 +125,15 @@ When it cannot tell, it refuses the caller and pauses nothing: a reading that fa
 
 ## Not here
 
-Choosing a victim, ending anything by itself, settings, history, disk swap, and D225's rule for a system app without a window (marked in `src/guard.rs`).
+Choosing a victim, settings, history, disk swap.
+
+**The desktop does not send `Windowless` yet**, so nothing is ended this way outside the tests, where the stand-in says it. What it has to send, on its watching connection, one message ended by a NUL byte:
+
+```json
+{"method":"com.rougeos.MemoryGuard.Windowless","parameters":{"units":["app-com.rougeos.Files.service"]},"oneway":true}
+```
+
+`units`: for each id in `/usr/lib/rouge/system-apps.list`, its unit, when no client of that unit has any window (mapped or not yet mapped, minimized or on another desktop, or a layer surface) and no launch or activation of the app is under way. Sent right after `Watch`, and at each change; a unit leaves the set before its window is made, or as soon as the person asks to open it.
 
 ## Checking it
 

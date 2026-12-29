@@ -391,10 +391,22 @@ class Test:
             units.append(self.app(f"Near{len(units)}", LOAD, "fill", "12", "--rate", "100", "--seed", str(32 + len(units))))
         return units
 
+    def screen(self):
+        """A compositor with no screen in the person's manager, for Files to
+        connect to: the stand-in for their desktop has nothing to draw on."""
+        run_dir = f"/run/user/{self.uid}"
+        rc, out = run("systemd-run", "-q", "-M", f"{USER}@.host", "--user", "--unit=mg1-screen", "--collect", "--slice=session.slice",
+                      "/usr/libexec/rouge-compositor", "--headless", "--no-shell-folders")
+        sockets = self.wait(lambda: sorted(n for n in os.listdir(run_dir) if n.startswith("wayland-") and n.count("-") == 1 and "." not in n), 30)
+        self.check("screen", rc == 0 and sockets, f"{out} {sockets}")
+        if sockets:
+            self.user("set-environment", f"WAYLAND_DISPLAY={sockets[0]}")
+
     def a_system_app_without_a_window(self):
         """D225, point 3: Files, running with no window as at a sign-in, ends
         before anything is paused; with a window, or with work under way, it
         is paused like any app."""
+        self.screen()
         run("swapoff", "-a", timeout=120)
         first = f"{DIR}/{USER}/first"
 
@@ -404,7 +416,8 @@ class Test:
         def start_files():
             rc, out = self.user("start", FILES, timeout=60)
             time.sleep(10)
-            self.check(f"files-runs-{len(self.checks)}", files() == "active", f"{rc} {out[-200:]} {files()} {self.of(FILES, 'memory.current')}")
+            said = "" if files() == "active" else run("journalctl", "-b", "-o", "cat", f"_SYSTEMD_USER_UNIT={FILES}", "--no-pager")[1][-1500:]
+            self.check("files-runs", files() == "active", f"{rc} {out[-200:]} {files()} {self.of(FILES, 'memory.current')} {said}")
 
         def over(units, since):
             self.stop(*units)
@@ -461,6 +474,8 @@ class Test:
         run("systemctl", "stop", "mg1-line")
         run("swapon", "-a", timeout=60)
         run("systemctl", "start", "dev-zram0.swap")
+        self.user("stop", FILES, "mg1-screen.service")
+        self.user("unset-environment", "WAYLAND_DISPLAY")
 
     def sign_in(self):
         rc, out = run("rouge-accounts", "signin", USER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
