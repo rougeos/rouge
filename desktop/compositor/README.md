@@ -455,9 +455,9 @@ shares no build with the renderer.
     app, so a middle click does not paste it. Nor is there a data-control protocol, which would
     give a client what is copied without its window having the keyboard. What is copied is given
     right after a press ("Security notes", T781).
-  - xdg-decoration answers client-side unless a client asks for server side: then it gets our
-    frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
-    own. Smithay at our pin sends the decoration's configure only
+  - xdg-decoration answers server-side unless a client asks for client side: it gets our frame
+    (below, "Server frames"), also when it names no mode (T1680). A client that asks client side,
+    or never binds it, draws its own. Smithay at our pin sends the decoration's configure only
     when the mode changes, so a second request for server side gets the toplevel's configure alone.
   - KDE's older server-decoration protocol (`org_kde_kwin_server_decoration`, Smithay's), whose
     default mode is server: GTK 3 asks for a server frame only through it (with `GTK_CSD=0`). A
