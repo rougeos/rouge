@@ -1,7 +1,7 @@
 // The lock as the compositor tells it (lockLine.ts), and what the program says back: that a state is drawn,
 // that the button for Return was pressed, and which person was, or the button for somebody else.
 import { useEffect, useState } from "react";
-import { controller, surfacesHanded } from "@rouge-kit/react";
+import { controller, instantly, surfacesHanded } from "@rouge-kit/react";
 import { askForCheck, askForPerson, sayDrawn, watchLock, type LockState } from "./lockLine.ts";
 
 //
@@ -26,7 +26,9 @@ export const useLock = controller(function useLock(isWhole: (state: LockState) =
   const [state, setState] = useState<LockState>();
 
   useEffect(() => {
-    const { now, stop } = watchLock(setState);
+    // A state at rest lands without motion: nobody sees it, and what would leave by an exit, a menu that was
+    // open, gets no frame meanwhile and would stand in the first picture seen again (T2506).
+    const { now, stop } = watchLock(next => (next.isResting ? instantly(() => setState(next)) : setState(next)));
     setState(now);
     return stop;
   }, []);
