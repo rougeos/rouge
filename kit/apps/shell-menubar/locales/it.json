@@ -411,6 +411,38 @@
       "unsure": "Shortened for a small pill in the bar.",
       "translation": "Bloc Maiusc disattivato"
     },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Microfono in uso"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Uso del microfono sconosciuto"
+    },
+    "6ZWlodf1": {
+      "source": "Using the microphone",
+      "where": [
+        "src/recordingStatus.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Stanno usando il microfono"
+    },
+    "i8SU2st6": {
+      "source": "Your computer cannot tell whether the microphone is in use",
+      "where": [
+        "src/recordingStatus.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "Il computer non è in grado di dire se il microfono è in uso"
+    },
     "JcfItAnx": {
       "source": {
         "match": [
@@ -961,7 +993,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:110"
+        "src/topBar.tsx:111"
       ],
       "state": "draft",
       "translation": "Barra dei menu"
@@ -969,7 +1001,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:119"
+        "src/topBar.tsx:120"
       ],
       "state": "draft",
       "translation": "Stato"
@@ -993,7 +1025,7 @@
     "1CXDzdf6": {
       "source": "{$appName} Can’t Take {$name}",
       "where": [
-        "src/typingStatus.tsx:55"
+        "src/typingStatus.tsx:62"
       ],
       "state": "draft",
       "translation": "{$name} non disponibile in {$appName}"
@@ -1001,7 +1033,7 @@
     "S1R8oScm": {
       "source": "Keyboard, {$name}",
       "where": [
-        "src/typingStatus.tsx:56"
+        "src/typingStatus.tsx:63"
       ],
       "state": "draft",
       "translation": "Tastiera, {$name}"
@@ -1013,6 +1045,30 @@
       ],
       "state": "draft",
       "translation": "Non risponde. Si chiude senza salvare."
+    },
+    "vEHSxKZ-": {
+      "source": "A program that calls itself {$text}",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "Un programma che si fa chiamare {$text}"
+    },
+    "Pep4gq7J": {
+      "source": "A program with no name",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "Un programma senza nome"
+    },
+    "rBSeR9N6": {
+      "source": "{$label} is using the microphone",
+      "where": [
+        "src/useRecording.ts:98"
+      ],
+      "state": "draft",
+      "translation": "{$label} sta usando il microfono"
     },
     "v05deFvr": {
       "source": "Network: connected by cable",

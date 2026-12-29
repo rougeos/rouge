@@ -919,6 +919,7 @@ impl Comp {
         if !self.lock.is_shut() && self.lock.stage.after(event).is_shut() && !self.typing.is_going_on {
             self.typing_settles();
         }
+        self.release_comes();
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let was_shut = self.lock.is_shut();
