@@ -622,6 +622,19 @@ shares no build with the renderer.
   app is in front, its app id and its title, from a descriptor only the pieces that ask for it get
   (`feed = yes`; `ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in
   "Security notes").
+- **The screen reader's keys** (T2603; `src/reader.rs`, whose top has the rules): in a person's
+  session the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
+  `org.freedesktop.a11y.Manager`, for the unit `rouge-screen-reader.service` alone. Not there:
+  `PointerLocator`, and key repeat for a grabbed key.
+- **Turning the screen reader on and off** (T2603, D478; `src/reader_switch.rs`, whose top has the
+  rules and what the unit has to hold; step `reader_switch`): **Command-F5** or **Command-Option-S**,
+  in a person's session. The compositor keeps both keys from every app and from the reader, and
+  starts and stops the unit at the person's service manager. Off forgets the reader's keys at once.
+  It is stopped while the screen is locked, and the keys there change the wish for after it. The
+  choice is kept in `~/config/desktop/screen-reader.json` (`{"isOn": true}`). The piece with
+  `keys = system` is told `"reader"` in its state line and can say `{"reader":"on"}` or `"off"`.
+  A reader that does not stay up is started 5 times in 60 s at most, then it is off until asked
+  again. The image has no such unit yet.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a

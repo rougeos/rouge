@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { t, useLocale } from "@rouge-kit/intl";
 import { controller } from "@rouge-kit/react";
 import { chooseInAppMenu, type AppMenu } from "@rouge-kit/shell-app-menus";
-import { askForLock, goToLauncherView, watchCanLock } from "@rouge-kit/shell-feed";
+import { askForLock, askForReader, goToLauncherView, watchCanLock, watchReader } from "@rouge-kit/shell-feed";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
 import { commandsOf } from "./commandsOf.ts";
 import { frontMenus, watchFrontMenus } from "./frontMenus.ts";
@@ -59,13 +59,14 @@ export interface AppCommandsController {
 /** The one that shows the apps in the same panel, which stays. */
 export const LAUNCHER_COMMAND = "desktop.launcher";
 const LOCK_COMMAND = "desktop.lock";
+const READER_COMMAND = "desktop.screenReader";
 
 //
 // Functions.
 //
 
-const desktopCommand = (id: string, name: string, shortcut: string): AppCommand => ({
-  id, name, place: [], shortcut, isChecked: undefined, isDisabled: false, menu: undefined,
+const desktopCommand = (id: string, name: string, shortcut: string, isChecked?: boolean): AppCommand => ({
+  id, name, place: [], shortcut, isChecked, isDisabled: false, menu: undefined,
 });
 
 //
@@ -83,6 +84,12 @@ export const useAppCommands = controller(function useAppCommands(): AppCommandsC
     setCanLock(now === true);
     return stop;
   }, []);
+  const [isReaderOn, setReaderOn] = useState<boolean>();
+  useEffect(() => {
+    const { now, stop } = watchReader(setReaderOn);
+    setReaderOn(now);
+    return stop;
+  }, []);
 
   const front = useMemo(() => {
     if (!read?.appId) {
@@ -97,7 +104,8 @@ export const useAppCommands = controller(function useAppCommands(): AppCommandsC
     desktopCommand(LAUNCHER_COMMAND, t.string`Launcher`, "Meta+Space"),
     desktopCommand("desktop.shortcuts", t.string`Shortcuts`, "Meta+?"),
     ...(canLock ? [desktopCommand(LOCK_COMMAND, t.string`Lock Screen`, "Ctrl+Meta+Q")] : []),
-  ], [canLock, language]);
+    ...(isReaderOn === undefined ? [] : [desktopCommand(READER_COMMAND, t.string`Screen Reader`, "Meta+F5", isReaderOn)]),
+  ], [canLock, isReaderOn, language]);
 
   const run = useCallback((command: AppCommand) => {
     if (command.menu) {
@@ -106,6 +114,8 @@ export const useAppCommands = controller(function useAppCommands(): AppCommandsC
       goToLauncherView("apps");
     } else if (command.id === LOCK_COMMAND) {
       askForLock();
+    } else if (command.id === READER_COMMAND) {
+      askForReader(!command.isChecked);
     }
   }, []);
 
