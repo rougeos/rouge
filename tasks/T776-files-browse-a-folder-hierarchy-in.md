@@ -5,8 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T08:06Z
-blocked: Waiting for desktop 71 with T2560. On the installed image, verify Return in Favorites, Return on the divider, folder replacement and an interrupted read in Columns.
+updated: 2026-12-29T08:16Z
+blocked: Waiting for an installed image with desktop 70. Verify Return in Favorites and on the divider, folder replacement and an interrupted read in Columns. Check the focus mark separately when T2560 ships.
 parent: T775
 ---
 
@@ -100,3 +100,6 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-29T08:06Z Both Linux trials passed 159 Files behavior checks and 847 Files unit tests each. The one skipped test is specific to macOS. I ran it on the Mac alongside the editing and columns checks, with 56 passes and no skips.
   - Sent c36bb889b2 to Kit for desktop 71 alongside T2560. Both combined trials failed on the same Settings test. No Files sources changed after the two trials.
 - 2026-12-29T08:06Z blocked: Waiting for desktop 71 with T2560. On the installed image, verify Return in Favorites, Return on the divider, folder replacement and an interrupted read in Columns.
+- 2026-12-29T08:16Z Kit included the Files change in desktop 70 at 25384f9e63. I compared the Files tree at a19c4d6dc9 with the tested Apps branch at 0ef87a333e. They match.
+  - The installed check for unintended Rename can proceed on the image with desktop 70. The focus indicator when no favorite matches is separate in T2560.
+- 2026-12-29T08:16Z blocked: Waiting for an installed image with desktop 70. Verify Return in Favorites and on the divider, folder replacement and an interrupted read in Columns. Check the focus mark separately when T2560 ships.

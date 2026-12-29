@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T08:14Z
-blocked: Waiting for the full desktop 71 checks and a clean installed image with both the dialog and Settings. Confirm the saved choice across launches and updates on the real service with T2530 and T2558.
+updated: 2026-12-29T08:16Z
+blocked: Waiting for desktop 70 to pass its full checks and land. On a clean image 26 with that revision, verify first launch, a change in Settings, reopening and an update with OS and Kit (T2530, T2558).
 parent: T2530
 ---
 
@@ -52,3 +52,6 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-29T08:14Z The x86_64 rerun 52478147305 passed the same 105 unit, six link and 109 behavior checks with no skips. The pictures and accessibility trees at both sizes and during the save match arm64 byte for byte.
   - The commands took 156 seconds on arm64 and 481 on x86_64. Only arm64 had a renderer build to reuse. Sent the four Settings commits through 0ef87a333e to Kit for desktop 71. OS has the first-launch, update and reopen steps.
 - 2026-12-29T08:14Z blocked: Waiting for the full desktop 71 checks and a clean installed image with both the dialog and Settings. Confirm the saved choice across launches and updates on the real service with T2530 and T2558.
+- 2026-12-29T08:16Z Kit included Settings in desktop 70 at a19c4d6dc9. I compared all of apps/settings with 0ef87a333e. They match, and the dialog and Settings use the same label. Software is in the same candidate.
+  - Kit reports that the combined type, structure and shard checks passed. A sign-in stall still needs a repair before the full runs. Image 26 can enable the question once it includes the landed desktop 70 revision.
+- 2026-12-29T08:16Z blocked: Waiting for desktop 70 to pass its full checks and land. On a clean image 26 with that revision, verify first launch, a change in Settings, reopening and an update with OS and Kit (T2530, T2558).
