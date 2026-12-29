@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "os/tests"))
@@ -61,8 +62,14 @@ def pinned(root):
         return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=180)
 
     said = ""
-    if git("cat-file", "-e", f"{refs[0]}^{{commit}}").returncode:
+    for _ in range(20):
+        if not git("cat-file", "-e", f"{refs[0]}^{{commit}}").returncode:
+            break
         said = git("fetch", "--quiet", "--no-tags", "--depth=1", "origin", refs[0]).stderr
+        # Another check that runs beside this one fetches just now.
+        if ".lock" not in said:
+            break
+        time.sleep(1)
     shown = git("show", f"{refs[0]}:{TABLE}")
     if shown.returncode:
         raise CouldNotRead(f"{TABLE} at the pinned commit {refs[0]}: {(said + shown.stderr).strip()[-300:]}")

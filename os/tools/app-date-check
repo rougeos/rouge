@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -48,8 +49,14 @@ def committed(root, element):
     if len(refs) != 1:
         raise CouldNotRead(f"{element} has {len(refs)} commits pinned, not one")
     said = ""
-    if git(root, "cat-file", "-e", f"{refs[0]}^{{commit}}").returncode:
+    for _ in range(20):
+        if not git(root, "cat-file", "-e", f"{refs[0]}^{{commit}}").returncode:
+            break
         said = git(root, "fetch", "--quiet", "--no-tags", "--depth=1", "origin", refs[0]).stderr
+        # Another check that runs beside this one fetches just now.
+        if ".lock" not in said:
+            break
+        time.sleep(1)
     shown = git(root, "show", "-s", "--format=%ct", f"{refs[0]}^{{commit}}")
     if shown.returncode:
         raise CouldNotRead(f"the commit {refs[0]} that {element} pins cannot be read: {said}{shown.stderr}".strip())
@@ -100,6 +107,25 @@ def self_test():
         case("a commit of that very time passes", 0, same)
         case("a newer commit fails", 1, newer)
         case("a commit that cannot be fetched is not a pass", "not read", "0" * 40)
+        # Another program's fetch holds its lock for two seconds.
+        with tempfile.TemporaryDirectory() as clone:
+            for args in (["init", "-q", clone], ["-C", root, "config", "uploadpack.allowAnySHA1InWant", "true"],
+                         ["-C", clone, "remote", "add", "origin", "file://" + root]):
+                subprocess.run(["git", *args], check=True)
+            for element in ELEMENTS:
+                os.makedirs(os.path.join(clone, os.path.dirname(element)), exist_ok=True)
+                with open(os.path.join(clone, element), "w") as f:
+                    f.write(f"  ref: {older}\n")
+            lock = os.path.join(clone, ".git", "shallow.lock")
+            open(lock, "w").close()
+            threading.Timer(2, os.unlink, [lock]).start()
+            try:
+                got = committed(clone, ELEMENTS[0])[0] == older
+            except CouldNotRead:
+                got = False
+            bad += not got
+            print(f"self-test: {'ok  ' if got else 'FAIL'} a fetch beside another one waits for it", file=sys.stderr)
+            time.sleep(2 if os.path.exists(lock) else 0)
         case("no date is not a pass", "not read", older, date="x\n")
     return bad and 1
 
