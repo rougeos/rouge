@@ -38,8 +38,8 @@ SYSUSERS = '# The skeleton\'s user.\nu rouge-example 850 "Rouge example service"
 # What every unit of ours refuses (task T1228).
 NO_AIO = "[Service]\nSystemCallFilter=~@aio\nSlice=session.slice\n"
 SERVICE = "[Unit]\nRequires=rouge-example.socket\n\n[Service]\nExecStart=/usr/libexec/rouge-example/rouge-example\nUser=rouge-example\nSystemCallFilter=~@aio\n"
-SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\n\n[Install]\nWantedBy=sockets.target\n"
-USER_SOCKET = "[Socket]\nListenStream=%t/rouge-example/socket\nSocketMode=0600\nDirectoryMode=0700\n\n[Install]\nWantedBy=default.target\n"
+SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\nFlushPending=yes\nTriggerLimitIntervalSec=0\n\n[Install]\nWantedBy=sockets.target\n"
+USER_SOCKET = "[Socket]\nListenStream=%t/rouge-example/socket\nSocketMode=0600\nDirectoryMode=0700\nFlushPending=yes\nTriggerLimitIntervalSec=0\n\n[Install]\nWantedBy=default.target\n"
 USER_PATH = "[Path]\nPathChanged=%h/config/example.json\n\n[Install]\nWantedBy=graphical-session.target\n"
 USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\nSystemCallFilter=~@aio\nSlice=session.slice\n"
 
@@ -873,6 +873,26 @@ CASES = [
     ("units: a unit that cannot be read", "user",
      lambda fx: (os.chmod(os.path.join(fx.out, UNIT, "rouge-example.service"), 0), fx.paths())[1], 1, "Permission denied"),
     ("registry: paths with a name without rouge-", "", lambda fx: fx.paths(name="example"), 1, "not a service name"),
+    # A start that fails.
+    ("starts: a socket without FlushPending=", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("FlushPending=yes\n", "")), 1, "FlushPending=yes is missing"),
+    ("starts: a socket that systemd stops for good", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("TriggerLimitIntervalSec=0\n", "")), 1, "TriggerLimitIntervalSec=0 is missing"),
+    ("starts: a socket of the image without them", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.socket", "[Socket]\nListenStream=/run/x\n"), fx.users())[1], 1,
+     "FlushPending=yes is missing"),
+    ("starts: a service tried again every second for ever", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", SERVICE + "Restart=on-failure\nRestartSec=1\n"), 1,
+     "RestartSteps= and RestartMaxDelaySec= of at most 10"),
+    ("starts: a longest wait that callers would meet", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", SERVICE + "Restart=on-failure\nRestartSteps=5\nRestartMaxDelaySec=60\n"), 1,
+     "RestartSteps= and RestartMaxDelaySec= of at most 10"),
+    ("ok: a service whose tries grow apart", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", SERVICE + "Restart=on-failure\nRestartSteps=3\nRestartMaxDelaySec=5\n"), 0, ""),
+    ("ok: a socket with a process for each call needs no FlushPending=", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("FlushPending=yes\n", "Accept=yes\n")), 0, ""),
+    ("ok: a socket that starts once by design", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("FlushPending=yes\nTriggerLimitIntervalSec=0\n", "TriggerLimitIntervalSec=infinity\nTriggerLimitBurst=1\n")), 0, ""),
     # Before the build, from the repository's own files.
     ("ok: sources of the skeleton pass", "", lambda fx: sources(fx), 0, ""),
     ("sources: a system unit without its User=", "",

@@ -68,7 +68,7 @@ Start from `os/services/example/units/rouge-example.service` and its socket. It 
 | `LimitCORE=0` | Core dumps of a process that holds secrets | Debugging by core dump |
 | `MemoryMax=`, `TasksMax=` | A runaway or a flood taking the machine | Set your real numbers and say how you chose them |
 | `MemorySwapMax=0` | A service at its `MemoryMax=` going on into swap. Without this line the limit ends nothing: what is over it is swapped out, the service and its callers slow down, and the flood goes on (seen on the desktop's portal service, T340) | A service that keeps much memory it rarely reads. Say so, and give it a real number |
-| `Restart=on-failure`, `RestartSec=1`, `StartLimitIntervalSec=0` (the last in `[Unit]`) | A service that died staying down. The three go together, in a per-user unit too: without the last, five quick failures leave the service **and its socket** down until the next start of the machine, or the next sign-in. The socket's `PollLimitBurst=` does not help: it counts anew each time the service has died (measured, T807) | A fault at the start is then tried once a second for ever: the journal shows it, systemd no longer does |
+| `Restart=on-failure`, `RestartSec=1`, `RestartSteps=3`, `RestartMaxDelaySec=5`, `StartLimitIntervalSec=0` (the last in `[Unit]`) | A service that died staying down, or being tried every second for ever. All go together, in a per-user unit too: without the last, five quick failures leave the service **and its socket** down until the next start of the machine, or the next sign-in (see "A start that fails") | After three failures the tries are 5 seconds apart |
 | For a socket with `Accept=yes` (a process for each call): `PollLimitIntervalSec=1s`, `PollLimitBurst=`, `TriggerLimitIntervalSec=0` | A burst of calls closing the socket until the next start: systemd's own trigger limit does that at 200 in two seconds, refused calls counted. With these a burst waits a second (`rouge-apps-rules.socket`) | |
 | `StateDirectory=rouge/area/services/<service>`, `StateDirectoryMode=0700` | (Where your state lives; next section) | |
 | `Requires=`/`After=rouge-machine-area.service`, `AssertPathIsMountPoint=/var/lib/rouge/area` | Starting before your state can be read, or with the area not mounted: the area's service can be active with nothing mounted, and your state folder and a new secret would then go to `/var`, in memory (seen; the dependency alone did not stop it). The assert is checked before systemd makes any folder | A machine with no TPM has no machine area: your service does not start there |
@@ -82,6 +82,38 @@ Five traps measured on our image:
 - **Your socket's folder must not be your `RuntimeDirectory=`.** systemd deletes the runtime folder when the service stops, and the socket with it; the socket unit then still says "active" but nobody can connect (measured). The skeleton's socket is in `/run/rouge-example/`, its runtime folder (if it had one) would be `/run/rouge-example-run/`.
 
 **Socket activation.** Give your service a `.socket` unit and link it into `sockets.target.wants`. The socket exists from the start, its mode is in a file a reviewer reads, and the service starts at the first connection. Take it with `rouge_peer::listen_activated()`, which checks it, marks it close-on-exec and removes `LISTEN_*` from the environment. One socket is enough when every call decides from the checked caller, never from the socket's mode: the skeleton serves `Count()` (people and root) and `Reset()` (root only) on one socket at 0666, and `Reset()` asks `rouge-peer` who called. A second socket at 0600 for root-only calls keeps everyone else from reaching that code at all; use one when the root-only part is large or risky.
+
+**A start that fails** must cost next to nothing, and the service must be there again once the reason has gone, with no new start of the machine. In the socket, for a service with one process (no `Accept=yes`):
+
+```ini
+[Socket]
+FlushPending=yes
+TriggerLimitIntervalSec=0
+```
+
+and, in its service, where it has a `Restart=`, `RestartSteps=` and `RestartMaxDelaySec=` as above (at most 10 seconds). The build checks both (`check_socket_starts` in `os/tools/service-check`).
+
+Two kinds of failure are different. A program that fails is tried again by `Restart=`, and the steps make those tries rare. A start that fails before the program runs (a unit it `Requires=` failed, an `Assert...=` did not hold) is not a failure that `Restart=` knows: the caller still waits at the socket, so systemd starts the service again at once. `FlushPending=yes` closes the waiting connections when a start fails, so each call costs one try. The caller sees its connection closed and calls again when it needs to; the first call after the reason has gone starts the service. No call is nothing tried. A connection that waited while the service failed, or while it was restarted, is closed too, so a client treats a closed connection as "not now".
+
+**Your service must not exit by itself** (to save memory when idle, say): a call that arrives while it is ending is closed with it. In a trial of 200 calls to a service that exits after each, 29 to 75 were lost with `FlushPending=yes`, none without. None of ours does. One that must needs another form: ask.
+
+**Keep the longest wait short.** systemd does not forget how often it started a unit again, however long it has run well since. With the longest wait at 30 seconds, the sixth crash since the computer started kept the next caller 30 seconds (measured; the first 1). A test that keeps a service down with a drop-in of a long `RestartSec=` sets `RestartMaxDelaySec=infinity` beside it: systemd shortens a `RestartSec=` over the longest wait to that wait.
+
+Measured with the image's systemd 261.5 in a container, one minute each, a caller that waits (or, where it was turned away, calls again every second). Processor time of the whole container, the trial's Python service included (rows with `RestartSteps=` in the upper part: to 60 seconds):
+
+| Socket and service | The program fails | A required unit fails | An assert fails | Comes back by itself |
+| --- | --- | --- | --- | --- |
+| No setting (systemd's own limits) | 5 s, 47 starts | socket off for good | socket off for good | only the first |
+| `TriggerLimitIntervalSec=0` | 5 s | 59 s (one core) | 59 s | yes |
+| The socket `BindsTo=` or `RequiresMountsFor=` the area | n/a | socket never starts, or 60 s | 60 s | not with `BindsTo=` |
+| `PollLimitIntervalSec=10s`, `PollLimitBurst=5` | as above | 60 s and more: the count starts anew at each failure | the same | yes |
+| `TriggerLimitIntervalSec=10s`, `TriggerLimitBurst=5` | as above | socket off for good | socket off for good | no |
+| `RestartSteps=` to 60 seconds, no `FlushPending=` | 1.4 s, 6 starts | 59 s | 59 s | yes |
+| **The form above** | 1.1 s, 14 starts | 0.8 s, 59 calls | 0.2 s, 60 calls | yes, at the next call |
+
+With the skeleton's own hardened unit and a program that fails, a minute of tries costs 3.2 s (45 starts) at one a second and 1.2 s (13 starts) with the steps.
+
+A socket with `Accept=yes` needs only `TriggerLimitIntervalSec=0`: a failed start takes its connection with it. A socket that is meant to start once (`rouge-x11@.socket`) keeps its own limit.
 
 **Who it runs as.** A fixed system user, in `/usr/lib/sysusers.d/<service>.conf` **with its number**: `u rouge-example 850 "Rouge example service" / -`. Ask the OS coordinator for a number in `os/files/services/users` (range 850 to 899). System users are made when the image is built, and sysusers gives out numbers in the order of its files: a number left to it can move at an update, and every file you own would then belong to someone else. Your service owns no file outside its `StateDirectory=` (systemd keeps that folder's owner right; nothing keeps any other's). Root, or a user with `AmbientCapabilities=`, only if the service must act as root: that makes it privileged.
 

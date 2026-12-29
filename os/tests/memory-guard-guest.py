@@ -473,7 +473,9 @@ class Test:
         away = "/run/systemd/system/rouge-memory.service.d"
         os.makedirs(away, exist_ok=True)
         with open(f"{away}/90-mg1.conf", "w") as f:
-            f.write("[Service]\nRestartSec=300\n")
+            # RestartMaxDelaySec=infinity: systemd makes a RestartSec= over the
+            # unit's longest wait as short as that (5 s for 300, measured).
+            f.write("[Service]\nRestartSec=300\nRestartMaxDelaySec=infinity\n")
         run("systemctl", "daemon-reload")
         self.hold(True)
         held = self.frozen() and "frozen 1" in self.of(fine[0], "cgroup.events")

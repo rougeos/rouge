@@ -25,8 +25,8 @@ ExecReload=/usr/bin/kill -HUP $MAINPID
 ExecStopPost=-/usr/bin/rm -f /run/rouge/sleep/idle-after /run/rouge/sleep/why
 Restart=always
 RestartSec=1
-RestartSteps=6
-RestartMaxDelaySec=60
+RestartSteps=3
+RestartMaxDelaySec=5
 TimeoutStartSec=30
 # Root, for the sleep folder of the machine area, where the setting is kept, and
 # to order the sleep; no capability. It writes there and in /run/rouge/sleep
