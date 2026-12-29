@@ -1222,7 +1222,11 @@ def select_checks(root):
         same("command-block", command)
         same("block-of-lines", block)
         same("log-entry", next((t for t in tree if t.endswith("ran git log --oneline twice")), "no log entry"))
-        same("question", "Where does the key go?")
+        # By its own place: the group of options is named by the question too.
+        x, y, w, h = node(a, f"{C}-question")["bounds"]
+        drag((x + 0.5, y + 3), (x + w - 1, y + h - 3))
+        got = copy()
+        check("select.question", got == "Where does the key go?", {"copied": got})
 
         # Three presses take a command that is a block of one line, whole.
         x, y, w, h = labelled(command)
