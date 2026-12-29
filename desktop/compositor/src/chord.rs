@@ -54,8 +54,9 @@ impl Chord {
         let f = f_key(key);
         let is_key = f.is_some() || KEYS.contains(&key.as_str()) || matches!(key.as_bytes(), [b'A'..=b'Z' | b'0'..=b'9']);
         let is_text = f.is_none() && !chord.is_control && !chord.is_alt;
-        // With `Shift` or without it.
+        // With `Shift` or without it, but for the dock's key (dock_keys.rs).
         let is_the_desktops = (chord.is_alt && !chord.is_control && (key == "Tab" || f == Some(4)))
+            || (chord.is_control && !chord.is_alt && !chord.is_shift && f == Some(3))
             || (chord.is_control && chord.is_alt && (f.is_some() || key == "Delete"));
         (is_key && !is_text && !is_the_desktops).then_some(chord)
     }
@@ -187,7 +188,7 @@ mod tests {
         for bad in [
             &[][..], &["A"], &["Shift", "A"], &["Tab"], &["Delete"], &["Command", "A"], &["Super", "F1"], &["Control", "Control", "A"],
             &["Control", "a"], &["Control", "F0"], &["Control", "F13"], &["Control", "Return"], &["Control", "Escape"], &["Control", "space"],
-            &["Control", "BackSpace"], &["Alt", "Tab"], &["Alt", "Shift", "Tab"], &["Alt", "F4"], &["Shift", "Alt", "F4"],
+            &["Control", "BackSpace"], &["Alt", "Tab"], &["Alt", "Shift", "Tab"], &["Alt", "F4"], &["Control", "F3"], &["Shift", "Alt", "F4"],
             &["Control", "Alt", "F1"], &["Control", "Alt", "Shift", "F7"], &["Control", "Alt", "Delete"], &["Control"],
         ] {
             assert!(chord(bad).is_none(), "{bad:?}");

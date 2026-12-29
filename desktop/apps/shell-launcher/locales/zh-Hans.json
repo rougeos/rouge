@@ -75,7 +75,7 @@
         "src/launcherField.tsx:96",
         "src/shortcutsList.tsx:104",
         "src/shortcutsPanel.tsx:129",
-        "src/useAppCommands.ts:98"
+        "src/useAppCommands.ts:106"
       ],
       "state": "draft",
       "translation": "快捷键"
@@ -84,7 +84,7 @@
       "source": "Launcher",
       "where": [
         "src/launcherPanel.tsx:229",
-        "src/useAppCommands.ts:97"
+        "src/useAppCommands.ts:105"
       ],
       "state": "draft",
       "unsure": "The panel of apps and search: no settled name.",
@@ -171,13 +171,29 @@
       "state": "draft",
       "translation": "搜索快捷键"
     },
+    "AxjoTV4Z": {
+      "source": "Go to the Dock",
+      "where": [
+        "src/useAppCommands.ts:107"
+      ],
+      "state": "draft",
+      "translation": "前往程序坞"
+    },
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/useAppCommands.ts:99"
+        "src/useAppCommands.ts:108"
       ],
       "state": "draft",
       "translation": "锁定屏幕"
+    },
+    "uNhOGYCf": {
+      "source": "Screen Reader",
+      "where": [
+        "src/useAppCommands.ts:109"
+      ],
+      "state": "draft",
+      "translation": "屏幕阅读器"
     }
   }
 }

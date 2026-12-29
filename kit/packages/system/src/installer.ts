@@ -46,6 +46,12 @@ export interface InstallPlan {
   /** Drives of Windows on disks that stay, to be confirmed one by one. */
   readonly windows: readonly InstallerNote[];
   readonly shouldStartWindows: boolean;
+  /** The installation sets the computer's start-up keys: said before erasing. */
+  readonly willSetKeys: boolean;
+  /** Our keys are in this computer already, and Secure Boot is off. */
+  readonly isSecureBootOff: boolean;
+  /** What to show before the last question. They stop nothing. */
+  readonly warnings: readonly InstallerNote[];
 }
 
 export type InstallStep = "checking" | "erasing" | "formatting" | "copying" | "installing" | "verifying" | "finishing" | "not-known";
@@ -59,6 +65,11 @@ export interface InstallState {
   readonly note: InstallerNote | undefined;
   readonly isDiskUntouched: boolean;
   readonly shouldStartWindows: boolean;
+  /** Whether the start-up keys are in, where the plan was to set them and the system is installed. Without
+   *  them the installation is good all the same. */
+  readonly keys: "protected" | "failed" | "not-known" | undefined;
+  /** Why they are not. */
+  readonly keysNote: InstallerNote | undefined;
 }
 
 /** What the person told the stick, for the installed computer's setup to start from. Only what was
@@ -75,6 +86,7 @@ export interface InstallAnswers {
 
 const STEPS = ["checking", "erasing", "formatting", "copying", "installing", "verifying", "finishing"] as const;
 const STATES = ["idle", "running", "installed", "failed"] as const;
+const KEYS = ["protected", "failed"] as const;
 const VERDICTS = ["erase", "erase_named", "erase_shared", "not_offered"] as const;
 
 /** The unit of the stick names no other; a check names its stand-in's. */
@@ -110,7 +122,15 @@ function readDisk(value: unknown): InstallerDisk {
 
 function readPlan(value: unknown): InstallPlan {
   const o = fieldsOf(value);
-  return { plan: textOf(o.plan), disk: readDisk(o.disk), windows: listOf(o.windows ?? [], readNote), shouldStartWindows: truthOf(o.start_windows) };
+  return {
+    plan: textOf(o.plan),
+    disk: readDisk(o.disk),
+    windows: listOf(o.windows ?? [], readNote),
+    shouldStartWindows: truthOf(o.start_windows),
+    willSetKeys: truthOf(o.protect ?? false),
+    isSecureBootOff: o.protection === "turned_off",
+    warnings: listOf(o.warnings ?? [], readNote),
+  };
 }
 
 function readProbe(answer: unknown): InstallerProbe {
@@ -132,6 +152,8 @@ function readState(answer: unknown): InstallState {
     note: optional(o.note, readNote),
     isDiskUntouched: truthOf(o.disk_untouched),
     shouldStartWindows: truthOf(o.start_windows),
+    keys: optional(o.protection, keys => oneOf(keys, KEYS)),
+    keysNote: optional(o.protection_note, readNote),
   };
 }
 

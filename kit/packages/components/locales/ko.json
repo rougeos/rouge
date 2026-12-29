@@ -36,7 +36,7 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/iconGrid.tsx:396",
+        "src/iconGrid.tsx:400",
         "src/list.tsx:745",
         "src/table.tsx:962"
       ],
@@ -46,7 +46,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/iconGrid.tsx:588",
+        "src/iconGrid.tsx:592",
         "src/quickLookContent.tsx:150",
         "src/table.tsx:1367"
       ],
@@ -64,7 +64,7 @@
     "ryZum8eM": {
       "source": "{$percent}%",
       "where": [
-        "src/menuList.tsx:704",
+        "src/menuList.tsx:707",
         "src/slider.tsx:279"
       ],
       "state": "draft",
@@ -166,10 +166,47 @@
       "state": "draft",
       "translation": "{$detail}, {$value}"
     },
+    "fNu1FxZT": {
+      "source": {
+        "0": "Nothing chosen",
+        "match": [
+          "chosen"
+        ],
+        "one": "{$chosen} chosen",
+        "other": "{$chosen} chosen"
+      },
+      "where": [
+        "src/selectable.ts:126"
+      ],
+      "state": "draft",
+      "translation": {
+        "0": "선택한 항목 없음",
+        "match": [
+          "chosen"
+        ],
+        "other": "{$chosen}개 선택됨"
+      }
+    },
+    "xhlGME_L": {
+      "source": "{$name} added, {$count}",
+      "where": [
+        "src/selectable.ts:129"
+      ],
+      "state": "draft",
+      "translation": "{$name} 추가됨, {$count}"
+    },
+    "16-luW6m": {
+      "source": "{$name} removed, {$count}",
+      "where": [
+        "src/selectable.ts:129"
+      ],
+      "state": "draft",
+      "translation": "{$name} 제외됨, {$count}"
+    },
     "q4VEJjOs": {
       "source": "{$name}, {$at} of {$of}",
       "where": [
-        "src/sidebar.tsx:663"
+        "src/sidebar.tsx:713"
       ],
       "state": "draft",
       "translation": "{$name}, {$of}개 중 {$at}번째"
@@ -177,7 +214,7 @@
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:716",
+        "src/sidebar.tsx:769",
         "src/table.tsx:1232"
       ],
       "state": "draft",
@@ -186,7 +223,7 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:716",
+        "src/sidebar.tsx:769",
         "src/table.tsx:1232"
       ],
       "state": "draft",
@@ -216,6 +253,14 @@
       ],
       "state": "draft",
       "translation": "지우기"
+    },
+    "vSJd18Xk": {
+      "source": "Video",
+      "where": [
+        "src/video.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "비디오"
     },
     "yz7wBucq": {
       "source": "Close",

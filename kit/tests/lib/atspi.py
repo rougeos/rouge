@@ -1,7 +1,9 @@
 """An app read and driven over AT-SPI, the way an assistive client on Linux reaches it (T042).
 
-The test session has no Python bindings for AT-SPI, so every call goes through glib's `gdbus` on
-the accessibility bus, and replies are parsed from its GVariant text. Used by the conformance
+The test session has no Python bindings for AT-SPI, so every call goes through glib on the
+accessibility bus, and replies are parsed from their GVariant text. The calls that a walk of the tree
+makes for each object go over one connection (thousands in a script: a `gdbus` process for each took
+longer than the app's answers, T1394); a call with other arguments is a `gdbus` of its own. Used by the conformance
 group `assistive` (the demo's tree) and the behaviour part `assistive` (a richer screen, and an
 action, a value and a focus move made from outside).
 
@@ -13,11 +15,33 @@ action, a value and a focus move made from outside).
     c.call(o["path"], "org.a11y.atspi.Action.DoAction", "0")
     with c.events() as ev: ...; ev.lines   # the app's signals, read with `gdbus monitor`
 """
-import json, re, subprocess, threading, time
+import functools, json, re, subprocess, threading, time
+
+try:
+    from gi.repository import Gio, GLib
+except ImportError:
+    Gio = None  # every call is a `gdbus`
+
+# The arguments' types, of the methods with arguments that a walk calls.
+_TYPES = {"org.freedesktop.DBus.Properties.Get": "(ss)", "org.a11y.atspi.Text.GetText": "(ii)",
+          "org.freedesktop.DBus.GetConnectionUnixProcessID": "(s)"}
+
+
+@functools.cache
+def _connection(address):
+    of = Gio.DBusConnectionFlags
+    return Gio.DBusConnection.new_for_address_sync(address, of.AUTHENTICATION_CLIENT | of.MESSAGE_BUS_CONNECTION, None, None)
 
 
 def _gdbus(address, dest, path, method, *args):
     """One call on the bus at `address`; its reply as GVariant text. RuntimeError on failure."""
+    if Gio and (not args or method in _TYPES):
+        types, (interface, name) = _TYPES.get(method), method.rsplit(".", 1)
+        given = GLib.Variant(types, tuple(int(a) if t == "i" else a for a, t in zip(args, types[1:]))) if args else None
+        try:
+            return _connection(address).call_sync(dest, path, interface, name, given, None, Gio.DBusCallFlags.NONE, 10000, None).print_(True)
+        except GLib.Error as e:
+            raise RuntimeError(f"{method} on {dest}{path}: {e.message}") from None
     r = subprocess.run(["gdbus", "call", "--address", address, "--dest", dest, "--object-path", path,
                         "--method", method, *args], capture_output=True, text=True, timeout=10)
     if r.returncode != 0:

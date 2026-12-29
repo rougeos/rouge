@@ -225,7 +225,7 @@ sdk=org.freedesktop.Sdk/${arch}/${framework.platform}
 command=start
 
 [Context]
-sockets=wayland;
+sockets=wayland;${app.playsSound ? "pulseaudio;" : ""}
 devices=dri;
 ${app.usesAppsService ? `filesystems=${APPS_SERVICE};\n` : ""}
 ${extensions(app, framework).map(extensionGroup).join("\n")}

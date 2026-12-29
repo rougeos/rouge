@@ -1,6 +1,6 @@
 # 32. The guarantees to the user: what the base system provides
 
-Status: **a proposed design, not built; the eight questions it put to the owner are answered ([D173](../decisions/D173-how-the-guarantees-are-kept-eight-choices.md), section 7), and sections 1 to 6 and 8 were brought in line with those answers on 2026-12-18** (tasks T114 and T113). The five guarantees themselves are decided by the owner (D84 to D88, kept in [15-desktop-guarantees.md](15-desktop-guarantees.md)). Everything below is a proposal written by delegated agents and read by the OS coordinator, who checked on the lab desktop that seatd and logind are both active, that systemd-oomd is active, that gamemode's user service is enabled, and that the image's security modules are `lockdown,capability,landlock,selinux,bpf,ima`. Claims marked ASSUMED are not checked. What is still open is in section 7: the coordinator's questions, and new questions for the owner that the answers raised.
+Status: **a proposed design, not built except where a section says so; the eight questions it put to the owner are answered ([D173](../decisions/D173-how-the-guarantees-are-kept-eight-choices.md), section 7), and sections 1 to 6 and 8 were brought in line with those answers on 2026-12-18** (tasks T114 and T113). The five guarantees themselves are decided by the owner (D84 to D88, kept in [15-desktop-guarantees.md](15-desktop-guarantees.md)). Everything below is a proposal written by delegated agents and read by the OS coordinator, who checked on the lab desktop that seatd and logind are both active, that systemd-oomd is active, that gamemode's user service is enabled, and that the image's security modules are `lockdown,capability,landlock,selinux,bpf,ima`. Claims marked ASSUMED are not checked. What is still open is in section 7: the coordinator's questions, and new questions for the owner that the answers raised.
 
 
 Design for tasks T114 and T113. Read-only design, 2026-12-17/18. Not a decision: what is proposed here is for the OS coordinator, and the questions in section 7 are for the owner or the coordinator.
@@ -61,70 +61,50 @@ Every process the user can meet sits in a cgroup whose name says what it is. Thi
 
 Why the cgroup and not the process name: a process cannot leave its cgroup without the service manager's help, and sandboxed apps cannot reach the service manager (Flatpak filters the session bus; CHECKED spec 03 line 55). Host-side user processes are all ours, because there is no host terminal (CHECKED vision pillar 6, `00-vision.md:16`). So the name is trustworthy enough. Flatpak Next plans the same thing upstream as a `systemd-appd` service (CHECKED spec 03 line 96, itself marking its status unverified); our interface should be easy to put on top of it later.
 
-### 1.2 The interface: one small service for the system, `rouge-who`
+### 1.2 What is built: a library the desktop calls, `rouge-who`
 
-A system service, socket-activated, running as root with only `CAP_SYS_PTRACE` and `CAP_DAC_READ_SEARCH` (needed to read other users' and services' `/proc/<pid>/fd`). Varlink on `/run/rouge/who.socket`, like the account service's userdb socket (spec 26 section 9). A Rust client crate is the library the system's own parts link; a small command `who-holds` wraps it for our services, tools and tests. Two calls:
+This section described a system service, running as root, that any part of the system would ask "who is this?" and "who holds this?" over a socket. **That service is given up.** The owner, 2026-12-18: "I don't think I said we needed a whole dedicated service for that. This was more of a guiding principles for OS dialogs (like deleting a file in the files app). Do we need a whole background service for that?" The service was the coordinator's design, not the owner's request. It was built and tested for files, mounts, ports and locks, then parked without being merged (branch `base/who`; task T113's log).
 
-```
-Identify(pid | pidfd)                       -> Subject
-Holders(target)                             -> [Holder]
-   target = { path }                        # a file, a folder, a mount point, a disk
-          | { port, protocol, address? }    # tcp/udp, v4/v6
-          | { device }                      # /dev node or major:minor
-          | { lock: path }                  # flock, POSIX or OFD lock on a file
+What there is instead is the crate `rouge-who` ([os/who](../os/who/README.md)): a library with no right of its own, no unit, socket or permission. The desktop's helper runs it **as the person**, once for each question of its dialog (`kit-system holders FOLDER...`), and the answer goes to no app (D173, O6: the owner, "Not more than linux allows today. What I had in mind was more that the system should know so that it can provide this info in system errors/dialogs.").
 
-Subject = {
-  kind:  "app" | "environment" | "desktop" | "system" | "other-user" | "kernel" | "gone" | "unknown",
-  id:    app id | environment id | unit name | null,
-  name:  display name, in the caller's language,
-  icon:  icon name or file, or null,
-  detail: one plain line for "more information": unit, executable, PID(s)
-}
-Holder = { subject, how: "open" | "mapped" | "working folder" | "listening" | "connected"
-                         | "lock (shared|exclusive)" | "mounted" | "inhibits sleep|shutdown",
-           pids: [...] }   # pids only of the same user's processes; none for other users
-```
+**What it answers: who of this person holds what is beneath some folders,** which is where a disk's volumes are open.
 
-How each target is answered, all with what Linux has:
+- Each holder is an app (its id, by the rule of 1.1), a program by the name it gives itself, or not known; with whether it writes, and the units it was seen in.
+- It looks once at every `/proc/PID` the person can read: descriptors, working folder, root, mappings, and a mount of its own of the disk. A file that an app has through the document portal counts for the app. Nothing is asked of the disk's file system, so a disk that does not answer cannot hang the look.
+- The answer says when it is not whole (time, the desktop gives it 1 s; too many processes or descriptors; the document portal silent; something unreadable). **An empty answer means "nothing of yours was seen", never "free".**
+- It does not see another person's processes or the system's. Who else holds a disk comes from the disk service, which keeps each person's opening (`held_by`).
+- A development environment that holds something itself shows as a program or not at all (T2353). An app that was given a file and has nothing open is not answered.
 
-- **File or folder:** walk `/proc/*/fd`, `/proc/*/map_files`, `cwd` and `root`, match `(st_dev, st_ino)` (what `lsfd` does; CHECKED `lsfd` is in the image, above). A folder also matches any fd beneath it. Files opened through the document portal show the portal as holder; the service then looks the path up in the document store and searches for fds on `/run/user/<uid>/doc/<id>/...` to find the real app (ASSUMED feasible; few cases, since apps reach `~/user` directly, D26).
-- **Mount point or disk (eject):** the same walk under the mount, plus mounts held in other mount namespaces (`/proc/*/mountinfo`). The account service already does this at sign-out and names the holders (CHECKED spec 26 line 194, "they are named in each sign-out's log line and reply, `holders`"): share that code.
-- **Port:** `NETLINK_SOCK_DIAG` (`inet_diag`) gives the socket's inode and owner for a port (CHECKED `ss` uses it and is in the image), then the fd walk maps the inode to processes. Flatpak apps share the host's network namespace (CHECKED spec 03 line 84), so their sockets are visible. A rootless container's published port is held on the host by its `pasta` process (ASSUMED); its cgroup or envd maps it to the environment.
-- **Device:** the fd walk by `st_rdev`. For sound and camera devices held by PipeWire, the service asks the capture monitor (section 4.2) which client uses that device, so the answer is the app, not "PipeWire". A device an app opened itself (section 4.3) is found by the walk directly.
-- **Lock:** `/proc/locks` gives PID and inode for POSIX and flock locks (what `lslocks` reads); OFD locks show PID -1 there, so the fd walk finds the holder (ASSUMED from the kernel's documented behaviour).
-- **Sleep and shutdown blockers:** logind's inhibitor list carries a PID with a "who" string the caller wrote (ASSUMED from logind's D-Bus documentation, not fetched): the service names the subject from the PID, not from that string.
+There is no `Identify` call: where a later section names it, it is still to be built. What exists of it is the rule from a unit's name to an app, `rouge_who::app_of`, which the desktop's helper shares.
 
-**Who may ask (D173, O6: the service is for the system).** The owner: "Not more than linux allows today. What I had in mind was more that the system should know so that it can provide this info in system errors/dialogs." So:
+### 1.3 What is not built, and what is said when no app can be named
 
-| Caller | Allowed? | What it gets |
+**A single file, a port, a lock and a device have no answer.** The library's form leaves room for them; none is written until a dialog needs it. Each would be the same look, as the person, at the person's own processes (proposed, not tried in this form):
+
+| Asked about | How it would be found | What it would not see |
 | --- | --- | --- |
-| The desktop: processes in the caller's own `session.slice` (compositor, shell, our portal backends) | Yes | Full answers about the same user's processes; system services by name; another user's processes only as "another person on this computer" |
-| Our own system apps (the Files app among them, named in D173), as listed by the build (the same list as D85's exemption, section 3.1) | Yes | The same as the desktop |
-| System services (logs, the account service) | Yes | Full answers; they write the subject's `name` and `id` into their log line |
-| A sandboxed app, whatever its permissions | No | Nothing. No interface tells an app about other apps. It keeps what Linux gives it today: the error code, and inside its sandbox a view of its own processes only (CHECKED spec 03 line 55, "no view of host processes") |
-| Environments (the terminal's command line, agents) | Open | Coordinator question C4 |
+| A file | The descriptors and mappings that are of that file, not of a folder | Other people's and the system's processes |
+| A port | The socket's number and its owner's user id from `/proc/net`, then the descriptor that is that socket | The holder's name when it is not the person's: only "another person" or "the system", from the user id |
+| A lock | `/proc/locks`, and the lock lines of each descriptor's `fdinfo` for the locks that name no process there | The same |
+| A device | The descriptors that are of that device | A microphone or camera held through PipeWire shows the sound server, not the app: that answer comes from PipeWire (section 4) |
 
-How the caller is checked, on each connection: the service reads the peer's credentials from the socket (`SO_PEERCRED`: uid and PID; `SO_PEERPIDFD` to hold the process while checking, ASSUMED available in our kernel) and the peer's cgroup from `/proc/<pid>/cgroup`, and applies the rule of section 1.1. A caller in `system.slice` or with uid 0 is a system service. A caller in the same user's `session.slice` is the desktop. A caller in an app scope is accepted only if the scope is a host app's (`app-<id>-...`, never `app-flatpak-...`) and the id is on the image's list of system apps; only host processes can make such a scope, and every host user process is ours (section 1.1). Everything else is refused. Belt and braces: the socket is not mounted into any sandbox (ASSUMED: Flatpak does not expose `/run/rouge`; check in step 3).
+No part of the system therefore names the holder of a port, a lock, a device or a single file today. A program's own message ("Address already in use") stays as it is: the desktop cannot rewrite it (D88).
 
-**How an app's error still ends in a message that names the holder.** An app that is refused (`EBUSY`, `EADDRINUSE`, `EAGAIN` on a lock) cannot be told who holds the thing. Proposed: the app framework's standard error dialog (T111) does not draw that message itself. It hands the target, as the app sees it (a path in its sandbox, a port), to a call in our portal backend, which runs in `session.slice`; the backend maps the path to the host's, asks `Holders`, and the shell draws the message, naming the holder. The app gets back only that the message was shown and the user's choice (try again, cancel), never the holder. Nothing the app learns is new: it already knew from the error that something holds the thing. D173 notes that "the framework's error dialogs must allow for" this. Apps not built on our framework show their own messages, which the desktop cannot rewrite (below).
+**The words built today,** in the dialog for a disk that could not be ejected (`desktop/apps/shell-questions`). The names are of apps first; each sentence begins "“<disk>” can't be ejected yet.":
 
-**When there is no app to name (Q203).** The service never returns just "busy". Plain names for system parts are decided (D173, O7); the wording below is proposed:
-
-| kind | What the message says |
+| What was seen | What is said |
 | --- | --- |
-| `desktop` | "The desktop is using it" plus the part ("the sound service", "the file manager's preview") |
-| `system` | "A system service is using it: Printing (cups)". Names come from a small table shipped in the image for every unit we ship (we ship all units: no package manager), falling back to the unit's `Description=` |
-| `environment` | "The development environment 'web' is using it" / "Agent 'Refactor' is using it" (envd's name) |
-| `other-user` | "Another person signed in on this computer is using it" |
-| `kernel` | What the kernel uses it for: "the system is using this disk for swap", "it is mounted as ..." |
-| `gone` | "It was in use a moment ago and is free now: try again" |
-| `unknown` | "Could not find what is using it" plus `detail` (executable and PID), never empty |
+| Several holders | "It is in use by:", with the list |
+| Another person only | "<name> is using it." |
+| A program that is no app | "A program that calls itself “<name>” is using it." |
+| A development environment | "A development environment is using it." |
+| Nothing that can be named | "Something is using it, and it can't be told what. Close what may be using it, then try again." |
 
-The technical detail sits behind "more information" (D173, O7).
+Where something is named but the answer may not be whole, the dialog adds "There may be more than what is shown here."
 
-**What it deliberately does not do:** no notification stream (the indicators read their own sources, sections 3 and 4, and call `Identify` to name); no killing or freezing (the shell, the memory guard and systemd do that); no history; no reading of application-level lock files (`.~lock.*#`, browser profile locks), which are the app's own business; no network-namespace walking beyond the host's and envd's answer; no caching of answers (each call walks `/proc` at that moment; cost to measure, ASSUMED tens of milliseconds on a desktop).
+**Short of the decisions.** D173 (O7) accepted plain names for system parts, with the technical detail behind "more information": neither is built, as nothing looks at the system's processes. The last row above names no app, which D88 does not foresee; it is the case Q203 keeps open.
 
-**What it cannot fix:** a third-party program's own message ("Address already in use" from a tool in a container, a GTK app's dialog). The desktop cannot rewrite those (CHECKED as the desktop coordinator's reading in D88). What we can do: every message the system and our framework show goes through `Holders`; our command-line tools add the line; our services log it.
+**Still proposed for an app's own message** (T111): an app that is refused is not told who holds the thing. The framework's error dialog would hand what was refused to the desktop, which draws the message and gives the app back only the person's choice.
 
 Note on Linux semantics, for the Q203 list of cases: deleting or renaming an open file **succeeds** on Linux, so "file in use, can't delete" mostly does not arise. The real cases are: eject or unmount (`EBUSY`), a port (`EADDRINUSE`), an exclusive device (`EBUSY`), a file lock (`EAGAIN`), a document an app marks as open elsewhere, and sleep or shutdown held by an inhibitor. (ASSUMED from POSIX and kernel behaviour; uncontroversial.)
 
@@ -425,7 +405,7 @@ Virtual machines and remote desktops cannot pass the reserved action through (CH
 
 | Guarantee | In every build, in a VM, without a desktop | Only with the compositor (kit, or the lab) |
 | --- | --- | --- |
-| D88 | A test Flatpak from the signed repository made inside the test (as T091's tests do, CHECKED T091 log 23:49Z) opens a file, binds a port, takes flock/POSIX/OFD locks and holds a mount busy; `who-holds`, called as a system service and as a stand-in session process, must name the app for each; also a system service holder, a second user's holder, a holder that exits mid-query (`gone`), a rootless Podman container's published port. A sandboxed app cannot reach the socket, and a process in an app scope that is not a system app is refused | The file manager's eject; the framework's error dialog shown by the system with the holder named, the app told nothing (T111) |
+| D88 | The library's own tests (`os/who`): each kind of holder by a real process, apps in their units, a file through the document portal, a disk that does not answer | The disk dialog on a desktop: the holder named, and no app told (T111) |
 | D85 | A windowless test Flatpak with no status icon is ended after the grace period; one with a status icon is kept and listed; an app started by D-Bus activation is listed; `RequestBackground(autostart)` with the dialog answered "no" (and with no answer) writes nothing that starts at sign-in, and with "yes" appears in the sign-in list; a planted autostart file without `X-XDP-Autostart` and a planted user unit are shown as unknown and not started | Indicator shows; closing the last window of an app with a status icon moves it to the indicator (T108) |
 | D86 | Layout check (weights, `memory.min` on the session and its ancestors); a memory hog app in a small VM with zram: the guard pauses `app.slice` before oomd or the kernel would act, publishes the list with each app's memory, a stand-in `session.slice` service keeps its wake-up latency under a bound while paused, `End` of the hog returns its memory, `Resume` thaws the rest; the behaviour with no answer and for environments as N1 and N2 decide; with the guard stopped, the kernel's OOM killer still ends the hog and not the stand-in; a CPU hog on every core with the same latency bound; a fork bomb stops at `TasksMax` | Frame times under hostile apps (T109); the dialog drawn while apps are paused; GPU hog per driver on the lab |
 | D87 | PipeWire with a virtual source (`snd-aloop`/`snd-dummy`, CHECKED as modules) and a test app recording through the pulse socket and through PipeWire: the monitor names it. A test Flatpak allowed devices opens the ALSA capture node directly and a video node (a virtual video device module: whether one is built is not checked): the device watch names the app; one that only opens a capture node without starting it is not shown. An app whose device access the user blocked sees no `/dev/video*`, `/dev/snd` or `/dev/input` inside | Indicator within a frame or two, over a full-screen app (T110) |
@@ -461,9 +441,9 @@ The questions as they were put, with their options, are in the record ([D173](..
 ### For the coordinator
 
 - **C1:** seatd and logind both enabled: pick logind as the only seat and device owner (device ACLs for the active session follow logind; CHECKED spec 04 line 97 relies on logind ACLs).
-- **C2:** Varlink or D-Bus for `rouge-who` (recommend Varlink, as userdb).
+- **C2:** Varlink or D-Bus for `rouge-who`: no longer asked, it is a library and not a service (section 1.2).
 - **C3:** check first that pipewire-pulse records each client's PID; if not, the microphone path needs a fix before T110.
-- **C4:** whether environments (the terminal, agents) may ask `rouge-who` at all, and if so through envd with a reduced answer. Under D173 the service is for the system; nothing here decides it.
+- **C4:** whether environments (the terminal, agents) may ask who holds a thing, and if so through envd with a reduced answer. There is no service to ask today (section 1.2); under D173 the answer is for the system, and nothing here decides it.
 - **C5:** gamemode in the image: keep, configure, or drop.
 - **C6:** I/O priority: BFQ or `io.cost`, chosen from a measurement.
 - **C7:** GPU priority per driver: a measurement task on the lab machine (a few minutes per run).
@@ -479,8 +459,8 @@ The questions as they were put, with their options, are in the record ([D173](..
 ## 8. Order of work
 
 1. **Session layout** (no desktop needed): system drop-ins for `user-.slice` and `user@.service`, `session.slice`/`app.slice` drop-ins, `TasksMax`; with T085's zram; oomd's place settled first (C9). VM test D86's layout row. **The desktop needs this first:** the unit names and slices to install the compositor and shell as user services.
-2. **`rouge-who`, `Identify` only:** cgroup to subject, names and icons from the user's Flatpak exports. **The desktop needs this second:** the `Subject` shape, to build T108 and T110 against a fake.
-3. **`Holders`** for files, mounts, ports, locks, devices; the caller check of section 1.2; `who-holds` command; VM test D88 (needs T091's test repository).
+2. **`Identify`** (cgroup to subject, names and icons): not built. It was part of the service that is given up (section 1.2); T108 and T110 need the `Subject` in some form.
+3. **Who holds a thing:** built as a library for folders on a disk (section 1.2); a file, a port, a lock and a device wait for a dialog that needs them (section 1.3).
 4. **Memory guard:** PSI triggers, the freeze and the interface the dialog reads; the session's `memory.min` once the desktop's working set is measured; VM test D86's memory rows. Its contract goes to kit for the dialog. N1 and N2 are needed before the behaviour for environments and for no answer is built; the rest is not.
 5. **Sandbox device policy** under O1: per-app overrides from `app.toml`, the device negation test, C11; the input-device checks of section 5 item 2 (no `uaccess` on keyboards, nobody in `input`); VM test D87's sandbox row and D84's device row.
 6. **Capture monitor** on the PipeWire graph (after C3) **and the device watch** (fanotify or BPF, ALSA status, the fd walk); VM test D87. Publishes the list T110 reads.

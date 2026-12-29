@@ -5,7 +5,8 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:41Z
+updated: 2026-12-29T19:01Z
+blocked: Only one spec line and the account service's last two checks are left; both are done in T309
 ---
 
 ## Goal
@@ -27,3 +28,4 @@ Part of the weekly review of the OS part's organization.
 ## Log
 
 - 2026-12-18T22:41Z Parked with T113: without the who service, and with the file index parked, the account service is the only one of the three in the image
+- 2026-12-29T19:01Z blocked: Only one spec line and the account service's last two checks are left; both are done in T309

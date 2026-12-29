@@ -8,7 +8,7 @@ SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
 
 APP, OTHER = "org.example.Mail", "org.example.Film"
 MANAGER = "/user.slice/user-1000.slice/user@1000.service"
-KEY_A = 30
+KEY_A, ENTER, SPACE, TAB, CTRL = 30, 28, 57, 15, 29
 
 
 def step(hc, renderer, target, work):
@@ -114,10 +114,20 @@ def step(hc, renderer, target, work):
         say(r == "not", f"the person has pressed elsewhere since: {r}")
         r = ask("org.example.Nothing")
         say(r == "not", f"an app with no window: {r}")
+        for what, keys, is_press in (("a letter that is typed", (KEY_A,), False), ("a space that is typed", (KEY_A, SPACE), False), ("Enter", (ENTER,), True),
+                                     ("Space on a button that Tab went to", (TAB, SPACE), True), ("and once more", (SPACE,), True)):
+            if keys != (SPACE,):
+                click(app, a)
+            for code in keys:
+                do("test_key", code=code)
+            r = ask().split()[0]
+            say(r == ("pressed" if is_press else "not"), f"{what}: {r}")
         click(app, a)
+        do("test_key", code=CTRL, state="press")
         do("test_key", code=KEY_A)
-        r = ask()
-        say(r.startswith("pressed "), f"a key pressed in the app is a press: {r.split()[0]}")
+        do("test_key", code=CTRL, state="release")
+        r = ask().split()[0]
+        say(r == "pressed", f"a shortcut: {r}")
         click(app, a)
         time.sleep(3.2)
         r = ask()

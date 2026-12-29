@@ -102,7 +102,7 @@ test("each question is read, and none", async (t) => {
   await until(() => seen.length === 5, "the five");
   assert.deepEqual(seen[0], {
     number: "7", kind: "first", id: "org.example.Paperkite", name: "Paperkite", nameFrom: "source", source: "Flathub", maker: "confirmed",
-    publisher: "paperkite.example", isPackagedBySource: undefined, risks: [], isRunning: false, token: "aGVsbG8gdGhlcmUgdG9rZW4",
+    publisher: "paperkite.example", isPackagedBySource: false, risks: [], isRunning: false, token: "aGVsbG8gdGhlcmUgdG9rZW4",
     permissions: [{ word: "files", isOn: true, reason: undefined }, { word: "notifications", isOn: true, reason: undefined }],
   });
   assert.deepEqual([seen[1].nameFrom, seen[1].maker, seen[1].risks, seen[1].token], ["app", "not_confirmed", ["maker-not-confirmed", "unknown-source"], undefined]);

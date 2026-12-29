@@ -1,11 +1,11 @@
 ---
 id: T374
 title: Fonts: the missing weights of Noto for non-Latin scripts
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T01:58Z
+updated: 2026-12-29T19:12Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ Not a brick: it makes text better, nothing waits on it. To place when the design
 ## Log
 
 - 2026-12-22T01:58Z Coordinator: found by T373's agent: Noto is only in the TEST stack (oci/test/stack.bst). The product images carry 88 fonts and no Noto family, so the preferences file changes nothing there today. Which font families the product image carries is part of this task, before the weights
+- 2026-12-29T19:12Z started

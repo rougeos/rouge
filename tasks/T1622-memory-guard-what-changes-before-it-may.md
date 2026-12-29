@@ -5,7 +5,7 @@ status: in-progress
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T15:38Z
+updated: 2026-12-29T18:58Z
 parent: T1308
 ---
 
@@ -83,3 +83,5 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T14:32Z Writing the two missing rows; trying them on the arm64 test image.
 - 2026-12-29T15:38Z The two rows are written and were seen failing and passing on the arm64 test image; a local commit waits for the coordinator's reading.
 - 2026-12-29T15:38Z Two open tests are written and green on a virtual machine: an app of ours that is ended from the question opens again afterwards, and the guard's rules between two signed-in people hold. The first goes into image 29's suite.
+- 2026-12-29T17:18Z Its two new checks go in with image 29, whose full run comes next. No agent is at work on it until then.
+- 2026-12-29T18:58Z Nobody works on it at the moment: its rows are in image 29, whose full run began at 18:34Z. It goes on with that run's result.

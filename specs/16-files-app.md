@@ -136,7 +136,9 @@ The desktop can offer to show an app, ask one or all to quit normally and eject,
 
 If an app has unsaved changes, its save question comes to the front. Cancel there or in the desktop dialog must stop the eject. Check this by closing the window by hand one or two seconds after Cancel. Even if the disk is now free, the desktop must wait for another press of Eject.
 
-**Retest with desktop 72 (T111).** Use a separate save dialog attached to the app’s window. If Save lets the app quit on its own, the desktop can retry the eject. A press inside the main window could also be an unrelated action. If the app asks there, expect to press Eject again even after Save. Check that the desktop brings back the dialog when the service is busy or unavailable.
+**Image 28 trial (T111, T2031).** On desktop 72 in a virtual machine, closing the trial editor about 1.3 seconds after Cancel left the disk mounted for 45 seconds both times. The desktop offered Not Now and Eject. The sidebar still said “In use” after the editor closed. An open volume needs ejecting even when no app holds it.
+
+**Separate Save dialog still to check (T111).** Use a save dialog attached to the app’s window. If Save lets the app quit on its own, the desktop can retry the eject. A press inside the main window could also be an unrelated action. If the app asks there, expect to press Eject again even after Save. Check that the desktop brings back the dialog when the service is busy or unavailable.
 
 **Proposed for review in T111.** Before requesting eject, the desktop warns if a running app received a file from the drive and might still need to save. A grant alone does not prove the file is open or prevent the person from continuing. Cancelling here must preserve access without sending an eject request.
 

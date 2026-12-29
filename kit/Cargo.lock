@@ -1306,6 +1306,7 @@ dependencies = [
  "kit-autocorrect",
  "kit-backend-rune",
  "kit-core",
+ "kit-video",
  "kit-web",
  "libc",
  "napi",
@@ -1320,6 +1321,14 @@ version = "0.0.1"
 dependencies = [
  "kit-core",
  "serde_json",
+]
+
+[[package]]
+name = "kit-video"
+version = "0.0.1"
+dependencies = [
+ "kit-core",
+ "libc",
 ]
 
 [[package]]

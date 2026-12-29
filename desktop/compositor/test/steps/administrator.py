@@ -85,7 +85,7 @@ def person(hc, renderer, target, rt, say, asks):
         a.conns[-1].sendall(line(**asks[0]))
         ok = hc.wait_for(lambda: a.came == came + 1 and a.words, 5)
         say(ok and [w["op"] for w in words(0)] == ["people"], f"a question from a service that never said that it knows the words has no answer, and ends the connection: {words(0)}")
-        say(ok and words(0)[0]["version"] == 1, f"it is still told version 1, with which it puts none: {words(0)[:1]}")
+        say(ok and words(0)[0]["version"] == 2, f"it is told the version that has the question: {words(0)[:1]}")
 
         got = [a_ask["what"] for a_ask in asks if not is_declined(a_ask)]
         say(len(asks) == 11 and not got, f"each question of the base system's lines is declined, on one connection: not {got}")

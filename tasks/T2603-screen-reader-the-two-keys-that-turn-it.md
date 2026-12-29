@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T15:18Z
+updated: 2026-12-29T18:47Z
 parent: T2423
 ---
 
@@ -73,3 +73,4 @@ It starts when the base has said how the reader and the voice are started and sp
   - Off frees the keyboard at once, before the unit has stopped. A reader that keeps ending is tried 5 times in a minute and is then off.
   - Both parts are joined for the 74th build (kit/joint-74). Running now: the checks on both processors, the real reader once more, and the last outside reading.
   - Left after that: what is said and shown when it is turned off, its page in Settings (T2604), and speech at sign-in, setup and the lock.
+- 2026-12-29T18:47Z On main (6e252fc20d): the two keys, on the desktop, at the lock and at sign-in, read by both outside harnesses. Left: sign-in, setup and the locked screen speak by themselves.
