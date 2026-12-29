@@ -72,8 +72,8 @@ nothing. Nothing is published from a branch.
 The names (D189). REF:SHA-x86_64 and REF:SHA-aarch64 are each architecture's
 image of commit SHA, REF:SHA the index of the two, a name that resolves per
 architecture, and REF:VERSION (1.<UTC date>.<N> of the commit, D194, task
-T325) the same index, written by os/tools/lab-tag before `latest` moves. The
-moving tag `latest` is moved by os/tools/lab-tag --profile dev, never here.
+T325) the same index, written by os/tools/dev-tag before `latest` moves. The
+moving tag `latest` is moved by os/tools/dev-tag --profile dev, never here.
 The Release, tag rouge-dev, titled "rouge-dev YYYY-MM-DD.N" (the version as
 D194 has it for a person), is a pre-release whose
 files are replaced only after `latest` moved (base.yml's dev-tag job), so that
@@ -82,7 +82,7 @@ tag is moved to the commit of the files, so that its source archive matches.
 
 A hardware variant's development image (task T1877) is one aarch64 image
 under a name of its own (D449), ghcr.io/rougeos/rouge-apple-dev, with the tags
-SHA, VERSION and `latest` (os/tools/lab-tag --profile apple): a signature covers
+SHA, VERSION and `latest` (os/tools/dev-tag --profile apple): a signature covers
 the name and not the tag, so a computer refuses another kind's image. It is
 signed and read back as the index is, and pruned by the same rules.
 

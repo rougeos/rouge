@@ -21,7 +21,7 @@
 - **D121, signing keys (2026-12-11).** The first signing key is a private key held as a GitHub secret; machines trust two keys so that keys can be rotated; signing moves to a cloud-held key over time (section 12, question 6). **D125:** the second key's private half is generated and kept offline by the owner, never placed in GitHub.
 - **D440, who a computer trusts (2026-12-27).** Its list of trusted keys holds two offline keys of the owner's and none that is in GitHub. The one key in GitHub is a certificate that an offline key issued. A leaked one, or a set of old releases with a serious hole, is refused by one signed notice (sections 5 and 6.5).
 
-This document is the design behind those decisions. **The rest of Q104 is now designed in section 6 (2026-12-11), as a proposal awaiting the owner:** which keys exist, how they are created, the protected signing job, rotation on installed machines, what a user's folder key is bound to with Secure Boot on or off, recovery keys until a cloud service exists, rollback protection in the first signed release, and whether a developer mode remains. **What the owner will be asked to do is listed in section 6.0.** Of section 6, only TEST forms are built: the lab image is signed in a job on `main` with a key held as a GitHub secret (D133, `.github/workflows/lab.yml`, `os/tools/seal-image`). The rest is not built, and no real key exists.
+This document is the design behind those decisions. **The rest of Q104 is now designed in section 6 (2026-12-11), as a proposal awaiting the owner:** which keys exist, how they are created, the protected signing job, rotation on installed machines, what a user's folder key is bound to with Secure Boot on or off, recovery keys until a cloud service exists, rollback protection in the first signed release, and whether a developer mode remains. **What the owner will be asked to do is listed in section 6.0.** Of section 6, only TEST forms are built: the lab image is signed in a job on `main` with a key held as a GitHub secret (D133, `.github/workflows/dev-seal.yml`, `os/tools/seal-image`). The rest is not built, and no real key exists.
 
 The owner questions it raises are section 12, questions 12 to 21. Smaller open choices are also listed in section 12. Related: Q33 (enrollment), Q114 (the guarantee on Apple Silicon Macs, which are among the first hardware, D117).
 
@@ -231,7 +231,7 @@ Built since, in part:
 
 - **The TPM layer** (section 3): the machine's ID and the machine area's key come from the TPM. Binding them to the measured start-up state is not built (Q138).
 - **Rollback protection** (section 5): the updater refuses an older version by its number (D194). At start-up an old generation of releases will be refused by the firmware (D440); the updater's half of that is not built.
-- **The signing job** (section 6): for the lab's TEST images only (D133).
+- **The signing job** (section 6): for the development version's TEST images only (D133).
 
 Not built: real keys, enrollment on real machines (section 7), the failure screens (3.5), and all of this on aarch64. aarch64 images are built but not booted in sealed form (D104).
 

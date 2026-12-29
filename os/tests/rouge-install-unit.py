@@ -86,7 +86,7 @@ refused("a value missing at the end", lambda: ri.parse_args(["/dev/sdb", "--foll
 refused("--follow twice", lambda: ri.parse_args(["--follow", GOOD, "--follow", GOOD, "/dev/sdb"]), "given twice")
 refused("--from and --from-self", lambda: ri.parse_args(["--follow", GOOD, "--from", GOOD, "--from-self", "/dev/sdb"]), "exclude")
 refused("an unknown option", lambda: ri.parse_args(["--follow", GOOD, "--unattended-erase", "sdb", "/dev/sdb"]), "unknown option")
-for bad, why in (("localhost/rouge-test:lab", "not a registry"), ("localhost:5000/rouge:lab", "not a registry another"),
+for bad, why in (("localhost/rouge-test:dev", "not a registry"), ("localhost:5000/rouge:lab", "not a registry another"),
                  ("containers-storage:localhost/x", "not a registry name"), ("docker://ghcr.io/x/y:z", "not a registry name"),
                  ("oci:/tmp/x", "not a registry name"), ("ghcr.io/rougeos/rouge-lab", "no tag"),
                  ("rouge-lab:lab", "not a registry name"), ("ghcr.io/x/y:z --foo", "not a registry name")):

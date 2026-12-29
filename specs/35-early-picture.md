@@ -286,7 +286,7 @@ On `main` since 2026-12-26 (T217). How it works in detail and how it is checked:
 3. Put it in the UKI: in `os/tools/seal-image`, step 4, add `--splash /target/usr/share/rouge/splash.bmp` to the ukify arguments after `--`. Only when the file exists, so that older images still seal.
 4. Branch only, not for main: in `os/elements/oci/test/image.bst`, add `"fbcon=map:9", "vt.global_cursor_default=0"` to `console-kargs`.
 5. Start the build by hand with the lab image:
-   `gh workflow run base.yml --ref base/early-picture -f lab-disk=true`
+   `gh workflow run base.yml --ref base/early-picture -f dev-seal=true`
    It pushes `ghcr.io/rougeos/rouge-lab:<commit>`.
 
 **On the lab** (the coordinator; tools in `lab/README.md`):
