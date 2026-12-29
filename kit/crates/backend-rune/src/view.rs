@@ -664,9 +664,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // The renderer turns a client's request to take an element out of the selection into a press,
     // which here would select it alone. With no press offered the request is refused. The pointer's
-    // press stays, and so do the named actions.
+    // press stays, and so do the named actions, and its menu (T2195).
     if p.press_selects && p.selected {
-        e = e.a11y_actions(&[])
+        e = e.a11y_actions(&[rune::a11y::Action::ShowContextMenu])
     }
     // Asked for here, answered by the element around that refuses, which says why.
     let refusal = tree.refusal_around(id);

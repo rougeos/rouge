@@ -1,7 +1,7 @@
 # The music of a person who goes behind another person's desktop is paused (apps/shell, T2489), under our
 # compositor, with stand-in players on a private bus. UNJUDGED without the compositor's binary, which every
 # shard fetches.
-part music-behind 14
+part music-behind 8
 # (The stand-ins as for app-icons, whose part says where they are from.)
 build() {
   (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return

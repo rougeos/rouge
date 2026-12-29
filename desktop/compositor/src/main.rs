@@ -10,6 +10,7 @@
 mod accents;
 mod accounts_line;
 mod activation;
+mod administrator;
 mod alive;
 mod app_menus;
 mod app_scale;
@@ -48,6 +49,7 @@ mod entering;
 mod entries;
 mod feed;
 mod finished;
+mod first_click;
 mod foreign;
 mod frames;
 mod glide;
@@ -91,6 +93,7 @@ mod sandbox;
 mod scale;
 mod pace;
 mod pasted;
+mod paused;
 mod schedule;
 mod speed;
 mod spring;
@@ -127,6 +130,7 @@ mod text_input;
 mod typing;
 mod test_hooks;
 mod small_method;
+mod to_dock;
 mod toolkit;
 mod touchpad;
 mod translate;
@@ -134,7 +138,9 @@ mod unseen;
 mod unused;
 mod udev;
 mod waiting;
+mod waiting_key;
 mod wallpaper;
+mod way;
 mod word_list;
 
 use std::{path::PathBuf, time::Instant};
@@ -547,6 +553,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if state.test_input {
         state.test_fault = test_hooks::var(Hook::Fault);
         state.held.no_wake = test_hooks::is_one(Hook::HeldNoWake);
+        state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).map(Into::into);
         if let Some(ms) = test_hooks::parsed(Hook::PingMs) {
             state.ping_delay = std::time::Duration::from_millis(ms);
         }
@@ -580,6 +587,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::LauncherMs) {
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
+        }
+        // How long a first click's release waits (first_click.rs, WAIT), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::FirstClickMs) {
+            state.first_click.wait = std::time::Duration::from_millis(ms);
         }
         // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
         if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
@@ -726,6 +737,14 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         tracing::warn!("the wallpaper's choice is not followed: {e}");
     }
+    // Which of the person's apps are paused as memory runs out (paused.rs).
+    let guard = test_hooks::var_os(Hook::Memory).filter(|_| state.test_input).map(PathBuf::from);
+    if let Some(guard) = guard.or_else(|| (is_session && !is_nobodys).then(|| paused::SOCKET.into())) {
+        paused::start(&mut state, guard);
+    }
+    if let Some(ms) = test_hooks::parsed(Hook::MemoryLookMs).filter(|_| state.test_input) {
+        state.paused.look = std::time::Duration::from_millis(ms);
+    }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
     if let Err(e) = unused::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, second) {
@@ -788,6 +807,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.early_turn();
                 state.between_turn();
                 state.switcher_row_turn();
+                state.launcher_turn();
                 state.word_list_turn();
                 state.menu_takes_pointer_back();
                 state.keyboard_follow();
@@ -800,6 +820,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.behind_look();
                 state.alive_turn();
                 let _ = state.dh.flush_clients();
+                state.clients_cut_off();
             })
             .map_err(|e| e.to_string())
     };

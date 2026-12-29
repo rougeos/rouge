@@ -48,7 +48,7 @@ use smithay::reexports::calloop::{
 
 use crate::{
     accounts_line::{AccountsLine, Holder, TURN},
-    check::{self, Answer, Said},
+    check::{self, Answer, Answered, Said},
     greet,
     lock::{Event, Sign, Stage},
     state::Comp,
@@ -74,7 +74,7 @@ const MOMENT: Duration = Duration::from_millis(1500);
 const FRAME: Duration = Duration::from_millis(16);
 
 /// The sign-in screen's connection for these words.
-pub const WORDS: Holder = Holder { line: |state| &mut state.between.line, longest: 256, said: Comp::between_said, lost: Comp::between_lost };
+pub const WORDS: Holder = Holder { line: |state| &mut state.between.line, longest: check::LONGEST, said: Comp::between_said, lost: Comp::between_lost };
 
 /// What the account service says at any moment.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -252,6 +252,11 @@ impl Between {
         self.keys == Keys::Take
     }
 
+    /// Whether the service has been told, on the connection that is open now, that they are known here.
+    pub fn is_open(&self) -> bool {
+        self.is_open
+    }
+
     /// Whether the service knows these words.
     pub fn speaks(&self) -> bool {
         self.speaks
@@ -331,7 +336,7 @@ impl Comp {
     }
 
     /// The connection that these words go over.
-    fn between_holder(&self) -> Holder {
+    pub fn between_holder(&self) -> Holder {
         if self.lock.is_greeter { WORDS } else { check::HOLDER }
     }
 
@@ -340,8 +345,10 @@ impl Comp {
     fn between_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
         match serde_json::from_slice(line).map_err(|_| check::ELSE)? {
             Said::Word(word) => self.between_word(word),
+            Said::Question(word) => self.asking_word(word),
             Said::Step(step) => self.between_step(step),
-            Said::Answer(Answer::Ready { people, others }) => {
+            Said::Answer(Answered { question: Some(_), .. }) => Err(TURN),
+            Said::Answer(Answered { answer: Answer::Ready { people, others }, .. }) => {
                 self.between.line.answers()?;
                 self.between_ready(people, others)?;
                 // For somebody who is signed in there is a field only where nobody can bring them.
@@ -351,7 +358,7 @@ impl Comp {
                 self.lock_field();
                 Ok(())
             }
-            Said::Answer(answer) => self.between_answered(answer),
+            Said::Answer(Answered { answer, .. }) => self.between_answered(answer),
         }
     }
 
@@ -425,6 +432,7 @@ impl Comp {
         if !std::mem::take(&mut self.between.is_open) {
             return;
         }
+        self.asking = Default::default();
         let locks = self.between.locks;
         self.between_over();
         self.between.locks = locks;

@@ -241,12 +241,16 @@ export const Launcher: FC = () => (
 - **The corners are the element's own**, as no window's outline cuts them. The compositor draws
   continuous corners of one radius, of whole points and at most 32: `corner-continuous` with
   `rounded-*`. With other corners the whole surface keeps its opaque form, and one line says so.
+- **An element with an entrance or an exit** (`enter-*`, `exit-*`) has the blur as far as it is painted, in
+  each frame on the way: half faded in, it is half the plate over half of what is behind, sharp. Nothing is
+  to be written for it. Such an element may have any corners, and every marked element of its surface paints
+  its own background then, which the wallpaper does not tint.
 - **Its shadow is round it and never under it**, so it does not darken what shows through.
 - Nothing opaque of the surface's own may lie under it, as in a window. At most 16 elements of a surface
   are the material.
 - The inspect interface's `window` request has, in `material`, what was told of each surface that has
-  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `late`, whether the
-  compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
+  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `tint` (the opacity of 255 that
+  the blur follows, for parts that come and go), `late`, whether the compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
   one each time a surface is made.
 
 How it is asked, and what is the compositor's to paint, is in [protocol.md](protocol.md), "The window's
@@ -469,6 +473,12 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
 - Under another compositor nothing says `"closed"`, and nothing keeps the panel off the screen. So
   the app mounts it only once `now` is there, or a first event comes.
 - `openLauncher()` opens the panel for a press on a button of the program's own, the dock's (T780). The compositor takes the word once for a press, and only for one on a surface of this program.
+- The panel shows one of two (T741): the apps at Command-Space, or the list of shortcuts at Command-?. Which is the
+  compositor's to say, before the panel is on the screen and while it is: `watchLauncherView`. Away, it is always
+  the apps, drawn and ready. At the list's key the compositor waits until the app says that the list is drawn
+  (`sayLauncherDrawn`, once `surfacesHanded` has answered), 50 ms at the most. So the app draws the list in one go, with
+  the shortcuts of the app in front in it.
+- `goToLauncherView(view)` goes to the other one, for a press on the panel's own button. It counts as `openLauncher` does.
 - `askForLauncher(opening)` asks for the panel back, to say that an app started from it did not open.
   `opening` is what `launcherOpening()` gave as the app was started. The compositor shows the panel only
   for the last app started, while nobody has the keyboard for it and nothing was typed meanwhile
@@ -538,10 +548,12 @@ starts from, and no wake. The menu bar's clock does this with `watchWakes(lookAt
 
 ## How the person types
 
-For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) the same state
+For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) or a second
+keyboard layout (T2485) the same state
 line has `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`:
 the account's own layout, then their list, and which is on. The piece says `{"method":{"typing":"korean"}}` or
-`{"method":{"layout":"us"}}` for the one chosen in its menu. The menu bar's item shows it (`useTyping`,
+`{"method":{"layout":"us"}}` for the one chosen in its menu. A layout that is a variant has it beside its code,
+both ways: `{"layout":"ch","variant":"fr","name":"French (Switzerland)"}`. The menu bar's item shows it (`useTyping`,
 apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
 in front takes no text, or `"field"`, which may want a password. Everyone else's line has no `typing`.
 
@@ -611,10 +623,9 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   changes nothing, and a sentence says which key does it (`assistiveRefusal` on the card's surroundings).
   The sentence is said at each such request, with no limit of its own: whoever is on the accessibility bus
   can have a screen reader speak in any case. While the surface has not the keyboard (a question that
-  nobody asked for, and the notice) no key leads to it yet (T2431), and another sentence says that a click
-  answers it.
-- A question that comes without the keyboard is said once, "A question is waiting.", and no word of the app's
-  is in it. One that takes the keyboard is read as it does, and not said when it loses it later. One that
+  nobody asked for, and the notice) another sentence names the key that leads to it (below).
+- A question that comes without the keyboard is said once, "A question is waiting. Control-Command-N goes to
+  it.", and no word of the app's is in it. One that takes the keyboard is read as it does, and not said when it loses it later. One that
   comes back after the lock screen came without the keyboard, and is said.
 - All that the card and the notice say is their accessible description, a sentence each, since a screen
   reader leaves out texts of one or two words. First that the last answer was not saved, if so, and what
@@ -643,6 +654,25 @@ counts.
   first Force Quit with Space.
 - An app that is being ended is told by the feed, never guessed from the press.
 - What assistive technology itself asks of a button is no press of the person's, as in the system's question.
+
+## The key to what waits
+
+A question and a notification's banner come by themselves and take no keyboard. Control-Command-N goes to
+them (T2431): to the question if one stands, else to the banners. The piece declares `bannerSurface`, the
+`name` of the surface that shows notifications as they come; its piece file then says
+`banners = <the app's id>.<name>`.
+
+- The compositor gives the surface the keyboard, whatever `keyboard` it asks for, and tells the piece where
+  the key went: `watchWaitingKey` of `@rouge-kit/shell-feed` hears `question`, `banner` or `nothing`. Put the
+  focus on the first control there; at `nothing` the desktop opens its column.
+- Pressed again, the key gives the keyboard back to the window that had it. From a banner or the column it
+  goes to what waits first, if something does, and the column goes away. Escape gives it back from a banner.
+- Banners stay while their surface has the keyboard, as under the pointer.
+- No app is sent the key. Over a full-screen window, and while a surface holds the keyboard for itself, it goes
+  where every key goes. On the locked screen it does nothing.
+- What the key does to a question is no answer to it: that is a press of its own, as before.
+
+The rules are in desktop/compositor/src/waiting_key.rs.
 
 ## The locked screen
 
@@ -677,6 +707,9 @@ The compositor dismisses every popup of the piece, so the menu is drawn in the s
 the display's whole size. What is to be pressed there says `takesPointer`, as everywhere on a surface with
 `pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
 take a press, and one beside them closes it and does nothing else.
+
+For a person with several keyboard layouts (T2485) `state.layouts` has their names and which one is on, the bar says
+it always, and `askToType` goes to another, by its place. The names come in English (`useLayoutNames`).
 
 What is started there, Sleep, Restart, Shut Down and a saved network and nothing else, it asks the compositor for
 (`askToStart`, `askToJoin`), and the state says what became of it (`state.leave`, `state.join`). The names of the

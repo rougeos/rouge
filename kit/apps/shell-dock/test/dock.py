@@ -427,6 +427,16 @@ def as_it_ships():
         ask(d.ctl, {"cmd": "test_button", "x": x, "y": 200, "state": "release"})
         light = wait_for(lambda: near(at(x - 12, y), (0x33, 0x55, 0xAA)), 2, 0.02)
         check("dock.a-press-darkens-the-picture-too", bool(dark and light), {"pressed": pressed, "after": at(x - 12, y)})
+        # The item's area goes on under its tile, to the screen's edge (T2469).
+        edge = SCREEN[1] - 1
+        d.over(x, edge)
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": edge, "state": "press"})
+        dark = wait_for(lambda: near(at(x, y), (0x24, 0x3C, 0x77), 6), 2, 0.02)
+        pressed = at(x, y)
+        d.over(x, 200)
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": 200, "state": "release"})
+        light = wait_for(lambda: near(at(x, y), (0x33, 0x55, 0xAA)), 2, 0.02)
+        check("dock.a-press-at-the-very-edge-darkens-the-picture-too", bool(dark and light), {"pressed": pressed, "after": at(x, y)})
 
         back = lambda: focused() == first and d.node(f"dock-window-{first}") is None  # noqa: E731
         if item:
@@ -968,7 +978,7 @@ def with_a_manager():
             time.sleep(0.5)
             marked = d.is_marked(id)
             check(f"dock.{name}", opening and told and d.said(id) == says and marked == (says is not None),
-                  {"opening": opening, "said": d.said(id), "marked": marked})
+                  {"opening": opening, "in_time": told, "said": d.said(id), "marked": marked})
 
         # A press on the mark itself opens it again.
         d.press(MAIL, at=d.on_mark(MAIL))

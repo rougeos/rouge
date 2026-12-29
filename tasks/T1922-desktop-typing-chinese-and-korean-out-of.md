@@ -5,8 +5,9 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T17:35Z
+updated: 2026-12-28T23:45Z
 parent: T193
+preview: canvas kit/t1922-settings-page: Keyboard: Korean and Pinyin; Keyboard: the account's own alone; Keyboard: forgetting, the question; Keyboard: forgetting, not confirmed
 ---
 
 ## Goal
@@ -263,3 +264,75 @@ Lean: 1
 - 2026-12-28T17:35Z The 64th build is in both branches. kit/t1922-switching (d668a3622): unit tests 586, clippy both ways, eight steps green; all 14 faults of the switch seen; the whole desktop run is on its way.
   - kit/t1922-bar-item, on top of it: the item in the menu bar, absent for a person with one way to type. The compositor tells the bar the list, which is on and why the keys may type plain letters; the bar's menu chooses. Three previews under Desktop/Typing.
   - Its check with the desktop's program under our compositor also measures the time from a key to the text in our own app, which was still open.
+- 2026-12-28T17:48Z A correction: the whole desktop run of d668a3622 (52347949285) is green by a fault of the workflow. Its log has one red point on both renderers and both processor types: the check's table of what the desktop's own pieces are offered did not name text input. The table is changed (a0f8437da).
+  - The workflow's fault came with 912260e09: a part of the headless check that fails left its job green. Repaired in a16afade9, and told to the coordinator. The other runs since then that had ended have no red line in their logs.
+  - The item in the bar: its 5 faults were seen, and in our own app a letter is on the screen 8 ms after its key without a method, 12 with one, 19 right behind a Return (52349104434).
+  - Next: one landing branch once the 65th is on main, with the whole desktop run. Meanwhile the list of words, as far as it goes without its design round.
+- 2026-12-28T18:03Z The list of words, before its look: what real fcitx5 does on the line (52351558881, 52352915383; branch kit/t1922-words-trial, never lands).
+  - It sends the list before the answer to the key that changed it, each time (520 keys), so the two are never out of step, and a press on a row can be asked as the key of its number.
+  - Pinyin does not load without fcitx5's add-on for punctuation.
+  - A sentence of more than 60 letters with no word picked can take it seconds a key, and more memory than its limit; 50 took 14 ms.
+  - As shipped the arrows turn pages; with settings of ours they move the mark.
+  - Next, on kit/t1922-words: pinyin as a method, the list in the compositor, and a switch between two methods without a new start.
+- 2026-12-28T18:39Z The base's image has pinyin for Simplified Chinese only for now. Traditional is an item of T2308, with zhuyin or before it.
+- 2026-12-28T18:44Z Pinyin in the compositor (piece 4a, branch kit/t1922-words): its words come with the answer to each key, and nothing draws them yet.
+  - All 13 faults put back were seen (runs 52357771088, 52357780573, 52359927394). One needed the check's stand-in to take a while over its end, as fcitx5 does.
+  - The steps pinyin, engine, typing and switching are green on acab4f495, with 591 unit tests. The last round runs on d247f6bfa, with the limits and the real fcitx5.
+- 2026-12-28T18:57Z Pinyin, last round on d247f6bfa: 591 unit tests and clippy (52360921440), the steps pinyin, engine, typing and switching (52360908033), the bar's checks (52362389056) and the part typing-item, 6 of 6 (52362398514), all green.
+  - The list of words is written on kit/t1922-words-list (d5902cf91): the compositor shows and places it, the desktop's program draws it. Its first checks are running.
+- 2026-12-28T19:13Z The desktop's text input for a typing method is on main with its line in the image's list (D469). No typing method is in the image yet.
+- 2026-12-28T19:29Z The list of words (4b, branch kit/t1922-words-list, for the 67th) is built, both halves
+  - Its look is the menu's own: surface, rows and marks. What a design round has to settle is on the page, section 7.
+  - The part typing-item passes 9 of 9 with the desktop's own program, and the step word_list on both renderers. It is not drawn on the locked screen nor over a password's field. 14 faults are running.
+  - The landing branch for the 66th was rehearsed on the 65th's own branch: unit tests, steps and the part are green there. It is made for real once the 65th is on main.
+  - Settings, by the coordinator's ruling: the list of methods is written with keyboard.settings, and forgetting the learned words is asked for the same way. Both are written on kit/t1922-settings; their first jobs run.
+- 2026-12-28T19:57Z The landing branch for the 66th is cut: kit/t1922-land66 at fcc3b3313, on the 65th
+  - Typing Korean, the switch and the item in the bar. Its hosted jobs are green (52369390381, 52369416802, 52369443996, 52369470581); the whole desktop run 52371210262 is under way.
+  - The list of words for the 67th is handed over to be read: kit/t1922-words-list at 858dffd67. All 14 faults were seen, three of them only after the step was repaired (52367695498, 52367725817, 52369715753). A new list is there 9 to 12 ms after its letter, the first of a session after 0.5 to 0.7 s.
+  - Settings, kit/t1922-settings: the list of methods and forgetting the learned words are written with keyboard.settings. 7 of the 8 faults of the compositor's part were seen (52370806807); the eighth ended the step instead of turning its line red, which is repaired and runs again. The helper's 4 were seen (52370157610).
+- 2026-12-28T20:02Z The list of words (kit/t1922-words-list 858dffd67) is read by the coordinator and accepted for the 67th build, with the menu's look for now.
+- 2026-12-28T20:29Z The landing branch's first whole run (52371210262) had three red points, and is repaired at c6228d813
+  - Two were the memory point of the chosen wallpaper (T1528), on both processors. Nobody held the picture: the C library keeps one or two of the software renderer's for the next one, by where small pieces came to lie. With each large piece given back at once the memory is flat on this branch and on the 65th (52374235635, 52374265033).
+  - The step now sets that for this one point, and its limit went from 40 to 16 MB, so that one picture that we keep is red (52377266599). Agreed with the coordinator.
+  - The third, the signs of life at rest on x86_64 (T2425), is being repeated on this head and on the 65th.
+  - The second whole run, 52379081477, is under way.
+  - For the 67th: the list of words was read by the coordinator and accepted. A word is drawn on one line now, and has a width that it doesn't pass (52375592462). What Settings writes is done, all of its 12 faults seen (52370806807, 52373402465, 52373501021).
+- 2026-12-28T20:47Z Joined for the 66th build of the desktop (c6228d813a): its whole desktop run is green on both processors, 11,395 and 10,380 lines, none failed.
+- 2026-12-28T20:47Z kit/t1922-land66 at c6228d813 is handed in for the 66th: the whole desktop run 52379081477 passed on both processors
+  - 11,395 points on arm64 and 10,380 on x86_64, 0 failed. UNJUDGED 2, the portal's own two.
+  - The line on the signs of life at rest is repaired by the coordinator; my repeats of it were stopped before they said anything.
+  - For the 67th, kit/t1922-settings at f3c1ab90d has pinyin, the list of words and what Settings writes. Its whole runs are under way: 52382322917 (desktop) and 52382327383 (kit).
+- 2026-12-28T21:08Z For the 67th build: pinyin, the list of words and what Settings writes (f3c1ab90d) are read and accepted by the coordinator. The desktop's whole run is green on both processors; the kit's still runs.
+- 2026-12-28T21:12Z Settings' half is read and accepted by the coordinator for the 67th, on a green whole kit run (52382327383, still going)
+  - The whole desktop run on kit/t1922-settings is green: 52382322917, 11,492 points on arm64 and 10,474 on x86_64, 0 failed.
+  - Begun: Settings' page for the keyboards, for a design round (kit/t1922-settings-page, 510ec5f115). The list with add, move and remove, the key that switches, and Forget Learned Words. It draws from a sample; its types and pictures are being checked (gh-52386638046).
+- 2026-12-28T21:17Z preview: canvas kit/t1922-settings-page: Keyboard: Korean and Pinyin; Keyboard: the account's own alone; Keyboard: forgetting, the question; Keyboard: forgetting did not work
+- 2026-12-28T21:17Z Settings' page for the keyboards is ready for its design round, 58991fe6d on kit/t1922-settings-page. No round is opened
+  - Types pass and nine entries are drawn in light and dark (gh-52387141727); I looked at them. They work from a sample, so adding, moving, removing and forgetting can be tried. Nobody has pressed them yet.
+  - To decide in the round: the word Keyboards; a menu on each row for the order, where a Mac drags; that Learned Words shows only while Pinyin is in the list.
+  - Not in it: a choice of the switching key, layouts (T1797), and which open apps have to be opened again. The page says only that some may need it.
+  - The coordinator's two small remarks on the documents are done, b39e49146 on kit/t1922-settings.
+- 2026-12-28T21:20Z Settings' page: Learned Words is always there, whatever is in the list, so that nobody loses the button by removing Pinyin first (the coordinator's word)
+- 2026-12-28T21:22Z preview: canvas kit/t1922-settings-page: Keyboard: Korean and Pinyin; Keyboard: the account's own alone; Keyboard: forgetting, the question; Keyboard: forgetting, not confirmed
+- 2026-12-28T21:25Z Settings' page for the round is fbfd9f002: after five seconds it says that the removal could not be confirmed, in the apps coordinator's words, as the words may be gone all the same
+  - Drawn in light, dark and German and looked at (gh-52388434409). The first row says Your account's layout until layouts have their names (T2481).
+- 2026-12-28T21:39Z The whole kit run on kit/t1922-settings is read (52382327383, f3c1ab90d): 9,391 points passed on arm64, 9,185 on x86_64 and 200 on macOS, and one is red on x86_64
+  - The red one is app-icons.shown (T2301), not typing's: the minute turned between its two reads of the clock, whose text got 3 pt narrower. Told to its author.
+  - canvas.switch was not judged on either processor. Main's own run of the 65th is red in the same entry on x86_64, so it is not from here.
+  - Next: main is merged in once the 66th is there, with one new whole run.
+- 2026-12-28T21:53Z kit/t1922-settings has the 66th's tree in it (c7e90c504e), merged at 6ecdfc87ee. Three files clashed, each by both sides adding to one line: the compositor's README, feed.rs and the system package's index.ts
+  - Green on it: unit tests and clippy (gh-52391475866), eleven steps (gh-52391491943, gh-52391508321), the part typing-item, 10 of 10, with its pictures (gh-52391523762), types and packages (gh-52391539965).
+  - Started: one whole kit run. The page for Settings has the same merge, 31275d08d.
+- 2026-12-28T22:28Z Settings' half and the list of words are on the tree of the 67th build (6ecdfc87ee). The whole run was green on arm64 and macOS but for lines of checks that are repaired in the 66th.
+- 2026-12-28T22:30Z The settings' and the list's half is on kit/joint-67 (6ecdfc87ee), read by the coordinator. Its whole kit run 52393286307: 9,889 points passed on arm64 (macOS included in the run, no red there), five lines red in one shard, behaviour-6
+  - None is typing's: the same five are red in the 66th's own run 52388971957, which has none of this, and all five passed on this branch before the merge (52382327383). Two are the paste into a password's field, three the screen reader's connection.
+  - x86_64 did not run on the merged head, as it waits for arm64. It comes with the 67th's whole runs.
+  - Open on T1922: the owner's look at Settings' page and at the list; which open apps must be opened again; a trial on the test PC; zhuyin and Traditional with T2308.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T23:29Z "Forget Learned Words" could start the typing method twice: the person's file was read once more before the request was taken out of it (found in the step `switching` on x86_64).
+  - No word is lost by it. A request is now known by the file it was read from, so one file asks once.
+  - `kit/t1922-forget-once` c6802a914e, on kit/joint-68. Its job runs: gh-52408230376, with the race made wide, with and without the repair.
+- 2026-12-28T23:45Z "Forget Learned Words" starts the method once: `kit/t1922-forget-once` be9d6b3a3c is handed in.
+  - 644 unit tests, both clippy runs and the steps `switching` and `typing` are green on arm64 (gh-52409969895).
+  - With the race made wide the step is green with the repair and red in three lines without it (gh-52408230376).
+  - Not run on x86_64, where it was found.

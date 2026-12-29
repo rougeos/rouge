@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 6429447392827b3e43dd9766828b59319bb3172f
+  ref: a9c965b0422a0284e0ef98885ebad8d110f6de03
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -116,7 +116,8 @@ config:
   # line the key switches unseen), its `dock = ` (T2390: kit.dockSurface dock, the surface that shows
   # the person's windows; without the line the dock knows none), its `questions = ` (T1734: kit.questionSurface question, what an app
   # may do, asked at its first start; without the line a question cannot be answered), its `memory = ` (T2487: kit.memorySurface memory, what to end when memory runs out;
-  # without the line nobody is asked), its `restores = yes` (T1806: the compositor tells it which apps
+  # without the line nobody is asked), its `banners = ` (T2431: kit.bannerSurface banners, where
+  # Control-Command-N goes when no question stands; without the line that key does nothing), its `restores = yes` (T1806: the compositor tells it which apps
   # of the last session to start again); `--reserves` its `reserves = yes`, the
   # bar and the dock keeping their bands from windows, and `zones = ` (T780:
   # kit.reservingSurfaces menu-bar and dock, both of which the session's start
@@ -140,7 +141,7 @@ config:
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
                 "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "switcher = com.rougeos.Shell.switcher" \
                 "dock = com.rougeos.Shell.dock" \
-                "questions = com.rougeos.Shell.question" "memory = com.rougeos.Shell.memory" "awake = yes" "apps = yes" "app_menus = yes" "may_lock = yes" "ends = yes" \
+                "questions = com.rougeos.Shell.question" "memory = com.rougeos.Shell.memory" "banners = com.rougeos.Shell.banners" "awake = yes" "apps = yes" "app_menus = yes" "may_lock = yes" "ends = yes" \
                 "zones = com.rougeos.Shell.menu-bar com.rougeos.Shell.dock"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell

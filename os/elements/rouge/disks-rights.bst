@@ -26,7 +26,7 @@ variables:
 
 config:
   install-commands:
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" 75-rouge-disks.rules
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" 59-rouge-disks.rules 75-rouge-disks.rules
   - install -Dm644 -t "%{install-root}%{datadir}/polkit-1/rules.d" 60-rouge-disks.rules
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/system.d" rouge-disks.conf
   # udisks reads this file in /etc and nowhere else.

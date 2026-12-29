@@ -17,7 +17,8 @@ for com.rougeos.Permissions:
   that takes the keyboard, nor one that goes sooner; and a reader that starts later is told nothing by itself;
 - a screen reader is told whose question it is, what the card says with the app's own words last, and of
   each control as it gets the keyboard;
-- one thing asked alone takes no keyboard, and Don't Allow is a no that is sent;
+- one thing asked alone takes no keyboard, and Don't Allow is a no that is sent; the desktop shows blurred
+  behind its card, and with the compositor's blur off the card is opaque;
 - the card goes when the service takes the question back, also while an answer is under way;
 - a Shown that is refused leaves the card to the next word of the watch; an answer with no reply says
   that nothing was saved;
@@ -33,7 +34,7 @@ import json, os, re, signal, socket, struct, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
+for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Announced, Client, said  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
@@ -41,6 +42,7 @@ from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
+from switcher import Window  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
 ENTER, ESC, TAB, SPACE = 28, 1, 15, 57
@@ -380,6 +382,13 @@ def switched_on():
         kept = not q.service.of("Close", "6")
         x, y, w, h = (q.d.node("question-card") or {"bounds": [0, 0, 0, 0]})["bounds"]
         check("questions.one-thing-alone-is-in-the-corner", w > 0 and x + w == WIDTH - 12 and y == 40, {"card": [x, y, w, h]})
+        # The desktop shows blurred behind it (T2491), here a window of blocks of color. Under its buttons is room.
+        client = Window(q.d, "behind", (WIDTH, 700), "02000000")
+        behind = wait_for(lambda: next((w for w in q.windows() if w["app_id"] == "behind" and w["mapped"]), None), 10)
+        is_behind = behind["x"] <= x and behind["x"] + behind["width"] >= x + w and behind["y"] + 8 <= y + h
+        is_blurred, how = launcher.blur_behind(q.d, "question", [x, y, w, h, 14], (x, y), round(h) - 6)
+        check("questions.desktop-blurred-behind", is_behind and is_blurred, {"window": behind, **how})
+        client.close()
         q.press("question-close")
         answers = bool(wait_for(lambda: q.service.of("Answer", "6"), 5))
         check("questions.one-thing-alone", came and shown and bool(had) and kept and answers and q.service.of("Answer", "6")[0][0]["answers"] == [{"word": "microphone", "yes": False}],
@@ -557,8 +566,8 @@ def without_the_keyboard():
         time.sleep(0.5)
         then = pressed("Open")
         ends = [c[:2] for c in q.service.calls if c[0] in ("Answer", "Close")]
-        check("questions.what-an-aid-asks-is-answered-with-a-click-where-no-key-leads",
-              up and came and bool(mine) and had == mine and first == ["Only a click answers this."] and then == ["Go to it with Tab, then press Space."] and not ends,
+        check("questions.what-an-aid-asks-is-answered-with-the-key-that-leads-there",
+              up and came and bool(mine) and had == mine and first == ["Control-Command-N goes to it."] and then == ["Go to it with Tab, then press Space."] and not ends,
               {"came": came, "the window": mine, "focused": had, "said": first, "after a click": then, "ends": ends})
         # A reader that is started while it stands is told nothing by itself.
         with Announced() as later:
@@ -575,7 +584,7 @@ def without_the_keyboard():
 
         alone = told("2", q.token(), kind="alone", risks=["maker-not-confirmed"], permissions=[{"word": "microphone", "on": False, "reason": "For calls"}])
         came = alone[0]
-        check("questions.heard.one-that-comes-by-itself", asked == (True, []) and by_itself == alone == (True, ["A question is waiting."]),
+        check("questions.heard.one-that-comes-by-itself", asked == (True, []) and by_itself == alone == (True, ["A question is waiting. Control-Command-N goes to it."]),
               {"asked for": asked, "not asked for": by_itself, "the notice": alone})
         dialog = reader.find("Allow the Microphone?", 16)
         about = dialog and reader.prop(dialog["path"], "Accessible", "Description")
@@ -583,7 +592,7 @@ def without_the_keyboard():
               and about.endswith("The app\u2019s own words, its name and its reason: Mail. For calls'>,)"), {"description": about})
         words = pressed("Allow")
         ends = [c[:2] for c in q.service.calls if c[0] in ("Answer", "Close")]
-        check("questions.what-an-aid-asks-of-the-notice", came and words == ["Only a click answers this."] and not ends and q.surface() is not None, {"said": words, "ends": ends})
+        check("questions.what-an-aid-asks-of-the-notice", came and words == ["Control-Command-N goes to it."] and not ends and q.surface() is not None, {"said": words, "ends": ends})
         q.service.ask(None)
         q.goes()
 
@@ -606,6 +615,71 @@ def without_the_keyboard():
     finally:
         q.stop("questions-without-the-keyboard")
         assistive(False)
+
+
+def by_the_key():
+    """A question that nobody asked for, and the notice, reached with the key that goes to what waits (T2431).
+    No click in here is on either."""
+    q = Questions("rouge-flatpak-ceiling 1\nask files\nask notifications\n")
+    try:
+        up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
+        q.opened.append(window(q.d.ours))
+        mine = wait_for(q.focused, 10)
+        stops = ("question-files-switch", "question-notifications-switch", "question-close", "question-answer")
+        at = lambda: next((s for s in stops if "focused" in q.states(s)), None)
+
+        def tabs_to(id):
+            """Whether the keyboard brings the focus there: only a surface that has it hears a Tab."""
+            for _ in range(6):
+                if at() == id:
+                    return True
+                was = at()
+                q.d.key(TAB)
+                if not wait_for(lambda: at() != was, 1):
+                    return False
+            return False
+
+        q.service.ask(question("1"))
+        came, shown = q.comes(), q.shown("1")
+        time.sleep(0.8)
+        before = at(), q.focused()
+        q.d.to_what_waits()
+        first = wait_for(at, 3)
+        moved = tabs_to("question-close")
+        check("questions.the-key-goes-to-it", up and came and shown and bool(mine) and before == (None, mine) and first == stops[0] and moved, {"before": before, "first": first, "after Tabs": at()})
+        q.d.to_what_waits()
+        back = bool(wait_for(lambda: q.focused() == mine, 3))
+        q.d.key(TAB)
+        time.sleep(0.5)
+        check("questions.the-key-again-gives-the-keyboard-back", back and at() == "question-close" and q.surface() is not None and not q.service.of("Close", "1"),
+              {"focused": q.focused(), "was": mine, "in the card": at()})
+        q.d.to_what_waits()
+        first = wait_for(lambda: at() == stops[0], 3)
+        moved = tabs_to("question-answer")
+        q.d.key(SPACE)
+        answered = bool(wait_for(lambda: len(q.service.of("Answer", "1")) == 1, 5))
+        check("questions.reached-with-the-key-a-key-answers", bool(first) and moved and answered and q.goes(), {"first": bool(first), "after Tabs": moved, "ends": [c[:2] for c in q.service.calls if c[0] in ("Answer", "Close")]})
+
+        q.service.ask(question("2", kind="alone", permissions=[{"word": "microphone", "on": False}]))
+        came, shown = q.comes(), q.shown("2")
+        time.sleep(0.8)
+        q.d.to_what_waits()
+        first = wait_for(at, 3)
+        q.d.key(SPACE)
+        wait_for(lambda: q.service.of("Answer", "2"), 5)
+        answers = [p["answers"] for p, _ in q.service.of("Answer", "2")]
+        check("questions.the-key-goes-to-the-notice", came and shown and first == "question-close" and answers == [[{"word": "microphone", "yes": False}]] and q.goes(), {"first": first, "answers": answers})
+
+        # Nothing waits: the column with the notifications, and away again.
+        time.sleep(0.5)
+        q.d.to_what_waits()
+        opened = bool(wait_for(lambda: q.d.node("control-center"), 5, 0.05))
+        time.sleep(0.8)
+        q.d.to_what_waits()
+        closed = bool(wait_for(lambda: q.d.node("control-center") is None, 5, 0.05))
+        check("questions.with-nothing-there-the-key-opens-the-column", opened and closed, {"opened": opened, "closed": closed, "focused": q.focused()})
+    finally:
+        q.stop("questions-by-the-key")
 
 
 def heard():
@@ -726,6 +800,7 @@ def main():
         switched_on()
         by_an_aid()
         without_the_keyboard()
+        by_the_key()
         heard()
         long_texts()
     print(f"{len(failures)} failures", flush=True)

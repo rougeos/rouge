@@ -186,6 +186,21 @@ impl Backend {
         }
     }
 
+    /// `from` half as large, and half as large again, down to a picture in the dock. None of another renderer's.
+    pub fn smaller_pictures(&mut self, from: &crate::leaving::Picture) -> Vec<crate::leaving::Picture> {
+        use crate::{leaving::Picture, pictures::{half_gles, half_pixman}};
+        match (self, from) {
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }), Picture::Gles(tex)) => std::iter::successors(half_gles(r, tex), |t| half_gles(r, t)).map(Picture::Gles).collect(),
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { renderer: r }, .. }), Picture::Pixman(tex)) => std::iter::successors(half_pixman(r, tex), |t| half_pixman(r, t)).map(Picture::Pixman).collect(),
+            (Backend::Udev(u), from) => match (&mut u.renderer, from) {
+                (ScreenRenderer::Gles(r), Picture::Gles(tex)) => std::iter::successors(half_gles(r, tex), |t| half_gles(r, t)).map(Picture::Gles).collect(),
+                (ScreenRenderer::Pixman(r), Picture::Pixman(tex)) => std::iter::successors(half_pixman(r, tex), |t| half_pixman(r, t)).map(Picture::Pixman).collect(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether the processor draws.
     pub fn is_pixman(&self) -> bool {
         match self {
@@ -794,6 +809,7 @@ impl Comp {
             self.edge_back(crate::edge::Why::Screen);
         }
         self.leaving.screen_goes(screen);
+        self.ways.end(screen);
         if self.screens.is_one() {
             self.darken_screen(screen);
             return Ok(());
