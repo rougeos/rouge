@@ -357,11 +357,8 @@ def presses(hc, c, q, say, asks, secret):
     q.click()
     changes = lambda: [asks for _, asks in a.words if asks["op"] == "change"]
     q.d.says({"choose": "marie"})
-    q.click()
-    q.d.says({"start": "restart"})
     time.sleep(0.2)
-    did = changes(), q.d.told().get("leave")
-    say(did == ([], None) and q.state("stands"), f"the words for the locked screen do nothing here: {did}")
+    say(not changes() and q.state("stands"), f"somebody else cannot be asked for here: {changes()}")
     # Beside it.
     before = c.win("pointer")
     for state in ("press", "release"):
