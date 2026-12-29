@@ -242,7 +242,7 @@ def run(work):
         accounts.say(answer="back", change=accounts.number, reason="silent")
         words = {"silent": "The sign-in screen does not answer."}
         came = {"silent": says(field=FIELD, line=words["silent"], spoken=words["silent"], **{"is off": False})}
-        for why, words[why] in (("memory", "There is not enough memory to open another desktop."), ("error", "Cannot change now."), ("moon", "Cannot change now."),
+        for why, words[why] in (("memory", "There is not enough memory until someone signs out or closes apps."), ("error", "Cannot change now."), ("moon", "Cannot change now."),
                                 ("closing", "Still signing out. Try again in a moment."), ("busy", "Try again in a moment.")):
             asked = asks()
             accounts.say(**({"answer": "busy"} if why == "busy" else {"answer": "unavailable", "reason": why}))

@@ -10,7 +10,7 @@ account service and that a choice of the program's counts only after a press; th
 - with several: a picture each, in order, the chosen one ringed; and beyond five, four of them, the chosen one
   among them, and how many more there are;
 - each step of a sign-in and each reason for one that came to nothing has its sentence, also a reason that
-  is not known here;
+  is not known here, and a wrong password that an administrator has changed (T2499);
 - while everybody is being signed out there is no field;
 - the longest name there can be, of characters that take two units of a text, stays on its line; two people of
   one name have their sign-in names beside it;
@@ -532,10 +532,13 @@ def run(work):
 
         # Each reason for one that came to nothing.
         refused = lambda reason: {"answer": "unavailable", "reason": reason}
+        # (An hour that is to come is not said, so the sentence is the same on each day; test/changedPassword.test.mjs has the days.)
+        was_set = {"what": "password_by_administrator", "time": 4102444800, "by": {"name": "eve", "display_name": "Eve Quillfeather"}}
         reasons = [
+            ({"answer": "wrong", "seconds": 0, "password_set": was_set}, "Your password was changed by Eve Quillfeather."),
             ({"answer": "wrong", "seconds": 0}, "Incorrect password. Try again."), ({"answer": "busy"}, "Another check is going on. Try again in a moment."),
             (refused("closing"), "Still signing out. Try again in a moment."),
-            (refused("memory"), "There is not enough memory to open another desktop."), (refused("space"), "There is not enough room to open this account."),
+            (refused("memory"), "There is not enough memory until someone signs out or closes apps."), (refused("space"), "There is not enough room to open this account."),
             *((refused(why), DAMAGED(why)) for why in ("image", "repair", "account")), ({"answer": "failed", "at": "frame"}, "The desktop did not start."),
             *((refused(why), GENERAL) for why in ("error", "request", "moon")),
         ]
@@ -543,7 +546,7 @@ def run(work):
         for says_what, sentence in reasons:
             tries("c", says_what)
             ok, saw = says(line=sentence)
-            name = says_what.get("reason", says_what["answer"])
+            name = "changed" if "password_set" in says_what else says_what.get("reason", says_what["answer"])
             picture(f"refused-{name}")
             if not ok:
                 wrong[name] = saw.get("line", saw)
@@ -560,6 +563,20 @@ def run(work):
         check("sign-in.says-what-memory-is-short-for", *alone)
         typed("c")
         keys(ESCAPE)
+
+        # A folder that is open with no desktop to bring forward, and a state that this program does not know (T2507).
+        accounts.people = [someone(ANN, "open"), someone(MEI, "moon"), EVERYONE[2]]
+        asked = says(field="Password for Annwyl Ordinary", line="", row=["Annwyl Ordinary", "Meifang Ordinary", TOM])
+        n = len(accounts.tries)
+        keys(ENTER)
+        time.sleep(0.4)
+        did = len(accounts.tries) - n
+        who = [user for user, _ in tries("c", {"answer": "wrong", "seconds": 0})]
+        check("sign-in.an-open-folder-needs-the-password", asked[0] and did == 0 and who == [ANN], {**asked[1], "Return alone": did, "with the password": len(who)})
+        typed("c")
+        keys(ESCAPE)
+        accounts.people = [EVERYONE[0]]
+        says(line="", row=[])
         with_field = heard("Annwyl Ordinary")
         accounts.people = [dict(EVERYONE[0], state="closing")]
         no_field = says(field=None, line="Signing out…")[0] and heard("Annwyl Ordinary")
@@ -628,7 +645,7 @@ def run(work):
         files = {os.path.relpath(os.path.join(d, n), home): open(os.path.join(d, n), "rb").read().lower() for d, _, fs in os.walk(home) for n in fs}
         others = [n for n in files if not n.startswith(".cache/")]
         said = open(log_path, "rb").read().lower()
-        told_of = lambda text: [w for w in (ANN, MEI, TOM, "ordinary", "person-", PASSWORD, PASSWORD[:6]) if w.encode() in text]
+        told_of = lambda text: [w for w in (ANN, MEI, TOM, "ordinary", "person-", "quillfeather", PASSWORD, PASSWORD[:6]) if w.encode() in text]
         check("sign-in.leaves-nothing-of-anybody", not others and not any(map(told_of, files.values())) and not told_of(said),
               {"files that are no cache": others, "caches": len(files), "their bytes": sum(map(len, files.values())), "names in the log": len(told_of(said)), "its lines": said.count(b"\n")})
 

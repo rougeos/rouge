@@ -60,7 +60,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
-const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
+const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
 const row = (name, savedId, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
 
 /** What is done as a picture is drawn, once: no later work of the program's has run by then. */
@@ -154,6 +154,27 @@ function asked(t, state = {}) {
   const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES()];
   return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.AdministratorQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") }))), state);
 }
+
+test("after a wrong password the line says who changed it, once, and nothing of it before or with the next key (T2499)", t => {
+  const passwordSet = { how: "administrator", time: undefined, by: "Eve" };
+  const s = screen(t);
+  const line = () => String(s.host("lock-message")["aria-label"]);
+  const says = () => s.words().split(" | ").filter(w => w.includes("Eve") || w.includes("Incorrect"));
+  assert.deepEqual([line(), says()], ["", []]);
+  s.now({ passwordSet });
+  assert.deepEqual([line(), says()], ["", []]);
+  s.now({ check: "wrong" });
+  assert.equal(line(), "Incorrect password. Try again.");
+  s.now({ check: "wrong", passwordSet });
+  assert.equal(line(), "Your password was changed by Eve.");
+  // One line that is read aloud, and the same text drawn in it.
+  assert.deepEqual([says(), s.host("lock-message").role], [Array(2).fill("Your password was changed by Eve."), "status"]);
+  // A wait has the line while it runs, and what is typed next has it for itself.
+  s.now({ check: "wrong", passwordSet, until: 2 ** 40 });
+  assert.match(line(), /^Too many attempts/);
+  s.now({ typed: 1 });
+  assert.deepEqual([line(), says()], ["", []]);
+});
 
 test("the bar says the battery and that there is a network", t => {
   const words = screen(t, { connection: { kind: "wifi", bars: 3 } }).words().split(" | ");

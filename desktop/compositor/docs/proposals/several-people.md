@@ -306,9 +306,9 @@ For room, the system also has to push the memory of a paused app into the compre
 | The service's connections for password checks | 32, one for each session (R, `THREADS`) |
 | Memory | The real limit: about 0.5 GB for a desktop (E), its apps, and what is kept free (below) |
 
-- **It is said at the sign-in of one more person, before the password:** "There is not enough memory to open another
-  desktop. Someone who is signed in can close apps or sign out." It names nobody and no app. It comes from a reading of
-  memory at that moment, never from counting people. [OS]
+- **It is said at the sign-in of one more person, before the password:** "There is not enough memory until someone signs
+  out or closes apps." It names nobody and no app, and is one line on a small screen in every language. It comes from a
+  reading of memory at that moment, never from counting people. [OS]
 - **From the second sign-in on room is kept free,** and not looked for when it is needed: for the greeter, one password
   check, one change, and an administrator who signs somebody out. That is about 0.8 GB (E): a check asks for 576 MB (R,
   spec 32), and the rest is the greeter. [OS]
