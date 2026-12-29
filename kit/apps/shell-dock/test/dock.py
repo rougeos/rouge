@@ -1156,7 +1156,11 @@ def quits():
               {"asked_to_close": (closes(first), closes(second)), "behind_first_and_its_question_in_front": came})
 
         # One of a person's own apps with no window.
-        chat = d.open(CHAT)
+        # (The compositor knows it by the person's own entry, not the image's.)
+        ask(d.ctl, {"cmd": "test_units", "entries": d.apps,
+                    "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{CHAT}@1.service"})
+        chat = Window(d, CHAT)
+        d.windows.append(chat)
         d.comes(CHAT, "Running")
         chat.say("close")
         wait_for(lambda: not of(CHAT), 5)
