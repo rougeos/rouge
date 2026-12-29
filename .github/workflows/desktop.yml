@@ -208,9 +208,6 @@ jobs:
       run: |
         uname -r
         cargo build --locked --profile checked --features scanout-check --bins --examples
-        t0=$(date +%s)
-        rc=0; python3 -I test/screens-check.py --target target/checked > /tmp/clean.log 2>&1 || rc=$?
-        echo "CLEAN rc=$rc in $(($(date +%s)-t0)) s"; grep -E '^(FAIL|UNJUDGED|MEASURED .*first screen|PASS screens)|first screen beside|   log:' /tmp/clean.log || tail -20 /tmp/clean.log
         cat > /tmp/only.py <<'PY'
         import importlib.util, sys, time
         spec = importlib.util.spec_from_file_location("sc", sys.argv[1] + "/test/screens-check.py")
@@ -222,7 +219,7 @@ jobs:
         print(f"ONLY {sc.counts} in {time.monotonic() - t0:.0f} s")
         PY
         only() { python3 -I /tmp/only.py "$PWD" 2>&1 | grep -E '^(PASS|FAIL|MEASURED|ONLY)|Error|Traceback' || true; }
-        echo "=== AGAIN"; only
+        echo "=== CLEAN"; only; only
         for fault in reset hold; do
           FAULT=$fault python3 -I - <<'PY'
         import os
