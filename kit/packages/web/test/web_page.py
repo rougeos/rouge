@@ -3,7 +3,8 @@
 (test/app/webPage.tsx). No run of the workflow has that engine, so this one is run by hand or in a job.
 
 - `selects`: a drag over plain text selects it;
-- `copies`: Control+C takes the selected text, and it is pasted into a field of the app's own;
+- `copies`: Control+C takes the selected text, and it is pasted into a field of the app's own (fails on
+  Linux: docs/web-view.md);
 - `follows`: a press on a link to a place in the same page goes there.
 
 The page comes from a server of this script's, on this computer only.
@@ -11,7 +12,7 @@ The page comes from a server of this script's, on this computer only.
     KIT_WEB_ENGINE=…/kit-web-engine python3 packages/web/test/web_page.py
 
 Exit status: the number of failures."""
-import http.server, os, subprocess, sys, threading, time, urllib.parse
+import http.server, os, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -65,7 +66,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # The painter as shipped: the checks' own draws no surface.
     a = App(bundle=BUNDLE, size=None, painter="shipped",
-            env={"KIT_WEB_ENGINE": os.environ["KIT_WEB_ENGINE"], "WEB_START": "data:text/html;charset=utf-8," + urllib.parse.quote(HTML) if os.environ.get("WEB_DATA_PAGE") else f"http://127.0.0.1:{server.server_port}/"})
+            env={"KIT_WEB_ENGINE": os.environ["KIT_WEB_ENGINE"], "WEB_START": f"http://127.0.0.1:{server.server_port}/"})
     try:
         a.wait_first_frame(60)
         a.wait_sockets()
@@ -91,8 +92,6 @@ def main():
         check("web.page.selects", selects, said(a))
         key("ctrl+c")
         time.sleep(0.5)
-        got = subprocess.run(["wl-paste", "-n"], capture_output=True, text=True, timeout=10)
-        print("CLIP", repr(got.stdout[:80]), repr(got.stderr[:120]), flush=True)
         fx, fy = centre(a, "field")
         pointer("move", int(fx), int(fy))
         pointer("click")
