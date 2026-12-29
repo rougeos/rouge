@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T01:26Z
+updated: 2026-12-29T02:27Z
 ---
 
 ## Goal
@@ -71,3 +71,9 @@ Each guarantee ends as a check that tries to break it.
   - an older check with 6,000 surfaces in one app, more than the 2,048 an app may now have;
   - the same in the check of who holds many descriptors;
   - and the vendored crate was not on the list of notices.
+- 2026-12-29T02:27Z The whole workflow desktop is green on both processors, 24 of 24 jobs (run 52430611784, b8d108c4ba).
+  - Beside 1 and 4 programs that write without a pause a key takes 16 ms at the most, and another app is answered in 23 ms at the most.
+  - At the limits, 2,046 parts of a window or 512 windows, another app draws as it does alone.
+  - Three older checks made more in one app than an app may have. They stay within it now, each with the fault it is for or its own red run seen.
+  - A trial that counts an app's objects ten times a second found no other (run 52430594767, arm64).
+  - kit/joint-68 of 02:26Z is merged in again (4f7aca5061); that head is being checked on the build machine.

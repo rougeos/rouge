@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T01:39Z
+updated: 2026-12-29T02:28Z
 ---
 
 ## Goal
@@ -50,3 +50,30 @@ Ways to look at: a command in the menu bar's window menu that puts our frame aro
   - Nobody chose that: the rule is from the compositor's first stage, when there was no frame to give, and its reason was that our own apps draw theirs. They say so themselves, at once with the object, so nothing changes for them.
   - On kit/t1680-frame (6970d93420), with a check. It runs in gh-52426519674.
   - A survey of some twenty-five real apps runs beside it: what each asks for, and what it draws.
+- 2026-12-29T01:56Z The first survey of real apps (gh-52426791800, arm64): 20 of 29 gave a window. The other nine did not start in the job or were not there, and are tried again in gh-52429031632.
+  - Asks for our frame, and has it: foot, Alacritty, kitty, ffplay and ScummVM (SDL), swayimg, Gwenview and a Qt window, RetroArch, a GTK 3 and a GTK 4 window (through KDE's older protocol), Java's Swing and xterm (through the X11 bridge).
+  - Says that it draws its own, and does: Firefox, Chromium.
+  - Makes the object and names no mode: Godot. Before the repair it had a gray bar of its library's with a close button alone; with it, our frame.
+  - Never speaks of it, and draws no bar: imv, a picture viewer. So do three small test programs (wev, weston-simple-shm, weston-simple-egl).
+- 2026-12-29T01:58Z The repair is checked (gh-52426519674, 6970d93420, arm64): an app that makes the protocol's object and names no mode has our frame, whose bar moves its window. One that takes its word back has it again.
+  - 664 unit tests; the new step either_frame with server_frames, 64 lines with each renderer; 1307 lines of 29 steps beside them with the software renderer. 0 failed, 0 unjudged.
+  - With the old answer put back, both new lines are red.
+  - Not run: x86_64, and the 29 steps with OpenGL.
+- 2026-12-29T02:08Z The second survey (gh-52429031632, arm64). With the first, 25 programs of other makers were read, and three toolkits' plain windows.
+  - | What the app says | Which | What is seen |
+  - | --- | --- | --- |
+  - | Asks for our frame | foot, Alacritty, kitty, mpv, ffplay and ScummVM (SDL), swayimg, Gwenview (Qt), RetroArch, vkcube, Electron with its usual frame; plain Qt, GTK 3 and GTK 4 windows; Swing and xterm through the X11 bridge | our frame |
+  - | Makes the object, names no mode | Godot, a GLFW program, eglgears | before: a gray bar of the library libdecor's, with a close button alone; with the repair: our frame |
+  - | Draws its own, and says so | Firefox, Chromium | its own bar, which moves it |
+  - | Draws its own, and has none | Electron with 'frame: false' and a page without a bar | no bar, nothing to move it by |
+  - | Never speaks of it | imv; the test programs wev, weston-simple-shm and weston-simple-egl | no bar |
+  - So the repair is for every program that takes its bar from libdecor as this archive has it, GLFW's among them.
+  - Two kinds of app have no bar at all: the one that never speaks of it (imv), and the one that says that it draws its own and does not (Electron, where the app's maker left the bar out).
+  - Blender asks for our frame; its window had gone before it was looked at.
+  - Not seen: VLC, Emacs, weston-terminal and cool-retro-term did not start in the job; ImHex and glmark2 neither; Luanti is not in the archive. Wine's own Wayland windows were not tried.
+  - No app was seen that makes the object of KDE's older protocol and asks for nothing. GTK and Firefox make it and ask at once.
+- 2026-12-29T02:08Z Correction to the count above: 20 programs of other makers gave a window that was read, and five small windows of the check's own (GLFW, Qt, GTK 3, GTK 4 and Swing). The page in Electron was the check's own too.
+- 2026-12-29T02:15Z The repair for an app that names no mode is read whole by the coordinator, right (branch head 6970d93420). It is for the desktop's 69th build. KDE's older protocol stays as it is: no app fell into its gap.
+- 2026-12-29T02:28Z The repair is whole on both processors, for the 69th build: kit/t1680-frame, 29c0437a3d. x86_64 (gh-52431685649): clippy, 664 unit tests, and its step with server_frames with both renderers, 128 lines, 0 failed, 0 unjudged.
+  - The older protocol's gap is noted beside the rule in docs/window-frames.md.
+  - What is left: the owner's choice (item 2), which the coordinator puts when there is room, and the check with Quit (item 3), which comes with T2501.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-25
-updated: 2026-12-29T01:50Z
+updated: 2026-12-29T02:02Z
 ---
 
 ## Goal
@@ -75,3 +75,12 @@ It waits for the Settings app's design (T372): whether a person picks from a few
   - 10 of entries that move (progress, spinner, the emoji picker, the dock's icon, loops): they differ from one drawing of the base to the next as well, and no color is gone or new in them.
   - 4 of the window frame's pieces: photographed before the pieces were painted, in one version or the other, so they say nothing. Drawn again now, once painted (gh-52424469470).
 - 2026-12-29T01:50Z The renderer's patch is final and on the fork: 67c6b71e, branch t1530-accent-setting, on pin-2026-12-28i. T614's agent takes it into the pin for the 69th; the patch file and its note come with that pin, and leave this task's own commits.
+- 2026-12-29T01:52Z Read gh-52423683304, and a correction of what I wrote at 00:51Z.
+  - As it is: accent 16 of 16, four times in a row; shell-appearance 6, motion-reduced 12, command-key 53, painter 65; no red line.
+  - No pause between the painter's sets: painter.many red, as named. The pause is now held by a line.
+  - Wrong of me: a color chosen after several others did not come 14 s late. That fault left painter.after green. The renderer hands over only the last of the words that come while one waits, so there was no queue. The repair and that line are out again; the painter's pace is as it was.
+  - The renderer as it was pinned: windows follow. A shell surface does not, and the painter stays in our yellow from its start (painter.first, .follows, .many red). So the patch in the pin is needed for both.
+- 2026-12-29T01:53Z Pushed: kit/t1530-accent, two commits on kit/pin-69 (461ca9d0e5), head e67b57762c. The types, the interface's lists and the plain tests pass there on the Mac. One whole run is started on it, with x86_64 and macOS: the code has not been compiled for macOS before.
+- 2026-12-29T02:02Z The window frame's pieces, drawn once they are painted, are the same byte for byte before and after, all 12 pictures (gh-52425839506). So with nobody's choice no picture changes: 1,210 compared, and the only ones that differ are 10 of entries that move, which differ in the base as well.
+  - Found beside it, older than this task: the snapshot tool does not see that an entry still paints pictures of its own, so the framework's run can keep "Painting…" for the window frame's pieces, and a blank page for this task's entry. No line goes red for it.
+- 2026-12-29T02:02Z The whole run 52428752491 has one red line so far, this task's own: the linter on a test (style-resolve/tests/accent.rs:23, a needless Some). Repaired on the Mac, being proven in gh-52429930049; pushed once the run has ended, so that its arm64 tests and macOS go to their end. x86_64 is skipped there because of that line, and is started again after the push.

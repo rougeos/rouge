@@ -5,7 +5,8 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T00:14Z
+updated: 2026-12-29T01:56Z
+blocked: The row for the keyboard's layout is in the desktop's 68th build; ticked when that is on main. Then only the owner's look is left.
 parent: T1276
 preview: canvas kit/t2219-network: The networks that it knows; The network could not be joined; The question before a restart; No restart: apps are still open
 ---
@@ -136,3 +137,6 @@ It needs the lock program first.
   - Restart and Shut Down go by the leave service, and Sign Out ends the program's connection (step `lock_leave`, the same run).
   - Left besides the owner's look: the row of the keyboard's layout. It is T2485's third piece.
 - 2026-12-29T00:14Z The table's last row, the keyboard layout, is handed in with T2485 (kit/t2485-lock, 2b1daf333b). After it is joined, what is left here is the owner's look.
+- 2026-12-29T01:54Z blocked: The row for the keyboard's layout is in the desktop's 68th build; ticked when that is on main. Then only the owner's look is left.
+- 2026-12-29T01:56Z The last row, the keyboard layout (T2485), is read and joined into kit/joint-68: it lands with the 68th. Its own parts are green on both processors, and each of its faults was seen.
+  - Nothing else of the table is left to build. When it is on main, what stays is the owner's look.

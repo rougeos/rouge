@@ -5,7 +5,8 @@ status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T00:19Z
+updated: 2026-12-29T01:59Z
+blocked: Its last item is in the desktop's 68th build and is ticked when that is on main.
 ---
 
 ## Goal
@@ -87,3 +88,4 @@ The trial's script is kept by t448-resize-corners.
   - x86_64 is green on it too (gh-52413863801): 649 unit tests, clippy and the steps `first_click_paste`, `first_click`, `pasted` and `toolkits`.
   - Not tried: LibreOffice as a Flatpak, a real mouse or touchpad on the test PC, the real apps on x86_64. Not in a check: a session that is paused on a real card sends the release first.
 - 2026-12-29T00:19Z In the 68th joint tree. The exception in the order is written into D213's record.
+- 2026-12-29T01:59Z blocked: Its last item is in the desktop's 68th build and is ticked when that is on main.

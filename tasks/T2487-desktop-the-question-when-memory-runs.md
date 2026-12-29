@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:28Z
+updated: 2026-12-29T02:22Z
 parent: T1485
 ---
 
@@ -32,10 +32,10 @@ First a canvas entry over made-up apps, in light and dark: two apps, twelve apps
 
 ## Done when
 
-- [ ] The canvas entry shows every case of the goal, in light and dark
-- [ ] The program shows the question over a stand-in for the compositor's lines; End and Go On each need a press of the person's
+- [x] The canvas entry shows every case of the goal, in light and dark
+- [x] The program shows the question over a stand-in for the compositor's lines; End and Go On each need a press of the person's
 - [ ] It works with the keyboard alone and says itself to a screen reader
-- [ ] Its memory at rest is measured, and its surface is there before the pause
+- [x] Its memory at rest is measured, and its surface is there before the pause
 - [ ] The owner has seen it
 
 ## Log
@@ -126,3 +126,15 @@ First a canvas entry over made-up apps, in light and dark: two apps, twelve apps
 - 2026-12-29T01:28Z gh-52423016862 (2e9162bfd5, arm64): the red line's cause is seen. After the desktop's program ended, the first press on Allow counts 10 of 10 times over the compositor with kit/t2487-press-through, 0 of 10 without it.
   - The memory question's surface is made after the permission question and lies over it; without the fix the press goes past the question.
   - questions.py, launcher.py and memory.py have 0 failures there. The whole way runs on b7b2162448 on both processors: gh-52425243573 (x86_64) and gh-52425346857 (arm64).
+- 2026-12-29T02:05Z The whole way on x86_64 (gh-52425243573, `kit/t2487-switch-on` at b7b2162448): everything of this task is green.
+  - memory-guarded green 6 of 6, memory-question and launcher 0 failures, the question on the screen 25 to 52 ms after the guard's word; all five faults seen.
+  - The job ended red by two lines of the permission question's check, which count the calls of the bar's recording sign (T110). They are red on the joint branch it was built on, and repaired on it since.
+  - On the joint branch as it is now there is one conflict, in the feed's test; the merge passes types and the plain tests, and its four parts run now (trial branch `kit/t2487-trial-68-now`).
+- 2026-12-29T02:05Z checked: The canvas entry shows every case of the goal, in light and dark
+- 2026-12-29T02:05Z checked: The program shows the question over a stand-in for the compositor's lines; End and Go On each need a press of the person's
+- 2026-12-29T02:05Z checked: Its memory at rest is measured, and its surface is there before the pause
+- 2026-12-29T02:20Z The whole way on arm64 (gh-52425346857, the same commit): as on x86_64. Everything of this task is green, memory-guarded 6 of 6, all five faults seen; the question on the screen 21 to 53 ms after the guard's word.
+  - Red by the same two lines of the permission question's check, which are T110's calls and are repaired on the joint branch.
+  - Both branches are handed in for the 68th.
+- 2026-12-29T02:22Z In the desktop's 68th build (kit/joint-68 6d2af595c9): the question and what switches it on, green on both processors. The question is on the screen 21 to 53 ms after the guard's word in the check.
+- 2026-12-29T02:22Z Both branches are joined in kit/joint-68 (33659f6c09), for the desktop's 68th build. Going: the four parts on the trial merge (gh-52430258917) and the question with a screen reader.

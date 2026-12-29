@@ -1,11 +1,11 @@
 ---
 id: T1602
 title: Text: lines broken to about equal length, and no lone short last word
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1118-zoom
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T10:20Z
+updated: 2026-12-29T02:23Z
 parent: T951
 ---
 
@@ -35,3 +35,27 @@ First users: the empty state (T951), dialogs and tooltips. Until this exists, th
 - [ ] Text with a soft hyphen, a right-to-left text and one that is cut after a number of lines keep working in both ways
 - [ ] The empty state, dialogs and tooltips use it, and the width set by hand is gone
 - [ ] What it costs to lay out a long text and a list of many is measured
+
+## Log
+
+- 2026-12-29T02:07Z assigned: t1118-zoom
+- 2026-12-29T02:07Z Begun: first a page here on where the two ways belong and what a text says to ask for them, then the renderer's half, then the classes and their first users.
+- 2026-12-29T02:07Z started
+- 2026-12-29T02:10Z The page: where the two ways belong, what a text says, and what happens at the edges. Read in the renderer's sources (pin-2026-12-29a), not tried yet.
+  - **Where.** In the renderer's line breaking, once the text is shaped and broken as today. Above it, in our interface, a text would be measured many times over, and we would have to guess its box.
+  - The renderer has a third thing the goal does not name: its diagrams' labels take "the narrowest width that needs no more lines", by halving. It is of the diagrams alone and measures from outside, but the rule is the right one, and it is the web engines' too.
+  - **Balanced.** Break as today: n lines. Then the narrowest width that still gives n lines, and the text is broken at that. The box and the alignment stay as they are. Every line is made by the usual breaker, so a soft hyphen, a right-to-left text, a chip in a line and a word that must not break need no case of their own.
+  - **Pretty.** The renderer's own way, asked for by one text instead of the whole app. It leaves a paragraph with any right-to-left letters as it is: I want to lift that, in the same commit, for ours only.
+  - **What a text says.** `text-balance`, `text-pretty`, and `text-wrap` to take either back in a variant. On the text itself, beside `whitespace-normal`, which it still needs.
+  - **The edges**
+  - Cut after n lines: a text that is cut keeps full lines, or it would show less. One that fits is balanced. (The web's rule, cut first and then balance, comes to the same.)
+  - A line break in the text: each paragraph by itself, as the web's rule says.
+  - A word longer than its line, broken inside: left as it is.
+  - A text that is typed: a field never does either. A text that grows while it is read should not ask for it.
+  - **Resized:** the narrowest width for n lines is the text's own, and not the box's. So the lines stand still while the box changes, and change only where the number of lines does: at most five times between one line and six. The width has to be exact for that, and not to within a point; a check reads it at each width.
+  - **The limit: six lines.** Past it, as today. Chrome stops at six and the standard allows ten; the reason given is the cost of trying widths (developer.chrome.com, css-text-wrap-balance; CSS Text 4). A longer text is read, not looked at, and pretty is for that.
+  - **The box shrunk to its longest line** (the tooltip): a text whose box takes the text's width should get it by itself, as its measured width is its longest line. To be seen in the check.
+  - **The proof** is our own behavior check; the renderer's tests are written and not run.
+- 2026-12-29T02:23Z The first build of both ways is on a hosted runner (gh-52432609657), from trial branches.
+  - In the renderer: pretty for one text, right to left too; balanced as in the page, the width found exactly by halving and then one try just below the longest line. Ours: text-balance, text-pretty and text-wrap in both class readers.
+  - The job also lays out 500 random texts at 70 widths each (Latin, Hebrew, both, soft hyphens, line breaks) and asks for the promises of the page, then measures the cost.
