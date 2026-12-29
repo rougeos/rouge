@@ -150,6 +150,7 @@ for p in "$s" "/run/host$s"; do [ -e "$p" ] && echo "seen $p"; done
 echo "connect $(gdbus call --address "unix:path=$s" --dest a.b --object-path / --method a.b.c 2>&1 | head -1)"
 echo "bus $(gdbus call --session --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1 \
   --method org.freedesktop.systemd1.Manager.ListUnits 2>&1 | head -c 300)"
+[ -e /.flatpak-info ] && while read -r line; do case "$line" in filesystems=*) echo "given $line";; esac; done < /.flatpak-info
 echo done"""
 
 
@@ -178,7 +179,7 @@ def sandboxed():
         f"seen {SOCKET}" in outside.splitlines() and "No such file" not in outside)
     said = inside.splitlines()
     checks["an app that asks for the voice's folder and the whole host finds no socket of it"] = (
-        "done" in said and not any(line.startswith("seen ") for line in said)
+        "done" in said and not any(line.startswith(("seen ", "given ")) and "speech-dispatcher" in line for line in said)
         and any(line.startswith("connect ") and "No such file" in line for line in said))
     checks["and its session bus does not reach the person's service manager"] = any(
         line.startswith("bus Error") for line in said)
