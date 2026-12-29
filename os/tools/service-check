@@ -1323,7 +1323,7 @@ def check_base_unit(where, path, names, bad):
 KEEPS_TRIGGER_LIMIT = {"rouge-portal-notices.socket"}
 
 
-def check_start_paced(units, name, socket_name, bad):
+def check_start_paced(units, name, socket_name, is_persons, bad):
     """A start that fails before the program runs (an assert, a required unit
     that failed) is not paced by Restart=: the unit, and each unit of ours that
     it requires, waits for rouge-start-gate@ (os/docs/service.md)."""
@@ -1342,10 +1342,29 @@ def check_start_paced(units, name, socket_name, bad):
         if len(seen) == 1 and not needed and not any(k.startswith("Assert") for k, _ in lines):
             continue
         gate = f"rouge-start-gate@{name.removesuffix('.service')}.service"
-        if gate not in words("Wants") or gate not in words("After"):
+        if is_persons:
+            bad.append(f"{where}: a start that can fail before the program, and a person's manager has no "
+                       "rouge-start-gate@: ask the OS coordinator")
+        elif gate not in words("Wants") or gate not in words("After"):
             bad.append(f"{where}: Wants= and After={gate} are needed: a caller that calls without pause makes "
                        "a start that fails before the program over and over")
         todo += [n for n in needed if n.startswith("rouge-")]
+
+
+def check_conditions(units, name, socket_where, socket_path, bad):
+    """A condition that does not hold skips the start, and the caller that
+    still waits starts it again: the socket has the same line, so it is not
+    there for callers, or the service waits for rouge-start-gate@."""
+    where, path = units[name]
+    lines = [(k, v) for s, k, v in unit_lines(path, bad, where) if s == "Unit"]
+    socket_lines = [(k, v) for s, k, v in unit_lines(socket_path, bad, socket_where) if s == "Unit"]
+    gate = f"rouge-start-gate@{name.removesuffix('.service')}.service"
+    if all(any(k == key and gate in v.split() for k, v in lines) for key in ("Wants", "After")):
+        return
+    for k, v in lines:
+        if k.startswith("Condition") and (k, v) not in socket_lines:
+            bad.append(f"{where}: {k}={v} is not in the socket: a caller that calls without pause makes the skipped "
+                       f"start over and over (or wait for {gate})")
 
 
 def check_socket_starts(units, bad):
@@ -1368,8 +1387,9 @@ def check_socket_starts(units, bad):
         other = sock.get("Service") or name.removesuffix(".socket") + ".service"
         if other not in units:
             continue
+        check_conditions(units, other, where, path, bad)
         where, path = units[other]
-        check_start_paced(units, other, name, bad)
+        check_start_paced(units, other, name, sock.get("ListenStream", "").startswith("%t"), bad)
         service = {k: v for s, k, v in unit_lines(path, bad, where) if s == "Service"}
         if service.get("Restart", "no") == "no":
             continue
