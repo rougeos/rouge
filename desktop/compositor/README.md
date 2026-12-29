@@ -783,6 +783,16 @@ shares no build with the renderer.
   - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
     Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
   - Keys are the computer's own layout, for everyone.
+  - **Restart and Shut Down** (T2455; `src/leave_service.rs`) are the lock's, with its question, and there is no Sleep.
+    The compositor asks the leave service (`os/services/leave`) on `/run/rouge-leave/socket`, as there is no desktop:
+    `Prepare`, and at `ready` the call, on the same connection. That service does not see somebody whose sign-in is
+    under way. So nothing is started while a password is out, and what is only prepared ends as one goes out.
+    - Once the call is out no key and no press counts, until the service says that it does not happen, or 35 s are
+      over, a sleep among them. `notYet` and a lost connection say nothing either way then, and the call is not made
+      again.
+    - Before that, a service that is not there, or that says something more with `ready`, ends it.
+    - Where anybody is signed in nothing happens, and the program is told who, by the names on the screen (step file
+      `sign_in_power`).
 - **From one person's screen to another's** (T2315; `src/between.rs`;
   [between-people-line.md](docs/proposals/between-people-line.md)). The account service alone changes who is in front.
   What it says to a compositor comes on the connection of the check, at any moment, each with a number; the sign-in

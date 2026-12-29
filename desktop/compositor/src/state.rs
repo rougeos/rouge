@@ -405,6 +405,8 @@ pub struct Comp {
     pub end_permit: Option<(usize, u64)>,
     /// What was started at the locked screen (leave.rs).
     pub leave: Option<crate::leave::Leave>,
+    /// The sign-in screen's connection to the service that does it.
+    pub leave_line: crate::accounts_line::AccountsLine,
     pub join: crate::leave::Join,
     /// How many times the desktop's program was told to do one of those: the last order's number.
     pub leave_n: u64,
@@ -734,6 +736,7 @@ impl Comp {
             leave: None,
             join: Default::default(),
             leave_n: 0,
+            leave_line: Default::default(),
             first_click: Default::default(),
             menu_key: Default::default(),
             lock_program: Default::default(),

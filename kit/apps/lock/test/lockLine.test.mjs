@@ -244,7 +244,7 @@ if (process.argv[2] === "program") {
         { user: "ann", name: "Ann Example", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false },
         { user: "tom", name: "tom", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: true },
       ],
-      chosen: "ann", hasField: true, canContinue: false, isStarting: false,
+      chosen: "ann", hasField: true, canContinue: false, isStarting: false, isBusy: false,
     });
     assert.deepEqual(saw.map(({ signIn: s }) => [s.chosen, s.hasField, s.isStarting, s.why]), [
       // (The third: the field stays while a sign-in runs, also where everybody is being signed out.)
@@ -257,7 +257,18 @@ if (process.argv[2] === "program") {
   test("with no field, somebody who is signed in can go on to their own locked screen, but not while a change runs", async () => {
     const way = { field: false, others: true, change: false };
     const { saw } = await greeter({ ...way }, { ...way, chosen: "tom" }, { ...way, chosen: "tom", change: true }, { ...way, field: true, chosen: "tom" }, { chosen: "tom" });
-    assert.deepEqual(saw.map(({ signIn: s }) => [s.hasField, s.canContinue]), [[false, false], [false, true], [false, false], [true, false], [true, false]]);
+    assert.deepEqual(saw.map(({ signIn: s }) => [s.hasField, s.canContinue, s.isBusy]), [[false, false, false], [false, true, false], [false, false, true], [true, false, false], [true, false, false]]);
+  });
+
+  test("what a restart comes to at the sign-in screen is told, with those of its people who are signed in (T2455)", async () => {
+    const of = (is, more) => ({ leave: { what: "restart", is, closed: false, ...more } });
+    const { saw } = await greeter(
+      { check: "checking" }, of("begun"), of("held"), of("people", { people: ["tom", "ghost", 7], others: 1 }), of("people", { people: ["tom"] }), of("people", { people: [], others: -1 }), of("dances"),
+    );
+    assert.equal(saw[0].signIn.isBusy, true);
+    assert.deepEqual(saw.slice(1).map(({ leave }) => leave && [leave.is, leave.signedIn && [leave.signedIn.people.map(p => p.user), leave.signedIn.others]]), [
+      ["begun", undefined], ["held", undefined], ["people", [["tom"], 3]], ["people", undefined], ["people", undefined], undefined,
+    ]);
   });
 
   test("any state but active is one with a password, also one that is not known (T2507)", async () => {

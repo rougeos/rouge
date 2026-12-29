@@ -12,7 +12,7 @@ import type { Text } from "@rouge-kit/intl";
 
 export interface CommandContextMenuProps {
   readonly label: Text;
-  /** A function makes them for the rows of a table inside, by their keys, as ContextMenu's `entries`:
+  /** A function makes them for the rows of a list inside, by their keys, as ContextMenu's `entries`:
    *  give them to the commands as their `input`, `item(Remove, { input: rows })`. */
   readonly items: readonly MenuItem[] | ((rows: readonly string[]) => readonly MenuItem[]);
   /** The area grows to fill its column (ContextMenu's `shouldFill`). */
