@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T15:41Z
+updated: 2026-12-29T16:17Z
 ---
 
 ## Goal
@@ -23,3 +23,7 @@ To find out first: whether a write into room that is already set aside can need 
 - 2026-12-29T14:58Z started
 - 2026-12-29T14:58Z Reading what the test did, then a trial on a loop image; no code before the page is read.
 - 2026-12-29T15:41Z Reproduced on a loop image: writes into set-aside room that was never written fail on a full disk, writes into written room do not. A page with the proposed repair is ready to be read.
+- 2026-12-29T16:17Z Reproduced: on a disk filled to the last byte, writing into room that was set aside but never written fails after about 21,000 scattered writes. Writing over what was written before never fails.
+  - Only a program of the system's own can fill the disk that far; people's folders have their limits.
+  - Proposed: the account service keeps some bookkeeping room and lets it go when the disk has none left. It costs up to 512 MB of disk and about 80 lines.
+  - Decided: it is built after image 30, once a trial with an encrypted folder on a disk of real size has shown the same.

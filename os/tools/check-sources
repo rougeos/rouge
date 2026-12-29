@@ -124,6 +124,8 @@ CHECKS = [
     # What is saved under an exact name, and that name (T2107).
     check("self-test of os/tools/own-cache and os/tools/ci-blobs-key",
           ["os/tools/own-cache", "self-test"], ["os/tools/ci-blobs-key", "self-test"]),
+    # The count of the Mac's virtual machines and the wait for room (T2639).
+    check("self-test of os/tools/mac-vm", PY + ["os/tools/mac-vm", "self-test"]),
     # The dev image's publishing and start check (D189, T214).
     check("self-test of os/tools/dev-publish", PY + ["os/tools/dev-publish", "self-test"]),
     # The Mac's published image holds no firmware of Apple's or of its radio

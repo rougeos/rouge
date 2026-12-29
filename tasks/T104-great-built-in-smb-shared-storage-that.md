@@ -5,7 +5,8 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-29T14:34Z
+updated: 2026-12-29T16:14Z
+blocked: Waits for one answer of the owner. No agent is at work on it until then.
 ---
 
 ## Goal
@@ -197,3 +198,4 @@ The work, in the coordinator's reading:
 - 2026-12-29T11:11Z The work so far is finished on the Mac. It goes on once the owner has answered an open point.
 - 2026-12-29T12:54Z Waits for the owner's answer to the first point of the page of this morning. No agent is at work on it until then.
 - 2026-12-29T14:34Z Review points are being repaired. The next step waits for an answer from the owner.
+- 2026-12-29T16:14Z blocked: Waits for one answer of the owner. No agent is at work on it until then.
