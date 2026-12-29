@@ -1385,11 +1385,12 @@ shares no build with the renderer.
   - On pixman the cut is made on the CPU, by the share at each pixel. Those are made from the surface drawn
     alone, once for each of its pictures, so a film behind it costs the cut only. What three banners
     over one cost there is in T2491.
-  - Once the last five blurs of one took more than a quarter of a frame there (`FREEZE_OVER_MS`, their
-    median) while something played behind it, the surfaces that come after have the tint alone, for the
+  - Once the last five blurs of one, each with its cut, took more than a quarter of a frame there
+    (`FREEZE_OVER_MS`, their median) while something played behind it, the surfaces that come after have the tint alone, for the
     session. A caret that blinks is not something that plays. No surface changes while it is seen, so a
     film loses frames under the first one only.
-  - It holds a second picture beside the blur's, which the bound on the materials' pictures does not count.
+  - It holds a second picture beside the blur's, which the bound on the materials' pictures does not count
+    (the stats' `bytes` do). It goes with the blur: a blur that fails leaves the tint alone.
     It is the shell's alone, so there is one for each of its surfaces at the most.
 - **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
   A client may leave the color over its material to the compositor: it tells the color and its
