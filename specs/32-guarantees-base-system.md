@@ -154,6 +154,7 @@ user.slice
 - **Apps are paused only where somebody can be asked** (T1622). Pausing is installed beside the desktop (`rouge/memory-pausing.bst`), for now in the TEST and development images. An image without it only writes down when it would pause.
   - A person's apps are paused only while a desktop of theirs is connected and can ask, also while it is locked or behind another person's. The sign-in screen is no such desktop.
   - When that desktop goes, their apps go on after 10 s. With nobody who could be asked, the guard only watches.
+  - **On a computer with under 3072 MiB of memory the guard only watches,** and systemd-oomd's limits are those of an image without pausing (T1542). The numbers above are fixed sizes, which such a computer never gets back to.
   - At a shutdown the guard stops, and lets the apps go on, before a person's manager or session is told to stop.
 - **Services of ours that a person's manager runs stand in `session.slice`.** What is in `app.slice` counts as an app: it would be paused, and offered to the person to end. The two halves of an app's installation are the exception: they stand in `rougeinstall.slice`, with a limit of their own (T2605).
 - **systemd-oomd is the step behind the guard** where pausing is on: it acts later (swap 97 %, `app.slice` 60 % for 30 s), and the session keeps 700 MB. Elsewhere it is unchanged.
