@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T11:04Z
+updated: 2026-12-29T11:15Z
 blocked: Waiting for the image 26 VM evidence on df51840afd and Kit’s desktop 72 integration through e59dbbe24f. Recheck New Window after installation. The chooser and NTFS Save trials still need T659, T2035 and T2305.
 parent: T117
 ---
@@ -382,3 +382,4 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-29T10:47Z Kit confirmed e59dbbe24f is in the desktop 72 queue after both sidebar commits. Kit is investigating the quick close after cancelling Save in T111.
 - 2026-12-29T10:48Z Kit found that closing the editor promptly after cancelling Save can still eject the drive. Its proposed fix 61691a4eab adds desktop checks for separate dialogs and an inline question. That commit is absent from image 26’s desktop 70. OS has the baseline steps for case 4b. Retest on the desktop containing the fix.
 - 2026-12-29T11:04Z For desktop 72 Kit is taking the combined Files tree at f2243c7556 instead of the three separate disk commits. Compared with e59dbbe24f only startup, its two catalogs and its test differ. The signed image 26 baseline remains df51840afd.
+- 2026-12-29T11:15Z The combined revision 65d2a9cf16 passed all 24 simulated disk checks on arm64 and x86_64 alongside the six startup checks. The image 26 VM trial stays on df51840afd. New Window still needs the installed desktop 72.

@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T11:54Z
+updated: 2026-12-29T11:13Z
 parent: T1207
 ---
 
@@ -22,3 +22,6 @@ After the T1709 launcher change, cover an unavailable window database at first u
 
 - 2026-12-28T11:44Z blocked: Waiting for the T1709 window launcher to land before reviewing the failure choice. Keep the production launcher and transfer checks together.
 - 2026-12-28T11:54Z unblocked: The two-window launcher is on main at b34265fc0. The next design review covers Retry and a temporary window without an ongoing notice.
+- 2026-12-29T06:56Z D282 assigns the pre-migration copy to Kit in T2554. Use its result when an older Files version finds a newer database. Keep this separate from Retry or a temporary window after a storage failure.
+  - Check that the person learns which later edits are absent before choosing the earlier copy. Keep the newer database intact and never merge the two or replay transfers.
+- 2026-12-29T11:13Z The T2554 Files change explains an upgrade that cannot keep a copy and a newer version that cannot be read. Kit asked us to withhold the earlier copy until work saved in it can survive the next upgrade. Retry and temporary browsing still need review for a failed window save. The installed checks remain open.
