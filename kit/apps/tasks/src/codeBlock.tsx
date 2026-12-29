@@ -23,7 +23,7 @@ interface CodeBlockProps {
 const Well = tiwi.view`
   w-full
   ps-3
-  pe-9
+  pe-8
   py-2
   rounded-md
   corner-continuous

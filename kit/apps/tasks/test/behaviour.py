@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, centre, find, pointer, screenshot, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
-from driving import key, typed, click  # noqa: E402
+from driving import key, typed, click, wait_for  # noqa: E402
 from reading import node, walk, focused  # noqa: E402
 
 APP = os.path.join(HERE, "..")
