@@ -212,6 +212,7 @@ static void *both(void *unused)
     while (!gone) {
         syscall(SYS_tgkill, getpid(), main_thread, SIGUSR1);
         syscall(SYS_tgkill, getpid(), main_thread, SIGSYS);
+        for (volatile int i = 0; i < 2000; i++) ;
     }
     return 0;
 }
@@ -223,7 +224,7 @@ static void two_in_a_stream(void)
     set(SIGSYS, count, SA_RESTART);
     main_thread = syscall(SYS_gettid);
     pthread_create(&thread, 0, both, 0);
-    for (int i = 0; i < 200000 && !held(SIGUSR1); i++) ;
+    for (int i = 0; i < 3000 && !held(SIGUSR1); i++) ;
     gone = 1;
     pthread_join(thread, 0);
     int before = runs[SIGUSR1], other = runs[SIGSYS];

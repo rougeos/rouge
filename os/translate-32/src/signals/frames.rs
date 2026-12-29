@@ -59,12 +59,26 @@ pub(super) fn enter_handler(
     }
     let held = about.held | thread.believed_held.get();
     if build_frame(thread, signal, action, info, About { held, ..about }, state).is_err() {
-        die_of(thread, SEGV);
+        return no_frame(thread, signal, about, state);
     }
     let own_bit = if action.flags & MAY_NEST == 0 { bit(signal) } else { 0 };
     let new = held | action.mask | own_bit;
     thread.believed_held.set(new & OPEN);
     new & !OPEN
+}
+
+/// A frame that cannot be built: the program gets the signal for bad memory in its place, and ends if it
+/// cannot take that one either.
+fn no_frame(thread: &Thread, signal: i32, about: About, state: &[u8]) -> u64 {
+    const FROM_THE_KERNEL: i32 = 0x80;
+    let action = thread.actions.get().of(SEGV);
+    let held = about.held | thread.believed_held.get();
+    if signal == SEGV || !action.has_handler() || held & bit(SEGV) != 0 {
+        die_of(thread, SEGV);
+    }
+    let mut info = SignalInfo64::zero();
+    (info.signal, info.code) = (SEGV, FROM_THE_KERNEL);
+    enter_handler(thread, SEGV, action, &info, about, state)
 }
 
 fn build_frame(
@@ -78,12 +92,20 @@ fn build_frame(
     let r = &thread.registers;
     let alternate = thread.alternate_stack.get();
     let is_on_alternate = alternate.holds(r.esp.get());
-    let top = if action.flags & ON_ALTERNATE_STACK != 0 && alternate.size != 0 && !is_on_alternate {
-        alternate.start.wrapping_add(alternate.size)
-    } else {
-        r.esp.get()
+    let is_entering = action.flags & ON_ALTERNATE_STACK != 0 && alternate.size != 0 && !is_on_alternate;
+    let top = if is_entering { alternate.start.wrapping_add(alternate.size) } else { r.esp.get() };
+    let state_at = place_of_state(top, state.len());
+    let size = match action.flags & WITH_INFO {
+        0 => size_of::<OldFrame32>(),
+        _ => size_of::<Frame32>(),
     };
-    let state_at = write_state(top, state)?;
+    // So that the handler starts as a called function does: 4 below a multiple of 16.
+    let at = (state_at.wrapping_sub(size as u32).wrapping_add(4) & !15).wrapping_sub(4);
+    // Nothing is written below the program's own stack for handlers.
+    if (is_entering || is_on_alternate) && !alternate.holds(at) {
+        return Err(EFAULT);
+    }
+    write_state(state_at, state)?;
     let segments = segments(thread);
     let registers = Registers32 {
         gs: segments.value(Register::Gs),
@@ -113,11 +135,7 @@ fn build_frame(
         0 => usual.load(Ordering::Relaxed),
         _ => action.restorer,
     };
-    // So that the handler starts as a called function does: 4 below a multiple of 16.
-    let place = |size: usize| (state_at.wrapping_sub(size as u32).wrapping_add(4) & !15).wrapping_sub(4);
-    let at;
     if action.flags & WITH_INFO != 0 {
-        at = place(size_of::<Frame32>());
         let info_at = at.wrapping_add(offset_of!(Frame32, info) as u32);
         let context_at = at.wrapping_add(offset_of!(Frame32, context) as u32);
         let has_long_state = state.len() > size_of::<[u8; 512]>();
@@ -143,7 +161,6 @@ fn build_frame(
         r.edx.set(info_at);
         r.ecx.set(context_at);
     } else {
-        at = place(size_of::<OldFrame32>());
         guest::write(
             at,
             &OldFrame32 {
@@ -182,13 +199,24 @@ pub fn stack_for_program(stack: AlternateStack, is_on_it: bool) -> Stack32 {
 /// The part of `OldState32` before the state as the processor writes it.
 const OLD_PART: usize = offset_of!(OldState32, state);
 
-/// Writes the state of the units for sums below `top`, with the oldest unit's in its first form before
-/// it; answers where that begins.
-fn write_state(top: u32, state: &[u8]) -> Result<u32, Errno> {
-    let is_long = state.len() > 512;
-    let end_mark = if is_long { size_of::<u32>() } else { 0 };
-    let place = top.wrapping_sub((state.len() + end_mark) as u32) & !63;
-    let start = place.wrapping_sub(OLD_PART as u32);
+fn end_mark_of(length: usize) -> usize {
+    if length > 512 {
+        size_of::<u32>()
+    } else {
+        0
+    }
+}
+
+/// Where the state of the units for sums begins below `top`, with the oldest unit's in its first form
+/// before it.
+fn place_of_state(top: u32, length: usize) -> u32 {
+    let place = top.wrapping_sub((length + end_mark_of(length)) as u32) & !63;
+    place.wrapping_sub(OLD_PART as u32)
+}
+
+fn write_state(start: u32, state: &[u8]) -> Result<(), Errno> {
+    let is_long = end_mark_of(state.len()) != 0;
+    let place = start.wrapping_add(OLD_PART as u32);
     let mut old = [0u8; OLD_PART];
     old.copy_from_slice(&bytes_of(&old_form(state))[..OLD_PART]);
     guest::write_bytes(start, &old)?;
@@ -196,7 +224,7 @@ fn write_state(top: u32, state: &[u8]) -> Result<u32, Errno> {
     if is_long {
         guest::write(place + state.len() as u32, &LONG_STATE_END)?;
     }
-    Ok(start)
+    Ok(())
 }
 
 /// The oldest unit's registers as its own instruction writes them, from the later form.

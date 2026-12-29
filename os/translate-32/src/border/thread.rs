@@ -92,7 +92,8 @@ pub struct AlternateStack {
 
 impl AlternateStack {
     pub fn holds(self, esp: u32) -> bool {
-        self.size != 0 && esp.wrapping_sub(self.start) <= self.size
+        // As the kernel counts it: the highest address is on the stack, the lowest is not.
+        esp.wrapping_sub(self.start).wrapping_sub(1) < self.size
     }
 }
 
