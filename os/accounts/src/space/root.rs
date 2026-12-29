@@ -514,6 +514,29 @@ fn a_folder_full_of_tiny_files_is_given_room_before_others_read_short() {
         }
     };
     assert_eq!(more(&mut made, u32::MAX), Some(libc::ENOSPC), "after {made} files");
+    {
+        let d = File::open(at("ty")).unwrap();
+        let see = |what: &str, made: u32| {
+            let b = books(&d).unwrap();
+            let left = b.total - b.used + b.unallocated.saturating_sub(1 << 20) / b.copies;
+            rouge_peer::log!("DIAG {what}: made {made}, full {}, left-reserve {} KiB, {b:?}", books_full(&b), (left as i64 - b.reserve as i64) / 1024);
+        };
+        see("at the refusal", made);
+        sh("sync");
+        see("after sync", made);
+        for round in 0..8 {
+            let was = made;
+            let e = loop {
+                match std::fs::write(format!("{}/t{made}", at("ty")), [7u8; 1500]) {
+                    Ok(()) => made += 1,
+                    Err(e) => break e.raw_os_error(),
+                }
+            };
+            see(&format!("round {round}: {} more, then {e:?}", made - was), made);
+            sh("sync");
+            see(&format!("round {round} synced"), made);
+        }
+    }
     sh("sync");
     let raw = free("ty");
     rouge_peer::log!("refused after {made} files: statfs {} MiB free, told {} MiB", raw >> 20, told() >> 20);
