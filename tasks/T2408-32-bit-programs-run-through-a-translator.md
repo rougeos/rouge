@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T19:04Z
+updated: 2026-12-29T19:57Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -137,3 +137,10 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
   - Then a real window by a 32-bit program. The translator stays off in every image.
 - 2026-12-29T18:59Z Going on with the old-program gap, the unsteady test programs and a real window.
 - 2026-12-29T19:04Z The gap of old programs that run code from their data is closed in the translator. A hosted run checks it, and another builds a small 32-bit program with a window.
+- 2026-12-29T19:26Z Old programs: all 30 test programs and the 6 built with a loader match natively and translated on a hosted runner. 200 runs each of three unsteady ones: only the terminal test varied, natively too, and now waits.
+- 2026-12-29T19:43Z On the built test image, in an app's sandbox, 24 of 34 test programs now behave as on the kernel, up from 20; the old programs that run code from their data match. The window's trial is running.
+- 2026-12-29T19:57Z The window of a 32-bit program is not seen yet: a fault of the trial's script, corrected, and it runs again. One test program still ends now and then on the built image when translated; cause not found.
+- 2026-12-29T19:57Z Coordinator: old 32-bit programs run now, and 24 of 34 test programs behave in an app's sandbox as they do natively (20 before). The translator stays off everywhere.
+  - Next: a 32-bit window seen on a picture (gh-52601663418 runs).
+  - Then the test program that still crashes now and then, whose cause is not known.
+  - Real programs come after both.

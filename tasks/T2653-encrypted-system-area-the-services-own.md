@@ -1,0 +1,22 @@
+---
+id: T2653
+title: Encrypted system area: the services' own limits fit into the limit above them
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-29
+updated: 2026-12-29T20:06Z
+---
+
+## Goal
+
+Each service has a folder with a limit of its own in the encrypted system area. All of these folders together have a limit above them, 6 MB (`os/files/machine-area/rouge-machine-area`).
+
+The single limits now add up to about 9.5 MB, since services were added one by one. The area itself holds 128 MB, so there is room to set them right.
+
+Either the limit above follows from the single ones, or the build says when they no longer fit.
+
+## Done when
+
+- [ ] The limit above is at least the sum of the single ones, or a page says why not
+- [ ] A check fails when a new service's limit no longer fits, seen red once

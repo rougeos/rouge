@@ -1570,6 +1570,7 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 - Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session. It is in the first version (D252).
 - Accessibility must work at the sign-in screen before anyone has signed in: a screen-reader shortcut, large text and high contrast. Orca and a speech synthesizer are not in the base SDK (section 11).
   - The first release has a screen reader: Orca with the voice eSpeak NG, as a part of the system (D478, the owner, 2026-12-29; T2423). Command+F5 turns it on, and Command+Option+S too.
+  - Without a voice in version 1, as a known gap: the question for a recovery key at start-up, the text sign-in for emergencies, and the installer's "cannot start" screen (D478, T2650).
   - Only that service of ours gets keys and other apps' controls. The setup, sign-in and locked screens speak for themselves, with no reader running there, and it is stopped while the screen is locked.
 
 **Added by D106 and D111 to D114 (2026-12-11)**

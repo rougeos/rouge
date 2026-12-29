@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T11:44Z
+updated: 2026-12-29T19:31Z
 blocked: Waiting for the owner’s review of iteration 5. T2594 and T2595 compare the shared avatar and lock screen controls separately.
 waiting: the owner
 parent: T118
@@ -301,3 +301,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Type checking passed. Reviewed four focused entries and eight additional views off screen, including the Join dialog, San Francisco, recovery, both accent modes and the desktop. The caption now fits. The separate Kit comparisons are available in T2594 and T2595.
 - 2026-12-29T11:44Z preview: canvas kit/t497-round5: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone; Apps/Onboarding/Personal setup
 - 2026-12-29T11:44Z blocked: Waiting for the owner’s review of iteration 5. T2594 and T2595 compare the shared avatar and lock screen controls separately.
+- 2026-12-29T19:31Z Kit corrected the screen-reader shortcut coverage for desktop 74. Command-F5 and Command-Option-S work in an existing session and at the lock screen. A real setup before sign-in must wait for separate desktop support. Iteration 5 stays unchanged.

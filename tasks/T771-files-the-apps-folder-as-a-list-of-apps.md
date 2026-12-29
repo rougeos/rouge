@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T07:31Z
+updated: 2026-12-29T19:50Z
 blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -241,3 +241,8 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-28T05:32Z blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
 - 2026-12-28T07:31Z OS confirmed the T2297 layout for App Home. In Show App Data, omit only the empty mount points at its root named apps, config and user. Ordinary folders elsewhere and files moved aside remain visible.
   - The OS change uses .set-aside and adds a number on collision. Check that an original document is still available to copy after Remove App Only. Awaiting the installed image and the design review.
+- 2026-12-29T19:03Z T2297 is on main. OS checked persistence in Firefox and GIMP. T770 has started the installation record for image 32 or later. Confirmed the existing agreement with OS, including documents saved only in App Home.
+  - Recheck every installed branch before removal. Removing and reinstalling the same build must invalidate the old choice. Still waiting for iteration 9 review and for the live service before checking the retained document in Files.
+- 2026-12-29T19:50Z Read OS T770 at 4d040d170b. The draft lists removed apps separately, with a saved name and icon when available, removal time and the source and installation ID of every branch. Kit’s current reader skips this list. Sent the draft to Kit for T1331.
+  - An older service can omit the list. A saved record alone cannot tell Files whether a document remains. The data check and a fresh read for one app are still pending. Iteration 9 is unchanged.
+- 2026-12-29T19:50Z Kit confirmed T1331 will expose one saved app with its branches once the OS service lands. Kit now expects the record in image 31, with the document check and fresh reading to follow. Timing remains provisional.
