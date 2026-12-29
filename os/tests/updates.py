@@ -4215,7 +4215,10 @@ def t_install_windows():
             """What the loader is told to start, {OneShot, Preferred, Default}."""
             return dict(re.findall(r"^(OneShot|Preferred|Default)=(\S+)", v.run(MARKS)[1], re.M))
         three, chosen = image_digest(v), {"Default": "auto-windows"}
-        _, out = v.run("bootctl set-default auto-windows && systemctl start rouge-boot-restart.service && rouge-update back 2>&1; echo RC=$?", timeout=900)
+        # Chosen as Settings does it (com.rougeos.StartChoice), with 3 seconds.
+        CHOICE = "varlinkctl call --json=short /run/rouge-start-choice/socket com.rougeos.StartChoice."
+        _, out = v.run(f"""{CHOICE}SetDefault '{{"id":"auto-windows"}}' && {CHOICE}SetSeconds '{{"seconds":3}}' && """
+                       "rouge-update back 2>&1; echo RC=$?", timeout=900)
         came = reboot_until_login(v)[0]
         was, now_ = image_digest(v), marks(v)
         note("Windows by default: going back", "RC=0" in out and came and was not in (None, three) and now_ == chosen,
@@ -4225,8 +4228,11 @@ def t_install_windows():
         ok, names = uncounted(v)
         ran, now_ = image_digest(v), marks(v)
         _, units = v.run("systemctl show -P Result rouge-boot-start.service rouge-boot-restart.service")
-        note("Windows by default: an update", rc == 0 and came and ok and ran == three and now_ == chosen and units.split() == ["success"] * 2,
-             f"--again: status {rc}, then runs {ran}; entries {names}; the loader is told {now_}; the two units: {units.split()}\n{out.strip()[-500:]}")
+        _, kept_choice = v.run(f"{CHOICE}Get '{{}}'")
+        note("Windows by default: an update", rc == 0 and came and ok and ran == three and now_ == chosen and units.split() == ["success"] * 2
+             and '"default":"auto-windows"' in kept_choice and '"seconds":3' in kept_choice,
+             f"--again: status {rc}, then runs {ran}; entries {names}; the loader is told {now_}; the two units: {units.split()}; "
+             f"the call says {kept_choice.strip()[-400:]}\n{out.strip()[-500:]}")
         kept, extra, files = theirs(v)
         mark = v.mark()
         v.send("\nsystemctl reboot\n")
@@ -4234,7 +4240,7 @@ def t_install_windows():
         if p == OTHER_SAYS:
             person_times.cut(v, "this restart is to end in the other system")
         text = re.sub(r"\x1b\[[0-9;=]*[A-Za-z]", " ", v.text()[mark:])
-        shown, begun = "Boot in 5s" in text, re.findall(r"BdsDxe: starting (Boot[0-9A-F]{4})", text)
+        shown, begun = "Boot in 3s" in text, re.findall(r"BdsDxe: starting (Boot[0-9A-F]{4})", text)
         note("Windows by default: a restart", p == OTHER_SAYS and shown and begun[:2] == ["Boot0077", "Boot0078"],
              f"the firmware starts {begun}, ours first and then the other system by its own entry; our list was shown before: {shown}; it says: {p}")
         mm.stop()

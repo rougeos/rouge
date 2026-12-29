@@ -56,3 +56,5 @@ config:
   # A version on trial, or gone back to, where Windows starts by itself (T2351).
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-boot-start.service rouge-boot-restart.service
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-start-failed@.service
+  # What starts by itself, as chosen in Settings (T2351).
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-start-choice@.service
