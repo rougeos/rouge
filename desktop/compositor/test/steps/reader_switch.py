@@ -56,6 +56,13 @@ def bus_with(hc):
             return [member for member, unit, _ in self.orders[since:] if unit == UNIT]
 
         def serve(self, conn):
+            # (A compositor that ends with something of ours unread resets the connection.)
+            try:
+                self.talks(conn)
+            except ConnectionResetError:
+                pass
+
+        def talks(self, conn):
             f = conn.makefile("rb")
             f.read(1)
             while (line := f.readline().strip()) != b"BEGIN":
