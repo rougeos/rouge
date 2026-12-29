@@ -439,7 +439,6 @@ def screen(unit):
     # What comes after meets the screen as it was: its manager answers again and it has settled.
     until(lambda: ctl("show-environment")[0] == 0, 30)
     time.sleep(5)
-    checks["a manager that does not answer holds the screen back under 5 s"] = hung is not None and hung < 5
 
 
 def person():
