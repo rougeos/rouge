@@ -968,7 +968,7 @@ def with_a_manager():
             time.sleep(0.5)
             marked = d.is_marked(id)
             check(f"dock.{name}", opening and told and d.said(id) == says and marked == (says is not None),
-                  {"opening": opening, "said": d.said(id), "marked": marked})
+                  {"opening": opening, "in_time": told, "said": d.said(id), "marked": marked})
 
         # A press on the mark itself opens it again.
         d.press(MAIL, at=d.on_mark(MAIL))
