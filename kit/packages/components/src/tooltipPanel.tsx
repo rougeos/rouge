@@ -45,7 +45,12 @@ const Panel = tiwi.view`
   shadow-xs
 `;
 
+// The panel's most less its padding: a balanced text with a limit of its own is as wide as its longest
+// line, and the panel with it.
 const Label = tiwi.text`
+  shrink
+  max-w-68
+  text-balance
   whitespace-normal
 `;
 

@@ -194,6 +194,7 @@ const Description = tiwi.text`
   text-xs
   leading-[19px]
   text-secondary
+  text-balance
   whitespace-normal
 `;
 

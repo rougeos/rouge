@@ -608,6 +608,25 @@ runs:
         printf '%s\n' "$out"
         { echo; echo "os.mac.script-fonts: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - name: Balanced and pretty lines (wrap-style, T1602)
+      # The app of kit/packages/components/test/app/wrapStyle.tsx draws each text off screen beside the
+      # lines it must take; the check builds it and compares the pixels. No input is posted.
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        echo "::group::"'Balanced and pretty lines (wrap-style, T1602)'
+        trap 'echo ::endgroup::' EXIT
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/wrap-style-mac.log"
+        # Two minutes at most (perl's alarm, as above).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/wrap_style.py 2>"$log") || code=$?
+        if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL) ' || { [ "$code" != 0 ] && ! printf '%s\n' "$out" | grep -q '^FAIL '; }; then
+          [ "$code" != 0 ] || code=1
+          out="$out"$'\n'"FAIL wrap-style: the check stopped (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        fi
+        printf '%s\n' "$out"
+        { echo; echo "wrap-style: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - name: The web engine's line on a Mac, with a stand-in for the engine (macos.web, T2054)
       # The tests of crates/web: its ports, and the start, the end and the pages of a program that
       # stands in for the engine. No window, and no browser.

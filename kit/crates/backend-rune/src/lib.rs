@@ -96,6 +96,8 @@ mod resized;
 mod renderer_faults;
 #[cfg(test)]
 mod renderer_limits;
+#[cfg(test)]
+mod wrap_style;
 #[cfg(all(test, target_os = "linux"))]
 mod renderer_signals;
 mod restore;
