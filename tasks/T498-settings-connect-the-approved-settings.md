@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T19:16Z
-blocked: Waiting for the installed launcher and Power and Sound readings on the combined image through 21 with T2387. Design review remains open in T372.
+updated: 2026-12-29T00:07Z
+blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
 parent: T118
 ---
 
@@ -229,3 +229,61 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T18:14Z Kit handed the Settings password page to Apps. T2446 covers changing your own password using Kit’s existing fields. The design stays open under T372.
 - 2026-12-28T19:16Z Settings and the dock are on main at c679471ad. Both use Kit 64. OS reports the virtual machine opened Settings by name and from the launcher in 52346729081. Requested Power and Sound on the installed system.
 - 2026-12-28T19:16Z blocked: Waiting for the installed launcher and Power and Sound readings on the combined image through 21 with T2387. Design review remains open in T372.
+- 2026-12-28T19:48Z Reviewed the T1922 proposal and keyboard.settings on kit/t1922-settings at 6ff0beccd. Kit plans the interface for build 67. When the Settings page starts, ask Kit to supply the names of open apps that need to reopen after the first method is added.
+  - Show the account’s layout first and keep it fixed. Save the whole ordered list of additions, up to 16 without duplicates. Preserve unfamiliar methods and layouts when adding or removing Korean or Pinyin.
+  - Ask before clearing learned words for all methods and show progress until isForgettingWords clears. Pinyin learns words. Korean alone does not need this action.
+- 2026-12-28T20:09Z Reviewed SetDevMode on the OS branch at fe7786490 (T2352). Only show the control when the signed-in administrator’s own row allows it. On needs a current revision and a password. Off takes no password. An absent state is unknown. The change depends on Kit reading the new row and the system including the service.
+- 2026-12-28T20:10Z Kit expects T2458 and T1984 with build 66. Reviewed the recovery key interface at 97665c7198. Keep the key on screen in the window or a dialog until confirmed. A hidden or clipped key cannot be confirmed. Once the view goes away the offer expires. The app receives no key text.
+- 2026-12-28T20:22Z Kit added developer mode support to the combined build 66 branch at 58bb0afc18 (T2458). The Settings switch is still pending. Show it only when the signed-in account allows setDevMode.
+  - A loaded account without that permission gets no switch. If the account list itself is unavailable, preserve running environments and start none. Turning on can use a password or recovery key through Kit’s private field. Allow retry if the service is busy. Turning off sends no password.
+  - OS targets image 23 for T2352. The installed checks AC19 and AC20 are still pending.
+- 2026-12-28T20:28Z Compared the reviewed developer mode interface at a7531071e with fe7786490 and Kit T2458. The declarations match. While administrator rights are being removed, the account reports developer mode off and drops setDevMode. Hide the switch then.
+  - If the service has no account file for the caller, even an unchanged request returns NotKnown. Read the account again and leave any retry to the person. The switch and installed checks remain pending for image 23.
+- 2026-12-28T20:35Z Checked the cable status clarification in T2345 against Kit’s network reader. Settings has no live cable display yet. For several ports the service reports the best connection. A missing file means the state is unknown. The new manager can report no port after five seconds while discovery continues.
+  - A connected cable can stay without an address indefinitely. Show that condition without a countdown. A port with an address can still lack internet access. Read internet separately.
+- 2026-12-28T21:01Z Reviewed Power and Sound screenshots, both boot logs and the system menu trial on test PC image 1.20261228.8253 from main (T2387). Power showed no battery and a 30-minute sleep timer. Sound showed the digital output, 40% volume and mute off. The launcher, menu and dock brought up the same Settings window. Both keyboard and pointer gave Settings focus.
+  - The test PC was updated from image 7974 and used a fresh account. This did not exercise a live change. The two menu accessibility failures belong to Kit T2200.
+  - The output label includes the entire chipset description. Asked OS to provide a clearer name shared by all apps, keeping different outputs distinguishable.
+- 2026-12-28T21:01Z blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
+- 2026-12-28T21:06Z OS opened T2477 to give outputs and inputs familiar names in the base and prefer a connected display over an unused digital output. Device identifiers stay stable. Compare the same name in Settings, the sound menu and an app when the image ships.
+- 2026-12-28T21:11Z Kit is preparing the Keyboard page under T1922. I checked the active Apps work and the Settings branches for another typing page. There is no overlap. Review adding, ordering and removing typing methods, switching and forgetting learned words before connecting live changes.
+  - T802 tracks the Storage destination for the desktop’s two low-space warnings. The link is still missing from the installed app.
+- 2026-12-28T21:20Z Reviewed the Keyboard preview in T1922 at 58991fe6d and two sample pictures from run 52387141727. The design round has not started. Controls and live changes remain untested.
+  - Asked Kit for the name of the account’s primary layout in T1797, including its variant even when it is the only keyboard. The menu bar omits that case.
+  - Asked Kit to describe a five-second wait as unconfirmed. The desktop can remove the learned words and still fail to clear the request. Removing Pinyin keeps the words and hides the button in this preview.
+- 2026-12-28T21:21Z Kit queued T2481 for build 68. Keep “Your account’s layout” until the name is available. Then compare names with the menu bar and check a single keyboard, a variant and an unknown layout.
+  - Checked T1922’s preview change f506ff18f8. Removing Pinyin now leaves Forget Learned Words available. Kit agreed to describe a timeout as unconfirmed. That wording is still pending at this revision.
+- 2026-12-28T21:26Z Checked the updated T1922 preview at fbfd9f002 and three pictures from run 52388434409. With only the account keyboard, the row says “Your account’s layout” and Forget Learned Words remains available.
+  - The five-second message now says removal could not be confirmed. It fits in the dark English and light German samples. German was only a layout check.
+  - T2481 is underway for names shared with the menu bar. The design review and tests with the live service are still ahead.
+- 2026-12-28T22:18Z OS reports the TEST and development image trial in T2299. At 7dedc92c0a About(id) returns optional reasons, replacing the separate Reasons(id) proposal. Use the package’s line only as an explanation. It cannot grant access.
+  - The current Flatpak patch reports files and notifications at launch. Microphone input stays off until a recording prompts separately. Asked OS how Settings identifies an existing microphone choice when Access omits that word. Keep the first-launch goal in D450 separate.
+- 2026-12-28T22:19Z OS confirmed that Settings reads microphone from Answers.Read(app) regardless of Access.asks in the image 23 trial. Show yes or no as the saved switch. Hide it for unanswered and check that a new installation starts unanswered.
+  - A Settings change requires the revision from Read and origin settings. It prevents another prompt for that permission. Verify that the first recording asks once, playback continues after withdrawal and input can resume after a Settings change.
+- 2026-12-28T22:52Z T2477 at 6cab05f4ce proposes short sound names. Reviewed the ten labels, the stable node.name and WirePlumber notice. The branch’s notice check covered 44 entries, 49 license or notice files and 42 lock files. Package contents and the installed license location were not checked.
+  - Settings and the menu both use Kit’s name. Asked Kit to share translation of rouge.sound.kind and any number. Use the complete device name unchanged without a kind. On image 23 compare two similar devices across Settings, the menu and an app. Check a chosen output survives and a connected display beats an unconfirmed digital socket.
+- 2026-12-28T22:57Z Kit T2492 will provide the same sound names to Settings and the menu for desktop 68. Asked for the branch and call site handoff. The current page still reads device.name.
+  - Check all ten kinds, number duplicates once, keep a real device called “Speakers” unchanged and preserve the full name for missing or unknown kinds. Keep the order and selection independent of translation.
+- 2026-12-28T22:57Z Desktop 66 includes Kit’s protected key display (T1984) and Dev Mode reader (T2458). An installed recovery trial remains. Show the key in the window or a dialog, wait for full display before confirmation and end the offer on dismissal.
+  - For the signed-in account only, check the capability and distinguish unavailable from Off. The service is planned for image 23. Keyboard layouts and typing methods follow in desktop 67 (T2481, T1922).
+- 2026-12-28T23:01Z Kit confirmed Apps owns the Settings call for desktop 68. The T2492 author will send the branch, commit and change note when published. Use the shared label only for display and keep device identity independent of language.
+- 2026-12-28T23:02Z unblocked: Kit published the shared sound labels for desktop 68. The Settings call and its checks can proceed while T372 and the installed comparison remain open.
+- 2026-12-28T23:02Z started
+- 2026-12-28T23:02Z Starting Settings Sound on kit/t498-sound-names at Kit’s 8fe182cf23 (T2492). Change only the Play Through label. Preserve the raw name as the slider key and the fallback for devices without a name.
+  - Check the rendered label with translated, numbered and literal names. The app selects by device ID where needed. Only the session manager persists node.name.
+- 2026-12-28T23:04Z The formatter at 8fe182cf23 passed all five focused tests. Confirmed the system menu checks numbered headphones in German and a real device named Speakers. The Settings test will use its own running window.
+- 2026-12-28T23:05Z The Play Through row now uses Kit’s soundDeviceName on the Settings branch. The slider keeps the original device name as its key.
+  - The production bundle check now expects German “Kopfhörer 2”, literal “Speakers” and “Rear Panel 2” for a future kind, and the English fallback for an unnamed output.
+  - The diff passed the whitespace check. The Apps coordinator will run the app checks.
+- 2026-12-28T23:06Z Reviewed and pushed fd87a58477 on kit/t498-sound-names for Kit 68. The changes affect the Sound row and its Linux check only. Types, a bundle build, 77 Settings tests, six structure checks and the catalog check passed locally.
+  - Hosted trials 52405070778 on arm64 and 52405096557 on x86_64 are building the native module because no matching Kit build was available. Both will run the new device label checks in the bundled Settings app.
+- 2026-12-28T23:08Z The built Settings catalogs include all ten sound kinds in the seven desktop translations. Ran the Kit-built formatter with English and each catalog, checking numbered outputs, literal Speakers, a display ending in 2 and a future kind. Running raw TypeScript alone omits message IDs and cannot check translations.
+  - An explicit German test uses Kopfhörer 2, but the default language selection in a German session still returns English for Settings. The shell declares seven translations and Settings does not yet declare them. Keep the installed comparison open until the app’s own wording is translated.
+- 2026-12-28T23:09Z Kit included the change in kit/joint-68 at afd4665aa3 pending both runs. Compared the Settings trees and shared formatter with fd87a58477. They match. Kit confirmed that Settings stays in English by default until its own words are translated.
+  - Both Linux jobs are still pending three minutes after dispatch. The Mac has no matching prebuilt module for this branch. Use the pictures from the Linux runs.
+- 2026-12-28T23:15Z Arm64 trial 52405070778 passed 77 Settings tests, five formatter tests and 73 Settings behavior checks. The app read Kopfhörer 2 in German, kept Speakers and Rear Panel 2 intact and showed Device name unknown for a device without a name.
+  - Checked the Sound picture with Speakers, Volume at 40% and Mute off. The command took 408 seconds, including 319 seconds building the module and 25 running Settings.
+- 2026-12-28T23:16Z The x86_64 run 52405096557 also passed all five name tests, 77 Settings tests and 73 behavior checks. All four pictures and four UI trees match arm64 byte for byte.
+  - The command took 460 seconds, including 345 building the native module and 61 running Settings. Sent both results to Kit for desktop 68. The simulated output does not verify a live change on a real device.
+- 2026-12-28T23:16Z blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
+- 2026-12-29T00:07Z Desktop 67 landed in d3b0f05777. For a network indicator without a name, Kit provides network.connection (T2219). Use keyboardLayouts and layoutName for the computer and account layouts (T2481). A saved layout that is unavailable needs fallback wording. T2492 sound names remain in desktop 68.

@@ -52,3 +52,24 @@ export function styledTag(tag, tags) {
 export function baseClassesOf(n) {
   return n.quasi.quasis.flatMap((q) => tokens(q.value.cooked ?? "").map((t) => t.cls));
 }
+
+/** The class strings of a styled template's variants, in the order declared, each with its group (the
+ *  variant's key) and its classes. */
+export function variantsOf(n) {
+  const out = [];
+  const add = (group, value) => {
+    const text = value?.type === "Literal" && typeof value.value === "string" ? value.value : value?.type === "TemplateLiteral" && !value.expressions.length ? value.quasis[0].value.cooked ?? "" : null;
+    if (text != null) out.push({ group, value, classes: tokens(text).map((t) => t.cls) });
+  };
+  for (const e of n.quasi.expressions) {
+    if (e.type !== "ObjectExpression") continue;
+    for (const p of e.properties) {
+      if (p.type !== "Property") continue;
+      const group = p.key.name ?? p.key.value;
+      if (group === "$defaultVariants") continue;
+      if (p.value.type === "ObjectExpression") for (const g of p.value.properties) add(group, g.value);
+      else add(group, p.value);
+    }
+  }
+  return out;
+}

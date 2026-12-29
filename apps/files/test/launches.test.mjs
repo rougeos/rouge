@@ -2790,33 +2790,42 @@ test("only the current pin of a draft can win, and a slow check keeps Cancel ava
   assert.deepEqual(released, [1]);
 });
 
-test("a Save timeout keeps the original evidence available for a deliberate retry", { timeout: 5000 }, async t => {
-  const identify = t.mock.fn(async () => ({ directory: identified(1), entries: [identified(2)] }));
-  const { session } = await windowlessSession(t, identify);
-  const { server, get } = fileRequestServer(session);
-  const { pins, turn, next } = chooserTurn();
-  const result = server.choose({ kind: "save", name: "note", id: "a", filters: [] }, turn);
-  const { dialog } = get()[0];
-  const [input] = await chooserWindows(get()[0]);
-  input.shown();
-  const shown = await listed(dialog);
-  assert.equal(await input.confirm(shown), "askReplace");
-  const started = next();
-  const pending = input.confirm(shown, "replace");
-  (await started)({ kind: "noAnswer" });
-  await pending;
-  assert.equal(get()[0].check.kind, "noAnswer");
-  assert.equal(dialog.get(), shown);
-  assert.equal(dialog.reviewFor(shown), undefined);
-  assert.equal(pins.length, 1);
-  const second = next();
-  const retry = input.confirm(shown, "replace");
-  (await second)({ kind: "pinned", choice: {} });
-  await retry;
-  assert.equal((await result).kind, "chosen");
-  assert.equal(identify.mock.callCount(), 1);
-  assert.equal(pins[1].items[0].identity, pins[0].items[0].identity);
-});
+for (const refusal of [{ kind: "noAnswer" }, { kind: "noRoom", items: [0] }, { kind: "roomUnknown", items: [0] }]) {
+  test("Save keeps the original evidence but needs a fresh Replace after " + refusal.kind, { timeout: 5000 }, async t => {
+    const identify = t.mock.fn(async () => ({ directory: identified(1), entries: [identified(2)] }));
+    const { session } = await windowlessSession(t, identify);
+    const { server, get } = fileRequestServer(session);
+    const { pins, released, turn, next } = chooserTurn();
+    const result = server.choose({ kind: "save", name: "note", id: "a", filters: [] }, turn);
+    const { dialog } = get()[0];
+    const [input] = await chooserWindows(get()[0]);
+    input.shown();
+    const shown = await listed(dialog);
+    assert.equal(await input.confirm(shown), "askReplace");
+    const started = next();
+    const pending = input.confirm(shown, "replace");
+    const answer = await started;
+    // A repeated press must neither cancel a pending check nor start another.
+    await input.confirm(shown, "replace");
+    assert.equal(pins.length, 1);
+    assert.deepEqual(released, []);
+    answer(refusal);
+    await pending;
+    await input.confirm(shown, "replace");
+    assert.deepEqual(get()[0].check, refusal);
+    assert.equal(dialog.get(), shown);
+    assert.equal(dialog.reviewFor(shown), undefined);
+    assert.equal(await input.confirm(shown), "askReplace");
+    assert.equal(pins.length, 1);
+    const second = next();
+    const retry = input.confirm(shown, "replace");
+    (await second)({ kind: "pinned", choice: {} });
+    await retry;
+    assert.equal((await result).kind, "chosen");
+    assert.equal(identify.mock.callCount(), 1);
+    assert.equal(pins[1].items[0].identity, pins[0].items[0].identity);
+  });
+}
 
 test("a changed Save retires Replace before reload and respects an edit or caller loss", { timeout: 5000 }, async t => {
   const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));

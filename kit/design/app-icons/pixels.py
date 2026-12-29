@@ -4,9 +4,11 @@ decodes no icon file (packages/components/canvas/approvedIcons.ts).
 
     RESVG=<resvg 0.50> python3 pixels.py
 
-Run it again when a drawing changes. Each picture is RGBA, deflated, in base64.
+Run it again when a drawing changes. Each picture is RGBA, deflated, in base64. The file says the SHA-256 of
+each drawing it was written from, which a test compares with the drawings as they are
+(packages/components/test/approved-icons.test.mjs).
 """
-import base64, glob, os, zlib
+import base64, glob, hashlib, os, zlib
 
 from check import HERE, draw
 
@@ -18,6 +20,7 @@ lines = ["// Written by kit/design/app-icons/pixels.py from the drawings there. 
          "export const APPROVED_ICON_PIXELS = {"]
 for path in sorted(glob.glob(os.path.join(HERE, "com.rougeos.*.svg"))):
     name, svg = os.path.basename(path).split(".")[2], open(path).read()
+    lines.append(f"  // sha256 {hashlib.sha256(svg.encode()).hexdigest()} {os.path.basename(path)}")
     lines.append(f"  {name}: {{")
     for side in SIDES:
         lines.append(f'    {side}: "{base64.b64encode(zlib.compress(draw(svg, side), 9)).decode()}",')

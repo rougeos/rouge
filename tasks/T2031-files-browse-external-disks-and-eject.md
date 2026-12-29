@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T16:52Z
-blocked: Waiting for the sidebar review in T2032 and the shared disk interface and removal status in T2305. Files and the chooser still need an installed test with disposable drives under T2035.
+updated: 2026-12-29T00:07Z
+blocked: Waiting for T2032 review, Kit’s fresh disk check (T2497) and an installed image with desktop 67 for Save on disposable NTFS media. Verify removal and chooser handoff with T2035 and T2305.
 parent: T117
 ---
 
@@ -25,6 +25,7 @@ Start with a focused design round and the interface with the system. Check the i
 - [x] Agree with OS and Kit how Files learns about permitted disks and volumes, requests access and ejects a device. Respect the existing limits on opening paths from other apps.
 - [ ] Review the sidebar and the connected, read-only, busy, removed and ejected states with the owner. Distinguish multiple volumes and disks with the same name.
 - [ ] Browse and use the same authorized volume from Files and the native chooser. Check write refusal, saved state, recent folders, previews, open documents and cancellation during removal.
+  - On disposable NTFS media, try Replace with no room, an unavailable space reading and a name Windows refuses (T2468, T2479). Verify that each refusal keeps the old bytes and the draft and gives the caller no new access. Check a fresh confirmation after freeing space.
 - [ ] Exercise a busy disk, interrupted copy, surprise unplug and reconnect with disposable media. A failed move keeps the original. A successful eject requires confirmation for the entire disk.
 - [ ] Verify both architectures and inspect the installed result on main.
 
@@ -265,3 +266,47 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T16:52Z Checked Kit 58’s handoff on main. Kit returns one result per file. Only closedBeforeDelivery proves the drive closed before the file went out.
   - After reopening, verify that file on the same disk and volume. Never send the entire selection again. Direct drags and Preview documents read by path need their own holds.
   - Updated the Files spec. The installed trial still needs all 50 handoffs to succeed. Automatic closing stays off.
+- 2026-12-28T20:06Z OS expects shared drives on image 23 at the earliest. Reviewed the proposed interface at 073473e124. When shared_open is present, a second person can open the disk. Keep the older in_use refusal for systems without it.
+  - Use also_open_for for the other people with a drive open, held_by for a volume that could not close, and asked_by_other for an eject requested by somebody else. Keep automatic closing off.
+- 2026-12-28T20:13Z OS found two NTFS failures with real mounts (T2459). Names containing accented or Chinese characters may be garbled or fail to open, and the next person may be unable to edit a file. OS is correcting the mount options. Check cross-system names and both accounts on a disposable drive with the repair. Names already written incorrectly will stay that way.
+- 2026-12-28T20:21Z Checked the compatibility field on the proposed shared service at 073473e124. When shared_open is present, used_by names the first other account and must not disable Open. Without shared_open, keep the older behavior.
+  - The person at the screen can request eject for everyone. A background account can do so only if it is the sole user. If another account holds a volume open, keep the drive connected and leave their apps alone.
+- 2026-12-28T20:35Z The lead coordinator chose Windows-compatible names on NTFS in T2459. Check new names with a question mark, trailing space or dot, and reserved words when OS reports the errors. Verify that existing files still open and can be renamed.
+  - T2419 covers local spelling checks. Test disk refusals separately in New Folder, Rename and Save As. Keep valid names on other filesystems working.
+  - T2467 will open a Windows volume read-only during hibernation or Fast Startup. Kit currently maps unfamiliar read-only reasons to other. Check the specific reason with Kit when OS publishes it and distinguish it from an unclean shutdown.
+- 2026-12-28T20:56Z Reviewed T2467 at 18c45b201d and the Kit 66 reader and test at fb8824ebfc. The open folder and disk list share the same read-only reason. The Files spec now proposes separate messages for hibernated and notClean. Older readers still show a generic read-only volume.
+  - On image 23 check copying out, refused writes on both NTFS volumes of one drive, and reopening with a cleared hibernation file. Keep the current sidebar preview unchanged during review. No installed test has run yet.
+- 2026-12-28T21:11Z OS T2479 saw the old file disappear in 3 to 14 of 200 replacements on a completely full NTFS volume. A run with 4 KB free lost none. That observation cannot guarantee that a later save will fit.
+  - Files uses Kit’s no-replace operation for Rename, Move and Copy. Save As confirms the destination and the requesting app writes later. I found no calls to g_file_replace or g_file_replace_contents in Apps or Kit.
+  - The lead coordinator revised T2459 after the driver lost a file on refusal. The driver option stays off. Kit T2468 checks new names and available space on the chosen folder before returning an existing file for replacement.
+- 2026-12-28T21:11Z reworded item 3 of 'Done when'; it was: Browse and use the same authorized volume from Files and the native chooser. Check write refusal, saved state, recent folders, previews, open documents and cancellation during removal.
+- 2026-12-28T21:12Z T2468 is assigned in Kit. The held-folder checks for NTFS are pending. The current chooser still cannot report these refusals. Test writing after handoff separately because the space reading cannot reserve room.
+- 2026-12-28T21:13Z Kit began T2468 on kit/T2468-ntfs. Its proposed pinChoice results distinguish noRoom from roomUnknown for an existing NTFS file. A new name that Windows refuses returns nameRefused. Each identifies the affected items and releases the choice.
+  - The current Files host already forwards pin failures. The dialog still needs to distinguish the new messages after the Kit interface is available. New Folder, Rename, Move and Copy keep their existing invalidName result.
+- 2026-12-28T21:52Z unblocked: Kit accepted T2468 into the build 67 branch at 6dfbdc666f. Handle its three Save refusals in both approved layouts before the combined checks. The sidebar review and installed disk trials remain separate.
+- 2026-12-28T21:54Z At build 67’s 6dfbdc666f the request host forwards all three T2468 refusals, but the Save dialog has no explanation for any of them. The request can also reuse a previous Replace confirmation after a refusal.
+  - Working on kit/t2031-save-refusals. Cover each result in Simple Save and the folder browser, including a second Replace attempt while the first check is pending. Keep the existing name field and separate disk alert from T2419.
+- 2026-12-28T21:58Z Reproduced a second replacement attempt with one confirmation. The dialog now consumes each Replace before the disk check. Focusing Save As no longer dismisses a disk alert when the same file is selected.
+  - The first full Files run timed out in the existing timeout retry check. It passed Replace a second time without a fresh prompt. Keep the original identity check and exercise a fresh prompt in that case too.
+- 2026-12-28T21:59Z Reviewed both layouts and the retry changes. Save keeps the draft and file identity after a refusal and requires a fresh Replace even after a timeout. The test reads the original file after each space refusal.
+  - On the Mac, Files passed 740 tests with 100 skipped. Type checking, six structure checks, both draft catalogs and the bundle passed. These checks used simulated disk replies.
+- 2026-12-28T21:59Z Pushed 1e7616ad3b on kit/t2031-save-refusals from build 67 at 6dfbdc666f. Hosted trials 52394476285 (arm64) and 52394491362 (x86_64) are building the matching module for the Linux suite, pictures and accessibility trees of each refusal in both layouts. Kit owns the combined run.
+- 2026-12-28T22:01Z Ran the three retry cases against the original Files code at 6dfbdc666f. All three hit their five-second timeout after the repeated Replace. On 1e7616ad3b each passed in about two milliseconds with one identification and no second request until the next confirmation.
+- 2026-12-28T22:03Z Four minutes after dispatch both trials remain in progress. Neither found matching prebuilt native modules for the new Kit interface, so both compile them. Check the pictures once each run completes.
+- 2026-12-28T22:08Z On 1e7616ad3b, both Linux runs passed 840 Files tests and skipped only the icon case for a missing helper. All 12 pictures and six accessibility trees agreed byte for byte across architectures. Both Save layouts focused the invalid name and described it. Each disk error was a separate alert.
+  - The expanded preview cropped the second line of the name tooltip. A snapshot takes only the canvas frame, while Kit positions the tooltip against the full window. Trial 52395943695 measures it again at the actual lower window edge. In compact Save the tooltip covers part of Where while focused, as in T2419.
+- 2026-12-28T22:12Z The repeat at the window edge is still building after three minutes. The first runs spent 328 and 331 seconds compiling native code and 2.3 and 1.8 seconds taking pictures. Use the combined build’s module for follow-up checks when it is available.
+- 2026-12-28T22:15Z Reviewed arm64 trial 52395943695 at the expanded dialog’s 980 by 600 size. The whole two-line warning moved above the field in light and dark. Its text ended at 553.5 and the field started at 564. Both space alerts fit below the field. The earlier crop came from taking only the canvas frame.
+  - Sent 1e7616ad3b to Kit for combined build 67. These are branch trials. They do not cover the installed caller, a disposable NTFS volume or a write after another process consumes the free space.
+- 2026-12-28T22:16Z blocked: Waiting for Kit build 67 with the Save refusals and the installed chooser trial on disposable NTFS media. The sidebar needs the T2032 review. Device removal and handoff still need T2035 and T2305.
+- 2026-12-28T22:19Z Kit accepted the Files change into build 67. Compared the Files tree of kit/joint-67 at 69585ac61c with 1e7616ad3b and found it identical. Wait for the combined checks and then an installed image containing build 67 before testing the actual NTFS write.
+- 2026-12-28T22:57Z Kit 66 on main at a936014a4d reads hibernated as a distinct reason for read-only access. Checked the reader and test against T2467. OS demonstrated read and copy with a refused save on the test volume in a VM. The service is due on image 23.
+  - The Files trial still needs the installed service, desktop 67’s Save changes and disposable NTFS media. T659 access iteration 8 stays separate and production stays disabled.
+- 2026-12-29T00:03Z Image 22 landed at 463cddb27f. For a connected drive, read the state file again before showing Safe to unplug. Match the current attachment, takingOut.now safe and the same since number. A closed volume alone proves nothing. Keep canRest off.
+  - Kit exposes changes through disks.state.observe. The explicit reader used inside Kit is not on the public disk interface. Check the supported way to refresh with Kit before wiring the sidebar. A completed eject has its own numbered result.
+  - The system can leave 16 MiB waiting to reach a slow drive and exempts some disks (T2323). Wait for fsync to succeed before calling a copy complete.
+- 2026-12-29T00:05Z Asked Kit and OS in T2035 whether a fresh subscription is sufficient when the sidebar first appears with a queued removal notice. The Files spec now distinguishes the connected drive’s latest safety reading from the result of an explicit eject.
+- 2026-12-29T00:07Z Kit confirmed that a second subscription cannot establish current safety. T2497 will check the attachment and since number against the file at display time. Until then, withhold the label for a connected disk without a confirmed eject. Keep explicit eject results separate.
+- 2026-12-29T00:07Z The Save refusals landed in 6010eb28d5 with desktop 67. The Files tree on main at d3b0f05777 exactly matches the reviewed 1e7616ad3b.
+  - Build 52405068224 passed the behavior and picture jobs on both architectures. Both unit jobs failed on the missing windowPictures entry in Kit’s report test. The entry is present on main and all four tests of the report passed there locally. Main run 52413410528 is separate.
+- 2026-12-29T00:07Z blocked: Waiting for T2032 review, Kit’s fresh disk check (T2497) and an installed image with desktop 67 for Save on disposable NTFS media. Verify removal and chooser handoff with T2035 and T2305.

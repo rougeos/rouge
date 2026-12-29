@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T18:44Z
+updated: 2026-12-29T00:02Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ It reads the processor and memory use of this account's running apps from the ke
 
 ## Done when
 
-- [ ] Task Manager is among the image's apps, with its entry and its icon, in the desktop's pin that first has it
+- [x] Task Manager is among the image's apps, with its entry and its icon, in the desktop's pin that first has it
 - [ ] In the image, it shows a running installed app and an app of the image with figures that agree with the service manager's
 - [ ] It shows only the signed-in account's own apps, shown by a test with two people signed in
 
@@ -36,3 +36,20 @@ It reads the processor and memory use of this account's running apps from the ke
   - An ordinary child stays in the parent’s control group. Its usage is already in that group. The count stays at two.
   - A portal helper in a separate scope with the same app ID contributes once to the app total. It adds no launch. While Kit cannot tie the scope to a specific launch (isLaunchUnsure), keep the app row and hide its count, arrow and all child rows. After the helper expires and the readings settle, the two original launches should reappear if both are still running.
   - Compare CPU and memory separately against apps.running for this account. Sum each matching unit once. A missing reading in any unit gives a dash for that metric. Memory is anon + kernel + shmem. A measured idle CPU can show zero. Record any unexpected scope ID or missing uncertainty flag for Kit. Both quit actions stay disabled.
+- 2026-12-28T19:59Z Task Manager landed in Kit 65 on main at 3d698d72c. The app, declaration and icon in apps/task-manager match 299a272b0. The installed checks can use this pin.
+- 2026-12-28T20:00Z Placed: Task Manager's element and its opening on an image are being made now, from the desktop's sixty-fifth version, for the twenty-second joint branch if they are ready in time, else the twenty-third.
+- 2026-12-28T20:00Z Started by t-settings-image: branch base/task-manager from base/joint-22, element and G7 opening step first, pin a9c965b04. No push.
+- 2026-12-28T20:03Z Element and G7's opening step: 0675f52bed on base/task-manager, at pin a9c965b04, not pushed, not built. own-elements check is green only with every desktop pin at a9c965b04, which the twenty-second does. Next: the figures' check, a second commit.
+- 2026-12-28T20:06Z Figures' check: b0a3e909f7 on base/task-manager (second commit, for the twenty-third), not pushed, not run in a machine. Not in it: the portal helper and the two-people row, a second piece; isLaunchUnsure and apps.running are not read by themselves, only what the row shows.
+- 2026-12-28T20:06Z Second piece, after the twenty-second: the portal's helper (flatpak-spawn --sandbox sleep 60) beside an ordinary child, and only this account's apps with two people signed in. The figures' check (b0a3e909f7) is read; it gets a run by hand with only=G7 on the twenty-second's TEST image first.
+- 2026-12-28T20:20Z Apps found that the check of two starts could pass wrongly: both rows could match the same app. It is made stricter before it runs: two different amounts of memory, and each row matches one start and no other.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T22:26Z The figures' run by hand (52393862984) is red on its three figures' rows, and the fault is the test's: it started Task Manager's unit, which alone opens no window. It now opens it by its name on the bus. Not run again; the figures are not judged yet.
+- 2026-12-28T22:51Z Green by hand (52398988542, G7 67 checks, none false), on the image of 52393649404.
+  - A test app started twice is one row of 2 processes, 39.9 % and 208.6 MB; the service manager: 19.8 + 20.1 %, 70.7 + 137.9 MB.
+  - Opened, it has two start times, 20.2 % 70.7 MB and 19.9 % 137.9 MB.
+  - The figures took 13 s.
+  - In the twenty-second itself (full run) the opening from the launcher and the closing are green; the figures step goes in with the twenty-third.
+  - Item 2 is not ticked: the figures compared are of plain test units, not of an installed app or an app of the image.
+- 2026-12-28T22:51Z checked: Task Manager is among the image's apps, with its entry and its icon, in the desktop's pin that first has it
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). Task Manager starts from the launcher in the development image. Its figures are checked with the twenty-third.

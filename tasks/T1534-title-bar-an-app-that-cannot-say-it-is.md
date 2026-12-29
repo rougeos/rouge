@@ -1,11 +1,11 @@
 ---
 id: T1534
 title: Title bar: the bar of an app that cannot say it is dark matches the app
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1528-wallpaper
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T08:25Z
+updated: 2026-12-28T23:55Z
 parent: T828
 ---
 
@@ -53,3 +53,10 @@ It waits for the owner's answer on T828, which is about the look of that bar.
   - The setting, together with what the app's toolkit is known to do.
   - The app's own picture: whether its top edge is dark. What that costs, and when it is read again.
   - It waits for the owner's answer on T828, which is about the look of that bar.
+- 2026-12-28T23:50Z assigned: t1528-wallpaper
+- 2026-12-28T23:50Z T828 is settled, so this can begin: first which way tells a dark app from a light one, with what it costs, then the bar.
+- 2026-12-28T23:50Z started
+- 2026-12-28T23:55Z Begun on kit/t1534-bar, from the 68th's joint tree. Two trials run on hosted runners before anything is built:
+  - what one read of a window's top edge costs, with each of our painters, at two sizes
+  - what real apps of Qt 6, Qt 5 and GTK 3 have at their top edge, from their very first picture on and as the setting turns
+  - Read so far: KDE's protocol is spoken by KDE's own theme plugin only, and Qt loads that one by the desktop's name, which here is ours. So a KDE app from the store does not speak it on our desktop.

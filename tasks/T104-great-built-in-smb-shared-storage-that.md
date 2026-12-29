@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-28T19:18Z
+updated: 2026-12-29T00:01Z
 ---
 
 ## Goal
@@ -135,3 +135,15 @@ The work, in the coordinator's reading:
 - 2026-12-28T18:24Z A correction to the entry of 18:20Z: 67 checks were right, not 68. The one taken out was to show that letting go of a folder first sends what still waits. It did not show that, because the program had sent everything already. It is tried anew, and the small part is changed so that it sends first by itself.
 - 2026-12-28T19:14Z Decided by the lead coordinator and recorded as D470 (c679471ad): the first version is for using folders on a server. Opening folders of a Rouge computer from others, and signing in with a company account, come later.
 - 2026-12-28T19:18Z The second reading's points are being repaired.
+- 2026-12-28T22:14Z started
+- 2026-12-28T23:54Z Review points repaired, in two local commits: the small part and the service.
+  - The last round on our kernel with a test server: every part right on the small part as committed. The round before it found one more small fault, which is repaired too.
+  - The service's own trial went through to its end for the first time, and its three elements build.
+  - Now: the checks of the sources once more on the committed tree, then the report to the coordinator.
+  - Waiting for nothing. The coordinator reads the repairs next.
+- 2026-12-28T23:55Z review points repaired
+- 2026-12-28T23:56Z The coordinator has read and approved the repairs of the small part.
+  - Next, in this order: what the service still lacks (names of places across a restart of the computer first), every part of the trial once more on the program as committed, then a guest test.
+- 2026-12-29T00:01Z Begun on what the service still lacks.
+  - Every part of the trial runs meanwhile on the small part as committed, in one go (about an hour).
+  - Names of places are to be kept in the machine's encrypted area, as other services keep a person's state. So a folder has the same path after a restart, and a path never leads to another share.

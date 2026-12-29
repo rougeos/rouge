@@ -6,7 +6,8 @@
 //
 // To make the order of events the test's own: "answerWhen" names a file, and a write is answered
 // only once it is there; "endWhen" names one that holds the end of a helper whose input is closed,
-// and "lateLines" are written just before that end. With "isGoneAtWrite" it records a write and ends
+// and "lateLines" are written just before that end. "unwatchedLines" are written as it is told that no
+// source served on demand is watched any more. With "isGoneAtWrite" it records a write and ends
 // with no answer.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
@@ -38,6 +39,7 @@ process.stdin.on("data", (chunk) => {
     rest = rest.slice(at + 1);
     if (w.watch !== undefined) {
       appendFileSync(process.env.FAKE_HELPER_LOG, `${family} watch ${JSON.stringify(w.watch)}\n`);
+      for (const line of w.watch.length === 0 ? plan.unwatchedLines ?? [] : []) say(line);
       continue;
     }
     appendFileSync(process.env.FAKE_HELPER_LOG, `${family} write ${JSON.stringify(w.value)}\n`);

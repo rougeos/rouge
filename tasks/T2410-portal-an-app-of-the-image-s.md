@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:02Z
+updated: 2026-12-28T20:27Z
 parent: T2404
 ---
 
@@ -27,3 +27,5 @@ To weigh when doing it: what a person or the computer overrode for that app is n
 ## Log
 
 - 2026-12-28T15:02Z Held, on the OS coordinator's word (2026-12-28T15:02Z): once the image names the folder in /etc/flatpak/installations.d/rouge.conf (on base/core-apps), `flatpak info` looks there too, so the repair may not be needed. OS adds `flatpak info com.rougeos.TestSample` to the image's check and will say how it went.
+- 2026-12-28T20:27Z Measured on the image, as a signed-in person, for the sample app that comes with the image: flatpak info --file-access answers "hidden" with exit 0, for the person's folder and for one inside it. Not asked yet: a folder that the app's rights do open, and ARM.
+- 2026-12-28T20:27Z Answered on the image (x86_64 TEST, run 52366986088): the sample from the image's installation, as the signed-in person: flatpak info --file-access says hidden, exit 0, for Home and a folder in it. Sent to Apps and Kit. Not asked: a folder the rights open (there is none), arm64, the dialog itself.

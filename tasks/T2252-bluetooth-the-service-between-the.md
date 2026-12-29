@@ -5,7 +5,7 @@ status: in-progress
 owner: t2252-bluetooth
 area: os
 created: 2026-12-27
-updated: 2026-12-28T19:13Z
+updated: 2026-12-28T22:38Z
 parent: T193
 ---
 
@@ -19,10 +19,10 @@ The interface file and its examples come first. Kit reads them before anything i
 
 ## Done when
 
-- [ ] The interface file with its file of examples is agreed with Kit
-- [ ] Tests with the virtual controllers: each call and each end, who is refused, a pairing nobody asked for is refused, a restart of either service
-- [ ] No name and no address of a device in the journal or in a file that everybody reads
-- [ ] Both outside readers have read it, and their points are repaired
+- [x] The interface file with its file of examples is agreed with Kit
+- [x] Tests with the virtual controllers: each call and each end, who is refused, a pairing nobody asked for is refused, a restart of either service
+- [x] No name and no address of a device in the journal or in a file that everybody reads
+- [x] Both outside readers have read it, and their points are repaired
 - [ ] Headphones, a mouse and a keyboard on a real machine
 
 ## Log
@@ -90,3 +90,10 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
 - 2026-12-28T19:13Z The service is in the development image, on main with the eighteenth joint branch (run 52346729081).
 - 2026-12-28T19:13Z The points of the readings are repaired on main (c679471ad, run 52346729081), and the rights to a paired device outlast a new start of the Bluetooth service, shown on the image. Left: headphones, a mouse and a keyboard on a real computer.
+- 2026-12-28T20:58Z On the test PC with its real adapter: the Bluetooth menu opens and says on, no paired devices. A pairing waits for a real device near the computer.
+- 2026-12-28T22:38Z checked: The interface file with its file of examples is agreed with Kit
+- 2026-12-28T22:38Z checked: No name and no address of a device in the journal or in a file that everybody reads
+- 2026-12-28T22:38Z checked: Both outside readers have read it, and their points are repaired
+- 2026-12-28T22:38Z Checked against the evidence, three items ticked: the interface went to main with Kit's points in it, row BS10 finds no name and no address in the log or the file, and both readings' points are on main.
+  - What is left needs a real device beside a computer: headphones, a mouse and a keyboard. Nobody works on it until one is there.
+- 2026-12-28T22:38Z checked: Tests with the virtual controllers: each call and each end, who is refused, a pairing nobody asked for is refused, a restart of either service

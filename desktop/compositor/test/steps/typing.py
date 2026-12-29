@@ -6,9 +6,9 @@ import json
 import os
 import time
 
-SECONDS = (16, 16)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (21, 21)  # pixman and gles on a hosted runner, as the check prints them
 
-A, B, C, D, ONE, SPACE, RETURN, BACKSPACE, CTRL, SHIFT = 30, 48, 46, 32, 2, 57, 28, 14, 29, 42
+A, B, C, D, ONE, SPACE, RETURN, BACKSPACE, CTRL, SHIFT, OPTION, COMMAND = 30, 48, 46, 32, 2, 57, 28, 14, 29, 42, 56, 125
 E, O, T, ESCAPE, ACUTE, GRAVE, CIRCUMFLEX, COMPOSE = 18, 24, 20, 1, 40, 41, 7, 127  # the last four by the layout below
 NORMAL, PASSWORD = 0, 8
 
@@ -299,6 +299,106 @@ def step(hc, renderer, target, work):
         r = heard()
         say(r == ["[A]", "+29", "-29"] and now == asked, f"a letter that is held is not repeated under Control: {r}, {now - asked} asked")
 
+        # What comes after a key waits until the app has read it. This one answers a ping, and reads on, after so long:
+        reads_after = lambda ms, app=a: app(f"pong-delay {ms}")
+        goes_on = lambda most=5: hc.wait_for(lambda: method()["waiting"] == 0, most, 0.002)
+
+        def clicks():
+            ask("test_button", state="press", **inside)
+            ask("test_button", state="release", **inside)
+        begins()
+        t = time.monotonic()
+        r = types(RETURN, A)
+        at_once = time.monotonic() - t
+        types(SPACE)
+        reads_after(400)
+        asked, t = method()["asked"], time.monotonic()
+        key(RETURN)
+        key(A)
+        now = method()
+        r += settled()
+        took = time.monotonic() - t
+        say(now["is_app_reading"] and now["asked"] == asked + 1 and took >= 0.4 and at_once < 0.2 and r == ["+28", "-28", "[A]"] * 2,
+            f"a letter after a Return waits until the app has read that, {took * 1000:.0f} ms, and is the method's then; {at_once * 1000:.0f} in one that reads at once: {r}")
+        types(SPACE)
+        reads_after(1400)
+        t = time.monotonic()
+        key(RETURN)
+        key(A)
+        goes_on()
+        took, t = time.monotonic() - t, time.monotonic()
+        key(RETURN)
+        key(B)
+        goes_on()
+        again = time.monotonic() - t
+        reads_after(100)
+        r = settled()
+        key(RETURN)
+        now = method()
+        r += types(C)
+        say(1 <= took < 1.3 and again < 0.2 and now["is_app_reading"] and r == ["+28", "-28", "[A]", "A", "+28", "-28", "[B]", "B", "+28", "-28", "[C]"],
+            f"one that stands still costs {took * 1000:.0f} ms, then {again * 1000:.0f}, until it has answered: {r}")
+
+        # The person's way out of it waits for no app.
+        types(SPACE)
+        reads_after(1000)
+        rows, seen = [], []
+        for what, code in (("a click", None), ("Escape", ESCAPE), ("Control", CTRL), ("Option", OPTION), ("Command", COMMAND)):
+            key(RETURN)
+            key(A)
+            is_waiting, t = method()["is_app_reading"], time.monotonic()
+            if code in (None, ESCAPE):
+                key(ESCAPE) if code else clicks()
+            else:
+                key(code, "press")
+            goes_on(1)
+            seen.append((what, is_waiting, round((time.monotonic() - t) * 1000)))
+            if code not in (None, ESCAPE):
+                key(C)
+                key(code, "release")
+            rows += ["+28", "-28", "[A]"] + (["A", "press", "release"] if code is None else ["A", "+1", "-1"] if code == ESCAPE else [f"+{code}", "A", "+46", "-46", f"-{code}"])
+        key(CTRL, "press")
+        key(C)
+        is_waiting, t = method()["is_app_reading"], time.monotonic()
+        key(B)
+        goes_on(1)
+        seen.append(("another key with Control still held", is_waiting, round((time.monotonic() - t) * 1000)))
+        key(C)
+        key(CTRL, "release")
+        key(D)
+        now = method()
+        r = settled()
+        say(all(is_waiting and ms < 200 for _, is_waiting, ms in seen) and r == [*rows, "+29", "+46", "-46", "+48", "-48", "+46", "-46", "-29", "[D]"], f"a way out of it ends that at once, with all in its order: {seen}, {r}")
+        say(now["is_app_reading"] and now["waiting"] > 0, f"and a letter typed after Control was let go waits again: {now}")
+        types(SPACE)
+        reads_after(300)
+        t = time.monotonic()
+        key(RETURN)
+        clicks()
+        goes_on(1)
+        key(RETURN)
+        key(A)
+        r = settled()
+        took = time.monotonic() - t
+        say(took >= 0.6 and r == ["+28", "-28", "press", "release", "+28", "-28", "[A]"], f"one that owes an answer from before the key is asked once more after it, {took * 1000:.0f} ms: {r}")
+        types(SPACE)
+        key(RETURN)
+        key(A)
+        ask("lock")
+        r = heard()
+        say(wrote(r).lower() == "a" and r[:2] == ["+28", "-28"] and r[-1] == "gone", f"the lock does not wait for it, and what was typed is the app's: {r}")
+        ask("unlock")
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        method(on=False)
+        a("t 0 enable commit")
+        heard()
+        key(RETURN)
+        key(A)
+        now = method()
+        r = settled()
+        say(not now["is_app_reading"] and now["waiting"] == 0 and r == ["+28", "-28", "+30", "-30"], f"and with no method on nothing does: {r}")
+        reads_after(0)
+
         # A slow one.
         begins({"answers_after": 240})
         t = time.monotonic()
@@ -477,6 +577,33 @@ def step(hc, renderer, target, work):
         say(r == ["e", "\u00e9", "+28", "-28"], f"a GTK 4 app has its accents from here with no method on, and its letters as text: {r}")
         r = types(ACUTE, T, ACUTE, GRAVE, E, ACUTE, ESCAPE, E, app=g)
         say(r == ["t\u0301", "\u00e8\u0301", "e"], f"and those that no sequence has, as it writes them itself: {ascii(r)}")
+        reads_after(300, g)
+        key(RETURN)
+        key(E)
+        now = method()
+        r = settled(g)
+        method(added=False)
+        key(RETURN)
+        key(E)
+        none = method()
+        r += settled(g)
+        method(added=True)
+        reads_after(700, g)
+        heard()
+        key(RETURN)
+        is_waiting, t = method()["is_app_reading"], time.monotonic()
+        ask("test_focus", id=win["id"])
+        key(D)
+        other = []
+        hc.wait_for(lambda: other.extend(heard()) or "-32" in other, 3, 0.005)
+        took = time.monotonic() - t
+        say(is_waiting and took < 0.4 and other[-2:] == ["+32", "-32"], f"another window that has the keyboard by then does not wait for it, {took * 1000:.0f} ms: {other}")
+        [back] = [w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != win["id"]]
+        ask("test_focus", id=back)
+        reads_after(0, g)
+        g("t 0 enable commit")
+        heard(g)
+        say(now["is_app_reading"] and not none["is_app_reading"] and r == ["+28", "-28", "e"] * 2, f"there a letter after a Return waits with no method on too, but not once the person has none: {r}")
         key(ACUTE)
         method(on=True)
         r = types(E, E, app=g)

@@ -84,6 +84,10 @@ function validSaveEvidence({ directory, entries: [item] }: DirectoryIdentities, 
   return item.kind !== "identified" || (directory.kind === "identified" && item.identity.length > 0);
 }
 
+export function hasNavigationSelection({ selected, snapshot }: DialogState) {
+  return selected.some(key => !snapshot || folderIndex(snapshot).get(key)?.kind !== "file");
+}
+
 // One transient view of the shared cache. The Files view owns its own Back,
 // Forward and search. Dialogs never acquire a saved browser window key.
 export function dialogRequest(
@@ -176,10 +180,6 @@ export function dialogRequest(
     if (kind === "tooMany") return { kind, limit: MAX_CHOICES } as const;
     // Narrowing an oversized selection cannot supply the missing evidence.
     if (kind) return { kind: observer && !selection ? "reselect" : kind } as const;
-  }
-
-  function hasNavigationSelection({ selected, snapshot }: DialogState) {
-    return selected.some(key => !snapshot || folderIndex(snapshot).get(key)?.kind !== "file");
   }
 
   // Kit can report a replacement before the watch fires, even when the
@@ -511,6 +511,8 @@ export function dialogRequest(
         existingFile = !!existing;
         if (replace && (!existingFile || (observer && replaceable !== shown))) return;
         if (!replace && existingFile && !observer) return;
+        // A Replace prompt authorizes one attempt, even if the disk refuses it.
+        replaceable = undefined;
         names = [name];
         choice = { kind: "confirmed", target: target(name) };
       } else {

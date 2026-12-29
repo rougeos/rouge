@@ -38,7 +38,19 @@ pub enum ToEngine {
     /// The first message, once. `can`: what this side takes beyond the number's own messages.
     /// `folder`: where the engine keeps its files. `is_new`: made for this run of it, which removes it at
     /// its end.
-    Hello { number: u32, can: Vec<String>, folder: String, is_new: bool },
+    Hello {
+        number: u32,
+        can: Vec<String>,
+        folder: String,
+        is_new: bool,
+        /// The computer draws in software: a page's pictures come without shared textures.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        software: bool,
+        /// The program before this one ended by itself soon after its start: this one draws without the
+        /// graphics card.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
+    },
     /// `rate`: the pictures a second at most, 0 for the engine's own.
     NewPage { page: u32, address: String, transparent: bool, rate: u32, size: SurfaceSize },
     /// Takes a page that was offered. What it did meanwhile is told after this, in order.
@@ -104,6 +116,9 @@ pub enum ToApp {
         loading: bool,
         can_back: bool,
         can_forward: bool,
+        /// Why the page's process is gone, with [`Life::Crashed`] only. An older engine does not say.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ended: Option<Ended>,
     },
     LoadFailed { page: u32, address: String, reason: String },
     Picture(Picture),
@@ -172,6 +187,28 @@ pub enum Life {
     /// The page's own process is gone; the engine is not. A reload brings it back.
     Crashed,
     Closed,
+}
+
+/// How a page's process ended, as the engine's system says it. A number and one of a few words, so that
+/// nothing of the page can come with it to the app's journal.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+pub struct Ended {
+    pub cause: Cause,
+    pub code: i32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(rename_all = "kebab-case")]
+pub enum Cause {
+    Crashed,
+    Killed,
+    OutOfMemory,
+    DidNotStart,
+    Abnormal,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]

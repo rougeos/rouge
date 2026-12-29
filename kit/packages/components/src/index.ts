@@ -10,6 +10,7 @@ export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export { AppIcon, type AppIconProps } from "./appIcon.tsx";
 export { decodeAppIcon, readAppIconsAhead } from "./app-icons.ts";
+export { initialsOf } from "./personInitials.ts";
 export { useAppIcon, type AppIconController } from "./useAppIcon.ts";
 export { useAppIcons, type AppIconsController } from "./useAppIcons.ts";
 export { FolderIcon, type FolderIconProps } from "./folderIcon.tsx";
@@ -33,6 +34,7 @@ export { RadioGroup, type RadioGroupProps, type RadioOption } from "./radioGroup
 export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from "./segmentedControl.tsx";
 export { TextInput, type TextInputProps } from "./textInput.tsx";
 export { PasswordInput, type PasswordInputProps } from "./passwordInput.tsx";
+export { RecoveryKeyText, type RecoveryKeyTextProps } from "./recoveryKeyText.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
 export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
 export { WindowControl, type WindowControlProps } from "./windowControl.tsx";

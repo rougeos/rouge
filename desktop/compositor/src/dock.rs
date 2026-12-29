@@ -1,4 +1,4 @@
-//! What the dock is told of the person's windows, and the one word it says back (T780, T2390; feed.rs
+//! What the dock is told of the person's windows, and the two words it says back (T780, T2390; feed.rs
 //! has the feed itself).
 //!
 //! - **Who**: the piece whose file gives a `dock` (`dock = NAMESPACE`, pieces.rs), the layer surface of
@@ -7,7 +7,8 @@
 //!   "front":true}]`, whole at each change: the windows on every desktop, `WINDOWS_MAX` at most, the one
 //!   used last first, as the switcher has them (switcher.rs). `program` in place of `id` for what is no
 //!   app (apps.rs). `front` is there for the one with the keyboard alone, and `"minimized":true` for one
-//!   that is in the dock (minimize.rs). Dialogs are their window's and not listed. A window's number is
+//!   that is in the dock (minimize.rs), with `"picture":[96,64]`, the size in pixels of the small picture
+//!   there is of it (pictures.rs). Dialogs are their window's and not listed. A window's number is
 //!   never used again.
 //! - **A title is private**, and a claim: cleaned as every string of the feed, cut at `TITLE_MAX`, and in
 //!   no log, no error and no answer of the control socket.
@@ -20,6 +21,8 @@
 //!   That needs a press of the person's on the piece, one for each (`feed_is_pressed`), and does nothing
 //!   where the key that switches windows would not (`switcher_is_free`: the screen is locked, a question of
 //!   the system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
+//! - **It says** `{"dock":"look"}` too, once for each app that could not open: a dock that hides is seen for a
+//!   while (hiding.rs). For one that does not hide it is nothing.
 
 use std::time::{Duration, Instant};
 
@@ -62,11 +65,32 @@ pub struct Dock {
     due: Option<RegistrationToken>,
 }
 
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Say {
+    Bring(Bring),
+    Look(Look),
+}
+
 /// `{"bring":12}`.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Say {
+pub struct Bring {
     bring: u64,
+}
+
+/// `{"dock":"look"}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Look {
+    #[serde(rename = "dock")]
+    _look: Word,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Word {
+    Look,
 }
 
 impl Dock {
@@ -108,6 +132,9 @@ impl Comp {
             }
             if self.is_minimized(&w) {
                 one["minimized"] = true.into();
+                if let Some((w, h)) = self.window_pictures.size_of(win_id(&w)) {
+                    one["picture"] = json!([w, h]);
+                }
             }
             told.push(one);
         }
@@ -143,16 +170,17 @@ impl Comp {
 
     /// The piece's word.
     pub fn dock_said(&mut self, i: usize, say: Say) {
+        let Say::Bring(Bring { bring }) = say else { return self.hiding_shows() };
         if !self.feed_is_pressed(i, "a window") {
             return;
         }
-        let its = |w: &&Window| win_id(w) == say.bring && w.alive() && root_of(w) == **w;
+        let its = |w: &&Window| win_id(w) == bring && w.alive() && root_of(w) == **w;
         let Some(w) = self.windows().find(its).cloned() else {
-            tracing::debug!("the dock asks for window {}, which is gone", say.bring);
+            tracing::debug!("the dock asks for window {bring}, which is gone");
             return;
         };
         if !self.switcher_is_free("a window out of the dock") {
-            tracing::debug!("the dock asks for window {}, and no window may come forward now", say.bring);
+            tracing::debug!("the dock asks for window {bring}, and no window may come forward now");
             return;
         }
         // (The dock's own menu is open still as a line of it is chosen, and goes with this.)

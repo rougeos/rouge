@@ -5,7 +5,8 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-28
-updated: 2026-12-28T18:12Z
+updated: 2026-12-29T00:02Z
+blocked: Written and read. It waits for the desktop's sixty-fifth version, which has the other half, and goes with it into the twenty-second joint branch.
 ---
 
 ## Goal
@@ -40,10 +41,10 @@ Asked for by kit-coordinator, 2026-12-28.
 
 ## Done when
 
-- [ ] The TEST image's session test, beside G5: a compositor stopped with SIGSTOP while somebody is there is ended by the service manager, started again and locked, and the seconds from the stop to each are in the evidence
+- [x] The TEST image's session test, beside G5: a compositor stopped with SIGSTOP while somebody is there is ended by the service manager, started again and locked, and the seconds from the stop to each are in the evidence
 - [x] The same test stays red when the unit is not watched (the compositor before T2425, or WATCHDOG_USEC=0)
-- [ ] Several ends by the watch in a row end at the sign-in screen, also where each hang comes 10 s after the start; what a person sees meanwhile, and for how long, is written down
-- [ ] Shown that the end by SIGABRT writes no core of the compositor, and how long the process takes to be gone
+- [x] Several ends by the watch in a row end at the sign-in screen, also where each hang comes 10 s after the start; what a person sees meanwhile, and for how long, is written down
+- [x] Shown that the end by SIGABRT writes no core of the compositor, and how long the process takes to be gone
 - [ ] Once on the real machine: a hang made with SIGSTOP, and the seconds from there to a desktop that can be used
 
 ## Log
@@ -66,3 +67,22 @@ Asked for by kit-coordinator, 2026-12-28.
   - Not run by it, as it ends at the first hang: the new start, the second password, the two hangs in a row, the sign-in screen. They come with the desktop that asks to be watched.
   - de03a012b, not pushed: G42 moved to the group people, and two comments with the old start limit corrected. Source checks: 37 passed, 0 failed, 4 not run on the Mac.
 - 2026-12-28T18:12Z checked: The same test stays red when the unit is not watched (the compositor before T2425, or WATCHDOG_USEC=0)
+- 2026-12-28T19:52Z blocked: Written and read. It waits for the desktop's sixty-fifth version, which has the other half, and goes with it into the twenty-second joint branch.
+- 2026-12-28T19:56Z The desktop that asks to be watched is on main (3d698d72c). G42 runs in the image of the twenty-second, the first with both halves; its rows are read then: the new start, the second password, two hangs in a row, the sign-in screen.
+- 2026-12-28T19:57Z Before the twenty-second's image is built: the elements on main still take the desktop at 6429447392 (the sixty-fourth), which has no watch. The watch is c921b4b6a1. Until the elements are moved to a commit that has it, G42 is red at its first hang in any image.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T21:56Z G42 is read in the run of the final tree of the twenty-second branch, as run 52378108775 is cancelled. Nothing is ticked until then.
+- 2026-12-28T21:56Z The run of the final tree is 52393649404.
+- 2026-12-28T22:57Z G42 is green on x86_64 in the twenty-second's run (52393649404, 40764c5b9d), the first image with both halves: 13 rows, 141 s.
+  - A desktop that is stopped in front of a person is ended by its watch after 27.7 s. It says that it is ready again 29.3 s after the stop, and its password can be checked after 29.0 s. It is a new login session, locked, and the password opened it.
+  - The process was gone 0.02 s after the signal, and no core was written, at none of the three hangs. A program that aborts beside it is in the list of cores.
+  - Three in a row, the second and the third each stopped 10 s after a start: ended after 25.1 and 25.2 s. The fourth start is refused, and the sign-in screen is in front.
+  - What a person sees, from the test's pictures: the desktop stands still for 25 to 28 s, then a black screen for about 1.5 s, then the desktop's own plain lock picture for about 1 s, then the locked screen. After the third hang the screen goes black; that the sign-in screen is in front there is the login service's word, no picture of it was kept.
+  - Left: once on a real machine.
+- 2026-12-28T22:57Z checked: The TEST image's session test, beside G5: a compositor stopped with SIGSTOP while somebody is there is ended by the service manager, started again and locked, and the seconds from the stop to each are in the evidence
+- 2026-12-28T22:57Z checked: Several ends by the watch in a row end at the sign-in screen, also where each hang comes 10 s after the start; what a person sees meanwhile, and for how long, is written down
+- 2026-12-28T22:57Z checked: Shown that the end by SIGABRT writes no core of the compositor, and how long the process takes to be gone
+- 2026-12-28T23:40Z What is left is item 5 alone: once on the test PC, a hang made with SIGSTOP, and the seconds from there to a desktop that can be used.
+  - The same visit has two things of T2398 to look at: the seconds from the cover to the look with a real card, and the look at the real size of its screen.
+  - With Kit, for a later version: READY=1 (T2398).
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). Left: once on the real machine, with the new image.

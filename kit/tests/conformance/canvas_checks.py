@@ -33,6 +33,18 @@ def t_canvas():
               {"exit": p.returncode, "failed": idx.get("failed"), "error": err[:120]})
     finally:
         shutil.rmtree(broken, ignore_errors=True)
+    # A picture is taken once the entry is at rest (T2448): what this entry draws to its measured size
+    # comes 600 ms after it was told the size.
+    late = tempfile.mkdtemp(prefix="canvas-late-")
+    try:
+        shutil.copy(os.path.join(kit, "tests", "conformance", "fixtures", "late.canvas.txt"), os.path.join(late, "late.canvas.tsx"))
+        lout = os.path.join(late, "out")
+        p = subprocess.run([NODE, cli, "snapshot", late, "--out", lout], cwd=kit, capture_output=True, text=True, timeout=120)
+        trees = [open(os.path.join(lout, f)).read() for f in os.listdir(lout) if f.endswith(".tree.json")] if os.path.exists(lout) else []
+        check("canvas.late-entry", p.returncode == 0 and len(trees) == 1 and '"late-text"' in trees[0],
+              {"exit": p.returncode, "trees": len(trees), "drawn": bool(trees) and '"late-text"' in trees[0]})
+    finally:
+        shutil.rmtree(late, ignore_errors=True)
 
 
 def t_clean_install():

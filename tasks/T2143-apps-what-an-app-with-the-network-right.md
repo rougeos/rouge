@@ -1,11 +1,11 @@
 ---
 id: T2143
 title: Apps: what an app with the network right reaches on this computer itself
-status: in-progress
+status: done
 owner: t2143-app-network
 area: os
 created: 2026-12-27
-updated: 2026-12-28T19:09Z
+updated: 2026-12-29T00:02Z
 parent: T1940
 ---
 
@@ -56,7 +56,7 @@ Lean: 1
 
 - [x] A page with the ways, what each costs and what it breaks, and one recommendation, accepted by the coordinator
 - [x] What the owner has to rule on is in the inbox
-- [ ] G28 judges an app with the network right like every other view, with nothing left to count
+- [x] G28 judges an app with the network right like every other view, with nothing left to count
 
 ## Log
 
@@ -132,3 +132,23 @@ Lean: 1
 - 2026-12-28T17:53Z All local runs on the final tree are green. The push waits for the coordinator's word.
 - 2026-12-28T19:08Z The twenty-first joint branch is merged into the work branch, locally. Three lists had a new line on both sides; both are kept. The source checks are green. The coordinator reads the merge before the push.
 - 2026-12-28T19:09Z Pushed with the twenty-first joint branch merged in; run 52365314623 builds the image and runs G35.
+- 2026-12-28T20:15Z Run 52365314623: the image is built and G35 has 4 red rows of 137, by two faults of the test itself.
+  - On x86 the program pasta runs under another name, and Podman's client was called without the person's variables. Both are repaired.
+  - All other rows are green, among them those on what is sent to many and those on containers.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:56Z G35 is green on an image, 138 rows of 138 (run 52377679034), with both repairs of the test in it.
+  - This is the relay's branch, which holds all of this task's work. On x86 the helper is started again when pasta alone ends.
+- 2026-12-28T21:07Z Decided by the lead coordinator (2026-12-28): each app's own network lands with the twenty-second, before the helper that finds devices at home (T2333), which follows in the twenty-third.
+  - Only our development images are touched meanwhile, and no app on them looks for a TV, a speaker or a printer today.
+- 2026-12-28T21:25Z The joint branch's check of the finished image found four faults in this task's units; all are repaired and pushed.
+  - The helper refuses one more group of calls. The holder is an exception by name, as such a filter would take from containers the numbers they need.
+- 2026-12-28T22:54Z Run 52393649404 (the twenty-second): image lint green on x86_64 and aarch64. G28 and G35 there are in the group people, still running; not read yet. G35 green on x86_64 in run 52397467942, 142 of 142 checks.
+- 2026-12-28T23:03Z Run 52393649404, group people: G28 green on the image, an app with the network right judged like the others, nothing about the other person or the system. G35 red there: the test did not keep the first start's yes for its app's files; repaired in the test (e702e8c8f0), not run in a virtual machine.
+- 2026-12-28T23:03Z checked: G28 judges an app with the network right like every other view, with nothing left to count
+- 2026-12-28T23:48Z The people's group is green on the twenty-second's second run (52404729987): G35 with all 137 checks, and G28 for what an app with the network can see.
+  - Nothing is left but the landing.
+- 2026-12-29T00:02Z done
+
+## Result
+
+On main (463cddb27f, full run 52404729987). Each person's apps and containers share a network of their own; nothing of the computer or of another person can be reached from it (D454). Finding devices at home is T2333.

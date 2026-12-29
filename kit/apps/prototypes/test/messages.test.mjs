@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { FIXTURE, LONG, LONG_COUNT, NOW, PEOPLE, UNREAD, buildFixture } from "../messages/fixture.ts";
-import { initials, listTime, stampTime, threadRecords } from "../messages/format.ts";
+import { listTime, stampTime, threadRecords } from "../messages/format.ts";
 
 const open = () => {
   const db = new DatabaseSync(":memory:");
@@ -64,8 +64,3 @@ test("the thread's rows: a time after an hour's gap, more room where the side ch
   assert.equal(rows[0].label, "Maya Okafor: a");
 });
 
-test("initials", () => {
-  assert.equal(initials("Maya Okafor"), "MO");
-  assert.equal(initials("cher"), "C");
-  assert.equal(initials("Ana  Maria Lopez"), "AM");
-});

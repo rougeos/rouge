@@ -303,6 +303,7 @@ fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenSt
     };
     with_resolver(|r, _| {
         let mut inherited: Vec<String> = Vec::new();
+        let mut refused: Vec<String> = Vec::new(); // class strings with an error of their own
         for l in levels {
             let base = classes(&l.classes);
             let ctx: Vec<String> = inherited.iter().chain(base.iter()).cloned().collect();
@@ -319,6 +320,7 @@ fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenSt
                 let refs: Vec<&str> = cls.iter().map(String::as_str).collect();
                 let ctx_refs: Vec<&str> = ctx.iter().map(String::as_str).collect();
                 let (style, issues) = r.resolve_in_context(&ctx_refs, &refs, lists);
+                if !issues.is_empty() { refused.push(lit.value()) }
                 for i in &issues {
                     let at = lit.value().find(&i.cls).map(|p| format!(" (character {} of the string)", p + 1)).unwrap_or_default();
                     fail(syn::Error::new(lit.span(), format!("`{}`: {}{at}", i.cls, i.message)));
@@ -342,6 +344,35 @@ fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenSt
                 }
             }
             inherited = ctx;
+        }
+        // Two variants that can both be on, of this level or of one it extends, each with a part of
+        // one value. Two options of one group are never on together.
+        let mut base: Vec<String> = Vec::new();
+        let mut declared: Vec<(&Ident, &LitStr, Vec<String>)> = Vec::new();
+        let mut theirs = 0; // those of the components this one extends, which are merged first
+        for l in levels {
+            theirs = declared.len();
+            base.extend(classes(&l.classes));
+            for e in &l.entries {
+                match e {
+                    Entry::Bool { name, classes: c } => declared.push((name, c, classes(c))),
+                    Entry::Group { name, options } => declared.extend(options.iter().map(|(_, c)| (name, c, classes(c)))),
+                    Entry::Defaults(_) => {}
+                }
+            }
+        }
+        let base: Vec<&str> = base.iter().map(String::as_str).collect();
+        // One with an error of its own is not looked at again beside the others.
+        let theirs = declared[..theirs].iter().filter(|(_, lit, _)| !refused.contains(&lit.value())).count();
+        declared.retain(|(_, lit, _)| !refused.contains(&lit.value()));
+        for (i, (group, lit, b)) in declared.iter().enumerate().skip(theirs) {
+            let b: Vec<&str> = b.iter().map(String::as_str).collect();
+            for (_, _, a) in declared[..i].iter().filter(|(g, ..)| *g != *group) {
+                let a: Vec<&str> = a.iter().map(String::as_str).collect();
+                if let Some(lost) = r.lost_between(&base, &a, &b) {
+                    fail(syn::Error::new(lit.span(), format!("`{}`: {}", lost.cls, lost.message)));
+                }
+            }
         }
     });
     // A class error does not stop the items from being generated: use sites keep type-checking

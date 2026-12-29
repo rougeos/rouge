@@ -1,7 +1,7 @@
 // macax: what assistive technology reads of an app on macOS, through the system's accessibility
 // interface (AXUIElement), for description.py. macOS only.
 //   macax PID      one JSON line an element of the process, depth-first: its role and subrole, and its
-//                  title, whether it is enabled, its description (where AppKit puts a name that is not a title), value and help (where it
+//                  title, whether it is enabled and whether it is modal, its description (where AppKit puts a name that is not a title), value and help (where it
 //                  puts our description), each if it has one.
 //   macax PID press HELP   presses the first element with that help, as assistive technology does;
 //                  "pressed", or the system's answer. Exit status 4: there is none.
@@ -29,6 +29,7 @@ func walk(_ e: AXUIElement, _ depth: Int) {
         if let s = read(e, name) as? String, !s.isEmpty { line[key] = s }
     }
     if let enabled = read(e, kAXEnabledAttribute) as? Bool { line["enabled"] = enabled }
+    if let modal = read(e, kAXModalAttribute) as? Bool { line["modal"] = modal }
     let data = try! JSONSerialization.data(withJSONObject: line, options: [.sortedKeys])
     print(String(data: data, encoding: .utf8)!)
     // The menu bar is the system's, and long.

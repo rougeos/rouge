@@ -1312,7 +1312,10 @@ def killed():
     wait(lambda: log_of(ANN, "killed"), 10)
     say("killed-eject", "ann: the eject that was under way", words(*told(log_of(ANN, "killed"))))
     say("killed-disk", "what the new process says of the disk", shown(of(ANN, "disks", a)))
+    # It cannot know how far the first one had come, and says so once.
     eject("killed-again", ANN, d, a)
+    open_it("killed-anew", ANN, a, 2)
+    eject("killed-anew-eject", ANN, d, a)
 
 
 def signout():
