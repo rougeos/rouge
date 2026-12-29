@@ -250,7 +250,8 @@ jobs:
           sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
         fi
         if [[ " $NEEDS " == *" imageold "* ]]; then
-          sudo SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools-old localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
+          # Main's image may be from before the boot loader was our own (T2351).
+          sudo SEAL_LOADER_NOT_OURS=1 SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools-old localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
           sudo rm -rf /var/tmp/seal-tools-old
         fi
         if [[ " $NEEDS " == *" imageb "* ]]; then

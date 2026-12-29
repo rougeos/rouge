@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""The date that the image's apps are stamped with, against the commit they are
+built from (task T515), with no image.
+
+    app-date-check              compare
+    app-date-check self-test
+
+The step at sign-in (os/docs/apps.md) removes an account's copy of an app that
+is not newer than the image's, and tells which is newer by `app-date`
+(os/include/delivery.yml). So the date may not be older than the commit that
+the elements in os/elements/delivery/ pin. A shallow checkout lacks the commit
+and it is fetched; when it cannot be read, that is a failure and never a pass.
+"""
+import calendar
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DATES = "os/include/delivery.yml"
+# The two whose files the image carries: the framework and the apps.
+ELEMENTS = ("os/elements/delivery/framework.bst", "os/elements/delivery/test-app.bst")
+
+
+class CouldNotRead(Exception):
+    pass
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=180)
+
+
+def date_of(root):
+    with open(os.path.join(root, DATES)) as f:
+        found = re.findall(r"^  app-date: '(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)'$", f.read(), re.M)
+    if len(found) != 1:
+        raise CouldNotRead(f"{DATES} has {len(found)} lines `app-date: 'YYYY-MM-DDTHH:MM:SSZ'`, not one")
+    return calendar.timegm(time.strptime(found[0], "%Y-%m-%dT%H:%M:%SZ"))
+
+
+def committed(root, element):
+    """(the pinned commit, when it was committed)."""
+    with open(os.path.join(root, element)) as f:
+        refs = re.findall(r"^  ref: ([0-9a-f]{40})$", f.read(), re.M)
+    if len(refs) != 1:
+        raise CouldNotRead(f"{element} has {len(refs)} commits pinned, not one")
+    said = ""
+    for _ in range(20):
+        if not git(root, "cat-file", "-e", f"{refs[0]}^{{commit}}").returncode:
+            break
+        said = git(root, "fetch", "--quiet", "--no-tags", "--depth=1", "origin", refs[0]).stderr
+        # Another check that runs beside this one fetches just now.
+        if ".lock" not in said:
+            break
+        time.sleep(1)
+    shown = git(root, "show", "-s", "--format=%ct", f"{refs[0]}^{{commit}}")
+    if shown.returncode:
+        raise CouldNotRead(f"the commit {refs[0]} that {element} pins cannot be read: {said}{shown.stderr}".strip())
+    return refs[0], int(shown.stdout)
+
+
+def check(root):
+    date = date_of(root)
+    bad = 0
+    for element in ELEMENTS:
+        ref, at = committed(root, element)
+        if at > date:
+            bad = 1
+            print(f"app-date-check: {element} pins {ref[:10]}, committed {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(at))}, "
+                  f"which is newer than app-date in {DATES}: set app-date to that time or later", file=sys.stderr)
+    return bad
+
+
+def self_test():
+    bad = 0
+    with tempfile.TemporaryDirectory() as root:
+        def put(path, text):
+            os.makedirs(os.path.join(root, os.path.dirname(path)), exist_ok=True)
+            with open(os.path.join(root, path), "w") as f:
+                f.write(text)
+
+        def case(name, want, ref, date="  app-date: '2026-01-02T00:00:00Z'\n"):
+            nonlocal bad
+            put(DATES, date)
+            for element in ELEMENTS:
+                put(element, f"sources:\n- kind: git_repo\n  ref: {ref}\n")
+            try:
+                got = check(root)
+            except CouldNotRead:
+                got = "not read"
+            bad += got != want
+            print(f"self-test: {'ok  ' if got == want else 'FAIL'} {name}", file=sys.stderr)
+
+        def commit(at):
+            env = {**os.environ, "GIT_AUTHOR_DATE": at, "GIT_COMMITTER_DATE": at}
+            subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                            "commit", "-q", "--allow-empty", "-m", "x"], check=True, env=env)
+            return git(root, "rev-parse", "HEAD").stdout.strip()
+
+        subprocess.run(["git", "init", "-q", root], check=True)
+        older, same, newer = (commit(f"2026-01-0{d}T00:00:00Z") for d in (1, 2, 3))
+        case("an older commit passes", 0, older)
+        case("a commit of that very time passes", 0, same)
+        case("a newer commit fails", 1, newer)
+        case("a commit that cannot be fetched is not a pass", "not read", "0" * 40)
+        # Another program's fetch holds its lock for two seconds.
+        with tempfile.TemporaryDirectory() as clone:
+            for args in (["init", "-q", clone], ["-C", root, "config", "uploadpack.allowAnySHA1InWant", "true"],
+                         ["-C", clone, "remote", "add", "origin", "file://" + root]):
+                subprocess.run(["git", *args], check=True)
+            for element in ELEMENTS:
+                os.makedirs(os.path.join(clone, os.path.dirname(element)), exist_ok=True)
+                with open(os.path.join(clone, element), "w") as f:
+                    f.write(f"  ref: {older}\n")
+            lock = os.path.join(clone, ".git", "shallow.lock")
+            open(lock, "w").close()
+            threading.Timer(2, os.unlink, [lock]).start()
+            try:
+                got = committed(clone, ELEMENTS[0])[0] == older
+            except CouldNotRead:
+                got = False
+            bad += not got
+            print(f"self-test: {'ok  ' if got else 'FAIL'} a fetch beside another one waits for it", file=sys.stderr)
+            time.sleep(2 if os.path.exists(lock) else 0)
+        case("no date is not a pass", "not read", older, date="x\n")
+    return bad and 1
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["self-test"]:
+        sys.exit(self_test())
+    if sys.argv[1:]:
+        sys.exit(__doc__)
+    try:
+        sys.exit(check(ROOT))
+    except CouldNotRead as e:
+        sys.exit(f"app-date-check: {e}")

@@ -83,6 +83,8 @@ depends:
 # for installations in the users' folders (spec 03); they replace
 # freedesktop-sdk's components/flatpak.bst and xdg-desktop-portal.bst.
 - rouge/flatpak.bst
+# Written over freedesktop-sdk's own loader (T2351).
+- rouge/start-up-loader.bst
 - rouge/flatpak-config.bst
 - rouge/xdg-desktop-portal.bst
 # What lets one X11 app run on an X server of its own (D118, D196; task
@@ -109,7 +111,8 @@ depends:
 - rouge/idle-guard.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
-# The memory guard (T1308): watches, and pauses nothing as shipped.
+# The memory guard (T1308): watches, and pauses nothing by itself
+# (rouge/memory-pausing.bst).
 - rouge/memory-guard.bst
 # The network and names of each person's apps and containers (T2143).
 - rouge/person-net.bst
@@ -146,6 +149,8 @@ depends:
 - rouge/system-programs.bst
 # The account service (spec 26).
 - rouge/accounts.bst
+# The "is it really you?" actions that apps may ask about (T2530).
+- rouge/auth-actions.bst
 
 (?):
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with

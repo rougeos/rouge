@@ -27,7 +27,7 @@ depends:
 public:
   bst:
     integration-commands:
-    - rm -rf /boot /run /home /root /opt /mnt /srv /var /ostree /usr/local /media
+    - rm -rf /boot /efi /run /home /root /opt /mnt /srv /var /ostree /usr/local /media
     # CUPS's own entry, "Manage Printing", opens its web page with htmlview,
     # which is not in the image: an app that starts nothing (T694). It
     # declares no kind of file, so the MIME cache built before this is the
@@ -64,7 +64,11 @@ public:
     # Python's bytecode for -O and -OO, which nothing here is run with; the
     # plain .pyc files stay.
     - find %{prefix} -name '*.opt-[12].pyc' -delete
-    - mkdir /boot /run /sysroot /var /var/tmp
+    # /efi: where systemd mounts the start-up partition on a computer whose
+    # boot images have a partition of their own, which is then at /boot (T1619).
+    # Elsewhere it stays empty, as it always was in the image (freedesktop-sdk's
+    # vm/base-filesystem.bst makes it), and the start-up partition is at /boot.
+    - mkdir /boot /efi /run /sysroot /var /var/tmp
     # Relative targets: bootc container lint rejects absolute ones.
     # /home is a real directory: the users' subvolume (@homes) is mounted
     # there at boot (os/files/bootc/rouge-data-mounts).

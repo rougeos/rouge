@@ -3,6 +3,7 @@
 //! and one of its own for what a person's programs ask with their password
 //! (ask.rs), so that no program keeps the person out of either screen. No other
 //! request adds to them or reads them; a new password and a wipe set both back.
+//! A third is for the desktop's question (`question`).
 //! Kept in the machine's area and written before "wrong" is answered.
 //!
 //! Text in the form of a recovery key is tried against the key's slot only,
@@ -135,6 +136,14 @@ pub fn asked() -> &'static Tries {
 
 fn of_this_computer(dir: &str) -> Tries {
     Tries::new(&Path::new(crate::own::AREA).join(dir), Box::new(boot_clock))
+}
+
+/// Those at an administrator's password in the desktop's question (question.rs), by
+/// the ID of the account that asks. No new password sets them back, else whoever is
+/// at the screen could: they go with a right one, and with the account.
+pub fn question() -> &'static Tries {
+    static T: OnceLock<Tries> = OnceLock::new();
+    T.get_or_init(|| of_this_computer("tries-question"))
 }
 
 /// Both set back: the tries were at a password that is gone.
