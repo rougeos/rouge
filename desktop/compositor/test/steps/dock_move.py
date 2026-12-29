@@ -26,7 +26,7 @@ def step(hc, renderer, target, work):
     listener.bind(sock)
     listener.listen(1)
     with open(os.path.join(folder, "dock.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {sock}\nfeed = yes\ndock = {DOCK}\nmenu = {DOCK}\nquestions = question\n")
+        f.write(f"command = {probe} --connect {sock}\nfeed = yes\ndock = {DOCK}\nmenu = bar\nquestions = question\n")
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-dock-move-{renderer}", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500"}, ("--shell-folders", folder))
     d, probes = None, []
@@ -170,6 +170,7 @@ def step(hc, renderer, target, work):
         say(d.at(A) == home, f"and to the place that it had before: {d.at(A)}, {home} is meant")
 
         # What the system asks meanwhile. A question that comes by itself takes no keyboard.
+        d.dock("layer bar top 60 10 336699 anchor=tl keyboard=ondemand")
         d.move(A)
         had = seen(d.dock)
         d.says(question="up", number="7", app="org.example.App")
